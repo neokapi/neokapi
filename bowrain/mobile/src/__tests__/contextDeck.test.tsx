@@ -185,6 +185,27 @@ describe("ContextCard", () => {
     expect(screen.queryByText("You wrote this, so another person keeps it.")).toBeNull();
   });
 
+  it("shows a peer who self-reviewed the agent's work before they decide it", async () => {
+    await render(
+      <ContextCard
+        card={{
+          ...concept,
+          author: { kind: "agent", name: "Claude", on_behalf_of: "Asgeir", agent_authored: true },
+          own_work: false,
+          basis: "agent_authored",
+          actions: ["keep", "reject", "later"],
+          self_review: { by: "Asgeir", at: "2026-12-10T02:00:00Z" },
+        }}
+      />,
+    );
+    expect(screen.getByTestId("context-self-review")).toHaveTextContent("Self-reviewed by Asgeir");
+  });
+
+  it("shows no self-review on a card nobody self-reviewed", async () => {
+    await render(<ContextCard card={concept} />);
+    expect(screen.queryByTestId("context-self-review")).toBeNull();
+  });
+
   it("names the member an agent wrote a concept for, and shows no refusal when keep is offered", async () => {
     await render(
       <ContextCard

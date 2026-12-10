@@ -313,7 +313,12 @@
     },
     "unbound": "Push this project from kapi before you keep items.",
     "outcome": {
-      "proposed": "Sent for review as a change set."
+      "proposed": "Sent for review as a change set.",
+      "self_reviewed": "Self-reviewed. Another member decides it next."
+    },
+    "selfReview": {
+      "by": "Self-reviewed by {{name}}",
+      "keepHint": "Records that you checked your agent's work. Another member then decides it. Same as swiping right."
     },
     "decidedBy": {
       "keep": "{{name}} kept this item before your decision arrived.",

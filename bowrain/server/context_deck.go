@@ -112,6 +112,13 @@ type contextDeckCard struct {
 	// Reviewed says an attestation covers the item at its current revision.
 	// Only a listing of an origin's items deals reviewed ones.
 	Reviewed bool `json:"reviewed,omitempty"`
+	// SelfReview is the self-review of the item at its current revision: the
+	// member who directed the agent's work has seen and checked it, and a
+	// peer's keep decides it (contextop.BasisSelfReview).
+	SelfReview *contextDeckSelfReview `json:"self_review,omitempty"`
+	// awaitsPeer says the reader self-reviewed the card at its current
+	// revision: it has moved to a peer, and their deck leaves it out.
+	awaitsPeer bool
 	// Proposed says the card is a candidate term: a concept whose
 	// source-language term is proposed. Keep makes it a term of the project
 	// (its proposed term becomes preferred); reject deletes it and records
@@ -251,6 +258,12 @@ type contextDeckAuthor struct {
 	// with, when the agent is named only by the file's git history. The
 	// card is judged by the importer (judged); the agent is shown.
 	importer *contextDeckAuthor
+}
+
+// contextDeckSelfReview is who self-reviewed an item, and when.
+type contextDeckSelfReview struct {
+	By string    `json:"by"`
+	At time.Time `json:"at"`
 }
 
 // contextDeckCounts counts the cards by kind and by who wrote them.
@@ -431,6 +444,11 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	case undirected && rv.sod == platauth.SoDBlock:
 		// No keep basis: the check fails closed (keep_refused
 		// unknown_author).
+	case card.selfReview && !rv.solo && rv.sod != platauth.SoDOff:
+		// In a team under a warn or block policy, the member who directed
+		// the work reviews it first and a peer decides it: their keep is a
+		// self-review, which moves the card to a peer.
+		card.Basis = contextop.BasisSelfReview
 	case coAuthored:
 		card.Basis = contextop.BasisAgentAuthored
 	case author.userID != "" && author.userID == rv.userID,
@@ -463,7 +481,9 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 			card.KeepRefused = keepRefusedContested
 		default:
 			card.Actions = append(card.Actions, deckActionKeep)
-			if card.editable() {
+			// A self-review records that the member checked the work as it
+			// stands; their own wording is a change a peer reviews.
+			if card.editable() && card.Basis != contextop.BasisSelfReview {
 				card.Actions = append(card.Actions, deckActionEdit)
 			}
 		}
@@ -512,7 +532,7 @@ func (s *Server) pendingContext(ctx context.Context, src deckSource, rv deckRevi
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(cards, func(c contextDeckCard) bool { return c.Reviewed }), nil
+	return slices.DeleteFunc(cards, func(c contextDeckCard) bool { return c.Reviewed || c.awaitsPeer }), nil
 }
 
 // contextItems deals every context item of the project, reviewed or not, in
@@ -633,6 +653,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 	cards = append(cards, voice...)
 
 	reviews := contextop.Reviews(src.records)
+	selfReviews := contextop.SelfReviews(src.records)
 	for i := range cards {
 		review := reviews[cards[i].Item]
 		if review.Current(cards[i].Revision) {
@@ -640,6 +661,10 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 			continue
 		}
 		cards[i].Review = review
+		if sr := selfReviews[cards[i].Item]; sr.Current(cards[i].Revision) {
+			cards[i].SelfReview = &contextDeckSelfReview{By: sr.By.Name, At: sr.At}
+			cards[i].awaitsPeer = cards[i].Basis == contextop.BasisSelfReview && sr.By.Name == rv.name
+		}
 	}
 	slices.SortStableFunc(cards, func(a, b contextDeckCard) int {
 		return cmp.Or(

@@ -136,3 +136,26 @@ func TestReviews_CountsOnlyAPersonsAttestation(t *testing.T) {
 		})
 	}
 }
+
+// A self-review decides nothing: Reviews leaves it out, so a peer's keep
+// stays the item's review, and SelfReviews reads it beside.
+func TestSelfReviews_AreApartFromReviews(t *testing.T) {
+	item := contextop.ItemRef{Kind: contextop.ItemOp, ID: "op1"}
+	attest := func(id, by string, basis contextop.ReviewBasis) contextop.Record {
+		return contextop.Record{
+			ID: id, Kind: contextop.KindAttest, Actor: person(by),
+			Attest: &contextop.Attestation{Item: item, Revision: "r1", Verdict: contextop.VerdictKeep, Basis: basis},
+		}
+	}
+
+	only := []contextop.Record{attest("a1", "ada", contextop.BasisSelfReview)}
+	assert.NotContains(t, contextop.Reviews(only), item, "a self-review alone covers nothing")
+	require.Contains(t, contextop.SelfReviews(only), item)
+	assert.Equal(t, "ada", contextop.SelfReviews(only)[item].By.Name)
+	assert.True(t, contextop.SelfReviews(only)[item].Current("r1"))
+
+	both := []contextop.Record{only[0], attest("a2", "bea", contextop.BasisAgentAuthored)}
+	require.Contains(t, contextop.Reviews(both), item)
+	assert.Equal(t, "bea", contextop.Reviews(both)[item].By.Name, "the peer's keep is the review")
+	assert.Equal(t, "ada", contextop.SelfReviews(both)[item].By.Name)
+}

@@ -40,6 +40,11 @@ const (
 	// BasisSelfWarned is a reviewer's own item admitted under a policy that
 	// warns rather than blocks.
 	BasisSelfWarned ReviewBasis = "self_warned"
+	// BasisSelfReview is the member who directed an agent's or a tool's work
+	// reviewing it where a peer decides: the member has seen and checked it,
+	// and it waits for a peer's keep. It covers no revision (Reviews), and
+	// SelfReviews reads it.
+	BasisSelfReview ReviewBasis = "self_review"
 )
 
 // VerdictKeep is the one verdict an attestation records: the reviewer read
@@ -77,7 +82,21 @@ func (r *Review) Current(revision string) bool {
 // a reset is left out, and so is one an agent or a tool recorded: only a
 // person reviews (PersonDecides), and a server reads an operation a tool
 // pushed as the tool's, whatever actor the operation names.
+//
+// A self-review (BasisSelfReview) decides nothing, so it is not among them.
 func Reviews(records []Record) map[ItemRef]*Review {
+	return latestAttestations(records, func(b ReviewBasis) bool { return b != BasisSelfReview })
+}
+
+// SelfReviews returns the latest self-review of every item the records
+// self-review (BasisSelfReview), keyed as Reviews keys them.
+func SelfReviews(records []Record) map[ItemRef]*Review {
+	return latestAttestations(records, func(b ReviewBasis) bool { return b == BasisSelfReview })
+}
+
+// latestAttestations is the latest attestation of each item whose basis
+// counts, read as Reviews reads them.
+func latestAttestations(records []Record, counts func(ReviewBasis) bool) map[ItemRef]*Review {
 	out := map[ItemRef]*Review{}
 	var latest map[ItemRef]string
 	for _, r := range records {
@@ -85,6 +104,9 @@ func Reviews(records []Record) map[ItemRef]*Review {
 			continue
 		}
 		if r.Actor.Kind != "" && r.Actor.Kind != ActorPerson {
+			continue
+		}
+		if !counts(r.Attest.Basis) {
 			continue
 		}
 		key := r.Attest.Item

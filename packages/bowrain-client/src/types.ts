@@ -141,7 +141,12 @@ export type ContextCardKind = "voice_rule" | "concept" | "term_translation" | "t
 export type ContextAction = "keep" | "edit" | "reject" | "later";
 
 /** The ground a keep is valid on, decided by the server. */
-export type ContextReviewBasis = "peer" | "agent_authored" | "solo_owner" | "self_warned";
+export type ContextReviewBasis =
+  | "peer"
+  | "agent_authored"
+  | "solo_owner"
+  | "self_warned"
+  | "self_review";
 
 /** The item a context card names, in whichever store holds it. */
 export interface ContextItemRef {
@@ -260,6 +265,11 @@ export interface ContextCard {
   keep_refused?: ContextKeepRefused;
   /** The bulk operation that brought the item in, when one did. */
   origin?: ContextOrigin;
+  /**
+   * Who self-reviewed the item at its current revision: the member who
+   * directed the agent's work checked it, and a peer's keep decides it.
+   */
+  self_review?: { by: string; at: string };
   /** An attestation covers the item at its current revision (origin listings only). */
   reviewed?: boolean;
   /**
@@ -439,7 +449,7 @@ export interface ContextDecision {
 /** What a context decision did. */
 export interface ContextDecisionResult {
   /** `suggested`: the reviewer's own wording waits for a second person (separation of duties). */
-  outcome: "attested" | "kept" | "dropped" | "proposed" | "suggested" | "later";
+  outcome: "attested" | "kept" | "dropped" | "proposed" | "suggested" | "self_reviewed" | "later";
   changeset_id?: string;
 }
 

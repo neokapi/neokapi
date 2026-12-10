@@ -416,6 +416,13 @@ export function ContextCard({
 
         <OriginLine card={card} onOpen={onOpenOrigin} />
 
+        {card.self_review ? (
+          <View testID="context-self-review" className="bg-muted rounded-xl px-3 py-2">
+            <Text className="text-foreground text-sm">
+              {t("context.selfReview.by", { name: card.self_review.by })}
+            </Text>
+          </View>
+        ) : null}
         {card.review ? (
           <View className="bg-muted rounded-xl px-3 py-2">
             <Text className="text-foreground text-sm">

@@ -37,20 +37,22 @@ const (
 
 // Codes a context deck decision is refused with.
 const (
-	deckCodeStale         = "stale"
-	deckCodeUpdateApp     = "update_app"
-	deckCodeNotPending    = "not_pending"
-	deckCodeNotOffered    = "action_not_offered"
-	deckCodeRetireHeld    = "retire_needs_approval"
-	deckCodeEditHeld      = "edit_needs_approval"
-	deckCodeNoContextKey  = "no_context_key"
-	deckModePending       = "pending"
-	deckOutcomeAttested   = "attested"
-	deckOutcomeKept       = "kept"
-	deckOutcomeDropped    = "dropped"
-	deckOutcomeProposed   = "proposed"
-	deckOutcomeSuggested  = "suggested"
-	deckRetireOriginStart = "context-deck/retire/"
+	deckCodeStale        = "stale"
+	deckCodeUpdateApp    = "update_app"
+	deckCodeNotPending   = "not_pending"
+	deckCodeNotOffered   = "action_not_offered"
+	deckCodeRetireHeld   = "retire_needs_approval"
+	deckCodeEditHeld     = "edit_needs_approval"
+	deckCodeNoContextKey = "no_context_key"
+	deckModePending      = "pending"
+	deckOutcomeAttested  = "attested"
+	// deckOutcomeSelfReviewed is a self-review: the card moved to a peer.
+	deckOutcomeSelfReviewed = "self_reviewed"
+	deckOutcomeKept         = "kept"
+	deckOutcomeDropped      = "dropped"
+	deckOutcomeProposed     = "proposed"
+	deckOutcomeSuggested    = "suggested"
+	deckRetireOriginStart   = "context-deck/retire/"
 )
 
 func (s *Server) registerContextDeckRoutes(g *echo.Group) {
@@ -401,6 +403,13 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "this card's wording cannot be edited", Code: deckCodeNotOffered})
 	}
 
+	if req.Action == deckActionKeep && card.Basis == contextop.BasisSelfReview && card.decides {
+		// A self-review is a person's: a tool or a claim the member's token
+		// runs keeps as it keeps any card, as a suggestion (deckPlan).
+		if m := s.ledgerMemberOf(c); m.Tool == "" && m.Claim == "" {
+			return s.selfReviewCard(c, src, rv, card, req)
+		}
+	}
 	if card.Kind == deckKindTermTranslation {
 		return s.decideTermTranslation(c, src, rv, cards, card, req)
 	}
@@ -497,6 +506,45 @@ func (s *Server) recordSelfReview(c *echo.Context, src deckSource, rv deckReview
 			"author": card.Author.Name, "author_kind": card.Author.Kind,
 		},
 	})
+}
+
+// selfReviewCard records the keep of the member who directed the work on the
+// card where a peer decides it: an attestation on the self-review basis,
+// which puts nothing in force, keeps no suggestion and covers no revision.
+// The card moves to a peer, who sees who self-reviewed it.
+func (s *Server) selfReviewCard(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard, req contextDeckDecideRequest) error {
+	st := &decideState{
+		project: src.project,
+		key:     src.key,
+		member:  s.ledgerMemberOf(c),
+		reader:  contextop.Actor{Kind: contextop.ActorPerson, Name: rv.name},
+		byID:    map[string]contextop.Record{},
+	}
+	attest := contextop.Record{
+		Project: src.key,
+		Actor:   st.reader,
+		Kind:    contextop.KindAttest,
+		Note:    req.Note,
+		Attest: &contextop.Attestation{
+			Item: card.Item, Revision: card.Revision, Verdict: contextop.VerdictKeep, Basis: contextop.BasisSelfReview,
+		},
+	}
+	if card.Item.Kind == contextop.ItemOp {
+		attest.Target = card.Item.ID
+	}
+	recorded, err := s.recordPlan(c.Request().Context(), st, []contextop.Record{attest})
+	if err != nil {
+		if errors.Is(err, ErrOutsideReach) {
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
+		}
+		if errors.Is(err, contextop.ErrRefused) {
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
+		}
+		return serverErr(c, err)
+	}
+	s.emitDecidedContext(c, st, card.Item.ID, recorded)
+	s.recordSelfReview(c, src, rv, card)
+	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeSelfReviewed})
 }
 
 // eventContextSelfReview is the audit event of a self-review
