@@ -5,8 +5,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
+	"time"
 
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -103,7 +106,13 @@ func (c *SegmentCache) Used() int64 {
 // order of names. The segments the cache does not hold are read through r: in
 // one query when r streams objects (ContextObjectStreamer), each decoded as it
 // arrives, and one at a time otherwise.
-func (c *SegmentCache) Segments(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, names []string) ([]*LogSegment, error) {
+//
+// The read is traced as one span: how many segments were asked for, how many
+// the cache held, and of those it read, their bytes and the time spent
+// decoding them.
+func (c *SegmentCache) Segments(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, names []string) (_ []*LogSegment, err error) {
+	ctx, span := coreobserve.Start(ctx, "db.query", "context log: fetch segments")
+	defer func() { span.End(err) }()
 	out := make([]*LogSegment, len(names))
 	keys := make([]string, len(names))
 	waits := map[int]*segmentRead{}
@@ -130,8 +139,13 @@ func (c *SegmentCache) Segments(ctx context.Context, r SegmentReader, projectID 
 	}
 	c.mu.Unlock()
 
+	span.SetAttr("segments", strconv.Itoa(len(names)))
+	span.SetAttr("cached", strconv.Itoa(len(names)-len(waits)))
+	span.SetAttr("read", strconv.Itoa(len(missing)))
 	if len(missing) > 0 {
-		c.read(ctx, r, projectID, key, missing, claimed)
+		st := c.read(ctx, r, projectID, key, missing, claimed)
+		span.SetAttr("bytes", strconv.FormatInt(st.bytes, 10))
+		span.SetAttr("decode_ms", strconv.FormatInt(st.decode.Milliseconds(), 10))
 	}
 	for i, read := range waits {
 		select {
@@ -156,9 +170,25 @@ func (c *SegmentCache) Segment(ctx context.Context, r SegmentReader, projectID s
 	return segs[0], nil
 }
 
+// readStats is what one read of segments cost: the bytes read and the time
+// spent decoding them.
+type readStats struct {
+	bytes  int64
+	decode time.Duration
+}
+
+// decodeObject decodes a segment object under key, counting it in st.
+func (st *readStats) decodeObject(obj *ContextObject, key workspace.ProjectKey) (*LogSegment, error) {
+	t0 := time.Now()
+	seg, err := decodeObject(obj, key)
+	st.decode += time.Since(t0)
+	st.bytes += int64(len(obj.Data))
+	return seg, err
+}
+
 // read reads the segments this caller claimed, keeps each, and settles every
 // claim: with the segment, or with the error that stopped the read.
-func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, names []string, claimed map[string]*segmentRead) {
+func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, names []string, claimed map[string]*segmentRead) (st readStats) {
 	settle := func(name string, seg *LogSegment, err error) {
 		read := claimed[name]
 		if read == nil {
@@ -181,7 +211,7 @@ func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID stri
 	var err error
 	if streamer, ok := r.(ContextObjectStreamer); ok && len(names) > 1 {
 		err = streamer.StreamContextObjects(ctx, projectID, names, func(obj *ContextObject) error {
-			seg, err := decodeObject(obj, key)
+			seg, err := st.decodeObject(obj, key)
 			if err != nil {
 				return err
 			}
@@ -202,7 +232,7 @@ func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID stri
 			if obj, err = r.GetContextObject(ctx, projectID, name); err != nil {
 				break
 			}
-			seg, derr := decodeObject(obj, key)
+			seg, derr := st.decodeObject(obj, key)
 			if derr != nil {
 				err = derr
 				break
@@ -215,6 +245,7 @@ func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID stri
 			settle(name, nil, err)
 		}
 	}
+	return st
 }
 
 // notify tells each hook which projects lost a segment, once per project,

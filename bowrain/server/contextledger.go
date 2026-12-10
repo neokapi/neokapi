@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/contextop"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -557,8 +559,11 @@ func (p *projectContextLog) readPushers(ctx context.Context, objects platstore.C
 			segments[seg.Name] = readSegment{digest: seg.SHA256, ops: seg.Ops, pushedBy: seg.PushedBy}
 		}
 	}
+	_, span := coreobserve.Start(ctx, "context.log", "context log: merge segments")
 	p.key, p.list, p.ops = key, list, mergeSegments(segments)
 	p.pushers, p.verdicts = segmentPushers(segments), serverVerdicts(segments)
+	span.SetAttr("ops", strconv.Itoa(len(p.ops)))
+	span.End(nil)
 	return key, slices.Clone(p.ops), p.pushers, nil
 }
 
