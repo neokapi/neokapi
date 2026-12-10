@@ -1,16 +1,16 @@
 # Customer #1 dogfood: neokapi's own content, converged on bowrain.cloud.
 #
 # The workflow the product tells everyone else to write, run on the repository
-# that builds it. It installs the CLI with setup-kapi, syncs the project's
-# context, runs `kapi up` with kapi-action, syncs the recorded decisions back
-# and opens a pull request with the content. A step a customer could not copy
-# is a step the product is missing.
+# that builds it: setup-kapi, `kapi context sync`, `kapi up`, the decisions
+# synced back, and the content handed to Bowrain, which opens the pull request
+# as its GitHub App. A step a customer could not copy is a step the product is
+# missing.
 #
-# Inert by default (epic 017-F, decision D2): every job is gated on the repo
-# variable DOGFOOD_SYNC_ENABLED == 'true'. Arming it also needs the repo secret
-# BOWRAIN_AUTH_TOKEN (a bwt_ workspace API token).
+# Inert unless the repo variable DOGFOOD_SYNC_ENABLED is 'true'. Arming it also
+# needs the secret BOWRAIN_AUTH_TOKEN and the variable
+# BOWRAIN_DELIVERY_CONNECTOR; docs/internals/l10n-ci.md says what each holds.
 
-name: Dogfood Sync
+name: Converge content
 
 on:
   schedule:
@@ -23,7 +23,7 @@ on:
         default: false
 
 concurrency:
-  group: dogfood-sync
+  group: converge-content
   cancel-in-progress: false
 
 permissions:
@@ -40,34 +40,15 @@ jobs:
     if: ${{ vars.DOGFOOD_SYNC_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # The job writes nothing to the repository. Bowrain commits the delivery
+    # and opens the pull request as its GitHub App.
     permissions:
-      # The delivery step below pushes what the loop brought home (approved
-      # wording, fresh target catalogs) to a bot branch, never to the branch it
-      # ran on, and opens the pull request that proposes it.
-      contents: write
-      pull-requests: write
+      contents: read
     env:
-      HAS_BOT_APP: ${{ secrets.BOT_APP_PRIVATE_KEY != '' }}
       # The context remote reads the CI token only beside the server it names.
       BOWRAIN_SERVER_URL: https://app.bowrain.cloud
     steps:
-      # A push or pull request made with the bot App's token starts the
-      # pull request's workflows; one made with GITHUB_TOKEN starts none, or
-      # waits for a person to approve them. Without the App, GITHUB_TOKEN.
-      # See docs/internals/bot-pushes.md.
-      - name: Mint the bot App token
-        id: bot
-        if: env.HAS_BOT_APP == 'true'
-        uses: actions/create-github-app-token@v3.4.0
-        with:
-          client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-
       - uses: actions/checkout@v7
-        with:
-          token: ${{ steps.bot.outputs.token || github.token }}
 
       # This is the ONE in-repo kapi invocation that binds the root recipe (the
       # isolation contract in CLAUDE.md), so nothing here sets KAPI_NO_PROJECT.
@@ -212,10 +193,10 @@ jobs:
       # event stream is lost, pulls what has landed and exits 0. The closing
       # record says so under `watch`, with the stage the run was in, and gives
       # the run's state after the pull. A delivery made then holds part of what
-      # the run writes, and its diff cannot show the rest, so the run and the
-      # pull request below say it. The run's id, stage and state are the
-      # server's text: each is one bounded piece with no control character and
-      # no backtick, and the annotation carries none of them.
+      # the run writes, so the run and the pull request below say it. The run's
+      # id, stage and state are the server's text: each is one bounded piece
+      # with no control character and no backtick, and the annotation carries
+      # none of them.
       - name: Say when the run was still going at the pull
         id: watch
         if: ${{ !inputs.plan }}
@@ -296,19 +277,20 @@ jobs:
           PUSHED: ${{ steps.record.outputs.pushed }}
         run: ./scripts/check-loop-output.sh --hold-back --decisions "${PUSHED:-0}"
 
-      # Delivery is a pull request on one rolling bot branch, never a push to
-      # main, so a person reads approved wording before it ships. A night with
+      # Delivery is a pull request from the connector's delivery branch, never a
+      # push to main. Bowrain commits the files and opens the pull request as
+      # its GitHub App, so its checks start without approval. A night with
       # nothing pending opens nothing. Only the artifacts the loop owns are
-      # staged: the set the gate classifies as derived, and the agent rules
-      # files kapi owns (`.kapi/rules.md`, `.claude/rules/kapi-*.md`), which
-      # the gate classifies as rules. It runs whatever the
-      # action reported, because the compile step writes owned artifacts after
-      # the action computed has-changes. The note reports what this run did:
-      # the push step's count and the gate's count, nothing it cannot support.
-      - name: Open a pull request with what the loop brought home
+      # sent: the gate's derived set and the rules files kapi owns. It runs
+      # whatever the action reported, because the compile step writes owned
+      # artifacts after the action computed has-changes. The note reports the
+      # push step's count and the gate's count, nothing it cannot support.
+      - name: Deliver what the loop brought home through Bowrain
         if: ${{ !inputs.plan }}
         env:
-          GH_TOKEN: ${{ steps.bot.outputs.token || github.token }}
+          BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          BOWRAIN_WORKSPACE: bowrain-hq
+          BOWRAIN_DELIVERY_CONNECTOR: ${{ vars.BOWRAIN_DELIVERY_CONNECTOR }}
           RECORD_NOTE: ${{ steps.record.outputs.note }}
           DERIVED: ${{ steps.gate.outputs.derived }}
           WITHHELD: ${{ steps.gate.outputs.withheld }}
@@ -328,6 +310,10 @@ jobs:
           # The same target the gate reads: every committed artifact the pipeline
           # owns, both the loop's target tier and the build tier, so the pull
           # request carries exactly what the gate classified.
+          if [ -z "${BOWRAIN_DELIVERY_CONNECTOR:-}" ]; then
+            echo "::error title=No delivery connector::set the repository variable BOWRAIN_DELIVERY_CONNECTOR to the id of the project's delivery-only forge connector (docs/internals/l10n-ci.md)"
+            exit 1
+          fi
           derived="$(make -s l10n-owned-paths)"
           if [ -z "${derived//[[:space:]]/}" ]; then
             echo "::error title=Delivery refused::the derived set is empty; refusing to deliver a partial tree"
@@ -362,6 +348,5 @@ jobs:
           fi
           export AUTO_PR_NOTE
           # shellcheck disable=SC2086  # the derived set is a list of pathspecs
-          ./scripts/auto-pr.sh bot/dogfood-sync \
-            "chore(l10n): converged content from bowrain" -- \
+          ./scripts/bowrain-deliver.sh "Converged content from Bowrain" -- \
             $derived ':(literal).kapi/rules.md' ':(glob).claude/rules/kapi-*.md'

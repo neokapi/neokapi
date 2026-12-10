@@ -1812,6 +1812,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/connectors/:id/content", s.HandleConnectorContent)
 	g.POST("/connectors/:id/fetch", s.HandleFetch)
 	g.POST("/connectors/:id/publish", s.HandlePublish)
+	g.POST("/connectors/:id/deliveries", s.HandleDeliverFiles)
 
 	// Governance profiles, the points the workspace's content occupies in the
 	// context space, aggregated read-only from collections, voices and

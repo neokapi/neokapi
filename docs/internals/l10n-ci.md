@@ -158,7 +158,7 @@ the result into each shell's dictionary.
 | `vp dev`, `vp build`, Wails dev and build, Playwright's dev server | each app's `vite.config.ts` loads `scripts/vite-qps-catalog.mjs`, which runs the surface's target once at build start |
 | Both Storybooks | `.storybook/main.ts` runs the target from `viteFinal`, before the static `public/` tree is served |
 | Deploy and release workflows, Storybook preview | `.github/actions/app-pseudo-locale` installs a pinned kapi and runs the target before the build |
-| The nightly's content gate | `dogfood-sync.yml` runs `make app-qps` before `scripts/check-loop-output.sh` |
+| The nightly's content gate | `converge-content.yml` runs `make app-qps` before `scripts/check-loop-output.sh` |
 | `make l10n-report`, `make l10n-content-check` | both depend on `app-qps` |
 | Docker images | the image carries whatever dictionary the build context holds; none when it holds none |
 
@@ -304,12 +304,12 @@ request. A warning is counted by surface, file, kind and tag rather than by
 line, so moving code does not read as a new warning. A pull request that fixes
 warnings lowers the record with `make l10n-extract-warnings-baseline`.
 
-This and the dogfood sync below are the only jobs in the repository that hold
-`contents: write` for multilingual reasons, and they write to different places:
-this one to the pull-request branch under review, the sync only to its own bot
-branch.
+This is the only job in the repository that holds `contents: write` for
+multilingual reasons, and it writes only to the pull-request branch under
+review. The convergence loop below writes nothing to the repository itself:
+Bowrain does, as its GitHub App.
 
-**`.github/workflows/dogfood-sync.yml`** is the convergence loop against
+**`.github/workflows/converge-content.yml`** is the convergence loop against
 bowrain.cloud, nightly and on demand. It is deliberately unremarkable:
 
 ```yaml
@@ -431,12 +431,33 @@ decisions home may remove an owned artifact, which is how a narration sidecar
 that became identical to its source is dropped. The decisions account for the
 removal only: the content of every other artifact the run wrote is still read.
 
-Delivery is `scripts/auto-pr.sh`: what survives the gate goes up as a pull
-request on the rolling `bot/dogfood-sync` branch, never as a push to main, so a
-human reads approved wording before it ships. A night that brought nothing home
-opens nothing and leaves no branch behind. Both scripts carry a `--self-test`
-that runs in the repo-guards job, because nothing on a pull request exercises
-either of them.
+Delivery is `scripts/bowrain-deliver.sh`. It sends what survives the gate to
+Bowrain, against the commit the run checked out, through the project's forge
+connector. Bowrain commits the files as its GitHub App on the connector's
+delivery branch (`bowrain/translations`) and opens or refreshes the one pull
+request from it against main, titled "Converged content from Bowrain". A person
+reads approved wording before it ships, and because the App made the commit,
+the pull request's checks start without approval. A night that brought nothing
+home sends nothing. Both scripts carry a `--self-test` that runs in the
+repo-guards job, because nothing on a pull request exercises either of them.
+
+The connector is `auth: app` with `delivery_only: true`, bound to the dogfood
+project in the `bowrain-hq` workspace, whose installation of the App covers
+this repository. Delivery-only means Bowrain does nothing else with the
+repository: a push to main ingests nothing, and a convergence run on the
+server delivers nothing through the connector. The content comes from `kapi up`
+in CI, and the connector only carries it. A workspace owner creates it once:
+
+```bash
+curl -X POST "https://app.bowrain.cloud/api/v1/bowrain-hq/connectors" \
+  -H "Authorization: Bearer $BOWRAIN_AUTH_TOKEN" -H "Content-Type: application/json" \
+  -d '{"type": "forge", "config": {"auth": "app", "delivery_only": "true",
+       "repo": "https://github.com/neokapi/neokapi.git", "branch": "main",
+       "project_id": "uek630Q5", "name": "neokapi",
+       "pr_title": "Converged content from Bowrain"}}'
+```
+
+The answer's `id` is the `BOWRAIN_DELIVERY_CONNECTOR` variable below.
 
 ### What CI needs configured
 
@@ -445,8 +466,9 @@ name.
 
 | Kind | Name | Used by | Purpose |
 | --- | --- | --- | --- |
-| Secret | `BOWRAIN_AUTH_TOKEN` | `dogfood-sync.yml` | a `bwt_` workspace API token; `setup-kapi` exports it as the CLI's auth |
-| Variable | `DOGFOOD_SYNC_ENABLED` | `dogfood-sync.yml` | must equal `true` or every job skips; no secret is read and no content moves |
+| Secret | `BOWRAIN_AUTH_TOKEN` | `converge-content.yml` | a `bwt_` workspace API token of a member who manages connectors; `setup-kapi` exports it as the CLI's auth, and the delivery sends it to Bowrain |
+| Variable | `DOGFOOD_SYNC_ENABLED` | `converge-content.yml` | must equal `true` or every job skips; no secret is read and no content moves |
+| Variable | `BOWRAIN_DELIVERY_CONNECTOR` | `converge-content.yml` | the id of the delivery-only forge connector above |
 
 `l10n.yml` needs neither: it uses the built-in `GITHUB_TOKEN` and never talks to
 a server. Unsetting `DOGFOOD_SYNC_ENABLED` disarms the dogfood completely and
