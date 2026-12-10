@@ -133,8 +133,8 @@ var claude = &contextop.Authorship{Commit: "c1", Name: "Someone", Email: "someon
 
 // The agent a file's git history names co-authored the item, and the member
 // who pushed the import directed it: under every policy, including block,
-// that member keeps it with the agent_authored basis, and so may another
-// member.
+// that member self-reviews it under every policy, including block, and
+// another member keeps it with the agent_authored basis.
 func TestContextDeck_ImportedAgentWorkIsDirectedByItsPusher(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
@@ -149,7 +149,7 @@ func TestContextDeck_ImportedAgentWorkIsDirectedByItsPusher(t *testing.T) {
 	assert.Equal(t, matrixManager, own.Author.OnBehalfOf)
 	assert.True(t, own.Author.AgentAuthored)
 	assert.False(t, own.OwnWork)
-	assert.Equal(t, contextop.BasisAgentAuthored, own.Basis)
+	assert.Equal(t, contextop.BasisSelfReview, own.Basis, "in a team under block, the director's keep is a self-review")
 	assert.Contains(t, own.Actions, deckActionKeep)
 	status, raw := keepAs(t, env, f, pManager, own)
 	assert.Equal(t, http.StatusOK, status, raw)
@@ -311,7 +311,7 @@ func TestContextDeck_ImportWriteWithoutACauseIsTheStampedMembers(t *testing.T) {
 	assert.Equal(t, "Claude", anchor.Author.Name, "the history the stamped member's import carries is shown")
 	assert.Equal(t, matrixManager, anchor.Author.OnBehalfOf)
 	assert.Empty(t, anchor.KeepRefused, "the stamped member directed the agent the history names")
-	assert.Equal(t, contextop.BasisAgentAuthored, anchor.Basis)
+	assert.Equal(t, contextop.BasisSelfReview, anchor.Basis)
 	assert.Nil(t, anchor.Origin, "a record that only says who wrote the file brought no item")
 	assert.Equal(t, contextop.BasisAgentAuthored, conceptCard(t, deckAs(t, env, f, pAdmin), "anchor").Basis)
 
@@ -357,10 +357,9 @@ func TestContextDeck_NoProvableImportLeavesTheAuthorUnnamed(t *testing.T) {
 }
 
 // Under the block policy, a tool's work is directed by the member who issued
-// its token, resolved from the stamp on the segment the tool pushed. The
-// issuer keeps it on the agent_authored basis, as another member does: the
-// member who directed an agent answers for its work (founder decision,
-// 2026-12-09).
+// its token, resolved from the stamp on the segment the tool pushed. In a
+// team under block the issuer self-reviews it first, and another member keeps
+// it on the agent_authored basis.
 func TestContextDeck_ToolWorkUnderSoDBlockIsKeptByItsIssuer(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
@@ -376,7 +375,7 @@ func TestContextDeck_ToolWorkUnderSoDBlockIsKeptByItsIssuer(t *testing.T) {
 	own := deckCardWhere(t, issuerDeck, ruleCard)
 	assert.Equal(t, string(contextop.ActorTool), own.Author.Kind)
 	assert.False(t, own.OwnWork, "a tool's work is not hand-written by its issuer")
-	assert.Equal(t, contextop.BasisAgentAuthored, own.Basis)
+	assert.Equal(t, contextop.BasisSelfReview, own.Basis, "the issuer reviews it first; a peer decides")
 	assert.Contains(t, own.Actions, deckActionKeep)
 	assert.Empty(t, own.KeepRefused)
 
@@ -456,7 +455,7 @@ func TestContextDeck_ScanFilingIsTheScans(t *testing.T) {
 	require.NoError(t, err)
 
 	requester := conceptCard(t, deckAs(t, env, f, pManager), "slipway")
-	assert.Equal(t, contextop.BasisAgentAuthored, requester.Basis, "the member who asked for the scan directed it")
+	assert.Equal(t, contextop.BasisSelfReview, requester.Basis, "the member who asked for the scan directed it, so they self-review it")
 	assert.Contains(t, requester.Actions, deckActionKeep)
 	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "slipway")
 	assert.Equal(t, contextop.BasisAgentAuthored, peer.Basis)
@@ -552,7 +551,11 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 			assert.Equal(t, tt.want, card.KeepRefused)
 			assert.Equal(t, tt.want == "" && tt.bound, slices.Contains(card.Actions, deckActionKeep))
 			if tt.author.AgentAuthored && tt.author.importer == nil && tt.want == "" && tt.bound {
-				assert.Equal(t, contextop.BasisAgentAuthored, card.Basis, "agent work is kept on the agent_authored basis")
+				want := contextop.BasisAgentAuthored
+				if slices.Contains(tt.author.directedBy, tt.rv.userID) && !tt.rv.solo && tt.rv.sod != "" && tt.rv.sod != platauth.SoDOff {
+					want = contextop.BasisSelfReview
+				}
+				assert.Equal(t, want, card.Basis, "agent work is kept on the agent_authored basis, or self-reviewed by its director in a team under a policy")
 			}
 		})
 	}
@@ -607,7 +610,11 @@ func TestContextDeck_DirectorsKeepIsAudited(t *testing.T) {
 			assert.Equal(t, matrixOwner, got[0].Data["actor"])
 			assert.Equal(t, ownRule, got[0].Data["item"])
 			assert.Equal(t, string(mode), got[0].Data["mode"])
-			assert.Equal(t, string(contextop.BasisAgentAuthored), got[0].Data["basis"])
+			want := contextop.BasisSelfReview
+			if mode == platauth.SoDOff {
+				want = contextop.BasisAgentAuthored
+			}
+			assert.Equal(t, string(want), got[0].Data["basis"], "under a policy in a team the keep is a self-review; off, it decides")
 			assert.Equal(t, "allow", got[0].Effect)
 			assert.Equal(t, f.A, got[0].ProjectID)
 		})
@@ -672,4 +679,76 @@ func TestContextDeck_CoAuthoredFilter(t *testing.T) {
 	assert.Equal(t, []string{rule}, dealt)
 	rec = serve(t, env.s, http.MethodPost, "/api/v1/test/"+f.A+"/context/sessions?coauthored=everyone", env.owner, nil)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+}
+
+// In a team under a warn or block policy, the member who directed an agent
+// reviews its work first: their keep is a self-review that puts nothing in
+// force, the card leaves their deck, and a peer sees who self-reviewed it and
+// decides it. With the policy off the director's keep decides.
+func TestContextDeck_SelfReviewMovesTheCardToAPeer(t *testing.T) {
+	for _, mode := range []platauth.SoDMode{platauth.SoDOff, platauth.SoDWarn, platauth.SoDBlock} {
+		t.Run(string(mode), func(t *testing.T) {
+			env := newMatrixEnv(t, backendPostgres)
+			f := env.fixture(t)
+			require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", mode))
+			rule := env.pushAgentRuleSuggestion(t, f, f.A, f.KeyA)
+			isRule := func(c contextDeckCard) bool { return c.Item.ID == rule }
+			ownerDeck := func() contextDeckResponse {
+				t.Helper()
+				rec := serve(t, env.s, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck", env.owner, nil)
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				var out contextDeckResponse
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+				return out
+			}
+			decide := func(card contextDeckCard) contextDeckDecideResponse {
+				t.Helper()
+				rec := serve(t, env.s, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide", env.owner,
+					contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: deckActionKeep})
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				var out contextDeckDecideResponse
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+				return out
+			}
+
+			own := deckCardWhere(t, ownerDeck(), isRule)
+			require.Contains(t, own.Actions, deckActionKeep)
+			if mode == platauth.SoDOff {
+				assert.Equal(t, contextop.BasisAgentAuthored, own.Basis)
+				assert.Equal(t, deckOutcomeKept, decide(own).Outcome, "with the policy off the director decides")
+				assert.Empty(t, ownerDeck().Cards)
+				return
+			}
+			assert.Equal(t, contextop.BasisSelfReview, own.Basis)
+			assert.NotContains(t, own.Actions, deckActionEdit, "a self-review keeps the work as it stands")
+			assert.Equal(t, deckOutcomeSelfReviewed, decide(own).Outcome)
+
+			for _, c := range ownerDeck().Cards {
+				assert.NotEqual(t, rule, c.Item.ID, "the card has moved to a peer")
+			}
+			status, raw := env.send(t, pAdmin, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/sessions", nil)
+			require.Equal(t, http.StatusOK, status, string(raw))
+			rec := serve(t, env.s, http.MethodPost, "/api/v1/test/"+f.A+"/context/sessions", env.owner, nil)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			var session contextSessionResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &session))
+			for _, c := range session.Cards {
+				assert.NotEqual(t, rule, c.Item.ID, "the director's session deals it no more")
+			}
+			rec = serve(t, env.s, http.MethodPost, "/api/v1/test/"+f.A+"/context/sessions/"+session.Session.ID+"/end", env.owner, nil)
+			require.Less(t, rec.Code, 300, rec.Body.String())
+
+			peer := deckCardWhere(t, deckAs(t, env, f, pAdmin), isRule)
+			assert.Equal(t, string(contextop.StatusSuggested), peer.Status, "a self-review puts nothing in force")
+			require.NotNil(t, peer.SelfReview, "the peer sees who self-reviewed it")
+			assert.Equal(t, env.s.personName(t.Context(), matrixOwner), peer.SelfReview.By)
+			assert.NotEmpty(t, peer.SelfReview.By)
+			assert.Equal(t, contextop.BasisAgentAuthored, peer.Basis)
+			status, kept := keepAs(t, env, f, pAdmin, peer)
+			require.Equal(t, http.StatusOK, status, kept)
+			for _, c := range deckAs(t, env, f, pAdmin).Cards {
+				assert.NotEqual(t, rule, c.Item.ID, "the peer's keep decides it")
+			}
+		})
+	}
 }

@@ -177,6 +177,8 @@ export default function ContextSessionScreen() {
       const p = sendContextDecision(client, ws, project, d)
         .then((result) => {
           if (result.outcome === "proposed") setNotice(t("context.outcome.proposed"));
+          else if (result.outcome === "self_reviewed")
+            setNotice(t("context.outcome.self_reviewed"));
           // The item no longer waits either way, so it stays out of the deck.
           else if (result.outcome === "decided_by")
             setNotice(t(`context.decidedBy.${result.action}`, { name: result.name }));
@@ -212,15 +214,18 @@ export default function ContextSessionScreen() {
   // of the project, and retire records that it is not one. A proposed
   // translation's keep adds the term in its language.
   const prefix = contextCopyPrefix(top);
+  // The keep of the member who directed the work, in a team under a policy,
+  // is a self-review: it moves the card to a peer, who decides it.
+  const selfReview = top?.basis === "self_review";
   const copy = useMemo(() => {
     return {
       keep: t(`${prefix}.keep`),
-      keepHint: t(`${prefix}.keepHint`),
+      keepHint: selfReview ? t("context.selfReview.keepHint") : t(`${prefix}.keepHint`),
       retire: t(`${prefix}.retire`),
       retireHint: t(`${prefix}.retireHint`),
       retireTitle: t(`${prefix}.retireTitle`),
     };
-  }, [prefix, t]);
+  }, [prefix, selfReview, t]);
 
   // The reviewer's own wording for a proposed translation, while they edit it.
   // It is held against the card it was written for, so the next card opens

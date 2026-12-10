@@ -520,10 +520,19 @@ that work. A scan nobody requested leaves its candidates with no director, so
 under the block policy nobody keeps them on its behalf.
 
 Agent and tool work is kept on the `agent_authored` basis under every
-separation-of-duties policy, by the member who directed it as by any other
-member (`contextDeckCard.judge`). The member who directed it is the member who
-pushed it, the person who recorded it, or the member who requested the scan.
-The member answers for what their agent wrote by keeping it.
+separation-of-duties policy (`contextDeckCard.judge`). The member who directed
+it is the member who pushed it, the person who recorded it, or the member who
+requested the scan. With the policy off, or where that member is the
+workspace's only member, their keep decides the item.
+
+In a team under the warn or block policy, the directing member reviews the
+work first. Their keep records an attestation on the `self_review` basis
+(`contextop.BasisSelfReview`), which puts nothing in force and covers no
+revision: `contextop.Reviews` leaves it out, and `contextop.SelfReviews` reads
+it. The card leaves that member's deck and sessions. Another member sees it
+with `self_review` naming who self-reviewed it and when, and their keep on the
+`agent_authored` basis decides it. A self-review never counts as the peer
+step, and the self-review keeps the wording as it stands.
 
 Co-authorship is the pushing client's declaration, as a commit's
 Co-Authored-By trailer is in git: an agent actor, the agent host a person
