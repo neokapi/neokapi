@@ -684,6 +684,11 @@ export type ReviewRung = ReviewPromotion | ReviewDemotion;
 export interface ApprovePassingRequest {
   stream?: string;
   locales?: string[];
+  /**
+   * The co-authorship filter the reviewer works under. The server approves
+   * only what it selects, so the pass never reaches past what they saw.
+   */
+  coauthored?: "agent" | "mine";
 }
 
 /**

@@ -311,6 +311,12 @@ export interface MockAdapter extends ApiAdapter {
   /** `getPendingReview` option objects in call order. */
   pendingReviewCalls: (PendingReviewOptions | undefined)[];
   /**
+   * The co-authorship scopes each block's translations fall in (block id →
+   * scopes), as the server reads them from the translation's origin and
+   * writer. A block absent from the map is in neither.
+   */
+  coAuthoredBlocks: Record<string, ("agent" | "mine")[]>;
+  /**
    * Per-block terminology and voice evidence the review queue carries (block id
    * → the fields the server stamps). A `term_compliance` left out stands for a
    * language no terms govern, and `""` for a governed target with nothing to
@@ -663,6 +669,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     itemNames: {},
     itemCollections: {},
     blockEvidence: {},
+    coAuthoredBlocks: {},
     pendingReviewCalls,
 
     // --- Config ---------------------------------------------------------
@@ -928,9 +935,12 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
             }),
         )
         .filter((e) => opts?.collectionId === undefined || e.collection_id === opts.collectionId)
-        // No seeded translation records an agent or an AI model as its
-        // writer, so a co-authorship scope holds none of them.
-        .filter(() => !opts?.coauthored);
+        // A co-authorship scope holds the blocks seeded as matching it.
+        .filter(
+          (e) =>
+            !opts?.coauthored ||
+            (adapter.coAuthoredBlocks[e.block_id] ?? []).includes(opts.coauthored),
+        );
       const offset = opts?.offset ?? 0;
       const limit = opts?.limit ?? 200;
       return {

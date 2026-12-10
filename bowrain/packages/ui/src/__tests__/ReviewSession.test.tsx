@@ -623,6 +623,27 @@ describe("ReviewSession", () => {
     expect(message.textContent).toContain("1 with voice not checked");
   });
 
+  it("'Approve all passing' sends the co-authorship filter the reviewer works under", async () => {
+    const user = userEvent.setup();
+    const { adapter } = renderSession(stats, (a) => {
+      a.blockEvidence = {
+        b1: { term_compliance: "compliant" },
+        b2: { term_compliance: "compliant" },
+      };
+      a.coAuthoredBlocks = { b1: ["agent", "mine"] };
+    });
+    await waitForQueue();
+    await user.click(screen.getByTestId("filter-coauthored-mine"));
+    await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.coauthored).toBe("mine"));
+    await waitFor(() => expect(screen.getByTestId("approve-all-passing")).toBeEnabled());
+
+    await user.click(screen.getByTestId("approve-all-passing"));
+    await user.click(await screen.findByRole("button", { name: "Approve passing" }));
+
+    await waitFor(() => expect(adapter.approvePassingReviewCalls).toHaveLength(1));
+    expect(adapter.approvePassingReviewCalls[0].coauthored).toBe("mine");
+  });
+
   it("'Approve all passing' clears the queue and shows the delivering state", async () => {
     const user = userEvent.setup();
     const { adapter } = renderSession(stats, (a) => {
