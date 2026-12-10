@@ -37,6 +37,18 @@ func (a contextDeckAuthor) judged() contextDeckAuthor {
 	return a
 }
 
+// coAuthorship reports whether an agent or a tool co-authored the item and
+// the members who directed that work. An agent a file's git history names
+// (a Co-Authored-By trailer, say) was directed by the member who pushed the
+// import, or by whoever issued the token a tool pushed it with. As in git,
+// co-authorship is the pushing client's declaration.
+func (a contextDeckAuthor) coAuthorship() (bool, []string) {
+	if a.importer != nil {
+		return true, directors(append([]string{a.importer.userID}, a.importer.directedBy...)...)
+	}
+	return a.AgentAuthored, a.directedBy
+}
+
 // writtenAuthor is who wrote the item keys name, of those the import origin
 // created, where importer is the member who pushed the import. An agent the
 // history names is shown as the author, for that member, and that member is

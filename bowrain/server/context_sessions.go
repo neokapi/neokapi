@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -189,10 +190,15 @@ func actionable(c contextDeckCard) bool {
 // the caller up to ten pending cards they can decide, widest reach first,
 // skipping the cards other people's sessions hold, and holds them for the
 // caller. A session the caller had running ends first. The answer carries
-// what changed since the team's last session.
+// what changed since the team's last session. ?coauthored= deals only the
+// cards it names, as on the deck (coAuthoredFilter).
 func (s *Server) HandleStartContextSession(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
+	}
+	coauthored := c.QueryParam("coauthored")
+	if _, ok := coAuthoredFilter(nil, coauthored); !ok {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", coauthored)})
 	}
 	css, ok := s.contextSessionStore()
 	if !ok {
@@ -245,6 +251,7 @@ func (s *Server) HandleStartContextSession(c *echo.Context) error {
 	if src.key == "" {
 		open = nil
 	}
+	open, _ = coAuthoredFilter(open, coauthored)
 	s.countMissingReach(ctx, projectID, src.project.DefaultSourceLanguage, open)
 	open = rankByReach(open)
 

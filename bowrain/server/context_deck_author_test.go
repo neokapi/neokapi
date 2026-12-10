@@ -131,29 +131,32 @@ func keepAs(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, car
 
 var claude = &contextop.Authorship{Commit: "c1", Name: "Someone", Email: "someone@elsewhere.example", Agent: "Claude", Session: "session_x"}
 
-// The agent a file's git history names is shown on the card and decides
-// nothing: the member who pushed the import is the item's author, so their
-// keep is refused as their own work and another member keeps it as a peer.
-func TestContextDeck_ImportedAgentWorkIsThePushersOwn(t *testing.T) {
+// The agent a file's git history names co-authored the item, and the member
+// who pushed the import directed it: under every policy, including block,
+// that member keeps it with the agent_authored basis, and so may another
+// member.
+func TestContextDeck_ImportedAgentWorkIsDirectedByItsPusher(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 	importedTerm(t, env, f, pManager, "mxmanager", "c-project", "project", "prosjekt", claude, nil)
+	importedTerm(t, env, f, pManager, "mxmanager", "c-island", "island", "øy", claude, nil)
 
 	own := conceptCard(t, deckAs(t, env, f, pManager), "project")
 	assert.Equal(t, string(contextop.ActorAgent), own.Author.Kind)
 	assert.Equal(t, "Claude", own.Author.Name)
 	assert.Equal(t, "session_x", own.Author.Session)
 	assert.Equal(t, matrixManager, own.Author.OnBehalfOf)
-	assert.True(t, own.OwnWork)
-	assert.Empty(t, own.Basis)
-	assert.NotContains(t, own.Actions, deckActionKeep)
-	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
+	assert.True(t, own.Author.AgentAuthored)
+	assert.False(t, own.OwnWork)
+	assert.Equal(t, contextop.BasisAgentAuthored, own.Basis)
+	assert.Contains(t, own.Actions, deckActionKeep)
 	status, raw := keepAs(t, env, f, pManager, own)
-	assert.Equal(t, http.StatusForbidden, status, raw)
+	assert.Equal(t, http.StatusOK, status, raw)
 
-	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "project")
+	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "island")
 	assert.Equal(t, "Claude", peer.Author.Name, "every reader sees the agent")
-	assert.Equal(t, contextop.BasisPeer, peer.Basis, "the claim creates no agent_authored basis")
+	assert.Equal(t, contextop.BasisAgentAuthored, peer.Basis)
 	assert.Contains(t, peer.Actions, deckActionKeep)
 	status, raw = keepAs(t, env, f, pAdmin, peer)
 	assert.Equal(t, http.StatusOK, status, raw)
@@ -307,9 +310,10 @@ func TestContextDeck_ImportWriteWithoutACauseIsTheStampedMembers(t *testing.T) {
 	anchor := conceptCard(t, deckAs(t, env, f, pManager), "anchor")
 	assert.Equal(t, "Claude", anchor.Author.Name, "the history the stamped member's import carries is shown")
 	assert.Equal(t, matrixManager, anchor.Author.OnBehalfOf)
-	assert.Equal(t, keepRefusedOwnWork, anchor.KeepRefused, "the card is still judged by the stamped member")
+	assert.Empty(t, anchor.KeepRefused, "the stamped member directed the agent the history names")
+	assert.Equal(t, contextop.BasisAgentAuthored, anchor.Basis)
 	assert.Nil(t, anchor.Origin, "a record that only says who wrote the file brought no item")
-	assert.Equal(t, contextop.BasisPeer, conceptCard(t, deckAs(t, env, f, pAdmin), "anchor").Basis)
+	assert.Equal(t, contextop.BasisAgentAuthored, conceptCard(t, deckAs(t, env, f, pAdmin), "anchor").Basis)
 
 	buoy := conceptCard(t, deckAs(t, env, f, pAdmin), "buoy")
 	assert.Equal(t, matrixManager, buoy.Author.Name, "another member's import of the file names nobody")
@@ -513,7 +517,9 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 		{"a reader who may not decide it", contextDeckAuthor{Kind: "person", Name: "Bea"}, "", deckReviewer{userID: "u1", name: "Ada"}, true, keepRefusedNoPermission},
 		{"an unbound project", contextDeckAuthor{Kind: "person", Name: "Bea"}, "", ada, false, ""},
 		{"an agent a file's history names, read by its importer", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true,
-			importer: &contextDeckAuthor{Kind: "person", Name: "Ada", userID: "u1"}}, "", ada, true, keepRefusedOwnWork},
+			importer: &contextDeckAuthor{Kind: "person", Name: "Ada", userID: "u1"}}, "", ada, true, ""},
+		{"an agent a file's history names, read by its importer, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true,
+			importer: &contextDeckAuthor{Kind: "person", Name: "Ada", userID: "u1"}}, "", deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, ""},
 		{"an agent a file's history names, read by another member", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true,
 			importer: &contextDeckAuthor{Kind: "person", Name: "Bea", userID: "u2"}}, "", ada, true, ""},
 		{"a tool no record names an issuer for, under block", contextDeckAuthor{Kind: "tool", Name: "bot", AgentAuthored: true}, "",
@@ -606,4 +612,64 @@ func TestContextDeck_DirectorsKeepIsAudited(t *testing.T) {
 			assert.Equal(t, f.A, got[0].ProjectID)
 		})
 	}
+}
+
+// ?coauthored=agent narrows the deck to work an agent co-authored, and
+// ?coauthored=mine to the part of it the reader directed. The counts name
+// both, before either filter.
+func TestContextDeck_CoAuthoredFilter(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	rule := env.pushAgentRuleSuggestion(t, f, f.A, f.KeyA)
+	importedTerm(t, env, f, pManager, "mxmanager", "c-island", "island", "øy", claude, nil)
+	importedTerm(t, env, f, pManager, "mxmanager", "c-anchor", "anchor", "anker", nil, nil)
+
+	deck := func(token, query string) contextDeckResponse {
+		t.Helper()
+		rec := serve(t, env.s, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck"+query, token, nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out contextDeckResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out
+	}
+	ids := func(d contextDeckResponse) []string {
+		var out []string
+		for _, c := range d.Cards {
+			out = append(out, c.Item.ID)
+		}
+		return out
+	}
+	all := deck(env.owner, "")
+	island := conceptCard(t, all, "island").Item.ID
+	anchor := conceptCard(t, all, "anchor").Item.ID
+
+	agent := deck(env.owner, "?coauthored=agent")
+	assert.ElementsMatch(t, []string{rule, island}, ids(agent), "both agents' work, and no hand-written item")
+	mine := deck(env.owner, "?coauthored=mine")
+	assert.Equal(t, []string{rule}, ids(mine), "the owner directed the rule's agent, not the import's")
+	assert.Equal(t, 1, mine.Counts.Mine)
+	assert.Equal(t, 2, mine.Counts.Agent)
+	assert.NotContains(t, ids(agent), anchor)
+
+	status, raw := env.send(t, pManager, f, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck?coauthored=mine", nil)
+	require.Equal(t, http.StatusOK, status, string(raw))
+	var managers contextDeckResponse
+	require.NoError(t, json.Unmarshal(raw, &managers))
+	assert.Equal(t, []string{island}, ids(managers), "the member who pushed the import directed the agent its history names")
+
+	rec := serve(t, env.s, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck?coauthored=everyone", env.owner, nil)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+
+	// A session deals by the same filter.
+	rec = serve(t, env.s, http.MethodPost, "/api/v1/test/"+f.A+"/context/sessions?coauthored=mine", env.owner, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var session contextSessionResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &session))
+	var dealt []string
+	for _, c := range session.Cards {
+		dealt = append(dealt, c.Item.ID)
+	}
+	assert.Equal(t, []string{rule}, dealt)
+	rec = serve(t, env.s, http.MethodPost, "/api/v1/test/"+f.A+"/context/sessions?coauthored=everyone", env.owner, nil)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 }
