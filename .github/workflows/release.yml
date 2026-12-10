@@ -143,7 +143,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           # A release compiles cold: it restores and saves no Go cache.
           cache: false
 
@@ -340,7 +340,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           # A release compiles cold: it restores and saves no Go cache.
           cache: false
 
@@ -465,7 +465,7 @@ jobs:
       # registry-update is installed with `go install`.
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
 
       - name: Download the packaged CLI
@@ -871,7 +871,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           # A release compiles cold: it restores and saves no Go cache.
           cache: false
 
@@ -1277,7 +1277,7 @@ jobs:
       # publish-appcast.sh runs `go run ./scripts/mkappcast`.
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
 
       - name: Download the desktop release files
