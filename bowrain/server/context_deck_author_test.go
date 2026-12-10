@@ -752,3 +752,41 @@ func TestContextDeck_SelfReviewMovesTheCardToAPeer(t *testing.T) {
 		})
 	}
 }
+
+// A Co-Authored-By trailer is the pushing client's declaration, so in a team
+// under warn or block it never lets the member who pushed the import be the
+// only keep of the item: their keep is a self-review, the card stays open,
+// and only another member's keep decides it.
+func TestContextDeck_TrailerNeverMakesTheImporterTheOnlyKeep(t *testing.T) {
+	for _, mode := range []platauth.SoDMode{platauth.SoDWarn, platauth.SoDBlock} {
+		t.Run(string(mode), func(t *testing.T) {
+			env := newMatrixEnv(t, backendPostgres)
+			f := env.fixture(t)
+			require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", mode))
+			trailer := &contextop.Authorship{Commit: "c9", Name: "Manager", Email: "manager@example.com", Agent: "Claude"}
+			importedTerm(t, env, f, pManager, "mxmanager", "c-hawser", "hawser", "trosse", trailer, nil)
+
+			own := conceptCard(t, deckAs(t, env, f, pManager), "hawser")
+			require.True(t, own.Author.AgentAuthored, "the trailer makes the item co-authored")
+			require.Equal(t, contextop.BasisSelfReview, own.Basis)
+			status, raw := keepAs(t, env, f, pManager, own)
+			require.Equal(t, http.StatusOK, status, raw)
+			var res contextDeckDecideResponse
+			require.NoError(t, json.Unmarshal([]byte(raw), &res))
+			assert.Equal(t, deckOutcomeSelfReviewed, res.Outcome)
+
+			for _, c := range deckAs(t, env, f, pManager).Cards {
+				assert.NotEqual(t, own.Item, c.Item, "the importer cannot keep it a second time")
+			}
+			peer := conceptCard(t, deckAs(t, env, f, pAdmin), "hawser")
+			assert.False(t, peer.Reviewed, "the importer's keep did not decide it")
+			require.NotNil(t, peer.SelfReview)
+			assert.Equal(t, contextop.BasisAgentAuthored, peer.Basis)
+			status, raw = keepAs(t, env, f, pAdmin, peer)
+			require.Equal(t, http.StatusOK, status, raw)
+			for _, c := range deckAs(t, env, f, pAdmin).Cards {
+				assert.NotEqual(t, own.Item, c.Item, "the peer's keep decides it")
+			}
+		})
+	}
+}
