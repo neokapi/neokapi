@@ -667,6 +667,15 @@ export interface DeckCounts {
   total: number;
   /** Translations held until the context is decided; not part of `waiting`. */
   held?: number;
+  /**
+   * The waiting translations by co-authorship, as the context deck counts
+   * them, whatever `coauthored` filter the request named: those an agent or
+   * an AI model co-authored, the rest, and the co-authored ones the reader
+   * pushed. Absent from a server that does not count them.
+   */
+  agent?: number;
+  person?: number;
+  mine?: number;
 }
 
 /** A review deck for one language. */

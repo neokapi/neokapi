@@ -644,6 +644,19 @@ describe("ReviewSession", () => {
     expect(adapter.approvePassingReviewCalls[0].coauthored).toBe("mine");
   });
 
+  it("counts the queue under each co-authorship filter on its pill", async () => {
+    const user = userEvent.setup();
+    renderSession(stats, (a) => {
+      a.coAuthoredBlocks = { b1: ["agent", "mine"] };
+    });
+    await waitForQueue();
+    expect(screen.getByTestId("filter-coauthored-agent").textContent).toBe("Co-authored (1)");
+    expect(screen.getByTestId("filter-coauthored-mine").textContent).toBe("Mine (1)");
+    // The counts do not depend on the filter, and stay while it loads.
+    await user.click(screen.getByTestId("filter-coauthored-mine"));
+    expect(screen.getByTestId("filter-coauthored-agent").textContent).toBe("Co-authored (1)");
+  });
+
   it("'Approve all passing' clears the queue and shows the delivering state", async () => {
     const user = userEvent.setup();
     const { adapter } = renderSession(stats, (a) => {

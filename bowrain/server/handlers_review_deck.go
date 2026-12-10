@@ -127,6 +127,23 @@ type deckCounts struct {
 	// Total is the classified part of Waiting: the cards the deck can deal
 	// now. The unclassified rest is grouped by a later request.
 	Total int `json:"total"`
+	// Agent, Person and Mine count the waiting translations by
+	// co-authorship, with the request's other filters and without its
+	// ?coauthored=, under the names the context deck's counts use.
+	Agent  int `json:"agent"`
+	Person int `json:"person"`
+	Mine   int `json:"mine"`
+}
+
+// coAuthoredCounts counts a review queue by co-authorship, as the context
+// deck's counts do (contextDeckCounts): Agent the translations an agent or
+// an AI model co-authored, Person the rest, Mine the co-authored ones the
+// caller pushed. Total is all of them.
+type coAuthoredCounts struct {
+	Total  int `json:"total"`
+	Agent  int `json:"agent"`
+	Person int `json:"person"`
+	Mine   int `json:"mine"`
 }
 
 type reviewDeckResponse struct {
@@ -268,6 +285,11 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	directedBy, _ := c.Get("user_id").(string)
+	co, err := deckCoAuthoredCounts(ctx, decks, q, pi, directedBy)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	// While the plan holds translations back, the deck deals the desk group
 	// alone, outside the collections under every: a request for another
 	// group gets their cards only.
@@ -290,6 +312,7 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 		out.Held = &deckHeld{Count: out.Counts.Held, Reason: heldContext}
 	}
 	out.Counts.Total = out.Counts.Waiting - out.Counts.Unclassified
+	out.Counts.Agent, out.Counts.Person, out.Counts.Mine = co.waiting(held, store.CoAuthoredAgent), co.person(held), co.waiting(held, store.CoAuthoredMine)
 	if len(rows) > limit {
 		rows = rows[:limit]
 		last := rows[len(rows)-1]
@@ -662,4 +685,40 @@ func coAuthorOf(o model.Origin) (string, bool) {
 		return o.Engine, true
 	}
 	return o.Tool, true
+}
+
+// deckCoAuthoredSplits holds the deck's split counts with q's filters under
+// each co-authorship value ("" for none).
+type deckCoAuthoredSplits map[string]deckSplit
+
+// deckCoAuthoredCounts counts the deck under each co-authorship value, with
+// q's other filters. Mine is left out without a caller.
+func deckCoAuthoredCounts(ctx context.Context, decks store.ReviewDeckStore, q store.ReviewDeckQuery, pi projectInvolvement, caller string) (deckCoAuthoredSplits, error) {
+	out := deckCoAuthoredSplits{}
+	for _, v := range []string{"", store.CoAuthoredAgent, store.CoAuthoredMine} {
+		if v == store.CoAuthoredMine && caller == "" {
+			continue
+		}
+		q.CoAuthored, q.DirectedBy = v, caller
+		split, err := countDeckSplit(ctx, decks, q, pi)
+		if err != nil {
+			return nil, err
+		}
+		out[v] = split
+	}
+	return out, nil
+}
+
+// waiting is the deck's waiting count under one co-authorship value.
+func (s deckCoAuthoredSplits) waiting(held bool, value string) int {
+	split, ok := s[value]
+	if !ok {
+		return 0
+	}
+	return split.waiting(held).Waiting
+}
+
+// person is the waiting translations no agent or AI model co-authored.
+func (s deckCoAuthoredSplits) person(held bool) int {
+	return s.waiting(held, "") - s.waiting(held, store.CoAuthoredAgent)
 }
