@@ -128,20 +128,21 @@ func (m *contextAssetsMemo) put(projectID, list string, a project.ContextAssets)
 }
 
 // ReadProjectLog reads the project's operation log from its context objects:
-// every segment under log/ decoded under the project's key and merged
-// (MergeLogSegments). It reads and writes nothing else.
+// every segment under log/ decoded under the project's key (LogSegments) and
+// merged (MergeLogSegments). It reads and writes nothing else.
 func ReadProjectLog(ctx context.Context, objects ContextObjectStore, projectID string, key workspace.ProjectKey, digests map[string]string) (projector.LogReader, error) {
-	segments := make(map[string][]workspace.Op, len(digests))
+	names := make([]string, 0, len(digests))
 	for name := range digests {
-		obj, err := objects.GetContextObject(ctx, projectID, name)
-		if err != nil {
-			return nil, err
-		}
-		ops, err := workspace.DecodeSegment(obj.Data, key)
-		if err != nil {
-			return nil, fmt.Errorf("context log: segment %s: %w", name, err)
-		}
-		segments[name] = ops
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	read, err := LogSegments.Segments(ctx, objects, projectID, key, names)
+	if err != nil {
+		return nil, err
+	}
+	segments := make(map[string][]workspace.Op, len(read))
+	for _, seg := range read {
+		segments[seg.Name] = seg.Ops
 	}
 	return &readLog{objects: objects, project: projectID, ops: MergeLogSegments(segments)}, nil
 }

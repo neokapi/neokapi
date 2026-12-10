@@ -137,16 +137,6 @@ type ObjectReader interface {
 	GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error)
 }
 
-// segmentCache holds decoded segments by project, key and name. A segment is
-// never replaced, so a name read once is never read again.
-var segmentCache sync.Map
-
-type cachedSegment struct {
-	ops      []workspace.Op
-	pushedBy platstore.Pusher
-	pushedAt int64
-}
-
 // ReadProjectLog reads a project's log: each operation once, as the copy the
 // server accepted first, attributed to the segment that copy came from, and
 // numbered in the order the server accepted operations (segments by the
@@ -156,48 +146,31 @@ func ReadProjectLog(ctx context.Context, r ObjectReader, projectID string, key w
 	if err != nil {
 		return nil, err
 	}
-	type seg struct {
-		name string
-		cachedSegment
+	// The segments are decoded once for every reader of the log
+	// (platstore.LogSegments).
+	segs, err := platstore.LogSegments.Segments(ctx, r, projectID, key, names)
+	if err != nil {
+		return nil, err
 	}
-	segs := make([]seg, 0, len(names))
-	for _, name := range names {
-		ck := partjoin.NUL(projectID, string(key), name)
-		if v, ok := segmentCache.Load(ck); ok {
-			segs = append(segs, seg{name, v.(cachedSegment)})
-			continue
-		}
-		obj, err := r.GetContextObject(ctx, projectID, name)
-		if err != nil {
-			return nil, err
-		}
-		ops, err := workspace.DecodeSegment(obj.Data, key)
-		if err != nil {
-			return nil, fmt.Errorf("admission: segment %s: %w", name, err)
-		}
-		c := cachedSegment{ops: ops, pushedBy: obj.PushedBy, pushedAt: obj.PushedAt.UnixNano()}
-		segmentCache.Store(ck, c)
-		segs = append(segs, seg{name, c})
-	}
-	slices.SortFunc(segs, func(a, b seg) int {
-		if a.pushedAt != b.pushedAt {
-			if a.pushedAt < b.pushedAt {
+	slices.SortFunc(segs, func(a, b *platstore.LogSegment) int {
+		if a.PushedAt != b.PushedAt {
+			if a.PushedAt < b.PushedAt {
 				return -1
 			}
 			return 1
 		}
-		return strings.Compare(a.name, b.name)
+		return strings.Compare(a.Name, b.Name)
 	})
 	seen := map[string]bool{}
 	var out []Entry
 	for _, s := range segs {
-		writer := workspace.SegmentWriter(s.name)
-		for _, op := range s.ops {
+		writer := workspace.SegmentWriter(s.Name)
+		for _, op := range s.Ops {
 			if seen[op.ID] {
 				continue
 			}
 			seen[op.ID] = true
-			out = append(out, Entry{Op: op, Segment: s.name, Writer: writer, PushedBy: s.pushedBy, AcceptedAt: s.pushedAt, Accepted: int64(len(out) + 1)})
+			out = append(out, Entry{Op: op, Segment: s.Name, Writer: writer, PushedBy: s.PushedBy, AcceptedAt: s.PushedAt, Accepted: int64(len(out) + 1)})
 		}
 	}
 	return out, nil
