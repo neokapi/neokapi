@@ -176,10 +176,6 @@ func NewTestDBWithMaxConns(t *testing.T, maxConns int32) *storage.PgDB {
 
 	t.Cleanup(func() {
 		db.Close()
-		// Close the pool after sql.DB to stop the background health check goroutine.
-		if p := db.Pool(); p != nil {
-			p.Close()
-		}
 		_, _ = sharedDB.Exec("DROP SCHEMA " + schemaName + " CASCADE")
 	})
 
@@ -283,15 +279,15 @@ func openWithSchema(connStr, schema string, maxConns int32) (*storage.PgDB, erro
 		return nil, fmt.Errorf("create pool: %w", err)
 	}
 
-	db := stdlib.OpenDBFromPool(pool)
-	storage.ConfigureSQLOverPool(db, maxConns)
+	db := storage.WrapPgDB(stdlib.OpenDBFromPool(pool), connStr, pool)
+	storage.ConfigureSQLOverPool(db.DB, maxConns)
 
 	if err := db.PingContext(context.Background()); err != nil {
-		pool.Close()
+		db.Close()
 		return nil, fmt.Errorf("ping: %w", err)
 	}
 
-	return storage.WrapPgDB(db, connStr, pool), nil
+	return db, nil
 }
 
 // startContainer launches a PostgreSQL testcontainer and returns the connection string.
@@ -379,9 +375,6 @@ func newFromTemplate(t *testing.T, seq int, maxConns int32) *storage.PgDB {
 
 	t.Cleanup(func() {
 		db.Close()
-		if p := db.Pool(); p != nil {
-			p.Close()
-		}
 		// FORCE detaches anything still attached (PostgreSQL 13+). Without it a
 		// single connection this test forgot would leave the database behind
 		// for the rest of the run.
@@ -432,9 +425,6 @@ func ensureTemplate() (string, error) {
 	// connection cannot be copied, so this pool must not outlive the build even
 	// when the build failed.
 	db.Close()
-	if p := db.Pool(); p != nil {
-		p.Close()
-	}
 	if buildErr != nil {
 		_, _ = sharedDB.Exec(`DROP DATABASE IF EXISTS "` + name + `" WITH (FORCE)`)
 		return "", fmt.Errorf("migrate the template: %w", buildErr)
@@ -464,15 +454,15 @@ func openDatabase(connStr, database string, maxConns int32) (*storage.PgDB, erro
 		return nil, fmt.Errorf("create pool: %w", err)
 	}
 
-	db := stdlib.OpenDBFromPool(pool)
-	storage.ConfigureSQLOverPool(db, maxConns)
+	db := storage.WrapPgDB(stdlib.OpenDBFromPool(pool), poolConfig.ConnString(), pool)
+	storage.ConfigureSQLOverPool(db.DB, maxConns)
 
 	if err := db.PingContext(context.Background()); err != nil {
-		pool.Close()
+		db.Close()
 		return nil, fmt.Errorf("ping: %w", err)
 	}
 
-	return storage.WrapPgDB(db, poolConfig.ConnString(), pool), nil
+	return db, nil
 }
 
 // sanitize replaces non-alphanumeric characters with underscores for schema names.

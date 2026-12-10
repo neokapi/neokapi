@@ -1,6 +1,4 @@
-// Package connector provides the bowrain Source connector implementation
-// (push/pull/status against a Bowrain server). It is the heavy in-process
-// integration layer that turns local files into synced server state.
+// Package source synchronizes a local project with a Bowrain server.
 package source
 
 import (
@@ -42,29 +40,25 @@ import (
 	"github.com/neokapi/neokapi/host/venue/schema"
 )
 
-// Project is re-exported so callers can keep typing connector.Project.
-// In practice everyone constructs their own *bproject.Project and passes
-// it through.
+// Project pairs the local recipe with its checkout layout.
 type Project = bproject.Project
 
-// Recipe is re-exported for symmetry.
+// Recipe holds the kapi recipe and its Bowrain settings.
 type Recipe = bproject.Recipe
 
-// SyncCache is re-exported so this package can talk about the cache
-// owned by host/venue/project.
+// SyncCache records the server state used to build an incremental push.
 type SyncCache = bproject.SyncCache
 
-// FileCache is re-exported.
+// FileCache records the block and asset hashes for one file.
 type FileCache = bproject.FileCache
 
-// CachedProjectMeta is re-exported.
+// CachedProjectMeta holds the target languages last fetched from the server.
 type CachedProjectMeta = bproject.CachedProjectMeta
 
-// LoadSyncCache is re-exported.
+// LoadSyncCache reads the checkout's synchronization state.
 var LoadSyncCache = bproject.LoadSyncCache
 
-// ResolveStream is re-exported so connector code can stay
-// self-contained.
+// ResolveStream selects the stream for the checkout.
 var ResolveStream = bproject.ResolveStream
 
 // formatNameOf returns the format ID from a FormatSpec, or "" when unset.

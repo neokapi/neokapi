@@ -1,6 +1,7 @@
 package kpz
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -54,6 +55,28 @@ func TestOverlaysDeterministic(t *testing.T) {
 	db, err := b.Marshal()
 	require.NoError(t, err)
 	assert.Equal(t, da, db, "same overlay set must pack to identical bytes")
+}
+
+func TestOverlayPayloadPreservesNumbers(t *testing.T) {
+	const payload = `{"revision":9007199254740993,"weight":0.1234567890123456789}`
+	pkg := Package{Overlays: []OverlayDoc{{Kind: "review", BlockHash: "h1", Payload: json.RawMessage(payload)}}}
+	data, err := pkg.Marshal()
+	require.NoError(t, err)
+	got, err := Unmarshal(data)
+	require.NoError(t, err)
+	require.Len(t, got.Overlays, 1)
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(got.Overlays[0].Payload, &fields))
+	assert.Equal(t, "9007199254740993", string(fields["revision"]))
+	assert.Equal(t, "0.1234567890123456789", string(fields["weight"]))
+}
+
+func TestOverlayPayloadRejectsTrailingData(t *testing.T) {
+	for _, payload := range []string{"{} {}", "[]]"} {
+		pkg := Package{Overlays: []OverlayDoc{{Payload: json.RawMessage(payload)}}}
+		_, err := pkg.Marshal()
+		require.Error(t, err, payload)
+	}
 }
 
 func rootOf(t *testing.T, p *Package) string {
@@ -118,15 +141,17 @@ func TestHistoryHashChain(t *testing.T) {
 	require.NoError(t, VerifyHistory(nil))
 }
 
-// TestHistoryChainSurvivesInvalidUTF8 pins #1608: a log AppendHistory wrote must
-// verify, whatever bytes the event fields carried.
-//
-// It did not. The digest was computed over the in-memory Go string while
-// encoding/json wrote U+FFFD in place of every invalid byte, so VerifyHistory
-// recomputed the hash over different bytes and reported a log we had just
-// written as TAMPERED. A tamper-evidence signal that fires on benign input is
-// worse than no signal, and the reachable path is mundane: Step and Note carry
-// filenames, and a filename on Linux is an arbitrary byte string.
+func TestAppendHistoryAcceptsOptionalLineTerminator(t *testing.T) {
+	first := strings.TrimSuffix(string(AppendHistory(nil, HistoryEvent{Event: "pack"})), "\n")
+	for _, ending := range []string{"", "\n", "\r\n", "\n \t\n"} {
+		existing := []byte(first + ending)
+		require.NoError(t, VerifyHistory(existing))
+		got := AppendHistory(existing, HistoryEvent{Event: "finish"})
+		require.True(t, bytes.HasPrefix(got, existing))
+		require.NoError(t, VerifyHistory(got))
+	}
+}
+
 func TestHistoryChainSurvivesInvalidUTF8(t *testing.T) {
 	for name, bad := range map[string]string{
 		"lone continuation byte": "\xb1",

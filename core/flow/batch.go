@@ -125,55 +125,30 @@ func (b *BatchExecutor) Execute(ctx context.Context, toolFactories []ToolFactory
 	results := make([]BatchResult, len(files))
 	var mu sync.Mutex // protects collector calls
 
-	g, ctx := errgroup.WithContext(ctx)
-	sem := make(chan struct{}, b.config.FileConcurrency)
-
-	for i, file := range files {
-		if b.config.FailFast {
-			select {
-			case <-ctx.Done():
-				return results, g.Wait()
-			default:
+	submitted, err := runDocuments(ctx, len(files), b.config.FileConcurrency, b.config.FailFast, func(ctx context.Context, i int) error {
+		file := files[i]
+		parts, err := b.processFile(ctx, toolFactories, file)
+		if err != nil {
+			return fmt.Errorf("processing %s: %w", file.URI, err)
+		}
+		results[i] = BatchResult{URI: file.URI, Parts: parts}
+		if len(collectors) == 0 {
+			return nil
+		}
+		item := &Item{Input: &model.RawDocument{URI: file.URI}, TargetLocale: file.TargetLocale}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range collectors {
+			if err := c.Collect(ctx, item, parts); err != nil {
+				return fmt.Errorf("collector error for %s: %w", file.URI, err)
 			}
 		}
-
-		sem <- struct{}{} // acquire slot
-		g.Go(func() error {
-			defer func() { <-sem }() // release slot
-
-			parts, err := b.processFile(ctx, toolFactories, file)
-			if err != nil {
-				return fmt.Errorf("processing %s: %w", file.URI, err)
-			}
-
-			results[i] = BatchResult{
-				URI:   file.URI,
-				Parts: parts,
-			}
-
-			// Feed collectors.
-			if len(collectors) > 0 {
-				item := &Item{
-					Input: &model.RawDocument{
-						URI: file.URI,
-					},
-					TargetLocale: file.TargetLocale,
-				}
-				mu.Lock()
-				for _, c := range collectors {
-					if err := c.Collect(ctx, item, parts); err != nil {
-						mu.Unlock()
-						return fmt.Errorf("collector error for %s: %w", file.URI, err)
-					}
-				}
-				mu.Unlock()
-			}
-
-			return nil
-		})
-	}
-
-	if err := g.Wait(); err != nil {
+		return nil
+	})
+	if err != nil {
+		if submitted < len(files) && b.config.FailFast {
+			return results, err
+		}
 		return nil, err
 	}
 

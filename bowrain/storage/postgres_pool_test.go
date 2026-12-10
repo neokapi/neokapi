@@ -61,6 +61,22 @@ func TestConfigureSQLOverPoolMatchesCeilings(t *testing.T) {
 	}
 }
 
+func TestPgDBCloseReleasesPool(t *testing.T) {
+	dsn := os.Getenv("BOWRAIN_TEST_POSTGRES_URL")
+	if dsn == "" {
+		t.Skip("set BOWRAIN_TEST_POSTGRES_URL to run the pool lifecycle test")
+	}
+	db, err := OpenPostgres(dsn)
+	require.NoError(t, err)
+	pool := db.Pool()
+	t.Cleanup(pool.Close)
+	require.NoError(t, pool.Ping(t.Context()))
+
+	require.NoError(t, db.Close())
+	require.Error(t, pool.Ping(t.Context()))
+	require.NoError(t, db.Close())
+}
+
 // TestConcurrentQueriesBeyondPoolSizeAllComplete is the regression for the
 // production hang: a burst larger than the pool must queue, not strand.
 //
@@ -88,10 +104,7 @@ func TestConcurrentQueriesBeyondPoolSizeAllComplete(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			db, err := OpenPostgres(dsn + "&pool_max_conns=" + tt.poolSize)
 			require.NoError(t, err)
-			t.Cleanup(func() {
-				_ = db.Close()
-				db.Pool().Close()
-			})
+			t.Cleanup(func() { _ = db.Close() })
 
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()

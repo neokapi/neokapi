@@ -1,10 +1,7 @@
-// Package host is the cobra-free application runtime and service layer
-// shared by the kapi CLI, the kapi-bowrain plugin binary, and Kapi Desktop.
-// It owns the App runtime (registries, config, credentials, plugin host)
-// and the workflow services (flow runs, convergence, checks, coverage,
-// review, project state). The cli package is the thin Cobra presentation
-// shell over this package: command factories, flag registration, and
-// terminal output live there.
+// Package host runs the workflows shared by the kapi command line, MCP tools,
+// plugins and kapi-desktop. App owns the runtime and project stores. Commands
+// supply flags, streams and a context. The cli package adapts Cobra to this
+// interface, and embedded callers can use EnvCommand.
 package host
 
 import (
@@ -59,13 +56,13 @@ func NewEnvCommand(ctx context.Context, name string) *EnvCommand {
 // SetContext replaces the command's context.
 func (c *EnvCommand) SetContext(ctx context.Context) { c.ctx = ctx }
 
-// SetOut sets the writer OutOrStdout returns (nil → discard).
+// SetOut sets the output writer. A nil writer restores os.Stdout.
 func (c *EnvCommand) SetOut(w io.Writer) { c.out = w }
 
-// SetErr sets the writer ErrOrStderr returns (nil → discard).
+// SetErr sets the error writer. A nil writer restores os.Stderr.
 func (c *EnvCommand) SetErr(w io.Writer) { c.errW = w }
 
-// SetIn sets the reader InOrStdin returns (nil → empty).
+// SetIn sets the input reader. A nil reader restores os.Stdin.
 func (c *EnvCommand) SetIn(r io.Reader) { c.in = r }
 
 func (c *EnvCommand) Context() context.Context {

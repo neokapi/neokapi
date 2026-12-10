@@ -472,39 +472,47 @@ func TestParallelExecutionWithCollector(t *testing.T) {
 	assert.Equal(t, 3, result.Data.(int))
 }
 
-func TestParallelExecutionErrorPropagation(t *testing.T) {
-	callCount := atomic.Int64{}
-
-	f, err := flow.NewFlow("error-parallel").
-		AddToolFactory(func() (tool.Tool, error) {
-			return &tool.BaseTool{
-				ToolName: "maybe-error",
-				Annotate: func(v tool.BlockView) error {
-					n := callCount.Add(1)
-					if n == 1 {
-						return errors.New("intentional error")
-					}
-					return nil
-				},
-			}, nil
-		}).
-		Build()
-	require.NoError(t, err)
-
-	executor := flow.NewExecutor(
-		flow.WithMaxConcurrency(4),
-	)
-
-	// Create items that would trigger the error
+func TestExecutorsContinueAfterDocumentErrors(t *testing.T) {
 	items := []*flow.Item{
-		{Input: &model.RawDocument{URI: "err.html"}},
-		{Input: &model.RawDocument{URI: "ok.html"}},
+		{Input: &model.RawDocument{URI: "first"}},
+		{Input: &model.RawDocument{URI: "middle"}},
+		{Input: &model.RawDocument{URI: "last"}},
 	}
-
-	// processItemCollect closes input immediately, so the tools get no blocks.
-	// This tests that the parallel path itself works without deadlock.
-	err = executor.Execute(t.Context(), f, items)
-	require.NoError(t, err)
+	files := []flow.BatchFile{{URI: "first"}, {URI: "middle"}, {URI: "last"}}
+	for _, limit := range []int{1, 2} {
+		runs := []struct {
+			name string
+			run  func(context.Context, flow.Collector) error
+		}{
+			{"flow", func(ctx context.Context, c flow.Collector) error {
+				e := flow.NewExecutor(flow.WithMaxConcurrency(limit), flow.WithFailFast(false), flow.WithCollectors(c))
+				return e.Execute(ctx, &flow.Flow{}, items)
+			}},
+			{"batch", func(ctx context.Context, c flow.Collector) error {
+				e := flow.NewBatchExecutorWithOptions(flow.WithFileConcurrency(limit), flow.WithBatchFailFast(false))
+				_, err := e.Execute(ctx, nil, files, c)
+				return err
+			}},
+		}
+		for _, tc := range runs {
+			t.Run(fmt.Sprintf("%s/%d", tc.name, limit), func(t *testing.T) {
+				first, last := errors.New("first"), errors.New("last")
+				failures := map[string]error{"first": first, "last": last}
+				var collected atomic.Int32
+				collector := &mockCollector{collectFn: func(ctx context.Context, item *flow.Item, _ []*model.Part) error {
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					collected.Add(1)
+					return failures[item.Input.URI]
+				}}
+				err := tc.run(t.Context(), collector)
+				require.ErrorIs(t, err, first)
+				require.ErrorIs(t, err, last)
+				assert.EqualValues(t, len(items), collected.Load())
+			})
+		}
+	}
 }
 
 func TestParallelExecutionContextCancellation(t *testing.T) {
@@ -530,8 +538,7 @@ func TestParallelExecutionContextCancellation(t *testing.T) {
 	cancel()
 
 	err = executor.Execute(ctx, f, items)
-	// May or may not error depending on timing, but must not deadlock.
-	_ = err
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestSingleItemDirectTools(t *testing.T) {

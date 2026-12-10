@@ -409,7 +409,21 @@ func TestForgetProjectsUnder_ForgetsAProjectWhole(t *testing.T) {
 	}
 	require.Equal(t, 1, concepts(two), "the second checkout reads the context the first wrote")
 
-	require.NoError(t, a.ForgetProjectsUnder(ctx, labs))
+	require.NoError(t, a.ForgetProjectsUnder(ctx, one))
 	assert.Zero(t, concepts(one))
 	assert.Zero(t, concepts(two))
+}
+
+func TestShareProjectStores_KeepsAnExistingHolder(t *testing.T) {
+	owner, borrower := &App{}, &App{}
+	t.Cleanup(owner.Shutdown)
+	t.Cleanup(borrower.Shutdown)
+	root := storeRoot(t)
+	db, err := borrower.ProjectDB(t.Context(), root)
+	require.NoError(t, err)
+
+	owner.ShareProjectStores(borrower)
+	again, err := borrower.ProjectDB(t.Context(), root)
+	require.NoError(t, err)
+	require.Same(t, db, again)
 }

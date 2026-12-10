@@ -1,8 +1,10 @@
-// Package gen (see gen.go) regenerates the CLI help-string inventory that
-// the host module embeds (host/i18n/commands.json). The go:generate
-// directive below runs from this directory in the cli module — the
-// generator needs the cobra factories, which live here, while the emitted
-// inventory ships with the cobra-free host/i18n package.
+// Package gen builds the translation inventory for kapi command and flag help,
+// terminal output and kapi-desktop menus. It walks the same command tree as
+// the binary so each catalog key matches the lookup at display time.
+//
+// Run go generate ./cli/i18ngen from the repository root to refresh
+// host/i18n/commands.json. Keeping the generator in cli lets the host embed
+// the resulting catalogs independently of Cobra.
 package gen
 
 //go:generate go run ./cmd ../../host/i18n/commands.json

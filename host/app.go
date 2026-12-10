@@ -1,5 +1,3 @@
-// Package cli provides a shared CLI base for neokapi CLI tools.
-// CLI tools build on this package, selecting which commands to expose.
 package host
 
 import (
@@ -29,8 +27,8 @@ import (
 	"github.com/neokapi/neokapi/host/pluginhost"
 )
 
-// App holds shared CLI state that is initialized during PersistentPreRun.
-// CLI tools create an App instance and attach shared commands.
+// App holds the registries, configuration and project stores used by host services.
+// The embedding application owns its lifetime and calls Shutdown after its last run.
 type App struct {
 	FormatReg  *registry.FormatRegistry
 	ToolReg    *registry.ToolRegistry
@@ -571,14 +569,9 @@ func isGlobPattern(s string) bool {
 	return strings.ContainsAny(s, "*?[{")
 }
 
-// AddCommandGroups registers Cobra command groups on the root command for
-// sectioned --help output (convergence-first layout, #1078 C1).
-//
-
-// Shutdown cleans up plugin resources (stops Mode-C daemons, etc.). Must
-// be called before the process exits, typically from main() after
-// Execute() returns, to ensure cleanup runs even when RunE returns an
-// error.
+// Shutdown writes any pending prompt transcript, stops plugin processes and
+// closes the project stores. Call it after command execution, including when
+// the command returns an error.
 func (a *App) Shutdown() {
 	// Render the --explain transcript before tearing anything down, so the user
 	// sees the prompts even when the run itself failed.

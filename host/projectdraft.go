@@ -51,7 +51,7 @@ func (a *App) BindDraftProject(root string, key workspace.ProjectKey, stateDir s
 	s := a.ensureProjectStores()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, open := s.dbs[abs]; open {
+	if _, open := s.checkouts[abs]; open {
 		if d, ok := s.drafts[abs]; ok && d.stateDir == stateDir && d.key == key {
 			return nil
 		}

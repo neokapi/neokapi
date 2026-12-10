@@ -1,6 +1,5 @@
-// Package backend provides the Wails v3 service for Kapi.
-// It exposes format/tool registries, plugin management, credential storage,
-// .kapi project file operations, and flow execution to the React frontend.
+// Package backend implements the Wails service for kapi-desktop. It manages
+// project tabs and connects the frontend to the shared host services.
 package backend
 
 import (
@@ -19,9 +18,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	// Blank-import the cli package so its init() registrations run in the desktop
-	// too (command factories, MCP tools, and any cli-registered AI providers),
-	// keeping the desktop's tool and provider lists in sync with the CLI.
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/flow"
 	fmtschema "github.com/neokapi/neokapi/core/format/schema"
@@ -62,15 +58,14 @@ type App struct {
 	schemaReg *fmtschema.SchemaRegistry
 	pluginDir string
 
-	// pluginRuntime owns the live plugin host, the Mode-C daemon pool that backs
-	// plugin-provided formats (e.g. okapi-bridge's okf_*), and the discover→wire
-	// sequence. It is the same pluginhost.Runtime the CLI uses, so the lifecycle logic
-	// lives in one place. watchCancel stops the directory watcher that picks up
-	// plugins installed or removed by another process (e.g. `kapi plugins
-	// install` run in a terminal). The daemon pool is torn down in
-	// ServiceShutdown.
+	// pluginRuntime owns plugin discovery and the daemon pool for plugin formats.
 	pluginRuntime *pluginhost.Runtime
-	watchCancel   context.CancelFunc
+
+	// Directory watchers live until the service shuts down. Each project tab
+	// can cancel its own watcher earlier when it closes or changes folders.
+	watchCtx        context.Context
+	stopWatching    context.CancelFunc
+	pluginWatchOnce sync.Once
 
 	// i18n localizes metadata on the way out of Wails methods so the
 	// React frontend's tool palette and schema forms render in the
@@ -204,7 +199,10 @@ func NewApp() *App {
 	// format from both.
 	formatReg.SetDefaultEngine(aiCfg.FormatEngine())
 
+	watchCtx, stopWatching := context.WithCancel(context.Background())
 	app := &App{
+		watchCtx:      watchCtx,
+		stopWatching:  stopWatching,
 		runState:      newRunner(),
 		formatReg:     formatReg,
 		toolReg:       toolReg,
@@ -376,6 +374,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 // ServiceShutdown is called by Wails v3 during application shutdown.
 func (a *App) ServiceShutdown() error {
 	a.logger.Println("service shutting down")
+	a.stopWatching()
 	if a.wsWatcher != nil {
 		a.wsWatcher.Stop()
 	}
@@ -384,9 +383,6 @@ func (a *App) ServiceShutdown() error {
 	}
 	a.memoryHandles.CloseAll()
 	a.tbHandles.CloseAll()
-	if a.watchCancel != nil {
-		a.watchCancel()
-	}
 	a.pluginRuntime.Shutdown()
 	// Last: the project stores. The handle stores above may hold borrowed
 	// content-memory and terms handles onto them, and a plugin daemon shutting
@@ -441,14 +437,11 @@ func (a *App) rescanPlugins() {
 // projects re-check their plugin requirements and reload. In-app install/remove
 // already rescans synchronously, so the watcher only fires for external change.
 func (a *App) startPluginWatch() {
-	if a.watchCancel != nil {
-		return // already watching
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	a.watchCancel = cancel
-	go a.pluginRuntime.Watch(ctx, 3*time.Second, func(*pluginhost.Host) {
-		a.logger.Println("plugin change detected on disk, rescanned")
-		a.pluginsChanged(false)
+	a.pluginWatchOnce.Do(func() {
+		go a.pluginRuntime.Watch(a.watchCtx, 3*time.Second, func(*pluginhost.Host) {
+			a.logger.Println("plugin change detected on disk, rescanned")
+			a.pluginsChanged(false)
+		})
 	})
 }
 
@@ -556,11 +549,11 @@ func (a *App) NewProject(name, sourceLang string, targetLangs []string, savePath
 		Project:      proj,
 		workspaceKey: workspaceKeyFor(proj, filepath.Dir(savePath)),
 	}
+	a.startWatcher(op)
 	a.mu.Lock()
 	a.projects[tabID] = op
 	a.mu.Unlock()
 
-	a.startWatcher(op)
 	a.registerInWorkspace(op)
 	return &TabInfo{ID: tabID, Name: displayName, Path: savePath, RecipeWritten: true}, nil
 }
@@ -574,9 +567,7 @@ func (a *App) startWatcher(op *openProject) {
 	if broadFolder(dir) {
 		return
 	}
-	fw := newFileWatcher(a, op.ID, dir)
-	op.watcher = fw
-	fw.Start()
+	op.watcher = watchProjectFiles(a, op.ID, dir)
 }
 
 // projectDisplayName returns the project name for display purposes.
@@ -663,11 +654,11 @@ func (a *App) OpenProject(path string) (*TabInfo, error) {
 	// Auto-open project-scoped content memory and terms if present.
 	a.autoOpenProjectResources(op)
 
+	a.startWatcher(op)
 	a.mu.Lock()
 	a.projects[tabID] = op
 	a.mu.Unlock()
 
-	a.startWatcher(op)
 	a.registerInWorkspace(op)
 	info := tabInfoOf(op)
 	return &info, nil
@@ -703,11 +694,11 @@ func (a *App) openFolder(recipe string) (*TabInfo, error) {
 
 	a.autoOpenProjectResources(op)
 
+	a.startWatcher(op)
 	a.mu.Lock()
 	a.projects[op.ID] = op
 	a.mu.Unlock()
 
-	a.startWatcher(op)
 	info := tabInfoOf(op)
 	return &info, nil
 }
@@ -765,7 +756,7 @@ func (a *App) CloseProject(tabID string) {
 // to a database at its old location.
 func (a *App) releaseProjectResources(op *openProject) {
 	if op.watcher != nil {
-		op.watcher.Stop()
+		op.watcher.stop()
 		op.watcher = nil
 	}
 	if op.memoryHandle != "" {

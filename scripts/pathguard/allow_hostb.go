@@ -52,7 +52,6 @@ var allowHostB = map[string]string{
 
 	// kapi's own files in the project state directory.
 	"host/merge.go:restoreRedactedBlocks":  "the batch vault in the checkout's vault under the data root (Layout.LocalStateDir), which no checkout supplies; the batch ID is checked as one path segment",
-	"host/projectstore.go:ProjectDB":       "stats the project store in the checkout's state directory under the data root (Layout.LocalStateDir), which no checkout supplies, or a draft's state under the data directory",
 	"host/redactpolicy.go:ensureVaultDir":  "creates the vault's directory in the checkout's state directory under the data root, which every caller prepared with PrepareVault and no checkout supplies",
 	"host/workhome_redact.go:valuesFor":    "the project vault in the checkout's state directory under the data root (Layout.LocalStateDir), which no checkout supplies, prepared by newRecordRedaction",
 	"host/workspace.go:copyContentToFile":  "writes a package member into the .kpz shadow cache in the user cache directory under its base name, or a skeleton into the unpack batch directory, which EnsureExtractionDir created in the checkout's state directory under the data root, which no checkout supplies",

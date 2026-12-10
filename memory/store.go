@@ -70,9 +70,8 @@ type Store interface {
 	// the import loop completes.
 	UpdateImportSessionCount(ctx context.Context, id string, count int) error
 
-	// DeleteImportSession removes a session row. Origins referencing it
-	// have their session_id cleared to empty via the FK's ON DELETE
-	// SET NULL behavior, the entries themselves are not affected.
+	// DeleteImportSession removes a session and clears its ID from all
+	// referencing origins in the same operation. The entries retain their origins.
 	DeleteImportSession(ctx context.Context, id string) error
 }
 
