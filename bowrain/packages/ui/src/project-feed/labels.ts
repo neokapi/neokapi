@@ -2,7 +2,13 @@
 // states and typed counts; each is worded here, with the language's plural
 // rules, and nothing is built from a server sentence.
 import { t } from "@neokapi/i18n-react/runtime";
-import type { FeedActorKind, FeedCard, FeedCount, FeedEntry } from "@neokapi/bowrain-client";
+import type {
+  FeedActor,
+  FeedActorKind,
+  FeedCard,
+  FeedCount,
+  FeedEntry,
+} from "@neokapi/bowrain-client";
 import { ageOf, mainCount, targetChanges } from "@neokapi/bowrain-client";
 
 /** The label of a feed kind: Push, Run, Review. */
@@ -214,8 +220,36 @@ export function entryTitle(e: FeedEntry, locale: string): string {
   return object ? `${kindLabel(e.kind)} · ${object}` : kindLabel(e.kind);
 }
 
-/** Who did it, as a card names them. A tool's name is capitalised. */
+/**
+ * Whether an agent co-authored the entry for a member. As in git, the member
+ * is then the entry's author and the agent a co-author.
+ */
+export function coAuthored(e: FeedEntry): boolean {
+  return e.actor.kind === "agent" && !!e.on_behalf_of?.name;
+}
+
+/** Who the entry is by: the member an agent worked for, or the actor. */
+export function authorOf(e: FeedEntry): FeedActor {
+  const m = e.on_behalf_of;
+  return coAuthored(e) && m
+    ? { id: m.id, kind: "person", name: m.name, viewer: m.viewer }
+    : e.actor;
+}
+
+/** The agent that co-authored the entry, as the line beside its author names it. */
+export function coAuthorLine(e: FeedEntry): string | undefined {
+  if (!coAuthored(e)) return undefined;
+  return e.actor.name
+    ? t("Co-authored by {name}", { name: e.actor.name })
+    : t("Co-authored by an agent");
+}
+
+/**
+ * Who did it, as a card names them: the member an agent worked for, or the
+ * actor. A tool's name is capitalised.
+ */
 export function actorName(e: FeedEntry): string {
+  if (coAuthored(e)) return e.on_behalf_of?.name || t("Someone");
   if (e.actor.kind === "tool" && e.actor.name) {
     return e.actor.name.charAt(0).toUpperCase() + e.actor.name.slice(1);
   }

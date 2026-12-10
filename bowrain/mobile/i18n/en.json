@@ -778,6 +778,8 @@
     },
     "forMember": "for {{name}}",
     "forYou": "for you",
+    "coAuthoredBy": "Co-authored by {{name}}",
+    "coAuthoredByAgent": "Co-authored by an agent",
     "showAll_one": "Show {{count, number}} more",
     "showAll_other": "Show {{count, number}} more",
     "showLess": "Show less",

@@ -18,6 +18,8 @@ import { ChevronDown, ChevronUp, GitBranch, Settings, Sparkles } from "../compon
 import {
   actionText,
   actorName,
+  authorOf,
+  coAuthorLine,
   ageText,
   countText,
   foldedActionText,
@@ -527,10 +529,7 @@ export function FeedCard({ card, onOpen, onOpenLanguage }: FeedCardProps) {
   }
   const name = actorName(lead);
   const folded = card.entries.length > 1;
-  const forMember =
-    lead.actor.kind === "agent" && lead.on_behalf_of?.name
-      ? t("for {name}", { name: lead.on_behalf_of.name })
-      : undefined;
+  const coAuthor = coAuthorLine(lead);
 
   return (
     <article data-slot="feed-card" data-kind={lead.kind} className={CARD}>
@@ -547,7 +546,7 @@ export function FeedCard({ card, onOpen, onOpenLanguage }: FeedCardProps) {
         }}
       >
         <div className="flex gap-3">
-          <FeedAvatar actor={lead.actor} name={name} />
+          <FeedAvatar actor={authorOf(lead)} name={name} />
           <div className="min-w-0 flex-1">
             <p className="text-[15px] leading-5 text-foreground">
               <span className="font-semibold" translate="no">
@@ -556,11 +555,7 @@ export function FeedCard({ card, onOpen, onOpenLanguage }: FeedCardProps) {
               {foldedActionText(card, locale)}
             </p>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
-              {forMember && (
-                <>
-                  <span translate="no">{forMember}</span> ·{" "}
-                </>
-              )}
+              {coAuthor && <>{coAuthor} · </>}
               <time
                 dateTime={lead.at}
                 title={new Date(lead.at).toLocaleString(locale || undefined)}
