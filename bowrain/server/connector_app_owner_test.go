@@ -42,6 +42,7 @@ func TestRequireAppRepoOwner(t *testing.T) {
 	}))
 	t.Cleanup(gh.Close)
 	require.NoError(t, app.SetAPIBase(gh.URL))
+	app.SetWebHost("github.com")
 	s.GitHubApp = app
 	_, err = s.ForgeInstallationStore.Claim(t.Context(), 42, "ws1")
 	require.NoError(t, err)
@@ -66,6 +67,26 @@ func TestRequireAppRepoOwner(t *testing.T) {
 		code, err := check("forge", map[string]string{"auth": "app", "repo": repo})
 		require.ErrorIs(t, err, errAccessDenied, name)
 		assert.Equal(t, http.StatusNotFound, code, name)
+	}
+
+	// The token is minted for the parsed path and the clone goes to the URL's
+	// host, so a URL whose host or path could be read two ways is refused
+	// before any installation is looked up.
+	for name, repo := range map[string]string{
+		"another host":           "https://evil.example/acme/site.git",
+		"host lookalike":         "https://github.com.evil.example/acme/site.git",
+		"credentials in the url": "https://x:y@github.com/acme/site.git",
+		"a port":                 "https://github.com:8443/acme/site.git",
+		"extra path segment":     "https://github.com/acme/site/extra.git",
+		"dot-dot segment":        "https://github.com/acme/../site.git",
+		"percent-encoded slash":  "https://github.com/acme%2Fsite/x.git",
+		"query":                  "https://github.com/acme/site.git?x=1",
+		"fragment":               "https://github.com/acme/site.git#x",
+		"plain http":             "http://github.com/acme/site.git",
+	} {
+		code, err := check("forge", map[string]string{"auth": "app", "repo": repo})
+		require.ErrorIs(t, err, errAccessDenied, name)
+		assert.Equal(t, http.StatusBadRequest, code, name)
 	}
 
 	_, err = check("forge", map[string]string{"token": "ghp_x", "repo": "https://github.com/rival/app.git"})

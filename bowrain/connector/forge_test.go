@@ -6,6 +6,8 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,7 +92,72 @@ func TestNewForgeConnectorValidation(t *testing.T) {
 	cfg["auth"] = "app"
 	cfg["repo"] = "https://gitlab.com/acme/site.git"
 	_, err = NewForgeConnectorWithApp(reg, cfg, app)
+	require.ErrorContains(t, err, "not on github.com")
+
+	cfg = base()
+	cfg["auth"] = "app"
+	cfg["forge"] = "gitlab"
+	_, err = NewForgeConnectorWithApp(reg, cfg, app)
 	require.ErrorContains(t, err, "GitLab uses a project access token")
+
+	// App mode clones from a URL built from the validated parts.
+	cfg = base()
+	delete(cfg, "token")
+	cfg["auth"] = "app"
+	cfg["repo"] = "https://GitHub.com/acme/site"
+	c, err = NewForgeConnectorWithApp(reg, cfg, app)
+	require.NoError(t, err)
+	assert.Equal(t, "https://github.com/acme/site.git", c.git.repoURL)
+}
+
+// TestForgeAppTokenNeedsOwnership: an app-mode connector mints an installation
+// token only when the installation belongs to the connector's workspace, so a
+// connector persisted before the API checked ownership cannot use another
+// workspace's installation.
+func TestForgeAppTokenNeedsOwnership(t *testing.T) {
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/acme/site/installation":
+			_, _ = w.Write([]byte(`{"id":7}`))
+		case "/app/installations/7/access_tokens":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"token":"ghs_minted","expires_at":"2099-01-01T00:00:00Z"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer gh.Close()
+	app := testGitHubApp(t)
+	require.NoError(t, app.SetAPIBase(gh.URL))
+	app.SetWebHost("github.com")
+
+	owners := map[string]bool{"ws-owner": true}
+	owner := func(_ context.Context, instID int64, ws string) (bool, error) {
+		return instID == 7 && owners[ws], nil
+	}
+	build := func(ws string, check InstallationOwner) *ForgeConnector {
+		t.Helper()
+		cfg := map[string]string{
+			"repo": "https://github.com/acme/site.git", "auth": "app",
+			"project_id": "p1", WorkspaceConfigKey: ws,
+		}
+		c, err := newForgeConnector(registry.NewFormatRegistry(), cfg, app, check)
+		require.NoError(t, err)
+		return c
+	}
+
+	tok, err := build("ws-owner", owner).tokenFor(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "ghs_minted", tok)
+
+	_, err = build("ws-other", owner).tokenFor(t.Context())
+	require.ErrorContains(t, err, "does not belong to this workspace")
+
+	_, err = build("", owner).tokenFor(t.Context())
+	require.Error(t, err, "a connector with no workspace mints nothing")
+
+	_, err = build("ws-owner", nil).tokenFor(t.Context())
+	require.Error(t, err, "no owner check means no token")
 }
 
 // testGitHubApp builds a GitHubApp with a throwaway key for construction-level

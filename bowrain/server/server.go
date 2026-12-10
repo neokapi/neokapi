@@ -487,9 +487,17 @@ func NewServer(cfg Config) *Server {
 	// `auth: app` (per-installation tokens, no stored credentials) and the
 	// app-level webhook endpoint accepts pushes for every installation. Wired
 	// before connector rehydration so persisted app-mode configs come back.
+	var installOwner *Server // set once s exists below; read at token time
 	githubApp := newGitHubApp(&cfg)
 	if githubApp != nil {
-		connector.RegisterForgeApp(connReg, formatReg, githubApp)
+		// The owner check reads the server's installation store, which is
+		// built later in this function; resolve it at token time.
+		connector.RegisterForgeApp(connReg, formatReg, githubApp, func(ctx context.Context, instID int64, wsID string) (bool, error) {
+			if installOwner == nil || installOwner.ForgeInstallationStore == nil {
+				return false, nil
+			}
+			return installOwner.ForgeInstallationStore.OwnedBy(ctx, instID, wsID)
+		})
 	}
 
 	s := &Server{
@@ -505,6 +513,7 @@ func NewServer(cfg Config) *Server {
 		pulseCache:      newPulseCache(),
 		posthogDemand:   newPostHogDemandCache(),
 	}
+	installOwner = s
 
 	// Build the at-rest secrets cipher once (also seals the short-lived elevated
 	// access token for passkey step-up). An invalid/empty key is pass-through.

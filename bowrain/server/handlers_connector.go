@@ -17,7 +17,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
-	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -664,7 +663,7 @@ func (s *Server) requireAppRepoOwner(c *echo.Context, wsID, connType string, con
 	if s.GitHubApp == nil || s.ForgeInstallationStore == nil || wsID == "" {
 		return notFound()
 	}
-	repo, err := forge.ParseRepo(config["repo"])
+	repo, err := s.GitHubApp.AppRepo(config["repo"])
 	if err != nil {
 		_ = apiErr(c, http.StatusBadRequest, err.Error())
 		return errAccessDenied

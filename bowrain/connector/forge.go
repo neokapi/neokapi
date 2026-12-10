@@ -91,11 +91,13 @@ const DefaultDeliveryBranch = "bowrain/translations"
 //	                its runs through this connector; it only carries files a
 //	                client delivers (DeliverFiles)
 type ForgeConnector struct {
-	git   *GitConnector
-	kind  forge.Kind
-	repo  forge.Repo
-	token string           // static token; empty in app mode
-	app   *forge.GitHubApp // set in app mode: tokens minted per delivery
+	owner       InstallationOwner // app mode: who may use an installation
+	workspaceID string            // the workspace the connector belongs to
+	git         *GitConnector
+	kind        forge.Kind
+	repo        forge.Repo
+	token       string           // static token; empty in app mode
+	app         *forge.GitHubApp // set in app mode: tokens minted per delivery
 
 	projectID      string
 	deliveryBranch string
@@ -120,13 +122,39 @@ func NewForgeConnector(formatReg *registry.FormatRegistry, config map[string]str
 // token of its own, a per-installation access token is minted for every
 // delivery. Static-token configs behave exactly as NewForgeConnector.
 func NewForgeConnectorWithApp(formatReg *registry.FormatRegistry, config map[string]string, app *forge.GitHubApp) (*ForgeConnector, error) {
-	repo, err := forge.ParseRepo(config["repo"])
-	if err != nil {
-		return nil, err
-	}
+	return newForgeConnector(formatReg, config, app, nil)
+}
+
+// InstallationOwner reports whether a workspace owns a GitHub App
+// installation. The forge connector asks it before every token it mints, so a
+// connector can only act on repositories its own workspace installed the app
+// on, whenever and however the connector was created.
+type InstallationOwner func(ctx context.Context, installationID int64, workspaceID string) (bool, error)
+
+// WorkspaceConfigKey is the config key the connector service sets to the
+// workspace a connector belongs to. It overwrites any value a caller sent.
+const WorkspaceConfigKey = "workspace_id"
+
+func newForgeConnector(formatReg *registry.FormatRegistry, config map[string]string, app *forge.GitHubApp, owner InstallationOwner) (*ForgeConnector, error) {
 	appMode := config["auth"] == "app"
 	if appMode && app == nil {
 		return nil, errors.New("forge connector: auth 'app' needs the server's GitHub App configured (GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY / GITHUB_APP_WEBHOOK_SECRET)")
+	}
+	var repo forge.Repo
+	var err error
+	if appMode {
+		// An installation token goes to this host for this path, so both come
+		// from validated parts, never from the caller's string.
+		if repo, err = app.AppRepo(config["repo"]); err != nil {
+			return nil, err
+		}
+		if kind := config["forge"]; kind != "" && forge.Kind(kind) != forge.KindGitHub {
+			return nil, errors.New("forge connector: auth 'app' is a GitHub App. GitLab uses a project access token")
+		}
+		config = maps.Clone(config)
+		config["repo"] = app.CloneURL(repo)
+	} else if repo, err = forge.ParseRepo(config["repo"]); err != nil {
+		return nil, err
 	}
 	token := config["token"]
 	if token == "" && !appMode {
@@ -206,6 +234,8 @@ func NewForgeConnectorWithApp(formatReg *registry.FormatRegistry, config map[str
 		repo:           repo,
 		token:          token,
 		app:            appIfMode(appMode, app),
+		owner:          owner,
+		workspaceID:    config[WorkspaceConfigKey],
 		projectID:      projectID,
 		deliveryBranch: deliveryBranch,
 		prTitle:        prTitle,
@@ -229,10 +259,24 @@ func appIfMode(appMode bool, app *forge.GitHubApp) *forge.GitHubApp {
 // tokenFor resolves the credential for one delivery: the static token, or a
 // freshly minted installation token in app mode.
 func (c *ForgeConnector) tokenFor(ctx context.Context) (string, error) {
-	if c.app != nil {
-		return c.app.TokenForRepo(ctx, c.repo.Path)
+	if c.app == nil {
+		return c.token, nil
 	}
-	return c.token, nil
+	instID, err := c.app.InstallationForRepo(ctx, c.repo.Path)
+	if err != nil {
+		return "", err
+	}
+	if c.owner == nil || c.workspaceID == "" {
+		return "", errors.New("forge connector: no installation owner check is configured, so no app token is minted")
+	}
+	owned, err := c.owner(ctx, instID, c.workspaceID)
+	if err != nil {
+		return "", fmt.Errorf("check the installation's workspace: %w", err)
+	}
+	if !owned {
+		return "", fmt.Errorf("the GitHub App installation for %s does not belong to this workspace", c.repo.Path)
+	}
+	return c.app.InstallationToken(ctx, instID)
 }
 
 // ProjectID returns the Bowrain project this repository feeds.
