@@ -24,7 +24,6 @@ From GitHub's documentation ("Triggering a workflow from a workflow", and
 | Workflow | What it pushes | What happens to CI |
 | --- | --- | --- |
 | `release-docs.yml` (update) | force-pushes `bot/release-downloads-<track>` and opens its pull request | runs wait for approval |
-| `dogfood-sync.yml` | `bot/dogfood-sync` through `scripts/auto-pr.sh` | runs wait for approval |
 | `evals-refresh.yml` (model-drift, eval-publish) | `bot/evals-model-prices`, `bot/evals-dashboards` through `scripts/auto-pr.sh` | runs wait for approval |
 | the catalog workflow (job `catalogs`) | a catalog commit to a same-repo pull request's branch, from its auto-fix script | the bot commit's runs wait for approval |
 | `dependabot-go-tidy.yml`, `dependabot-pnpm-relock.yml` | a tidy or relock commit to the Dependabot branch | the bot commit's runs wait for approval |

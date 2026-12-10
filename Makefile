@@ -1470,7 +1470,7 @@ L10N_LANGS := nb
 # would stop being the local, credential-free pass over the committed context
 # that a developer, a fresh clone and the derived-artifact gate all depend on.
 # Discovering no plugins is what keeps the venue local; the nightly
-# (dogfood-sync.yml) is where the server venue runs, deliberately.
+# (converge-content.yml) is where the server venue runs, deliberately.
 KAPI_LOOP_ENV := KAPI_PLUGINS_DIR_ONLY=1
 
 KAPI_DESKTOP_FRONTEND := $(KAPI_DESKTOP_DIR)/frontend

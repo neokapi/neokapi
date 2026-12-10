@@ -108,6 +108,11 @@ func (s *Server) HandleForgeWebhook(c *echo.Context) error {
 // recorded on the connector row for the status path. The connector stays bound
 // either way.
 func (s *Server) forgeIngest(ctx context.Context, cfg bstore.ConnectorConfig, ev forge.PushEvent, source string) {
+	if deliveryOnly(cfg) {
+		slog.InfoContext(ctx, "forge ingest: skipped, the connector only delivers",
+			"connector", cfg.ID, "project", cfg.Config["project_id"], "source", source)
+		return
+	}
 	projectID := cfg.Config["project_id"]
 	workspaceID := cfg.WorkspaceID
 	connectorID := cfg.ID
@@ -392,7 +397,7 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 	}
 	var bound []bstore.ConnectorConfig
 	for _, cfg := range configs {
-		if cfg.Type == "forge" && cfg.Config["project_id"] == ev.ProjectID {
+		if cfg.Type == "forge" && cfg.Config["project_id"] == ev.ProjectID && !deliveryOnly(cfg) {
 			bound = append(bound, cfg)
 		}
 	}
@@ -567,4 +572,14 @@ func forgeDeliveryReport(ev platev.Event, proj *platstore.Project) (title, body 
 		b.WriteString("Every gated locale cleared its ship gate.")
 	}
 	return title, b.String()
+}
+
+// deliveryOnly reports a forge connector configured with `delivery_only:
+// true`. Such a connector carries a client's files to the repository
+// (HandleDeliverFiles) and does nothing else: a push to the repository
+// ingests nothing, and a convergence run on the server delivers nothing
+// through it. A project whose content a client converges, as kapi up does in
+// CI, binds its repository this way.
+func deliveryOnly(cfg bstore.ConnectorConfig) bool {
+	return cfg.Config["delivery_only"] == "true"
 }

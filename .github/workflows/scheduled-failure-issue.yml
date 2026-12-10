@@ -17,7 +17,7 @@ on:
     workflows:
       - Nightly
       - E2E
-      - Dogfood Sync
+      - Converge content
       - Container Scan
       - Contract Audit
       - Tool versions

@@ -87,6 +87,9 @@ const DefaultDeliveryBranch = "bowrain/translations"
 //	delivery_branch head branch for deliveries (default bowrain/translations)
 //	pr_title        title for the delivery PR/MR (default "Update translations")
 //	pr_labels       comma-separated labels for the delivery PR/MR
+//	delivery_only   "true": the server neither ingests pushes nor delivers
+//	                its runs through this connector; it only carries files a
+//	                client delivers (DeliverFiles)
 type ForgeConnector struct {
 	git   *GitConnector
 	kind  forge.Kind

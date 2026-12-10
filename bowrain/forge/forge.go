@@ -1,4 +1,4 @@
-// Package forge talks to git forges — GitHub and GitLab — for the delivery
+// Package forge talks to git forges, GitHub and GitLab, for the delivery
 // tier: verifying inbound push webhooks and keeping one open pull/merge
 // request per project up to date with the produced translations.
 //
@@ -35,7 +35,7 @@ const (
 
 // KindForRepo infers the forge kind from a repository URL. github.com maps to
 // GitHub; anything else defaults to GitLab, which covers gitlab.com and
-// self-managed GitLab instances — the common self-hosted case. An explicit
+// self-managed GitLab instances, the common self-hosted case. An explicit
 // connector config overrides the inference.
 func KindForRepo(repoURL string) Kind {
 	u, err := url.Parse(repoURL)
@@ -93,7 +93,7 @@ type Client interface {
 }
 
 // NewClient returns the client for a forge kind. The token is an API token
-// with rights to read and create pull/merge requests on the repository —
+// with rights to read and create pull/merge requests on the repository:
 // a GitHub fine-grained PAT (contents + pull requests) or a GitLab project
 // access token (api scope).
 // The client is circuit-broken per forge kind, so a GitHub outage never
@@ -161,7 +161,7 @@ func (g *githubClient) do(ctx context.Context, method, u string, body any, out a
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("github %s %s: %s: %s", method, u, resp.Status, strings.TrimSpace(string(msg)))
+		return &APIError{Method: method, URL: u, Status: resp.Status, Code: resp.StatusCode, Message: strings.TrimSpace(string(msg))}
 	}
 	if out != nil {
 		return json.NewDecoder(resp.Body).Decode(out)
@@ -313,8 +313,8 @@ func (g *gitlabClient) EnsureDeliveryPR(ctx context.Context, req DeliveryRequest
 // ---------------------------------------------------------------------------
 // Inbound webhooks
 
-// VerifyGitHubSignature checks the X-Hub-Signature-256 header — an HMAC-SHA256
-// of the raw request body keyed with the webhook secret — in constant time.
+// VerifyGitHubSignature checks the X-Hub-Signature-256 header, an HMAC-SHA256
+// of the raw request body keyed with the webhook secret, in constant time.
 func VerifyGitHubSignature(secret string, body []byte, header string) bool {
 	const prefix = "sha256="
 	if !strings.HasPrefix(header, prefix) {
@@ -329,8 +329,8 @@ func VerifyGitHubSignature(secret string, body []byte, header string) bool {
 	return hmac.Equal(mac.Sum(nil), want)
 }
 
-// VerifyGitLabToken checks the X-Gitlab-Token header — GitLab sends the
-// secret verbatim — in constant time.
+// VerifyGitLabToken checks the X-Gitlab-Token header, which GitLab sends
+// verbatim, in constant time.
 func VerifyGitLabToken(secret, header string) bool {
 	return len(secret) > 0 && hmac.Equal([]byte(secret), []byte(header))
 }
@@ -342,7 +342,7 @@ type PushEvent struct {
 }
 
 // ParsePushEvent decodes a push webhook payload from either forge. Non-push
-// payloads (or non-branch refs, e.g. tags) return ok=false — callers ignore
+// payloads (or non-branch refs, e.g. tags) return ok=false. Callers ignore
 // them rather than erroring, since forges send many event types to one hook.
 func ParsePushEvent(kind Kind, body []byte) (PushEvent, bool) {
 	const branchRefPrefix = "refs/heads/"
@@ -383,8 +383,8 @@ type InstallationEvent struct {
 
 // ParseInstallationEvent decodes the app-level installation-lifecycle payloads
 // ("installation" and "installation_repositories"), which both nest the same
-// installation object. Payloads carrying no installation id return ok=false —
-// callers ignore them rather than erroring, since one app hook receives every
+// installation object. Payloads carrying no installation id return ok=false.
+// Callers ignore them rather than erroring, since one app hook receives every
 // event type GitHub sends.
 //
 // The account is read for display and operator diagnosis only. Nothing here
