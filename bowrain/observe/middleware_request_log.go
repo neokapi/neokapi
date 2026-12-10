@@ -37,11 +37,12 @@ type RequestLogConfig struct {
 // bytes read from the request and written to the response. The record does not
 // carry the client's address.
 //
-// A handler error that carries no HTTP status is answered here. It is wrapped
-// as a 500 *echo.HTTPError and passed to the Echo error handler, so the record
-// shows the status the client received. The wrapped error is then returned up
-// the chain, where the error handler finds the response already committed.
-// An HTTP error is returned unhandled and logged with its own status.
+// A handler error with no HTTP status is wrapped as a 500 *echo.HTTPError and
+// answered through the Echo error handler. A handler that already wrote a 4xx
+// or 5xx, as a permission gate writes its 403, keeps that status and is not
+// answered again. Either way the record shows the status the client received,
+// and the wrapped error goes up the chain. An HTTP error is returned unhandled
+// and logged with its own status.
 func RequestLogMiddleware(logger *slog.Logger, cfg RequestLogConfig) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -70,8 +71,17 @@ func RequestLogMiddleware(logger *slog.Logger, cfg RequestLogConfig) echo.Middle
 
 			if err != nil {
 				if _, ok := err.(echo.HTTPStatusCoder); !ok {
-					err = echo.NewHTTPError(http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError)).Wrap(err)
-					c.Echo().HTTPErrorHandler(c, err)
+					if r, rerr := echo.UnwrapResponse(c.Response()); rerr == nil && r.Committed && r.Status >= http.StatusBadRequest {
+						// The handler refused the request before it returned
+						// the error, as a permission gate does: the client has
+						// that status, so the error carries it. An error after
+						// a success status, such as a stream that broke
+						// midway, stays a 500.
+						err = echo.NewHTTPError(r.Status, http.StatusText(r.Status)).Wrap(err)
+					} else {
+						err = echo.NewHTTPError(http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError)).Wrap(err)
+						c.Echo().HTTPErrorHandler(c, err)
+					}
 				}
 			}
 
