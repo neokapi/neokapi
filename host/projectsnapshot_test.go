@@ -200,6 +200,33 @@ func TestProjectSnapshot_ServesAnUnchangedCheck(t *testing.T) {
 	assert.Equal(t, comparable(t, want), got)
 }
 
+// A check served from the snapshot before the voice profile changes is
+// computed again after it, with the files aged so the change is old enough to
+// trust, and reports what the new profile finds.
+func TestProjectSnapshot_NoticesAChangedVoiceProfile(t *testing.T) {
+	app, root := spacesProject(t)
+	_, _ = snapshotCheck(t, app, root)
+	before, served := snapshotCheck(t, app, root)
+	require.True(t, served, "the unchanged project's check is served from the snapshot")
+
+	writeRel(t, root, ".kapi/voice.yaml", "id: house\nname: House\ndescription: Plain and direct, for busy team leads.\n"+
+		"tone:\n  guidelines: Lead with the answer.\nstyle:\n  prohibited_patterns:\n    - regex: '(?i)\\bboard\\b'\n      description: say project\n")
+	_, err := app.ImportProjectContext(t.Context(), recipeOf(root), ContextImportRequest{})
+	require.NoError(t, err)
+
+	want, _ := cacheCheck(t, app, root, false, nil)
+	got, served := snapshotCheck(t, app, root)
+	assert.False(t, served, "a check after the voice profile changed is not served from the snapshot")
+	assert.Equal(t, comparable(t, want), got, "the check reports what an uncached check reports")
+	assert.NotEqual(t, before, got, "the new pattern changes the report")
+	assert.Contains(t, got, "say project", "the new pattern's finding is reported")
+
+	// The run after it records the new result and is served from it.
+	warm, served := snapshotCheck(t, app, root)
+	assert.True(t, served, "the changed project's next check is served from the snapshot")
+	assert.Equal(t, comparable(t, want), warm)
+}
+
 // A result computed at one instant is served at a later one only while no
 // validity window opens or closes between them.
 func TestProjectSnapshot_NoticesAValidityBoundary(t *testing.T) {
