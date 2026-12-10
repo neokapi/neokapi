@@ -354,17 +354,21 @@ export function ContextCard({
 
   const author = card.author;
   // As in git, the member an agent worked for is the author and the agent a
-  // co-author.
-  const coAuthored = author.agent_authored && !!author.on_behalf_of;
-  const name = (coAuthored ? author.on_behalf_of : author.name) || t("context.unknownAuthor");
+  // co-author. A tool is not a co-author: it ran for the member.
+  const ranFor = author.kind === "tool" && !author.host && !!author.on_behalf_of;
+  const coAuthored = author.agent_authored && !!author.on_behalf_of && !ranFor;
+  const name =
+    (coAuthored || ranFor ? author.on_behalf_of : author.name) || t("context.unknownAuthor");
   const agentName = author.name || t("context.agent");
   const refused = keepRefusedShown(card) ? keepRefusedKey(card) : undefined;
   const byline = [
-    coAuthored
-      ? t("context.coAuthoredBy", { name: agentName })
-      : author.agent_authored
-        ? t("context.agent")
-        : null,
+    ranFor
+      ? t("context.ranFor", { tool: author.name, member: author.on_behalf_of })
+      : coAuthored
+        ? t("context.coAuthoredBy", { name: agentName })
+        : author.agent_authored
+          ? t("context.agent")
+          : null,
     author.session ? t("context.session", { session: author.session.slice(0, 8) }) : null,
     author.host ? t("context.host", { host: author.host }) : null,
     card.at ? date(card.at) : null,
@@ -444,7 +448,7 @@ export function ContextCard({
         <Avatar
           actor={{
             id: name,
-            kind: author.agent_authored && !coAuthored ? "agent" : author.kind,
+            kind: ranFor ? "person" : author.agent_authored && !coAuthored ? "agent" : author.kind,
             name,
           }}
           name={name}

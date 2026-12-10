@@ -275,9 +275,32 @@ type contextDeckCounts struct {
 	Proposed int            `json:"proposed"`
 	Agent    int            `json:"agent"`
 	Person   int            `json:"person"`
-	// Mine counts the cards an agent or a tool co-authored for the reader:
-	// work the reader directed.
+	// Mine counts the reader's own cards: the agent or tool work they
+	// directed, and what they wrote, which waits for another person.
+	// Total, ByKind, Proposed, Agent and Person leave the latter out, as the
+	// deck does.
 	Mine int `json:"mine"`
+}
+
+// ownWorkRefused reports that the reader wrote the card and may not keep it:
+// it waits for another person, so it stays out of the reader's working deck
+// and shows, read-only, under Mine.
+func (card contextDeckCard) ownWorkRefused() bool {
+	return card.KeepRefused == keepRefusedOwnWork
+}
+
+// mine reports that the card is the reader's own: work they directed, or
+// work they wrote.
+func (card contextDeckCard) mine() bool {
+	return card.selfReview || card.ownWorkRefused()
+}
+
+// namesAgent reports that an agent co-authored the item: an agent wrote it,
+// a person recorded it in an agent host, or the import's history names an
+// agent. A tool run with no agent named is the member's run, not a
+// co-authorship.
+func (a contextDeckAuthor) namesAgent() bool {
+	return a.importer != nil || a.Kind == string(contextop.ActorAgent) || (a.AgentAuthored && a.Host != "")
 }
 
 func countDeck(cards []contextDeckCard) contextDeckCounts {
@@ -286,18 +309,22 @@ func countDeck(cards []contextDeckCard) contextDeckCounts {
 		out.ByKind[k] = 0
 	}
 	for _, c := range cards {
+		if c.mine() {
+			out.Mine++
+		}
+		if c.ownWorkRefused() {
+			continue
+		}
 		out.Total++
 		out.ByKind[c.Kind]++
 		if c.Proposed {
 			out.Proposed++
 		}
-		if c.Author.AgentAuthored {
+		switch {
+		case c.Author.namesAgent():
 			out.Agent++
-		} else {
+		case !c.Author.AgentAuthored:
 			out.Person++
-		}
-		if c.selfReview {
-			out.Mine++
 		}
 	}
 	return out
@@ -305,22 +332,24 @@ func countDeck(cards []contextDeckCard) contextDeckCounts {
 
 // Values of the deck's ?coauthored= filter.
 const (
-	// deckCoAuthoredAgent keeps the cards an agent or a tool co-authored.
+	// deckCoAuthoredAgent keeps the cards an agent co-authored.
 	deckCoAuthoredAgent = "agent"
-	// deckCoAuthoredMine keeps those of them the reader directed.
+	// deckCoAuthoredMine keeps the reader's own cards: the work they
+	// directed, and what they wrote, read-only.
 	deckCoAuthoredMine = "mine"
 )
 
-// coAuthoredFilter narrows cards to those the ?coauthored= value names. It
-// reports false for a value that names neither.
+// coAuthoredFilter narrows cards to those the ?coauthored= value names. A
+// card the reader wrote and may not keep shows only under Mine. It reports
+// false for a value that names none.
 func coAuthoredFilter(cards []contextDeckCard, value string) ([]contextDeckCard, bool) {
 	switch value {
 	case "":
-		return cards, true
+		return slices.DeleteFunc(cards, contextDeckCard.ownWorkRefused), true
 	case deckCoAuthoredAgent:
-		return slices.DeleteFunc(cards, func(c contextDeckCard) bool { return !c.Author.AgentAuthored }), true
+		return slices.DeleteFunc(cards, func(c contextDeckCard) bool { return c.ownWorkRefused() || !c.Author.namesAgent() }), true
 	case deckCoAuthoredMine:
-		return slices.DeleteFunc(cards, func(c contextDeckCard) bool { return !c.selfReview }), true
+		return slices.DeleteFunc(cards, func(c contextDeckCard) bool { return !c.mine() }), true
 	}
 	return nil, false
 }
@@ -381,6 +410,12 @@ func (s *Server) recordAuthor(ctx context.Context, r contextop.Record, pushers m
 	if a.Kind == string(contextop.ActorPerson) && a.Name != "" {
 		if name, ok := s.memberName(ctx, a.Name, names); ok {
 			a.userID, a.Name = a.Name, name
+		}
+	}
+	// A tool's stamp names the member who issued its token by id.
+	if a.OnBehalfOf != "" {
+		if name, ok := s.memberName(ctx, a.OnBehalfOf, names); ok {
+			a.OnBehalfOf = name
 		}
 	}
 	if a.AgentAuthored {

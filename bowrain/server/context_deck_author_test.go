@@ -114,6 +114,17 @@ func deckAs(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind) con
 	return deck
 }
 
+// mineAs reads the deck under Mine, where a card the reader wrote and may not
+// keep shows, read-only.
+func mineAs(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind) contextDeckResponse {
+	t.Helper()
+	status, raw := env.send(t, p, f, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck?coauthored=mine", nil)
+	require.Equal(t, http.StatusOK, status, string(raw))
+	var deck contextDeckResponse
+	require.NoError(t, json.Unmarshal(raw, &deck))
+	return deck
+}
+
 func conceptCard(t *testing.T, deck contextDeckResponse, term string) contextDeckCard {
 	t.Helper()
 	return deckCardWhere(t, deck, func(c contextDeckCard) bool {
@@ -169,7 +180,7 @@ func TestContextDeck_ImportedTermWithoutHistoryIsThePushers(t *testing.T) {
 	f := env.fixture(t)
 	importedTerm(t, env, f, pManager, "mxmanager", "c-collection", "collection", "samling", nil, nil)
 
-	own := conceptCard(t, deckAs(t, env, f, pManager), "collection")
+	own := conceptCard(t, mineAs(t, env, f, pManager), "collection")
 	assert.Equal(t, string(contextop.ActorPerson), own.Author.Kind)
 	assert.Equal(t, matrixManager, own.Author.Name)
 	assert.True(t, own.OwnWork)
@@ -188,7 +199,7 @@ func TestContextDeck_ImportedTermByAPersonStaysThePushers(t *testing.T) {
 	importedTerm(t, env, f, pManager, "mxmanager", "c-branch", "branch", "grein",
 		&contextop.Authorship{Commit: "c3", Name: matrixAdmin, Email: matrixAdmin + "@example.com"}, nil)
 
-	card := conceptCard(t, deckAs(t, env, f, pManager), "branch")
+	card := conceptCard(t, mineAs(t, env, f, pManager), "branch")
 	assert.Equal(t, matrixManager, card.Author.Name)
 	assert.True(t, card.OwnWork)
 	assert.Equal(t, keepRefusedOwnWork, card.KeepRefused)
@@ -204,7 +215,7 @@ func TestContextDeck_LaterImportDoesNotRewriteTheAuthor(t *testing.T) {
 	importedTerm(t, env, f, pAdmin, "mxadmin", "c-harbour", "harbour", "havn", claude,
 		map[string]contextop.Authorship{"harbour": *claude})
 
-	card := conceptCard(t, deckAs(t, env, f, pManager), "harbour")
+	card := conceptCard(t, mineAs(t, env, f, pManager), "harbour")
 	assert.Equal(t, string(contextop.ActorPerson), card.Author.Kind)
 	assert.Equal(t, matrixManager, card.Author.Name, "the creating import's pusher stays the author")
 	assert.True(t, card.OwnWork)
@@ -252,7 +263,7 @@ func TestContextDeck_BackdatedImportDoesNotClaimTheItem(t *testing.T) {
 		written: claude, rows: map[string]contextop.Authorship{"pier": *claude},
 	})
 
-	card := conceptCard(t, deckAs(t, env, f, pManager), "pier")
+	card := conceptCard(t, mineAs(t, env, f, pManager), "pier")
 	assert.Equal(t, string(contextop.ActorPerson), card.Author.Kind)
 	assert.Equal(t, matrixManager, card.Author.Name, "the first accepted write's import is credited")
 	assert.True(t, card.OwnWork)
@@ -296,7 +307,7 @@ func TestContextDeck_ImportWriteWithoutACauseIsTheStampedMembers(t *testing.T) {
 	}
 	require.Less(t, env.commitOps(t, pManager, f, f.A, "mxmanager", legacy("c-anchor", "anchor", "anker"), legacy("c-buoy", "buoy", "bøye")), 300)
 
-	own := conceptCard(t, deckAs(t, env, f, pManager), "anchor")
+	own := conceptCard(t, mineAs(t, env, f, pManager), "anchor")
 	assert.Equal(t, matrixManager, own.Author.Name, "the member stamped on the write")
 	assert.True(t, own.OwnWork)
 	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
@@ -375,6 +386,10 @@ func TestContextDeck_ToolWorkUnderSoDBlockIsKeptByItsIssuer(t *testing.T) {
 	own := deckCardWhere(t, issuerDeck, ruleCard)
 	assert.Equal(t, string(contextop.ActorTool), own.Author.Kind)
 	assert.False(t, own.OwnWork, "a tool's work is not hand-written by its issuer")
+	ownerName := env.s.personName(t.Context(), matrixOwner)
+	require.NotEqual(t, matrixOwner, ownerName)
+	assert.Equal(t, ownerName, own.Author.OnBehalfOf, "the issuer shows by name, never by id")
+	assert.False(t, own.Author.namesAgent(), "a tool run is not an agent's co-authorship")
 	assert.Equal(t, contextop.BasisSelfReview, own.Basis, "the issuer reviews it first; a peer decides")
 	assert.Contains(t, own.Actions, deckActionKeep)
 	assert.Empty(t, own.KeepRefused)
@@ -662,7 +677,25 @@ func TestContextDeck_CoAuthoredFilter(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, string(raw))
 	var managers contextDeckResponse
 	require.NoError(t, json.Unmarshal(raw, &managers))
-	assert.Equal(t, []string{island}, ids(managers), "the member who pushed the import directed the agent its history names")
+	assert.ElementsMatch(t, []string{island, anchor}, ids(managers),
+		"the agent the import's history names, which the member directed, and the term they wrote")
+	assert.Equal(t, keepRefusedOwnWork, conceptCard(t, managers, "anchor").KeepRefused, "their own term shows read-only")
+	assert.Equal(t, 2, managers.Counts.Mine)
+
+	// A card the reader wrote and may not keep is out of their working deck,
+	// and out of its counts.
+	status, raw = env.send(t, pManager, f, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck", nil)
+	require.Equal(t, http.StatusOK, status, string(raw))
+	var managersAll contextDeckResponse
+	require.NoError(t, json.Unmarshal(raw, &managersAll))
+	assert.NotContains(t, ids(managersAll), anchor)
+	assert.Contains(t, ids(managersAll), island)
+	assert.Equal(t, len(managersAll.Cards), managersAll.Counts.Total)
+	status, raw = env.send(t, pManager, f, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck?coauthored=agent", nil)
+	require.Equal(t, http.StatusOK, status, string(raw))
+	var managersAgent contextDeckResponse
+	require.NoError(t, json.Unmarshal(raw, &managersAgent))
+	assert.NotContains(t, ids(managersAgent), anchor)
 
 	rec := serve(t, env.s, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck?coauthored=everyone", env.owner, nil)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())

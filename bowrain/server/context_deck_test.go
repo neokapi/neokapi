@@ -138,10 +138,13 @@ func TestContextDeck_ListsPendingItems_SQLite(t *testing.T) {
 	deck := readContextDeck(t, e, pid, "")
 	assert.True(t, deck.Bound)
 	assert.Equal(t, "pending", deck.Mode)
-	assert.Equal(t, 6, deck.Counts.Total)
-	assert.Equal(t, map[string]int{"voice_rule": 0, "concept": 1, "term_rule": 4, "note": 1}, deck.Counts.ByKind)
+	// The note the reader wrote waits for another person, so it shows under
+	// Mine and not in their working deck or its counts.
+	assert.Equal(t, 5, deck.Counts.Total)
+	assert.Equal(t, map[string]int{"voice_rule": 0, "concept": 1, "term_rule": 4, "note": 0}, deck.Counts.ByKind)
 	assert.Equal(t, 4, deck.Counts.Agent)
-	assert.Equal(t, 2, deck.Counts.Person)
+	assert.Equal(t, 1, deck.Counts.Person)
+	assert.Equal(t, 5, deck.Counts.Mine, "the agent rules the reader directed, and their note")
 	assert.Equal(t, "concept", deck.Cards[0].Kind, "terms come before the ledger's rules")
 
 	concept := deck.Cards[0]
@@ -160,7 +163,12 @@ func TestContextDeck_ListsPendingItems_SQLite(t *testing.T) {
 	contested := deckCardWhere(t, deck, termCard("utilise", "use"))
 	assert.NotContains(t, contested.Actions, "keep", "a contested rule is settled in Decide first")
 
-	note := deckCardWhere(t, deck, func(c contextDeckCard) bool { return c.Kind == "note" })
+	for _, c := range deck.Cards {
+		assert.NotEqual(t, "note", c.Kind, "the reader's own note is out of their working deck")
+	}
+	mine := readContextDeck(t, e, pid, "?coauthored=mine")
+	note := deckCardWhere(t, mine, func(c contextDeckCard) bool { return c.Kind == "note" })
+	assert.Equal(t, keepRefusedOwnWork, note.KeepRefused, "it shows with the refusal")
 	assert.True(t, note.OwnWork, "the reader wrote the note by hand")
 	assert.NotContains(t, note.Actions, "keep", "a person's own item waits for another person")
 	assert.Contains(t, note.Actions, "reject")
@@ -169,12 +177,12 @@ func TestContextDeck_ListsPendingItems_SQLite(t *testing.T) {
 	assert.Len(t, page.Cards, 2)
 	assert.Equal(t, "2", page.NextCursor)
 	rest := readContextDeck(t, e, pid, "?limit=10&cursor=2")
-	assert.Len(t, rest.Cards, 4)
+	assert.Len(t, rest.Cards, 3)
 	assert.Empty(t, rest.NextCursor)
 
-	notes := readContextDeck(t, e, pid, "?kind=note")
-	assert.Len(t, notes.Cards, 1)
-	assert.Equal(t, 6, notes.Counts.Total, "the counts are the whole deck's")
+	notes := readContextDeck(t, e, pid, "?kind=term_rule")
+	assert.Len(t, notes.Cards, 4)
+	assert.Equal(t, 5, notes.Counts.Total, "the counts are the whole deck's")
 
 	var refused ErrorResponse
 	assert.Equal(t, http.StatusBadRequest, decideRoute(t, e, http.MethodGet, pid, "/context/deck?mode=replay", nil, &refused))
@@ -185,6 +193,8 @@ func TestContextDeck_Decide_SQLite(t *testing.T) {
 	e, cs, ks := deckSQLiteServer(t, caller)
 	pid := seedDecideParity(t, e, cs)
 	deck := readContextDeck(t, e, pid, "")
+	// The reader's own note shows under Mine.
+	deck.Cards = append(deck.Cards, readContextDeck(t, e, pid, "?coauthored=mine").Cards...)
 
 	decide := func(card contextDeckCard, action, revision string, out any) int {
 		t.Helper()
