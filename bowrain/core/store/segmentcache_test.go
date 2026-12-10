@@ -211,3 +211,51 @@ func TestSegmentCache_HeapStaysNearItsBudget(t *testing.T) {
 	runtime.KeepAlive(c)
 	runtime.KeepAlive(objects)
 }
+
+// streamingObjects is segmentObjects that also streams, counting its queries.
+type streamingObjects struct {
+	*segmentObjects
+	streams int
+}
+
+func (o *streamingObjects) StreamContextObjects(ctx context.Context, projectID string, names []string, fn func(*ContextObject) error) error {
+	o.streams++
+	for _, name := range names {
+		if _, ok := o.data[name]; !ok {
+			continue
+		}
+		obj, err := o.GetContextObject(ctx, projectID, name)
+		if err != nil {
+			return err
+		}
+		if err := fn(obj); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// A store that streams objects gives every segment the cache does not hold
+// in one query, and only those.
+func TestSegmentCache_ReadsWhatItLacksInOneQuery(t *testing.T) {
+	objects, names := testSegments(t, "site", 5, 2, 10)
+	s := &streamingObjects{segmentObjects: objects}
+	c := NewSegmentCache(1 << 30)
+
+	_, err := c.Segments(t.Context(), s, "p1", "site", names[:2])
+	require.NoError(t, err)
+	segs, err := c.Segments(t.Context(), s, "p1", "site", names)
+	require.NoError(t, err)
+	require.Len(t, segs, 5)
+	for i, seg := range segs {
+		assert.Equal(t, names[i], seg.Name, "the segments come in the order named")
+		assert.Equal(t, 1, objects.reads[names[i]], "segment %s is read once", names[i])
+	}
+	assert.Equal(t, 2, s.streams, "one query for the first two, one for the other three")
+
+	_, err = c.Segments(t.Context(), s, "p1", "site", []string{names[0], "log/w9/missing.jsonl", "log/w9/gone.jsonl"})
+	require.ErrorIs(t, err, ErrNoContextObject, "a name the store does not hold reads as it does alone")
+	seg, err := c.Segment(t.Context(), s, "p1", "site", names[4])
+	require.NoError(t, err)
+	assert.Same(t, segs[4], seg, "a failed read leaves the segments held")
+}

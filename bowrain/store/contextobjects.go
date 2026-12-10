@@ -69,6 +69,42 @@ func getContextObject(ctx context.Context, q Runner, projectID, name string) (*p
 	return &obj, nil
 }
 
+// StreamContextObjects implements platstore.ContextObjectStreamer.
+func (s *PostgresStore) StreamContextObjects(ctx context.Context, projectID string, names []string, fn func(*platstore.ContextObject) error) error {
+	return streamContextObjects(ctx, s.db, projectID, names, fn)
+}
+
+// streamContextObjects reads the named objects in one query and hands each to
+// fn as its row arrives.
+func streamContextObjects(ctx context.Context, q Runner, projectID string, names []string, fn func(*platstore.ContextObject) error) error {
+	for _, name := range names {
+		if err := storeutil.CheckContextObjectName(name); err != nil {
+			return err
+		}
+	}
+	rows, err := q.QueryContext(ctx,
+		`SELECT name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at FROM context_objects WHERE project_id = $1 AND name = ANY($2)`,
+		projectID, names)
+	if err != nil {
+		return fmt.Errorf("read context objects: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		obj := platstore.ContextObject{}
+		if err := rows.Scan(&obj.Name, &obj.Data, &obj.SHA256, &obj.PushedBy.UserID, &obj.PushedBy.Tool, &obj.PushedBy.TokenID, &obj.PushedBy.Claim, &obj.PushedBy.Server, &obj.PushedAt); err != nil {
+			return fmt.Errorf("read context objects: %w", err)
+		}
+		obj.PushedAt = obj.PushedAt.UTC()
+		if err := fn(&obj); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read context objects: %w", err)
+	}
+	return nil
+}
+
 // PutContextObjects implements platstore.ContextObjectStore. Each object is
 // inserted unless its name is held; a held name's bytes are then compared. Two
 // pushes creating one name at once serialize on the primary key: the second
@@ -321,6 +357,10 @@ func (t contextTx) ListContextObjects(ctx context.Context, projectID, dir string
 
 func (t contextTx) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
 	return getContextObject(ctx, t.q, projectID, name)
+}
+
+func (t contextTx) StreamContextObjects(ctx context.Context, projectID string, names []string, fn func(*platstore.ContextObject) error) error {
+	return streamContextObjects(ctx, t.q, projectID, names, fn)
 }
 
 func (t contextTx) ContextKey(ctx context.Context, projectID string) (string, error) {

@@ -85,6 +85,66 @@ func getContextObject(ctx context.Context, q queryer, projectID, name string) (*
 	return &obj, nil
 }
 
+// StreamContextObjects implements platstore.ContextObjectStreamer.
+func (s *SQLiteStore) StreamContextObjects(ctx context.Context, projectID string, names []string, fn func(*platstore.ContextObject) error) error {
+	return streamContextObjects(ctx, s.db, projectID, names, fn)
+}
+
+// streamContextObjectsBatch is the most names one query binds, well under
+// SQLite's limit on a statement's variables.
+const streamContextObjectsBatch = 500
+
+// streamContextObjects reads the named objects, one query per
+// streamContextObjectsBatch names, and hands each to fn as its row arrives.
+func streamContextObjects(ctx context.Context, q queryer, projectID string, names []string, fn func(*platstore.ContextObject) error) error {
+	for batch := range slices.Chunk(names, streamContextObjectsBatch) {
+		if err := streamContextObjectBatch(ctx, q, projectID, batch, fn); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func streamContextObjectBatch(ctx context.Context, q queryer, projectID string, names []string, fn func(*platstore.ContextObject) error) error {
+	args := make([]any, 0, len(names)+1)
+	args = append(args, projectID)
+	marks := make([]string, len(names))
+	for i, name := range names {
+		if err := storeutil.CheckContextObjectName(name); err != nil {
+			return err
+		}
+		marks[i] = "?"
+		args = append(args, name)
+	}
+	rows, err := q.QueryContext(ctx,
+		`SELECT name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at FROM context_objects WHERE project_id = ? AND name IN (`+strings.Join(marks, ", ")+`)`,
+		args...)
+	if err != nil {
+		return fmt.Errorf("read context objects: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		obj := platstore.ContextObject{}
+		var at string
+		if err := rows.Scan(&obj.Name, &obj.Data, &obj.SHA256, &obj.PushedBy.UserID, &obj.PushedBy.Tool, &obj.PushedBy.TokenID, &obj.PushedBy.Claim, &obj.PushedBy.Server, &at); err != nil {
+			return fmt.Errorf("read context objects: %w", err)
+		}
+		if obj.Data == nil {
+			obj.Data = []byte{}
+		}
+		if obj.PushedAt, err = storeutil.ParseStoredTime("pushed_at", at); err != nil {
+			return fmt.Errorf("context object %s: %w", obj.Name, err)
+		}
+		if err := fn(&obj); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read context objects: %w", err)
+	}
+	return nil
+}
+
 // PutContextObjects implements platstore.ContextObjectStore. The first
 // statement of the transaction is an insert, so the transaction takes the
 // write lock before it reads, and a concurrent push waits on the busy timeout
@@ -265,6 +325,10 @@ func (t contextTx) ListContextObjects(ctx context.Context, projectID, dir string
 
 func (t contextTx) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
 	return getContextObject(ctx, t.q, projectID, name)
+}
+
+func (t contextTx) StreamContextObjects(ctx context.Context, projectID string, names []string, fn func(*platstore.ContextObject) error) error {
+	return streamContextObjects(ctx, t.q, projectID, names, fn)
 }
 
 func (t contextTx) ContextKey(ctx context.Context, projectID string) (string, error) {
