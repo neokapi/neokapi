@@ -86,3 +86,14 @@ describe("ReviewCard authorship", () => {
     expect(screen.queryByTestId("card-author")).toBeNull();
   });
 });
+
+describe("the co-authorship toggle with counts", () => {
+  it("names how many cards each choice holds", async () => {
+    await render(
+      <CoAuthoredToggle value="mine" onChange={() => {}} counts={{ all: 4, agent: 2, mine: 1 }} />,
+    );
+    expect(screen.getByText("All (4)")).toBeTruthy();
+    expect(screen.getByText("Co-authored (2)")).toBeTruthy();
+    expect(screen.getByText("Mine (1)")).toBeTruthy();
+  });
+});

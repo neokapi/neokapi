@@ -900,7 +900,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     // that passes one is answered its queue and its total.
     getPendingReview: async (_ws, _projectId, opts) => {
       pendingReviewCalls.push(opts);
-      const entries = _blocks
+      const inScope = _blocks
         .flatMap((b) =>
           Object.entries(b.targets ?? {})
             .filter(([, t]) => {
@@ -934,7 +934,15 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
               };
             }),
         )
-        .filter((e) => opts?.collectionId === undefined || e.collection_id === opts.collectionId)
+        .filter((e) => opts?.collectionId === undefined || e.collection_id === opts.collectionId);
+      const scopes = (id: string) => adapter.coAuthoredBlocks[id] ?? [];
+      const counts = {
+        total: inScope.length,
+        agent: inScope.filter((e) => scopes(e.block_id).includes("agent")).length,
+        person: inScope.filter((e) => !scopes(e.block_id).includes("agent")).length,
+        mine: inScope.filter((e) => scopes(e.block_id).includes("mine")).length,
+      };
+      const entries = inScope
         // A co-authorship scope holds the blocks seeded as matching it.
         .filter(
           (e) =>
@@ -946,6 +954,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       return {
         entries: entries.slice(offset, offset + limit),
         total: entries.length,
+        ...(offset === 0 ? { counts } : {}),
         limit,
         offset,
       };

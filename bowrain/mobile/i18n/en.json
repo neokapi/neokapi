@@ -1519,6 +1519,9 @@
     "all": "All",
     "agent": "Co-authored",
     "mine": "Mine",
+    "allCount": "All ({{count, number}})",
+    "agentCount": "Co-authored ({{count, number}})",
+    "mineCount": "Mine ({{count, number}})",
     "emptyAgent": "No card an agent co-authored waits for review.",
     "emptyMine": "No card waits from an agent you directed."
   },

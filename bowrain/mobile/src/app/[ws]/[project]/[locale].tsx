@@ -254,6 +254,17 @@ export default function DeckScreen() {
   const total = reviewed.length + view.swipe.length;
   const ordered = deck.data?.pages[0]?.ordered ?? true;
   const counts = deck.data?.pages[0]?.counts;
+  // The deck by co-authorship. The counts do not depend on the filter, so
+  // the last ones read stay on the toggle while another filter's deck loads.
+  const [coCounts, setCoCounts] = useState<{ all: number; agent: number; mine: number }>();
+  useEffect(() => {
+    if (counts?.agent === undefined) return;
+    setCoCounts({
+      all: (counts.agent ?? 0) + (counts.person ?? 0),
+      agent: counts.agent ?? 0,
+      mine: counts.mine ?? 0,
+    });
+  }, [counts?.agent, counts?.person, counts?.mine]);
 
   // Read the next page before the deck runs out.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = deck;
@@ -412,7 +423,9 @@ export default function DeckScreen() {
         {mode === "cards" ? (
           <ReadingToggle value={reading} onChange={setReading} testIDPrefix="deck-reading" />
         ) : null}
-        {mode === "cards" ? <CoAuthoredToggle value={coauthored} onChange={setCoAuthored} /> : null}
+        {mode === "cards" ? (
+          <CoAuthoredToggle value={coauthored} onChange={setCoAuthored} counts={coCounts} />
+        ) : null}
       </View>
       {mode === "pages" && pages.data ? (
         <View className="flex-1 px-5 pt-3">

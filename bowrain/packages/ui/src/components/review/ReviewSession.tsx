@@ -29,6 +29,7 @@ import type {
   BlockInfo,
   CheckIssue,
   LocaleTranslationStats,
+  PendingReviewPage,
 } from "../../types/api";
 import { useEditorApi } from "../../hooks/useEditorApi";
 import { useLocales } from "../../hooks/useLocales";
@@ -113,6 +114,8 @@ interface QueueLoad {
   total: number;
   /** The pinned collection's block set, when the queue is narrowed to one. */
   pinned?: PinnedReviewScope;
+  /** The queue by co-authorship, from a server that counts it. */
+  counts?: PendingReviewPage["counts"];
 }
 
 /**
@@ -279,6 +282,7 @@ export function ReviewSession({
     const seen = new Set<string>();
     let total = 0;
     let pinned: PinnedReviewScope | undefined;
+    let counts: PendingReviewPage["counts"];
     for (let offset = 0; offset < QUEUE_MAX_ENTRIES; offset += QUEUE_PAGE_SIZE) {
       const page = await api
         .getPendingReview(project.id, {
@@ -293,6 +297,7 @@ export function ReviewSession({
       if (!page) break;
       total = page.total;
       pinned = page.pinned ?? pinned;
+      counts = page.counts ?? counts;
       const pageEntries = page.entries ?? [];
       for (const e of pageEntries) {
         const key = `${e.item_name}::${e.block_id}::${e.locale}`;
@@ -346,7 +351,7 @@ export function ReviewSession({
         preReview: e.preReview,
       });
     }
-    return { entries, total: Math.max(total, entries.length), pinned };
+    return { entries, total: Math.max(total, entries.length), pinned, counts };
   }, [
     api,
     project.id,
@@ -421,6 +426,12 @@ export function ReviewSession({
   const { data: openProposals = [] } = useSourceProposals(project.id);
   const localeCount = project.target_languages?.length ?? 0;
 
+  // The queue by co-authorship. The counts do not depend on the filter, so
+  // the last ones read stay on the pills while another filter's queue loads.
+  const [coCounts, setCoCounts] = useState<PendingReviewPage["counts"]>();
+  useEffect(() => {
+    if (data?.counts) setCoCounts(data.counts);
+  }, [data?.counts]);
   const visible = useMemo(() => filterEntries(entries, filter), [entries, filter]);
   const counts = useMemo(() => queueCounts(entries), [entries]);
   // What "Approve all passing" will take, counted over the entries that pass
@@ -906,7 +917,13 @@ export function ReviewSession({
                   : "border-border bg-card text-muted-foreground hover:text-foreground",
               )}
             >
-              {value === "agent" ? t("Co-authored") : t("Mine")}
+              {coCounts
+                ? value === "agent"
+                  ? t("Co-authored ({count})", { count: coCounts.agent })
+                  : t("Mine ({count})", { count: coCounts.mine })
+                : value === "agent"
+                  ? t("Co-authored")
+                  : t("Mine")}
             </button>
           ))}
           {(filter.locale ||

@@ -1,6 +1,7 @@
 // The segmented control that narrows a deck by who wrote its cards: every
 // card, those an agent co-authored, or those of them the reader directed.
-// The server applies the choice; the app only sends it.
+// The server applies the choice; the app only sends it. With counts, each
+// choice names how many cards it holds.
 import type { CoAuthored } from "@neokapi/bowrain-client";
 import { Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -10,9 +11,11 @@ const CHOICES = ["all", "agent", "mine"] as const;
 export function CoAuthoredToggle({
   value,
   onChange,
+  counts,
 }: {
   value: CoAuthored | undefined;
   onChange: (next: CoAuthored | undefined) => void;
+  counts?: { all: number; agent: number; mine: number };
 }) {
   const { t } = useTranslation();
   return (
@@ -36,7 +39,7 @@ export function CoAuthoredToggle({
             <Text
               className={`text-sm ${on ? "text-foreground font-semibold" : "text-muted-foreground"}`}
             >
-              {t(`coauthored.${c}`)}
+              {counts ? t(`coauthored.${c}Count`, { count: counts[c] }) : t(`coauthored.${c}`)}
             </Text>
           </Pressable>
         );

@@ -108,7 +108,7 @@ func TestReviewDeck_GroupsOrdersAndPages(t *testing.T) {
 	recordScore(t, s, projID, phID, 95)
 
 	deck := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}})
-	assert.Equal(t, deckCounts{Waiting: 6, Fast: 2, Closer: 2, Desk: 2, Total: 6}, deck.Counts, "%+v", deck.Cards)
+	assert.Equal(t, deckCounts{Waiting: 6, Fast: 2, Closer: 2, Desk: 2, Total: 6, Person: 6}, deck.Counts, "%+v", deck.Cards)
 	assert.Equal(t, reviewdeck.DefaultDeckPolicy, deck.Policy)
 
 	groupOf := map[string]reviewdeck.DeckGroup{}
@@ -511,4 +511,19 @@ func TestReviewDeck_FiltersByCoAuthorship(t *testing.T) {
 	rec = deckCall(t, s, s.HandleListPendingReview, wsID, projID, "", "u-reviewer", testReviewer, nil,
 		url.Values{"locales": {"fr"}, "coauthored": {"everyone"}})
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+
+	// Both count by co-authorship under the context deck's names, over the
+	// other filters and whatever the filter itself is.
+	for _, co := range []string{"", "agent", "mine"} {
+		d := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}, "coauthored": {co}})
+		assert.Equal(t, [3]int{2, 2, 1}, [3]int{d.Counts.Agent, d.Counts.Person, d.Counts.Mine}, "deck under %q", co)
+		rec := deckCall(t, s, s.HandleListPendingReview, wsID, projID, "", "u-reviewer", testReviewer, nil,
+			url.Values{"locales": {"fr"}, "coauthored": {co}})
+		page := decodeJSON[pendingReviewResponse](t, rec)
+		require.NotNil(t, page.Counts, co)
+		assert.Equal(t, coAuthoredCounts{Total: 4, Agent: 2, Person: 2, Mine: 1}, *page.Counts, "queue under %q", co)
+	}
+	rec = deckCall(t, s, s.HandleListPendingReview, wsID, projID, "", "u-reviewer", testReviewer, nil,
+		url.Values{"locales": {"fr"}, "offset": {"1"}})
+	assert.Nil(t, decodeJSON[pendingReviewResponse](t, rec).Counts, "a later page carries no counts")
 }

@@ -1912,6 +1912,12 @@ export type TermCompliance = "" | "not_governed" | "compliant" | "violation";
 export interface PendingReviewPage {
   entries: PendingReviewEntry[];
   total: number;
+  /**
+   * The queue by co-authorship, as the context deck counts it, over the
+   * page's other filters and whatever its `coauthored` filter is. Sent with
+   * the first page only.
+   */
+  counts?: { total: number; agent: number; person: number; mine: number };
   limit: number;
   offset: number;
   /** The pinned collection's block set, when the page was asked for one. */

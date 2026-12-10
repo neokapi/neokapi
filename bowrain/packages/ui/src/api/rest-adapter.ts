@@ -1617,6 +1617,7 @@ export class RestApiAdapter implements ApiAdapter {
       limit: number;
       offset: number;
       pinned?: PendingReviewPage["pinned"];
+      counts?: PendingReviewPage["counts"];
     }>(
       `${this.projectEp(workspaceSlug, projectId)}/pending-review/${this.ref(opts?.stream)}?${q.toString()}`,
     );
