@@ -95,6 +95,7 @@ func TracingMiddleware() echo.MiddlewareFunc {
 			// predates the transaction and carries no span, so tagging through
 			// it silently writes nothing.
 			TagScope(transaction.Context(), echoScope(c))
+			tagCaller(transaction, c)
 
 			status := responseStatus(c, err)
 			transaction.SetTag("http.status_code", strconv.Itoa(status))
@@ -103,6 +104,42 @@ func TracingMiddleware() echo.MiddlewareFunc {
 			return err
 		}
 	}
+}
+
+// userAgentTagMax is the longest tag value Sentry keeps.
+const userAgentTagMax = 200
+
+// tagCaller tags a transaction with who made the request: the kind of
+// credential it carried (token_kind) and the client's user agent, so a burst
+// of requests can be traced to the client that sent it. The member is tagged
+// as user_id through the scope.
+func tagCaller(t *sentry.Span, c *echo.Context) {
+	t.SetTag("token_kind", tokenKind(c))
+	if ua := c.Request().UserAgent(); ua != "" {
+		if len(ua) > userAgentTagMax {
+			ua = ua[:userAgentTagMax]
+		}
+		t.SetTag("user_agent", ua)
+	}
+}
+
+// tokenKind names the credential the auth middleware accepted for the
+// request: an API token (a bwt_ token, or a token exchanged for one), a
+// project's claim token, a member's sign-in session, or none.
+func tokenKind(c *echo.Context) string {
+	set := func(key string) bool {
+		v, _ := c.Get(key).(string)
+		return v != ""
+	}
+	switch {
+	case set("api_token_id"):
+		return "api_token"
+	case set("claim_project_id"):
+		return "claim_token"
+	case set("user_id"):
+		return "session"
+	}
+	return "none"
 }
 
 // echoScope reads the request's dimensions off the Echo context.

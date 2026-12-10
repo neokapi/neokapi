@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,7 +81,7 @@ func serve(t *testing.T, route, target string, h echo.HandlerFunc) *httptest.Res
 // This is the property the whole thing turns on. Naming a transaction
 // `/api/v1/acme/p_9f3/dashboard/main` mints a separate transaction for every
 // workspace and project id, so nothing aggregates and the slow route is
-// invisible in a list of thousands of one-off names — which is the same failure
+// invisible in a list of thousands of one-off names. That is the same failure
 // as having no transactions at all, with more data.
 func TestTracing_TransactionIsNamedByRouteNotURL(t *testing.T) {
 	tr := capture(t)
@@ -177,7 +178,7 @@ func TestTracing_SpansAttachToTheRequestsTransaction(t *testing.T) {
 // A span opened outside any request is dropped rather than sent on its own.
 //
 // An orphan trace holding one span reads in Sentry as a request that did
-// nothing else, which is worse than absent data — it invents a request that
+// nothing else, which is worse than absent data: it invents a request that
 // never happened. Background jobs and tests take this path.
 func TestStartSpan_WithoutATransactionIsANoOp(t *testing.T) {
 	tr := capture(t)
@@ -188,7 +189,7 @@ func TestStartSpan_WithoutATransactionIsANoOp(t *testing.T) {
 	assert.Empty(t, tr.transactions())
 }
 
-// With Sentry unconfigured — the default for local and self-hosted runs —
+// With Sentry unconfigured, the default for local and self-hosted runs,
 // nothing is started and nothing is sent.
 func TestTracing_NoOpWhenSentryDisabled(t *testing.T) {
 	tr := capture(t)
@@ -205,7 +206,7 @@ func TestTracing_NoOpWhenSentryDisabled(t *testing.T) {
 // This is the case the response object cannot answer on its own: Echo's error
 // handler writes the status after the middleware chain unwinds, so at the point
 // the transaction is finished the response still reads as the zero-value 200. A
-// middleware that trusted it would file every 500 as a success — backwards for
+// middleware that trusted it would file every 500 as a success, backwards for
 // the one signal this exists to produce.
 func TestTracing_AnErrorReturnedIsNotRecordedAsSuccess(t *testing.T) {
 	for _, tc := range []struct {
@@ -244,7 +245,7 @@ func TestTracing_ACommittedResponseWins(t *testing.T) {
 	assert.Equal(t, sentry.SpanStatusOK, txns[0].Contexts["trace"]["status"])
 }
 
-// A request that matched no route produces no transaction at all — the SDK
+// A request that matched no route produces no transaction at all: the SDK
 // drops 404s (ClientOptions.TraceIgnoreStatusCodes defaults to {{404}}).
 //
 // That is the behaviour worth having: the internet scans for /wp-admin and
@@ -269,7 +270,7 @@ func TestTracing_UnmatchedRoutesAreDroppedBySentry(t *testing.T) {
 // A traces sample rate above zero must actually enable tracing.
 //
 // sentry-go drops every transaction when EnableTracing is false, whatever the
-// sample rate says — so setting only the rate yields a deployment that reads as
+// sample rate says, so setting only the rate yields a deployment that reads as
 // instrumented, reports errors normally, and discards every transaction. That
 // is the same fault this whole file exists to fix, one layer down, and it is
 // invisible from the configuration.
@@ -306,8 +307,8 @@ func TestInitSentry_ATracesRateEnablesTracing(t *testing.T) {
 //
 // Every other test here builds its Sentry client by hand and can therefore set
 // EnableTracing without noticing it matters. This one goes through InitSentry
-// with nothing but a DSN and a sample rate — the two things the deployment
-// actually sets — and asserts a transaction comes out the other end. It is the
+// with nothing but a DSN and a sample rate, the two things the deployment
+// actually sets, and asserts a transaction comes out the other end. It is the
 // test that would have failed on the version of this change that added the
 // middleware and left EnableTracing alone.
 func TestTracing_EndToEndThroughInitSentry(t *testing.T) {
@@ -342,4 +343,45 @@ func TestTracing_EndToEndThroughInitSentry(t *testing.T) {
 	assert.Equal(t, "GET /api/v1/:ws/:id/dashboard/:ref", txns[0].Transaction)
 	require.Len(t, txns[0].Spans, 1)
 	assert.Equal(t, "store.GetBlocks whole-stream", txns[0].Spans[0].Description)
+}
+
+// A transaction says which kind of credential the request carried and which
+// client sent it, read after the handler, where the auth middleware has set
+// them.
+func TestTracing_TagsTheCaller(t *testing.T) {
+	cases := []struct {
+		name string
+		set  map[string]string
+		want string
+	}{
+		{"api token", map[string]string{"user_id": "u1", "api_token_id": "t1"}, "api_token"},
+		{"claim token", map[string]string{"claim_project_id": "p1"}, "claim_token"},
+		{"session", map[string]string{"user_id": "u1"}, "session"},
+		{"none", nil, "none"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := capture(t)
+			e := echo.New()
+			e.Use(TracingMiddleware())
+			e.GET("/x", func(c *echo.Context) error {
+				for k, v := range tc.set {
+					c.Set(k, v)
+				}
+				return c.NoContent(http.StatusOK)
+			})
+			req := httptest.NewRequest(http.MethodGet, "/x", nil)
+			req.Header.Set("User-Agent", "kapi/1.4.0 "+strings.Repeat("x", 300))
+			e.ServeHTTP(httptest.NewRecorder(), req)
+
+			txns := tr.transactions()
+			require.Len(t, txns, 1)
+			assert.Equal(t, tc.want, txns[0].Tags["token_kind"])
+			assert.True(t, strings.HasPrefix(txns[0].Tags["user_agent"], "kapi/1.4.0 "))
+			assert.Len(t, txns[0].Tags["user_agent"], userAgentTagMax, "a long user agent is cut to what Sentry keeps")
+			if uid := tc.set["user_id"]; uid != "" {
+				assert.Equal(t, uid, txns[0].Tags["user_id"])
+			}
+		})
+	}
 }
