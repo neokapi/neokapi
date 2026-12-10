@@ -611,7 +611,9 @@ export function ReviewSession({
     actedRef.current = true;
     try {
       const locales = filter.locale ? [filter.locale] : undefined;
-      const result = await api.approvePassing(project.id, locales);
+      // The pass takes the co-authorship filter too, so it approves only
+      // what the reviewer is looking at.
+      const result = await api.approvePassing(project.id, locales, filter.coauthored);
       setMessage(
         `Approved ${result.approved} block${result.approved === 1 ? "" : "s"}` +
           (result.skipped > 0 ? ` · ${result.skipped} skipped (${skipReasons(result)})` : ""),
@@ -623,7 +625,7 @@ export function ReviewSession({
     } finally {
       setBusy(false);
     }
-  }, [api, project.id, filter.locale, refetch]);
+  }, [api, project.id, filter.locale, filter.coauthored, refetch]);
 
   // Auto-continue: when an action empties the loaded slice, either pull the
   // next one or — with nothing left pending anywhere — reflect the server's

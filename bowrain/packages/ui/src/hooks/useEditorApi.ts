@@ -174,8 +174,8 @@ export function useEditorApi() {
   );
 
   const approvePassing = useCallback(
-    async (projectId: string, locales?: string[]) =>
-      api.approvePassingReview(ws, projectId, { stream: activeStream, locales }),
+    async (projectId: string, locales?: string[], coauthored?: "agent" | "mine") =>
+      api.approvePassingReview(ws, projectId, { stream: activeStream, locales, coauthored }),
     [api, ws, activeStream],
   );
 

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -21,6 +23,12 @@ import (
 type ApprovePassingRequest struct {
 	Stream  string   `json:"stream,omitempty"`
 	Locales []string `json:"locales,omitempty"`
+	// CoAuthored narrows the pass as it narrows the review queue the person
+	// read (?coauthored=): "agent" takes only the translations an agent or an
+	// AI model wrote, "mine" only those of them the caller pushed. The pass
+	// leaves every other translation pending, so it never approves outside
+	// what the person saw.
+	CoAuthored string `json:"coauthored,omitempty"`
 }
 
 // ApprovePassingResponse reports what the bulk pass did. RemainingPending is
@@ -63,7 +71,7 @@ type ApprovePassingResponse struct {
 // does one the caller wrote under a separation-of-duties policy that blocks
 // self-approval.
 //
-// POST /:ws/:id/review/approve-passing { "stream"?: "main", "locales"?: ["fr"] }
+// POST /:ws/:id/review/approve-passing { "stream"?: "main", "locales"?: ["fr"], "coauthored"?: "agent" | "mine" }
 func (s *Server) HandleApprovePassing(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermReview); err != nil {
 		return err
@@ -87,8 +95,13 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 	if req.Stream != "" {
 		stream = req.Stream
 	}
+	switch req.CoAuthored {
+	case "", platstore.CoAuthoredAgent, platstore.CoAuthoredMine:
+	default:
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", req.CoAuthored)})
+	}
 
-	resp, err := s.approvePassing(c, proj, stream, req.Locales, nil, nil)
+	resp, err := s.approvePassing(c, proj, stream, req.Locales, nil, nil, req.CoAuthored)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -100,7 +113,9 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 // the caller's language scope. Each decision carries reasons in the ledger:
 // the review plan's settle step passes venue.ReasonReviewPolicy. The items of
 // skipCollections are left alone ("" names the items in no collection).
-func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream string, wantedLocales, reasons, skipCollections []string) (ApprovePassingResponse, error) {
+// coAuthored narrows the candidates as the review queue's ?coauthored= does
+// (ApprovePassingRequest.CoAuthored); empty takes every translation.
+func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream string, wantedLocales, reasons, skipCollections []string, coAuthored string) (ApprovePassingResponse, error) {
 	ctx := c.Request().Context()
 	pid := proj.ID
 	skipItems, err := itemsInCollections(ctx, s.ContentStore, pid, stream, skipCollections)
@@ -189,6 +204,18 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 			}
 			sod.quiet()
 			sc.decide.sod = sod
+			// Under "mine", the member each translation's last attributed
+			// write names, as the review queue reads it.
+			var wrote map[platstore.TargetRef]string
+			if coAuthored == platstore.CoAuthoredMine {
+				authors, ok := s.ContentStore.(platstore.TargetAuthorStore)
+				if !ok {
+					return errors.New("approve passing: this store cannot say who wrote a translation")
+				}
+				if wrote, err = authors.LastTargetAuthors(ctx, pid, stream, blockIDs, localeStrings); err != nil {
+					return err
+				}
+			}
 
 			set := change.Set{}
 			pending := 0
@@ -199,6 +226,10 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				for _, loc := range locales {
 					if !targetPendingReview(sb.Block, loc) {
 						continue // untranslated, or already approved: not a candidate
+					}
+					if !inCoAuthoredScope(sb.Block, loc, coAuthored, wrote, sodActor) {
+						pending++ // outside what the person reviewed: left for later
+						continue
 					}
 					scored := scores[string(locale.Normalize(loc))]
 					blocker := blockApproveBlocker(ctx, sb.Block, loc, scored, gate)
@@ -307,4 +338,22 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		RemainingPending:       remaining,
 		ReviewCompleted:        reviewCompleted,
 	}, nil
+}
+
+// inCoAuthoredScope reports whether a pending translation is one the review
+// queue's ?coauthored= value selects: any translation for an empty value; for
+// "agent", one an agent or an AI model wrote (coAuthorOf); for "mine", one of
+// those whose last attributed write names the caller.
+func inCoAuthoredScope(b *model.Block, loc model.LocaleID, coAuthored string, wrote map[platstore.TargetRef]string, caller string) bool {
+	if coAuthored == "" {
+		return true
+	}
+	target, _ := b.TargetEdition(loc)
+	if _, ok := coAuthorOf(target.Origin); !ok {
+		return false
+	}
+	if coAuthored == platstore.CoAuthoredMine {
+		return caller != "" && wrote[platstore.TargetRef{BlockID: b.ID, Locale: string(loc)}] == caller
+	}
+	return true
 }
