@@ -1430,6 +1430,12 @@ func pgDocumentPoint(bind func(any) string, q platstore.BlockQuery, id string) s
 		" AND a.id = " + bind(id) + ")"
 }
 
+// pgRunTexts is a block's source runs' texts, lowered and joined with a
+// separator no matched word holds (U+0001).
+const pgRunTexts = `COALESCE((SELECT string_agg(lower(COALESCE(r->>'text', '')), chr(1)) FROM jsonb_array_elements(
+	CASE WHEN jsonb_typeof(b.source_json::jsonb) = 'array' THEN b.source_json::jsonb ELSE '[]'::jsonb END
+) r), '')`
+
 // pgBlockFilter renders a BlockQuery into bound SQL. withStatus is false for
 // the counts query, whose histogram would otherwise be filtered to one bucket.
 func pgBlockFilter(query platstore.BlockQuery, withStatus bool) blockFilterPg {
@@ -1659,6 +1665,59 @@ func (s *PostgresStore) CountBlocks(ctx context.Context, query platstore.BlockQu
 		Scan(&out.Total, &out.Translatable, &out.NotStarted, &out.Draft, &out.Translated, &out.Established)
 	if err != nil {
 		return platstore.BlockCounts{}, fmt.Errorf("count blocks: %w", err)
+	}
+	return out, nil
+}
+
+// CountBlocksEach counts the blocks matching each word list in one
+// aggregate over the query's rows, one FILTER per list.
+func (s *PostgresStore) CountBlocksEach(ctx context.Context, query platstore.BlockQuery, words [][]string) ([]int, error) {
+	defer observe.StartSpan(ctx, "db.query", "store.CountBlocksEach "+blockScope(query))()
+
+	out := make([]int, len(words))
+	var counted []int
+	for i, w := range words {
+		if len(w) > 0 {
+			counted = append(counted, i)
+		}
+	}
+	if len(counted) == 0 {
+		return out, nil
+	}
+	query.TextAny = nil
+	query.TargetLocale = ""
+	f := pgBlockFilter(query, false)
+	args := f.args
+	bind := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	// Each row's run texts are lowered and joined once, with a separator no
+	// word holds, so a word still matches only within one run, and each list
+	// is a substring test on that text. MATERIALIZED keeps the planner from
+	// inlining the texts into every FILTER, which parses each row's run JSON
+	// once per list.
+	filters := make([]string, len(counted))
+	for j, i := range counted {
+		alts := make([]string, len(words[i]))
+		for k, w := range words[i] {
+			alts[k] = "strpos(x.t, lower(" + bind(w) + ")) > 0"
+		}
+		filters[j] = "count(*) FILTER (WHERE " + strings.Join(alts, " OR ") + ")"
+	}
+	// Constant fragments and $N placeholders only; every word binds through
+	// args (this package's G201 contract).
+	sqlText := "WITH x AS MATERIALIZED (SELECT " + pgRunTexts + " AS t FROM blocks b " + f.join + " WHERE " + f.where + ") SELECT " + strings.Join(filters, ", ") + " FROM x"
+	dest := make([]any, len(counted))
+	got := make([]int, len(counted))
+	for j := range got {
+		dest[j] = &got[j]
+	}
+	if err := s.db.QueryRowContext(ctx, sqlText, args...).Scan(dest...); err != nil {
+		return nil, fmt.Errorf("count blocks each: %w", err)
+	}
+	for j, i := range counted {
+		out[i] = got[j]
 	}
 	return out, nil
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -26,9 +27,10 @@ import (
 const (
 	contextSessionSize = 10
 	contextSessionIdle = 30 * time.Minute
-	// contextSessionReachBudget bounds the block counts a session start runs
-	// for cards that carry no reach: one aggregate query each.
-	contextSessionReachBudget = 30
+	// contextSessionReachBudget bounds the cards without a reach a session
+	// start counts, all in one aggregate query (countMissingReach), which
+	// bounds the size of that query.
+	contextSessionReachBudget = 100
 	// contextSinceListed bounds the terms each "since" list names.
 	contextSinceListed = 10
 	deckCodeHeld       = "held"
@@ -297,31 +299,65 @@ func (s *Server) HandleStartContextSession(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
-// countMissingReach counts, for the cards that carry no reach, the source
-// blocks that hold one of the card's words, one aggregate query per card, up
-// to contextSessionReachBudget of them in deck order. A candidate term
-// carries the reach its scan counted and is not counted again.
+// countMissingReach gives each card that carries no reach of its own the
+// reach recorded for it (ContextReachStore), and counts, for the cards with no
+// recorded reach or whose words changed since, the source blocks that hold
+// one of the card's words: up to contextSessionReachBudget of them in deck
+// order, in one aggregate query over the stream (ContentStore.CountBlocksEach).
+// What it counts it records, so the next start reads it. A candidate term
+// carries the reach its scan counted and is not counted again. A failed count
+// leaves the cards without a reach, which ranks them last, and never fails the
+// start.
 func (s *Server) countMissingReach(ctx context.Context, projectID string, source model.LocaleID, cards []contextDeckCard) {
-	budget := contextSessionReachBudget
-	for i := range cards {
-		if budget == 0 {
-			return
+	rs, keeps := platstore.ContextReaches(s.ContentStore)
+	recorded := map[contextop.ItemRef]platstore.ContextReach{}
+	if keeps {
+		rows, err := rs.ContextReach(ctx, projectID, reviewInboxStream)
+		if err != nil {
+			slog.WarnContext(ctx, "context reach: could not read the recorded reach", "project", projectID, "error", err)
 		}
+		for _, r := range rows {
+			recorded[r.Item] = r
+		}
+	}
+	var at []int
+	var words [][]string
+	for i := range cards {
 		if cards[i].Reach != nil {
 			continue
 		}
-		words := reachWords(cards[i], source)
-		if len(words) == 0 {
+		w := reachWords(cards[i], source)
+		if len(w) == 0 {
 			continue
 		}
-		budget--
-		counts, err := s.ContentStore.CountBlocks(ctx, platstore.BlockQuery{
-			ProjectID: projectID, Stream: reviewInboxStream, TextAny: words,
-		})
-		if err != nil {
+		if r, ok := recorded[cards[i].Item]; ok && r.WordsDigest == platstore.ReachWordsDigest(w) {
+			cards[i].Reach = &contextDeckReach{Blocks: r.Blocks, Collections: []contextDeckCollectionReach{}}
 			continue
 		}
-		cards[i].Reach = &contextDeckReach{Blocks: counts.Total, Collections: []contextDeckCollectionReach{}}
+		if len(at) < contextSessionReachBudget {
+			at = append(at, i)
+			words = append(words, w)
+		}
+	}
+	if len(at) == 0 {
+		return
+	}
+	counts, err := s.ContentStore.CountBlocksEach(ctx, platstore.BlockQuery{
+		ProjectID: projectID, Stream: reviewInboxStream,
+	}, words)
+	if err != nil {
+		return
+	}
+	now := sessionNow().UTC()
+	rows := make([]platstore.ContextReach, 0, len(at))
+	for k, i := range at {
+		cards[i].Reach = &contextDeckReach{Blocks: counts[k], Collections: []contextDeckCollectionReach{}}
+		rows = append(rows, platstore.ContextReach{Item: cards[i].Item, WordsDigest: platstore.ReachWordsDigest(words[k]), Blocks: counts[k], CountedAt: now})
+	}
+	if keeps {
+		if err := rs.PutContextReach(ctx, projectID, reviewInboxStream, rows); err != nil {
+			slog.WarnContext(ctx, "context reach: could not record the reach counted", "project", projectID, "error", err)
+		}
 	}
 }
 

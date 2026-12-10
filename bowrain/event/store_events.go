@@ -549,6 +549,10 @@ func (s *EventEmittingStore) CountBlocks(ctx context.Context, query store.BlockQ
 	return s.inner.CountBlocks(ctx, query)
 }
 
+func (s *EventEmittingStore) CountBlocksEach(ctx context.Context, query store.BlockQuery, words [][]string) ([]int, error) {
+	return s.inner.CountBlocksEach(ctx, query, words)
+}
+
 func (s *EventEmittingStore) GetBlockStats(ctx context.Context, projectID, stream string) ([]store.BlockStatRow, error) {
 	return s.inner.GetBlockStats(ctx, projectID, stream)
 }
