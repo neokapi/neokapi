@@ -136,6 +136,21 @@ jobs:
         with:
           packages: libicu-dev pkg-config
 
+      # The prose gates pull the repository's context from Bowrain into the
+      # isolated data dir (make import-dogfood-context). Restoring the last
+      # main run's copy makes that pull read only what was pushed since,
+      # where an empty dir reads every segment and blob of the log. The
+      # vault holds withheld originals, so it is neither restored nor saved.
+      - name: Restore the pulled context
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .kapi-iso/data/kapi
+            !.kapi-iso/data/kapi/checkouts/*/vault
+          key: kapi-dogfood-context-v1-${{ github.run_id }}
+          restore-keys: |
+            kapi-dogfood-context-v1-
+
       - name: Check reference dossier prose
         run: make check-reference-prose
         env:
@@ -161,6 +176,18 @@ jobs:
         env:
           BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
           BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+
+      # Only a push to main saves the context, so every run restores what
+      # main last pulled. A pull request's cache would be visible to its own
+      # branch alone.
+      - name: Save the pulled context
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            .kapi-iso/data/kapi
+            !.kapi-iso/data/kapi/checkouts/*/vault
+          key: kapi-dogfood-context-v1-${{ github.run_id }}
 
       - name: Check shared TS contract types for drift
         run: make check-contract-types
