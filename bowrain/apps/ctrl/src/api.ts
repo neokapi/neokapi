@@ -439,3 +439,56 @@ export function releaseSlugReservation(slug: string): Promise<void> {
     body: JSON.stringify({ slug }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// AI usage (the ai_usage table, across workspaces)
+// ---------------------------------------------------------------------------
+
+export type AIUsageRange = "24h" | "7d" | "30d";
+
+export interface AIUsageTotals {
+  calls: number;
+  prompt_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+}
+
+export interface AIUsagePoint extends AIUsageTotals {
+  at: string;
+  key: string;
+}
+
+export interface AIJobUsage extends AIUsageTotals {
+  job_id: string;
+  operation: string;
+  project_id: string;
+  workspace: string;
+  first_call: string;
+  last_call: string;
+}
+
+export interface AIWorkspaceQuota {
+  workspace: string;
+  used_tokens: number;
+  monthly_limit: number;
+}
+
+export interface AIUsageReport {
+  from: string;
+  to: string;
+  bucket: "hour" | "day";
+  split: "operation" | "model" | "project";
+  series: AIUsagePoint[];
+  totals: AIUsageTotals;
+  top_jobs: AIJobUsage[];
+  quotas: AIWorkspaceQuota[];
+}
+
+export function getAIUsage(params: {
+  range: AIUsageRange;
+  workspace?: string;
+}): Promise<AIUsageReport> {
+  const query = new URLSearchParams({ range: params.range, split: "operation" });
+  if (params.workspace) query.set("workspace", params.workspace);
+  return request<AIUsageReport>(`/ai-usage?${query.toString()}`);
+}

@@ -80,7 +80,10 @@ const DefaultMonthlyQuota int64 = 10_000_000 // 10M tokens/month (abuse ceiling)
 //
 // Baseline is version 4, above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; the next migration is version 5.
+// repaired. Retired numbers are never reused.
+//
+// Version 5 indexes created_at alone, for the reads across every workspace
+// in a time range (UsageReport).
 var QuotaMigrations = []storage.Migration{
 	{
 		Version:     4,
@@ -113,6 +116,11 @@ var QuotaMigrations = []storage.Migration{
 				updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 			);
 		`,
+	},
+	{
+		Version:     5,
+		Description: "index ai usage by time",
+		SQL:         `CREATE INDEX IF NOT EXISTS idx_ai_usage_created_at ON ai_usage(created_at);`,
 	},
 }
 

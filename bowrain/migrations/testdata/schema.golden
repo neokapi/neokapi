@@ -1741,6 +1741,7 @@ CREATE INDEX idx_agent_conv_workspace_user ON public.agent_conversations USING b
 CREATE INDEX idx_agent_msg_conv ON public.agent_messages USING btree (conversation_id, created_at)
 CREATE INDEX idx_agent_tc_msg ON public.agent_tool_calls USING btree (message_id)
 CREATE INDEX idx_agent_usage_ws_created ON public.agent_usage USING btree (workspace_id, created_at)
+CREATE INDEX idx_ai_usage_created_at ON public.ai_usage USING btree (created_at)
 CREATE INDEX idx_ai_usage_operation ON public.ai_usage USING btree (workspace_slug, operation, created_at)
 CREATE INDEX idx_ai_usage_workspace_id ON public.ai_usage USING btree (workspace_id, created_at)
 CREATE INDEX idx_ai_usage_workspace_period ON public.ai_usage USING btree (workspace_slug, created_at)
