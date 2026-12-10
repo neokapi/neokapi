@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +26,7 @@ import (
 // actual repository work. One App instance serves every repository the app is
 // installed on — connectors carry no tokens of their own in app mode.
 type GitHubApp struct {
+	webHost       string // repository host; empty derives it from the API base
 	appID         string
 	key           *rsa.PrivateKey
 	webhookSecret string
@@ -97,6 +99,66 @@ func (a *GitHubApp) SetAPIBase(u string) error {
 
 // APIBase returns the GitHub REST API base URL the app calls.
 func (a *GitHubApp) APIBase() string { return a.api() }
+
+// WebHost returns the host repositories of this app live on: github.com for
+// the public API, or the GitHub Enterprise Server host its API base names.
+func (a *GitHubApp) WebHost() string {
+	if a.webHost != "" {
+		return a.webHost
+	}
+	u, err := url.Parse(a.api())
+	if err != nil || u.Hostname() == "" {
+		return "github.com"
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "api.github.com" {
+		return "github.com"
+	}
+	return host
+}
+
+// SetWebHost names the repository host explicitly, for an API base whose
+// host is not where repositories live (a test server).
+func (a *GitHubApp) SetWebHost(host string) { a.webHost = strings.ToLower(host) }
+
+// AppRepo validates the repository URL of an app-mode connector and returns
+// its coordinate. An installation token is minted for the path and sent to the
+// host, so the two must name exactly one repository on this app's forge: the
+// host must be the app's, and the path exactly owner/name.
+func (a *GitHubApp) AppRepo(repoURL string) (Repo, error) {
+	repo, err := ParseRepo(repoURL)
+	if err != nil {
+		return Repo{}, err
+	}
+	if !strings.EqualFold(repo.Host, a.WebHost()) {
+		return Repo{}, fmt.Errorf("repo url %q is not on %s, the GitHub App's host", repoURL, a.WebHost())
+	}
+	u, _ := url.Parse(repoURL)
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Port() != "" || u.Scheme != "https" {
+		return Repo{}, fmt.Errorf("repo url %q must be a plain https url with no credentials, port, query or fragment", repoURL)
+	}
+	if strings.ContainsAny(u.EscapedPath(), "%\\") {
+		return Repo{}, fmt.Errorf("repo url %q has an escaped character in its path", repoURL)
+	}
+	parts := strings.Split(repo.Path, "/")
+	if len(parts) != 2 {
+		return Repo{}, fmt.Errorf("repo url %q must name exactly owner/name", repoURL)
+	}
+	for _, p := range parts {
+		if p == "" || p == "." || p == ".." || !repoSegment.MatchString(p) {
+			return Repo{}, fmt.Errorf("repo url %q has an invalid owner or name %q", repoURL, p)
+		}
+	}
+	return Repo{Host: a.WebHost(), Path: repo.Path}, nil
+}
+
+// CloneURL is the canonical https clone URL of a repository on this app's
+// forge, built from validated parts rather than from a caller's string.
+func (a *GitHubApp) CloneURL(r Repo) string {
+	return "https://" + a.WebHost() + "/" + r.Path + ".git"
+}
+
+var repoSegment = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 func (a *GitHubApp) api() string {
 	if a.baseURL != "" {

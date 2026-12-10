@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 
@@ -53,6 +54,14 @@ func (s *ConnectorService) AddConnector(workspaceID, name string, config map[str
 	if name == "" {
 		return nil, ErrConnectorNameRequired
 	}
+	// The workspace comes from the caller's authenticated context, never from
+	// the config a client sent: connectors that act for a workspace (forge
+	// app mode) read it from here.
+	config = maps.Clone(config)
+	if config == nil {
+		config = map[string]string{}
+	}
+	config["workspace_id"] = workspaceID
 	c, err := s.connectorReg.NewConnector(name, config)
 	if err != nil {
 		return nil, fmt.Errorf("create connector %s: %w", name, err)

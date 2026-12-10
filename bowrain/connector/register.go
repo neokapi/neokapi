@@ -87,8 +87,11 @@ func RegisterRemote(r *platconn.Registry) {
 // instead of carrying one. Call after [RegisterServer] and before connector
 // rehydration on servers that configure an app; static-token forge configs
 // keep working unchanged.
-func RegisterForgeApp(r *platconn.Registry, formatReg *registry.FormatRegistry, app *forge.GitHubApp) {
+//
+// owner is asked before every installation token a connector mints; a nil
+// owner refuses every app-mode token.
+func RegisterForgeApp(r *platconn.Registry, formatReg *registry.FormatRegistry, app *forge.GitHubApp, owner InstallationOwner) {
 	r.Register("forge", venueconn.CategoryCode, func(config map[string]string) (platconn.IntegrationConnector, error) {
-		return NewForgeConnectorWithApp(formatReg, config, app)
+		return newForgeConnector(formatReg, config, app, owner)
 	})
 }

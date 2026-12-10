@@ -30,7 +30,7 @@ import (
 // from the same persisted, tenant-supplied config the server does, so a
 // registry that knew the local-filesystem connectors would reopen there
 // exactly what RegisterServer closes on the server.
-func newIngestFetcher(cs store.ContentStore, configs *bstore.ConnectorConfigStore) *workerConnectorFetcher {
+func newIngestFetcher(cs store.ContentStore, configs *bstore.ConnectorConfigStore, installs *bstore.ForgeInstallationStore) *workerConnectorFetcher {
 	formatReg := registry.NewFormatRegistry()
 	formats.RegisterAll(formatReg)
 	connReg := platconn.NewRegistry()
@@ -61,7 +61,7 @@ func newIngestFetcher(cs store.ContentStore, configs *bstore.ConnectorConfigStor
 		if err != nil {
 			slog.Error("github app misconfigured, app-mode forge ingest disabled", "error", err)
 		} else {
-			bowconn.RegisterForgeApp(connReg, formatReg, app)
+			bowconn.RegisterForgeApp(connReg, formatReg, app, installs.OwnedBy)
 			slog.Info("github app enabled for forge ingest", "app_id", appID, "api", app.APIBase())
 		}
 	}
