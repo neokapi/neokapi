@@ -15,7 +15,13 @@ import { WorkspaceProvider } from "../context/WorkspaceContext";
 import type { ReviewQueueFilter } from "../components/review/reviewQueue";
 import { createMockAdapter, type MockAdapter } from "../stories/mock-adapter";
 import { sampleProject } from "../stories/fixtures";
-import type { BlockInfo, TargetEntry, TranslationDashboardStats, Workspace } from "../types/api";
+import type {
+  ApprovePassingRequest,
+  BlockInfo,
+  TargetEntry,
+  TranslationDashboardStats,
+  Workspace,
+} from "../types/api";
 
 const mockWorkspace: Workspace = {
   id: "ws-1",
@@ -377,6 +383,34 @@ describe("ReviewSession", () => {
       await user.click(screen.getByTestId("filter-clear"));
       await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.pinned).toBeUndefined());
     });
+
+    it.each([
+      ["a collection", { collectionId: "coll-app" }, { collection: "coll-app" }],
+      ["the ungrouped bucket", { collectionId: "" }, { collection: "" }],
+      ["a pinned collection", { pinned: "pin-1" }, { pinned: "pin-1" }],
+    ])(
+      "'Approve all passing' approves only inside %s",
+      async (_name, initialFilter: ReviewQueueFilter, sent: Partial<ApprovePassingRequest>) => {
+        const user = userEvent.setup();
+        const { adapter } = renderSession(
+          twoItemStats,
+          (a) => {
+            inCollections(a);
+            a.blockEvidence = {
+              b1: { term_compliance: "compliant" },
+              b2: { term_compliance: "compliant" },
+            };
+          },
+          { initialFilter, blocks: twoItems },
+        );
+        await waitFor(() => expect(screen.getByTestId("approve-all-passing")).toBeEnabled());
+        await user.click(screen.getByTestId("approve-all-passing"));
+        await user.click(await screen.findByRole("button", { name: "Approve passing" }));
+
+        await waitFor(() => expect(adapter.approvePassingReviewCalls).toHaveLength(1));
+        expect(adapter.approvePassingReviewCalls[0]).toMatchObject(sent);
+      },
+    );
 
     it("asks the server for co-authored translations, and says when none wait", async () => {
       const user = userEvent.setup();
