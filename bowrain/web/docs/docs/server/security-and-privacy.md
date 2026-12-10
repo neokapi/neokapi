@@ -95,8 +95,10 @@ project-management permission to reopen. Publishing is treated as an approval
 step, and Bowrain can enforce **separation of duties**, so that someone other
 than a block's writer approves it. The workspace chooses the mode: off, warn
 (the self-approval is recorded but allowed), or block (the self-approval is
-rejected). Drafts that a run produced are recorded with machine authorship, so a solo reviewer
-can always approve them.
+rejected). Drafts that a run on the server produced are recorded with machine
+authorship, so a solo reviewer can always approve them. A translation a
+person's push brings in counts as that person's, whatever the push says about
+how it was written.
 
 ## The audit log
 

@@ -1392,6 +1392,17 @@ var storeMigrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     55,
+		Description: "the block history names the member a push brought a translation in for",
+		// Mirrors bowrain/store/migrations.go version 78.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "block_history", []string{
+				"directed_by TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

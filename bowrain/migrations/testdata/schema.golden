@@ -281,6 +281,7 @@ block_history.change_type text NOT NULL
 block_history.coded_text text NOT NULL DEFAULT ''::text
 block_history.correlation_id text NOT NULL DEFAULT ''::text
 block_history.created_at timestamp with time zone NOT NULL DEFAULT now()
+block_history.directed_by text NOT NULL DEFAULT ''::text
 block_history.edit_reason text NOT NULL DEFAULT ''::text
 block_history.id bigint NOT NULL DEFAULT nextval('block_history_id_seq'::regclass)
 block_history.locale text NOT NULL

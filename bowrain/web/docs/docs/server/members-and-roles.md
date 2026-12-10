@@ -161,9 +161,11 @@ under **Workspace Settings > Governance**:
   block, over a selection, and through **Approve everything passing**, where a
   refused target is left pending and counted. A translation written by hand on
   a laptop, with `kapi apply`, in Kapi Desktop or through an agent working for
-  that person, counts as the work of the person who first pushes it. The rule
-  applies to an approval of it in that push or any later one, as in the web
-  app. A draft a run produced has no human author, so the one person in a
+  that person, counts as the work of the person who first pushes it. So does
+  any other translation a push brings in that the workspace did not hold
+  before, such as one a run on a laptop produced. The rule applies to an
+  approval of it in that push or any later one, as in the web app. A draft a
+  run on the server produced has no human author, so the one person in a
   workspace can always approve it. In context review, a term or rule an
   agent or a tool wrote can be kept by the member who directed it, under every
   setting. A term or rule you wrote yourself needs another person.
