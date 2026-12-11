@@ -567,7 +567,7 @@ func (e *Engine) walkBlocks(
 	opts EvalOptions,
 	visit func(p *store.Project, stream string, b *venue.StoredBlock, locale model.LocaleID, text, colID, colName string) error,
 ) error {
-	projects, err := e.blocks.ListProjects(ctx)
+	projects, err := e.blocks.ListWorkspaceProjects(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("list projects: %w", err)
 	}
@@ -582,9 +582,6 @@ func (e *Engine) walkBlocks(
 	cols := newCollectionCache(e)
 
 	for _, p := range projects {
-		if workspaceID != "" && p.WorkspaceID != workspaceID {
-			continue
-		}
 		if opts.ProjectID != "" && p.ID != opts.ProjectID {
 			continue
 		}

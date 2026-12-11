@@ -466,14 +466,12 @@ func (s *Server) firstProjectForScan(c *echo.Context, wsID, userID string, local
 		return nil, apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	ctx := c.Request().Context()
-	all, err := s.Services.Project.ListProjects(ctx)
+	held, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		return nil, serverErr(c, err)
 	}
-	for _, p := range all {
-		if p.WorkspaceID == wsID {
-			return nil, nil
-		}
+	if len(held) > 0 {
+		return nil, nil
 	}
 	if err := s.requireRole(c, platauth.RoleOwner, platauth.RoleAdmin, platauth.RoleMember); err != nil {
 		return nil, err
@@ -601,10 +599,10 @@ func (s *Server) undeclaredAxes(ctx context.Context, c *echo.Context, at map[str
 	declared := map[string]bool{}
 	wsID, _ := c.Get("workspace_id").(string)
 	if s.Services != nil && s.Services.Project != nil && s.ContentStore != nil {
-		if projects, err := s.Services.Project.ListProjects(ctx); err == nil {
+		if projects, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID); err == nil {
 			points := newProfilePoints()
 			for _, pr := range projects {
-				if pr == nil || pr.WorkspaceID != wsID || pr.Archived {
+				if pr == nil {
 					continue
 				}
 				s.collectProfilePoints(ctx, points, pr)

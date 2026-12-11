@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,6 +13,18 @@ type fakeMembership struct{ members map[string]bool }
 
 func (f *fakeMembership) IsMember(_ context.Context, ws, uid string) bool {
 	return f.members[ws+"/"+uid]
+}
+
+func (f *fakeMembership) MemberWorkspaces(_ context.Context, uid string) ([]string, error) {
+	var out []string
+	for key, member := range f.members {
+		ws, u, _ := strings.Cut(key, "/")
+		if member && u == uid {
+			out = append(out, ws)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // TestAuthorizeWorkspaceForUser verifies workspace-scoped MCP tools validate a

@@ -145,15 +145,9 @@ func (s *Server) HandleWorkspaceLoopRollup(c *echo.Context) error {
 	workspaceID, _ := c.Get("workspace_id").(string)
 	ctx := c.Request().Context()
 
-	allProjects, err := s.Services.Project.ListProjects(ctx)
+	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
 	if err != nil {
 		return serverErr(c, err)
-	}
-	projects := make([]*store.Project, 0, len(allProjects))
-	for _, p := range allProjects {
-		if p.WorkspaceID == workspaceID {
-			projects = append(projects, p)
-		}
 	}
 
 	resp := loopRollupResponse{}

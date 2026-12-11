@@ -160,7 +160,7 @@ func TestAttachCheckStanding(t *testing.T) {
 		{Slug: "channel~print", Voice: &ContextProfileVoice{ID: "v-print"}},
 		{Slug: "channel~docs"},
 	}
-	all, err := srv.Services.Project.ListProjects(ctx)
+	all, err := srv.Services.Project.ListWorkspaceProjects(ctx, "test-ws")
 	require.NoError(t, err)
 	srv.attachCheckStanding(ctx, all, "test-ws", profiles)
 

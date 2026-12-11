@@ -21,7 +21,12 @@ type ProjectEdit func(*Project) (bool, error)
 type ProjectStore interface {
 	CreateProject(ctx context.Context, p *Project) error
 	GetProject(ctx context.Context, id string) (*Project, error)
+	// ListProjects lists every workspace's active projects. A request answers
+	// for one workspace and calls ListWorkspaceProjects; only the platform-wide
+	// callers named in scripts/check-unscoped-project-list.sh call this.
 	ListProjects(ctx context.Context) ([]*Project, error)
+	// ListWorkspaceProjects lists one workspace's active projects, by name.
+	ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*Project, error)
 	UpdateProject(ctx context.Context, p *Project) error
 	EditProject(ctx context.Context, id string, edit ProjectEdit) (project *Project, changed bool, err error)
 	DeleteProject(ctx context.Context, id string) error
@@ -358,11 +363,4 @@ type PushApplyStore interface {
 	// PushApplied reads what an applied push job recorded (PushApplier.
 	// RecordPushApply), and false for a job no committed run applied.
 	PushApplied(ctx context.Context, jobID string) ([]byte, bool, error)
-}
-
-// WorkspaceProjectLister is the optional capability of listing one
-// workspace's active projects in the query, the projects ListProjects returns
-// for that workspace.
-type WorkspaceProjectLister interface {
-	ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*Project, error)
 }

@@ -881,13 +881,13 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
-	projects, err := s.ContentStore.ListProjects(ctx)
+	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	out := contextQueue{Projects: []contextQueueProject{}}
 	for _, p := range projects {
-		if p == nil || p.WorkspaceID != wsID || p.Archived {
+		if p == nil {
 			continue
 		}
 		if !s.canViewProject(c, p.ID) {

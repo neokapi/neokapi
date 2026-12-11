@@ -487,13 +487,13 @@ func (s *Server) pulseVisibleProjects(ctx context.Context, workspaceID string) (
 		return nil, errors.New("content store not available")
 	}
 
-	allProjects, err := s.ContentStore.ListProjects(ctx)
+	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 
 	visible := make([]*store.Project, 0)
-	for _, p := range allProjects {
+	for _, p := range projects {
 		if pulseProjectVisible(p, workspaceID) {
 			visible = append(visible, p)
 		}

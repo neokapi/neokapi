@@ -169,7 +169,7 @@ func (s *Server) HandleListContextProfiles(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	wsSlug := c.Param("ws")
 
-	projects, err := s.Services.Project.ListProjects(ctx)
+	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -177,7 +177,7 @@ func (s *Server) HandleListContextProfiles(c *echo.Context) error {
 	voices := s.contextProfileVoices(ctx, wsID, wsSlug)
 	points := newProfilePoints()
 	for _, p := range projects {
-		if p == nil || p.WorkspaceID != wsID || p.Archived {
+		if p == nil {
 			continue
 		}
 		s.collectProfilePoints(ctx, points, p)

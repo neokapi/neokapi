@@ -182,7 +182,7 @@ func (r *termsGraphRefresher) flush(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		projects, err := workspaceProjects(ctx, r.s.ContentStore, wsID)
+		projects, err := r.s.ContentStore.ListWorkspaceProjects(ctx, wsID)
 		if err != nil {
 			slog.Warn("context graph: could not list the workspace's projects", "workspace", wsID, "error", err)
 			continue

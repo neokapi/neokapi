@@ -35,7 +35,7 @@ func TestProjectServiceCRUD(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Test", got.Name)
 
-	projects, err := svc.ListProjects(ctx)
+	projects, err := svc.ListWorkspaceProjects(ctx, p.WorkspaceID)
 	require.NoError(t, err)
 	assert.Len(t, projects, 1)
 
@@ -43,7 +43,7 @@ func TestProjectServiceCRUD(t *testing.T) {
 	require.NoError(t, svc.UpdateProject(ctx, p))
 
 	require.NoError(t, svc.DeleteProject(ctx, p.ID))
-	projects, _ = svc.ListProjects(ctx)
+	projects, _ = svc.ListWorkspaceProjects(ctx, p.WorkspaceID)
 	assert.Empty(t, projects)
 }
 

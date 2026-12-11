@@ -55,6 +55,8 @@ type ConnectorResolver interface {
 // tools accept, so a caller cannot target a workspace they are not a member of.
 type MembershipChecker interface {
 	IsMember(ctx context.Context, workspaceID, userID string) bool
+	// MemberWorkspaces lists the ids of the workspaces userID belongs to.
+	MemberWorkspaces(ctx context.Context, userID string) ([]string, error)
 }
 
 // WorkspaceGrant is what a caller may do in a workspace: the permissions the

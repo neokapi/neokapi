@@ -39,7 +39,7 @@ func TestAttachCustody(t *testing.T) {
 	srv, wsID, acme, other, reviewer, blanket := custodyFixture(t)
 	ctx := t.Context()
 
-	projects, err := srv.Services.Project.ListProjects(ctx)
+	projects, err := srv.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	require.NoError(t, err)
 
 	profiles := []ContextProfile{
@@ -110,7 +110,7 @@ func TestAttachCustodyIgnoresOtherWorkspaces(t *testing.T) {
 	srv, wsID, acme, _, _, _ := custodyFixture(t)
 	ctx := t.Context()
 
-	projects, err := srv.Services.Project.ListProjects(ctx)
+	projects, err := srv.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	require.NoError(t, err)
 
 	profiles := []ContextProfile{
