@@ -205,6 +205,11 @@ func TestProjectSnapshot_ServesAnUnchangedCheck(t *testing.T) {
 // trust, and reports what the new profile finds.
 func TestProjectSnapshot_NoticesAChangedVoiceProfile(t *testing.T) {
 	app, root := spacesProject(t)
+	// The first check of a new workspace creates the widened-rule tables in
+	// workspace.db. With WAL off (storage_oneconn) that write moves the
+	// database's modification time, so the snapshot run that makes it is too
+	// recent to record. An uncached check makes it first.
+	_, _ = cacheCheck(t, app, root, false, nil)
 	_, _ = snapshotCheck(t, app, root)
 	before, served := snapshotCheck(t, app, root)
 	require.True(t, served, "the unchanged project's check is served from the snapshot")
