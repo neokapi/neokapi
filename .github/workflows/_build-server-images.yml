@@ -22,6 +22,10 @@ on:
         required: false
         type: string
         default: "unknown"
+    secrets:
+      BOWRAIN_AUTH_TOKEN:
+        description: "Pulls the approved translations (email templates, Go catalogs) from Bowrain before the build; without it the images carry the committed ones"
+        required: false
 
 jobs:
   build:
@@ -37,6 +41,13 @@ jobs:
       - uses: ./.github/actions/refuse-latest-tag
         with:
           tag: ${{ inputs.image-tag }}
+
+      # The images copy the whole checkout and compile the Go catalogs from
+      # its JSON, so pulled translations land in them with no Dockerfile change.
+      - name: Pull translations
+        uses: ./.github/actions/pull-translations
+        env:
+          BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
       - name: Login to ghcr.io
         uses: docker/login-action@v4

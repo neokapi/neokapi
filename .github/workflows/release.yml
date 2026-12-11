@@ -118,9 +118,39 @@ jobs:
   # on macOS and Linux, MSYS2 mingw with full data on Windows, all fed through
   # scripts/gen-icu-static-pc.sh. Only macOS was validated locally; the Linux
   # and Windows legs may need CI iteration.
+  # The approved translations, pulled once from Bowrain and handed to every
+  # build leg. A pull that does not finish uploads nothing, and each leg then
+  # builds with the committed translations: target languages lagging behind
+  # never block a release.
+  translations:
+    name: Pull translations
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pull translations
+        id: pull
+        uses: ./.github/actions/pull-translations
+        env:
+          BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+      - name: Upload the pulled catalogs
+        if: steps.pull.outputs.pulled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pulled-translations
+          path: |
+            core/i18n/catalogs/*.json
+            host/i18n/catalogs/*.json
+            apps/kapi-desktop/frontend/public/translations/*.json
+            !**/qps.json
+          if-no-files-found: ignore
+          retention-days: 7
+
   build-cli:
     name: Build CLI (${{ matrix.target.goos }}/${{ matrix.target.goarch }})
-    needs: [setup]
+    needs: [setup, translations]
+    # Runs whatever became of the translations job.
+    if: ${{ !cancelled() && needs.setup.result == 'success' }}
     env:
       REF_NAME: ${{ needs.setup.outputs.tag }}
     strategy:
@@ -141,6 +171,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      # Overlay the pulled translations; absent when the pull did not finish.
+      - name: Use the pulled translations
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: pulled-translations
+          path: .
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.5"
@@ -851,7 +889,9 @@ jobs:
 
   build-kapi-desktop:
     name: Build Kapi Desktop (${{ matrix.build.platform }})
-    needs: [setup, package-cli, qps-kapi-desktop]
+    needs: [setup, package-cli, qps-kapi-desktop, translations]
+    # Runs whatever became of the translations job.
+    if: ${{ !cancelled() && needs.setup.result == 'success' && needs.package-cli.result == 'success' && needs.qps-kapi-desktop.result == 'success' }}
     env:
       REF_NAME: ${{ needs.setup.outputs.tag }}
     strategy:
@@ -868,6 +908,14 @@ jobs:
     runs-on: ${{ matrix.build.os }}
     steps:
       - uses: actions/checkout@v7
+
+      # Overlay the pulled translations; absent when the pull did not finish.
+      - name: Use the pulled translations
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: pulled-translations
+          path: .
 
       - uses: actions/setup-go@v7
         with:
