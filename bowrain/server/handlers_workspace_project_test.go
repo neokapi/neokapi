@@ -519,3 +519,37 @@ func TestProjectSettingsPreserveInterleavedReviewWrite(t *testing.T) {
 		})
 	}
 }
+
+// A project's push setting is changed through the project update, by someone
+// who may manage the project; anything but the two settings is refused.
+func TestProjectUpdateSetsThePushSetting(t *testing.T) {
+	srv, _ := newTestServerWithWorkspace(t, platauth.WorkspaceTypeTeam)
+	p := &store.Project{Name: "Push", WorkspaceID: "test-ws"}
+	require.NoError(t, srv.ContentStore.CreateProject(t.Context(), p))
+
+	update := func(body string) int {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		c := echo.New().NewContext(req, rec)
+		c.SetPathValues(echo.PathValues{{Name: "id", Value: p.ID}})
+		c.Set("workspace_id", p.WorkspaceID)
+		setCallerPermissions(c, platauth.PermManageProject)
+		require.NoError(t, srv.HandleUpdateEditorProject(c))
+		return rec.Code
+	}
+	policy := func() string {
+		got, err := srv.ContentStore.GetProject(t.Context(), p.ID)
+		require.NoError(t, err)
+		return got.ConvergePolicy
+	}
+
+	assert.Equal(t, http.StatusOK, update(`{"converge_policy":"on-push"}`))
+	assert.Equal(t, store.ConvergePolicyOnPush, policy())
+	assert.Equal(t, http.StatusBadRequest, update(`{"converge_policy":"always"}`))
+	assert.Equal(t, store.ConvergePolicyOnPush, policy(), "a refused value changes nothing")
+	assert.Equal(t, http.StatusOK, update(`{"name":"Renamed"}`))
+	assert.Equal(t, store.ConvergePolicyOnPush, policy(), "an update that does not name it leaves it")
+	assert.Equal(t, http.StatusOK, update(`{"converge_policy":"manual"}`))
+	assert.Equal(t, store.ConvergePolicyManual, policy())
+}
