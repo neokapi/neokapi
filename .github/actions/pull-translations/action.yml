@@ -71,8 +71,21 @@ runs:
       shell: bash
       run: make l10n-extract
 
-    - name: Pull the approved translations
+    # Writing a translation into its file runs the project's checks, which
+    # read the voice profiles and terms the project keeps on Bowrain. A
+    # runner's store starts empty, so the context comes first; --no-push
+    # shares nothing back.
+    - name: Read the project's context
       if: steps.extract.outcome == 'success'
+      id: context
+      continue-on-error: true
+      shell: bash
+      env:
+        BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+      run: kapi context sync --no-push
+
+    - name: Pull the approved translations
+      if: steps.context.outcome == 'success'
       id: pull
       continue-on-error: true
       shell: bash
@@ -114,6 +127,7 @@ runs:
         NODE: ${{ steps.node.outcome }}
         GO: ${{ steps.go.outcome }}
         EXTRACT: ${{ steps.extract.outcome }}
+        CONTEXT: ${{ steps.context.outcome }}
         PULL: ${{ steps.pull.outcome }}
         COMPILE: ${{ steps.compile.outcome }}
         GATE: ${{ steps.gate.outcome }}
@@ -131,7 +145,7 @@ runs:
           exit 0
         fi
         failed=kapi
-        for step in KAPI NODE GO EXTRACT PULL COMPILE GATE; do
+        for step in KAPI NODE GO EXTRACT CONTEXT PULL COMPILE GATE; do
           if [ "${!step}" = "failure" ]; then failed="$(echo "$step" | tr '[:upper:]' '[:lower:]')"; break; fi
         done
         # Put every owned artifact back as git has it, and drop what the pull
