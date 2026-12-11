@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/venue"
@@ -271,4 +272,14 @@ func TestAMoveOntoAnEmptiedPathFoldsTheEmptyItem(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{"h1": "approved", "t1": "approved"}, got,
 		"the mover's decision stands; the empty item's other decision comes along")
+
+	// The overridden rejection is not simply gone: the block history keeps it.
+	pg, ok := deps.ContentStore.(interface{ DB() *storage.PgDB })
+	require.True(t, ok)
+	var origin, reason string
+	require.NoError(t, pg.DB().QueryRowContext(ctx,
+		`SELECT origin, edit_reason FROM block_history
+		 WHERE project_id=$1 AND change_type='decision_superseded' AND locale='fr'`, projectID).Scan(&origin, &reason))
+	assert.Equal(t, "rejected", origin)
+	assert.Contains(t, reason, "screens/Rule.json")
 }

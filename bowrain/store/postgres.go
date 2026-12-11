@@ -769,6 +769,20 @@ func foldEmptyOccupantTx(ctx context.Context, tx Runner, projectID, stream, item
 				WHERE m.project_id=d.project_id AND m.stream=d.stream AND m.item_id=$3
 				  AND m.unit=d.unit AND m.variant=d.variant)`,
 			[]any{projectID, stream, itemID, occupant, newName}},
+		// The ones left are decisions the mover overrides. Each goes into the
+		// block history first, against the mover's block for that unit, with
+		// who decided it and what they decided, so the review record survives
+		// the row. 'decision_superseded' rather than 'decision', because the
+		// author did not decide again.
+		{"record the decisions the mover overrides", `INSERT INTO block_history
+				(project_id, block_id, locale, change_type, text, origin, author, edit_reason, stream, created_at)
+			SELECT d.project_id, b.id, d.variant, 'decision_superseded', '', d.review_state, d.decided_by,
+				'superseded: ' || $4 || ' was folded into the file moved there, which holds its own decision',
+				d.stream, NOW()
+			FROM unit_decisions d
+			JOIN blocks b ON b.project_id=d.project_id AND b.stream=d.stream AND b.item_id=$5 AND b.source_id=d.unit
+			WHERE d.project_id=$1 AND d.stream=$2 AND d.item_id=$3`,
+			[]any{projectID, stream, occupant, newName, itemID}},
 		{"drop the decisions the mover overrides", `DELETE FROM unit_decisions
 			WHERE project_id=$1 AND stream=$2 AND item_id=$3`,
 			[]any{projectID, stream, occupant}},
