@@ -126,6 +126,26 @@ func (s *Server) requireInstallationOwner(c *echo.Context) (int64, error) {
 	return instID, nil
 }
 
+// requireOnProject checks a permission against the caller's rights on a
+// project named in a request body: the route's own context must hold it (which
+// covers a narrowed API token), and so must the caller's membership on that
+// project, resolved as ProjectAccessMiddleware resolves it.
+func (s *Server) requireOnProject(c *echo.Context, proj *platstore.Project, perm platauth.Permission) error {
+	if err := s.requirePermission(c, perm); err != nil {
+		return err
+	}
+	if s.AuthStore == nil {
+		return nil
+	}
+	userID, _ := c.Get("user_id").(string)
+	role, _ := c.Get("workspace_role").(platauth.Role)
+	if !s.projectPermissionsFor(c.Request().Context(), proj, userID, role).Has(perm) {
+		s.emitAuthzDenied(c, perm, "insufficient_project_permissions")
+		return deny(c, "insufficient project permissions")
+	}
+	return nil
+}
+
 // githubSignInRedirect is where GitHub returns a person after the app's
 // sign-in: the web app's setup page, which posts the code back.
 func (s *Server) githubSignInRedirect() string {
@@ -410,13 +430,18 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 		config["patterns"] = req.Patterns
 	}
 
-	// Changing the push policy is a project setting, so it needs the same
-	// permission as the project's settings page. Checked before anything is
-	// bound, so a refusal leaves nothing behind.
+	// The project arrives in the body, so the route's permission context is
+	// the workspace's. Binding pours a repository into the project and
+	// changing its push policy is a project setting, so both are checked
+	// against the caller's rights on this project, before anything is bound.
 	changePolicy := proj != nil && req.Converge != "" &&
 		platstore.NormalizeConvergePolicy(proj.ConvergePolicy) != req.Converge
-	if changePolicy {
-		if err := s.requirePermission(c, platauth.PermManageProject); err != nil {
+	if proj != nil {
+		need := platauth.PermManageConnectors
+		if changePolicy {
+			need |= platauth.PermManageProject
+		}
+		if err := s.requireOnProject(c, proj, need); err != nil {
 			return err
 		}
 	}
