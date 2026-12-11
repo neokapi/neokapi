@@ -692,6 +692,9 @@ func renameItemTx(ctx context.Context, tx Runner, projectID, stream, itemID, new
 	if oldName == newName {
 		return nil
 	}
+	if err := foldEmptyOccupantTx(ctx, tx, projectID, stream, itemID, newName); err != nil {
+		return err
+	}
 
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE items SET name=$4, updated_at=NOW() WHERE project_id=$1 AND stream=$2 AND id=$3`,
@@ -718,6 +721,73 @@ func renameItemTx(ctx context.Context, tx Runner, projectID, stream, itemID, new
 		 WHERE project_id=$1 AND stream=$2 AND (item_id=$3 OR (item_id='' AND item_name=$4))`,
 		projectID, stream, itemID, oldName, newName); err != nil {
 		return fmt.Errorf("relabel the source proposals of %q: %w", newName, err)
+	}
+	return nil
+}
+
+// foldEmptyOccupantTx clears the way for a rename onto a path another item
+// still holds. That is legitimate only when the occupant holds no blocks: a
+// file removed from the source leaves its item row standing to anchor the
+// decisions recorded on it, and a later move can bring a file back to that
+// path. The moving item keeps its identity, because it holds the current
+// content and approvals. The occupant's decisions move onto it for every unit
+// the mover has none for; where both hold one, the mover's stands. The
+// occupant's source proposals and assets move with them, its check tallies are
+// dropped (they are recomputed), and the occupant's row goes.
+//
+// An occupant that still holds blocks is a live document, and renaming onto
+// it would merge two files' content, so that is refused.
+func foldEmptyOccupantTx(ctx context.Context, tx Runner, projectID, stream, itemID, newName string) error {
+	var occupant string
+	err := tx.QueryRowContext(ctx,
+		`SELECT id FROM items WHERE project_id=$1 AND stream=$2 AND name=$3 AND id<>$4`,
+		projectID, stream, newName, itemID).Scan(&occupant)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the item at %q: %w", newName, err)
+	}
+	var live bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM blocks WHERE project_id=$1 AND stream=$2 AND (item_id=$3 OR item_name=$4))`,
+		projectID, stream, occupant, newName).Scan(&live); err != nil {
+		return fmt.Errorf("read the blocks at %q: %w", newName, err)
+	}
+	if live {
+		return fmt.Errorf("rename item %s to %q: item %s still holds content there", itemID, newName, occupant)
+	}
+
+	steps := []struct {
+		what string
+		sql  string
+		args []any
+	}{
+		{"move its decisions", `UPDATE unit_decisions d SET item_id=$3, item_name=$5
+			WHERE d.project_id=$1 AND d.stream=$2 AND d.item_id=$4
+			  AND NOT EXISTS (SELECT 1 FROM unit_decisions m
+				WHERE m.project_id=d.project_id AND m.stream=d.stream AND m.item_id=$3
+				  AND m.unit=d.unit AND m.variant=d.variant)`,
+			[]any{projectID, stream, itemID, occupant, newName}},
+		{"drop the decisions the mover overrides", `DELETE FROM unit_decisions
+			WHERE project_id=$1 AND stream=$2 AND item_id=$3`,
+			[]any{projectID, stream, occupant}},
+		{"move its source proposals", `UPDATE proposed_source_changes SET item_id=$3, item_name=$4
+			WHERE project_id=$1 AND stream=$2 AND item_id=$5`,
+			[]any{projectID, stream, itemID, newName, occupant}},
+		{"move its assets", `UPDATE assets SET item_id=$3, item_name=$4
+			WHERE project_id=$1 AND stream=$2 AND item_id=$5`,
+			[]any{projectID, stream, itemID, newName, occupant}},
+		{"drop its check tallies", `DELETE FROM item_check_tallies
+			WHERE project_id=$1 AND stream=$2 AND item_id=$3`,
+			[]any{projectID, stream, occupant}},
+		{"remove it", `DELETE FROM items WHERE project_id=$1 AND stream=$2 AND id=$3`,
+			[]any{projectID, stream, occupant}},
+	}
+	for _, st := range steps {
+		if _, err := tx.ExecContext(ctx, st.sql, st.args...); err != nil {
+			return fmt.Errorf("fold the empty item %s at %q into %s: %s: %w", occupant, newName, itemID, st.what, err)
+		}
 	}
 	return nil
 }
