@@ -84,9 +84,15 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		DefaultStream       *string           `json:"default_stream,omitempty"`
 		DashboardVisibility string            `json:"dashboard_visibility,omitempty"`
 		Properties          map[string]string `json:"properties,omitempty"`
+		// ConvergePolicy is what a push starts: "on-push" imports and runs,
+		// "manual" imports only. The same setting the GitHub setup page offers.
+		ConvergePolicy *string `json:"converge_policy,omitempty"`
 	}
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if req.ConvergePolicy != nil && *req.ConvergePolicy != store.ConvergePolicyOnPush && *req.ConvergePolicy != store.ConvergePolicyManual {
+		return apiErr(c, http.StatusBadRequest, `converge_policy must be "on-push" or "manual"`)
 	}
 
 	visibility := platauth.DashboardVisibility(req.DashboardVisibility)
@@ -129,6 +135,9 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		}
 		if visibility != "" {
 			proj.DashboardVisibility = string(visibility)
+		}
+		if req.ConvergePolicy != nil {
+			proj.ConvergePolicy = *req.ConvergePolicy
 		}
 		maps.Copy(proj.Properties, req.Properties)
 		return true, nil
