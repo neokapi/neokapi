@@ -417,7 +417,15 @@ func (tm *PostgresStore) tieredLookup(ctx context.Context, plainKey, structKey, 
 	return fw.TieredLookup(ctx, plainKey, structKey, generalKey, entityAnnotations, sourceLocale, targetLocale, opts, fw.CandidateSource{
 		Exact:           tm.queryExactVariant,
 		FuzzyCandidates: tm.queryFuzzyCandidates,
+		Cosmetic:        tm.queryCosmeticVariant,
 	})
+}
+
+// queryCosmeticVariant answers an ExactOrCosmetic lookup from the indexed
+// cosmetic_key column, so an automatic fill asks no trigram query. key is the
+// unversioned edit.WordsKey the lookup computed.
+func (tm *PostgresStore) queryCosmeticVariant(ctx context.Context, key string, sourceLocale model.LocaleID, opts fw.LookupOptions) ([]fw.Entry, error) {
+	return tm.queryExactVariant(ctx, "cosmetic_key", cosmeticKeyVersion+key, sourceLocale, opts)
 }
 
 func (tm *PostgresStore) queryExactVariant(ctx context.Context, column, key string, sourceLocale model.LocaleID, opts fw.LookupOptions) ([]fw.Entry, error) {
