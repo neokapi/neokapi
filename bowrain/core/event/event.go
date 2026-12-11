@@ -302,6 +302,9 @@ const (
 	EventAuthLogout          EventType = "auth.logout"
 	EventAuthFailed          EventType = "auth.failed"
 	EventSessionGrantCreated EventType = "session.grant.created"
+	// EventForgeInstallationConnected records a GitHub App installation
+	// connected to a workspace after its administrator signed in with GitHub.
+	EventForgeInstallationConnected EventType = "forge.installation.connected"
 
 	// Authorization-decision events (security audit). Emitted when a request is
 	// denied by the permission layer so that access failures are visible.

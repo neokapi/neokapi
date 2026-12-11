@@ -1808,8 +1808,8 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// installation's repositories and bind one to a project (creating an
 	// auth:app forge connector). Everything below the claim requires the
 	// workspace to already own the installation.
-	g.GET("/github/setup-state", s.HandleGitHubSetupState)
-	g.POST("/github/installations/:installationID/claim", s.HandleClaimInstallation)
+	g.GET("/github/sign-in-url", s.HandleGitHubSignInURL)
+	g.POST("/github/sign-in", s.HandleGitHubSignIn)
 	g.GET("/github/installations/:installationID/repositories", s.HandleListInstallationRepos)
 	g.POST("/github/installations/:installationID/repositories", s.HandleBindInstallationRepo)
 	g.GET("/github/installations/:installationID/repositories/:owner/:name/detect", s.HandleDetectInstallationRepo)

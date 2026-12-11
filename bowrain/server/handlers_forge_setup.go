@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -58,6 +60,10 @@ type BindInstallationRepoRequest struct {
 	Branch     string `json:"branch,omitempty"`   // default: the repo's default branch
 	Patterns   string `json:"patterns,omitempty"` // comma-separated content globs
 	Name       string `json:"name,omitempty"`     // display name; default: the repo name
+	// Converge sets the project's policy for a push: "on-push" starts a
+	// convergence run after each push is imported, "manual" imports only and
+	// leaves runs to a person. Empty keeps the project's current policy.
+	Converge string `json:"converge,omitempty"`
 }
 
 // setupStateTTL bounds the signed state carried through the GitHub App install
@@ -120,91 +126,130 @@ func (s *Server) requireInstallationOwner(c *echo.Context) (int64, error) {
 	return instID, nil
 }
 
-// HandleGitHubSetupState mints the signed state that ties an installation back
-// to the workspace that started it: GET /:ws/github/setup-state.
-//
-// The web app appends it to the GitHub install URL as `state`; GitHub echoes it
-// on the post-install redirect, and HandleClaimInstallation redeems it. Without
-// it the returning request carries only an installation id GitHub chose, which
-// is not evidence of anything.
-func (s *Server) HandleGitHubSetupState(c *echo.Context) error {
+// requireOnProject checks a permission against the caller's rights on a
+// project named in a request body: the route's own context must hold it (which
+// covers a narrowed API token), and so must the caller's membership on that
+// project, resolved as ProjectAccessMiddleware resolves it.
+func (s *Server) requireOnProject(c *echo.Context, proj *platstore.Project, perm platauth.Permission) error {
+	if err := s.requirePermission(c, perm); err != nil {
+		return err
+	}
+	if s.AuthStore == nil {
+		return nil
+	}
+	userID, _ := c.Get("user_id").(string)
+	role, _ := c.Get("workspace_role").(platauth.Role)
+	if !s.projectPermissionsFor(c.Request().Context(), proj, userID, role).Has(perm) {
+		s.emitAuthzDenied(c, perm, "insufficient_project_permissions")
+		return deny(c, "insufficient project permissions")
+	}
+	return nil
+}
+
+// githubSignInRedirect is where GitHub returns a person after the app's
+// sign-in: the web app's setup page, which posts the code back.
+func (s *Server) githubSignInRedirect() string {
+	return strings.TrimSuffix(s.Config.AppPublicURL, "/") + "/github/setup"
+}
+
+// HandleGitHubSignInURL answers the GitHub page where the caller authorizes
+// the app: GET /:ws/github/sign-in-url. The state it carries names the
+// workspace, so the code GitHub returns can only be spent there.
+func (s *Server) HandleGitHubSignInURL(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
 		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
-	if wsID == "" {
-		return apiErr(c, http.StatusNotFound, "installation not found")
+	if s.GitHubApp == nil || !s.GitHubApp.UserSignInEnabled() || s.Config.AppPublicURL == "" {
+		return apiErr(c, http.StatusServiceUnavailable, "this server cannot connect GitHub installations: the GitHub App sign-in is not configured")
 	}
 	state, err := platauth.GenerateSetupState(wsID, s.Config.JWTSecret, setupStateTTL)
 	if err != nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
-	return c.JSON(http.StatusOK, map[string]any{
-		"state":      state,
-		"expires_in": int(setupStateTTL.Seconds()),
-	})
+	u, err := s.GitHubApp.UserSignInURL(s.githubSignInRedirect(), state)
+	if err != nil {
+		return serverErrStatus(c, http.StatusServiceUnavailable, fmt.Errorf("github sign-in url: %w", err))
+	}
+	return c.JSON(http.StatusOK, map[string]any{"url": u})
 }
 
-// ClaimInstallationRequest redeems the signed setup state for an installation.
-type ClaimInstallationRequest struct {
+// GitHubSignInRequest carries what GitHub returned to the setup page.
+type GitHubSignInRequest struct {
+	Code  string `json:"code"`
 	State string `json:"state"`
 }
 
-// HandleClaimInstallation records that an installation belongs to this
-// workspace: POST /:ws/github/installations/:installationID/claim.
+// HandleGitHubSignIn connects to the workspace every installation of the app
+// that the signed-in GitHub user administers: POST /:ws/github/sign-in.
 //
-// It is the one endpoint that may establish ownership, and it grants on the
-// strength of the signed state rather than the installation id — the state was
-// minted for a workspace under its own audience with a short expiry, and it
-// must name the workspace the request is scoped to. First claim wins: an
-// installation another workspace already holds answers 404, exactly as an
-// unknown one does, and re-claiming the workspace's own is idempotent so a
-// re-run of the install flow simply lands where it did before.
-func (s *Server) HandleClaimInstallation(c *echo.Context) error {
+// It is the one endpoint that may establish ownership. The state proves the
+// request belongs to this workspace's own sign-in; the code proves who the
+// person is on GitHub, and GitHub answers which installations they administer
+// (their own account, or an organization they own). An installation id from
+// the browser counts for nothing. First connection wins: an installation
+// another workspace already holds stays there and is reported as such.
+func (s *Server) HandleGitHubSignIn(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
 		return err
 	}
-	if s.ForgeInstallationStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
+	if s.ForgeInstallationStore == nil || s.GitHubApp == nil || !s.GitHubApp.UserSignInEnabled() {
+		return apiErr(c, http.StatusServiceUnavailable, "this server cannot connect GitHub installations: the GitHub App sign-in is not configured")
 	}
-	instID, err := strconv.ParseInt(c.Param("installationID"), 10, 64)
-	if err != nil {
-		return apiErr(c, http.StatusBadRequest, "installation id must be numeric")
-	}
-	var req ClaimInstallationRequest
+	var req GitHubSignInRequest
 	if err := c.Bind(&req); err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
-
 	wsID, _ := c.Get("workspace_id").(string)
 	stateWS, err := platauth.ValidateSetupState(req.State, s.Config.JWTSecret)
-	if err != nil || wsID == "" || stateWS != wsID {
+	if err != nil || wsID == "" || stateWS != wsID || req.Code == "" {
 		s.emitAudit(c, auditEvent{
 			Type:         platev.EventAuthzDenied,
 			ResourceType: "github_installation",
-			ResourceID:   strconv.FormatInt(instID, 10),
 			Effect:       "deny",
-			Data: map[string]string{
-				"reason": "setup_state_not_valid_for_workspace",
-				"path":   c.Path(),
-			},
+			Data:         map[string]string{"reason": "github_sign_in_state_not_valid_for_workspace", "path": c.Path()},
 		})
-		return apiErr(c, http.StatusForbidden, "the GitHub setup link is no longer valid")
+		return apiErr(c, http.StatusForbidden, "the GitHub sign-in link is no longer valid; start again")
 	}
 
-	inst, err := s.ForgeInstallationStore.Claim(c.Request().Context(), instID, wsID)
-	if errors.Is(err, bstore.ErrForgeInstallationClaimed) {
-		// Held by another workspace. Indistinguishable from unknown, so the
-		// endpoint cannot be used to test which ids are in use.
-		return apiErr(c, http.StatusNotFound, "installation not found")
-	}
+	ctx := c.Request().Context()
+	login, insts, err := s.GitHubApp.AdministeredInstallations(ctx, req.Code, s.githubSignInRedirect())
 	if err != nil {
-		return serverErr(c, err)
+		slog.WarnContext(ctx, "github sign-in failed", "error", err)
+		return apiErr(c, http.StatusBadGateway, "GitHub did not confirm the sign-in; start again")
 	}
-	return c.JSON(http.StatusOK, map[string]any{
-		"installation_id": inst.InstallationID,
-		"account":         inst.Account,
-	})
+
+	type connected struct {
+		InstallationID int64  `json:"installation_id"`
+		Account        string `json:"account"`
+	}
+	out := struct {
+		GitHubLogin   string      `json:"github_login"`
+		Connected     []connected `json:"connected"`
+		HeldElsewhere []string    `json:"held_elsewhere"`
+	}{GitHubLogin: login, Connected: []connected{}, HeldElsewhere: []string{}}
+	for _, inst := range insts {
+		_, err := s.ForgeInstallationStore.Claim(ctx, inst.ID, wsID)
+		if errors.Is(err, bstore.ErrForgeInstallationClaimed) {
+			out.HeldElsewhere = append(out.HeldElsewhere, inst.Account)
+			continue
+		}
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if err := s.ForgeInstallationStore.Record(ctx, inst.ID, inst.Account); err != nil {
+			slog.WarnContext(ctx, "github sign-in: record installation account", "installation", inst.ID, "error", err)
+		}
+		s.emitAudit(c, auditEvent{
+			Type:         platev.EventForgeInstallationConnected,
+			ResourceType: "github_installation",
+			ResourceID:   strconv.FormatInt(inst.ID, 10),
+			Effect:       "allow",
+			Data:         map[string]string{"reason": "github_admin_sign_in", "github_login": login, "account": inst.Account},
+		})
+		out.Connected = append(out.Connected, connected{InstallationID: inst.ID, Account: inst.Account})
+	}
+	return c.JSON(http.StatusOK, out)
 }
 
 // HandleListInstallationRepos returns the repositories a GitHub App
@@ -336,11 +381,16 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 	// path parameters — never sees it; otherwise a caller could pour their own
 	// repository's content into another workspace's project. 404 on mismatch,
 	// matching that guard.
+	if req.Converge != "" && req.Converge != platstore.ConvergePolicyOnPush && req.Converge != platstore.ConvergePolicyManual {
+		return apiErr(c, http.StatusBadRequest, "converge must be on-push or manual")
+	}
+	var proj *platstore.Project
 	if s.ContentStore != nil {
-		proj, err := s.ContentStore.GetProject(c.Request().Context(), req.ProjectID)
-		if err != nil || proj == nil || proj.WorkspaceID != wsID {
+		p, err := s.ContentStore.GetProject(c.Request().Context(), req.ProjectID)
+		if err != nil || p == nil || p.WorkspaceID != wsID {
 			return apiErr(c, http.StatusNotFound, "project not found")
 		}
+		proj = p
 	}
 
 	// The repository must actually belong to this installation — the binding
@@ -371,13 +421,29 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 	}
 	config := map[string]string{
 		"auth":       "app",
-		"repo":       "https://github.com/" + match.FullName + ".git",
+		"repo":       s.GitHubApp.CloneURL(forge.Repo{Path: match.FullName}),
 		"branch":     branch,
 		"project_id": req.ProjectID,
 		"name":       name,
 	}
 	if req.Patterns != "" {
 		config["patterns"] = req.Patterns
+	}
+
+	// The project arrives in the body, so the route's permission context is
+	// the workspace's. Binding pours a repository into the project and
+	// changing its push policy is a project setting, so both are checked
+	// against the caller's rights on this project, before anything is bound.
+	changePolicy := proj != nil && req.Converge != "" &&
+		platstore.NormalizeConvergePolicy(proj.ConvergePolicy) != req.Converge
+	if proj != nil {
+		need := platauth.PermManageConnectors
+		if changePolicy {
+			need |= platauth.PermManageProject
+		}
+		if err := s.requireOnProject(c, proj, need); err != nil {
+			return err
+		}
 	}
 
 	conn, err := s.Services.Connector.AddConnector(wsID, "forge", config)
@@ -393,6 +459,23 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 			Config:      config,
 		}); err != nil {
 			_ = s.Services.Connector.RemoveConnector(wsID, conn.ID())
+			return serverErr(c, err)
+		}
+	}
+
+	// The policy changes only once the binding exists, and before the first
+	// import starts, so that import already runs under it.
+	if changePolicy {
+		// EditProject reads and writes the one field under the store's lock,
+		// so a concurrent settings change is not overwritten, and the store
+		// records the project change like any other.
+		if _, _, err := s.ContentStore.EditProject(c.Request().Context(), proj.ID, func(p *platstore.Project) (bool, error) {
+			if p.ConvergePolicy == req.Converge {
+				return false, nil
+			}
+			p.ConvergePolicy = req.Converge
+			return true, nil
+		}); err != nil {
 			return serverErr(c, err)
 		}
 	}

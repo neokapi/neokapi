@@ -823,6 +823,7 @@ export type {
   InstallationRepo,
   BindInstallationRepoRequest,
   BindInstallationRepoResult,
+  GitHubSignInResult,
   RepoDetection,
   RepoDetectOptions,
   RepoContentSignal,

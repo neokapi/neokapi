@@ -60,14 +60,25 @@ function setReturnPathCookie(path: string) {
   document.cookie = `bowrain_return_path=${encodeURIComponent(path)}; path=/; max-age=600; SameSite=Lax`;
 }
 
-/**
- * Where GitHub installs the app. Bowrain appends a signed `state` naming the
- * workspace that started the install; GitHub echoes it on the setup redirect,
- * which is what lets the returning visit claim the installation. An install
- * begun anywhere else (GitHub's own app page, the Marketplace) arrives without
- * state, and is reconnected by following this link from the workspace.
- */
+/** Where GitHub installs the app. */
 const GITHUB_INSTALL_URL = "https://github.com/apps/bowrain-cloud/installations/new";
+
+/**
+ * What the page remembers across the GitHub sign-in: the workspace that started
+ * it and the installation it was looking at. GitHub returns only a code and the
+ * state, and the state names the workspace by id, which the page cannot read.
+ */
+const SIGN_IN_KEY = "bowrain.github-sign-in";
+type PendingSignIn = { slug: string; installationId?: string };
+
+function readPendingSignIn(): PendingSignIn | null {
+  try {
+    const raw = sessionStorage.getItem(SIGN_IN_KEY);
+    return raw ? (JSON.parse(raw) as PendingSignIn) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** An installation this workspace does not own reads as a plain not-found. */
 function isNotConnected(error: unknown): boolean {
@@ -350,15 +361,20 @@ export function GithubSetupRoute() {
   const {
     installation_id: rawInstallationId,
     setup_action: setupAction,
-    state: setupState,
+    code: signInCode,
+    state: signInState,
   } = useSearch({
     strict: false,
   }) as {
     installation_id?: string | number;
     setup_action?: "install" | "update";
+    code?: string;
     state?: string;
   };
-  const installationId = coerceInstallationId(rawInstallationId);
+  // A visit back from the GitHub sign-in carries a code and no installation
+  // id; the one the page was looking at comes from what it remembered.
+  const [pending] = useState(() => (signInCode ? readPendingSignIn() : null));
+  const installationId = coerceInstallationId(rawInstallationId ?? pending?.installationId);
   const api = useApi();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -369,7 +385,7 @@ export function GithubSetupRoute() {
   // without an installation id means the handoff lost the id — count it so
   // a broken redirect shows up in analytics rather than as silent churn.
   useEffect(() => {
-    if (setupAction && !installationId) {
+    if (setupAction && !installationId && !signInCode) {
       capture(AnalyticsEvents.githubSetupInstallationMissing, { setup_action: setupAction });
     }
     // Mount-only: the search params are fixed for the lifetime of the visit.
@@ -395,42 +411,52 @@ export function GithubSetupRoute() {
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The state has to survive the sign-in round trip too: a logged-out visitor
-  // comes back through OIDC, and without it the claim below has nothing to
-  // redeem.
-  const setupPath =
-    `/github/setup?installation_id=${installationId ?? ""}` +
-    (setupState ? `&state=${encodeURIComponent(setupState)}` : "");
+  // The page's own address, for the return from the Bowrain sign-in. A GitHub
+  // sign-in code is single-use, so it is not carried along.
+  const setupPath = `/github/setup?installation_id=${installationId ?? ""}`;
 
   const workspaces = useQuery({ ...workspacesQueryOptions(api), enabled: !!user });
-  const [workspaceSlug, setWorkspaceSlug] = useState<string>("");
+  const [workspaceSlug, setWorkspaceSlug] = useState<string>(pending?.slug ?? "");
   const activeSlug = workspaceSlug || workspaces.data?.[0]?.slug || "";
 
-  // Fresh state for an install started from here. It goes on the GitHub link
-  // below so the installation comes back attributable to this workspace.
-  const mintedState = useQuery({
-    queryKey: ["github-setup-state", activeSlug],
-    queryFn: () => api.githubSetupState(activeSlug),
-    enabled: !!user && !!activeSlug,
-    staleTime: 5 * 60 * 1000,
+  // Start the GitHub sign-in: GitHub asks the user to authorize the app, then
+  // says which installations they administer. That answer, not an
+  // installation id in the address, is what connects one to the workspace.
+  const startSignIn = useMutation({
+    mutationFn: () => api.githubSignInUrl(activeSlug),
+    onSuccess: ({ url }) => {
+      sessionStorage.setItem(
+        SIGN_IN_KEY,
+        JSON.stringify({ slug: activeSlug, installationId: installationId ?? undefined }),
+      );
+      window.location.href = url;
+    },
   });
-  const installUrl = mintedState.data?.state
-    ? `${GITHUB_INSTALL_URL}?state=${encodeURIComponent(mintedState.data.state)}`
-    : GITHUB_INSTALL_URL;
 
-  // Redeem the state GitHub echoed back, before anything reads the
-  // installation. Every installation endpoint requires the workspace to own
-  // the installation, and this is the only thing that makes it so; arriving
-  // without state (installed straight from GitHub, say) simply leaves the
-  // claim unmade, and the repo list below reports it.
-  const claim = useQuery({
-    queryKey: ["github-installation-claim", activeSlug, installationId, setupState],
-    queryFn: () => api.claimInstallation(activeSlug, installationId ?? "", setupState ?? ""),
-    enabled: !!user && !!activeSlug && !!installationId && !!setupState,
+  // Finish it: post the code back once, then drop it from the address.
+  const signIn = useQuery({
+    queryKey: ["github-sign-in", activeSlug, signInCode],
+    queryFn: async () => {
+      const res = await api.githubSignIn(activeSlug, signInCode ?? "", signInState ?? "");
+      sessionStorage.removeItem(SIGN_IN_KEY);
+      const id = installationId ?? res.connected[0]?.installation_id;
+      void navigate({
+        to: "/github/setup",
+        search: {
+          installation_id: id ? String(id) : undefined,
+          setup_action: undefined,
+          code: undefined,
+          state: undefined,
+        },
+        replace: true,
+      });
+      return res;
+    },
+    enabled: !!user && !!activeSlug && !!signInCode && !!signInState,
     retry: false,
     staleTime: Infinity,
   });
-  const claimSettled = !setupState || claim.isSuccess || claim.isError;
+  const signInSettled = !signInCode || signIn.isSuccess || signIn.isError;
 
   // One import at a time: while a repository's connect/import is in flight,
   // the rest of the wizard (workspace cards, other rows) locks so the user
@@ -457,52 +483,10 @@ export function GithubSetupRoute() {
   const repos = useQuery({
     queryKey: ["github-installation-repos", activeSlug, installationId],
     queryFn: () => api.listInstallationRepos(activeSlug, installationId ?? ""),
-    // Gated on the claim: listing before the installation belongs to this
+    // Gated on the sign-in: listing before the installation belongs to this
     // workspace would just 404, and would cache that 404 as the answer.
-    enabled: !!user && !!activeSlug && !!installationId && claimSettled,
+    enabled: !!user && !!activeSlug && !!installationId && signInSettled,
   });
-
-  // --- No installation id: opened out of context or the redirect lost it. --
-  if (!installationId) {
-    return (
-      <Shell>
-        <p className="text-sm text-muted-foreground">
-          {setupAction
-            ? "GitHub sent you here without the installation id, so the repositories cannot be listed yet. It comes back with one round-trip through the installation's settings:"
-            : "This page is where GitHub sends you after installing the app. If the app is already installed, reopen this page from the installation's settings:"}
-        </p>
-        <ol
-          className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground"
-          data-testid="installation-id-recovery"
-        >
-          <li>
-            Open{" "}
-            <a
-              className="underline underline-offset-2"
-              href="https://github.com/settings/installations"
-            >
-              github.com/settings/installations
-            </a>{" "}
-            (for an organization install: the organization&apos;s Settings → GitHub Apps).
-          </li>
-          <li>
-            Choose <span className="font-medium text-foreground">Configure</span> next to Bowrain.
-          </li>
-          <li>
-            Press <span className="font-medium text-foreground">Save</span>. GitHub redirects back
-            here with the installation id filled in.
-          </li>
-        </ol>
-        <p className="mt-4 text-sm text-muted-foreground">
-          Not installed yet? Install{" "}
-          <a className="underline underline-offset-2" href={installUrl}>
-            the Bowrain app
-          </a>{" "}
-          on a repository and GitHub brings you back here automatically.
-        </p>
-      </Shell>
-    );
-  }
 
   if (checkingAuth) {
     return (
@@ -517,8 +501,7 @@ export function GithubSetupRoute() {
     return (
       <Shell>
         <p className="text-sm text-muted-foreground">
-          The GitHub App is installed. Sign in or create an account to connect the repositories to a
-          Bowrain project.
+          Sign in or create an account to connect your GitHub repositories to a Bowrain project.
         </p>
         <Button
           className="mt-5"
@@ -561,6 +544,69 @@ export function GithubSetupRoute() {
     );
   }
 
+  const signInCard = (
+    <Card className="p-5" data-testid="installation-not-connected">
+      {signIn.data && signIn.data.connected.length === 0 ? (
+        <p className="text-sm text-muted-foreground" data-testid="sign-in-nothing-connected">
+          GitHub reports no installation of the Bowrain app that{" "}
+          <span className="font-medium text-foreground">{signIn.data.github_login}</span>{" "}
+          administers
+          {signIn.data.held_elsewhere.length > 0
+            ? ` and that another workspace has not already connected (${signIn.data.held_elsewhere.join(", ")})`
+            : ""}
+          . An organization owner, or the owner of the personal account, connects it.
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {installationId ? "This GitHub installation is not connected to " : "Connect "}
+          <span className="font-medium text-foreground">{activeSlug}</span>
+          {installationId
+            ? ". Sign in with GitHub as an owner of the account it is installed on to connect it."
+            : " to the Bowrain app's installations you administer on GitHub."}
+        </p>
+      )}
+      <Button
+        className="mt-4"
+        disabled={startSignIn.isPending}
+        onClick={() => startSignIn.mutate()}
+        data-testid="github-sign-in"
+      >
+        {startSignIn.isPending ? "Opening GitHub…" : "Sign in with GitHub"}
+      </Button>
+      {startSignIn.isError && (
+        <ErrorNotice error={startSignIn.error} title="Could not open GitHub" variant="inline" />
+      )}
+      {signIn.isError && (
+        <ErrorNotice
+          error={signIn.error}
+          title="GitHub sign-in did not complete"
+          variant="inline"
+        />
+      )}
+      <p className="mt-4 text-sm text-muted-foreground">
+        Not installed yet?{" "}
+        <a className="underline underline-offset-2" href={GITHUB_INSTALL_URL}>
+          Install the Bowrain app
+        </a>{" "}
+        on GitHub, then sign in here.
+      </p>
+    </Card>
+  );
+
+  if (!installationId) {
+    return (
+      <Shell>
+        <WorkspaceSection
+          workspaces={workspaces.data ?? []}
+          activeSlug={activeSlug}
+          onSelect={setWorkspaceSlug}
+          disabled={false}
+        />
+        {signIn.isLoading ? <Spinner /> : signInCard}
+      </Shell>
+    );
+  }
+
   const projectList = projects.data?.map((p) => ({ id: p.id, name: p.name })) ?? [];
   const unboundCount = repos.data?.filter((r) => !r.connector_id).length ?? 0;
   const activeWorkspace = workspaces.data?.find((w) => w.slug === activeSlug);
@@ -574,40 +620,20 @@ export function GithubSetupRoute() {
         disabled={importingRepo !== null}
       />
 
-      {(repos.isLoading || claim.isLoading) && <Spinner />}
+      {(repos.isLoading || signIn.isLoading) && <Spinner />}
 
-      {/* The installation is not this workspace's — either it was installed
-          outside Bowrain, or it belongs somewhere else entirely. Reconnecting
-          from here sends the signed state along, which is what attributes it. */}
-      {repos.isError && isNotConnected(repos.error) ? (
-        <Card className="p-5" data-testid="installation-not-connected">
-          <p className="text-sm text-muted-foreground">
-            This GitHub installation is not connected to{" "}
-            <span className="font-medium text-foreground">{activeSlug}</span>. Connect it from this
-            workspace, and GitHub brings you straight back.
-          </p>
-          {/* Only offer the link once the state is minted: following it
-              without one installs the app all over again and lands back
-              here just as unattributed. */}
-          {mintedState.data ? (
-            <Button className="mt-4" asChild>
-              <a href={installUrl}>Connect this installation</a>
-            </Button>
-          ) : (
-            <Button className="mt-4" disabled>
-              Connect this installation
-            </Button>
+      {/* The installation is not this workspace's: it was installed outside
+          Bowrain, or it belongs somewhere else. An owner's GitHub sign-in is
+          what connects it. */}
+      {repos.isError && isNotConnected(repos.error)
+        ? signInCard
+        : repos.isError && (
+            <ErrorNotice
+              error={repos.error}
+              title="Could not list the installation's repositories"
+              variant="inline"
+            />
           )}
-        </Card>
-      ) : (
-        repos.isError && (
-          <ErrorNotice
-            error={repos.error}
-            title="Could not list the installation's repositories"
-            variant="inline"
-          />
-        )
-      )}
 
       <div className="flex flex-col gap-3">
         {repos.data?.map((repo) => (
@@ -782,6 +808,9 @@ function RepoRow({
   // bound without ever opening the panel sends none and the server defaults
   // apply.
   const bindPatterns = patternsEdit ?? detect.data?.proposed_patterns;
+  // What a push to the repository starts. Import only by default: a run
+  // drafts with AI, so it starts when someone asks for it.
+  const [converge, setConverge] = useState<"manual" | "on-push">("manual");
 
   const startImport = (res: { connector_id: string; project_id: string }) => {
     setImporting({ connectorId: res.connector_id, projectId: res.project_id });
@@ -797,6 +826,7 @@ function RepoRow({
         repository: repo.full_name,
         project_id: pid,
         ...(bindPatterns ? { patterns: bindPatterns } : {}),
+        converge,
       }),
     onMutate: () => onImportStateChange(true),
     onSuccess: startImport,
@@ -819,6 +849,7 @@ function RepoRow({
         repository: repo.full_name,
         project_id: project.id,
         ...(bindPatterns ? { patterns: bindPatterns } : {}),
+        converge,
       });
     },
     onMutate: () => onImportStateChange(true),
@@ -1152,6 +1183,32 @@ function RepoRow({
                   className="mt-1 h-8 font-mono text-xs"
                 />
               </div>
+
+              <fieldset className="mt-3" disabled={locked}>
+                <legend className="text-xs text-muted-foreground">On each push</legend>
+                <div className="mt-1 flex flex-col gap-1 text-sm">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name={`converge-${repo.full_name}`}
+                      checked={converge === "manual"}
+                      onChange={() => setConverge("manual")}
+                      data-testid={`converge-manual-${repo.full_name}`}
+                    />
+                    Import the changes; start runs yourself
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name={`converge-${repo.full_name}`}
+                      checked={converge === "on-push"}
+                      onChange={() => setConverge("on-push")}
+                      data-testid={`converge-on-push-${repo.full_name}`}
+                    />
+                    Import and run: draft, check and open the pull request
+                  </label>
+                </div>
+              </fieldset>
 
               {detect.data.match_count > 0 ? (
                 <ul

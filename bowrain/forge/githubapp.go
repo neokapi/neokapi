@@ -27,6 +27,9 @@ import (
 // installed on — connectors carry no tokens of their own in app mode.
 type GitHubApp struct {
 	webHost       string // repository host; empty derives it from the API base
+	clientID      string // OAuth client, for the user sign-in
+	clientSecret  string
+	oauthBase     string // test override for the OAuth endpoints
 	appID         string
 	key           *rsa.PrivateKey
 	webhookSecret string

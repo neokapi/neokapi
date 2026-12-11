@@ -30,8 +30,8 @@ var ErrForgeInstallationClaimed = errors.New("forge installation is already clai
 //
 // WorkspaceID is empty while the installation is UNCLAIMED — recorded (the
 // app-level webhook saw GitHub create it) but not yet attributed to a
-// workspace. An unclaimed installation is reachable from no workspace; only a
-// claim through the signed setup state attributes it.
+// workspace. An unclaimed installation is reachable from no workspace; only
+// its administrator's GitHub sign-in attributes it.
 type ForgeInstallation struct {
 	InstallationID int64
 	WorkspaceID    string
@@ -67,7 +67,7 @@ const forgeInstallationSelect = `SELECT installation_id, workspace_id, account, 
 // the webhook's write: the 'installation' and 'installation_repositories'
 // deliveries are authentic (GitHub signs them with the app's webhook secret)
 // but name no workspace, so they can only ever record — a recorded installation
-// stays unclaimed until the signed setup state attributes it. Re-recording an
+// stays unclaimed until its administrator signs in with GitHub. Re-recording an
 // already-claimed installation refreshes its account and leaves the owner
 // alone, so a later 'installation_repositories' delivery can never unbind one.
 func (s *ForgeInstallationStore) Record(ctx context.Context, installationID int64, account string) error {

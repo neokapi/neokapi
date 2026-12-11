@@ -196,6 +196,7 @@ func pinnedEventTypes() []struct {
 		{event.EventAuthLogout, "auth.logout"},
 		{event.EventAuthFailed, "auth.failed"},
 		{event.EventSessionGrantCreated, "session.grant.created"},
+		{event.EventForgeInstallationConnected, "forge.installation.connected"},
 		{event.EventAuthzDenied, "authz.denied"},
 		{event.EventRollbackPerformed, "rollback.performed"},
 		{event.EventContentChanged, "content.changed"},
