@@ -19,9 +19,9 @@ const (
 	// waited, so a quarter of an hour is soon enough.
 	defaultHeldReleaseInterval = 15 * time.Minute
 	// heldReleaseBatch bounds what one workspace gets queued per round, so a
-	// large backlog joins the queue in steps and the limit is asked again
-	// between them.
-	heldReleaseBatch = 200
+	// backlog held while the workspace was over its limit starts at a bounded
+	// rate when the limit returns, and the limit is asked again between steps.
+	heldReleaseBatch = 20
 )
 
 // HeldExtractionBacklog is the optional capability of an ExtractionJobStore

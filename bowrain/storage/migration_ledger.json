@@ -42,6 +42,11 @@
       "description": "one held extraction per project, file and locale",
       "identity": "0cfca3847bcc90875061e3be97f50b1a",
       "names": ["one held extraction per project, file and locale"]
+    },
+    "6": {
+      "description": "one queued extraction per file and locale, scanned blocks, skipped count",
+      "identity": "f1422378e1021d7d5e99349b8d5f6833",
+      "names": ["one queued extraction per file and locale, scanned blocks, skipped count"]
     }
   },
   "jobs_schema_migrations": {

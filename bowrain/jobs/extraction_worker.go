@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/ai/ner"
 	"github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"golang.org/x/time/rate"
 )
@@ -64,6 +65,23 @@ type ExtractionWorkerDeps struct {
 	// DrainGrace bounds how long a job already running when shutdown is
 	// signalled may keep running. Zero uses defaultDrainGrace.
 	DrainGrace time.Duration
+	// ScanTokenBudget bounds the metered tokens one extraction job spends.
+	// A job that reaches it stores what it extracted, holds the file, and
+	// the held-extraction releaser queues the rest on a later round. Zero
+	// uses defaultScanTokenBudget.
+	ScanTokenBudget int
+}
+
+// defaultScanTokenBudget is the tokens one extraction job may spend before it
+// stops and holds the rest of its file for a later round.
+const defaultScanTokenBudget = 500_000
+
+// scanTokenBudget returns the configured per-job budget or the default.
+func (d *ExtractionWorkerDeps) scanTokenBudget() int {
+	if d.ScanTokenBudget > 0 {
+		return d.ScanTokenBudget
+	}
+	return defaultScanTokenBudget
 }
 
 // maxJobAttempts returns the configured retry budget or the default.
@@ -166,7 +184,9 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 		return fmt.Errorf("claim extraction job: %w", err)
 	}
 	if !claimed {
-		slog.Info("extraction job already claimed, skipping", "job_id", jobID)
+		// Either another worker has it, or another job of the same file is
+		// running. The running job's worker enqueues this one when it ends.
+		slog.Info("extraction job already claimed or its file is being extracted, skipping", "job_id", jobID)
 		return nil
 	}
 
@@ -174,6 +194,9 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 	if err != nil {
 		return fmt.Errorf("load extraction job: %w", err)
 	}
+	// A job of the same file that was queued while this one ran could not be
+	// claimed, so it is enqueued once this one has ended.
+	defer enqueueQueuedSibling(context.WithoutCancel(ctx), deps, job)
 
 	// Lease heartbeat: a long extraction must not be swept out from under
 	// itself while it is making progress.
@@ -215,12 +238,24 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 					map[string]string{"item": job.ItemName})
 				return &transientError{err: err}
 			}
+			if rerr == nil && supersededNow(ctx, deps, jobID) {
+				slog.InfoContext(ctx, "extraction superseded by a queued job of the same file", "job_id", jobID)
+				return nil
+			}
 			// Retry budget exhausted — RetryOrFail marked the job failed.
 			emitExtractionLog(deps, job.StepID, "error",
 				"Extraction failed after retries: "+err.Error(),
 				map[string]string{"item": job.ItemName})
 			publishExtractionJobFailed(deps.EventBus, job, err.Error())
 			return err
+		}
+		// A workspace over its AI usage limit runs nothing now. The file is
+		// held, once, and the releaser queues one job for it when the limit
+		// allows, which reads the file as it is then.
+		if errors.Is(err, errExtractionQuotaExceeded) {
+			if holdFile(ctx, deps, job) {
+				err = fmt.Errorf("%w; the file is held until the limit allows it", err)
+			}
 		}
 		owner, ferr := deps.ExtractionJobStore.FailExtractionJob(ctx, jobID, epoch, err.Error())
 		if ferr != nil {
@@ -253,8 +288,10 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 	}
 
 	emitExtractionLog(deps, job.StepID, "info",
-		fmt.Sprintf("Extraction completed: %s, %d review items created", job.ItemName, job.ItemsCreated),
-		map[string]string{"item": job.ItemName, "items_created": strconv.Itoa(job.ItemsCreated)})
+		fmt.Sprintf("Extraction completed: %s, %d review items created, %d blocks skipped as already read",
+			job.ItemName, job.ItemsCreated, job.SkippedBlocks),
+		map[string]string{"item": job.ItemName, "items_created": strconv.Itoa(job.ItemsCreated),
+			"skipped_blocks": strconv.Itoa(job.SkippedBlocks)})
 	return nil
 }
 
@@ -277,14 +314,51 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	if totalBlocks == 0 {
 		return nil
 	}
+
+	locale := model.LocaleID(job.Locale)
+	if locale == "" {
+		locale = proj.DefaultSourceLanguage
+	}
+
+	// A block an earlier extraction already read, with the same text and
+	// under the same settings, is not sent to the model again. Its
+	// annotations are on the block and its review items were filed then.
+	scans, _ := deps.ExtractionJobStore.(ExtractionScanStore)
+	settings := extractionSettings(locale, extractionModelName(job, proj), deps.NERProvider != nil)
+	keys := make([]string, totalBlocks)
+	for i, sb := range storedBlocks {
+		keys[i] = scannedBlockKey(sb)
+	}
+	toScan, toScanKeys := storedBlocks, keys
+	if scans != nil {
+		scanned, err := scans.ScannedBlocks(ctx, job.ProjectID, job.ItemName, settings, keys)
+		if err != nil {
+			return fmt.Errorf("read scanned blocks: %w", err)
+		}
+		toScan, toScanKeys = nil, nil
+		for i, sb := range storedBlocks {
+			if !scanned[keys[i]] {
+				toScan = append(toScan, sb)
+				toScanKeys = append(toScanKeys, keys[i])
+			}
+		}
+		job.SkippedBlocks = totalBlocks - len(toScan)
+		if err := scans.RecordSkippedBlocks(ctx, job.ID, job.SkippedBlocks); err != nil {
+			slog.Warn("extraction: record skipped blocks failed", "job_id", job.ID, "error", err)
+		}
+	}
+	skipped := totalBlocks - len(toScan)
+	if err := deps.ExtractionJobStore.UpdateExtractionJobProgress(ctx, job.ID, skipped, totalBlocks, 0); err != nil {
+		return fmt.Errorf("set total blocks: %w", err)
+	}
+	if len(toScan) == 0 {
+		return nil
+	}
+
 	// The annotations go through the stream's change service, as the tool:
 	// the state each block was read in is recorded before the tool runs.
 	producer := changes.NewProducer(deps.ContentStore, proj, "main", nil, deps.publishChange)
-	producer.Read(storedBlocks)
-
-	if err := deps.ExtractionJobStore.UpdateExtractionJobProgress(ctx, job.ID, 0, totalBlocks, 0); err != nil {
-		return fmt.Errorf("set total blocks: %w", err)
-	}
+	producer.Read(toScan)
 
 	// Resolve AI provider.
 	resolved, err := resolveExtractionProvider(ctx, deps, job, proj)
@@ -310,11 +384,6 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	}
 	prov := aiRun.Meter(resolved.LLM, usageOpEntityExtract, source)
 
-	locale := model.LocaleID(job.Locale)
-	if locale == "" {
-		locale = proj.DefaultSourceLanguage
-	}
-
 	// Collect known terms from the project's terms to avoid re-proposing.
 	var knownTerms []string
 	if deps.KnownTermsLoader != nil {
@@ -339,11 +408,22 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	// The blocks each chunk came back annotated with, kept for the single
 	// write-back below. One pass over the item both creates the review items
 	// and produces the annotations that are stored.
-	annotated := make([]*model.Block, 0, totalBlocks)
+	annotated := make([]*model.Block, 0, len(toScan))
+	// read counts the blocks of toScan the chunks have sent to the model.
+	read := 0
+	// overBudget is set when the job has spent its token budget with blocks
+	// still to read.
+	overBudget := false
 
-	for i := 0; i < totalBlocks; i += progressChunk {
-		end := min(i+progressChunk, totalBlocks)
-		chunk := storedBlocks[i:end]
+	for i := 0; i < len(toScan); i += progressChunk {
+		// The budget needs the scanned-block record: without it the next job
+		// would read the file from its first block again.
+		if scans != nil && aiRun.SpentTokens() >= deps.scanTokenBudget() {
+			overBudget = true
+			break
+		}
+		end := min(i+progressChunk, len(toScan))
+		chunk := toScan[i:end]
 
 		// The chunk boundary is where a cancellation reaches this worker: a
 		// cancel bumps claim_epoch, so the renewal reports !owner and the run
@@ -376,8 +456,9 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 			slog.Warn("create review items for chunk failed", "start", i, "end", end, "error", err)
 		}
 		itemsCreated += created
+		read = end
 
-		if err := deps.ExtractionJobStore.UpdateExtractionJobProgress(ctx, job.ID, end, totalBlocks, itemsCreated); err != nil {
+		if err := deps.ExtractionJobStore.UpdateExtractionJobProgress(ctx, job.ID, skipped+end, totalBlocks, itemsCreated); err != nil {
 			slog.Info("warning: update extraction progress for", "id", job.ID, "error", err)
 		}
 	}
@@ -395,10 +476,28 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	// Commit the annotations through the stream's change service, as the
 	// extraction tool. A block whose item a push removed, or whose source it
 	// changed, since the read keeps what the push left.
+	stored := true
 	if len(annotated) > 0 {
 		if _, storeErr := producer.Commit(ctx, "extract", annotated); storeErr != nil {
 			slog.Warn("store annotated blocks failed", "error", storeErr)
+			stored = false
 		}
+	}
+	// The blocks read are recorded once their annotations are stored, so a
+	// later extraction of the file skips them while their text stays the same.
+	if scans != nil && stored {
+		if err := scans.MarkBlocksScanned(ctx, job.ProjectID, job.ItemName, settings, toScanKeys[:read], keys); err != nil {
+			slog.Warn("extraction: record scanned blocks failed", "job_id", job.ID, "error", err)
+		}
+	}
+	// A job that spent its budget holds the file, and the releaser queues it
+	// on a later round, when the next job reads the blocks this one did not.
+	if overBudget {
+		holdFile(ctx, deps, job)
+		emitExtractionLog(deps, job.StepID, "info",
+			fmt.Sprintf("Extraction of %s reached its token budget after %d of %d blocks; the rest is held for a later round",
+				job.ItemName, skipped+read, totalBlocks),
+			map[string]string{"item": job.ItemName})
 	}
 
 	return nil
@@ -461,6 +560,63 @@ func createReviewItemsFromParts(ctx context.Context, deps *ExtractionWorkerDeps,
 	return created, nil
 }
 
+// extractionModelName is the model a job extracts with: the job's own, the
+// project's extraction_model, or the default.
+func extractionModelName(job *ExtractionJob, proj *bstore.Project) string {
+	if job.Model != "" {
+		return job.Model
+	}
+	if proj.Properties != nil && proj.Properties["extraction_model"] != "" {
+		return proj.Properties["extraction_model"]
+	}
+	return "gpt-4o-mini"
+}
+
+// holdFile holds the job's file for a later extraction, once per file and
+// locale, and reports whether the file is held. A store that keeps nothing
+// held reports false.
+func holdFile(ctx context.Context, deps *ExtractionWorkerDeps, job *ExtractionJob) bool {
+	holder, ok := deps.ExtractionJobStore.(HeldExtractionStore)
+	if !ok {
+		return false
+	}
+	held := *job
+	held.ID = id.New()
+	if _, err := holder.HoldExtractionJob(context.WithoutCancel(ctx), &held); err != nil {
+		slog.WarnContext(ctx, "extraction: could not hold a file for later", "job_id", job.ID, "error", err)
+		return false
+	}
+	return true
+}
+
+// enqueueQueuedSibling enqueues the job queued for the same file as job, if
+// there is one. Its claim was refused while job ran.
+func enqueueQueuedSibling(ctx context.Context, deps *ExtractionWorkerDeps, job *ExtractionJob) {
+	scans, ok := deps.ExtractionJobStore.(ExtractionScanStore)
+	if !ok || deps.Queue == nil {
+		return
+	}
+	next, err := scans.QueuedExtractionOf(ctx, job)
+	if err != nil {
+		slog.WarnContext(ctx, "extraction: could not find the next job of the same file", "job_id", job.ID, "error", err)
+		return
+	}
+	if next == "" {
+		return
+	}
+	if err := deps.Queue.Enqueue(ctx, next); err != nil {
+		// The sweeper re-enqueues a queued job that waited past its threshold.
+		slog.WarnContext(ctx, "extraction: could not enqueue the next job of the same file", "job_id", next, "error", err)
+	}
+}
+
+// supersededNow reports whether the job was closed as superseded by a queued
+// job of the same file.
+func supersededNow(ctx context.Context, deps *ExtractionWorkerDeps, jobID string) bool {
+	j, err := deps.ExtractionJobStore.GetExtractionJob(context.WithoutCancel(ctx), jobID)
+	return err == nil && j.Status == ExtractionStatusCompleted && j.Error == supersededExtraction
+}
+
 func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, job *ExtractionJob, proj *bstore.Project) (ResolvedProvider, error) {
 	// Check for project-level AI provider config.
 	providerConfigID := "platform"
@@ -468,13 +624,7 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 		providerConfigID = proj.Properties["extraction_provider"]
 	}
 
-	modelName := job.Model
-	if modelName == "" && proj.Properties != nil && proj.Properties["extraction_model"] != "" {
-		modelName = proj.Properties["extraction_model"]
-	}
-	if modelName == "" {
-		modelName = "gpt-4o-mini"
-	}
+	modelName := extractionModelName(job, proj)
 
 	if providerConfigID == "" || providerConfigID == "platform" {
 		if resolved, ok, err := workspaceExtractionProvider(ctx, deps, job); err != nil || ok {

@@ -17,6 +17,9 @@ import (
 // extraction that hits a provider 503 is retried rather than stranded in
 // 'processing' until the push-completion tracker gives up on it.
 type ExtractionJobStore interface {
+	// CreateExtractionJob records job. A file and locale have at most one
+	// queued job: a new request for one that is queued joins it, and job.ID
+	// is set to the queued job's id.
 	CreateExtractionJob(ctx context.Context, job *ExtractionJob) error
 	GetExtractionJob(ctx context.Context, id string) (*ExtractionJob, error)
 	UpdateExtractionJobStatus(ctx context.Context, id string, status ExtractionJobStatus, errMsg string) error
@@ -75,7 +78,7 @@ type ExtractionJobStore interface {
 //
 // Baseline is version 4, above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; the next migration is version 6.
+// repaired. Retired numbers are never reused; the next migration is version 7.
 var ExtractionMigrations = []storage.Migration{
 	{
 		Version:     4,
@@ -136,7 +139,48 @@ var ExtractionMigrations = []storage.Migration{
 				ON extraction_jobs(project_id, item_name, locale) WHERE status = 'held';
 		`,
 	},
+	{
+		Version:     6,
+		Description: "one queued extraction per file and locale, scanned blocks, skipped count",
+		SQL: `
+			-- A job reads the file's blocks when it runs, so one queued job
+			-- covers every request made while it waits. Rows queued twice
+			-- before the index existed keep their newest; the others are
+			-- closed as superseded. The lock keeps a job from being queued
+			-- between the update and the index.
+			LOCK TABLE extraction_jobs IN SHARE ROW EXCLUSIVE MODE;
+			UPDATE extraction_jobs a
+			   SET status = 'completed', error = '` + supersededExtraction + `', updated_at = NOW()
+			  FROM extraction_jobs b
+			 WHERE a.status = 'queued' AND b.status = 'queued'
+			   AND a.project_id = b.project_id AND a.item_name = b.item_name AND a.locale = b.locale
+			   AND (a.created_at, a.id) < (b.created_at, b.id);
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_extraction_jobs_queued_once
+				ON extraction_jobs(project_id, item_name, locale) WHERE status = 'queued';
+			CREATE INDEX IF NOT EXISTS idx_extraction_jobs_scope_processing
+				ON extraction_jobs(project_id, item_name, locale) WHERE status = 'processing';
+
+			ALTER TABLE extraction_jobs ADD COLUMN IF NOT EXISTS skipped_blocks INTEGER NOT NULL DEFAULT 0;
+
+			-- The blocks an extraction has sent to the model, by the block's id
+			-- and source text and the settings it was extracted under. A block
+			-- listed here is not sent again until its text changes.
+			CREATE TABLE IF NOT EXISTS extraction_scanned_blocks (
+				project_id  TEXT NOT NULL,
+				item_name   TEXT NOT NULL,
+				settings    TEXT NOT NULL,
+				block_key   TEXT NOT NULL,
+				scanned_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (project_id, item_name, settings, block_key)
+			);
+		`,
+	},
 }
+
+// supersededExtraction is the error a job is closed with when a queued job of
+// the same file and locale covers it. The queued job reads the file's current
+// blocks when it runs, so nothing this one would have extracted is lost.
+const supersededExtraction = "superseded by a queued extraction of the same file"
 
 // extractionJobStore implements ExtractionJobStore using PostgreSQL.
 type extractionJobStore struct {
@@ -178,11 +222,25 @@ func (s *extractionJobStore) HoldExtractionJob(ctx context.Context, job *Extract
 	return n > 0, nil
 }
 
+// dropCoveredHeld deletes the held extractions, of the project or the
+// workspace the condition names, whose file already has a job queued. The
+// queued job reads the file as it is when it runs, so it covers them.
+func (s *extractionJobStore) dropCoveredHeld(ctx context.Context, scope string, arg string) error {
+	if _, err := s.db.ExecContext(ctx,
+		`DELETE FROM extraction_jobs WHERE status = 'held' AND `+scope+` = $1 AND `+queuedSibling, arg); err != nil {
+		return fmt.Errorf("drop held extraction jobs a queued job covers: %w", err)
+	}
+	return nil
+}
+
 func (s *extractionJobStore) ReleaseHeldExtractionJobs(ctx context.Context, projectID, pushID, stepID string) ([]*ExtractionJob, error) {
+	if err := s.dropCoveredHeld(ctx, "project_id", projectID); err != nil {
+		return nil, err
+	}
 	// Stamped by this process, as CreateExtractionJob stamps a new job.
 	rows, err := s.db.QueryContext(ctx,
 		`UPDATE extraction_jobs SET status = $1, push_id = $2, step_id = $3, updated_at = $6
-		 WHERE project_id = $4 AND status = $5
+		 WHERE project_id = $4 AND status = $5 AND NOT `+queuedSibling+`
 		 RETURNING id, item_name`,
 		string(ExtractionStatusQueued), pushID, stepID, projectID, string(ExtractionStatusHeld), time.Now().UTC())
 	if err != nil {
@@ -226,13 +284,16 @@ func (s *extractionJobStore) HeldExtractionWorkspaces(ctx context.Context) ([]st
 }
 
 func (s *extractionJobStore) ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceSlug string, limit int) ([]*ExtractionJob, error) {
+	if err := s.dropCoveredHeld(ctx, "workspace_slug", workspaceSlug); err != nil {
+		return nil, err
+	}
 	// Stamped by this process, as CreateExtractionJob stamps a new job.
 	rows, err := s.db.QueryContext(ctx,
 		`UPDATE extraction_jobs SET status = $1, updated_at = $5
 		 WHERE id IN (
 			SELECT id FROM extraction_jobs WHERE workspace_slug = $2 AND status = $3
 			ORDER BY created_at, id LIMIT $4)
-		   AND status = $3
+		   AND status = $3 AND NOT `+queuedSibling+`
 		 RETURNING id, project_id, item_name`,
 		string(ExtractionStatusQueued), workspaceSlug, string(ExtractionStatusHeld), limit, time.Now().UTC())
 	if err != nil {
@@ -258,22 +319,31 @@ func NewExtractionJobStore(db *storage.PgDB) (ExtractionJobStore, error) {
 	return &extractionJobStore{db: db}, nil
 }
 
+// CreateExtractionJob records job. A queued job is its file's one pending
+// extraction: when the project already has one queued for the same file and
+// locale, that job takes the new request's push, step and model, and job.ID
+// is set to its id. The queued job reads the file's blocks when it runs, so
+// it covers both requests.
 func (s *extractionJobStore) CreateExtractionJob(ctx context.Context, job *ExtractionJob) error {
 	now := time.Now().UTC()
-	job.CreatedAt = now
 	job.UpdatedAt = now
 	if job.Status == "" {
 		job.Status = ExtractionStatusQueued
 	}
 
-	_, err := s.db.ExecContext(ctx,
+	err := s.db.QueryRowContext(ctx,
 		`INSERT INTO extraction_jobs
 			(id, workspace_slug, workspace_id, project_id, item_name, locale, push_id, step_id, model,
 			 status, total_blocks, done_blocks, items_created, error, created_at, updated_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15)
+		 ON CONFLICT (project_id, item_name, locale) WHERE status = 'queued' DO UPDATE
+		 SET push_id = EXCLUDED.push_id, step_id = EXCLUDED.step_id, model = EXCLUDED.model,
+		     workspace_slug = EXCLUDED.workspace_slug, workspace_id = EXCLUDED.workspace_id,
+		     updated_at = EXCLUDED.updated_at
+		 RETURNING id, created_at`,
 		job.ID, job.WorkspaceSlug, job.WorkspaceID, job.ProjectID, job.ItemName, job.Locale,
 		job.PushID, job.StepID, job.Model, string(job.Status), job.TotalBlocks,
-		job.DoneBlocks, job.ItemsCreated, job.Error, now, now)
+		job.DoneBlocks, job.ItemsCreated, job.Error, now).Scan(&job.ID, &job.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("insert extraction job: %w", err)
 	}
@@ -283,7 +353,7 @@ func (s *extractionJobStore) CreateExtractionJob(ctx context.Context, job *Extra
 func (s *extractionJobStore) GetExtractionJob(ctx context.Context, id string) (*ExtractionJob, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_slug, workspace_id, project_id, item_name, locale, push_id, step_id, model,
-				status, total_blocks, done_blocks, items_created, error, created_at, updated_at
+				status, total_blocks, done_blocks, items_created, skipped_blocks, error, created_at, updated_at
 		 FROM extraction_jobs WHERE id = $1`, id)
 
 	var j ExtractionJob
@@ -291,7 +361,7 @@ func (s *extractionJobStore) GetExtractionJob(ctx context.Context, id string) (*
 	err := row.Scan(
 		&j.ID, &j.WorkspaceSlug, &j.WorkspaceID, &j.ProjectID, &j.ItemName, &j.Locale,
 		&j.PushID, &j.StepID, &j.Model, &status, &j.TotalBlocks, &j.DoneBlocks,
-		&j.ItemsCreated, &j.Error, &j.CreatedAt, &j.UpdatedAt)
+		&j.ItemsCreated, &j.SkippedBlocks, &j.Error, &j.CreatedAt, &j.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("scan extraction job: %w", err)
 	}
@@ -325,6 +395,11 @@ func (s *extractionJobStore) ClaimExtractionJob(ctx context.Context, id string) 
 		`UPDATE extraction_jobs
 		 SET status = 'processing', claim_epoch = claim_epoch + 1, updated_at = NOW()
 		 WHERE id = $1 AND status = 'queued'
+		   AND NOT EXISTS (SELECT 1 FROM extraction_jobs r
+		                   WHERE r.project_id = extraction_jobs.project_id
+		                     AND r.item_name = extraction_jobs.item_name
+		                     AND r.locale = extraction_jobs.locale
+		                     AND r.status = 'processing')
 		 RETURNING claim_epoch`, id).Scan(&epoch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, 0, nil
@@ -346,6 +421,17 @@ func (s *extractionJobStore) RenewLease(ctx context.Context, id string, epoch in
 	return n == 1, nil
 }
 
+// queuedSibling is the SQL condition that another job of the same project,
+// file and locale is queued, for a statement over extraction_jobs.
+const queuedSibling = `EXISTS (SELECT 1 FROM extraction_jobs q
+	WHERE q.project_id = extraction_jobs.project_id
+	  AND q.item_name = extraction_jobs.item_name
+	  AND q.locale = extraction_jobs.locale
+	  AND q.status = 'queued' AND q.id <> extraction_jobs.id)`
+
+// RetryOrFail puts a job back in the queue for another attempt. A job whose
+// file already has another job queued is closed as superseded instead, and
+// reports no retry.
 func (s *extractionJobStore) RetryOrFail(ctx context.Context, id string, epoch int64, maxAttempts int, errMsg string) (bool, error) {
 	if maxAttempts < 1 {
 		maxAttempts = 1
@@ -354,8 +440,12 @@ func (s *extractionJobStore) RetryOrFail(ctx context.Context, id string, epoch i
 	err := s.db.QueryRowContext(ctx,
 		`UPDATE extraction_jobs
 		 SET attempts = attempts + 1,
-		     status = CASE WHEN attempts + 1 < $2 THEN 'queued' ELSE 'failed' END,
-		     error  = CASE WHEN attempts + 1 < $2 THEN error ELSE $3 END,
+		     status = CASE WHEN attempts + 1 >= $2 THEN 'failed'
+		                   WHEN `+queuedSibling+` THEN 'completed'
+		                   ELSE 'queued' END,
+		     error  = CASE WHEN attempts + 1 >= $2 THEN $3
+		                   WHEN `+queuedSibling+` THEN '`+supersededExtraction+`'
+		                   ELSE error END,
 		     updated_at = NOW()
 		 WHERE id = $1 AND status = 'processing' AND claim_epoch = $4
 		 RETURNING status = 'queued'`,
@@ -421,6 +511,15 @@ func (s *extractionJobStore) SweepStaleProcessing(ctx context.Context, olderThan
 	// attempt: a queued row is re-enqueued without spending its budget and is
 	// never failed here, so a backlog longer than the threshold drains instead
 	// of failing jobs that never ran.
+	// A stalled job whose file already has another job queued is closed
+	// rather than queued beside it: the queued one reads the file as it is.
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE extraction_jobs
+		 SET status = 'completed', error = '`+supersededExtraction+`', updated_at = NOW()
+		 WHERE status = 'processing' AND updated_at < $1 AND `+queuedSibling,
+		cutoff); err != nil {
+		return nil, 0, fmt.Errorf("sweep superseded extraction jobs: %w", err)
+	}
 	rows, err := s.db.QueryContext(ctx,
 		`UPDATE extraction_jobs
 		 SET attempts = attempts + CASE WHEN status = 'processing' THEN 1 ELSE 0 END,
@@ -476,7 +575,7 @@ func (s *extractionJobStore) RevertSweepRequeue(ctx context.Context, id string, 
 func (s *extractionJobStore) ListByPushID(ctx context.Context, pushID string) ([]*ExtractionJob, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, workspace_id, project_id, item_name, locale, push_id, step_id, model,
-				status, total_blocks, done_blocks, items_created, error, created_at, updated_at
+				status, total_blocks, done_blocks, items_created, skipped_blocks, error, created_at, updated_at
 		 FROM extraction_jobs WHERE push_id = $1 ORDER BY created_at`, pushID)
 	if err != nil {
 		return nil, fmt.Errorf("list extraction jobs by push: %w", err)
@@ -490,7 +589,7 @@ func (s *extractionJobStore) ListByPushID(ctx context.Context, pushID string) ([
 		if err := rows.Scan(
 			&j.ID, &j.WorkspaceSlug, &j.WorkspaceID, &j.ProjectID, &j.ItemName, &j.Locale,
 			&j.PushID, &j.StepID, &j.Model, &status, &j.TotalBlocks, &j.DoneBlocks,
-			&j.ItemsCreated, &j.Error, &j.CreatedAt, &j.UpdatedAt); err != nil {
+			&j.ItemsCreated, &j.SkippedBlocks, &j.Error, &j.CreatedAt, &j.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan extraction job: %w", err)
 		}
 		j.Status = ExtractionJobStatus(status)

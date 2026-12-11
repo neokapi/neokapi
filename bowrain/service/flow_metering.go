@@ -200,6 +200,21 @@ func (r *AIRun) add(operation, model string, source SpendSource, usage aiprovide
 	r.spend[k] = r.spend[k].Add(usage)
 }
 
+// SpentTokens is the number of tokens the run has spent and not yet settled.
+// A run that meters nothing reports zero.
+func (r *AIRun) SpentTokens() int {
+	if r == nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	total := 0
+	for _, usage := range r.spend {
+		total += usage.TotalTokens()
+	}
+	return total
+}
+
 // Settle records what the run spent and deducts it once.
 //
 // Safe on a run that spent nothing and on a run that failed: the tokens a
