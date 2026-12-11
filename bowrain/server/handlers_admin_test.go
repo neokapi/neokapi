@@ -800,3 +800,24 @@ func TestHandleAdminGetUser_NoWorkspaces(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	assert.NotNil(t, resp["user"])
 }
+
+// A workspace that never subscribed has no subscription row. The console
+// still shows its plan (the workspace's own, Free by default) and when it was
+// created, rather than a blank plan and "Invalid Date".
+func TestHandleAdminGetWorkspace_NoSubscription(t *testing.T) {
+	created := time.Date(2026, 8, 1, 9, 0, 0, 0, time.UTC)
+	authStore := newMockAuthStoreForBilling()
+	authStore.workspaces["ws-1"] = &platauth.Workspace{ID: "ws-1", Name: "HQ", Slug: "hq", CreatedAt: created}
+	s := &Server{BillingStore: &mockBillingStore{}, AuthStore: authStore}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/workspaces/ws-1", nil)
+	rec := httptest.NewRecorder()
+	c := echo.New().NewContext(req, rec)
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: "ws-1"}})
+	require.NoError(t, s.HandleAdminGetWorkspace(c))
+
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	assert.Equal(t, "free", resp["plan"])
+	assert.Equal(t, created.Format(time.RFC3339), resp["created_at"])
+}
