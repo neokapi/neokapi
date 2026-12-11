@@ -410,12 +410,14 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 		config["patterns"] = req.Patterns
 	}
 
-	// The policy is set before the connector exists, so the first import
-	// already runs under it.
-	if proj != nil && req.Converge != "" && proj.ConvergePolicy != req.Converge {
-		proj.ConvergePolicy = req.Converge
-		if err := s.ContentStore.UpdateProject(c.Request().Context(), proj); err != nil {
-			return serverErr(c, err)
+	// Changing the push policy is a project setting, so it needs the same
+	// permission as the project's settings page. Checked before anything is
+	// bound, so a refusal leaves nothing behind.
+	changePolicy := proj != nil && req.Converge != "" &&
+		platstore.NormalizeConvergePolicy(proj.ConvergePolicy) != req.Converge
+	if changePolicy {
+		if err := s.requirePermission(c, platauth.PermManageProject); err != nil {
+			return err
 		}
 	}
 
@@ -432,6 +434,23 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 			Config:      config,
 		}); err != nil {
 			_ = s.Services.Connector.RemoveConnector(wsID, conn.ID())
+			return serverErr(c, err)
+		}
+	}
+
+	// The policy changes only once the binding exists, and before the first
+	// import starts, so that import already runs under it.
+	if changePolicy {
+		// EditProject reads and writes the one field under the store's lock,
+		// so a concurrent settings change is not overwritten, and the store
+		// records the project change like any other.
+		if _, _, err := s.ContentStore.EditProject(c.Request().Context(), proj.ID, func(p *platstore.Project) (bool, error) {
+			if p.ConvergePolicy == req.Converge {
+				return false, nil
+			}
+			p.ConvergePolicy = req.Converge
+			return true, nil
+		}); err != nil {
 			return serverErr(c, err)
 		}
 	}

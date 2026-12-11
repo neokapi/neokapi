@@ -564,7 +564,18 @@ func TestBindInstallationRepo_CreatesPersistedConnector(t *testing.T) {
 	require.NoError(t, s.HandleBindInstallationRepo(c))
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 
+	// Changing the policy is a project setting: a caller who may manage
+	// connectors but not the project is refused, and nothing is bound.
+	c, rec = setupCtx(t, http.MethodPost, `{"repository": "acme/docs", "project_id": "proj1", "converge": "manual"}`)
+	require.Error(t, s.HandleBindInstallationRepo(c))
+	configs, err := s.ConnectorConfigStore.List(context.Background(), "ws1")
+	require.NoError(t, err)
+	for _, cfg := range configs {
+		assert.NotContains(t, cfg.Config["repo"], "acme/docs", "a refused policy change binds nothing")
+	}
+
 	c, rec = setupCtx(t, http.MethodPost, `{"repository": "acme/docs", "project_id": "proj1", "patterns": "docs/**/*.md", "converge": "manual"}`)
+	setCallerPermissions(c, platauth.PermManageConnectors|platauth.PermManageProject)
 	require.NoError(t, s.HandleBindInstallationRepo(c))
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	proj, err := s.ContentStore.GetProject(context.Background(), "proj1")
