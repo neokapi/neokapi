@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/venue"
@@ -206,4 +207,79 @@ func TestTheDeclaredTreePrunesBlocksWithinAnItem(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "Stays", rows[0].SourceText())
+}
+
+// A file moved onto a path that an earlier removal left holding only
+// decisions folds that empty item into itself. The moving file keeps its
+// identity and its own decisions; the empty item's decisions come with it
+// where the mover has none, and the path ends up with one item. Before, the
+// rename collided with the empty row and the whole push failed.
+func TestAMoveOntoAnEmptiedPathFoldsTheEmptyItem(t *testing.T) {
+	deps := newTestWorkerDeps(t)
+	ctx := t.Context()
+
+	projectID := "fold-project"
+	require.NoError(t, deps.ContentStore.CreateProject(ctx, &store.Project{ID: projectID, Name: "Fold"}))
+
+	there := []*pb.SyncBlock{{Id: "t1", ItemName: "screens/Rule.json", SourceText: "Earlier wording", Translatable: true}}
+	here := []*pb.SyncBlock{
+		{Id: "h1", ItemName: "components/Rule.json", SourceText: "Digest rule", Translatable: true},
+		{Id: "h2", ItemName: "components/Rule.json", SourceText: "Every morning", Translatable: true},
+	}
+	first := uploadPush(t, deps, "job-fold-1", projectID, append(append([]*pb.SyncBlock{}, there...), here...),
+		declaring([]string{"**"}, treeOf(map[string][]*pb.SyncBlock{"screens/Rule.json": there, "components/Rule.json": here})))
+	require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, first.ID))
+
+	decide := func(item, unit, state string) venue.UnitDecision {
+		return venue.UnitDecision{ItemName: item, Unit: unit, Variant: "fr", Status: "reviewed", ReviewState: state}
+	}
+	ds, ok := deps.ContentStore.(store.DecisionStore)
+	require.True(t, ok)
+	_, err := ds.UpsertUnitDecisions(ctx, projectID, "main", []venue.UnitDecision{
+		decide("screens/Rule.json", "t1", "approved"),
+		decide("screens/Rule.json", "h1", "rejected"),
+		decide("components/Rule.json", "h1", "approved"),
+	})
+	require.NoError(t, err)
+
+	// The source drops screens/Rule.json. Its row stays to anchor its decisions.
+	second := uploadPush(t, deps, "job-fold-2", projectID, nil,
+		declaring([]string{"**"}, treeOf(map[string][]*pb.SyncBlock{"components/Rule.json": here})))
+	require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, second.ID))
+	mover, err := deps.ContentStore.GetItem(ctx, projectID, "main", "components/Rule.json")
+	require.NoError(t, err)
+
+	// Then components/Rule.json moves to screens/Rule.json.
+	moved := []*pb.SyncBlock{
+		{Id: "h1", ItemName: "screens/Rule.json", SourceText: "Digest rule", Translatable: true},
+		{Id: "h2", ItemName: "screens/Rule.json", SourceText: "Every morning", Translatable: true},
+	}
+	third := uploadPush(t, deps, "job-fold-3", projectID, nil,
+		declaring([]string{"**"}, treeOf(map[string][]*pb.SyncBlock{"screens/Rule.json": moved})))
+	require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, third.ID))
+
+	assert.Equal(t, []string{"screens/Rule.json"}, itemNames(t, deps, projectID))
+	after, err := deps.ContentStore.GetItem(ctx, projectID, "main", "screens/Rule.json")
+	require.NoError(t, err)
+	assert.Equal(t, mover.ID, after.ID, "the moving file keeps its identity")
+
+	all, err := ds.ListUnitDecisions(ctx, projectID, "main")
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, d := range all {
+		assert.Equal(t, "screens/Rule.json", d.ItemName)
+		got[d.Unit] = d.ReviewState
+	}
+	assert.Equal(t, map[string]string{"h1": "approved", "t1": "approved"}, got,
+		"the mover's decision stands; the empty item's other decision comes along")
+
+	// The overridden rejection is not simply gone: the block history keeps it.
+	pg, ok := deps.ContentStore.(interface{ DB() *storage.PgDB })
+	require.True(t, ok)
+	var origin, reason string
+	require.NoError(t, pg.DB().QueryRowContext(ctx,
+		`SELECT origin, edit_reason FROM block_history
+		 WHERE project_id=$1 AND change_type='decision_superseded' AND locale='fr'`, projectID).Scan(&origin, &reason))
+	assert.Equal(t, "rejected", origin)
+	assert.Contains(t, reason, "screens/Rule.json")
 }
