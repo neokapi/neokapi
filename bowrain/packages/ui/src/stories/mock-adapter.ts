@@ -1969,6 +1969,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       github_login: "octo",
       connected: [{ installation_id: 1, account: "acme" }],
       held_elsewhere: [],
+      not_connected: [],
     }),
     listInstallationRepos: async () => [],
     detectInstallationRepo: async () => ({

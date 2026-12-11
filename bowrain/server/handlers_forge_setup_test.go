@@ -244,6 +244,8 @@ func TestInstallationSetup_ForeignInstallationIsNotFound(t *testing.T) {
 // signed-in user, the installations they can see, and their organization
 // memberships. User "octo" owns acme (installation 77) and personal account
 // octo (installation 78), and is only a member of widgets (installation 79).
+// GitHub refuses the membership check on locked (installation 81), as it does
+// when the app lacks the organization permission Members (read).
 func fakeGitHubSignIn(t *testing.T, revoked *int) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -264,12 +266,16 @@ func fakeGitHubSignIn(t *testing.T, revoked *int) *httptest.Server {
 				{"id":77,"account":{"login":"acme","type":"Organization"}},
 				{"id":78,"account":{"login":"octo","type":"User"}},
 				{"id":79,"account":{"login":"widgets","type":"Organization"}},
-				{"id":80,"account":{"login":"someone","type":"User"}}
+				{"id":80,"account":{"login":"someone","type":"User"}},
+				{"id":81,"account":{"login":"locked","type":"Organization"}}
 			]}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/user/memberships/orgs/acme":
 			_, _ = w.Write([]byte(`{"state":"active","role":"admin"}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/user/memberships/orgs/widgets":
 			_, _ = w.Write([]byte(`{"state":"active","role":"member"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/user/memberships/orgs/locked":
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"Resource not accessible by integration"}`))
 		case r.Method == http.MethodDelete && r.URL.Path == "/applications/client-id/token":
 			*revoked++
 			w.WriteHeader(http.StatusNoContent)
@@ -349,10 +355,23 @@ func TestGitHubSignIn(t *testing.T) {
 				InstallationID int64  `json:"installation_id"`
 				Account        string `json:"account"`
 			} `json:"connected"`
+			NotConnected []struct {
+				InstallationID int64  `json:"installation_id"`
+				Account        string `json:"account"`
+				Reason         string `json:"reason"`
+			} `json:"not_connected"`
 		}
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 		assert.Equal(t, "octo", out.GitHubLogin)
 		require.Len(t, out.Connected, 2)
+		reasons := map[string]string{}
+		for _, n := range out.NotConnected {
+			reasons[n.Account] = n.Reason
+		}
+		assert.Equal(t, map[string]string{
+			"widgets": "not_owner", "someone": "not_owner", "locked": "membership_unreadable",
+		}, reasons, "each installation left out says why")
+		assert.Empty(t, owner(t, 81), "an unreadable membership connects nothing")
 		assert.Equal(t, "ws1", owner(t, 77), "an organization the user owns")
 		assert.Equal(t, "ws1", owner(t, 78), "the user's own account")
 		assert.Empty(t, owner(t, 79), "membership is not administration")

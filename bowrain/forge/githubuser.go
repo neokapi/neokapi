@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -66,17 +67,45 @@ type AdministeredInstallation struct {
 	AccountType string // "Organization" or "User"
 }
 
+// Why an installation the user can see is not theirs to connect.
+const (
+	// NotOwner: the user is not an owner of the organization, or the
+	// installation sits on someone else's personal account.
+	NotOwner = "not_owner"
+	// MembershipUnreadable: GitHub refused to say whether the user owns the
+	// organization. The app lacks the organization permission Members (read),
+	// or the organization has not yet accepted it.
+	MembershipUnreadable = "membership_unreadable"
+)
+
+// UnadministeredInstallation is an installation the signed-in user can see
+// but that Bowrain does not connect on their word, with the reason.
+type UnadministeredInstallation struct {
+	ID      int64
+	Account string
+	Reason  string // NotOwner or MembershipUnreadable
+}
+
+// SignInResult is what a GitHub sign-in established.
+type SignInResult struct {
+	Login           string
+	Administered    []AdministeredInstallation
+	NotAdministered []UnadministeredInstallation
+}
+
 // AdministeredInstallations exchanges the sign-in code for a user token and
 // returns the app's installations that user administers: those on their own
 // account, and those on an organization they own. Membership alone, or write
-// access to a repository, is not enough.
-func (a *GitHubApp) AdministeredInstallations(ctx context.Context, code, redirectURI string) (string, []AdministeredInstallation, error) {
+// access to a repository, is not enough. The installations the user can see
+// but does not administer come back too, with the reason, so the caller can
+// say why each was left out.
+func (a *GitHubApp) AdministeredInstallations(ctx context.Context, code, redirectURI string) (SignInResult, error) {
 	if !a.UserSignInEnabled() {
-		return "", nil, errors.New("github app: user sign-in is not configured")
+		return SignInResult{}, errors.New("github app: user sign-in is not configured")
 	}
 	tok, err := a.exchangeCode(ctx, code, redirectURI)
 	if err != nil {
-		return "", nil, err
+		return SignInResult{}, err
 	}
 	defer a.revokeUserToken(context.WithoutCancel(ctx), tok)
 
@@ -84,9 +113,9 @@ func (a *GitHubApp) AdministeredInstallations(ctx context.Context, code, redirec
 		Login string `json:"login"`
 	}
 	if err := a.doUser(ctx, tok, a.api()+"/user", &user); err != nil {
-		return "", nil, err
+		return SignInResult{}, err
 	}
-	var out []AdministeredInstallation
+	out := SignInResult{Login: user.Login}
 	for page := 1; page <= 10; page++ {
 		var resp struct {
 			Installations []struct {
@@ -98,30 +127,35 @@ func (a *GitHubApp) AdministeredInstallations(ctx context.Context, code, redirec
 			} `json:"installations"`
 		}
 		if err := a.doUser(ctx, tok, fmt.Sprintf("%s/user/installations?per_page=100&page=%d", a.api(), page), &resp); err != nil {
-			return "", nil, err
+			return SignInResult{}, err
 		}
 		for _, inst := range resp.Installations {
-			admin, err := a.administers(ctx, tok, user.Login, inst.Account.Login, inst.Account.Type)
+			reason, err := a.administers(ctx, tok, user.Login, inst.Account.Login, inst.Account.Type)
 			if err != nil {
-				return "", nil, err
+				return SignInResult{}, err
 			}
-			if admin {
-				out = append(out, AdministeredInstallation{ID: inst.ID, Account: inst.Account.Login, AccountType: inst.Account.Type})
+			if reason == "" {
+				out.Administered = append(out.Administered, AdministeredInstallation{ID: inst.ID, Account: inst.Account.Login, AccountType: inst.Account.Type})
+				continue
 			}
+			out.NotAdministered = append(out.NotAdministered, UnadministeredInstallation{ID: inst.ID, Account: inst.Account.Login, Reason: reason})
 		}
 		if len(resp.Installations) < 100 {
 			break
 		}
 	}
-	return user.Login, out, nil
+	return out, nil
 }
 
 // administers reports whether the user administers the account an
 // installation sits on: it is their own account, or they are an owner of the
-// organization.
-func (a *GitHubApp) administers(ctx context.Context, tok, login, account, accountType string) (bool, error) {
+// organization. It returns "" when they do, and otherwise why not.
+func (a *GitHubApp) administers(ctx context.Context, tok, login, account, accountType string) (string, error) {
 	if accountType != "Organization" {
-		return strings.EqualFold(login, account), nil
+		if strings.EqualFold(login, account) {
+			return "", nil
+		}
+		return NotOwner, nil
 	}
 	var m struct {
 		State string `json:"state"`
@@ -129,13 +163,21 @@ func (a *GitHubApp) administers(ctx context.Context, tok, login, account, accoun
 	}
 	err := a.doUser(ctx, tok, fmt.Sprintf("%s/user/memberships/orgs/%s", a.api(), url.PathEscape(account)), &m)
 	var se *statusError
-	if errors.As(err, &se) && (se.code == http.StatusNotFound || se.code == http.StatusForbidden) {
-		return false, nil
+	if errors.As(err, &se) && se.code == http.StatusNotFound {
+		return NotOwner, nil
+	}
+	if errors.As(err, &se) && se.code == http.StatusForbidden {
+		slog.WarnContext(ctx, "github sign-in: GitHub refused the organization membership check; the app needs the organization permission Members (read), accepted by the organization",
+			"organization", account)
+		return MembershipUnreadable, nil
 	}
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	return m.State == "active" && m.Role == "admin", nil
+	if m.State == "active" && m.Role == "admin" {
+		return "", nil
+	}
+	return NotOwner, nil
 }
 
 type statusError struct {

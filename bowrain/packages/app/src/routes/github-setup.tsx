@@ -17,6 +17,7 @@ import {
   useAnalytics,
   useApi,
   useAuth,
+  type GitHubSignInResult,
   type InstallationRepo,
   type ProjectFormData,
   type RepoDetection,
@@ -546,25 +547,13 @@ export function GithubSetupRoute() {
 
   const signInCard = (
     <Card className="p-5" data-testid="installation-not-connected">
-      {signIn.data && signIn.data.connected.length === 0 ? (
-        <p className="text-sm text-muted-foreground" data-testid="sign-in-nothing-connected">
-          GitHub reports no installation of the Bowrain app that{" "}
-          <span className="font-medium text-foreground">{signIn.data.github_login}</span>{" "}
-          administers
-          {signIn.data.held_elsewhere.length > 0
-            ? ` and that another workspace has not already connected (${signIn.data.held_elsewhere.join(", ")})`
-            : ""}
-          . An organization owner, or the owner of the personal account, connects it.
-        </p>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {installationId ? "This GitHub installation is not connected to " : "Connect "}
-          <span className="font-medium text-foreground">{activeSlug}</span>
-          {installationId
-            ? ". Sign in with GitHub as an owner of the account it is installed on to connect it."
-            : " to the Bowrain app's installations you administer on GitHub."}
-        </p>
-      )}
+      <p className="text-sm text-muted-foreground">
+        {installationId ? "This GitHub installation is not connected to " : "Connect "}
+        <span className="font-medium text-foreground">{activeSlug}</span>
+        {installationId
+          ? ". Sign in with GitHub as an owner of the account it is installed on to connect it."
+          : " to the Bowrain app's installations you administer on GitHub."}
+      </p>
       <Button
         className="mt-4"
         disabled={startSignIn.isPending}
@@ -602,6 +591,7 @@ export function GithubSetupRoute() {
           onSelect={setWorkspaceSlug}
           disabled={false}
         />
+        {signIn.data && <SignInOutcome result={signIn.data} workspace={activeSlug} />}
         {signIn.isLoading ? <Spinner /> : signInCard}
       </Shell>
     );
@@ -621,6 +611,7 @@ export function GithubSetupRoute() {
       />
 
       {(repos.isLoading || signIn.isLoading) && <Spinner />}
+      {signIn.data && <SignInOutcome result={signIn.data} workspace={activeSlug} />}
 
       {/* The installation is not this workspace's: it was installed outside
           Bowrain, or it belongs somewhere else. An owner's GitHub sign-in is
@@ -929,8 +920,10 @@ function RepoRow({
 
   return (
     <div className="rounded-lg border p-3" data-testid={`repo-${repo.full_name}`}>
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
+      {/* The name keeps at least a readable width; the controls wrap onto
+          their own line rather than squeezing it to nothing. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-48 flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate text-sm font-medium">{repo.full_name}</span>
             {repo.private && <Badge variant="secondary">private</Badge>}
@@ -986,7 +979,7 @@ function RepoRow({
             )}
           </div>
         ) : (
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
@@ -1247,5 +1240,57 @@ function RepoRow({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * What a GitHub sign-in did, one row per installation: connected here, held
+ * by another workspace, or left out with the reason. Without it, a sign-in
+ * that connected a different installation than the one on screen looks like
+ * one that did nothing.
+ */
+function SignInOutcome({ result, workspace }: { result: GitHubSignInResult; workspace: string }) {
+  const rows: { account: string; status: string; detail?: string }[] = [
+    ...result.connected.map((c) => ({ account: c.account, status: `connected to ${workspace}` })),
+    ...result.held_elsewhere.map((a) => ({
+      account: a,
+      status: "not connected",
+      detail: "Another workspace already holds this installation.",
+    })),
+    ...(result.not_connected ?? []).map((n) => ({
+      account: n.account,
+      status: "not connected",
+      detail:
+        n.reason === "membership_unreadable"
+          ? "GitHub did not let Bowrain check whether you own this organization. The Bowrain app needs the organization permission Members (read), and the organization must accept it."
+          : "You are not an owner of this account.",
+    })),
+  ];
+  return (
+    <Card className="mb-4 p-4" data-testid="sign-in-outcome">
+      <p className="text-sm text-muted-foreground">
+        Signed in to GitHub as{" "}
+        <span className="font-medium text-foreground">{result.github_login}</span>
+      </p>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-sm" data-testid="sign-in-nothing-connected">
+          No installation of the Bowrain app is visible to this GitHub account.
+        </p>
+      ) : (
+        <ul className="mt-2 flex flex-col gap-2">
+          {rows.map((r) => (
+            <li key={`${r.account}-${r.status}`} data-testid={`sign-in-row-${r.account}`}>
+              <div className="flex items-center gap-2 text-sm">
+                <span className="font-medium">{r.account}</span>
+                <Badge variant={r.status === "not connected" ? "secondary" : "default"}>
+                  {r.status}
+                </Badge>
+              </div>
+              {r.detail && <p className="text-xs text-muted-foreground">{r.detail}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
