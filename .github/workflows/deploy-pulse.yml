@@ -33,6 +33,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-node-ui
 
+      - name: Pull translations
+        uses: ./.github/actions/pull-translations
+        env:
+          BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+        with:
+          setup-node: "false"
+
       # pulse bundles @neokapi/ui → @neokapi/ui-primitives, which imports
       # @neokapi/i18n-react/runtime (a built ./dist subpath export). Build it
       # first so the pulse vite build resolves the import.

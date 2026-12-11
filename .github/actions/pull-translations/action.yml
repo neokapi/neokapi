@@ -1,0 +1,145 @@
+name: Pull translations
+description: >-
+  Fetch the approved translations for this repository's content from Bowrain
+  and compile them into what each product loads, before a build. A failure at
+  any point leaves the committed translations in place and warns: target
+  languages lagging behind never block a build.
+
+# The calling step sets BOWRAIN_AUTH_TOKEN in its env (the secret of that
+# name); without it the action skips the pull. It is read from the
+# environment rather than an input so the release guards can read the steps.
+inputs:
+  setup-node:
+    description: "true sets up Node and the workspace dependencies; false when the job already did"
+    required: false
+    default: "true"
+
+outputs:
+  pulled:
+    description: "true when the build carries freshly pulled translations, false when it carries the committed ones"
+    value: ${{ steps.result.outputs.pulled }}
+
+runs:
+  using: composite
+  steps:
+    - name: Decide whether to pull
+      id: armed
+      shell: bash
+      run: |
+        if [ -z "${BOWRAIN_AUTH_TOKEN:-}" ]; then
+          echo "::notice title=Committed translations::no Bowrain token in this run, so the build carries the committed translations"
+          echo "armed=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "armed=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    # The released CLI and plugin, the pair the push workflow uses. Both
+    # workflows bump this pin together.
+    - name: Install kapi and the bowrain plugin
+      if: steps.armed.outputs.armed == 'true'
+      id: kapi
+      continue-on-error: true
+      uses: neokapi/setup-kapi@v1
+      with:
+        version: 1.4.0
+        plugins: bowrain@1.4.0
+        auth-token: ${{ env.BOWRAIN_AUTH_TOKEN }}
+
+    # Every step from here on continues on error: the action falls back to
+    # the committed translations rather than failing the build it serves.
+    - if: steps.armed.outputs.armed == 'true' && inputs.setup-node == 'true'
+      id: node
+      continue-on-error: true
+      uses: ./.github/actions/setup-node-ui
+      with:
+        cache: restore only
+
+    - if: steps.armed.outputs.armed == 'true'
+      id: go
+      continue-on-error: true
+      uses: actions/setup-go@v7
+      with:
+        go-version: "1.27.5"
+        cache: false
+
+    # Pulling writes into the files the extracted catalogs name, so the
+    # source catalogs come first. They are build output, gitignored.
+    - name: Extract the source catalogs
+      if: steps.kapi.outcome == 'success' && steps.go.outcome == 'success' && steps.node.outcome != 'failure'
+      id: extract
+      continue-on-error: true
+      shell: bash
+      run: make l10n-extract
+
+    - name: Pull the approved translations
+      if: steps.extract.outcome == 'success'
+      id: pull
+      continue-on-error: true
+      shell: bash
+      env:
+        BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+        # Translations converge on main. Without this a tag or branch build
+        # resolves its stream from the ref it runs on and pulls nothing.
+        BOWRAIN_STREAM: main
+      run: |
+        set -o pipefail
+        kapi pull | tee "$RUNNER_TEMP/kapi-pull.log"
+
+    - name: Compile the catalogs into what the products load
+      if: steps.pull.outcome == 'success'
+      id: compile
+      continue-on-error: true
+      shell: bash
+      run: |
+        set -euo pipefail
+        make l10n-compile
+        make app-qps QPS_KAPI="$(command -v kapi)"
+
+    # The gate the nightly ran before delivery: a string that does not parse,
+    # lost a placeholder or translated a machine identifier is removed and
+    # named, and the product falls back to its source for it.
+    - name: Hold back unsound translations
+      if: steps.compile.outcome == 'success'
+      id: gate
+      continue-on-error: true
+      shell: bash
+      run: ./scripts/check-loop-output.sh --hold-back --decisions 0
+
+    - name: Keep the committed translations when the pull did not finish
+      id: result
+      if: always() && steps.armed.outputs.armed == 'true'
+      shell: bash
+      env:
+        KAPI: ${{ steps.kapi.outcome }}
+        NODE: ${{ steps.node.outcome }}
+        GO: ${{ steps.go.outcome }}
+        EXTRACT: ${{ steps.extract.outcome }}
+        PULL: ${{ steps.pull.outcome }}
+        COMPILE: ${{ steps.compile.outcome }}
+        GATE: ${{ steps.gate.outcome }}
+      run: |
+        set -f
+        if [ "$GATE" = "success" ]; then
+          echo "pulled=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Translations pulled from Bowrain"
+            echo
+            echo '```'
+            tail -n 5 "$RUNNER_TEMP/kapi-pull.log" 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        failed=kapi
+        for step in KAPI NODE GO EXTRACT PULL COMPILE GATE; do
+          if [ "${!step}" = "failure" ]; then failed="$(echo "$step" | tr '[:upper:]' '[:lower:]')"; break; fi
+        done
+        # Put every owned artifact back as git has it, and drop what the pull
+        # added, so the build carries one consistent set.
+        owned="$(make -s l10n-owned-paths)"
+        # shellcheck disable=SC2086 # the pathspecs are one per word
+        git checkout -- $owned 2>/dev/null || true
+        # shellcheck disable=SC2086
+        git clean -fdq -- $owned 2>/dev/null || true
+        echo "::warning title=Committed translations::the ${failed} step did not finish, so this build carries the committed translations"
+        echo "pulled=false" >> "$GITHUB_OUTPUT"
