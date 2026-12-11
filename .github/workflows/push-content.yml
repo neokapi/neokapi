@@ -1,0 +1,90 @@
+# This repository's content, pushed to Bowrain on every change to main.
+#
+# The workflow a customer would write: setup-kapi, extract, `kapi push`.
+# Bowrain converges on its own (the dogfood project's push setting is
+# "import and run"), people review there, and each release or deploy pulls
+# the approved translations before it builds (.github/actions/pull-translations).
+# No step here waits for a run or writes to the repository.
+#
+# Inert unless the repo variable DOGFOOD_SYNC_ENABLED is 'true'. It needs the
+# secret BOWRAIN_AUTH_TOKEN; docs/internals/l10n-ci.md says what it holds.
+
+name: Push content
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push carries everything an older one would, so only the latest runs.
+concurrency:
+  group: push-content
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GOFLAGS: -trimpath
+
+jobs:
+  push:
+    if: ${{ vars.DOGFOOD_SYNC_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+      BOWRAIN_STREAM: main
+    steps:
+      - uses: actions/checkout@v7
+
+      # The one place besides pull-translations that binds the root recipe on
+      # purpose (the isolation contract in CLAUDE.md). The CLI and plugin are
+      # the released pair; bump this pin and the one in pull-translations
+      # together.
+      - name: Install kapi and the bowrain plugin
+        uses: neokapi/setup-kapi@v1
+        with:
+          version: 1.4.0
+          plugins: bowrain@1.4.0
+          auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+
+      - uses: ./.github/actions/setup-node-ui
+        with:
+          cache: restore only
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      # Five collections declare i18n/**/*.kbf.json catalogs that the
+      # extractors write from React source. They are build output, so a clean
+      # checkout has none until this runs.
+      - name: Extract the source catalogs
+        run: make l10n-extract
+
+      # The push declares every catalog the recipe covers, and Bowrain deletes
+      # what the declaration leaves out. A kapi that cannot read a catalog
+      # would push it as empty and drop its strings and approvals, so the run
+      # stops here until the pin names a release that reads them.
+      - name: Refuse a kapi that cannot read the extracted catalogs
+        run: |
+          set -euo pipefail
+          catalogs=()
+          while IFS= read -r dir; do
+            while IFS= read -r -d '' file; do
+              catalogs+=("$file")
+            done < <(find "$dir/i18n" -name '*.kbf.json' -print0)
+          done < <(make -s l10n-extract-globs | cut -f1)
+          if [ "${#catalogs[@]}" -eq 0 ]; then
+            echo "::error title=No catalogs::make l10n-extract wrote no source catalog"
+            exit 1
+          fi
+          if ! kapi inspect "${catalogs[@]}" > /dev/null; then
+            echo "::error title=Catalogs unreadable::the installed kapi cannot read the catalogs this checkout extracts; bump the setup-kapi pin to a release that reads them"
+            exit 1
+          fi
+
+      - name: Push the source to Bowrain
+        run: kapi push

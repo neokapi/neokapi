@@ -2,6 +2,10 @@ name: _Build Web Assets
 
 on:
   workflow_call:
+    secrets:
+      BOWRAIN_AUTH_TOKEN:
+        description: "Pulls the approved translations from Bowrain before the build; without it the build carries the committed ones"
+        required: false
 
 jobs:
   build:
@@ -10,6 +14,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-node-ui
+
+      - name: Pull translations
+        uses: ./.github/actions/pull-translations
+        env:
+          BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+        with:
+          setup-node: "false"
 
       # The web app bundles @neokapi/ui → @neokapi/ui-primitives and
       # @neokapi/status-views, which import @neokapi/i18n-react/runtime (a
