@@ -90,6 +90,7 @@ function setup({
       github_login: "ada",
       connected: [{ installation_id: 147350515, account: "ada" }],
       held_elsewhere: [],
+      not_connected: [],
     }),
     listInstallationRepos: vi.fn().mockResolvedValue([repo]),
     detectInstallationRepo: vi.fn().mockResolvedValue(detection),
@@ -220,6 +221,31 @@ describe("GithubSetupRoute installation ownership", () => {
         replace: true,
       }),
     );
+  });
+
+  it("says what the sign-in connected and why the rest was left out", async () => {
+    sessionStorage.setItem(
+      "bowrain.github-sign-in",
+      JSON.stringify({ slug: "ada", installationId: "191440240" }),
+    );
+    search.value = { code: "gh-code", state: "signed-state" };
+    setup({
+      overrides: {
+        githubSignIn: vi.fn().mockResolvedValue({
+          github_login: "ada",
+          connected: [{ installation_id: 147350515, account: "ada" }],
+          held_elsewhere: [],
+          not_connected: [
+            { installation_id: 191440240, account: "acme", reason: "membership_unreadable" },
+          ],
+        }),
+      },
+    });
+
+    const outcome = await screen.findByTestId("sign-in-outcome");
+    expect(outcome).toHaveTextContent("ada");
+    expect(screen.getByTestId("sign-in-row-ada")).toHaveTextContent("connected to ada");
+    expect(screen.getByTestId("sign-in-row-acme")).toHaveTextContent("Members (read)");
   });
 
   it("never connects from an installation id alone", async () => {

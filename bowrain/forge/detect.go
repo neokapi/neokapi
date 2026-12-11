@@ -177,11 +177,15 @@ var genericLocaleDirs = map[string]bool{
 // Monorepo marker files, checked at the repository root.
 var monorepoMarkers = []string{"pnpm-workspace.yaml", "turbo.json", "go.work", "lerna.json"}
 
-// Directories detection ignores outright — committed dependency/build trees
-// would otherwise fabricate catalog signals.
+// Directories detection ignores outright. Committed dependency and build
+// trees, and test fixtures, would otherwise fabricate catalog signals: a
+// fixture catalog is shaped like the real one and is not the project's
+// content.
 var ignoredTopDirs = map[string]bool{
 	"node_modules": true, "vendor": true, "dist": true, "build": true,
 	".git": true, ".next": true, "target": true,
+	"testdata": true, "fixtures": true, "__fixtures__": true, "__tests__": true,
+	"__mocks__": true, "e2e": true,
 }
 
 func ignored(p string) bool {

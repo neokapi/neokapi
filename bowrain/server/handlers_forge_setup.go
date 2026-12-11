@@ -213,7 +213,7 @@ func (s *Server) HandleGitHubSignIn(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	login, insts, err := s.GitHubApp.AdministeredInstallations(ctx, req.Code, s.githubSignInRedirect())
+	res, err := s.GitHubApp.AdministeredInstallations(ctx, req.Code, s.githubSignInRedirect())
 	if err != nil {
 		slog.WarnContext(ctx, "github sign-in failed", "error", err)
 		return apiErr(c, http.StatusBadGateway, "GitHub did not confirm the sign-in; start again")
@@ -223,12 +223,22 @@ func (s *Server) HandleGitHubSignIn(c *echo.Context) error {
 		InstallationID int64  `json:"installation_id"`
 		Account        string `json:"account"`
 	}
+	type notConnected struct {
+		InstallationID int64  `json:"installation_id"`
+		Account        string `json:"account"`
+		Reason         string `json:"reason"` // not_owner | membership_unreadable
+	}
+	login := res.Login
 	out := struct {
-		GitHubLogin   string      `json:"github_login"`
-		Connected     []connected `json:"connected"`
-		HeldElsewhere []string    `json:"held_elsewhere"`
-	}{GitHubLogin: login, Connected: []connected{}, HeldElsewhere: []string{}}
-	for _, inst := range insts {
+		GitHubLogin   string         `json:"github_login"`
+		Connected     []connected    `json:"connected"`
+		HeldElsewhere []string       `json:"held_elsewhere"`
+		NotConnected  []notConnected `json:"not_connected"`
+	}{GitHubLogin: login, Connected: []connected{}, HeldElsewhere: []string{}, NotConnected: []notConnected{}}
+	for _, n := range res.NotAdministered {
+		out.NotConnected = append(out.NotConnected, notConnected{InstallationID: n.ID, Account: n.Account, Reason: n.Reason})
+	}
+	for _, inst := range res.Administered {
 		_, err := s.ForgeInstallationStore.Claim(ctx, inst.ID, wsID)
 		if errors.Is(err, bstore.ErrForgeInstallationClaimed) {
 			out.HeldElsewhere = append(out.HeldElsewhere, inst.Account)

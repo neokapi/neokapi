@@ -223,3 +223,23 @@ func TestDetectRepoContent_IgnoresVendoredTrees(t *testing.T) {
 	}, DetectOptions{})
 	assert.Empty(t, det.Signals)
 }
+
+// Catalogs under test fixtures are shaped like the project's own and are not
+// its content, so they raise no signal. neokapi's own repository was detected
+// as "i18next catalogs in harness/demos/.../fixtures/public/locales".
+func TestDetectRepoContent_IgnoresFixtures(t *testing.T) {
+	paths := []string{
+		"package.json",
+		"apps/web/public/locales/en/common.json",
+		"apps/web/public/locales/fr/common.json",
+		"harness/demos/04-react/fixtures/public/locales/en/common.json",
+		"harness/demos/04-react/fixtures/public/locales/de/common.json",
+		"harness/demos/04-react/fixtures/public/locales/fr/common.json",
+		"scripts/eval/testdata/paired/lib/l10n/app_en.arb",
+		"scripts/eval/testdata/paired/lib/l10n/app_fr.arb",
+		"web/src/__tests__/locales/en.json",
+	}
+	det := DetectRepoContent(paths, DetectOptions{})
+	require.Len(t, det.Signals, 1)
+	assert.Equal(t, "apps/web/public/locales", det.Signals[0].Dir)
+}

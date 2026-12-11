@@ -3013,6 +3013,16 @@ export interface GitHubSignInResult {
   connected: { installation_id: number; account: string }[];
   /** Accounts whose installation another workspace already holds. */
   held_elsewhere: string[];
+  /**
+   * Installations the user can see but does not administer, with the reason:
+   * `not_owner`, or `membership_unreadable` when GitHub refused to say whether
+   * the user owns the organization (the app lacks Members read permission).
+   */
+  not_connected: {
+    installation_id: number;
+    account: string;
+    reason: "not_owner" | "membership_unreadable";
+  }[];
 }
 
 /** One repository a GitHub App installation covers, with its binding if a
