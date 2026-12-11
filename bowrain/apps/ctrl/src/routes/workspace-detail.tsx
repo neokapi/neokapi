@@ -195,13 +195,19 @@ export function WorkspaceDetailRoute() {
         <div className="rounded-lg border p-4 space-y-1">
           <p className="text-sm text-muted-foreground">Members</p>
           <p className="text-lg font-semibold">
-            {workspace.member_count} /{" "}
-            {workspace.seat_count === -1 ? "unlimited" : workspace.seat_count}
+            {workspace.member_count ?? 0}
+            {workspace.seat_count === -1
+              ? " / unlimited"
+              : workspace.seat_count > 0
+                ? ` / ${workspace.seat_count}`
+                : ""}
           </p>
         </div>
         <div className="rounded-lg border p-4 space-y-1">
           <p className="text-sm text-muted-foreground">Created</p>
-          <p className="text-sm">{new Date(workspace.created_at).toLocaleDateString()}</p>
+          <p className="text-sm">
+            {workspace.created_at ? new Date(workspace.created_at).toLocaleDateString() : "Unknown"}
+          </p>
         </div>
       </div>
 

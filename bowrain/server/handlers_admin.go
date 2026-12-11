@@ -171,6 +171,20 @@ func (s *Server) HandleAdminGetWorkspace(c *echo.Context) error {
 		if ws, err := s.AuthStore.GetWorkspace(ctx, wsID); err == nil {
 			result["name"] = ws.Name
 			result["slug"] = ws.Slug
+			// A workspace with no subscription row is on the plan its own
+			// record names (Free unless set otherwise), and its creation date
+			// is its own. Without these the console showed a blank plan and
+			// "Invalid Date".
+			if sub == nil {
+				plan := ws.Plan
+				if plan == "" {
+					plan = string(billing.PlanFree)
+				}
+				result["plan"] = plan
+				if !ws.CreatedAt.IsZero() {
+					result["created_at"] = ws.CreatedAt.Format(time.RFC3339)
+				}
+			}
 		}
 
 		if mems, err := s.AuthStore.ListMembers(ctx, wsID); err == nil {
