@@ -298,10 +298,11 @@ const githubSetupRoute = createRoute({
     // same, keeping it only to tell "arrived from GitHub" apart from a
     // hand-typed URL when the installation id is missing.
     setup_action: searchSetupAction(search.setup_action),
-    // The signed state Bowrain sent to GitHub and GitHub echoed back. It names
-    // the workspace that started the install, which is what lets the returning
-    // request claim the installation; undeclared search params are stripped by
-    // the router, so it has to be validated here to reach the page at all.
+    // The GitHub sign-in returns a code and the state Bowrain sent with it.
+    // The server spends both to connect the installations the user
+    // administers. Undeclared search params are stripped by the router, so
+    // they have to be validated here to reach the page at all.
+    code: searchSetupState(search.code),
     state: searchSetupState(search.state),
   }),
   component: lazyRouteComponent(() => import("./github-setup"), "GithubSetupRoute"),

@@ -142,8 +142,7 @@ import type {
   ContextScanUploadResult,
   ContextScanJob,
   ContextScanCheckResult,
-  GitHubSetupState,
-  ClaimInstallationResult,
+  GitHubSignInResult,
   InstallationRepo,
   BindInstallationRepoRequest,
   BindInstallationRepoResult,
@@ -1295,19 +1294,19 @@ export class RestApiAdapter implements ApiAdapter {
     });
   }
 
-  async githubSetupState(workspaceSlug: string): Promise<GitHubSetupState> {
-    return this.fetchJSON(`/api/v1/${workspaceSlug}/github/setup-state`);
+  async githubSignInUrl(workspaceSlug: string): Promise<{ url: string }> {
+    return this.fetchJSON(`/api/v1/${workspaceSlug}/github/sign-in-url`);
   }
 
-  async claimInstallation(
+  async githubSignIn(
     workspaceSlug: string,
-    installationId: string,
+    code: string,
     state: string,
-  ): Promise<ClaimInstallationResult> {
-    return this.fetchJSON(
-      `/api/v1/${workspaceSlug}/github/installations/${encodeURIComponent(installationId)}/claim`,
-      { method: "POST", body: JSON.stringify({ state }) },
-    );
+  ): Promise<GitHubSignInResult> {
+    return this.fetchJSON(`/api/v1/${workspaceSlug}/github/sign-in`, {
+      method: "POST",
+      body: JSON.stringify({ code, state }),
+    });
   }
 
   async listInstallationRepos(

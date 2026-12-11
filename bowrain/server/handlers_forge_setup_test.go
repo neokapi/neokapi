@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -93,6 +94,7 @@ func setupServerWithAppTrees(t *testing.T, treeFiles map[string][]string) *Serve
 	gh := fakeGitHub(t, treeFiles)
 	t.Cleanup(gh.Close)
 	require.NoError(t, app.SetAPIBase(gh.URL))
+	app.SetWebHost("github.com")
 	s.GitHubApp = app
 
 	// Installation 42 belongs to ws1 — the state every test in this file starts
@@ -238,118 +240,169 @@ func TestInstallationSetup_ForeignInstallationIsNotFound(t *testing.T) {
 
 // The claim is what makes an installation a workspace's own, and the signed
 // state — not the installation id — is what earns it.
-func TestClaimInstallation(t *testing.T) {
+// fakeGitHubSignIn serves GitHub's sign-in surfaces: the code exchange, the
+// signed-in user, the installations they can see, and their organization
+// memberships. User "octo" owns acme (installation 77) and personal account
+// octo (installation 78), and is only a member of widgets (installation 79).
+func fakeGitHubSignIn(t *testing.T, revoked *int) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/login/oauth/access_token":
+			assert.NoError(t, r.ParseForm())
+			assert.Equal(t, "client-secret", r.PostForm.Get("client_secret"))
+			if r.PostForm.Get("code") != "good-code" {
+				_, _ = w.Write([]byte(`{"error":"bad_verification_code"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"access_token":"ghu_user"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/user":
+			assert.Equal(t, "Bearer ghu_user", r.Header.Get("Authorization"))
+			_, _ = w.Write([]byte(`{"login":"octo"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/user/installations":
+			_, _ = w.Write([]byte(`{"installations":[
+				{"id":77,"account":{"login":"acme","type":"Organization"}},
+				{"id":78,"account":{"login":"octo","type":"User"}},
+				{"id":79,"account":{"login":"widgets","type":"Organization"}},
+				{"id":80,"account":{"login":"someone","type":"User"}}
+			]}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/user/memberships/orgs/acme":
+			_, _ = w.Write([]byte(`{"state":"active","role":"admin"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/user/memberships/orgs/widgets":
+			_, _ = w.Write([]byte(`{"state":"active","role":"member"}`))
+		case r.Method == http.MethodDelete && r.URL.Path == "/applications/client-id/token":
+			*revoked++
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+}
+
+// TestGitHubSignIn: an installation is connected to a workspace only through
+// its administrator's GitHub sign-in. The browser names no installation; GitHub
+// says which ones the person administers.
+func TestGitHubSignIn(t *testing.T) {
 	s := setupServerWithApp(t)
 	ctx := t.Context()
+	revoked := 0
+	gh := fakeGitHubSignIn(t, &revoked)
+	t.Cleanup(gh.Close)
+	require.NoError(t, s.GitHubApp.SetAPIBase(gh.URL))
+	s.GitHubApp.SetOAuthBase(gh.URL)
+	s.GitHubApp.SetOAuthClient("client-id", "client-secret")
+	s.Config.AppPublicURL = "https://app.example"
 
-	claim := func(t *testing.T, wsID, installationID, state string) *httptest.ResponseRecorder {
+	signIn := func(t *testing.T, wsID, code, state string) *httptest.ResponseRecorder {
 		t.Helper()
-		body := `{"state": ` + strconv.Quote(state) + `}`
-		r := httptest.NewRequest(http.MethodPost,
-			"/github/installations/"+installationID+"/claim", strings.NewReader(body))
+		body := `{"code": ` + strconv.Quote(code) + `, "state": ` + strconv.Quote(state) + `}`
+		r := httptest.NewRequest(http.MethodPost, "/github/sign-in", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		c := echo.New().NewContext(r, rec)
 		c.Set("workspace_id", wsID)
 		c.Set("workspace_role", platauth.RoleOwner)
 		setCallerPermissions(c, platauth.PermManageConnectors)
-		c.SetPathValues(echo.PathValues{{Name: "installationID", Value: installationID}})
-		require.NoError(t, s.HandleClaimInstallation(c))
+		require.NoError(t, s.HandleGitHubSignIn(c))
 		return rec
 	}
+	stateFor := func(t *testing.T, ws string, ttl time.Duration) string {
+		t.Helper()
+		st, err := platauth.GenerateSetupState(ws, "test-secret", ttl)
+		require.NoError(t, err)
+		return st
+	}
+	owner := func(t *testing.T, id int64) string {
+		t.Helper()
+		inst, err := s.ForgeInstallationStore.Get(ctx, id)
+		if errors.Is(err, bstore.ErrForgeInstallationNotFound) {
+			return ""
+		}
+		require.NoError(t, err)
+		return inst.WorkspaceID
+	}
 
-	ws1State, err := platauth.GenerateSetupState("ws1", "test-secret", time.Hour)
-	require.NoError(t, err)
+	// Installation 80 sits on another person's account and is already
+	// recorded unclaimed; 79's organization has the user as a plain member.
+	require.NoError(t, s.ForgeInstallationStore.Record(ctx, 80, "someone"))
 
-	// The webhook recorded installation 77; nobody owns it yet.
-	require.NoError(t, s.ForgeInstallationStore.Record(ctx, 77, "acme"))
-	owned, err := s.ForgeInstallationStore.OwnedBy(ctx, 77, "ws1")
-	require.NoError(t, err)
-	assert.False(t, owned, "a recorded installation is owned by nobody until claimed")
+	t.Run("refusals connect nothing", func(t *testing.T) {
+		for name, rec := range map[string]*httptest.ResponseRecorder{
+			"another workspace's state": signIn(t, "ws1", "good-code", stateFor(t, "ws2", time.Hour)),
+			"expired state":             signIn(t, "ws1", "good-code", stateFor(t, "ws1", -time.Minute)),
+			"no state":                  signIn(t, "ws1", "good-code", ""),
+			"no code":                   signIn(t, "ws1", "", stateFor(t, "ws1", time.Hour)),
+		} {
+			assert.Equal(t, http.StatusForbidden, rec.Code, name)
+		}
+		assert.Equal(t, http.StatusBadGateway, signIn(t, "ws1", "bad-code", stateFor(t, "ws1", time.Hour)).Code)
+		assert.Empty(t, owner(t, 77))
+		assert.Empty(t, owner(t, 78))
+	})
 
-	t.Run("valid state claims the installation", func(t *testing.T) {
-		rec := claim(t, "ws1", "77", ws1State)
+	t.Run("connects what the user administers, and nothing else", func(t *testing.T) {
+		rec := signIn(t, "ws1", "good-code", stateFor(t, "ws1", time.Hour))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		owned, err := s.ForgeInstallationStore.OwnedBy(ctx, 77, "ws1")
+		var out struct {
+			GitHubLogin string `json:"github_login"`
+			Connected   []struct {
+				InstallationID int64  `json:"installation_id"`
+				Account        string `json:"account"`
+			} `json:"connected"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		assert.Equal(t, "octo", out.GitHubLogin)
+		require.Len(t, out.Connected, 2)
+		assert.Equal(t, "ws1", owner(t, 77), "an organization the user owns")
+		assert.Equal(t, "ws1", owner(t, 78), "the user's own account")
+		assert.Empty(t, owner(t, 79), "membership is not administration")
+		assert.Empty(t, owner(t, 80), "another person's account")
+		inst, err := s.ForgeInstallationStore.Get(ctx, 77)
 		require.NoError(t, err)
-		assert.True(t, owned)
+		assert.Equal(t, "acme", inst.Account)
+		assert.Positive(t, revoked, "the user's token is revoked after use")
 	})
 
-	t.Run("re-claiming from the owning workspace is idempotent", func(t *testing.T) {
-		assert.Equal(t, http.StatusOK, claim(t, "ws1", "77", ws1State).Code,
-			"re-running the install flow must land back on the same installation")
+	t.Run("another workspace cannot take a connected installation", func(t *testing.T) {
+		rec := signIn(t, "ws2", "good-code", stateFor(t, "ws2", time.Hour))
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Contains(t, rec.Body.String(), `"held_elsewhere":["acme","octo"]`)
+		assert.Equal(t, "ws1", owner(t, 77))
 	})
-
-	t.Run("another workspace cannot take a claimed installation", func(t *testing.T) {
-		ws2State, err := platauth.GenerateSetupState("ws2", "test-secret", time.Hour)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusNotFound, claim(t, "ws2", "77", ws2State).Code,
-			"first claim wins; a second workspace gets the not-found answer")
-		owned, err := s.ForgeInstallationStore.OwnedBy(ctx, 77, "ws1")
-		require.NoError(t, err)
-		assert.True(t, owned, "the original owner must keep the installation")
-	})
-
-	t.Run("state minted for another workspace is refused", func(t *testing.T) {
-		otherState, err := platauth.GenerateSetupState("ws2", "test-secret", time.Hour)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusForbidden, claim(t, "ws1", "88", otherState).Code,
-			"state names the workspace it was minted for; ws1 cannot spend ws2's")
-	})
-
-	t.Run("expired state is refused", func(t *testing.T) {
-		expired, err := platauth.GenerateSetupState("ws1", "test-secret", -time.Minute)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusForbidden, claim(t, "ws1", "88", expired).Code)
-	})
-
-	t.Run("a session token is not setup state", func(t *testing.T) {
-		// The audience split: a token minted for the API can never be spent as
-		// setup state, however valid its signature.
-		session, err := platauth.GenerateToken(
-			&platauth.User{ID: "u1", Email: "u@example.com"}, "test-secret", time.Hour)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusForbidden, claim(t, "ws1", "88", session).Code)
-	})
-
-	t.Run("missing state is refused", func(t *testing.T) {
-		assert.Equal(t, http.StatusForbidden, claim(t, "ws1", "88", "").Code)
-	})
-
-	// None of the refusals left a row behind.
-	_, err = s.ForgeInstallationStore.Get(ctx, 88)
-	require.ErrorIs(t, err, bstore.ErrForgeInstallationNotFound,
-		"a refused claim must not record the installation")
 }
 
-// The state endpoint mints state for the caller's own workspace only.
-func TestGitHubSetupState(t *testing.T) {
+// TestGitHubSignInURL: the sign-in link carries state for the caller's own
+// workspace and returns to the setup page.
+func TestGitHubSignInURL(t *testing.T) {
 	s := setupServerWithApp(t)
+	s.Config.AppPublicURL = "https://app.example"
+	call := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/github/sign-in-url", nil)
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(r, rec)
+		c.Set("workspace_id", "ws1")
+		c.Set("workspace_role", platauth.RoleOwner)
+		setCallerPermissions(c, platauth.PermManageConnectors)
+		require.NoError(t, s.HandleGitHubSignInURL(c))
+		return rec
+	}
+	assert.Equal(t, http.StatusServiceUnavailable, call().Code, "no OAuth client, no sign-in")
 
-	r := httptest.NewRequest(http.MethodGet, "/github/setup-state", nil)
-	rec := httptest.NewRecorder()
-	c := echo.New().NewContext(r, rec)
-	c.Set("workspace_id", "ws1")
-	c.Set("workspace_role", platauth.RoleOwner)
-	setCallerPermissions(c, platauth.PermManageConnectors)
-	require.NoError(t, s.HandleGitHubSetupState(c))
+	s.GitHubApp.SetOAuthClient("client-id", "client-secret")
+	rec := call()
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-
 	var out struct {
-		State     string `json:"state"`
-		ExpiresIn int    `json:"expires_in"`
+		URL string `json:"url"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
-	require.NotEmpty(t, out.State)
-	assert.Positive(t, out.ExpiresIn)
-
-	wsID, err := platauth.ValidateSetupState(out.State, "test-secret")
+	u, err := url.Parse(out.URL)
 	require.NoError(t, err)
-	assert.Equal(t, "ws1", wsID, "state carries the minting workspace, not the caller's choice")
-
-	// And it is not a session token: the audience check rejects it.
-	_, err = platauth.ValidateToken(out.State, "test-secret")
-	require.Error(t, err, "setup state must never pass as an API session token")
+	assert.Equal(t, "/login/oauth/authorize", u.Path)
+	assert.Equal(t, "client-id", u.Query().Get("client_id"))
+	assert.Equal(t, "https://app.example/github/setup", u.Query().Get("redirect_uri"))
+	ws, err := platauth.ValidateSetupState(u.Query().Get("state"), "test-secret")
+	require.NoError(t, err)
+	assert.Equal(t, "ws1", ws)
 }
 
 // A project in another workspace cannot be bound to, even from an installation
@@ -506,9 +559,17 @@ func TestBindInstallationRepo_CreatesPersistedConnector(t *testing.T) {
 	ingested := make(chan platev.Event, 1)
 	s.EventBus.Subscribe(platev.EventPushCompleted, func(ev platev.Event) { ingested <- ev })
 
-	c, rec := setupCtx(t, http.MethodPost, `{"repository": "acme/docs", "project_id": "proj1", "patterns": "docs/**/*.md"}`)
+	// An unknown push policy is refused before anything is bound.
+	c, rec := setupCtx(t, http.MethodPost, `{"repository": "acme/docs", "project_id": "proj1", "converge": "sometimes"}`)
+	require.NoError(t, s.HandleBindInstallationRepo(c))
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+
+	c, rec = setupCtx(t, http.MethodPost, `{"repository": "acme/docs", "project_id": "proj1", "patterns": "docs/**/*.md", "converge": "manual"}`)
 	require.NoError(t, s.HandleBindInstallationRepo(c))
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	proj, err := s.ContentStore.GetProject(context.Background(), "proj1")
+	require.NoError(t, err)
+	assert.Equal(t, "manual", proj.ConvergePolicy, "the bind sets the project's push policy")
 
 	var out map[string]string
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))

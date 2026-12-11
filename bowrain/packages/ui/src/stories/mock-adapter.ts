@@ -1964,8 +1964,12 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     listConnectorContent: async () => [],
 
     // --- GitHub App ---------------------------------------------------------
-    githubSetupState: async () => ({ state: "mock-state", expires_in: 600 }),
-    claimInstallation: async () => ({ installation_id: 1, account: "acme" }),
+    githubSignInUrl: async () => ({ url: "https://github.com/login/oauth/authorize" }),
+    githubSignIn: async () => ({
+      github_login: "octo",
+      connected: [{ installation_id: 1, account: "acme" }],
+      held_elsewhere: [],
+    }),
     listInstallationRepos: async () => [],
     detectInstallationRepo: async () => ({
       monorepo_markers: null,

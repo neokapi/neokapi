@@ -165,6 +165,10 @@ type Config struct {
 	GitHubAppID            string // numeric app id
 	GitHubAppPrivateKey    string // PEM (the downloaded .pem file's contents)
 	GitHubAppWebhookSecret string // the app's webhook secret
+	// The app's OAuth client, for the GitHub sign-in that proves a person
+	// administers an installation before a workspace may use it.
+	GitHubAppClientID     string
+	GitHubAppClientSecret string
 
 	// GitHubAPIURL is the base URL of the GitHub REST API the app calls
 	// (GITHUB_API_URL). Empty means https://api.github.com. A GitHub

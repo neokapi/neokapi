@@ -83,8 +83,14 @@ function setup({
   const api = {
     listWorkspaces: vi.fn().mockImplementation(() => Promise.resolve([...workspaceList])),
     listProjects: vi.fn().mockImplementation(() => Promise.resolve(projects)),
-    githubSetupState: vi.fn().mockResolvedValue({ state: "signed-state", expires_in: 1800 }),
-    claimInstallation: vi.fn().mockResolvedValue({ installation_id: 147350515, account: "ada" }),
+    githubSignInUrl: vi
+      .fn()
+      .mockResolvedValue({ url: "https://github.com/login/oauth/authorize?x" }),
+    githubSignIn: vi.fn().mockResolvedValue({
+      github_login: "ada",
+      connected: [{ installation_id: 147350515, account: "ada" }],
+      held_elsewhere: [],
+    }),
     listInstallationRepos: vi.fn().mockResolvedValue([repo]),
     detectInstallationRepo: vi.fn().mockResolvedValue(detection),
     createWorkspace: vi.fn().mockImplementation((name: string, slug: string) => {
@@ -114,35 +120,14 @@ function setup({
 }
 
 describe("GithubSetupRoute missing installation id", () => {
-  it("shows the exact recovery path when GitHub redirected without the id", async () => {
+  it("offers the GitHub sign-in and the install link", async () => {
     search.value = { setup_action: "install" };
     setup();
 
-    const steps = await screen.findByTestId("installation-id-recovery");
-    expect(steps).toHaveTextContent("github.com/settings/installations");
-    expect(steps).toHaveTextContent("Configure");
-    expect(steps).toHaveTextContent("Save");
-    expect(screen.getByRole("link", { name: "github.com/settings/installations" })).toHaveAttribute(
+    await screen.findByTestId("github-sign-in");
+    expect(screen.getByRole("link", { name: "Install the Bowrain app" })).toHaveAttribute(
       "href",
-      "https://github.com/settings/installations",
-    );
-    // Came from GitHub — the copy says the redirect lost the id.
-    expect(screen.getByText(/GitHub sent you here without the installation id/)).toBeVisible();
-  });
-
-  it("shows the same recovery steps for an out-of-context visit, plus the install link", async () => {
-    search.value = {};
-    setup();
-
-    await screen.findByTestId("installation-id-recovery");
-    expect(screen.getByText(/This page is where GitHub sends you/)).toBeVisible();
-    // The install link carries the signed state naming this workspace, so the
-    // installation comes back attributable rather than anonymous.
-    await waitFor(() =>
-      expect(screen.getByRole("link", { name: "the Bowrain app" })).toHaveAttribute(
-        "href",
-        "https://github.com/apps/bowrain-cloud/installations/new?state=signed-state",
-      ),
+      "https://github.com/apps/bowrain-cloud/installations/new",
     );
   });
 
@@ -151,7 +136,7 @@ describe("GithubSetupRoute missing installation id", () => {
     const capture = vi.fn();
     setup({ capture });
 
-    await screen.findByTestId("installation-id-recovery");
+    await screen.findByTestId("github-sign-in");
     expect(capture).toHaveBeenCalledWith("github_setup_installation_missing", {
       setup_action: "update",
     });
@@ -165,7 +150,7 @@ describe("GithubSetupRoute missing installation id", () => {
 
     search.value = {};
     setup({ capture });
-    await waitFor(() => expect(screen.getByTestId("installation-id-recovery")).toBeVisible());
+    await waitFor(() => expect(screen.getAllByTestId("github-sign-in")[0]).toBeVisible());
 
     expect(capture).not.toHaveBeenCalledWith(
       "github_setup_installation_missing",
@@ -196,29 +181,58 @@ describe("GithubSetupRoute setup_action=update", () => {
   });
 });
 
+describe("GithubSetupRoute push policy", () => {
+  it("binds import-only by default and on-push when chosen", async () => {
+    const { api } = setup();
+
+    await screen.findByTestId("detect-conclusion-acme/website");
+    fireEvent.click(screen.getByTestId("converge-on-push-acme/website"));
+    fireEvent.click(screen.getByTestId("create-and-connect-acme/website"));
+
+    await waitFor(() =>
+      expect(api.bindInstallationRepo).toHaveBeenCalledWith(
+        "ada",
+        "147350515",
+        expect.objectContaining({ converge: "on-push" }),
+      ),
+    );
+  });
+});
+
 describe("GithubSetupRoute installation ownership", () => {
-  it("redeems the signed state before reading the installation", async () => {
-    search.value = { installation_id: 147350515, setup_action: "install", state: "echoed-state" };
+  it("spends the GitHub sign-in code before reading the installation", async () => {
+    sessionStorage.setItem(
+      "bowrain.github-sign-in",
+      JSON.stringify({ slug: "ada", installationId: "147350515" }),
+    );
+    search.value = { code: "gh-code", state: "signed-state" };
     const { api } = setup();
 
     await waitFor(() =>
-      expect(api.claimInstallation).toHaveBeenCalledWith("ada", "147350515", "echoed-state"),
+      expect(api.githubSignIn).toHaveBeenCalledWith("ada", "gh-code", "signed-state"),
     );
     // Only once the installation belongs to the workspace is it read.
     await waitFor(() => expect(api.listInstallationRepos).toHaveBeenCalledWith("ada", "147350515"));
+    // The single-use code leaves the address.
+    expect(router.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        search: expect.objectContaining({ installation_id: "147350515", code: undefined }),
+        replace: true,
+      }),
+    );
   });
 
-  it("does not claim when GitHub sent no state", async () => {
-    search.value = { installation_id: 147350515, setup_action: "install" };
+  it("never connects from an installation id alone", async () => {
+    search.value = { installation_id: 147350515, setup_action: "install", state: "anything" };
     const { api } = setup();
 
     await waitFor(() => expect(api.listInstallationRepos).toHaveBeenCalled());
-    expect(api.claimInstallation).not.toHaveBeenCalled();
+    expect(api.githubSignIn).not.toHaveBeenCalled();
   });
 
-  it("offers a reconnect path when the installation is not this workspace's", async () => {
+  it("offers the GitHub sign-in when the installation is not this workspace's", async () => {
     search.value = { installation_id: 147350515 };
-    setup({
+    const { api } = setup({
       overrides: {
         listInstallationRepos: vi
           .fn()
@@ -230,14 +244,12 @@ describe("GithubSetupRoute installation ownership", () => {
 
     const notice = await screen.findByTestId("installation-not-connected");
     expect(notice).toHaveTextContent("not connected to");
-    // Reconnecting carries the signed state, which is what attributes the
-    // installation to this workspace on the way back.
-    await waitFor(() =>
-      expect(screen.getByRole("link", { name: "Connect this installation" })).toHaveAttribute(
-        "href",
-        "https://github.com/apps/bowrain-cloud/installations/new?state=signed-state",
-      ),
-    );
+    fireEvent.click(screen.getByTestId("github-sign-in"));
+    await waitFor(() => expect(api.githubSignInUrl).toHaveBeenCalledWith("ada"));
+    expect(JSON.parse(sessionStorage.getItem("bowrain.github-sign-in") ?? "{}")).toEqual({
+      slug: "ada",
+      installationId: "147350515",
+    });
   });
 });
 
@@ -493,6 +505,7 @@ describe("GithubSetupRoute content detection", () => {
         repository: "acme/website",
         project_id: "p-9",
         patterns: "src/locales/**/*.json",
+        converge: "manual",
       }),
     );
   });
@@ -511,6 +524,7 @@ describe("GithubSetupRoute content detection", () => {
         repository: "acme/website",
         project_id: "p-9",
         patterns: "docs/**/*.md,docs/**/*.mdx",
+        converge: "manual",
       }),
     );
   });

@@ -127,8 +127,7 @@ import type {
   ContextScanUploadResult,
   ContextScanJob,
   ContextScanCheckResult,
-  GitHubSetupState,
-  ClaimInstallationResult,
+  GitHubSignInResult,
   InstallationRepo,
   BindInstallationRepoRequest,
   BindInstallationRepoResult,
@@ -539,24 +538,16 @@ export interface ApiAdapter {
   // (annotated with existing bindings), and binding one to a project, which
   // creates an app-auth forge connector server-side.
   /**
-   * Mint the signed state that ties an installation back to this workspace.
-   * It goes to GitHub as the install URL's `state`; GitHub echoes it on the
-   * setup redirect, and {@link claimInstallation} redeems it. Without it a
-   * returning request carries only an installation id GitHub chose, which is
-   * evidence of nothing.
+   * The GitHub page where the user authorizes the app. GitHub returns them to
+   * the setup page with a code and state for {@link githubSignIn}.
    */
-  githubSetupState(workspaceSlug: string): Promise<GitHubSetupState>;
+  githubSignInUrl(workspaceSlug: string): Promise<{ url: string }>;
   /**
-   * Record that an installation belongs to this workspace, on the strength of
-   * the signed state. Every other installation endpoint requires this to have
-   * happened; an installation another workspace already holds answers 404,
-   * exactly as an unknown one does.
+   * Connect to this workspace every installation of the app that the signed-in
+   * GitHub user administers. It is the only way an installation becomes a
+   * workspace's; every other installation endpoint requires it.
    */
-  claimInstallation(
-    workspaceSlug: string,
-    installationId: string,
-    state: string,
-  ): Promise<ClaimInstallationResult>;
+  githubSignIn(workspaceSlug: string, code: string, state: string): Promise<GitHubSignInResult>;
   listInstallationRepos(workspaceSlug: string, installationId: string): Promise<InstallationRepo[]>;
   /**
    * Inspect one repository of an installation before binding: reads the repo

@@ -116,12 +116,18 @@ The server verifies the secret before acting, and only a verified push to the
 
   One app serves every workspace, so the server records which workspace each
   installation belongs to and serves the setup endpoints only to that
-  workspace. The server makes the record when the install starts from
-  Bowrain, because the install link contains signed state that GitHub returns
-  on the redirect. It drops the record as soon as GitHub reports the app
-  uninstalled. An installation started elsewhere, such as GitHub's own app page
-  or the Marketplace, has no workspace. Open **Connect GitHub** from
-  the workspace to attach it.
+  workspace. An installation joins a workspace when an owner of the GitHub
+  account it sits on signs in with GitHub from the setup page: GitHub reports
+  which installations that person administers, and the server connects
+  those. For an organization, that means an organization owner; membership
+  or write access to a repository is not enough. The first workspace to
+  connect an installation keeps it. The server drops the record as soon as
+  GitHub reports the app uninstalled.
+
+  When you connect a repository, you choose what a push to it starts: an
+  import only, with runs started by a person, or an import followed by a run
+  that drafts, checks and updates the pull request. The choice is the
+  project's push policy, which you can change later.
 
 ## Self-hosting: register the app
 
@@ -135,8 +141,10 @@ GitHub Apps → New):
   `installation`, the server misses an uninstall, and the workspace keeps a
   claim on an installation the app has lost.
 - **Setup URL** `$SERVER/github/setup`, with *Redirect on update* enabled, so
-  GitHub returns the installation (and the signed state that attributes it)
-  after an install or a repository-access change.
+  GitHub returns the person to Bowrain after an install or a repository-access
+  change.
+- **Callback URL** `$SERVER/github/setup`, for the GitHub sign-in that
+  connects an installation to a workspace. Generate a client secret for it.
 - **Repository permissions**: Contents read and write, Pull requests read and
   write, Metadata read.
 
@@ -146,10 +154,14 @@ Download the app's private key and configure the server:
 GITHUB_APP_ID=<app id>
 GITHUB_APP_PRIVATE_KEY_FILE=/etc/bowrain/github-app.pem  # or GITHUB_APP_PRIVATE_KEY with the PEM text
 GITHUB_APP_WEBHOOK_SECRET=<webhook secret>
+GITHUB_APP_CLIENT_ID=<client id>          # the server only: the GitHub sign-in
+GITHUB_APP_CLIENT_SECRET=<client secret>
 GITHUB_API_URL=https://<host>/api/v3  # GitHub Enterprise Server only; omit for github.com
 ```
 
-The server and the worker read the same variables; set them on both.
+The server and the worker read the app id, key and webhook secret; set them on both. Only the server needs the client id and secret.
+
+`BOWRAIN_APP_PUBLIC_URL` must name the address people open Bowrain at, because the sign-in returns them there.
 
 ## Related
 

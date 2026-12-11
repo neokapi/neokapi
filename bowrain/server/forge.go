@@ -237,7 +237,7 @@ func (s *Server) HandleGitHubAppWebhook(c *echo.Context) error {
 // webhook secret, which HandleGitHubAppWebhook has already verified. What they
 // do NOT carry is a workspace: the delivery is anonymous, so it can only ever
 // RECORD an installation, never attribute one. Attribution comes from the
-// signed setup state redeemed through HandleClaimInstallation, and a recorded
+// administrator's GitHub sign-in (HandleGitHubSignIn), and a recorded
 // installation is reachable from no workspace until it does.
 //
 // A deleted installation is forgotten at once: an uninstall withdraws the

@@ -28,6 +28,10 @@ func newGitHubApp(cfg *Config) *forge.GitHubApp {
 			return nil
 		}
 	}
+	app.SetOAuthClient(cfg.GitHubAppClientID, cfg.GitHubAppClientSecret)
+	if !app.UserSignInEnabled() {
+		slog.Warn("github app: no GITHUB_APP_CLIENT_ID/SECRET, so no installation can be connected to a workspace")
+	}
 	slog.Info("github app enabled for forge delivery", "app_id", cfg.GitHubAppID, "api", app.APIBase())
 	return app
 }
