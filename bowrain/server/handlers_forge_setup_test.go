@@ -566,7 +566,7 @@ func TestBindInstallationRepo_CreatesPersistedConnector(t *testing.T) {
 
 	// Changing the policy is a project setting: a caller who may manage
 	// connectors but not the project is refused, and nothing is bound.
-	c, rec = setupCtx(t, http.MethodPost, `{"repository": "acme/docs", "project_id": "proj1", "converge": "manual"}`)
+	c, _ = setupCtx(t, http.MethodPost, `{"repository": "acme/docs", "project_id": "proj1", "converge": "manual"}`)
 	require.Error(t, s.HandleBindInstallationRepo(c))
 	configs, err := s.ConnectorConfigStore.List(context.Background(), "ws1")
 	require.NoError(t, err)
