@@ -121,6 +121,17 @@ func (s *SQLiteStore) ListProjects(ctx context.Context) ([]*platstore.Project, e
 	return storage.ScanRows(rows, scanProject)
 }
 
+// ListWorkspaceProjects lists the active projects of one workspace, by name.
+func (s *SQLiteStore) ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*platstore.Project, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+storeutil.ProjectColumns+`
+		 FROM projects WHERE workspace_id=? AND archived=0 ORDER BY name`, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace projects: %w", err)
+	}
+	return storage.ScanRows(rows, scanProject)
+}
+
 func (s *SQLiteStore) UpdateProject(ctx context.Context, p *platstore.Project) error {
 	return updateProject(ctx, s.db, p)
 }

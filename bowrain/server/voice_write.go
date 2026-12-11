@@ -215,7 +215,7 @@ func (l *workspaceVoiceLedger) Materialize(ctx context.Context) error {
 
 // voiceLedgerReads is what the ledger of a voice write reads.
 type voiceLedgerReads interface {
-	ListProjects(ctx context.Context) ([]*platstore.Project, error)
+	ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*platstore.Project, error)
 	ContextKey(ctx context.Context, projectID string) (string, error)
 	voicewrite.ContextObjectReader
 }
@@ -227,9 +227,9 @@ type pooledLedgerReads struct {
 	platstore.ContextObjectStore
 }
 
-// ListProjects resolves the method both embedded stores could offer.
-func (r pooledLedgerReads) ListProjects(ctx context.Context) ([]*platstore.Project, error) {
-	return r.ContentStore.ListProjects(ctx)
+// ListWorkspaceProjects resolves the method both embedded stores could offer.
+func (r pooledLedgerReads) ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*platstore.Project, error) {
+	return r.ContentStore.ListWorkspaceProjects(ctx, workspaceID)
 }
 
 var _ voicewrite.Ledger = (*workspaceVoiceLedger)(nil)
@@ -239,13 +239,13 @@ func (l *workspaceVoiceLedger) Projects(ctx context.Context) ([]voicewrite.Proje
 	if l.wsID == "" {
 		return nil, nil
 	}
-	projects, err := l.reads.ListProjects(ctx)
+	projects, err := l.reads.ListWorkspaceProjects(ctx, l.wsID)
 	if err != nil {
 		return nil, err
 	}
 	var out []voicewrite.Project
 	for _, p := range projects {
-		if p == nil || p.WorkspaceID != l.wsID {
+		if p == nil {
 			continue
 		}
 		key, err := l.reads.ContextKey(ctx, p.ID)

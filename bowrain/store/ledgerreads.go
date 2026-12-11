@@ -27,9 +27,10 @@ func (s *PostgresStore) LedgerReadsOn(q storage.Runner) LedgerReads { return Led
 // transaction and not the store.
 func LedgerReadsAt(q storage.Runner) LedgerReads { return LedgerReads{q: q} }
 
-// ListProjects returns the projects that are not archived.
-func (r LedgerReads) ListProjects(ctx context.Context) ([]*platstore.Project, error) {
-	return listProjects(ctx, r.q)
+// ListWorkspaceProjects returns the workspace's projects that are not
+// archived, by name.
+func (r LedgerReads) ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*platstore.Project, error) {
+	return listWorkspaceProjects(ctx, r.q, workspaceID)
 }
 
 // ContextKey returns the project key the project's context is bound to.

@@ -1523,20 +1523,18 @@ func (s *Server) isFirstConvergenceRun(ctx context.Context, workspaceID, project
 }
 
 // workspaceProjectIDs lists the workspace's project ids (nil when unknown),
-// the scope of the workspace-wide first-run probe. It reads the project list
-// the loop rollup already reads; projects are few per workspace and the list is
-// a single store call.
+// the scope of the workspace-wide first-run probe.
 func (s *Server) workspaceProjectIDs(ctx context.Context, workspaceID string) []string {
 	if s.ContentStore == nil || workspaceID == "" {
 		return nil
 	}
-	projects, err := s.ContentStore.ListProjects(ctx)
+	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, workspaceID)
 	if err != nil {
 		return nil
 	}
 	var ids []string
 	for _, p := range projects {
-		if p != nil && p.WorkspaceID == workspaceID {
+		if p != nil {
 			ids = append(ids, p.ID)
 		}
 	}

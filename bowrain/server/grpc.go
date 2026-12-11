@@ -102,40 +102,39 @@ func (g *GRPCServer) GetProject(ctx context.Context, req *pb.GetProjectRequest) 
 }
 
 func (g *GRPCServer) ListProjects(ctx context.Context, _ *pb.ListProjectsRequest) (*pb.ListProjectsResponse, error) {
-	if g.srv.Services == nil {
+	if g.srv.Services == nil || g.srv.ContentStore == nil {
 		return nil, status.Error(codes.Unavailable, "content store not configured")
 	}
-	projects, err := g.srv.Services.Project.ListProjects(ctx)
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "list projects: %v", err)
-	}
-
 	resp := &pb.ListProjectsResponse{}
 
 	// Standalone / single-user mode: no workspace scoping.
 	if g.srv.AuthStore == nil {
+		projects, err := g.srv.ContentStore.ListProjects(ctx)
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "list projects: %v", err)
+		}
 		for _, p := range projects {
 			resp.Projects = append(resp.Projects, projectToProto(p))
 		}
 		return resp, nil
 	}
 
-	// Multi-tenant: return only projects in workspaces the caller belongs to,
-	// so one tenant cannot enumerate another's projects. Membership is cached
-	// per workspace to avoid a lookup per project.
+	// Multi-tenant: list the projects of each workspace the caller belongs to,
+	// so one tenant cannot enumerate another's projects.
 	claims, ok := GRPCUserFromContext(ctx)
 	if !ok {
 		return nil, status.Error(codes.Unauthenticated, "authentication required")
 	}
-	memberOf := map[string]bool{}
-	for _, p := range projects {
-		allowed, seen := memberOf[p.WorkspaceID]
-		if !seen {
-			_, mErr := g.srv.AuthStore.GetMembership(ctx, p.WorkspaceID, claims.Subject)
-			allowed = mErr == nil
-			memberOf[p.WorkspaceID] = allowed
+	workspaces, err := g.srv.AuthStore.ListWorkspaces(ctx, claims.Subject)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "list workspaces: %v", err)
+	}
+	for _, ws := range workspaces {
+		projects, err := g.srv.Services.Project.ListWorkspaceProjects(ctx, ws.ID)
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "list projects: %v", err)
 		}
-		if allowed {
+		for _, p := range projects {
 			resp.Projects = append(resp.Projects, projectToProto(p))
 		}
 	}

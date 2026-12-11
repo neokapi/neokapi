@@ -46,9 +46,9 @@ func (s *ProjectService) GetProject(ctx context.Context, id string) (*store.Proj
 	return s.store.GetProject(ctx, id)
 }
 
-// ListProjects returns all projects.
-func (s *ProjectService) ListProjects(ctx context.Context) ([]*store.Project, error) {
-	return s.store.ListProjects(ctx)
+// ListWorkspaceProjects returns the workspace's active projects, by name.
+func (s *ProjectService) ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*store.Project, error) {
+	return s.store.ListWorkspaceProjects(ctx, workspaceID)
 }
 
 // UpdateProject updates a project.

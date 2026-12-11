@@ -122,6 +122,10 @@ func (s *EventEmittingStore) ListProjects(ctx context.Context) ([]*store.Project
 	return s.inner.ListProjects(ctx)
 }
 
+func (s *EventEmittingStore) ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*store.Project, error) {
+	return s.inner.ListWorkspaceProjects(ctx, workspaceID)
+}
+
 func (s *EventEmittingStore) UpdateProject(ctx context.Context, p *store.Project) error {
 	if err := s.inner.UpdateProject(ctx, p); err != nil {
 		return err

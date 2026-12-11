@@ -115,13 +115,13 @@ func (s *Server) channelsByProfile(ctx context.Context, projectID, stream string
 // none — which reads exactly like a workspace that holds no channels, and
 // silently proposes nothing.
 func (s *Server) workspaceChannelsByProfile(ctx context.Context, workspaceID, exceptProjectID string) (map[string]map[string]string, error) {
-	projects, err := s.ContentStore.ListProjects(ctx)
+	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]map[string]string{}
 	for _, p := range projects {
-		if p == nil || p.ID == exceptProjectID || p.WorkspaceID != workspaceID || p.Archived {
+		if p == nil || p.ID == exceptProjectID {
 			continue
 		}
 		byProfile, err := s.channelsByProfile(ctx, p.ID, projectDefaultStream(p))

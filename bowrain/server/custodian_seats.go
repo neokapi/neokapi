@@ -63,14 +63,14 @@ func (s *Server) countCustodiansExcept(ctx context.Context, wsID, exceptUserID s
 	if s.AuthStore == nil || s.Services == nil || s.Services.Project == nil {
 		return 0, false
 	}
-	projects, err := s.Services.Project.ListProjects(ctx)
+	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		slog.InfoContext(ctx, "custodian seats: cannot list projects; allowing the grant", "error", err)
 		return 0, false
 	}
 	holders := map[string]bool{}
 	for _, p := range projects {
-		if p == nil || p.WorkspaceID != wsID || p.Archived {
+		if p == nil {
 			continue
 		}
 		members, err := s.AuthStore.ListProjectMembers(ctx, p.ID)

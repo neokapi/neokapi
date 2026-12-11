@@ -399,12 +399,12 @@ func (s *Server) workspaceProjectNames(ctx context.Context, wsID string) (map[st
 	if s.ContentStore == nil {
 		return names, nil
 	}
-	projects, err := s.ContentStore.ListProjects(ctx)
+	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		return nil, err
 	}
 	for _, p := range projects {
-		if p == nil || (wsID != "" && p.WorkspaceID != wsID) {
+		if p == nil {
 			continue
 		}
 		names[p.ID] = p.Name

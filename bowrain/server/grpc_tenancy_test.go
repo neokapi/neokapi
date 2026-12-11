@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
@@ -16,10 +17,10 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// tenancyAuthStore is a minimal AuthStore that only answers GetMembership. It
-// embeds the interface so it satisfies auth.AuthStore; the tenancy tests below
-// exercise only GetMembership (any other method would panic on the nil embed,
-// which is the point — the NeokapiService scoping path must touch nothing else).
+// tenancyAuthStore is a minimal AuthStore that answers membership reads. It
+// embeds the interface so it satisfies auth.AuthStore. The tenancy tests below
+// exercise only GetMembership and ListWorkspaces: any other method panics on
+// the nil embed, so the NeokapiService scoping path can touch nothing else.
 type tenancyAuthStore struct {
 	auth.AuthStore
 	members map[string]bool // "<workspaceID>/<userID>" -> member?
@@ -30,6 +31,17 @@ func (s *tenancyAuthStore) GetMembership(_ context.Context, workspaceID, userID 
 		return &platauth.Membership{WorkspaceID: workspaceID, UserID: userID, Role: platauth.RoleMember}, nil
 	}
 	return nil, errors.New("not a member")
+}
+
+func (s *tenancyAuthStore) ListWorkspaces(_ context.Context, userID string) ([]*platauth.Workspace, error) {
+	var out []*platauth.Workspace
+	for key, member := range s.members {
+		ws, uid, _ := strings.Cut(key, "/")
+		if member && uid == userID {
+			out = append(out, &platauth.Workspace{ID: ws})
+		}
+	}
+	return out, nil
 }
 
 // Close satisfies auth.AuthStore so Server.Shutdown (invoked by

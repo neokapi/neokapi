@@ -190,18 +190,14 @@ func (s *Server) voiceConceptLocale(ctx context.Context, wsID string) model.Loca
 }
 
 // firstWorkspaceSourceLocale returns the default source language of the first
-// project in the workspace that declares one, or "" when none does. wsID == ""
-// matches any project (single-tenant / test setups).
+// project in the workspace that declares one, or "" when none does.
 func firstWorkspaceSourceLocale(ctx context.Context, ps store.ProjectStore, wsID string) model.LocaleID {
-	projects, err := ps.ListProjects(ctx)
+	projects, err := ps.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		return ""
 	}
 	for _, p := range projects {
 		if p == nil {
-			continue
-		}
-		if wsID != "" && p.WorkspaceID != wsID {
 			continue
 		}
 		if p.DefaultSourceLanguage != "" {

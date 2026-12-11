@@ -450,15 +450,12 @@ func (s *Server) HandleListWorkspaceProjects(c *echo.Context) error {
 	workspaceID, _ := c.Get("workspace_id").(string)
 	fullView := c.QueryParam("view") == "full"
 	ctx := c.Request().Context()
-	allProjects, err := s.Services.Project.ListProjects(ctx)
+	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	result := make([]*ProjectInfoResponse, 0)
-	for _, p := range allProjects {
-		if p.WorkspaceID != workspaceID {
-			continue
-		}
+	for _, p := range projects {
 		info := projectToInfoResponse(p)
 		if s.ContentStore != nil {
 			stream := streamParamWithProject(c, p)
@@ -591,14 +588,9 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 	// pricing surface. See billing.ProjectAbuseCap.
 	plan, _ := c.Get("workspace_plan").(string)
 	if cap := billing.ProjectAbuseCap(billing.Plan(plan)); cap > 0 {
-		allProjects, err := s.Services.Project.ListProjects(ctx)
+		held, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
 		if err == nil {
-			count := 0
-			for _, existing := range allProjects {
-				if existing.WorkspaceID == workspaceID && !existing.Archived {
-					count++
-				}
-			}
+			count := len(held)
 			if count >= cap {
 				return apiErr(c, http.StatusForbidden, "project_limit_reached", map[string]any{
 					"current": count,

@@ -73,16 +73,16 @@ func (s *Server) HandleGetVoiceRollup(c *echo.Context) error {
 	limit, offset := rollupPageParams(c)
 	cfg, days := driftConfigFromQuery(c)
 
-	allProjects, err := s.Services.Project.ListProjects(ctx)
+	listed, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		return serverErr(c, err)
 	}
 
-	// Keep only the workspace's own live projects, ordered by name so the page is
-	// stable across requests (ID breaks ties for duplicate names).
-	wsProjects := make([]*store.Project, 0, len(allProjects))
-	for _, p := range allProjects {
-		if p == nil || p.WorkspaceID != wsID || p.Archived {
+	// Order by name so the page is stable across requests (ID breaks ties for
+	// duplicate names).
+	wsProjects := make([]*store.Project, 0, len(listed))
+	for _, p := range listed {
+		if p == nil {
 			continue
 		}
 		wsProjects = append(wsProjects, p)

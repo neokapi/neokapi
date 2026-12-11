@@ -122,7 +122,7 @@ func (s *Server) recountWorkspaceReach(ctx context.Context, wsID, wsSlug string)
 	}
 	ctx, cancel := context.WithTimeout(ctx, contextReachRecountTimeout)
 	defer cancel()
-	projects, err := workspaceProjects(ctx, s.ContentStore, wsID)
+	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		slog.WarnContext(ctx, "context reach: could not list the workspace's projects", "workspace", wsID, "error", err)
 		return

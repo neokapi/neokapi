@@ -54,7 +54,7 @@ func TestCreateWorkspaceProjectKeepsTheRecipeID(t *testing.T) {
 	assert.Equal(t, id, resp["id"])
 	assert.Equal(t, "Clone one", resp["name"], "the existing project is answered as it is")
 
-	projects, err := srv.Services.Project.ListProjects(t.Context())
+	projects, err := srv.ContentStore.ListProjects(t.Context())
 	require.NoError(t, err)
 	n := 0
 	for _, p := range projects {

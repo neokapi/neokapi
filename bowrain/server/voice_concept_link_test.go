@@ -193,8 +193,8 @@ func TestFirstWorkspaceSourceLocale(t *testing.T) {
 		"first matching project with a declared source language wins")
 	assert.Equal(t, model.LocaleID(""), firstWorkspaceSourceLocale(ctx, ps, "ws-none"),
 		"no matching project yields the empty locale (caller falls back)")
-	// wsID == "" matches any project (single-tenant / test setups).
-	assert.Equal(t, model.LocaleID("fr"), firstWorkspaceSourceLocale(ctx, ps, ""))
+	assert.Equal(t, model.LocaleID(""), firstWorkspaceSourceLocale(ctx, ps, ""),
+		"an empty workspace reads no other workspace's projects")
 }
 
 // fakeProjectContentStore is a minimal store.ContentStore that serves a fixed
@@ -205,8 +205,14 @@ type fakeProjectContentStore struct {
 	projects []*platstore.Project
 }
 
-func (f *fakeProjectContentStore) ListProjects(context.Context) ([]*platstore.Project, error) {
-	return f.projects, nil
+func (f *fakeProjectContentStore) ListWorkspaceProjects(_ context.Context, workspaceID string) ([]*platstore.Project, error) {
+	var out []*platstore.Project
+	for _, p := range f.projects {
+		if p.WorkspaceID == workspaceID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // Close overrides the nil embedded interface so Server.Shutdown (registered

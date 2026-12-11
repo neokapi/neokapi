@@ -255,9 +255,7 @@ func TestContextScanApprove_FirstProjectNeedsTheCreatorsAuthority(t *testing.T) 
 	profiles, err := srv.VoiceStore.ListProfiles(t.Context(), approveWSID)
 	require.NoError(t, err)
 	assert.Empty(t, profiles, "nothing is written")
-	all, err := srv.Services.Project.ListProjects(t.Context())
+	all, err := srv.Services.Project.ListWorkspaceProjects(t.Context(), approveWSID)
 	require.NoError(t, err)
-	for _, p := range all {
-		assert.NotEqual(t, approveWSID, p.WorkspaceID, "no project is created")
-	}
+	assert.Empty(t, all, "no project is created")
 }

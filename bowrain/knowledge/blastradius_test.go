@@ -67,8 +67,14 @@ func (f *fakeBlockSource) addCollection(projectID, id, name string) {
 	f.cols[projectID+"|"+id] = &store.Collection{ProjectID: projectID, ID: id, Name: name}
 }
 
-func (f *fakeBlockSource) ListProjects(context.Context) ([]*store.Project, error) {
-	return f.projects, nil
+func (f *fakeBlockSource) ListWorkspaceProjects(_ context.Context, workspaceID string) ([]*store.Project, error) {
+	var out []*store.Project
+	for _, p := range f.projects {
+		if p.WorkspaceID == workspaceID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeBlockSource) ListStreams(_ context.Context, projectID string, _ bool) ([]*store.Stream, error) {

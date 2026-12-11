@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -128,28 +129,33 @@ func (s *MCPServer) mayReachProject(ctx context.Context, userID string, p *store
 }
 
 // visibleProjects lists the projects the caller may see: every project when no
-// membership checker is configured, otherwise those owned by a workspace the
-// caller belongs to. Membership is asked once per workspace rather than once
-// per project.
+// membership checker is configured (a single-user or no-auth deployment has no
+// tenant to cross), otherwise the projects of each workspace the caller belongs
+// to.
 func (s *MCPServer) visibleProjects(ctx context.Context, userID string) ([]*store.Project, error) {
-	all, err := s.contentStore.ListProjects(ctx)
+	if s.membership == nil {
+		return s.contentStore.ListProjects(ctx)
+	}
+	if userID == "" {
+		return nil, nil
+	}
+	workspaces, err := s.membership.MemberWorkspaces(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	if s.membership == nil {
-		return all, nil
-	}
-	member := map[string]bool{}
-	visible := make([]*store.Project, 0, len(all))
-	for _, p := range all {
-		ok, asked := member[p.WorkspaceID]
-		if !asked {
-			ok = s.mayReachProject(ctx, userID, p)
-			member[p.WorkspaceID] = ok
+	var visible []*store.Project
+	for _, wsID := range workspaces {
+		if wsID == "" {
+			continue
 		}
-		if ok {
-			visible = append(visible, p)
+		projects, err := s.contentStore.ListWorkspaceProjects(ctx, wsID)
+		if err != nil {
+			return nil, err
 		}
+		visible = append(visible, projects...)
 	}
+	// One list by name, as ListProjects orders it, so a name lookup over it
+	// does not depend on the order the workspaces were listed in.
+	slices.SortStableFunc(visible, func(a, b *store.Project) int { return strings.Compare(a.Name, b.Name) })
 	return visible, nil
 }

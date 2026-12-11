@@ -127,11 +127,7 @@ func (s *PostgresStore) GetProject(ctx context.Context, id string) (*platstore.P
 }
 
 func (s *PostgresStore) ListProjects(ctx context.Context) ([]*platstore.Project, error) {
-	return listProjects(ctx, s.db)
-}
-
-func listProjects(ctx context.Context, q Runner) ([]*platstore.Project, error) {
-	rows, err := q.QueryContext(ctx,
+	rows, err := s.db.QueryContext(ctx,
 		`SELECT `+storeutil.ProjectColumns+`
 		 FROM projects WHERE archived=FALSE ORDER BY name`)
 	if err != nil {
@@ -257,11 +253,13 @@ func (s *PostgresStore) RestoreProject(ctx context.Context, id string) error {
 	return nil
 }
 
-// ListWorkspaceProjects lists the active projects of one workspace, by name:
-// ListProjects narrowed in the query to the workspace rather than over every
-// tenant's projects.
+// ListWorkspaceProjects lists the active projects of one workspace, by name.
 func (s *PostgresStore) ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*platstore.Project, error) {
-	rows, err := s.db.QueryContext(ctx,
+	return listWorkspaceProjects(ctx, s.db, workspaceID)
+}
+
+func listWorkspaceProjects(ctx context.Context, q Runner, workspaceID string) ([]*platstore.Project, error) {
+	rows, err := q.QueryContext(ctx,
 		`SELECT `+storeutil.ProjectColumns+`
 		 FROM projects WHERE workspace_id=$1 AND archived=FALSE ORDER BY name`, workspaceID)
 	if err != nil {

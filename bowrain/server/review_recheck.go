@@ -288,7 +288,7 @@ func (s *Server) recheckWorkspaceTargets(ctx context.Context, wsID, reason strin
 	if s.ContentStore == nil {
 		return nil
 	}
-	projects, err := workspaceProjects(ctx, s.ContentStore, wsID)
+	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		slog.WarnContext(ctx, "review recheck: list projects failed", "reason", reason, "error", err)
 		return fmt.Errorf("list projects: %w", err)
@@ -459,31 +459,4 @@ func sortedLocales(set map[model.LocaleID]bool) []model.LocaleID {
 	}
 	slices.SortFunc(out, func(a, b model.LocaleID) int { return strings.Compare(string(a), string(b)) })
 	return out
-}
-
-// workspaceProjects lists one workspace's active projects, in the query when
-// the store beneath cs's decorators can (platstore.WorkspaceProjectLister),
-// and otherwise by filtering ListProjects.
-func workspaceProjects(ctx context.Context, cs platstore.ContentStore, wsID string) ([]*platstore.Project, error) {
-	for inner := cs; inner != nil; {
-		if l, ok := inner.(platstore.WorkspaceProjectLister); ok {
-			return l.ListWorkspaceProjects(ctx, wsID)
-		}
-		w, ok := inner.(interface{ Unwrap() platstore.ContentStore })
-		if !ok {
-			break
-		}
-		inner = w.Unwrap()
-	}
-	all, err := cs.ListProjects(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*platstore.Project, 0, len(all))
-	for _, p := range all {
-		if p != nil && p.WorkspaceID == wsID {
-			out = append(out, p)
-		}
-	}
-	return out, nil
 }

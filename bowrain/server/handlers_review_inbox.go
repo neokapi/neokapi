@@ -147,10 +147,6 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	projects, err := s.Services.Project.ListProjects(ctx)
-	if err != nil {
-		return serverErr(c, err)
-	}
 	scopes, _ := c.Get("api_token_scopes").(string)
 
 	followed := map[string][]string{}
@@ -167,10 +163,11 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 		Projects:  []reviewInboxProject{},
 	}
 	for _, ws := range workspaces {
+		projects, err := s.Services.Project.ListWorkspaceProjects(ctx, ws.ID)
+		if err != nil {
+			return serverErr(c, err)
+		}
 		for _, p := range projects {
-			if p.WorkspaceID != ws.ID || p.Archived {
-				continue
-			}
 			perms, reach := s.inboxProjectAccess(ctx, userID, ws, p, scopes)
 			entry, ok, err := s.contextInbox(ctx, ws, p, userID, perms, reach)
 			if err != nil {

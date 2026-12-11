@@ -31,8 +31,8 @@ import (
 // stored blocks a change-set or concept is evaluated against. The real bowrain
 // ContentStore satisfies it directly.
 type BlockSource interface {
-	// ListProjects returns every project; the engine filters to the workspace.
-	ListProjects(ctx context.Context) ([]*store.Project, error)
+	// ListWorkspaceProjects returns the workspace's active projects.
+	ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*store.Project, error)
 	// ListStreams returns a project's streams, used to confirm a pilot stream
 	// exists before querying it (the walk always includes "main").
 	ListStreams(ctx context.Context, projectID string, includeArchived bool) ([]*store.Stream, error)

@@ -97,6 +97,22 @@ func (a *mcpMembershipAdapter) IsMember(ctx context.Context, workspaceID, userID
 	return err == nil && m != nil
 }
 
+// MemberWorkspaces lists the ids of the workspaces userID belongs to.
+func (a *mcpMembershipAdapter) MemberWorkspaces(ctx context.Context, userID string) ([]string, error) {
+	if a.auth == nil || userID == "" {
+		return nil, nil
+	}
+	workspaces, err := a.auth.ListWorkspaces(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(workspaces))
+	for _, ws := range workspaces {
+		ids = append(ids, ws.ID)
+	}
+	return ids, nil
+}
+
 // mcpWorkspaceDefaultAdapter bridges auth.AuthStore → voicescope.WorkspaceDefault
 // so the MCP scoring tools resolve the workspace-level default voice
 // profile (the base rung of the ladder) from the workspace record.
