@@ -63,3 +63,44 @@ func TestCosmeticKeyBackfill(t *testing.T) {
 	<-reopened.cosmeticFilled
 	assert.Equal(t, []sql.NullString{{String: "1:get started", Valid: true}, {String: "1:save {{name}}", Valid: true}}, keys())
 }
+
+// An automatic-fill lookup (fw.ReuseOptions) on the store answers from the
+// exact tiers and the indexed cosmetic key. It finds an exact and a cosmetic
+// match and leaves a near miss, and it finds the cosmetic match among more
+// trigram-similar near misses than a fuzzy candidate query returns.
+func TestReuseLookupAnswersFromCosmeticKey(t *testing.T) {
+	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-reuse")
+	require.NoError(t, err)
+	ctx := t.Context()
+	add := func(id, en, nb string) {
+		t.Helper()
+		require.NoError(t, tm.Add(ctx, fw.Entry{
+			ID:          id,
+			HintSrcLang: "en",
+			Variants: map[model.LocaleID][]model.Run{
+				"en": {{Text: &model.TextRun{Text: en}}},
+				"nb": {{Text: &model.TextRun{Text: nb}}},
+			},
+		}))
+	}
+	add("exact", "Save changes", "Lagre endringer")
+	add("z-cosmetic", "Get started.", "Kom i gang")
+	add("near", "Get started now", "Kom i gang nå")
+	for i := range 250 {
+		add(fmt.Sprintf("crowd-%03d", i), fmt.Sprintf("Get started %d", i), "Kom i gang")
+	}
+
+	answer := func(text string) []string {
+		t.Helper()
+		matches, err := tm.Lookup(ctx, model.NewBlock("b", text), "en", "nb", fw.ReuseOptions(""))
+		require.NoError(t, err)
+		var ids []string
+		for _, m := range matches {
+			ids = append(ids, m.Entry.ID)
+		}
+		return ids
+	}
+	assert.Equal(t, []string{"exact"}, answer("Save changes"))
+	assert.Equal(t, []string{"z-cosmetic"}, answer("get started"))
+	assert.Empty(t, answer("Save all changes"), "a changed word is not reused")
+}
