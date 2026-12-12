@@ -60,6 +60,8 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	71  the recipe's governance document a push carries, per stream.
 //	75  the point each file of a stream sits at, for the project map.
 //	76  block ids and item names compare byte by byte.
+//	79  a trigram index over each block's text, kept by triggers.
+//	80  the text index filled for the blocks written before it.
 
 // Migrations is the complete PostgreSQL content store schema as a single
 // consolidated baseline and subsequent migrations, including hash-partitioned
@@ -2371,6 +2373,190 @@ var Migrations = []storage.Migration{
 			-- (LastTargetAuthors). author stays the person who wrote it by
 			-- hand. Empty on every row written before this version.
 			ALTER TABLE block_history ADD COLUMN IF NOT EXISTS directed_by TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     79,
+		Description: "a trigram index over the plain text of each block and translation",
+		SQL: `
+			-- One row per block text: the source under the empty locale, and
+			-- each translation under its locale column (the edition key, so
+			-- a toned target is "nb;tone=formal"). text is the lower-cased
+			-- flattening blockstore.BlockTexts reads, as far as SQL can reach
+			-- it: text runs, "{equiv}" for a placeholder, "[equiv]" for a
+			-- subblock reference. A plural or select picks one branch by name,
+			-- which one expression cannot do, so such a text sets nested and
+			-- is a candidate for every needle. The index narrows a text search
+			-- and the reader verifies every candidate, so a row may hold more
+			-- than the reader matches and never less. An empty text has no
+			-- row.
+			--
+			-- Triggers on blocks and translations keep the rows in step with
+			-- every write, including a branch copy and a merge, so no write
+			-- path has to remember the index. New table, functions and
+			-- triggers only: the rows written before this version are filled
+			-- by version 80, after the lock CREATE TRIGGER takes here is gone.
+			CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+
+			CREATE TABLE IF NOT EXISTS block_texts (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				block_id   TEXT COLLATE "C" NOT NULL,
+				locale     TEXT NOT NULL,
+				text       TEXT NOT NULL,
+				nested     BOOLEAN NOT NULL DEFAULT FALSE,
+				PRIMARY KEY (project_id, stream, block_id, locale)
+			);
+			CREATE INDEX IF NOT EXISTS idx_block_texts_trgm
+				ON block_texts USING gin (text public.gin_trgm_ops);
+			CREATE INDEX IF NOT EXISTS idx_block_texts_nested
+				ON block_texts (project_id, stream, block_id) WHERE nested;
+
+			-- The run array, or an empty array for anything that is not one:
+			-- a nil run slice marshals to null, a target with no runs has no
+			-- key, and an unreadable source must not fail the write that
+			-- carries it. plpgsql rather than SQL: a SQL function is inlined,
+			-- and the planner folds the cast of a constant argument before the
+			-- CASE that guards it is evaluated.
+			CREATE OR REPLACE FUNCTION block_text_runs(raw TEXT) RETURNS JSONB
+			LANGUAGE plpgsql STABLE PARALLEL SAFE AS $fn$
+			BEGIN
+				IF raw IS NULL OR NOT pg_input_is_valid(raw, 'jsonb') THEN
+					RETURN '[]'::jsonb;
+				END IF;
+				RETURN block_text_runs(raw::jsonb);
+			END
+			$fn$;
+			CREATE OR REPLACE FUNCTION block_text_runs(runs JSONB) RETURNS JSONB
+			LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $fn$
+				SELECT CASE WHEN jsonb_typeof(runs) = 'array' THEN runs ELSE '[]'::jsonb END
+			$fn$;
+
+			-- The lower-cased plain text of a run array. Text runs serialize
+			-- flat ({"text":"literal"}); every other kind nests under its own
+			-- discriminator. WITH ORDINALITY keeps document order, so a needle
+			-- straddling two runs is found.
+			CREATE OR REPLACE FUNCTION block_text_flat(runs JSONB) RETURNS TEXT
+			LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $fn$
+				SELECT lower(COALESCE(string_agg(CASE
+						WHEN r->>'text' IS NOT NULL THEN r->>'text'
+						WHEN r->'ph' IS NOT NULL THEN '{' || COALESCE(r->'ph'->>'equiv', '') || '}'
+						WHEN r->'sub' IS NOT NULL THEN '[' || COALESCE(r->'sub'->>'equiv', '') || ']'
+						ELSE '' END, '' ORDER BY ord), ''))
+				FROM jsonb_array_elements(runs) WITH ORDINALITY AS e(r, ord)
+			$fn$;
+
+			-- Whether a run array holds a plural or a select.
+			CREATE OR REPLACE FUNCTION block_text_nested(runs JSONB) RETURNS BOOLEAN
+			LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $fn$
+				SELECT EXISTS (SELECT 1 FROM jsonb_array_elements(runs) AS n(r)
+					WHERE r->'plural' IS NOT NULL OR r->'select' IS NOT NULL)
+			$fn$;
+
+			-- Writes one text row, or removes it when there is no text.
+			CREATE OR REPLACE FUNCTION block_text_put(p TEXT, s TEXT, b TEXT, l TEXT, runs JSONB) RETURNS VOID
+			LANGUAGE plpgsql AS $fn$
+			DECLARE
+				t TEXT := block_text_flat(runs);
+				n BOOLEAN := block_text_nested(runs);
+			BEGIN
+				IF t = '' AND NOT n THEN
+					DELETE FROM block_texts
+						WHERE project_id = p AND stream = s AND block_id = b AND locale = l;
+					RETURN;
+				END IF;
+				INSERT INTO block_texts (project_id, stream, block_id, locale, text, nested)
+					VALUES (p, s, b, l, t, n)
+					ON CONFLICT (project_id, stream, block_id, locale)
+					DO UPDATE SET text = EXCLUDED.text, nested = EXCLUDED.nested;
+			END
+			$fn$;
+
+			-- A block's row is its source text. Deleting a block removes that
+			-- row only: each translation has a row of its own, removed with
+			-- the translation. An update that leaves the text and the key alone
+			-- (a status, a position, an access level) changes nothing here.
+			CREATE OR REPLACE FUNCTION block_texts_of_block() RETURNS TRIGGER
+			LANGUAGE plpgsql AS $fn$
+			BEGIN
+				IF TG_OP = 'UPDATE'
+				   AND OLD.source_json IS NOT DISTINCT FROM NEW.source_json
+				   AND OLD.project_id = NEW.project_id AND OLD.stream = NEW.stream
+				   AND OLD.id = NEW.id THEN
+					RETURN NULL;
+				END IF;
+				IF TG_OP <> 'INSERT' THEN
+					DELETE FROM block_texts
+						WHERE project_id = OLD.project_id AND stream = OLD.stream
+						  AND block_id = OLD.id AND locale = '';
+				END IF;
+				IF TG_OP <> 'DELETE' THEN
+					PERFORM block_text_put(NEW.project_id, NEW.stream, NEW.id, '', block_text_runs(NEW.source_json));
+				END IF;
+				RETURN NULL;
+			END
+			$fn$;
+
+			CREATE OR REPLACE FUNCTION block_texts_of_translation() RETURNS TRIGGER
+			LANGUAGE plpgsql AS $fn$
+			BEGIN
+				IF TG_OP = 'UPDATE'
+				   AND OLD.target_json->'runs' IS NOT DISTINCT FROM NEW.target_json->'runs'
+				   AND OLD.project_id = NEW.project_id AND OLD.stream = NEW.stream
+				   AND OLD.block_id = NEW.block_id AND OLD.locale = NEW.locale THEN
+					RETURN NULL;
+				END IF;
+				IF TG_OP <> 'INSERT' THEN
+					DELETE FROM block_texts
+						WHERE project_id = OLD.project_id AND stream = OLD.stream
+						  AND block_id = OLD.block_id AND locale = OLD.locale;
+				END IF;
+				IF TG_OP <> 'DELETE' THEN
+					PERFORM block_text_put(NEW.project_id, NEW.stream, NEW.block_id, NEW.locale,
+						block_text_runs(NEW.target_json->'runs'));
+				END IF;
+				RETURN NULL;
+			END
+			$fn$;
+
+			-- No WHEN clause: a column a trigger's WHEN names cannot change
+			-- type, and replaying the baselines over a built schema alters
+			-- blocks.id (version 76). The functions return early instead.
+			CREATE OR REPLACE TRIGGER block_texts_block
+				AFTER INSERT OR UPDATE OR DELETE ON blocks
+				FOR EACH ROW EXECUTE FUNCTION block_texts_of_block();
+			CREATE OR REPLACE TRIGGER block_texts_translation
+				AFTER INSERT OR UPDATE OR DELETE ON translations
+				FOR EACH ROW EXECUTE FUNCTION block_texts_of_translation();
+		`,
+	},
+	{
+		Version:     80,
+		Description: "the text index filled for the blocks and translations written before it",
+		SQL: `
+			-- Reads blocks and translations under ACCESS SHARE, so writes go
+			-- on while it runs, and the triggers of version 79 index each
+			-- one. A row a concurrent write indexed first keeps that write's
+			-- text (DO NOTHING); a write after this insert replaces it. A row
+			-- filled for a block deleted meanwhile is never read: a search
+			-- joins every candidate to its block.
+			INSERT INTO block_texts (project_id, stream, block_id, locale, text, nested)
+			SELECT project_id, stream, id, '', t, n
+			FROM (SELECT project_id, stream, id,
+					block_text_flat(block_text_runs(source_json)) AS t,
+					block_text_nested(block_text_runs(source_json)) AS n
+				FROM blocks) b
+			WHERE t <> '' OR n
+			ON CONFLICT (project_id, stream, block_id, locale) DO NOTHING;
+
+			INSERT INTO block_texts (project_id, stream, block_id, locale, text, nested)
+			SELECT project_id, stream, block_id, locale, t, n
+			FROM (SELECT project_id, stream, block_id, locale,
+					block_text_flat(block_text_runs(target_json->'runs')) AS t,
+					block_text_nested(block_text_runs(target_json->'runs')) AS n
+				FROM translations) tr
+			WHERE t <> '' OR n
+			ON CONFLICT (project_id, stream, block_id, locale) DO NOTHING;
 		`,
 	},
 }

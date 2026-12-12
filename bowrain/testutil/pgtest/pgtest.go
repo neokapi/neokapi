@@ -101,14 +101,14 @@ func UseTemplate(build func(*storage.PgDB) error) {
 // subsequent calls reuse it but create a fresh schema per test for isolation.
 //
 // If Docker is not available, the test is skipped.
-func NewTestDB(t *testing.T) *storage.PgDB {
+func NewTestDB(t testing.TB) *storage.PgDB {
 	t.Helper()
 	return NewTestDBWithMaxConns(t, testMaxConns)
 }
 
 // NewTestDBWithMaxConns is NewTestDB with an explicit connection ceiling, for
 // tests that need concurrency to exceed the pool on purpose.
-func NewTestDBWithMaxConns(t *testing.T, maxConns int32) *storage.PgDB {
+func NewTestDBWithMaxConns(t testing.TB, maxConns int32) *storage.PgDB {
 	t.Helper()
 
 	// In -short mode (PR fast-feedback CI), skip the container-backed suites
@@ -293,7 +293,7 @@ func openWithSchema(connStr, schema string, maxConns int32) (*storage.PgDB, erro
 // startContainer launches a PostgreSQL testcontainer and returns the connection string.
 // It recovers from panics (testcontainers panics when Docker is unreachable) and
 // returns them as errors so callers can skip gracefully.
-func startContainer(t *testing.T) (connStr string, cleanup func(), err error) {
+func startContainer(t testing.TB) (connStr string, cleanup func(), err error) {
 	t.Helper()
 
 	defer func() {
@@ -342,7 +342,7 @@ func templateDeclared() bool {
 // the only copy PostgreSQL performs itself: it clones the directory, so what
 // the test gets is exactly what the migrations built, including the extensions.
 // There is no CREATE SCHEMA … LIKE to do the same one level down.
-func newFromTemplate(t *testing.T, seq int, maxConns int32) *storage.PgDB {
+func newFromTemplate(t testing.TB, seq int, maxConns int32) *storage.PgDB {
 	t.Helper()
 
 	tmpl, err := ensureTemplate()

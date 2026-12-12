@@ -622,6 +622,16 @@
       "description": "the block history names the member a push brought a translation in for",
       "identity": "0345d64277641482d0a2ebf78863399f",
       "names": ["the block history names the member a push brought a translation in for"]
+    },
+    "79": {
+      "description": "a trigram index over the plain text of each block and translation",
+      "identity": "d227bd16a088836e3bf66d14a7e43125",
+      "names": ["a trigram index over the plain text of each block and translation"]
+    },
+    "80": {
+      "description": "the text index filled for the blocks and translations written before it",
+      "identity": "60a8c8e0c6633a08c829c3eabf670f35",
+      "names": ["the text index filled for the blocks and translations written before it"]
     }
   },
   "tb_schema_migrations": {
