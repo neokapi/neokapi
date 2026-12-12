@@ -272,7 +272,7 @@ func publicJob(j *jobs.TranslationJob) *jobs.TranslationJob {
 		return j
 	}
 	out := *j
-	out.Error = resilience.PublicReason(j.Error)
+	out.Error = resilience.PublicReason(resilience.FailureClass(j.ErrorClass), j.Error)
 	return &out
 }
 

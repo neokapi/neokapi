@@ -262,7 +262,7 @@ func (p *GeminiProvider) doStreamRequest(ctx context.Context, body geminiRequest
 
 	if httpResp.StatusCode != http.StatusOK {
 		respBody, _ := readCappedBody(httpResp.Body)
-		return nil, fmt.Errorf("gemini: API error %d: %s", httpResp.StatusCode, string(respBody))
+		return nil, &APIError{Provider: "gemini", Status: httpResp.StatusCode, Body: string(respBody)}
 	}
 
 	// Parse SSE stream. Gemini sends "data: {json}\n\n" chunks.
@@ -375,7 +375,7 @@ func (p *GeminiProvider) doRequest(ctx context.Context, body geminiRequest) (*ge
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("gemini: API error %d: %s", httpResp.StatusCode, string(respBody))
+		return nil, &APIError{Provider: "gemini", Status: httpResp.StatusCode, Body: string(respBody)}
 	}
 
 	var apiResp geminiResponse

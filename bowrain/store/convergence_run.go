@@ -23,6 +23,15 @@ const (
 	ConvergenceRunParked    = convergence.RunParked
 	ConvergenceRunCanceled  = convergence.RunCanceled
 	ConvergenceRunFailed    = convergence.RunFailed
+
+	// ConvergenceRunPaused is a run the platform's AI outage stopped. It
+	// holds no project's one-run guard, and it resumes on its own when the
+	// outage ends (ResumePausedRun). No wire equivalent: like running, it is
+	// a server-side state between a start and an end.
+	ConvergenceRunPaused = "paused"
+	// ConvergenceRunSuperseded is a paused run a newer run for its project
+	// and stream replaced while it waited, so it never resumed. Terminal.
+	ConvergenceRunSuperseded = "superseded"
 )
 
 // ConvergenceRun is one server-side goal-seeking reconciliation of a project

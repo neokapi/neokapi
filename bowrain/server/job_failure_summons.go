@@ -183,6 +183,14 @@ func (s *Server) summonOnJobFailure(ctx context.Context, ev platev.Event) {
 	if jobID == "" || s.NotificationDispatcher == nil {
 		return
 	}
+	if eventFailureClass(ev) == resilience.FailurePlatformAI {
+		// The platform's AI service refused the work, which is ours to fix:
+		// the operators are alerted once for the outage, and a paused run
+		// resumes on its own. Nobody in the workspace is told.
+		slog.InfoContext(ctx, "job failed on the platform's AI outage; nobody in the workspace is told",
+			"job_id", jobID, "job_kind", ev.Data["job_kind"])
+		return
+	}
 	if s.NotificationStore == nil {
 		// Without the store there is nothing to group against and nothing to
 		// bound the email by, so nothing is sent.
@@ -630,7 +638,17 @@ func jobFailureText(ev platev.Event, count int) (title, body string) {
 // failureReason is a failed job's reason as the people waiting on it read
 // it: a provider failure in plain terms, never the provider's own error body.
 func failureReason(ev platev.Event) string {
-	return resilience.PublicReason(ev.Data["error"])
+	return resilience.PublicReason(eventFailureClass(ev), ev.Data["error"])
+}
+
+// eventFailureClass is the class of a failed job's failure: the one the worker
+// recorded, or, for a queue whose rows carry none (extraction, context scans),
+// the one its text reads as.
+func eventFailureClass(ev platev.Event) resilience.FailureClass {
+	if c := resilience.FailureClass(ev.Data["error_class"]); c != resilience.FailureOwn {
+		return c
+	}
+	return resilience.ClassifyFailureText(ev.Data["error"])
 }
 
 // jobFailureTitle is the one line that has to carry the failure, in the

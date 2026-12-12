@@ -96,8 +96,11 @@ type WorkerDeps struct {
 	// nil, a job that names a saved config cannot be resolved.
 	ProviderStore ProviderConfigResolver
 	Queue         Queue
-	QuotaStore    QuotaStore              // optional; nil disables quota enforcement
-	Platform      *PlatformProviderConfig // optional; nil disables platform provider
+	QuotaStore    QuotaStore // optional; nil disables quota enforcement
+	// Outage records the platform's AI outage when a job fails on it
+	// (resilience.FailurePlatformAI). Optional; nil records nothing.
+	Outage   *AIOutageStore
+	Platform *PlatformProviderConfig // optional; nil disables platform provider
 	// PlatformResolver, when set, is consulted at job time for the current
 	// platform provider config so a runtime change (admin switching provider/model
 	// in ctrl) takes effect without restarting the worker. Overrides Platform when
@@ -402,10 +405,17 @@ func RunWorkerWithDeps(ctx context.Context, deps *WorkerDeps) error {
 				}
 				continue
 			}
-			slog.ErrorContext(postCtx, "job failed", "job_id", jobID, "error", processErr)
-			// Permanent failure (or exhausted retries): report to Sentry, tagged
-			// with the job ID so it resolves from the client-visible reference.
-			observe.CaptureError(processErr, jobID, map[string]string{"kind": "job", "job_id": jobID})
+			if resilience.ClassifyFailure(processErr, true) == resilience.FailurePlatformAI {
+				// The AI service refused it for a reason that is no item's:
+				// every job meets it, so it is the outage's alert (one per
+				// outage, AIOutageStore.ClaimAlert), not one event per job.
+				slog.WarnContext(postCtx, "job failed: the AI service is unavailable", "job_id", jobID, "error", processErr)
+			} else {
+				slog.ErrorContext(postCtx, "job failed", "job_id", jobID, "error", processErr)
+				// Permanent failure (or exhausted retries): report to Sentry, tagged
+				// with the job ID so it resolves from the client-visible reference.
+				observe.CaptureError(processErr, jobID, map[string]string{"kind": "job", "job_id": jobID})
+			}
 			observe.ObserveJob(queueLabel, "failed", jobStart)
 			// …and tell the people waiting on it. This is the one branch that
 			// has ruled out both retry and deferral, so it fires once per job
@@ -509,6 +519,18 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 		if ctx.Err() != nil {
 			return deferInterruptedJob(ctx, deps, job, epoch)
 		}
+		// Whose the failure is, decided here from the error's types while
+		// they are still in hand, and written before any write below can make
+		// the job failed, so whoever reads the failure reads its class too.
+		class := resilience.ClassifyFailure(err, job.IsPlatformProvider())
+		if cerr := deps.JobStore.SetErrorClass(ctx, jobID, string(class)); cerr != nil {
+			slog.WarnContext(ctx, "recording the failure's class failed", "job_id", jobID, "error", cerr)
+		}
+		if class == resilience.FailurePlatformAI && deps.Outage != nil {
+			if _, oerr := deps.Outage.Enter(context.WithoutCancel(ctx), err.Error()); oerr != nil {
+				slog.WarnContext(ctx, "recording the AI outage failed", "job_id", jobID, "error", oerr)
+			}
+		}
 		// A circuit breaker rejected the call before it reached the provider.
 		// Defer the job without consuming a retry attempt.
 		if d := deferralFor(err); d != nil {
@@ -562,7 +584,7 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 			"Translation failed: "+err.Error(),
 			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
 		if resilience.IsQuotaExhausted(err) {
-			if n := skipQueuedPushSiblings(ctx, deps.JobStore, job, err); n > 0 {
+			if n := skipQueuedPushSiblings(ctx, deps.JobStore, job, err, class); n > 0 {
 				emitLog(deps, job.StepID, "error",
 					fmt.Sprintf("The AI provider's quota is exhausted; skipped %d queued job(s) in this batch.", n),
 					map[string]string{"locale": job.TargetLocale, "skipped": strconv.Itoa(n)})

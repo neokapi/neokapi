@@ -1,40 +1,40 @@
 package resilience
 
-import "regexp"
-
-// The AI provider is the platform's dependency, not the customer's: its
+// The AI service is the platform's dependency, not the customer's: its
 // account, limits and error bodies are ours. A failure caused by it is told to
-// the people waiting on the work in terms of what they can do, and the
+// the people waiting on the work in terms of what happens next, and the
 // provider's own text stays in the job row and the server log, where an
 // operator reads it.
 
 const (
-	// ReasonAIUnavailable is told when the provider's account quota is used
-	// up. Every call fails until the quota resets or is raised.
-	ReasonAIUnavailable = "The AI service is unavailable for now. Start the work again later."
-	// ReasonAIBusy is told when the provider kept refusing calls for rate
-	// limits after the retries ran out.
-	ReasonAIBusy = "The AI service was too busy, even after several tries. Start the work again later."
-	// ReasonAIError is told for any other error the provider answered with.
-	ReasonAIError = "The AI service returned an error. Start the work again later."
+	// ReasonAIUnavailable is told when the platform's AI service refused
+	// work for a reason that is the platform's (FailurePlatformAI). The run
+	// pauses, an operator is alerted, and the run resumes on its own.
+	ReasonAIUnavailable = "The AI service is unavailable on our side. We have been alerted, and this work resumes on its own when it is back."
+	// ReasonAIRejected is told when the AI service refused this request
+	// itself (FailureAIRejected).
+	ReasonAIRejected = "The AI service could not process this content."
+	// ReasonWorkspaceAI is told when the AI provider the workspace configured
+	// refused the work (FailureWorkspaceAI).
+	ReasonWorkspaceAI = "The AI provider configured for this workspace refused the request. Check its key, quota and model in the workspace's AI settings."
 )
 
-// providerAPIError matches the way each provider client reports a refused
-// call: "openai: API error 500: …", "anthropic: API error 400: …".
-var providerAPIError = regexp.MustCompile(`(?i)\b[a-z][a-z0-9_-]*: api error \d{3}\b`)
-
 // PublicReason is the reason a failure is given to the people waiting on the
-// work. A provider failure becomes one of the Reason sentences; any other
-// reason is the platform's own and is returned unchanged.
-func PublicReason(msg string) string {
-	switch ClassifyProviderLimit(msg) {
-	case ProviderQuotaExhausted:
-		return ReasonAIUnavailable
-	case ProviderThrottled:
-		return ReasonAIBusy
+// work. class is the class recorded with the failure; FailureOwn falls back to
+// reading the text (ClassifyFailureText), for a failure recorded without one.
+// An AI failure becomes one of the Reason sentences; any other reason is the
+// platform's own and is returned unchanged.
+func PublicReason(class FailureClass, msg string) string {
+	if class == FailureOwn {
+		class = ClassifyFailureText(msg)
 	}
-	if providerAPIError.MatchString(msg) {
-		return ReasonAIError
+	switch class {
+	case FailurePlatformAI:
+		return ReasonAIUnavailable
+	case FailureAIRejected:
+		return ReasonAIRejected
+	case FailureWorkspaceAI:
+		return ReasonWorkspaceAI
 	}
 	return msg
 }

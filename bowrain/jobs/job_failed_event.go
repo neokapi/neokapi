@@ -7,6 +7,7 @@ import (
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -76,6 +77,7 @@ func publishJobFailed(bus platev.EventBus, job *TranslationJob, cause string) {
 	putIfSet(data, "push_id", job.PushID)
 	putIfSet(data, "step_id", job.StepID)
 	putIfSet(data, "initiator", job.CreatedBy)
+	putIfSet(data, "error_class", job.ErrorClass)
 
 	bus.Publish(platev.Event{
 		ID:        id.New(),
@@ -151,6 +153,15 @@ func announceJobFailure(ctx context.Context, deps *WorkerDeps, jobID string, cau
 		// Not this worker's failure to announce: the row is still running, or a
 		// fresh owner has it. Saying "failed" here would summon a reviewer to a
 		// job that is about to succeed.
+		return
+	}
+	if resilience.FailureClass(job.ErrorClass) == resilience.FailurePlatformAI {
+		// The platform's AI service refused it, which is no failure of the
+		// work and nothing the workspace can act on. A run that met it
+		// pauses and resumes on its own; an operator is alerted once for the
+		// outage. Announcing it would tell the customer about our account.
+		slog.InfoContext(ctx, "job failed on the platform's AI outage; not announced",
+			"job_id", jobID)
 		return
 	}
 	msg := job.Error

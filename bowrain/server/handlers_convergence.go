@@ -56,7 +56,7 @@ func toConvergenceRunView(r *bstore.ConvergenceRun) convergenceRunView {
 		Passes:          r.Passes,
 		Locales:         r.Standing,
 		FailingChecks:   r.FailingChecks,
-		Error:           resilience.PublicReason(r.Error),
+		Error:           resilience.PublicReason(resilience.FailureOwn, r.Error),
 		StallReason:     r.StallReason,
 		CurrentStage:    r.CurrentStage,
 		CurrentLocale:   r.CurrentLocale,

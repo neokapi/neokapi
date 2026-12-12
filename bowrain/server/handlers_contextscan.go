@@ -258,7 +258,7 @@ func (s *Server) HandleGetContextScan(c *echo.Context) error {
 		"tokens_used": job.TokensUsed,
 	}
 	if job.Error != "" {
-		resp["error"] = resilience.PublicReason(job.Error)
+		resp["error"] = resilience.PublicReason(resilience.FailureOwn, job.Error)
 	}
 	if job.Status == jobs.ContextScanStatusCompleted && len(job.Result) > 0 {
 		resp["draft"] = job.Result
