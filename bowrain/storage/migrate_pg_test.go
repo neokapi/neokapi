@@ -91,3 +91,50 @@ func TestMigratePostgresNSResetsSessionTimeouts(t *testing.T) {
 		assert.Equal(t, "0", value, "%s must be back at its default after the pass", setting)
 	}
 }
+
+// A pass that waits on the lock for longer than the budget of the statements
+// after it still releases the lock and resets its session. Were the unlock to
+// fail, the session would go back to the pool holding the lock, and every
+// later pass on the database would wait on a session that is not migrating.
+func TestMigratePostgresNSReleasesTheLockAfterALongWait(t *testing.T) {
+	db := pgtest.NewTestDBWithMaxConns(t, 1)
+
+	holderDB, err := storage.OpenPostgres(db.ConnStr())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = holderDB.Close() })
+	holder, err := holderDB.Conn(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = holder.Close() })
+	_, err = holder.ExecContext(t.Context(), "SELECT pg_advisory_lock($1)", storage.MigrationLockKey)
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- storage.MigratePostgresNS(db, "migrate_long_wait_schema_migrations", deadlineMigrations)
+	}()
+
+	// The lock is held for longer than the 10 seconds each statement after
+	// the pass is given, so the pass's wait exceeds that budget.
+	time.Sleep(12 * time.Second)
+	var released bool
+	require.NoError(t, holder.QueryRowContext(t.Context(), "SELECT pg_advisory_unlock($1)", storage.MigrationLockKey).Scan(&released))
+	require.True(t, released)
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Minute):
+		t.Fatal("the pass did not finish once the lock was free")
+	}
+
+	// With a pool of one, this is the session the pass ran on.
+	var held int
+	require.NoError(t, db.QueryRowContext(t.Context(), `
+		SELECT count(*) FROM pg_locks
+		WHERE pid = pg_backend_pid() AND locktype = 'advisory' AND granted
+		  AND ((classid::bigint << 32) | objid::bigint) = $1`, storage.MigrationLockKey).Scan(&held))
+	assert.Zero(t, held, "the pooled session does not keep the migration lock")
+	var value string
+	require.NoError(t, db.QueryRowContext(t.Context(), "SHOW lock_timeout").Scan(&value))
+	assert.Equal(t, "0", value, "the pooled session is reset after the pass")
+}
