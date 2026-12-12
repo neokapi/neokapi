@@ -810,6 +810,10 @@ platform_config_schema_migrations.applied_at timestamp with time zone NOT NULL D
 platform_config_schema_migrations.description text NOT NULL
 platform_config_schema_migrations.identity text NOT NULL DEFAULT ''::text
 platform_config_schema_migrations.version integer NOT NULL
+pr_impact_heads.head_sha text NOT NULL
+pr_impact_heads.pr_number integer NOT NULL
+pr_impact_heads.repo text NOT NULL
+pr_impact_heads.updated_at timestamp with time zone NOT NULL DEFAULT now()
 pre_reviews.block_id text NOT NULL
 pre_reviews.created_at timestamp with time zone NOT NULL DEFAULT now()
 pre_reviews.locale text NOT NULL
@@ -1614,6 +1618,7 @@ pending_pushes pending_pushes_pkey PRIMARY KEY (push_id)
 pending_recipe_changes pending_recipe_changes_pkey PRIMARY KEY (id)
 platform_config platform_config_pkey PRIMARY KEY (key)
 platform_config_schema_migrations platform_config_schema_migrations_pkey PRIMARY KEY (version)
+pr_impact_heads pr_impact_heads_pkey PRIMARY KEY (repo, pr_number)
 pre_reviews pre_reviews_pkey PRIMARY KEY (project_id, stream, block_id, locale)
 pre_reviews pre_reviews_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 processed_stripe_events processed_stripe_events_pkey PRIMARY KEY (event_id)
@@ -2080,6 +2085,7 @@ CREATE UNIQUE INDEX pending_pushes_pkey ON public.pending_pushes USING btree (pu
 CREATE UNIQUE INDEX pending_recipe_changes_pkey ON public.pending_recipe_changes USING btree (id)
 CREATE UNIQUE INDEX platform_config_pkey ON public.platform_config USING btree (key)
 CREATE UNIQUE INDEX platform_config_schema_migrations_pkey ON public.platform_config_schema_migrations USING btree (version)
+CREATE UNIQUE INDEX pr_impact_heads_pkey ON public.pr_impact_heads USING btree (repo, pr_number)
 CREATE UNIQUE INDEX pre_reviews_pkey ON public.pre_reviews USING btree (project_id, stream, block_id, locale)
 CREATE UNIQUE INDEX processed_stripe_events_pkey ON public.processed_stripe_events USING btree (event_id)
 CREATE UNIQUE INDEX project_governance_pkey ON public.project_governance USING btree (project_id, stream)

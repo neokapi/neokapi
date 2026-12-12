@@ -123,6 +123,15 @@ type Server struct {
 	// single-tenant and binds repositories directly).
 	ForgeInstallationStore *bstore.ForgeInstallationStore
 
+	// PRImpactHeads records the latest head of each pull request the impact
+	// report covers, so a report superseded by a newer push stops on whichever
+	// instance runs it. Nil on the in-memory path, where the report coalesces
+	// in process only.
+	PRImpactHeads *bstore.PRImpactHeadStore
+
+	// prImpact debounces pull request reports in this process.
+	prImpact prImpactRunner
+
 	// GitHubApp authenticates forge delivery as an installed GitHub App
 	// (nil unless the GITHUB_APP_* config is complete).
 	GitHubApp *forge.GitHubApp
@@ -662,6 +671,7 @@ func NewServer(cfg Config) *Server {
 			// GitHub App installation ownership, the tenancy record the
 			// post-install setup endpoints gate on.
 			s.ForgeInstallationStore = bstore.NewForgeInstallationStore(pgSQL)
+			s.PRImpactHeads = bstore.NewPRImpactHeadStore(pgSQL)
 			s.AuditLogger = event.NewAuditLogger(pgSQL, s.EventBus)
 			s.AuditOutboxRelay = event.NewAuditOutboxRelay(s.AuditLogger, 0, 0)
 			s.AuditOutboxRelay.Start()
@@ -1815,6 +1825,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/github/installations/:installationID/repositories/:owner/:name/detect", s.HandleDetectInstallationRepo)
 	g.POST("/connectors", s.HandleAddConnector)
 	g.PUT("/connectors/:id", s.HandleUpdateConnector)
+	g.PUT("/connectors/:id/pull-request-comment", s.HandleSetPRComment)
 	g.DELETE("/connectors/:id", s.HandleRemoveConnector)
 	g.GET("/connectors/status", s.HandleConnectorStatusBatch)
 	g.GET("/connectors/:id/status", s.HandleConnectorStatus)

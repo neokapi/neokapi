@@ -57,6 +57,7 @@ func initTestStoresOnDB(t *testing.T, srv *Server, db *storage.PgDB) {
 	// GitHub App installation ownership, as in production wiring — the record
 	// the post-install setup endpoints gate on.
 	srv.ForgeInstallationStore = bstore.NewForgeInstallationStore(db.DB)
+	srv.PRImpactHeads = bstore.NewPRImpactHeadStore(db.DB)
 
 	if srv.Config.JWTSecret != "" {
 		as, err := auth.NewAuthStoreFromDB(db)

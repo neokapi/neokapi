@@ -1,0 +1,539 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/forge"
+	"github.com/neokapi/neokapi/bowrain/primpact"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/model"
+	fw "github.com/neokapi/neokapi/memory"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// fakePRGitHub is the GitHub API a pull request report reaches: token
+// minting, the pull request's files, file contents, check runs and issue
+// comments. Any other request fails the test, which is how the report is
+// shown to touch nothing else.
+type fakePRGitHub struct {
+	t  *testing.T
+	mu sync.Mutex
+
+	files    map[int][]forge.PullRequestFile
+	contents map[string]string // "path@sha" → body
+
+	checksForbidden bool
+	checkCreates    []forge.CheckRun
+	checkUpdates    map[int64][]forge.CheckRun
+
+	comments      map[int64]string
+	commentPR     map[int64]int
+	commentWrites int
+	nextID        int64
+}
+
+func newFakePRGitHub(t *testing.T) (*fakePRGitHub, *httptest.Server) {
+	f := &fakePRGitHub{
+		t: t, files: map[int][]forge.PullRequestFile{}, contents: map[string]string{},
+		checkUpdates: map[int64][]forge.CheckRun{}, comments: map[int64]string{}, commentPR: map[int64]int{},
+		nextID: 100,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(f.serve))
+	t.Cleanup(srv.Close)
+	return f, srv
+}
+
+func (f *fakePRGitHub) serve(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := r.URL.Path
+	if r.Method == http.MethodPost && p == "/app/installations/42/access_tokens" {
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"token":"ghs_x","expires_at":"2099-01-01T00:00:00Z"}`))
+		return
+	}
+	if r.Header.Get("Authorization") != "Bearer ghs_x" {
+		f.t.Errorf("request without the installation token: %s %s", r.Method, p)
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	const repo = "/repos/acme/site/"
+	if !strings.HasPrefix(p, repo) {
+		f.t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	rest := strings.TrimPrefix(p, repo)
+	body, _ := io.ReadAll(r.Body)
+	switch {
+	case r.Method == http.MethodGet && strings.HasPrefix(rest, "pulls/") && strings.HasSuffix(rest, "/files"):
+		n, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "pulls/"), "/files"))
+		if r.URL.Query().Get("page") != "1" {
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(f.files[n])
+	case r.Method == http.MethodGet && strings.HasPrefix(rest, "contents/"):
+		key := strings.TrimPrefix(rest, "contents/") + "@" + r.URL.Query().Get("ref")
+		c, ok := f.contents[key]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(c))
+	case r.Method == http.MethodPost && rest == "check-runs":
+		if f.checksForbidden {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"Resource not accessible by integration"}`))
+			return
+		}
+		var run forge.CheckRun
+		assert.NoError(f.t, json.Unmarshal(body, &run))
+		f.checkCreates = append(f.checkCreates, run)
+		f.nextID++
+		_, _ = fmt.Fprintf(w, `{"id":%d}`, f.nextID)
+	case r.Method == http.MethodPatch && strings.HasPrefix(rest, "check-runs/"):
+		id, _ := strconv.ParseInt(strings.TrimPrefix(rest, "check-runs/"), 10, 64)
+		var run forge.CheckRun
+		assert.NoError(f.t, json.Unmarshal(body, &run))
+		f.checkUpdates[id] = append(f.checkUpdates[id], run)
+		_, _ = w.Write([]byte(`{}`))
+	case r.Method == http.MethodGet && strings.HasPrefix(rest, "issues/") && strings.HasSuffix(rest, "/comments"):
+		n, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "issues/"), "/comments"))
+		type c struct {
+			ID   int64  `json:"id"`
+			Body string `json:"body"`
+		}
+		out := []c{{ID: 1, Body: "Looks good to me."}}
+		for id, b := range f.comments {
+			if f.commentPR[id] == n {
+				out = append(out, c{ID: id, Body: b})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	case r.Method == http.MethodPost && strings.HasPrefix(rest, "issues/") && strings.HasSuffix(rest, "/comments"):
+		n, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "issues/"), "/comments"))
+		var req struct{ Body string }
+		assert.NoError(f.t, json.Unmarshal(body, &req))
+		f.nextID++
+		f.comments[f.nextID] = req.Body
+		f.commentPR[f.nextID] = n
+		f.commentWrites++
+		_, _ = fmt.Fprintf(w, `{"id":%d}`, f.nextID)
+	case r.Method == http.MethodPatch && strings.HasPrefix(rest, "issues/comments/"):
+		id, _ := strconv.ParseInt(strings.TrimPrefix(rest, "issues/comments/"), 10, 64)
+		var req struct{ Body string }
+		assert.NoError(f.t, json.Unmarshal(body, &req))
+		if _, ok := f.comments[id]; !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		f.comments[id] = req.Body
+		f.commentWrites++
+		_, _ = w.Write([]byte(`{}`))
+	default:
+		f.t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+// snapshot copies what the fake recorded.
+func (f *fakePRGitHub) snapshot() (creates []forge.CheckRun, updates map[int64][]forge.CheckRun, comments map[int64]string, writes int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	updates = map[int64][]forge.CheckRun{}
+	for k, v := range f.checkUpdates {
+		updates[k] = append([]forge.CheckRun(nil), v...)
+	}
+	comments = maps.Clone(f.comments)
+	return append([]forge.CheckRun(nil), f.checkCreates...), updates, comments, f.commentWrites
+}
+
+func (f *fakePRGitHub) set(fn func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fn()
+}
+
+const (
+	baseEN = `{"save": "Save", "cancel": "Cancel", "old": "Old text"}`
+	headEN = `{"save": "Save changes", "cancel": "Cancel", "welcome": "Welcome back"}`
+	headER = `{"e1": "Something went wrong"}`
+)
+
+type prImpactEnv struct {
+	token string
+	s     *Server
+	gh    *fakePRGitHub
+	cs    *bstore.PostgresStore
+}
+
+// newPRImpactEnv is a PostgreSQL-backed server bound to acme/site through the
+// GitHub App, with a base stream holding locales/en.json in the "app"
+// collection and a generated item built from src/App.tsx, and a content
+// memory holding one French answer.
+func newPRImpactEnv(t *testing.T, commentMode string) *prImpactEnv {
+	t.Helper()
+	s, token := newTestServer(t)
+	cs, ok := s.ContentStore.(*bstore.PostgresStore)
+	require.True(t, ok)
+	s.Config.AppPublicURL = "https://app.example"
+	s.ConnectorConfigStore = bstore.NewConnectorConfigStore(cs.DB().DB, nil)
+	s.prImpact.debounce = 20 * time.Millisecond
+	ctx := t.Context()
+
+	gh, ghSrv := newFakePRGitHub(t)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+	app, err := forge.NewGitHubApp("1", string(pemBytes), "app-secret")
+	require.NoError(t, err)
+	require.NoError(t, app.SetAPIBase(ghSrv.URL))
+	app.SetWebHost("github.com")
+	s.GitHubApp = app
+	_, err = s.ForgeInstallationStore.Claim(ctx, 42, "test-ws")
+	require.NoError(t, err)
+
+	require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
+		ID: "proj1", Name: "Site", DefaultSourceLanguage: "en", WorkspaceID: "test-ws",
+		TargetLanguages: []model.LocaleID{"fr", "de"},
+	}))
+	cfg := map[string]string{
+		"repo": "https://github.com/acme/site.git", "branch": "main", "auth": "app", "project_id": "proj1",
+	}
+	if commentMode != "" {
+		cfg[primpact.ConfigKey] = commentMode
+	}
+	_, err = s.ConnectorConfigStore.Upsert(ctx, &bstore.ConnectorConfig{
+		ID: "conn1", WorkspaceID: "test-ws", Type: "forge", Name: "site", Config: cfg,
+	})
+	require.NoError(t, err)
+
+	coll := &platstore.Collection{ProjectID: "proj1", Name: "app", Kind: platstore.CollectionConnected}
+	require.NoError(t, cs.CreateCollection(ctx, coll))
+	baseBlocks, err := s.readPRFile(ctx, "locales/en.json", []byte(baseEN))
+	require.NoError(t, err)
+	_, err = platstore.ReplaceItem(ctx, cs, "proj1", "main", &platstore.Item{
+		Name: "locales/en.json", Format: "json", ItemType: "file", CollectionID: coll.ID, Properties: map[string]string{},
+	}, baseBlocks, nil)
+	require.NoError(t, err)
+	gen := model.NewBlock("hello", "Hello from the app")
+	_, err = platstore.ReplaceItem(ctx, cs, "proj1", "main", &platstore.Item{
+		Name: "src/App.kbf.json", Format: "kbf", ItemType: "file", CollectionID: coll.ID,
+		Properties: map[string]string{platstore.ItemPropSourcePath: "src/App.tsx"},
+	}, []*model.Block{gen}, nil)
+	require.NoError(t, err)
+
+	tm, err := s.wsStores.getMemory(ctx, "test")
+	require.NoError(t, err)
+	require.NoError(t, tm.Add(ctx, fw.Entry{
+		ID: "save", HintSrcLang: "en",
+		Variants: map[model.LocaleID][]model.Run{
+			"en": {{Text: &model.TextRun{Text: "Save changes"}}},
+			"fr": {{Text: &model.TextRun{Text: "Enregistrer les modifications"}}},
+		},
+	}))
+	return &prImpactEnv{s: s, gh: gh, cs: cs, token: token}
+}
+
+// flaggedPR stages pull request n at head: it changes locales/en.json, adds
+// locales/errors.json beside it, edits a French file, a generated source and
+// a file outside the content.
+func (e *prImpactEnv) flaggedPR(n int, head string) {
+	e.gh.set(func() {
+		e.gh.files[n] = []forge.PullRequestFile{
+			{Filename: "locales/en.json", Status: "modified"},
+			{Filename: "locales/errors.json", Status: "added"},
+			{Filename: "locales/fr.json", Status: "modified"},
+			{Filename: "src/App.tsx", Status: "modified"},
+			{Filename: "README.txt", Status: "modified"},
+		}
+		e.gh.contents["locales/en.json@"+head] = headEN
+		e.gh.contents["locales/errors.json@"+head] = headER
+	})
+}
+
+// greenPR stages pull request n at head with a change outside the content.
+func (e *prImpactEnv) greenPR(n int, head string) {
+	e.gh.set(func() {
+		e.gh.files[n] = []forge.PullRequestFile{{Filename: "README.txt", Status: "modified"}}
+	})
+}
+
+func prPayload(action string, n int, head, headRepo string) string {
+	return fmt.Sprintf(`{"action":%q,"number":%d,"pull_request":{"html_url":"https://github.com/acme/site/pull/%d",
+		"head":{"sha":%q,"repo":{"full_name":%q}},"base":{"ref":"main","sha":"base0000"}},
+		"repository":{"full_name":"acme/site"},"installation":{"id":42}}`, action, n, n, head, headRepo)
+}
+
+func (e *prImpactEnv) deliver(t *testing.T, action string, n int, head, headRepo string) {
+	t.Helper()
+	body := prPayload(action, n, head, headRepo)
+	req := httptest.NewRequest(http.MethodPost, "/api/webhooks/github-app", strings.NewReader(body))
+	req.Header.Set("X-GitHub-Event", "pull_request")
+	req.Header.Set("X-Hub-Signature-256", githubSign("app-secret", []byte(body)))
+	rec := httptest.NewRecorder()
+	require.NoError(t, e.s.HandleGitHubAppWebhook(echo.New().NewContext(req, rec)))
+	require.Equal(t, http.StatusAccepted, rec.Code, "the webhook never fails on the report's account")
+}
+
+func lastUpdate(updates map[int64][]forge.CheckRun, id int64) forge.CheckRun {
+	u := updates[id]
+	if len(u) == 0 {
+		return forge.CheckRun{}
+	}
+	return u[len(u)-1]
+}
+
+func TestPRImpact_OneCheckAndOneCommentWithCounts(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	e.flaggedPR(7, "head1111")
+	e.deliver(t, "opened", 7, "head1111", "acme/site")
+	e.s.prImpact.wait()
+
+	creates, updates, comments, _ := e.gh.snapshot()
+	require.Len(t, creates, 1, "one check per head")
+	assert.Equal(t, "Bowrain", creates[0].Name)
+	assert.Equal(t, "head1111", creates[0].HeadSHA)
+	assert.Equal(t, "in_progress", creates[0].Status)
+	assert.Equal(t, "https://app.example/test/p/proj1", creates[0].DetailsURL)
+
+	done := lastUpdate(updates, 101)
+	assert.Equal(t, "completed", done.Status)
+	assert.Equal(t, "neutral", done.Conclusion, "a report with impact is neutral, never a failure")
+	require.NotNil(t, done.Output)
+	assert.Equal(t, "3 blocks to translate, 1 block removed, 1 file not read", done.Output.Title)
+	// app: "welcome" and errors.json's "e1" are new, "save" changed, "old"
+	// removed; 2 + 2 + 3 words to translate.
+	assert.Contains(t, done.Output.Summary, "| app | 2 | 1 | 1 | 7 |")
+	assert.Contains(t, done.Output.Summary, "| fr | 3 | 1 |", "content memory covers \"Save changes\" in French")
+	assert.Contains(t, done.Output.Summary, "| de | 3 | 0 |")
+	assert.Contains(t, done.Output.Summary, "`src/App.tsx`", "a generated source is named as not read here")
+	assert.NotContains(t, done.Output.Summary, "fr.json", "a target-language file is not source content")
+	assert.NotContains(t, done.Output.Summary, "README", "a file outside the content is not reported")
+
+	require.Len(t, comments, 1, "one comment")
+	for _, body := range comments {
+		assert.True(t, strings.HasPrefix(body, primpact.Marker))
+		assert.Contains(t, body, "| app | 2 | 1 | 1 | 7 |")
+		assert.Contains(t, body, "[Open Site in Bowrain](https://app.example/test/p/proj1)")
+	}
+}
+
+func TestPRImpact_SecondPushEditsTheSameComment(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	e.flaggedPR(7, "head1111")
+	e.deliver(t, "opened", 7, "head1111", "acme/site")
+	e.s.prImpact.wait()
+	_, _, first, _ := e.gh.snapshot()
+	require.Len(t, first, 1)
+
+	e.flaggedPR(7, "head2222")
+	e.gh.set(func() { e.gh.contents["locales/en.json@head2222"] = `{"save": "Save changes", "cancel": "Cancel"}` })
+	e.deliver(t, "synchronize", 7, "head2222", "acme/site")
+	e.s.prImpact.wait()
+
+	creates, _, comments, writes := e.gh.snapshot()
+	require.Len(t, creates, 2, "a check per head")
+	assert.Equal(t, "head2222", creates[1].HeadSHA)
+	require.Len(t, comments, 1, "the second push edits the comment rather than adding one")
+	for id, body := range comments {
+		_, existed := first[id]
+		assert.True(t, existed, "the same comment id")
+		assert.Contains(t, body, "`head222`")
+		assert.Contains(t, body, "| app | 1 | 1 | 1 | 5 |")
+	}
+	assert.Equal(t, 2, writes)
+}
+
+func TestPRImpact_CommentModes(t *testing.T) {
+	t.Run("default mode makes no comment on a green pull request", func(t *testing.T) {
+		e := newPRImpactEnv(t, "")
+		e.greenPR(3, "green111")
+		e.deliver(t, "opened", 3, "green111", "acme/site")
+		e.s.prImpact.wait()
+		creates, updates, comments, _ := e.gh.snapshot()
+		require.Len(t, creates, 1)
+		assert.Equal(t, "success", lastUpdate(updates, 101).Conclusion)
+		assert.Empty(t, comments)
+	})
+
+	t.Run("default mode turns an earlier comment into a one-line note when green", func(t *testing.T) {
+		e := newPRImpactEnv(t, "")
+		e.flaggedPR(3, "head1111")
+		e.deliver(t, "opened", 3, "head1111", "acme/site")
+		e.s.prImpact.wait()
+		e.greenPR(3, "green111")
+		e.deliver(t, "synchronize", 3, "green111", "acme/site")
+		e.s.prImpact.wait()
+		_, _, comments, _ := e.gh.snapshot()
+		require.Len(t, comments, 1)
+		for _, body := range comments {
+			assert.Equal(t, primpact.GreenComment("green111"), body)
+		}
+	})
+
+	t.Run("always comments on a green pull request", func(t *testing.T) {
+		e := newPRImpactEnv(t, "always")
+		e.greenPR(3, "green111")
+		e.deliver(t, "opened", 3, "green111", "acme/site")
+		e.s.prImpact.wait()
+		_, _, comments, _ := e.gh.snapshot()
+		require.Len(t, comments, 1)
+		for _, body := range comments {
+			assert.Contains(t, body, "changes no content the project holds")
+		}
+	})
+
+	t.Run("never leaves the check as the only surface", func(t *testing.T) {
+		e := newPRImpactEnv(t, "never")
+		e.flaggedPR(3, "head1111")
+		e.deliver(t, "opened", 3, "head1111", "acme/site")
+		e.s.prImpact.wait()
+		creates, _, comments, writes := e.gh.snapshot()
+		require.Len(t, creates, 1)
+		assert.Empty(t, comments)
+		assert.Zero(t, writes)
+	})
+}
+
+func TestPRImpact_ForbiddenChecksFallBackToTheComment(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	e.gh.set(func() { e.gh.checksForbidden = true })
+	e.flaggedPR(9, "head1111")
+	e.deliver(t, "opened", 9, "head1111", "acme/site")
+	e.s.prImpact.wait()
+
+	creates, updates, comments, _ := e.gh.snapshot()
+	assert.Empty(t, creates)
+	assert.Empty(t, updates, "no check to complete")
+	require.Len(t, comments, 1, "the comment carries the report")
+}
+
+func TestPRImpact_ForkIsReadThroughTheAppOnly(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	e.flaggedPR(11, "fork1111")
+	ctx := t.Context()
+	itemsBefore, err := e.cs.ListItems(ctx, "proj1", "main")
+	require.NoError(t, err)
+
+	e.deliver(t, "opened", 11, "fork1111", "mallory/site")
+	e.s.prImpact.wait()
+
+	creates, updates, comments, _ := e.gh.snapshot()
+	require.Len(t, creates, 1)
+	assert.Contains(t, lastUpdate(updates, 101).Output.Summary, "| app | 2 | 1 | 1 | 7 |",
+		"a fork's files are read through the base repository")
+	require.Len(t, comments, 1)
+
+	// Nothing was written or queued for the fork's content.
+	itemsAfter, err := e.cs.ListItems(ctx, "proj1", "main")
+	require.NoError(t, err)
+	assert.Len(t, itemsAfter, len(itemsBefore))
+	streams, err := e.cs.ListStreams(ctx, "proj1", true)
+	require.NoError(t, err)
+	for _, st := range streams {
+		assert.Equal(t, "main", st.Name, "no stream for the pull request")
+	}
+	queued, err := e.s.JobStore.ListJobs(ctx, "test", 100)
+	require.NoError(t, err)
+	assert.Empty(t, queued, "no job, so no AI spend")
+}
+
+func TestPRImpact_RapidPushesReportTheLatestHeadOnly(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	e.s.prImpact.debounce = 300 * time.Millisecond
+	for _, h := range []string{"aaaa1111", "bbbb2222", "cccc3333"} {
+		e.flaggedPR(5, h)
+		e.deliver(t, "synchronize", 5, h, "acme/site")
+	}
+	e.s.prImpact.wait()
+	creates, _, comments, _ := e.gh.snapshot()
+	require.Len(t, creates, 1, "one report for a burst of pushes")
+	assert.Equal(t, "cccc3333", creates[0].HeadSHA)
+	assert.Len(t, comments, 1)
+
+	latest, err := e.s.PRImpactHeads.Latest(t.Context(), "acme/site", 5)
+	require.NoError(t, err)
+	assert.Equal(t, "cccc3333", latest)
+}
+
+func TestPRImpact_AnotherInstancesNewerHeadSupersedes(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	e.flaggedPR(5, "old11111")
+	e.deliver(t, "synchronize", 5, "old11111", "acme/site")
+	// Another server instance received a newer push before this one's report
+	// ran: the database row names it.
+	require.NoError(t, e.s.PRImpactHeads.Note(context.Background(), "acme/site", 5, "new22222"))
+	e.s.prImpact.wait()
+	creates, _, comments, _ := e.gh.snapshot()
+	assert.Empty(t, creates, "a superseded report does not start")
+	assert.Empty(t, comments)
+}
+
+func TestPRImpact_ClosedForgetsThePullRequest(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	e.s.prImpact.debounce = time.Hour
+	e.flaggedPR(5, "head1111")
+	e.deliver(t, "opened", 5, "head1111", "acme/site")
+	e.deliver(t, "closed", 5, "head1111", "acme/site")
+	e.s.prImpact.wait()
+
+	creates, _, _, _ := e.gh.snapshot()
+	assert.Empty(t, creates, "a closed pull request's waiting report is dropped")
+	latest, err := e.s.PRImpactHeads.Latest(t.Context(), "acme/site", 5)
+	require.NoError(t, err)
+	assert.Empty(t, latest)
+}
+
+func TestPRImpact_CommentSettingIsStoredOnTheConnection(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	putAs := func(token, body string) int {
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/test/connectors/conn1/pull-request-comment", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rec := httptest.NewRecorder()
+		e.s.GetEcho().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	put := func(body string) int { return putAs(e.token, body) }
+
+	// The route takes the access rules of the connector update it sits beside.
+	viewer := memberToken(t, e.s, "pr-viewer", platauth.RoleViewer)
+	assert.Equal(t, http.StatusForbidden, putAs(viewer, `{"mode":"always"}`), "a viewer may not change it")
+	assert.Equal(t, http.StatusUnauthorized, putAs("", `{"mode":"always"}`), "nor may an anonymous request")
+	assert.Equal(t, http.StatusBadRequest, put(`{"mode":"sometimes"}`))
+	require.Equal(t, http.StatusOK, put(`{"mode":"never"}`))
+	cfg, err := e.s.ConnectorConfigStore.Get(t.Context(), "test-ws", "conn1")
+	require.NoError(t, err)
+	assert.Equal(t, "never", cfg.Config[primpact.ConfigKey])
+	assert.Equal(t, "proj1", cfg.Config["project_id"], "the rest of the connection is kept")
+
+	// The next report reads the stored setting.
+	e.flaggedPR(4, "head1111")
+	e.deliver(t, "opened", 4, "head1111", "acme/site")
+	e.s.prImpact.wait()
+	_, _, comments, _ := e.gh.snapshot()
+	assert.Empty(t, comments)
+}
