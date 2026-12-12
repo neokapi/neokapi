@@ -119,6 +119,9 @@ func (f basisFixture) runTranslation(t *testing.T, projectID, id string, provide
 	require.NoError(t, err)
 	require.True(t, claimed)
 	require.NoError(t, executeTranslationWithDeps(ctx, deps, job, epoch))
+	// The worker completes the job, which lets the item's next job start.
+	_, err = js.CompleteJob(ctx, job.ID, epoch)
+	require.NoError(t, err)
 	done, err := js.GetJob(ctx, job.ID)
 	require.NoError(t, err)
 	return done

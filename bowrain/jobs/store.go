@@ -56,6 +56,17 @@ type JobStore interface {
 	// the work it had not started is neither run later nor counted as failed.
 	// Returns how many it removed.
 	DeleteUnstartedPushJobs(ctx context.Context, pushID string) (int, error)
+	// QueueDraftJob records a draft job (draft_scope.go). When a job for the
+	// same project, stream, item and language is already queued, that job
+	// takes the new request's push, run, step, provider and model, job.ID is
+	// set to its id, and joined is true: the caller enqueues nothing.
+	QueueDraftJob(ctx context.Context, job *TranslationJob) (joined bool, err error)
+	// QueuedDraftSiblings returns the ids of the queued draft jobs for the
+	// job's project, stream, item and language, other than the job itself.
+	QueuedDraftSiblings(ctx context.Context, job *TranslationJob) ([]string, error)
+	// RunEnded reports whether the convergence run has left the running
+	// state, or no longer exists.
+	RunEnded(ctx context.Context, runID string) (bool, error)
 	ListJobsByPushID(ctx context.Context, pushID string) ([]*TranslationJob, error)
 	// CountActivePushApplies counts the sync pushes for a project's stream that
 	// are queued or being applied. An empty stream is main.
@@ -338,6 +349,23 @@ var JobMigrations = []storage.Migration{
 			INSERT INTO ai_outage (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 		`,
 	},
+	{
+		Version:     17,
+		Description: "the convergence run a translation job was queued for",
+		SQL: `
+			-- The run a convergence pass queued the job for; empty for every
+			-- other job, which is every row written before this. A job of a
+			-- run that has ended does not run (draft_scope.go).
+			ALTER TABLE translation_jobs
+				ADD COLUMN IF NOT EXISTS run_id TEXT NOT NULL DEFAULT '';
+			-- A draft job is looked up by its item and language among the
+			-- jobs waiting or running, to join a queued one and to keep two
+			-- from translating the same item at once.
+			CREATE INDEX IF NOT EXISTS idx_translation_jobs_scope_active
+				ON translation_jobs(project_id, item_name, target_locale)
+				WHERE status IN ('queued', 'processing');
+		`,
+	},
 }
 
 // jobStore implements JobStore using PostgreSQL.
@@ -355,6 +383,15 @@ func NewJobStore(db *storage.PgDB) (JobStore, error) {
 }
 
 func (s *jobStore) CreateJob(ctx context.Context, job *TranslationJob) error {
+	return insertJob(ctx, s.db, job)
+}
+
+// execer is what insertJob writes through: the pool or a transaction.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func insertJob(ctx context.Context, db execer, job *TranslationJob) error {
 	now := time.Now().UTC()
 	job.CreatedAt = now
 	job.UpdatedAt = now
@@ -362,14 +399,14 @@ func (s *jobStore) CreateJob(ctx context.Context, job *TranslationJob) error {
 		job.Status = StatusQueued
 	}
 
-	_, err := s.db.ExecContext(ctx,
+	_, err := db.ExecContext(ctx,
 		`INSERT INTO translation_jobs
 			(id, workspace_slug, project_id, item_name, target_locale, provider_config_id,
-			 model, push_id, step_id, status, progress, total_blocks, done_blocks, tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+			 model, push_id, step_id, status, progress, total_blocks, done_blocks, tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, run_id)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
 		job.ID, job.WorkspaceSlug, job.ProjectID, job.ItemName, job.TargetLocale,
 		job.ProviderConfigID, job.Model, job.PushID, job.StepID, string(job.Status), job.Progress, job.TotalBlocks,
-		job.DoneBlocks, job.TokensUsed, job.Error, now, now, job.WorkspaceID, job.ViaMemory, job.ViaAI, job.Stream, job.CreatedBy, job.RedraftBlock)
+		job.DoneBlocks, job.TokensUsed, job.Error, now, now, job.WorkspaceID, job.ViaMemory, job.ViaAI, job.Stream, job.CreatedBy, job.RedraftBlock, job.RunID)
 	if err != nil {
 		return fmt.Errorf("insert job: %w", err)
 	}
@@ -380,7 +417,7 @@ func (s *jobStore) GetJob(ctx context.Context, id string) (*TranslationJob, erro
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class, run_id
 		 FROM translation_jobs WHERE id = $1`, id)
 	return scanJob(row)
 }
@@ -392,7 +429,7 @@ func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, limit int
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class, run_id
 		 FROM translation_jobs
 		 WHERE workspace_slug = $1
 		 ORDER BY created_at DESC
@@ -438,9 +475,12 @@ func (s *jobStore) ClaimJob(ctx context.Context, id string) (bool, int64, error)
 		`UPDATE translation_jobs
 		 SET status = 'processing', claim_epoch = claim_epoch + 1, updated_at = NOW()
 		 WHERE id = $1 AND status = 'queued'
+		   AND NOT (`+draftJob+` AND `+draftSiblingIn("processing")+`)
 		 RETURNING claim_epoch`, id).Scan(&epoch)
 	if errors.Is(err, sql.ErrNoRows) {
-		// Not queued (already processing/terminal): another worker won.
+		// Not queued (already processing/terminal): another worker won. Or
+		// a draft job of the same item and language is being translated:
+		// its worker enqueues this one when it ends (draft_scope.go).
 		return false, 0, nil
 	}
 	if err != nil {
@@ -476,8 +516,12 @@ func (s *jobStore) RetryOrFail(ctx context.Context, id string, epoch int64, maxA
 	err := s.db.QueryRowContext(ctx,
 		`UPDATE translation_jobs
 		 SET attempts = attempts + 1,
-		     status = CASE WHEN attempts + 1 < $2 THEN 'queued' ELSE 'failed' END,
-		     error  = CASE WHEN attempts + 1 < $2 THEN error ELSE $3 END,
+		     status = CASE WHEN attempts + 1 >= $2 THEN 'failed'
+		                   WHEN `+draftJob+` AND `+draftSiblingIn("queued")+` THEN 'completed'
+		                   ELSE 'queued' END,
+		     error  = CASE WHEN attempts + 1 >= $2 THEN $3
+		                   WHEN `+draftJob+` AND `+draftSiblingIn("queued")+` THEN '`+supersededDraft+`'
+		                   ELSE error END,
 		     updated_at = NOW()
 		 WHERE id = $1 AND status = 'processing' AND claim_epoch = $4
 		 RETURNING status = 'queued'`,
@@ -501,8 +545,12 @@ func (s *jobStore) DeferJob(ctx context.Context, id string, epoch int64, maxDefe
 	err := s.db.QueryRowContext(ctx,
 		`UPDATE translation_jobs
 		 SET deferrals = deferrals + 1,
-		     status = CASE WHEN deferrals + 1 < $2 THEN 'queued' ELSE 'failed' END,
-		     error  = CASE WHEN deferrals + 1 < $2 THEN error ELSE $3 END,
+		     status = CASE WHEN deferrals + 1 >= $2 THEN 'failed'
+		                   WHEN `+draftJob+` AND `+draftSiblingIn("queued")+` THEN 'completed'
+		                   ELSE 'queued' END,
+		     error  = CASE WHEN deferrals + 1 >= $2 THEN $3
+		                   WHEN `+draftJob+` AND `+draftSiblingIn("queued")+` THEN '`+supersededDraft+`'
+		                   ELSE error END,
 		     updated_at = NOW()
 		 WHERE id = $1 AND status = 'processing' AND claim_epoch = $4
 		 RETURNING status = 'queued'`,
@@ -531,6 +579,17 @@ func (s *jobStore) SweepStaleProcessing(ctx context.Context, olderThan time.Dura
 	// attempt: a queued row is re-enqueued without spending its budget and is
 	// never failed here, so a backlog longer than the threshold drains instead
 	// of failing jobs that never ran.
+	// A stalled draft job whose item and language have another job queued is
+	// closed rather than queued beside it: the queued one reads the item's
+	// blocks as they are when it runs.
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE translation_jobs
+		 SET status = 'completed', error = '`+supersededDraft+`', updated_at = NOW()
+		 WHERE status = 'processing' AND updated_at < $1
+		   AND `+draftJob+` AND `+draftSiblingIn("queued"),
+		cutoff); err != nil {
+		return nil, 0, fmt.Errorf("sweep superseded draft jobs: %w", err)
+	}
 	rows, err := s.db.QueryContext(ctx,
 		`UPDATE translation_jobs
 		 SET attempts = attempts + CASE WHEN status = 'processing' THEN 1 ELSE 0 END,
@@ -734,7 +793,7 @@ func (s *jobStore) ListJobsByPushID(ctx context.Context, pushID string) ([]*Tran
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class, run_id
 		 FROM translation_jobs
 		 WHERE push_id = $1
 		 ORDER BY created_at ASC`, pushID)
@@ -797,7 +856,7 @@ func scanJob(row *sql.Row) (*TranslationJob, error) {
 	err := row.Scan(
 		&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 		&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass)
+		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass, &j.RunID)
 	if err != nil {
 		return nil, fmt.Errorf("scan job: %w", err)
 	}
@@ -814,7 +873,7 @@ func scanJobs(rows *sql.Rows) ([]*TranslationJob, error) {
 		err := rows.Scan(
 			&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 			&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass)
+			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass, &j.RunID)
 		if err != nil {
 			return nil, fmt.Errorf("scan job row: %w", err)
 		}

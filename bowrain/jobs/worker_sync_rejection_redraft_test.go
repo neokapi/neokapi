@@ -69,6 +69,9 @@ func (r *rejectionRedraft) draft(id string) int {
 	require.NoError(r.t, err)
 	require.True(r.t, claimed)
 	require.NoError(r.t, executeTranslationWithDeps(ctx, r.deps, job, epoch))
+	// The worker completes the job, which lets the item's next job start.
+	_, err = r.deps.JobStore.CompleteJob(ctx, job.ID, epoch)
+	require.NoError(r.t, err)
 	done, err := r.deps.JobStore.GetJob(ctx, job.ID)
 	require.NoError(r.t, err)
 	return done.TotalBlocks

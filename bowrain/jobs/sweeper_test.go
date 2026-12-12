@@ -44,10 +44,12 @@ func newQueuedJob(t *testing.T, store JobStore) *TranslationJob {
 		ID:            id.New(),
 		WorkspaceSlug: "ws",
 		ProjectID:     "proj",
-		ItemName:      "en.json",
 		TargetLocale:  "fr",
 		Status:        StatusQueued,
 	}
+	// Each job its own item: two jobs of one item and language do not
+	// process at once (draft_scope.go).
+	job.ItemName = job.ID + ".json"
 	require.NoError(t, store.CreateJob(context.Background(), job))
 	return job
 }
