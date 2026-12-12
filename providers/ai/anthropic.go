@@ -119,7 +119,7 @@ func (p *AnthropicProvider) post(ctx context.Context, body anthropicRequest) (*a
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("anthropic: API error %d: %s", httpResp.StatusCode, string(respBody))
+		return nil, &APIError{Provider: "anthropic", Status: httpResp.StatusCode, Body: string(respBody)}
 	}
 
 	var apiResp anthropicResponse

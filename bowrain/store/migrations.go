@@ -2559,4 +2559,16 @@ var Migrations = []storage.Migration{
 			ON CONFLICT (project_id, stream, block_id, locale) DO NOTHING;
 		`,
 	},
+	{
+		Version:     81,
+		Description: "the convergence runs paused on an AI outage",
+		SQL: `
+			-- A run the platform's AI outage paused waits in state 'paused'
+			-- until the outage ends; every server asks for them on each tick,
+			-- so they are indexed apart from the rest. The index is empty
+			-- while nothing is paused.
+			CREATE INDEX IF NOT EXISTS idx_convergence_runs_paused
+				ON convergence_runs(project_id) WHERE state = 'paused';
+		`,
+	},
 }

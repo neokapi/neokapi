@@ -44,7 +44,7 @@ export interface LoopVoiceHealth {
  * (GET /:ws/loop-rollup).
  */
 export interface LoopRunStatus {
-  /** running | converged | parked | failed | canceled */
+  /** running | converged | parked | paused | superseded | failed | canceled */
   state: string;
   /** Why a run waiting for review or a failed run did not converge (needs_credits | …). */
   stallReason?: string;
@@ -121,6 +121,8 @@ const RUN_STATE_LABELS: Record<string, string> = {
   running: "Running",
   converged: "Converged",
   parked: "Waiting for review",
+  paused: "Paused",
+  superseded: "Replaced",
   failed: "Failed",
   canceled: "Canceled",
 };
@@ -131,6 +133,7 @@ const STALL_REASON_LABELS: Record<string, string> = {
   needs_ai_key: "needs an AI key",
   quota_exceeded: "usage limit reached",
   provider_quota_exhausted: "AI provider quota used up",
+  ai_unavailable: "AI service unavailable",
   no_target_locales: "no target languages",
   rate_limited: "rate limited",
   no_progress: "no progress",

@@ -1598,8 +1598,19 @@ export interface AutomationLogEntry {
 // Convergence runs (server-side `kapi up`) — Bowrain AD-022
 // ---------------------------------------------------------------------------
 
-/** Lifecycle state of a server-side convergence run. */
-export type ConvergenceRunState = "running" | "converged" | "parked" | "canceled" | "failed";
+/**
+ * Lifecycle state of a server-side convergence run. `paused` waits for the
+ * platform's AI service and resumes on its own; `superseded` is a paused run a
+ * newer run replaced, so it never resumed.
+ */
+export type ConvergenceRunState =
+  | "running"
+  | "converged"
+  | "parked"
+  | "paused"
+  | "superseded"
+  | "canceled"
+  | "failed";
 
 /** One locale's rollup within a run, mirroring the run's event stream. */
 export interface ConvergenceLocaleStanding {
@@ -1632,7 +1643,7 @@ export interface ConvergenceRun {
   /**
    * Machine-readable cause a run did not converge — needs_credits |
    * quota_exceeded | source_not_ready | needs_ai_key | rate_limited | no_progress |
-   * checks_failing (epic 019). Empty on a converged run; drives the labeled
+   * checks_failing | ai_unavailable (epic 019). Empty on a converged run; drives the labeled
    * stall/hold banner and next action.
    */
   stall_reason?: string;
@@ -1657,7 +1668,7 @@ export interface LoopRollupRun {
   project_name?: string;
   /** The project's default stream — the segment its deep links live under. */
   stream?: string;
-  /** running | converged | parked | failed | canceled */
+  /** running | converged | parked | paused | superseded | failed | canceled */
   state: string;
   /** Why a run waiting for review or a failed run did not converge (needs_credits | …). */
   stall_reason?: string;

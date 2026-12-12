@@ -68,6 +68,15 @@ agent_usage.message_id text NOT NULL DEFAULT ''::text
 agent_usage.output_tokens integer NOT NULL DEFAULT 0
 agent_usage.user_id text NOT NULL
 agent_usage.workspace_id text NOT NULL
+ai_outage.alerted_at timestamp with time zone NULL
+ai_outage.id smallint NOT NULL
+ai_outage.last_error text NOT NULL DEFAULT ''::text
+ai_outage.next_probe_at timestamp with time zone NOT NULL DEFAULT now()
+ai_outage.next_resume_at timestamp with time zone NOT NULL DEFAULT now()
+ai_outage.paused_runs integer NOT NULL DEFAULT 0
+ai_outage.probes integer NOT NULL DEFAULT 0
+ai_outage.started_at timestamp with time zone NULL
+ai_outage.suspected_at timestamp with time zone NULL
 ai_quotas.monthly_limit bigint NOT NULL DEFAULT 10000000
 ai_quotas.updated_at timestamp with time zone NOT NULL DEFAULT now()
 ai_quotas.workspace_id text NOT NULL DEFAULT ''::text
@@ -1170,6 +1179,7 @@ translation_jobs.created_by text NOT NULL DEFAULT ''::text
 translation_jobs.deferrals integer NOT NULL DEFAULT 0
 translation_jobs.done_blocks integer NOT NULL DEFAULT 0
 translation_jobs.error text NOT NULL DEFAULT ''::text
+translation_jobs.error_class text NOT NULL DEFAULT ''::text
 translation_jobs.governance_report text NOT NULL DEFAULT ''::text
 translation_jobs.id text NOT NULL
 translation_jobs.item_name text NOT NULL
@@ -1465,6 +1475,8 @@ agent_schema_migrations agent_schema_migrations_pkey PRIMARY KEY (version)
 agent_tool_calls agent_tool_calls_message_id_fkey FOREIGN KEY (message_id) REFERENCES agent_messages(id) ON DELETE CASCADE
 agent_tool_calls agent_tool_calls_pkey PRIMARY KEY (id)
 agent_usage agent_usage_pkey PRIMARY KEY (id)
+ai_outage ai_outage_id_check CHECK ((id = 1))
+ai_outage ai_outage_pkey PRIMARY KEY (id)
 ai_quotas ai_quotas_pkey PRIMARY KEY (workspace_slug)
 ai_usage ai_usage_pkey PRIMARY KEY (id)
 annotations annotations_pkey PRIMARY KEY (project_id, stream, block_id, kind)
@@ -1809,6 +1821,7 @@ CREATE INDEX idx_connector_configs_ws ON public.connector_configs USING btree (w
 CREATE INDEX idx_context_scan_jobs_processing_updated ON public.context_scan_jobs USING btree (updated_at) WHERE (status = 'processing'::text)
 CREATE INDEX idx_context_scan_jobs_status ON public.context_scan_jobs USING btree (status)
 CREATE INDEX idx_context_scan_jobs_workspace ON public.context_scan_jobs USING btree (workspace_slug, created_at DESC)
+CREATE INDEX idx_convergence_runs_paused ON public.convergence_runs USING btree (project_id) WHERE (state = 'paused'::text)
 CREATE INDEX idx_convergence_runs_project ON public.convergence_runs USING btree (project_id, created_at DESC)
 CREATE INDEX idx_credit_ledger_workspace ON public.credit_ledger USING btree (workspace_id, created_at)
 CREATE INDEX idx_deny_rules_workspace ON public.deny_rules USING btree (workspace_id)
@@ -1965,6 +1978,7 @@ CREATE UNIQUE INDEX agent_messages_pkey ON public.agent_messages USING btree (id
 CREATE UNIQUE INDEX agent_schema_migrations_pkey ON public.agent_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX agent_tool_calls_pkey ON public.agent_tool_calls USING btree (id)
 CREATE UNIQUE INDEX agent_usage_pkey ON public.agent_usage USING btree (id)
+CREATE UNIQUE INDEX ai_outage_pkey ON public.ai_outage USING btree (id)
 CREATE UNIQUE INDEX ai_quotas_pkey ON public.ai_quotas USING btree (workspace_slug)
 CREATE UNIQUE INDEX ai_usage_pkey ON public.ai_usage USING btree (id)
 CREATE UNIQUE INDEX annotations_p0_pkey ON public.annotations_p0 USING btree (project_id, stream, block_id, kind)

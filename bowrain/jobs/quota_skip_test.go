@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,7 +58,7 @@ func TestSkipQueuedPushSiblings(t *testing.T) {
 
 			self := *failing
 			self.PushID = tt.pushID
-			got := skipQueuedPushSiblings(ctx, store, &self, tt.cause)
+			got := skipQueuedPushSiblings(ctx, store, &self, tt.cause, resilience.FailurePlatformAI)
 			assert.Equal(t, tt.wantSkipped, got)
 
 			for _, j := range []*TranslationJob{queued1, queued2} {

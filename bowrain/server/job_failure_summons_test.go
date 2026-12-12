@@ -14,6 +14,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/mailer"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 )
@@ -102,7 +103,7 @@ func failureEvent(initiator string) platev.Event {
 		"item":           "en.json",
 		"target_locale":  "nb",
 		"stream":         "main",
-		"error":          "openai: API error 401: invalid api key",
+		"error":          contextTooLong,
 	}
 	if initiator != "" {
 		data["initiator"] = initiator
@@ -113,6 +114,10 @@ func failureEvent(initiator string) platev.Event {
 		Data:      data,
 	}
 }
+
+// contextTooLong is a provider refusing one job's request: the item's
+// failure, told to the workspace in plain terms.
+const contextTooLong = `openai: API error 400: {"error":{"message":"This model's maximum context length is 8192 tokens","code":"context_length_exceeded"}}`
 
 func notificationsFor(t *testing.T, h *jobFailureHarness, userID string) []bstore.Notification {
 	t.Helper()
@@ -136,7 +141,10 @@ func TestJobFailureSummonsTheInitiator(t *testing.T) {
 	assert.Equal(t, "high", told[0].Priority)
 	assert.Contains(t, told[0].Title, "translation job did not finish")
 	assert.Contains(t, told[0].Body, "en.json → nb")
-	assert.Contains(t, told[0].Body, "invalid api key")
+	// The provider's account and error body are the platform's: the person
+	// waiting on the work reads what it means for them.
+	assert.Contains(t, told[0].Body, resilience.ReasonAIRejected)
+	assert.NotContains(t, told[0].Body, "maximum context length")
 	assert.Equal(t, "/acme/p/proj-1/s/main/runs", told[0].LinkURL)
 
 	assert.Empty(t, notificationsFor(t, h, "owner"), "the owners are the fallback, not an addition")
@@ -148,7 +156,8 @@ func TestJobFailureSummonsTheInitiator(t *testing.T) {
 	assert.Equal(t, "t@acme.test", msg.to)
 	assert.Contains(t, msg.subject, "translation job did not finish")
 	assert.Contains(t, msg.body, "https://app.example.test/acme/p/proj-1/s/main/runs")
-	assert.Contains(t, msg.body, "invalid api key")
+	assert.Contains(t, msg.body, resilience.ReasonAIRejected)
+	assert.NotContains(t, msg.body, "maximum context length")
 }
 
 // A job the platform started itself names no initiator, and the failure belongs
@@ -264,7 +273,7 @@ func burst(n int, prefix, initiator, reason string) []platev.Event {
 // failure on its own, the email ceiling, and redelivery.
 func TestJobFailureSummonsCoalescesByCause(t *testing.T) {
 	const quota = "workspace AI quota exceeded"
-	const badKey = "openai: API error 401: invalid api key"
+	const badFile = "the format cannot read this file: unexpected end of front matter"
 
 	var fiveCauses []platev.Event
 	for i := range 5 {
@@ -296,7 +305,7 @@ func TestJobFailureSummonsCoalescesByCause(t *testing.T) {
 		},
 		{
 			name:      "two causes are two summonses",
-			events:    append(burst(12, "q", "", quota), burst(7, "k", "", badKey)...),
+			events:    append(burst(12, "q", "", quota), burst(7, "k", "", badFile)...),
 			wantNotes: 2,
 			wantMail:  2,
 		},
@@ -417,9 +426,9 @@ func TestJobFailureCause(t *testing.T) {
 		jobFailed("2", "", "b.json", "cannot read b.json: 90211 bytes short"),
 	), "the item and a long number are particular to the job")
 	assert.False(t, same(
-		jobFailed("1", "", "a.json", "openai: API error 401"),
-		jobFailed("2", "", "a.json", "openai: API error 429"),
-	), "a status code is part of the reason")
+		jobFailed("1", "", "a.json", contextTooLong),
+		jobFailed("2", "", "a.json", "cannot read a.json: unexpected end of front matter"),
+	), "a request the AI service refused and a file the format cannot read are two causes")
 
 	push := jobFailed("1", "", "a.json", "workspace AI quota exceeded")
 	push.Data["job_kind"] = "sync"
@@ -435,4 +444,52 @@ func TestJobFailureGroupKeyIsSharedWithinAWindow(t *testing.T) {
 	assert.Equal(t, jobFailureGroupKey(p, at), jobFailureGroupKey(p, at.Add(10*time.Minute)))
 	assert.NotEqual(t, jobFailureGroupKey(p, at), jobFailureGroupKey(p, at.Add(time.Hour)))
 	assert.Equal(t, p+strconv.FormatInt(at.Truncate(time.Hour).Unix(), 10), jobFailureGroupKey(p, at))
+}
+
+// A job the platform's AI service refused for a reason that is the platform's
+// tells nobody in the workspace: no notification and no email. The class the
+// worker recorded decides; a row recorded without one is read from its text.
+func TestJobFailureSummons_PlatformAIOutageTellsNobody(t *testing.T) {
+	spendLimit := `translate chunk 0-2: openai: API error 429: {"error":{"message":"You exceeded your current quota, please check your plan and billing details: https://platform.openai.com/account/billing","type":"insufficient_quota"}}`
+	for _, tc := range []struct {
+		name string
+		ev   platev.Event
+	}{
+		{"a recorded class", func() platev.Event {
+			ev := jobFailed("job-p1", "translator", "en.json", "translate chunk 0-2: upstream said no")
+			ev.Data["error_class"] = string(resilience.FailurePlatformAI)
+			return ev
+		}()},
+		{"a spend limit read from the text", jobFailed("job-p2", "translator", "en.json", spendLimit)},
+		{"a context scan's quota, which records no class", func() platev.Event {
+			ev := jobFailed("job-p3", "", "en.json", "bedrock: ThrottlingException: Too many tokens per day")
+			ev.Data["job_kind"] = "extraction"
+			return ev
+		}()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newJobFailureHarness(t)
+			h.srv.summonOnJobFailure(t.Context(), tc.ev)
+			h.settle(t)
+			for _, user := range []string{"translator", "owner", "admin"} {
+				assert.Empty(t, notificationsFor(t, h, user), user)
+			}
+			assert.Empty(t, h.sends.messages())
+		})
+	}
+}
+
+// A failure that is the work's own still reaches the person waiting on it, as
+// it always has: a file the format cannot read is not an outage.
+func TestJobFailureSummons_ItemFailureStillMails(t *testing.T) {
+	h := newJobFailureHarness(t)
+	const unreadable = "read docs/a.md: unexpected end of front matter"
+	h.srv.summonOnJobFailure(t.Context(), jobFailed("job-f", "translator", "docs/a.md", unreadable))
+	h.settle(t)
+
+	told := notificationsFor(t, h, "translator")
+	require.Len(t, told, 1)
+	assert.Contains(t, told[0].Body, unreadable)
+	require.Len(t, h.sends.messages(), 1)
+	assert.Contains(t, h.sends.messages()[0].body, unreadable)
 }

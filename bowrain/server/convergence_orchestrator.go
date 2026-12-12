@@ -19,7 +19,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/observe"
-	"github.com/neokapi/neokapi/bowrain/resilience"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/id"
@@ -112,6 +111,14 @@ type convergenceOrchestrator struct {
 	// has ended. Both are nil until StartHeartbeat.
 	stopHeartbeat context.CancelFunc
 	heartbeatDone chan struct{}
+
+	// outage drives the platform's AI outage: the operator alert, the
+	// recovery probe and the paced resumption of paused runs
+	// (convergence_outage.go). stopOutage and outageDone are nil until
+	// StartOutageMonitor.
+	outage     outageSettings
+	stopOutage context.CancelFunc
+	outageDone chan struct{}
 }
 
 // The run lease: a process renews the heartbeat of every run it drives each
@@ -141,6 +148,7 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		instanceID:        id.New(),
 		heartbeatInterval: runHeartbeatInterval,
 		runLease:          runLeaseTTL,
+		outage:            defaultOutageSettings(),
 	}
 }
 
@@ -335,6 +343,10 @@ func (o *convergenceOrchestrator) heartbeat(ctx context.Context) {
 // loops end with the process, and failing them now frees each project's
 // one-run guard at once rather than when the lease expires.
 func (o *convergenceOrchestrator) Close(ctx context.Context) {
+	if o.stopOutage != nil {
+		o.stopOutage()
+		<-o.outageDone
+	}
 	if o.stopHeartbeat != nil {
 		o.stopHeartbeat()
 		<-o.heartbeatDone
@@ -413,6 +425,13 @@ func (o *convergenceOrchestrator) Cancel(ctx context.Context, run *bstore.Conver
 	if cancel != nil {
 		cancel() // the driving goroutine records the canceled terminal state
 		return true, nil
+	}
+	// A paused run has no loop anywhere: it ends here, and does not resume.
+	if run.State == bstore.ConvergenceRunPaused && o.server.ConvergenceRunStore != nil {
+		if _, err := o.server.ConvergenceRunStore.EndPausedRun(ctx, run.ID, bstore.ConvergenceRunCanceled, "canceled"); err != nil {
+			return false, err
+		}
+		return false, nil
 	}
 	// No local loop: persist the terminal state directly if still running.
 	if run.State == bstore.ConvergenceRunRunning && o.server.ConvergenceRunStore != nil {
@@ -632,6 +651,14 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	case ctx.Err() != nil:
 		run.State = bstore.ConvergenceRunCanceled
 		run.Error = "canceled"
+	case loopErr != nil && errors.As(loopErr, &stall) && stall.paused:
+		// The platform's AI service refused work for a reason that is ours.
+		// The run waits, holding no guard, and resumes when the outage ends
+		// (convergence_outage.go). finished_at records when it paused.
+		run.State = bstore.ConvergenceRunPaused
+		run.StallReason = stall.reason
+		run.Error = stall.message
+		o.recordPause(context.WithoutCancel(ctx), run, stall.cause)
 	case loopErr != nil && errors.As(loopErr, &stall) && stall.failed:
 		run.State = bstore.ConvergenceRunFailed
 		run.StallReason = stall.reason
@@ -714,6 +741,13 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// The run changed the project's content, so its ship states may have moved:
 	// announce the gates whose result changed, whatever state the run ended in.
 	o.server.announceShipGatesForProject(context.WithoutCancel(ctx), run.ProjectID, run.Stream)
+
+	// A paused run has not finished: it resumes, and announces its outcome
+	// then. Announcing the pause would put the platform's outage in the
+	// workspace's activity feed and deliveries.
+	if run.State == bstore.ConvergenceRunPaused {
+		return
+	}
 
 	// Announce the terminal state on the bus: the forge delivery tier, the
 	// activity recorder, and any future subscriber react to finished runs
@@ -1094,13 +1128,13 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// summed across the locale's jobs, so the run reports both counts
 		// instead of attributing everything to AI.
 		translated := 0
-		// A sibling locale that stopped the run on a provider limit cancels
-		// this context too; this locale's queued jobs would meet the same
-		// limit, so they are skipped rather than left for the worker.
+		// A sibling locale that paused the run on the AI outage cancels this
+		// context too; this locale's unstarted jobs would meet the same
+		// outage, so they are taken back rather than left for the worker.
 		defer func() {
 			var stop *stallError
-			if ctx.Err() != nil && errors.As(context.Cause(ctx), &stop) && stop.failed {
-				o.skipQueuedJobs(ctx, pushID, stop)
+			if ctx.Err() != nil && errors.As(context.Cause(ctx), &stop) && stop.paused {
+				o.holdUnstartedJobs(ctx, pushID)
 			}
 		}()
 		for {
@@ -1131,11 +1165,11 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 				Type: convergence.EventUnitProgress, Stage: convergence.StageAITranslate,
 				Pass: pass, Locale: locale, Done: translated, ViaMemory: doneMemory, ViaAI: doneAI,
 			})
-			// A job that failed on a provider limit means the rest of the run
-			// would fail the same way, and so would every later pass. Stop now,
-			// before the remaining queued jobs reach the provider.
-			if stop := providerLimitStop(jobList); stop != nil {
-				o.skipQueuedJobs(ctx, pushID, stop)
+			// A job the platform's AI service refused means the rest of the
+			// run would meet the same refusal, and so would every later pass.
+			// Pause now, before the remaining queued jobs reach the service.
+			if stop := aiOutageStop(jobList); stop != nil {
+				o.holdUnstartedJobs(ctx, pushID)
 				return convergence.PassProduction{Done: translated, ViaMemory: doneMemory, ViaAI: doneAI}, stop
 			}
 			if inProgress == 0 {
@@ -1267,85 +1301,15 @@ type stallError struct {
 	// could do would advance it, and another pass would only repeat the
 	// refused calls.
 	failed bool
+	// paused pauses the run on the platform's AI outage: nothing the run
+	// could do would advance it now, and it resumes on its own when the
+	// outage ends. cause is the raw failure, for the operator, never shown
+	// to the workspace.
+	paused bool
+	cause  string
 }
 
 func (e *stallError) Error() string { return e.message }
-
-// StallProviderQuotaExhausted is the platform-only stall reason for a run
-// stopped because the AI provider refused calls on an exhausted account quota,
-// such as the Bedrock tokens-per-day quota. The wire value is fixed: it is
-// carried on run events and persisted on run rows.
-const StallProviderQuotaExhausted convergence.StallReason = "provider_quota_exhausted"
-
-// errStallProviderQuota stops a run whose jobs failed on an exhausted provider
-// quota. The quota is shared and resets in hours, so the run fails rather than
-// spend further passes on calls the provider will refuse.
-var errStallProviderQuota = &stallError{
-	reason:  StallProviderQuotaExhausted,
-	message: "the AI provider's quota is exhausted. Work so far is saved; run again once the quota resets",
-	failed:  true,
-}
-
-// errStallProviderThrottled stops a run whose jobs failed on provider rate
-// limiting after the worker's retries ran out.
-var errStallProviderThrottled = &stallError{
-	reason:  convergence.StallRateLimited,
-	message: "the AI provider kept rate limiting requests after retries. Work so far is saved; run again later",
-	failed:  true,
-}
-
-// providerLimitStop returns the stall that stops a run when one of a pass's
-// jobs failed on a provider limit, or nil when every failure is specific to
-// its item. An exhausted quota wins over throttling.
-func providerLimitStop(jobList []*jobs.TranslationJob) *stallError {
-	var stop *stallError
-	for _, j := range jobList {
-		if j.Status != jobs.StatusFailed {
-			continue
-		}
-		switch resilience.ClassifyProviderLimit(j.Error) {
-		case resilience.ProviderQuotaExhausted:
-			return errStallProviderQuota
-		case resilience.ProviderThrottled:
-			stop = errStallProviderThrottled
-		}
-	}
-	return stop
-}
-
-// skipQueuedJobs fails a push's jobs that are still queued once the run has
-// stopped, so a worker does not take them to the provider afterwards.
-func (o *convergenceOrchestrator) skipQueuedJobs(ctx context.Context, pushID string, stop *stallError) {
-	store := o.server.JobStore
-	if store == nil || pushID == "" {
-		return
-	}
-	ctx = context.WithoutCancel(ctx)
-	jobList, err := store.ListJobsByPushID(ctx, pushID)
-	if err != nil {
-		slog.WarnContext(ctx, "convergence: list jobs to skip failed", "push_id", pushID, "error", err)
-		return
-	}
-	reason := "skipped: " + stop.message
-	skipped := 0
-	for _, j := range jobList {
-		if j.Status != jobs.StatusQueued {
-			continue
-		}
-		ok, err := store.CancelJob(ctx, j.ID, reason)
-		if err != nil {
-			slog.WarnContext(ctx, "convergence: skip queued job failed", "job_id", j.ID, "error", err)
-			continue
-		}
-		if ok {
-			skipped++
-		}
-	}
-	if skipped > 0 {
-		slog.InfoContext(ctx, "convergence: skipped queued jobs after a provider limit",
-			"push_id", pushID, "skipped", skipped, "stall_reason", stop.reason)
-	}
-}
 
 // StallNeedsCredits is the platform-only stall reason: the credit pre-check
 // refused to produce (a zero-credit workspace). Work so far is saved; add

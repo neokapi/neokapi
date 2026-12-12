@@ -467,6 +467,14 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 			"workspace_id", proj.WorkspaceID, "project", proj.ID)
 		return nil, errStallNeedsCredits
 	}
+	// While the platform's AI service is out, a platform-key job would only
+	// meet the same refusal. A run pauses here instead and resumes when the
+	// outage ends; a workspace's own key is not affected.
+	if isPlatformProviderConfig(providerConfigID) && s.aiOutageOpen(ctx) {
+		slog.Info("translation jobs: skipped, the platform's AI service is out",
+			"workspace_id", proj.WorkspaceID, "project", proj.ID)
+		return nil, pausedStall(errOutageOpen)
+	}
 	if wsSlug == "" {
 		wsSlug = "_anon"
 	}
