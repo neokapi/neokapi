@@ -18,10 +18,11 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// connectorRPCTimeout is the per-call deadline for source-connector RPCs.
-// Long-running operations (push of large repos) use streaming or chunked
-// calls; this guards against a hung daemon on a control-plane call.
-const connectorRPCTimeout = 5 * time.Minute
+// connectorRPCTimeout is the deadline for the source-connector calls that
+// only report (status, ls): it guards against a hung daemon. Push and pull
+// move the project's content and take as long as that content does, so they
+// run under the caller's context alone; interrupting kapi still stops them.
+var connectorRPCTimeout = 5 * time.Minute
 
 // SourceConnectorOpsClaimed lists the standard op names handled by the
 // generic source-connector dispatcher. Plugins that follow the
@@ -209,9 +210,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		return nil
 
 	case "push":
-		callCtx, cancel := rpcCtx()
-		defer cancel()
-		resp, err := sc.Push(callCtx, &pb.PushRequest{ //nolint:contextcheck // callCtx derives from the caller ctx via the rpcCtx closure
+		resp, err := sc.Push(ctx, &pb.PushRequest{
 			Project: ref,
 			Paths:   call.Paths,
 			Force:   call.Force,
@@ -236,9 +235,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		return nil
 
 	case "pull":
-		callCtx, cancel := rpcCtx()
-		defer cancel()
-		resp, err := sc.Pull(callCtx, &pb.PullRequest{ //nolint:contextcheck // callCtx derives from the caller ctx via the rpcCtx closure
+		resp, err := sc.Pull(ctx, &pb.PullRequest{
 			Project: ref,
 			Locales: call.Locales,
 			Force:   call.Force,
