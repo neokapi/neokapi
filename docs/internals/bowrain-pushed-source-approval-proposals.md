@@ -99,7 +99,10 @@ is the accepting reviewer.
 Each step is a bus event, which the audit log stores in its hash chain:
 `source.approval.proposed` (actor: proposer, data: unit, revision, push job),
 `source.approval.accepted`, `source.approval.declined` and
-`source.approval.lapsed`. An accept also emits `review.decided`
+`source.approval.lapsed`. A push or write that proposes or lapses many
+approvals sends one proposed or lapsed event per `SourceApprovalBatch` (200),
+listing them in `proposals`; `platev.SourceApprovals` reads every approval an
+event names. An accept also emits `review.decided`
 (`EventReviewDecided`) with `via: proposal`, beside the `via: push` that
 `emitAudit` writes, so the rung change is recorded once with its before and
 after.

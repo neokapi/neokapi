@@ -386,12 +386,18 @@ func (s *Server) createSourceProposalTask(ctx context.Context, proj *platstore.P
 // completeSourceProposalTasks closes the open source-review task(s) linked to a
 // decided proposal, so the owner's queue clears when the decision lands.
 func (s *Server) completeSourceProposalTasks(ctx context.Context, p *bstore.ProposedSourceChange, actor string) {
-	if s.TaskStore == nil {
+	s.completeSourceProposalTasksOf(ctx, p.WorkspaceID, p.ProjectID, map[string]bool{p.ID: true}, actor)
+}
+
+// completeSourceProposalTasksOf closes the open source-review tasks linked to
+// any of the project's proposals in ids, reading the open tasks once.
+func (s *Server) completeSourceProposalTasksOf(ctx context.Context, workspaceID, projectID string, ids map[string]bool, actor string) {
+	if s.TaskStore == nil || len(ids) == 0 {
 		return
 	}
 	res, err := s.TaskStore.List(ctx, bstore.TaskQuery{
-		WorkspaceID: p.WorkspaceID,
-		ProjectID:   p.ProjectID,
+		WorkspaceID: workspaceID,
+		ProjectID:   projectID,
 		Type:        string(bstore.TaskSourceReview),
 		Statuses:    []string{string(bstore.TaskStatusOpen), string(bstore.TaskStatusInProgress)},
 		Limit:       500,
@@ -404,12 +410,12 @@ func (s *Server) completeSourceProposalTasks(ctx context.Context, p *bstore.Prop
 		completedBy = "system"
 	}
 	for _, t := range res.Tasks {
-		if t.Data["proposal_id"] != p.ID {
+		if !ids[t.Data["proposal_id"]] {
 			continue
 		}
 		if err := s.TaskStore.Complete(ctx, t.ID, completedBy); err != nil {
 			slog.ErrorContext(ctx, "source-proposal: failed to close the review task; it stays open",
-				"task", t.ID, "proposal", p.ID, "error", err)
+				"task", t.ID, "proposal", t.Data["proposal_id"], "error", err)
 		}
 	}
 }

@@ -271,6 +271,9 @@ const (
 	// reviewer accepts or declines it (Actor: the reviewer); a write of
 	// another source revision lapses it. Data carries the proposal, the item,
 	// the unit, the revision it approves and, for a proposal, the push job.
+	// A write that proposes or lapses many approvals sends one proposed or
+	// lapsed event per SourceApprovalBatch of them, listed in proposals; read
+	// every approval an event names with SourceApprovals.
 	EventSourceApprovalProposed EventType = "source.approval.proposed"
 	EventSourceApprovalAccepted EventType = "source.approval.accepted"
 	EventSourceApprovalDeclined EventType = "source.approval.declined"

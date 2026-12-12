@@ -72,9 +72,9 @@ webhook delivery live in `bowrain/event`.
 | `review.decided`             | One block's target is approved, rejected, or un-reviewed |
 | `review.bulk_approved`       | An approve-passing pass promotes a language's passing targets |
 | `review.push_decided`        | A push moves review states in a language: one event per push and language, with the count per decision in `decisions` and the push's `correlation_id` |
-| `source.approval.proposed`   | A push contains a source approval the pusher may not make, and it is sent to a reviewer |
+| `source.approval.proposed`   | A push contains source approvals the pusher may not make, and they are sent to a reviewer. A push sends one event per 200 approvals, listing them in `proposals` with their number in `proposal_count`; a one-approval event also names it in `proposal_id` |
 | `source.approval.accepted` / `source.approval.declined` | A reviewer accepts or declines a proposed source approval |
-| `source.approval.lapsed`     | The source of a proposed approval changes before anyone decides it |
+| `source.approval.lapsed`     | The source of a proposed approval changes before anyone decides it. A write that lapses many sends one event per 200, listed in `proposals` like `source.approval.proposed` |
 | `content.changed`            | A change set is committed to a stream: who sent it, from which surface, and the correlation id of its history rows |
 | `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that controls who may edit it |
 | `voice.check.started` / `voice.check.completed` | A voice check runs            |

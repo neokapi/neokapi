@@ -172,6 +172,11 @@ function buildDetails(_eventType: string, data: Record<string, string>): string 
     parts.push(itemList.length + " item" + (itemList.length !== 1 ? "s" : ""));
   }
   if (data.block_id) parts.push("block " + data.block_id.slice(0, 8));
+  // A push that proposes or lapses many source approvals records them in one
+  // entry per batch, listed in proposals.
+  if (data.proposal_count && data.proposal_count !== "1") {
+    parts.push(data.proposal_count + " source approvals");
+  }
   if (data.collection_id) parts.push("collection " + data.collection_id.slice(0, 8));
   return parts.join(" · ");
 }

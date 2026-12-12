@@ -293,6 +293,65 @@ func TestSummonForSourceApproval_NotifiesTheSourceOwners(t *testing.T) {
 	assert.Len(t, res.Tasks, 1, "a refreshed proposal has its task already")
 }
 
+// A push that sends many approvals for review names them in one event. The
+// summons opens a task for each new proposal it names and notifies the source
+// owners of each, as it did when every proposal had an event of its own.
+func TestSummonForSourceApproval_ABatchOpensATaskPerProposal(t *testing.T) {
+	h := newSrcSummonsHarness(t)
+	ctx := t.Context()
+	require.NoError(t, h.cs.CreateProject(ctx, &platstore.Project{
+		ID: srcProject, WorkspaceID: srcWSID, Name: "Source", DefaultSourceLanguage: model.LocaleEnglish,
+	}))
+	refs := []platev.SourceApprovalRef{
+		{ProposalID: "prop-a", BlockID: "b1", New: true},
+		{ProposalID: "prop-b", BlockID: "b2", New: true},
+		{ProposalID: "prop-c", BlockID: "b3", New: false},
+		{ProposalID: "prop-d", BlockID: "b4", New: true},
+	}
+	evs := platev.SourceApprovalEvents(platev.Event{Type: platev.EventSourceApprovalProposed,
+		ProjectID: srcProject, Actor: "translator", Data: map[string]string{"locale": "en", "stream": "main"}}, refs)
+	require.Len(t, evs, 1)
+
+	h.srv.summonForSourceApproval(ctx, evs[0])
+	h.srv.summonForSourceApproval(ctx, evs[0]) // redelivered
+
+	res, err := h.srv.TaskStore.List(ctx, bstore.TaskQuery{
+		WorkspaceID: srcWSID, ProjectID: srcProject, Type: string(bstore.TaskSourceReview),
+	})
+	require.NoError(t, err)
+	blockOf := map[string]string{}
+	for _, task := range res.Tasks {
+		assert.Equal(t, "en", task.Data["locale"])
+		blockOf[task.Data["proposal_id"]] = task.Data["block_id"]
+	}
+	assert.Equal(t, map[string]string{"prop-a": "b1", "prop-b": "b2", "prop-d": "b4"}, blockOf,
+		"one task per new proposal, however often the event arrives")
+	assert.Len(t, h.notes.recipients(), 3*4, "each new proposal notifies the four source owners")
+}
+
+// A write that lapses many proposals names them in one event, and the task of
+// every proposal it names closes.
+func TestSourceApprovalProposal_ABatchedLapseClosesEveryTask(t *testing.T) {
+	h := newApprovalHarness(t)
+	h.s.recordSourceApprovalLapses()
+	var refs []platev.SourceApprovalRef
+	var open []func() bool
+	for i := range 3 {
+		p := h.propose(t, "writer-1", "rev-"+strconv.Itoa(i), false)
+		open = append(open, h.openTask(t, p))
+		refs = append(refs, platev.SourceApprovalRef{ProposalID: p.ID, BlockID: p.BlockID, Unit: p.Unit})
+	}
+	evs := platev.SourceApprovalEvents(platev.Event{Type: platev.EventSourceApprovalLapsed,
+		ProjectID: h.projID, Actor: "editor-1", Data: map[string]string{"stream": "main"}}, refs)
+	require.Len(t, evs, 1)
+
+	h.s.EventBus.Publish(evs[0])
+	for i, isOpen := range open {
+		require.Eventually(t, func() bool { return !isOpen() }, 5*time.Second, 20*time.Millisecond,
+			"the task of proposal %d closes", i)
+	}
+}
+
 // With no source owner, every member who may review the source language is
 // notified.
 func TestSummonForSourceApproval_FallsBackToTheSourceLanguageReviewers(t *testing.T) {

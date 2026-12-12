@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
-	"strconv"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -104,10 +103,11 @@ func (g *pushGovernor) proposedReport() []venue.ProposedApprovals {
 	return out
 }
 
-// emitProposals files, once the push has committed, one audit event per
-// proposal the push filed or refreshed, one per proposal its source writes
-// lapsed, and the record of the governance it materialized. The server's source-approval summons reads the first to put
-// a new proposal in front of the people who may decide it.
+// emitProposals files, once the push has committed, the audit events of the
+// proposals the push filed or refreshed, of the proposals its source writes
+// lapsed, and the record of the governance it materialized. The server's
+// source-approval summons reads the first to put a new proposal in front of
+// the people who may decide it.
 //
 // A push whose transaction recorded these events (stageAudit) publishes the
 // recorded ones instead, with the ids its outbox rows carry.
@@ -132,36 +132,41 @@ func (g *pushGovernor) emitProposals(ctx context.Context, deps *WorkerDeps, proj
 }
 
 // proposalEvents are the source.approval.proposed records of the proposals
-// this push filed or refreshed.
+// this push filed or refreshed: one per proposer and SourceApprovalBatch
+// proposals (platev.SourceApprovalEvents), rather than one per proposal.
 func (g *pushGovernor) proposalEvents(projectID, stream string) []platev.Event {
-	out := make([]platev.Event, 0, len(g.filed))
+	var proposers []string
+	byProposer := map[string][]platev.SourceApprovalRef{}
+	pushJob := map[string]string{}
 	for _, f := range g.filed {
-		out = append(out, platev.Event{
-			Type:         platev.EventSourceApprovalProposed,
-			Source:       "sync-worker",
-			ProjectID:    projectID,
-			Actor:        f.Proposer,
-			ResourceType: "source_proposal",
-			ResourceID:   f.ID,
-			Data: map[string]string{
-				"proposal_id":  f.ID,
-				"block_id":     f.BlockID,
-				"item":         f.ItemName,
-				"unit":         f.Unit,
-				"revision":     f.Revision,
-				"push_job_id":  f.PushJobID,
-				"stream":       stream,
-				"locale":       string(g.source),
-				"wrote_source": strconv.FormatBool(f.WroteSource),
-				"new":          strconv.FormatBool(f.New),
-				"via":          "push",
-			},
+		if _, seen := byProposer[f.Proposer]; !seen {
+			proposers = append(proposers, f.Proposer)
+		}
+		byProposer[f.Proposer] = append(byProposer[f.Proposer], platev.SourceApprovalRef{
+			ProposalID: f.ID, BlockID: f.BlockID, Item: f.ItemName, Unit: f.Unit,
+			Revision: f.Revision, Proposer: f.Proposer, WroteSource: f.WroteSource, New: f.New,
 		})
+		pushJob[f.Proposer] = f.PushJobID
+	}
+	var out []platev.Event
+	for _, proposer := range proposers {
+		out = append(out, platev.SourceApprovalEvents(platev.Event{
+			Type:      platev.EventSourceApprovalProposed,
+			Source:    "sync-worker",
+			ProjectID: projectID,
+			Actor:     proposer,
+			Data: map[string]string{
+				"push_job_id": pushJob[proposer],
+				"stream":      stream,
+				"locale":      string(g.source),
+				"via":         "push",
+			},
+		}, byProposer[proposer])...)
 	}
 	return out
 }
 
-// EmitSourceApprovalLapses files one audit event per proposed approval a
+// EmitSourceApprovalLapses files the audit events of the proposed approvals a
 // committed write lapsed. actor is whoever made the write.
 func EmitSourceApprovalLapses(ctx context.Context, bus platev.EventBus, source, actor string, lapses *platstore.SourceApprovalLapses) {
 	EmitLapsedSourceApprovals(ctx, bus, source, actor, lapses.All())
@@ -180,31 +185,35 @@ func EmitLapsedSourceApprovals(ctx context.Context, bus platev.EventBus, source,
 }
 
 // LapsedSourceApprovalEvents are the source.approval.lapsed records of the
-// proposed approvals a write lapsed. actor is whoever made the write.
+// proposed approvals a write lapsed: one per project, stream and
+// SourceApprovalBatch lapses (platev.SourceApprovalEvents), rather than one
+// per lapse. actor is whoever made the write.
 func LapsedSourceApprovalEvents(source, actor string, lapsed []platstore.LapsedSourceApproval) []platev.Event {
 	if actor == "" {
 		actor = "system"
 	}
-	out := make([]platev.Event, 0, len(lapsed))
+	type scope struct{ project, stream string }
+	var scopes []scope
+	byScope := map[scope][]platev.SourceApprovalRef{}
 	for _, l := range lapsed {
-		out = append(out, platev.Event{
-			Type:         platev.EventSourceApprovalLapsed,
-			Source:       source,
-			ProjectID:    l.ProjectID,
-			Actor:        actor,
-			ResourceType: "source_proposal",
-			ResourceID:   l.ID,
-			Data: map[string]string{
-				"proposal_id": l.ID,
-				"block_id":    l.BlockID,
-				"item":        l.ItemName,
-				"unit":        l.Unit,
-				"revision":    l.Revision,
-				"current":     l.Current,
-				"stream":      l.Stream,
-				"proposer":    l.Proposer,
-			},
+		k := scope{l.ProjectID, l.Stream}
+		if _, seen := byScope[k]; !seen {
+			scopes = append(scopes, k)
+		}
+		byScope[k] = append(byScope[k], platev.SourceApprovalRef{
+			ProposalID: l.ID, BlockID: l.BlockID, Item: l.ItemName, Unit: l.Unit,
+			Revision: l.Revision, Current: l.Current, Proposer: l.Proposer,
 		})
+	}
+	var out []platev.Event
+	for _, k := range scopes {
+		out = append(out, platev.SourceApprovalEvents(platev.Event{
+			Type:      platev.EventSourceApprovalLapsed,
+			Source:    source,
+			ProjectID: k.project,
+			Actor:     actor,
+			Data:      map[string]string{"stream": k.stream},
+		}, byScope[k])...)
 	}
 	return out
 }
