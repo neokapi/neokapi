@@ -674,7 +674,7 @@ func (s *Server) HandleSetPRComment(c *echo.Context) error {
 	}
 	// The setting governs what is posted about the connection's project, so
 	// it takes the caller's rights on that project, as binding it does.
-	if err := s.requireConfigProjectInWorkspace(c, wsID, existing.Config); err != nil {
+	if err := s.requireConnectorProjects(c, wsID, existing.Config["project_id"], ""); err != nil {
 		return err
 	}
 	cfg := maps.Clone(existing.Config)
