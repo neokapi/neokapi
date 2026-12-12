@@ -223,15 +223,32 @@ func (s *Server) recordSourceApprovalLapses() {
 		if ev.Type != platev.EventSourceApprovalLapsed || s.SourceProposalStore == nil {
 			return nil
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		p, err := s.SourceProposalStore.Get(ctx, ev.Data["proposal_id"])
-		if err != nil {
-			return nil
-		}
-		s.completeSourceProposalTasks(ctx, p, "system")
+		s.closeLapsedProposalTasks(ev)
 		return nil
 	})
+}
+
+// closeLapsedProposalTasks closes the task of every proposal a lapsed event
+// names. A write that lapses many proposals names them in one event
+// (platev.SourceApprovals).
+func (s *Server) closeLapsedProposalTasks(ev platev.Event) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	byProject := map[[2]string]map[string]bool{}
+	for _, ref := range platev.SourceApprovals(ev) {
+		p, err := s.SourceProposalStore.Get(ctx, ref.ProposalID)
+		if err != nil {
+			continue
+		}
+		k := [2]string{p.WorkspaceID, p.ProjectID}
+		if byProject[k] == nil {
+			byProject[k] = map[string]bool{}
+		}
+		byProject[k][p.ID] = true
+	}
+	for k, ids := range byProject {
+		s.completeSourceProposalTasksOf(ctx, k[0], k[1], ids, "system")
+	}
 }
 
 // subscribeSourceApprovalProposals opens the summons for each proposal a push
@@ -252,21 +269,28 @@ func (s *Server) subscribeSourceApprovalProposals() {
 	})
 }
 
-// summonForSourceApproval opens the source-review task for a new proposal and
-// notifies the people who may decide it. A proposal a later push refreshed
-// already has its task.
+// summonForSourceApproval opens the source-review task for each new proposal
+// the event names and notifies the people who may decide it. A push that
+// files many proposals names them in one event (platev.SourceApprovals). A
+// proposal a later push refreshed already has its task.
 func (s *Server) summonForSourceApproval(ctx context.Context, ev platev.Event) {
-	if ev.Data["new"] != "true" || s.TaskStore == nil || s.ContentStore == nil {
+	if s.TaskStore == nil || s.ContentStore == nil {
 		return
 	}
-	proposalID := ev.Data["proposal_id"]
+	var fresh []platev.SourceApprovalRef
+	for _, ref := range platev.SourceApprovals(ev) {
+		if ref.New && ref.ProposalID != "" {
+			fresh = append(fresh, ref)
+		}
+	}
+	if len(fresh) == 0 {
+		return
+	}
 	proj, err := s.ContentStore.GetProject(ctx, ev.ProjectID)
-	if err != nil || proj == nil || proposalID == "" {
+	if err != nil || proj == nil {
 		return
 	}
-	if s.sourceProposalTaskOpen(ctx, proj, proposalID) {
-		return // a redelivered event
-	}
+	open := s.openSourceProposalTasks(ctx, proj)
 	recipients := s.sourceOwners(ctx, proj)
 	if len(recipients) == 0 {
 		recipients = s.sourceReviewers(ctx, proj)
@@ -275,35 +299,48 @@ func (s *Server) summonForSourceApproval(ctx context.Context, ev platev.Event) {
 	if len(recipients) > 0 {
 		assignee = recipients[0]
 	}
-	task := &bstore.Task{
-		WorkspaceID: proj.WorkspaceID,
-		ProjectID:   proj.ID,
-		Stream:      ev.Data["stream"],
-		Type:        bstore.TaskSourceReview,
-		Status:      bstore.TaskStatusOpen,
-		Priority:    bstore.TaskPriorityNormal,
-		Title:       "Review a proposed source approval",
-		AssigneeID:  assignee,
-		CreatedBy:   "system",
-		Data: map[string]string{
-			"proposal_id": proposalID,
-			"block_id":    ev.Data["block_id"],
-			"locale":      ev.Data["locale"],
-			"kind":        string(bstore.SourceProposalApprove),
-		},
+	for _, ref := range fresh {
+		if open[ref.ProposalID] {
+			continue // a redelivered event
+		}
+		task := &bstore.Task{
+			WorkspaceID: proj.WorkspaceID,
+			ProjectID:   proj.ID,
+			Stream:      ev.Data["stream"],
+			Type:        bstore.TaskSourceReview,
+			Status:      bstore.TaskStatusOpen,
+			Priority:    bstore.TaskPriorityNormal,
+			Title:       "Review a proposed source approval",
+			AssigneeID:  assignee,
+			CreatedBy:   "system",
+			Data: map[string]string{
+				"proposal_id": ref.ProposalID,
+				"block_id":    ref.BlockID,
+				"locale":      ev.Data["locale"],
+				"kind":        string(bstore.SourceProposalApprove),
+			},
+		}
+		if err := s.TaskStore.Create(ctx, task); err != nil {
+			slog.ErrorContext(ctx, "source approval: failed to open the review task; the proposal is recorded with nothing in the queue",
+				"project", proj.ID, "proposal", ref.ProposalID, "error", err)
+			continue
+		}
+		open[ref.ProposalID] = true
+		s.notifySourceOwners(ctx, task, recipients,
+			"Source approval proposed", "A pushed approval of your source content is waiting for a reviewer")
 	}
-	if err := s.TaskStore.Create(ctx, task); err != nil {
-		slog.ErrorContext(ctx, "source approval: failed to open the review task; the proposal is recorded with nothing in the queue",
-			"project", proj.ID, "proposal", proposalID, "error", err)
-		return
-	}
-	s.notifySourceOwners(ctx, task, recipients,
-		"Source approval proposed", "A pushed approval of your source content is waiting for a reviewer")
 }
 
 // sourceProposalTaskOpen reports whether a source-review task is open for the
 // proposal.
 func (s *Server) sourceProposalTaskOpen(ctx context.Context, proj *platstore.Project, proposalID string) bool {
+	return s.openSourceProposalTasks(ctx, proj)[proposalID]
+}
+
+// openSourceProposalTasks is the set of proposals of the project that have an
+// open source-review task.
+func (s *Server) openSourceProposalTasks(ctx context.Context, proj *platstore.Project) map[string]bool {
+	open := map[string]bool{}
 	res, err := s.TaskStore.List(ctx, bstore.TaskQuery{
 		WorkspaceID: proj.WorkspaceID,
 		ProjectID:   proj.ID,
@@ -312,14 +349,14 @@ func (s *Server) sourceProposalTaskOpen(ctx context.Context, proj *platstore.Pro
 		Limit:       500,
 	})
 	if err != nil {
-		return false
+		return open
 	}
 	for _, t := range res.Tasks {
-		if t.Data["proposal_id"] == proposalID {
-			return true
+		if id := t.Data["proposal_id"]; id != "" {
+			open[id] = true
 		}
 	}
-	return false
+	return open
 }
 
 // sourceReviewers lists the members who hold the review permission for the

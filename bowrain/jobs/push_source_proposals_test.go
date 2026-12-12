@@ -1,6 +1,8 @@
 package jobs
 
 import (
+	"fmt"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -202,4 +204,93 @@ func TestPushedSourceApproval_ANewSourceRevisionLapsesTheProposal(t *testing.T) 
 	require.Len(t, events, 1)
 	assert.Equal(t, proposals[0].ID, events[0].Data["proposal_id"])
 	assert.Equal(t, "u-colleague", events[0].Actor, "the lapse is the writer's")
+}
+
+// A push that sends many source approvals for review announces them in
+// batches, and a push that lapses them does the same: one event per
+// platev.SourceApprovalBatch proposals, together naming every proposal, with
+// one audit intent per event rather than one per unit.
+func TestPushedSourceApproval_ManyProposalsAnnounceInBatches(t *testing.T) {
+	const item = "en.json"
+	const units = 2*platev.SourceApprovalBatch + 50
+	deps, pid := sourceProject(t, pushAuthority{review: map[string]bool{}})
+	bus := &recordingBus{}
+	deps.EventBus = bus
+	blocks := func(text string, approved bool) []*model.Block {
+		out := make([]*model.Block, 0, units)
+		for i := range units {
+			out = append(out, sourceBlock(fmt.Sprintf("unit-%04d", i), text+" "+strconv.Itoa(i), approved))
+		}
+		return out
+	}
+	require.NoError(t, governedPush{projectID: pid, actor: "u-writer", item: item,
+		blocks: blocks("Hello", true)}.run(t, deps, "job-many"))
+
+	proposals := openApprovals(t, deps, pid)
+	require.Len(t, proposals, units)
+	want := map[string]bstore.ProposedSourceChange{}
+	for _, p := range proposals {
+		want[p.ID] = p
+	}
+
+	db := deps.ContentStore.(*bstore.PostgresStore).SQLDB()
+	named := func(events []platev.Event) map[string]platev.SourceApprovalRef {
+		t.Helper()
+		got := map[string]platev.SourceApprovalRef{}
+		for _, ev := range events {
+			refs := platev.SourceApprovals(ev)
+			assert.LessOrEqual(t, len(refs), platev.SourceApprovalBatch)
+			assert.Equal(t, strconv.Itoa(len(refs)), ev.Data["proposal_count"])
+			for _, r := range refs {
+				_, dup := got[r.ProposalID]
+				assert.False(t, dup, "a proposal is named once")
+				got[r.ProposalID] = r
+			}
+			var intents int
+			require.NoError(t, db.QueryRowContext(t.Context(),
+				`SELECT COUNT(*) FROM audit_outbox WHERE event_id = $1`, ev.ID).Scan(&intents))
+			assert.Equal(t, 1, intents, "each batch is one audit intent")
+		}
+		return got
+	}
+
+	proposed := publishedOf(bus, platev.EventSourceApprovalProposed)
+	assert.Len(t, proposed, 3, "one event per batch of proposals, not one per unit")
+	for _, ev := range proposed {
+		assert.Equal(t, "u-writer", ev.Actor)
+		assert.Equal(t, "job-many", ev.Data["push_job_id"])
+		assert.Equal(t, "main", ev.Data["stream"])
+		assert.Equal(t, sourceLang, ev.Data["locale"])
+	}
+	got := named(proposed)
+	require.Len(t, got, units, "the batches name every proposal the push filed")
+	for id, p := range want {
+		r := got[id]
+		assert.Equal(t, p.BlockID, r.BlockID)
+		assert.Equal(t, p.ItemName, r.Item)
+		assert.Equal(t, p.Unit, r.Unit)
+		assert.Equal(t, p.SourceRevision, r.Revision)
+		assert.Equal(t, "u-writer", r.Proposer)
+		assert.True(t, r.New)
+	}
+
+	require.NoError(t, governedPush{projectID: pid, actor: "u-colleague", item: item,
+		blocks: blocks("Hello there", false)}.run(t, deps, "job-reword"))
+	assert.Empty(t, openApprovals(t, deps, pid))
+	lapsed := publishedOf(bus, platev.EventSourceApprovalLapsed)
+	assert.Len(t, lapsed, 3, "one event per batch of lapses, not one per unit")
+	for _, ev := range lapsed {
+		assert.Equal(t, "u-colleague", ev.Actor)
+		assert.Equal(t, pid, ev.ProjectID)
+	}
+	got = named(lapsed)
+	require.Len(t, got, units, "the batches name every proposal the push lapsed")
+	for id, p := range want {
+		r := got[id]
+		assert.Equal(t, p.Unit, r.Unit)
+		assert.Equal(t, p.SourceRevision, r.Revision)
+		assert.NotEmpty(t, r.Current)
+		assert.NotEqual(t, r.Revision, r.Current)
+		assert.Equal(t, "u-writer", r.Proposer)
+	}
 }
