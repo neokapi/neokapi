@@ -269,7 +269,11 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 		}
 	}
 
-	if err := s.requireConfigProjectInWorkspace(c, wsID, req.Config); err != nil {
+	boundTo := map[string]string{"project_id": req.Config["project_id"]}
+	if boundTo["project_id"] == "" {
+		boundTo["project_id"] = existing.Config["project_id"]
+	}
+	if err := s.requireConfigProjectInWorkspace(c, wsID, boundTo); err != nil {
 		return err
 	}
 	if err := s.requireAppRepoOwner(c, wsID, connType, req.Config); err != nil {
@@ -701,10 +705,13 @@ func (s *Server) requireAppRepoOwner(c *echo.Context, wsID, connType string, con
 }
 
 // requireConfigProjectInWorkspace refuses a connector config whose project_id
-// names a project outside the caller's workspace. The id arrives in the
-// request body, where ProjectAccessMiddleware's cross-tenant guard (which
-// reads path parameters) never sees it. A mismatch answers 404, as that guard
-// does, so the response does not confirm the project exists.
+// names a project outside the caller's workspace, or one the caller may not
+// manage connectors on. The id arrives in the request body, where
+// ProjectAccessMiddleware's guard (which reads path parameters) never sees
+// it, so the route's permission context is the workspace's. A project in
+// another workspace answers 404, as that guard does, so the response does not
+// confirm it exists; a project-level refusal answers 403, as
+// HandleBindInstallationRepo does.
 func (s *Server) requireConfigProjectInWorkspace(c *echo.Context, wsID string, config map[string]string) error {
 	projectID := config["project_id"]
 	if projectID == "" || s.ContentStore == nil {
@@ -715,5 +722,5 @@ func (s *Server) requireConfigProjectInWorkspace(c *echo.Context, wsID string, c
 		_ = apiErr(c, http.StatusNotFound, "project not found")
 		return errAccessDenied
 	}
-	return nil
+	return s.requireOnProject(c, p, platauth.PermManageConnectors)
 }

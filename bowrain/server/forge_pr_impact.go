@@ -672,6 +672,11 @@ func (s *Server) HandleSetPRComment(c *echo.Context) error {
 	if existing.Type != "forge" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "only a repository connection has a pull request comment setting"})
 	}
+	// The setting governs what is posted about the connection's project, so
+	// it takes the caller's rights on that project, as binding it does.
+	if err := s.requireConfigProjectInWorkspace(c, wsID, existing.Config); err != nil {
+		return err
+	}
 	cfg := maps.Clone(existing.Config)
 	if cfg == nil {
 		cfg = map[string]string{}

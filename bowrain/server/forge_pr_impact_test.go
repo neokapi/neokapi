@@ -640,26 +640,9 @@ func TestConnectorWritesRefuseAnotherWorkspacesProject(t *testing.T) {
 	require.NoError(t, e.cs.CreateProject(ctx, &platstore.Project{
 		ID: "foreign", Name: "Someone else's", DefaultSourceLanguage: "en", WorkspaceID: "other-ws",
 	}))
-	// As a Pro workspace's owner, so the plan gate lets the forge type through
-	// and the project is what decides.
-	send := func(handler func(*echo.Context) error, method, id, body string) int {
-		req := httptest.NewRequest(method, "/connectors", strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		rec := httptest.NewRecorder()
-		c := echo.New().NewContext(req, rec)
-		if id != "" {
-			c.SetPathValues(echo.PathValues{{Name: "id", Value: id}})
-		}
-		c.Set("workspace_id", "test-ws")
-		c.Set("workspace_role", platauth.RoleOwner)
-		setCallerPermissions(c, platauth.PermManageConnectors)
-		c.Set("workspace_plan", string(billing.PlanPro))
-		_ = handler(c)
-		return rec.Code
-	}
 	body := `{"type":"forge","config":{"repo":"https://github.com/acme/site.git","auth":"app","project_id":"foreign"}}`
-	assert.Equal(t, http.StatusNotFound, send(e.s.HandleAddConnector, http.MethodPost, "", body), "create")
-	assert.Equal(t, http.StatusNotFound, send(e.s.HandleUpdateConnector, http.MethodPut, "conn1", body), "update")
+	assert.Equal(t, http.StatusNotFound, e.connectorCall(e.s.HandleAddConnector, http.MethodPost, "", "", body), "create")
+	assert.Equal(t, http.StatusNotFound, e.connectorCall(e.s.HandleUpdateConnector, http.MethodPut, "conn1", "", body), "update")
 
 	cfg, err := e.s.ConnectorConfigStore.Get(ctx, "test-ws", "conn1")
 	require.NoError(t, err)
@@ -667,4 +650,55 @@ func TestConnectorWritesRefuseAnotherWorkspacesProject(t *testing.T) {
 	all, err := e.s.ConnectorConfigStore.List(ctx, "test-ws")
 	require.NoError(t, err)
 	assert.Len(t, all, 1, "no connection was created")
+}
+
+// connectorCall runs a connector handler as user, an admin of a Pro workspace
+// holding the workspace-level manage-connectors permission, so the plan gate
+// lets the forge type through and the project is what decides.
+func (e *prImpactEnv) connectorCall(handler func(*echo.Context) error, method, id, user, body string) int {
+	req := httptest.NewRequest(method, "/connectors", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	c := echo.New().NewContext(req, rec)
+	if id != "" {
+		c.SetPathValues(echo.PathValues{{Name: "id", Value: id}})
+	}
+	c.Set("user_id", user)
+	c.Set("workspace_id", "test-ws")
+	c.Set("workspace_role", platauth.RoleAdmin)
+	setCallerPermissions(c, platauth.PermManageConnectors)
+	c.Set("workspace_plan", string(billing.PlanPro))
+	_ = handler(c)
+	return rec.Code
+}
+
+// A workspace admin whose role on the project is reviewer may manage
+// connectors in the workspace but not bind one to that project, reconfigure
+// one bound to it, or change what it posts.
+func TestConnectorWritesRefuseAMemberWithoutTheProjectPermission(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	require.NoError(t, e.s.AuthStore.SeedDefaultRoleTemplates(t.Context(), "test-ws"))
+	addInboxUser(t, e.s, "test-ws", "admin-reviewer", platauth.RoleAdmin)
+	grantProjectRole(t, e.s, "test-ws", "proj1", "admin-reviewer", "reviewer", nil)
+	const user = "admin-reviewer"
+
+	bind := `{"type":"forge","config":{"repo":"https://github.com/acme/other.git","auth":"app","project_id":"proj1"}}`
+	assert.Equal(t, http.StatusForbidden, e.connectorCall(e.s.HandleAddConnector, http.MethodPost, "", user, bind), "create")
+	// An update that leaves project_id out is checked against the stored one.
+	rebranch := `{"type":"forge","config":{"repo":"https://github.com/acme/site.git","auth":"app","branch":"dev"}}`
+	assert.Equal(t, http.StatusForbidden, e.connectorCall(e.s.HandleUpdateConnector, http.MethodPut, "conn1", user, rebranch), "update")
+	assert.Equal(t, http.StatusForbidden, e.connectorCall(e.s.HandleSetPRComment, http.MethodPut, "conn1", user, `{"mode":"always"}`), "comment setting")
+
+	cfg, err := e.s.ConnectorConfigStore.Get(t.Context(), "test-ws", "conn1")
+	require.NoError(t, err)
+	assert.Equal(t, "main", cfg.Config["branch"], "the connection is unchanged")
+	assert.Empty(t, cfg.Config[primpact.ConfigKey])
+	all, err := e.s.ConnectorConfigStore.List(t.Context(), "test-ws")
+	require.NoError(t, err)
+	assert.Len(t, all, 1, "no connection was created")
+
+	// The same admin with no explicit project role has the workspace role's
+	// rights, and may change the setting.
+	addInboxUser(t, e.s, "test-ws", "plain-admin", platauth.RoleAdmin)
+	assert.Equal(t, http.StatusOK, e.connectorCall(e.s.HandleSetPRComment, http.MethodPut, "conn1", "plain-admin", `{"mode":"always"}`))
 }
