@@ -131,6 +131,7 @@ export function ConvergenceRunView({
               pass={pass}
               live={model.live !== false}
               running={!!running && i === activePassIndex}
+              stopped={!!model.done}
             />
           ))}
         </ol>
@@ -180,6 +181,8 @@ export function ConvergenceRunView({
 function finalStateLabel(state?: string): string {
   if (state === "converged") return t("Up to date");
   if (state === "parked") return t("Waiting for review");
+  if (state === "paused") return t("Paused");
+  if (state === "superseded") return t("Replaced");
   return state ?? t("done");
 }
 
@@ -419,10 +422,12 @@ interface ConvergePassBlockProps {
   live: boolean;
   /** This is the currently-running pass. */
   running: boolean;
+  /** The run has ended or paused: no row is still working. */
+  stopped?: boolean;
 }
 
 /** One pass: its header, live locale rows, then the post-derivation summary. */
-function ConvergePassBlock({ pass, live, running }: ConvergePassBlockProps) {
+function ConvergePassBlock({ pass, live, running, stopped }: ConvergePassBlockProps) {
   const pending = pass.pending ?? [];
   return (
     <li className="space-y-1.5" data-slot="converge-pass-row" data-pass={pass.pass}>
@@ -437,7 +442,7 @@ function ConvergePassBlock({ pass, live, running }: ConvergePassBlockProps) {
       {pass.rows.length > 0 && (
         <div className="space-y-1" data-slot="converge-locale-rows">
           {pass.rows.map((row) => (
-            <ConvergeLocaleRowView key={row.locale} row={row} />
+            <ConvergeLocaleRowView key={row.locale} row={row} stopped={stopped} />
           ))}
         </div>
       )}
@@ -482,7 +487,7 @@ function ConvergePassBlock({ pass, live, running }: ConvergePassBlockProps) {
 }
 
 /** One locale's live cell: state icon, progress bar, counts, Memory/AI split. */
-function ConvergeLocaleRowView({ row }: { row: ConvergenceLocaleRow }) {
+function ConvergeLocaleRowView({ row, stopped }: { row: ConvergenceLocaleRow; stopped?: boolean }) {
   const pct = row.units > 0 ? Math.round((row.done / row.units) * 100) : 0;
   return (
     <div
@@ -491,7 +496,7 @@ function ConvergeLocaleRowView({ row }: { row: ConvergenceLocaleRow }) {
       data-locale={row.locale}
       data-state={row.state}
     >
-      <LocaleStateIcon state={row.state} />
+      <LocaleStateIcon state={row.state} stopped={stopped} />
       <div className="w-16 shrink-0">
         <LocalePill locale={row.locale} />
       </div>
@@ -526,9 +531,19 @@ function ConvergeLocaleRowView({ row }: { row: ConvergenceLocaleRow }) {
   );
 }
 
-function LocaleStateIcon({ state }: { state: ConvergenceLocaleRow["state"] }) {
+function LocaleStateIcon({
+  state,
+  stopped,
+}: {
+  state: ConvergenceLocaleRow["state"];
+  stopped?: boolean;
+}) {
   if (state === "done") {
     return <CheckCircle2 size={13} className="shrink-0 text-green-600 dark:text-green-500" />;
+  }
+  // A row the run left mid-way, because it paused or ended, is not working.
+  if (state === "running" && stopped) {
+    return <PauseCircle size={13} className="shrink-0 text-muted-foreground" />;
   }
   if (state === "running") {
     return <Loader2 size={13} className="shrink-0 animate-spin text-primary" />;
