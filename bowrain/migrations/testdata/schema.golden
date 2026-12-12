@@ -437,6 +437,10 @@ context_sessions.project_id text NOT NULL
 context_sessions.reach jsonb NOT NULL DEFAULT '{}'::jsonb
 context_sessions.started_at timestamp with time zone NOT NULL DEFAULT now()
 context_sessions.user_id text NOT NULL
+convergence_pushes.derived bigint NOT NULL DEFAULT 0
+convergence_pushes.project_id text NOT NULL
+convergence_pushes.pushed bigint NOT NULL DEFAULT 0
+convergence_pushes.stream text NOT NULL
 convergence_run_events.payload text NOT NULL DEFAULT '{}'::text
 convergence_run_events.run_id text NOT NULL
 convergence_run_events.seq integer NOT NULL
@@ -1195,6 +1199,7 @@ translation_jobs.project_id text NOT NULL
 translation_jobs.provider_config_id text NOT NULL DEFAULT ''::text
 translation_jobs.push_id text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_block text NOT NULL DEFAULT ''::text
+translation_jobs.run_id text NOT NULL DEFAULT ''::text
 translation_jobs.status text NOT NULL DEFAULT 'queued'::text
 translation_jobs.step_id text NOT NULL DEFAULT ''::text
 translation_jobs.stream text NOT NULL DEFAULT ''::text
@@ -1548,6 +1553,8 @@ context_session_holds context_session_holds_project_id_fkey FOREIGN KEY (project
 context_session_holds context_session_holds_session_id_fkey FOREIGN KEY (session_id) REFERENCES context_sessions(id) ON DELETE CASCADE
 context_sessions context_sessions_pkey PRIMARY KEY (id)
 context_sessions context_sessions_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+convergence_pushes convergence_pushes_pkey PRIMARY KEY (project_id, stream)
+convergence_pushes convergence_pushes_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 convergence_run_events convergence_run_events_pkey PRIMARY KEY (run_id, seq)
 convergence_run_events convergence_run_events_run_id_fkey FOREIGN KEY (run_id) REFERENCES convergence_runs(id) ON DELETE CASCADE
 convergence_runs convergence_runs_pkey PRIMARY KEY (id)
@@ -1921,6 +1928,7 @@ CREATE INDEX idx_tm_ws_project ON public.tm_entries USING btree (workspace_id, p
 CREATE INDEX idx_tm_ws_stream ON public.tm_entries USING btree (workspace_id, stream)
 CREATE INDEX idx_tm_ws_unit ON public.tm_entries USING btree (workspace_id, unit, point)
 CREATE INDEX idx_tm_ws_updated ON public.tm_entries USING btree (workspace_id, updated_at DESC)
+CREATE INDEX idx_translation_jobs_scope_active ON public.translation_jobs USING btree (project_id, item_name, target_locale) WHERE (status = ANY (ARRAY['queued'::text, 'processing'::text]))
 CREATE INDEX idx_translations_project_block ON ONLY public.translations USING btree (project_id, stream, block_id)
 CREATE INDEX idx_translations_project_locale ON ONLY public.translations USING btree (project_id, stream, locale, updated_at DESC)
 CREATE INDEX idx_translations_waiting ON ONLY public.translations USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
@@ -2027,6 +2035,7 @@ CREATE UNIQUE INDEX context_scan_jobs_pkey ON public.context_scan_jobs USING btr
 CREATE UNIQUE INDEX context_scan_schema_migrations_pkey ON public.context_scan_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX context_session_holds_pkey ON public.context_session_holds USING btree (project_id, item_kind, item_profile, item_id)
 CREATE UNIQUE INDEX context_sessions_pkey ON public.context_sessions USING btree (id)
+CREATE UNIQUE INDEX convergence_pushes_pkey ON public.convergence_pushes USING btree (project_id, stream)
 CREATE UNIQUE INDEX convergence_run_events_pkey ON public.convergence_run_events USING btree (run_id, seq)
 CREATE UNIQUE INDEX convergence_runs_pkey ON public.convergence_runs USING btree (id)
 CREATE UNIQUE INDEX credit_allocations_pkey ON public.credit_allocations USING btree (id)

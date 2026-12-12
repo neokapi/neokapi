@@ -26,7 +26,7 @@ func TestCreateTranslationJobsRefusesAWorkspaceOverItsUsageLimit(t *testing.T) {
 	proj := &platstore.Project{ID: "proj-1", WorkspaceID: "ws-1"}
 
 	ids, err := s.createTranslationJobs(context.Background(), proj, "main",
-		[]string{"en.json", "docs/intro.md"}, []string{"nb", "de"}, "push-1", "acme", "")
+		[]string{"en.json", "docs/intro.md"}, []string{"nb", "de"}, "push-1", "acme", "", "")
 
 	require.ErrorIs(t, err, errStallQuotaExceeded)
 	assert.Empty(t, ids)

@@ -479,6 +479,25 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 		return processProjectCheckJob(ctx, deps, job, epoch)
 	}
 
+	// A draft job of the same item and language that tried to start while
+	// this one ran waited; it starts once this one has ended.
+	defer enqueueQueuedDraftSiblings(context.WithoutCancel(ctx), deps, job)
+
+	// A job a convergence run queued does not outlive the run: a canceled,
+	// failed or paused run's next run queues its own, from the state then.
+	if job.RunID != "" {
+		ended, err := deps.JobStore.RunEnded(ctx, job.RunID)
+		if err != nil {
+			slog.WarnContext(ctx, "reading the run of a job failed; running the job", "job_id", jobID, "run", job.RunID, "error", err)
+		} else if ended {
+			if _, err := deps.JobStore.FailJob(ctx, jobID, epoch, runEndedSkip); err != nil {
+				slog.WarnContext(ctx, "closing the job of an ended run failed", "job_id", jobID, "error", err)
+			}
+			slog.InfoContext(ctx, "job skipped: its convergence run has ended", "job_id", jobID, "run", job.RunID)
+			return nil
+		}
+	}
+
 	// Check the monthly token quota before starting. This is the internal abuse
 	// cap (see jobs.QuotaStore), a hard ceiling to bound runaway usage, not the
 	// user-facing credit ledger (bowrain/billing). It applies to platform and BYO
@@ -534,6 +553,9 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 			if derr != nil {
 				slog.WarnContext(ctx, "defer bookkeeping failed", "job_id", jobID, "error", derr)
 			}
+			if !deferred && supersededMeanwhile(ctx, deps, jobID) {
+				return nil // a newer job of the item and language is queued
+			}
 			if deferred {
 				observe.JobsDeferredTotal.WithLabelValues(deps.queueLabel(), d.dependency).Inc()
 				emitLog(deps, job.StepID, "warn",
@@ -552,6 +574,9 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 			retry, rerr := deps.JobStore.RetryOrFail(ctx, jobID, epoch, deps.maxJobAttempts(), err.Error())
 			if rerr != nil {
 				slog.WarnContext(ctx, "retry bookkeeping failed", "job_id", jobID, "error", rerr)
+			}
+			if !retry && supersededMeanwhile(ctx, deps, jobID) {
+				return nil // a newer job of the item and language is queued
 			}
 			if retry {
 				emitLog(deps, job.StepID, "warn",
@@ -638,6 +663,9 @@ func deferInterruptedJob(ctx context.Context, deps *WorkerDeps, job *Translation
 		"deferred: "+cause.Error())
 	if derr != nil {
 		slog.WarnContext(book, "shutdown defer bookkeeping failed", "job_id", job.ID, "error", derr)
+	}
+	if !deferred && supersededMeanwhile(book, deps, job.ID) {
+		return nil // a newer job of the item and language is queued
 	}
 	if !deferred {
 		// Out of deferral budget: DeferJob marked the job failed.
@@ -868,6 +896,24 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		end := min(i+progressChunk, totalBlocks)
 		chunk := storedBlocks[i:end]
 
+		// A block whose source moved since the job read it, because a push
+		// landed meanwhile, or that the push removed, is not sent: its draft
+		// would not land (the commit requires the source it was read at), and
+		// the block stays owed for the next pass, which drafts the source as
+		// it is then.
+		chunk, err = currentSourceOnly(ctx, deps.ContentStore, query, chunk)
+		if err != nil {
+			return fmt.Errorf("re-read chunk %d-%d: %w", i, end, err)
+		}
+		if len(chunk) == 0 {
+			if err := deps.JobStore.UpdateJobProgress(ctx, job.ID, epoch, end, totalBlocks); err != nil {
+				slog.WarnContext(ctx, "update progress failed", "job_id", job.ID, "error", err)
+			}
+			job.DoneBlocks = end
+			job.TotalBlocks = totalBlocks
+			continue
+		}
+
 		// Rate limit.
 		if err := limiter.Wait(ctx); err != nil {
 			return fmt.Errorf("rate limit: %w", err)
@@ -1004,6 +1050,46 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	job.TokensUsed = totalTokensUsed
 
 	return nil
+}
+
+// currentSourceOnly re-reads the chunk's blocks and keeps those whose source is
+// still the one the job read. One bounded read per chunk.
+func currentSourceOnly(ctx context.Context, cs store.ContentStore, query store.BlockQuery, chunk []*venue.StoredBlock) ([]*venue.StoredBlock, error) {
+	query.IDs = make([]string, 0, len(chunk))
+	for _, sb := range chunk {
+		query.IDs = append(query.IDs, sb.Block.ID)
+	}
+	query.Limit = len(chunk)
+	now, err := cs.GetBlocks(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	current := make(map[string]string, len(now))
+	for _, sb := range now {
+		if sb != nil && sb.Block != nil {
+			current[sb.Block.ID] = sourceRevisionOf(sb)
+		}
+	}
+	kept := chunk[:0:0]
+	for _, sb := range chunk {
+		if rev, ok := current[sb.Block.ID]; ok && rev == sourceRevisionOf(sb) {
+			kept = append(kept, sb)
+		}
+	}
+	if moved := len(chunk) - len(kept); moved > 0 {
+		slog.InfoContext(ctx, "translation: blocks whose source moved since the job read them were not sent",
+			"project", query.ProjectID, "item", query.ItemName, "blocks", moved)
+	}
+	return kept, nil
+}
+
+// sourceRevisionOf is the revision of the block's source: the one the store
+// stamped, or the authoritative edition's when a row carries none.
+func sourceRevisionOf(sb *venue.StoredBlock) string {
+	if sb.SourceRevision != "" {
+		return sb.SourceRevision
+	}
+	return model.EditionRevision(sb.Block, sb.Block.Authoritative(model.AuthorityPolicy{}))
 }
 
 // leaseRenewer is the lease-heartbeat surface shared by every leased job

@@ -40,6 +40,9 @@ type outageFake struct {
 	// takes in an error a parse or the model's reply produced.
 	echo  bool
 	calls []string
+	// before, when set, runs at the start of every call with the call's
+	// text, outside the lock, so a test can act while a job is translating.
+	before func(text string)
 }
 
 var (
@@ -51,7 +54,14 @@ var (
 func (f *outageFake) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.refusing, f.echo, f.calls = "", false, nil
+	f.refusing, f.echo, f.calls, f.before = "", false, nil, nil
+}
+
+// onCall sets the function run at the start of every call.
+func (f *outageFake) onCall(fn func(text string)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.before = fn
 }
 
 // refuseEchoing refuses the calls whose text contains text with an untyped
@@ -70,6 +80,12 @@ func (f *outageFake) refuse(text string) {
 
 // call records one call and reports the refusal it meets, if any.
 func (f *outageFake) call(text string) error {
+	f.mu.Lock()
+	before := f.before
+	f.mu.Unlock()
+	if before != nil {
+		before(text)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, text)

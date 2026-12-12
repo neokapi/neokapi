@@ -39,11 +39,15 @@ type TranslationJob struct {
 	// answer it holds: the draft is made with its prior version and the
 	// governance in force now, and lands in review like any draft. Empty for
 	// every other translation job.
-	RedraftBlock string    `json:"redraft_block,omitempty"`
-	Status       JobStatus `json:"status"`
-	Progress     int       `json:"progress"` // 0-100
-	TotalBlocks  int       `json:"total_blocks"`
-	DoneBlocks   int       `json:"done_blocks"`
+	RedraftBlock string `json:"redraft_block,omitempty"`
+	// RunID names the convergence run whose pass queued the job, and is
+	// empty for a job no run waits on. A job whose run has ended does not
+	// run: the run that comes next queues its own.
+	RunID       string    `json:"run_id,omitempty"`
+	Status      JobStatus `json:"status"`
+	Progress    int       `json:"progress"` // 0-100
+	TotalBlocks int       `json:"total_blocks"`
+	DoneBlocks  int       `json:"done_blocks"`
 	// ViaMemory and ViaAI count blocks reused from content memory and sent to AI.
 	// Convergence sums them across jobs for each locale.
 	ViaMemory   int    `json:"via_memory"`

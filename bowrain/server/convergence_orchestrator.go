@@ -256,6 +256,9 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	// The push event names the stream its content landed on; the run it
 	// triggers derives and produces on that same stream.
 	return s.actOnce(convergeOnPushGroup, ev, func() error {
+		// Recorded before the start: a run already running is joined, and
+		// it reads this record when it ends (startFollowUpRun).
+		s.convergence.recordPush(ctx, ev.ProjectID, ev.Data["stream"])
 		_, _, err := s.convergence.StartRun(ctx, ev.ProjectID, ev.Data["stream"], trigger, nil)
 		if err != nil {
 			slog.Warn("convergence: on-push start failed", "project", ev.ProjectID, "error", err)
@@ -624,6 +627,13 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	o.awaitPushApplies(ctx, run, emit)
 	o.runSettleSource(ctx, run, emit)
 
+	// Each derive reads every push recorded before it began.
+	derive := funcs.Derive
+	funcs.Derive = func(ctx context.Context) (convergence.PassState, error) {
+		o.markPushesDerived(ctx, run)
+		return derive(ctx)
+	}
+
 	res, loopErr := convergence.Loop(ctx, convergence.LoopOptions{
 		UntilGate: true,
 		MaxPasses: 5,
@@ -744,10 +754,16 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 
 	// A paused run has not finished: it resumes, and announces its outcome
 	// then. Announcing the pause would put the platform's outage in the
-	// workspace's activity feed and deliveries.
+	// workspace's activity feed and deliveries. The resumed run derives the
+	// pushes that landed meanwhile.
 	if run.State == bstore.ConvergenceRunPaused {
 		return
 	}
+
+	// A push that landed after the run's last derive joined it and started
+	// nothing. The run no longer holds the project's guard, so a follow-up
+	// run can start now.
+	defer o.startFollowUpRun(context.WithoutCancel(ctx), run.ProjectID)
 
 	// Announce the terminal state on the bus: the forge delivery tier, the
 	// activity recorder, and any future subscriber react to finished runs
@@ -1112,7 +1128,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// The orchestrator's derivation (stats, pending work, gates) is
 		// main-scoped throughout, so its produce step stays on main too;
 		// stream-scoped convergence arrives with the orchestrator, not here.
-		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "")
+		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "", runID)
 		if err != nil {
 			return convergence.PassProduction{}, err
 		}
@@ -1128,12 +1144,14 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// summed across the locale's jobs, so the run reports both counts
 		// instead of attributing everything to AI.
 		translated := 0
-		// A sibling locale that paused the run on the AI outage cancels this
-		// context too; this locale's unstarted jobs would meet the same
-		// outage, so they are taken back rather than left for the worker.
+		// A run that stops while its jobs wait (canceled, failed in a
+		// sibling locale, or paused on the AI outage) takes back the jobs
+		// that never started rather than leave them for the worker. The run
+		// that comes next derives its own work from the state then. A job
+		// that escapes this, because the server stopped first, is skipped by
+		// the worker once its run has ended (jobs.TranslationJob.RunID).
 		defer func() {
-			var stop *stallError
-			if ctx.Err() != nil && errors.As(context.Cause(ctx), &stop) && stop.paused {
+			if ctx.Err() != nil {
 				o.holdUnstartedJobs(ctx, pushID)
 			}
 		}()

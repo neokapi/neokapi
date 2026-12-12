@@ -2591,4 +2591,22 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     83,
+		Description: "the pushes a project's runs have derived from",
+		SQL: `
+			-- One row per project and stream: how many completed pushes have
+			-- landed on it (pushed), and how many of those a run had seen when
+			-- it last derived (derived). A run that ends with pushed ahead of
+			-- derived missed a push that joined it, and a follow-up run starts.
+			-- Counters rather than times, so no clock is compared.
+			CREATE TABLE IF NOT EXISTS convergence_pushes (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				pushed     BIGINT NOT NULL DEFAULT 0,
+				derived    BIGINT NOT NULL DEFAULT 0,
+				PRIMARY KEY (project_id, stream)
+			);
+		`,
+	},
 }

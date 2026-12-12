@@ -84,6 +84,11 @@
       "description": "the platform's AI outage state",
       "identity": "e8cbd08f12270099199f0890adef2cad",
       "names": ["the platform's AI outage state"]
+    },
+    "17": {
+      "description": "the convergence run a translation job was queued for",
+      "identity": "c5b55d77d6219bd1545cfbb523ce7811",
+      "names": ["the convergence run a translation job was queued for"]
     }
   },
   "knowledge_schema_migrations": {
@@ -338,6 +343,11 @@
       "description": "the block history names the member a push brought a translation in for",
       "identity": "87d983d520b4aa8c71db7e7e3249295a",
       "names": ["the block history names the member a push brought a translation in for"]
+    },
+    "56": {
+      "description": "the pushes a project's runs have derived from",
+      "identity": "089b3c492b686b5a31982eb9b13ad43f",
+      "names": ["the pushes a project's runs have derived from"]
     },
     "6": {
       "description": "convergence run loop-observability columns (stall_reason, stage, activity)",
@@ -652,6 +662,11 @@
       "description": "pull request impact heads: the latest head each pull request's report runs for",
       "identity": "4b997976386e6a2cbd4c6fdee24e2c7e",
       "names": ["pull request impact heads: the latest head each pull request's report runs for"]
+    },
+    "83": {
+      "description": "the pushes a project's runs have derived from",
+      "identity": "dfc5a5e556bb7c95c63e6da790e64ab6",
+      "names": ["the pushes a project's runs have derived from"]
     }
   },
   "tb_schema_migrations": {

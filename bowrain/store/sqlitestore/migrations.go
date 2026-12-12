@@ -1403,6 +1403,20 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     56,
+		Description: "the pushes a project's runs have derived from",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 83.
+			CREATE TABLE IF NOT EXISTS convergence_pushes (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				pushed     INTEGER NOT NULL DEFAULT 0,
+				derived    INTEGER NOT NULL DEFAULT 0,
+				PRIMARY KEY (project_id, stream)
+			);
+		`,
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

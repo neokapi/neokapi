@@ -50,6 +50,15 @@ func (s *stubJobStore) SetErrorClass(ctx context.Context, id, class string) erro
 func (s *stubJobStore) DeleteUnstartedPushJobs(ctx context.Context, pushID string) (int, error) {
 	return 0, nil
 }
+func (s *stubJobStore) QueueDraftJob(ctx context.Context, job *jobs.TranslationJob) (bool, error) {
+	return false, nil
+}
+func (s *stubJobStore) QueuedDraftSiblings(ctx context.Context, job *jobs.TranslationJob) ([]string, error) {
+	return nil, nil
+}
+func (s *stubJobStore) RunEnded(ctx context.Context, runID string) (bool, error) {
+	return false, nil
+}
 func (s *stubJobStore) SetPushGovernance(ctx context.Context, jobID, report string) error {
 	return nil
 }

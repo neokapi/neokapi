@@ -24,6 +24,10 @@ func (r *recordingJobStore) CreateJob(_ context.Context, job *jobs.TranslationJo
 	return nil
 }
 
+func (r *recordingJobStore) QueueDraftJob(ctx context.Context, job *jobs.TranslationJob) (bool, error) {
+	return false, r.CreateJob(ctx, job)
+}
+
 // acceptQueue accepts every enqueue.
 type acceptQueue struct{ jobs.Queue }
 
@@ -110,7 +114,7 @@ func TestCreateTranslationJobsProviderChoice(t *testing.T) {
 			proj := &platstore.Project{ID: "proj-1", WorkspaceID: "ws-1", Properties: tc.props}
 
 			ids, err := s.createTranslationJobs(context.Background(), proj, "main",
-				[]string{"en.json"}, []string{"nb", "de"}, "push-1", "acme", "")
+				[]string{"en.json"}, []string{"nb", "de"}, "push-1", "acme", "", "")
 
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
