@@ -191,6 +191,9 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.requireConfigProjectInWorkspace(c, wsID, req.Config); err != nil {
+		return err
+	}
 	if err := s.requireAppRepoOwner(c, wsID, req.Type, req.Config); err != nil {
 		return err
 	}
@@ -266,6 +269,9 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 		}
 	}
 
+	if err := s.requireConfigProjectInWorkspace(c, wsID, req.Config); err != nil {
+		return err
+	}
 	if err := s.requireAppRepoOwner(c, wsID, connType, req.Config); err != nil {
 		return err
 	}
@@ -690,6 +696,24 @@ func (s *Server) requireAppRepoOwner(c *echo.Context, wsID, connType string, con
 			},
 		})
 		return notFound()
+	}
+	return nil
+}
+
+// requireConfigProjectInWorkspace refuses a connector config whose project_id
+// names a project outside the caller's workspace. The id arrives in the
+// request body, where ProjectAccessMiddleware's cross-tenant guard (which
+// reads path parameters) never sees it. A mismatch answers 404, as that guard
+// does, so the response does not confirm the project exists.
+func (s *Server) requireConfigProjectInWorkspace(c *echo.Context, wsID string, config map[string]string) error {
+	projectID := config["project_id"]
+	if projectID == "" || s.ContentStore == nil {
+		return nil
+	}
+	p, err := s.ContentStore.GetProject(c.Request().Context(), projectID)
+	if err != nil || p == nil || p.WorkspaceID != wsID {
+		_ = apiErr(c, http.StatusNotFound, "project not found")
+		return errAccessDenied
 	}
 	return nil
 }

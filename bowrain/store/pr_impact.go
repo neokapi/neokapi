@@ -48,6 +48,33 @@ func (s *PRImpactHeadStore) Latest(ctx context.Context, repo string, number int)
 	return sha, nil
 }
 
+// SetComment records the id of the report comment the server created for a
+// pull request. It is the one comment later reports edit.
+func (s *PRImpactHeadStore) SetComment(ctx context.Context, repo string, number int, commentID int64) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE pr_impact_heads SET comment_id = $3 WHERE repo = $1 AND pr_number = $2`,
+		repo, number, commentID)
+	if err != nil {
+		return fmt.Errorf("record pull request comment %s#%d: %w", repo, number, err)
+	}
+	return nil
+}
+
+// Comment returns the id of the report comment recorded for a pull request,
+// or 0 when none is.
+func (s *PRImpactHeadStore) Comment(ctx context.Context, repo string, number int) (int64, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx,
+		`SELECT comment_id FROM pr_impact_heads WHERE repo = $1 AND pr_number = $2`, repo, number).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read pull request comment %s#%d: %w", repo, number, err)
+	}
+	return id, nil
+}
+
 // Forget drops a closed pull request's record.
 func (s *PRImpactHeadStore) Forget(ctx context.Context, repo string, number int) error {
 	_, err := s.db.ExecContext(ctx,

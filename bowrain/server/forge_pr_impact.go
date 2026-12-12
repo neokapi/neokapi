@@ -223,6 +223,10 @@ func (s *Server) runPRImpact(cfg bstore.ConnectorConfig, ev forge.PullRequestEve
 		return
 	}
 	app := s.GitHubApp
+	proj, ok := s.prImpactProject(ctx, cfg)
+	if !ok {
+		return
+	}
 	projectURL := s.prProjectURL(ctx, cfg)
 
 	checkID := s.startPRCheck(ctx, ev, projectURL)
@@ -240,7 +244,7 @@ func (s *Server) runPRImpact(cfg bstore.ConnectorConfig, ev forge.PullRequestEve
 		}
 	}
 
-	rep, err := s.buildPRImpact(ctx, cfg, ev, projectURL)
+	rep, err := s.buildPRImpact(ctx, cfg, proj, ev, projectURL)
 	if s.prSuperseded(ctx, ev) {
 		complete("neutral", forge.CheckRunOutput{
 			Title:   "Superseded",
@@ -291,13 +295,18 @@ func (s *Server) startPRCheck(ctx context.Context, ev forge.PullRequestEvent, pr
 // setting. Under the default setting a comment that exists when the report
 // turns green is edited to a one-line note rather than deleted, so the
 // conversation keeps its place.
+//
+// The comment edited is the one this server created, by the id recorded when
+// it was written. When no id is recorded (the row was lost, or the pull
+// request was closed and reopened) the comment is looked up by its marker
+// among the App's own comments only. A comment someone else wrote is never
+// edited, whatever it carries.
 func (s *Server) updatePRComment(ctx context.Context, cfg bstore.ConnectorConfig, ev forge.PullRequestEvent, rep primpact.Report) {
 	mode := primpact.ParseCommentMode(cfg.Config[primpact.ConfigKey])
 	if mode == primpact.CommentNever {
 		return
 	}
-	app := s.GitHubApp
-	existing, found, err := app.FindIssueComment(ctx, ev.InstallationID, ev.RepoPath, ev.Number, primpact.Marker)
+	existing, found, err := s.ownPRComment(ctx, ev)
 	if err != nil {
 		slog.WarnContext(ctx, "pull request impact: reading the comments failed",
 			"repo", ev.RepoPath, "pr", ev.Number, "error", err)
@@ -312,18 +321,70 @@ func (s *Server) updatePRComment(ctx context.Context, cfg bstore.ConnectorConfig
 	default:
 		return
 	}
+	app := s.GitHubApp
 	if found {
-		if existing.Body == body {
-			return
+		if existing.Body != body {
+			err = app.UpdateIssueComment(ctx, ev.InstallationID, ev.RepoPath, existing.ID, body)
 		}
-		err = app.UpdateIssueComment(ctx, ev.InstallationID, ev.RepoPath, existing.ID, body)
 	} else {
-		_, err = app.CreateIssueComment(ctx, ev.InstallationID, ev.RepoPath, ev.Number, body)
+		existing.ID, err = app.CreateIssueComment(ctx, ev.InstallationID, ev.RepoPath, ev.Number, body)
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "pull request impact: writing the comment failed",
 			"repo", ev.RepoPath, "pr", ev.Number, "forbidden", forge.IsForbidden(err), "error", err)
+		return
 	}
+	if s.PRImpactHeads != nil && existing.ID != 0 {
+		if err := s.PRImpactHeads.SetComment(ctx, ev.RepoPath, ev.Number, existing.ID); err != nil {
+			slog.WarnContext(ctx, "pull request impact: recording the comment failed",
+				"repo", ev.RepoPath, "pr", ev.Number, "error", err)
+		}
+	}
+}
+
+// ownPRComment finds the report comment this server wrote on a pull request:
+// first by the recorded id, then by the marker among the App's own comments.
+func (s *Server) ownPRComment(ctx context.Context, ev forge.PullRequestEvent) (forge.IssueComment, bool, error) {
+	app := s.GitHubApp
+	if s.PRImpactHeads != nil {
+		id, err := s.PRImpactHeads.Comment(ctx, ev.RepoPath, ev.Number)
+		if err == nil && id != 0 {
+			c, err := app.GetIssueComment(ctx, ev.InstallationID, ev.RepoPath, id)
+			switch {
+			case err == nil && app.WrittenBy(c):
+				return c, true, nil
+			case err != nil && !forge.IsNotFound(err):
+				return forge.IssueComment{}, false, err
+			}
+			// Deleted on GitHub, or no longer ours: look again below.
+		}
+	}
+	return app.FindIssueComment(ctx, ev.InstallationID, ev.RepoPath, ev.Number, primpact.Marker)
+}
+
+// prImpactProject reads the connector's project and confirms it belongs to
+// the connector's workspace. A connector row naming another workspace's
+// project gets no report at all: no check, no comment, no read of the
+// project's content.
+func (s *Server) prImpactProject(ctx context.Context, cfg bstore.ConnectorConfig) (*platstore.Project, bool) {
+	projectID := cfg.Config["project_id"]
+	if projectID == "" || s.ContentStore == nil {
+		slog.WarnContext(ctx, "pull request impact: the connector names no project", "connector", cfg.ID)
+		return nil, false
+	}
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil || proj == nil {
+		slog.WarnContext(ctx, "pull request impact: reading the connector's project failed",
+			"connector", cfg.ID, "project", projectID, "error", err)
+		return nil, false
+	}
+	if proj.WorkspaceID != cfg.WorkspaceID {
+		slog.ErrorContext(ctx, "pull request impact: refused, the connector names a project in another workspace",
+			"connector", cfg.ID, "connector_workspace", cfg.WorkspaceID,
+			"project", projectID, "project_workspace", proj.WorkspaceID)
+		return nil, false
+	}
+	return proj, true
 }
 
 // prProjectURL links the project in the web app, or "" when this deployment
@@ -351,17 +412,9 @@ func (s *Server) workspaceSlugOf(ctx context.Context, workspaceID string) string
 // buildPRImpact reads the pull request's changed files and diffs each against
 // the base stream. Reads are bounded to the changed files: the stream is read
 // one item at a time, never whole.
-func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, ev forge.PullRequestEvent, projectURL string) (primpact.Report, error) {
-	rep := primpact.Report{HeadSHA: ev.HeadSHA, ProjectURL: projectURL}
-	projectID := cfg.Config["project_id"]
-	if projectID == "" || s.ContentStore == nil {
-		return rep, errors.New("the connector names no project")
-	}
-	proj, err := s.ContentStore.GetProject(ctx, projectID)
-	if err != nil {
-		return rep, fmt.Errorf("read project: %w", err)
-	}
-	rep.ProjectName = proj.Name
+func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, proj *platstore.Project, ev forge.PullRequestEvent, projectURL string) (primpact.Report, error) {
+	rep := primpact.Report{HeadSHA: ev.HeadSHA, ProjectURL: projectURL, ProjectName: proj.Name}
+	projectID := proj.ID
 
 	files, truncated, err := s.GitHubApp.PullRequestFiles(ctx, ev.InstallationID, ev.RepoPath, ev.Number, prImpactMaxFiles)
 	if err != nil {

@@ -810,6 +810,7 @@ platform_config_schema_migrations.applied_at timestamp with time zone NOT NULL D
 platform_config_schema_migrations.description text NOT NULL
 platform_config_schema_migrations.identity text NOT NULL DEFAULT ''::text
 platform_config_schema_migrations.version integer NOT NULL
+pr_impact_heads.comment_id bigint NOT NULL DEFAULT 0
 pr_impact_heads.head_sha text NOT NULL
 pr_impact_heads.pr_number integer NOT NULL
 pr_impact_heads.repo text NOT NULL

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/core/model"
@@ -287,14 +288,14 @@ func (r Report) body(heading bool) string {
 			if c.New+c.Changed+c.Removed == 0 {
 				continue
 			}
-			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d |\n", cell(c.Name), c.New, c.Changed, c.Removed, c.Words)
+			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d |\n", Escape(c.Name), c.New, c.Changed, c.Removed, c.Words)
 		}
 	}
 
 	if t.New+t.Changed > 0 && len(r.Languages) > 0 {
 		b.WriteString("\n| Language | Blocks to translate | Covered by content memory |\n|---|--:|--:|\n")
 		for _, l := range r.Languages {
-			fmt.Fprintf(&b, "| %s | %d | %d |\n", cell(l.Locale), l.NeedsWork, l.Covered)
+			fmt.Fprintf(&b, "| %s | %d | %d |\n", Escape(l.Locale), l.NeedsWork, l.Covered)
 		}
 	}
 
@@ -306,7 +307,7 @@ func (r Report) body(heading bool) string {
 				fmt.Fprintf(&b, "- and %d more\n", len(r.NotRead)-shown)
 				break
 			}
-			fmt.Fprintf(&b, "- `%s`: %s\n", strings.ReplaceAll(n.Path, "`", "'"), n.Reason)
+			fmt.Fprintf(&b, "- <code>%s</code>: %s\n", Escape(n.Path), Escape(n.Reason))
 		}
 		if r.Truncated {
 			b.WriteString("- The pull request changes more files than the report reads.\n")
@@ -320,22 +321,56 @@ func (r Report) body(heading bool) string {
 		if name == "" {
 			name = "the project"
 		}
-		fmt.Fprintf(&b, "[Open %s in Bowrain](%s) · ", cell(name), r.ProjectURL)
+		fmt.Fprintf(&b, "[Open %s in Bowrain](%s) · ", Escape(name), r.ProjectURL)
 	}
 	fmt.Fprintf(&b, "head %s\n", shortSHA(r.HeadSHA))
 	return b.String()
 }
 
-func cell(s string) string {
-	s = strings.ReplaceAll(s, "|", "\\|")
-	return strings.ReplaceAll(s, "\n", " ")
+// Escape makes a string that came from a repository (a path, a collection
+// or project name, a locale) safe to write anywhere in the report's markdown:
+// table cells, list items and inline HTML alike. Line breaks and control and
+// format characters become spaces, so the string stays on its line, and every
+// ASCII punctuation character with a meaning in inline markdown is
+// backslash-escaped, so it renders as itself and never opens a link, an
+// image, an HTML tag or entity, a code span, emphasis, a mention, an emoji or
+// math. The few left as they are (plainText) mean nothing mid-line.
+// Every repository-derived string in the report passes through it.
+func Escape(s string) string {
+	var b strings.Builder
+	b.Grow(len(s) + len(s)/4)
+	for _, r := range s {
+		switch {
+		case unicode.IsControl(r), unicode.Is(unicode.Cf, r),
+			unicode.Is(unicode.Zl, r), unicode.Is(unicode.Zp, r):
+			b.WriteByte(' ')
+		case r < 0x80 && (unicode.IsPunct(r) || unicode.IsSymbol(r)) && !strings.ContainsRune(plainText, r):
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
+// plainText is the ASCII punctuation Escape leaves alone: none of it starts
+// markdown in the middle of a line.
+const plainText = ",./'\";?%"
+
+// shortSHA renders a commit id as a code span. The id comes from the webhook
+// payload, so only ASCII letters and digits are kept.
 func shortSHA(sha string) string {
-	if len(sha) > 7 {
-		sha = sha[:7]
+	id := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
+			return r
+		}
+		return -1
+	}, sha)
+	if len(id) > 7 {
+		id = id[:7]
 	}
-	return "`" + sha + "`"
+	return "`" + id + "`"
 }
 
 func plural(n int, one, other string) string {

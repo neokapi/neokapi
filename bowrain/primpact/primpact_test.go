@@ -1,11 +1,16 @@
 package primpact
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/renderer/html"
 )
 
 func blk(id, text string) *model.Block {
@@ -94,7 +99,7 @@ func TestReport_Comment(t *testing.T) {
 	assert.True(t, strings.HasPrefix(body, Marker+"\n"), "the marker finds the comment again")
 	assert.Contains(t, body, "| docs | 2 | 1 | 1 | 9 |")
 	assert.Contains(t, body, "| fr | 3 | 1 |")
-	assert.Contains(t, body, "`src/App.tsx`")
+	assert.Contains(t, body, "<code>src/App.tsx</code>")
 	assert.Contains(t, body, "kapi push")
 	assert.Contains(t, body, "[Open Site in Bowrain](https://app.example/acme/p/proj1)")
 	assert.Contains(t, body, "`0123456`")
@@ -111,4 +116,50 @@ func TestParseCommentMode(t *testing.T) {
 	assert.Equal(t, CommentAlways, ParseCommentMode("always"))
 	assert.Equal(t, CommentNever, ParseCommentMode("never"))
 	assert.False(t, ValidCommentMode("bogus"))
+}
+
+// TestReport_CommentEscapesRepositoryStrings renders the comment the way
+// GitHub does (GFM, raw HTML allowed) and checks that a hostile path,
+// collection, locale or project name stays text: one list item, no new
+// heading, link, image or HTML element, no code span of its own.
+func TestReport_CommentEscapesRepositoryStrings(t *testing.T) {
+	const hostile = "a`b`\n## Pwned\r\n[click](http://x) ![i](http://x/i.png) <img src=x onerror=alert(1)> ](http://x) *em* | cell \u2028line"
+	rep := Report{
+		HeadSHA:     "`0123456\n## sha",
+		ProjectName: "Site](http://x) <img src=y>",
+		ProjectURL:  "https://app.example/acme/p/proj1",
+		Collections: []CollectionImpact{{Name: hostile, New: 1}},
+		Languages:   []LanguageImpact{{Locale: hostile, NeedsWork: 1}},
+		NotRead:     []NotRead{{Path: hostile, Reason: hostile}},
+	}
+	for name, md := range map[string]string{"comment": rep.Comment(), "check": rep.CheckOutput().Summary} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			gm := goldmark.New(goldmark.WithExtensions(extension.GFM), goldmark.WithRendererOptions(html.WithUnsafe()))
+			require.NoError(t, gm.Convert([]byte(md), &out))
+			rendered := out.String()
+
+			assert.NotContains(t, rendered, "<img", "no image element")
+			assert.NotContains(t, rendered, "<h2", "no heading injected")
+			assert.NotContains(t, rendered, "<em>", "no emphasis injected")
+			assert.NotContains(t, rendered, `href="http://x`, "no injected link")
+			assert.Equal(t, 1, strings.Count(rendered, "<a href="), "only the project link")
+			assert.Equal(t, 2, strings.Count(rendered, "<table>"), "the tables keep their shape")
+			assert.Equal(t, 1, strings.Count(rendered, "<li>"), "the path stays one list item")
+			// Our own code spans: the "kapi push" hint, the head and the path.
+			assert.Equal(t, 3, strings.Count(rendered, "<code>"))
+			assert.Contains(t, rendered, "<code>0123456</code>", "the head keeps letters and digits only")
+
+			for line := range strings.SplitSeq(md, "\n") {
+				assert.NotContains(t, line, "\r")
+				assert.NotContains(t, line, "\u2028")
+			}
+		})
+	}
+}
+
+func TestEscape(t *testing.T) {
+	assert.Equal(t, "a\\`b\\` \\[x\\]\\(y\\) \\<img\\>", Escape("a`b`\n[x](y) <img>"))
+	assert.Equal(t, "plain text", Escape("plain text"))
+	assert.Equal(t, "fr", Escape("fr"))
 }

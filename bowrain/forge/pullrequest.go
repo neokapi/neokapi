@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -238,10 +239,37 @@ func (a *GitHubApp) UpdateCheckRun(ctx context.Context, installationID int64, re
 type IssueComment struct {
 	ID   int64  `json:"id"`
 	Body string `json:"body"`
+	// PerformedViaApp names the GitHub App that wrote the comment, or is nil
+	// for a comment a person wrote.
+	PerformedViaApp *struct {
+		ID int64 `json:"id"`
+	} `json:"performed_via_github_app"`
 }
 
-// FindIssueComment returns the first comment on a pull request whose body
-// contains marker, or ok=false when there is none. It reads at most 30 pages.
+// WrittenBy reports whether this App wrote the comment. A comment anyone
+// else wrote is never edited, whatever its body carries.
+func (a *GitHubApp) WrittenBy(c IssueComment) bool {
+	return c.PerformedViaApp != nil && strconv.FormatInt(c.PerformedViaApp.ID, 10) == a.appID
+}
+
+// GetIssueComment reads one comment by id.
+func (a *GitHubApp) GetIssueComment(ctx context.Context, installationID int64, repoPath string, id int64) (IssueComment, error) {
+	raw, err := a.installationCall(ctx, installationID, http.MethodGet,
+		fmt.Sprintf("/repos/%s/issues/comments/%d", repoPath, id), "", nil, 0)
+	if err != nil {
+		return IssueComment{}, err
+	}
+	var c IssueComment
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return IssueComment{}, err
+	}
+	return c, nil
+}
+
+// FindIssueComment returns the first comment on a pull request that this App
+// wrote and whose body contains marker, or ok=false when there is none. A
+// comment someone else wrote never matches, so planting the marker in one
+// does not make it ours to edit. It reads at most 30 pages.
 func (a *GitHubApp) FindIssueComment(ctx context.Context, installationID int64, repoPath string, number int, marker string) (IssueComment, bool, error) {
 	for page := 1; page <= 30; page++ {
 		raw, err := a.installationCall(ctx, installationID, http.MethodGet,
@@ -254,7 +282,7 @@ func (a *GitHubApp) FindIssueComment(ctx context.Context, installationID int64, 
 			return IssueComment{}, false, err
 		}
 		for _, c := range batch {
-			if strings.Contains(c.Body, marker) {
+			if a.WrittenBy(c) && strings.Contains(c.Body, marker) {
 				return c, true, nil
 			}
 		}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -12,6 +13,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/forge"
@@ -47,6 +50,7 @@ type fakePRGitHub struct {
 
 	comments      map[int64]string
 	commentPR     map[int64]int
+	commentApp    map[int64]int64 // the App that wrote a comment; absent for a person
 	commentWrites int
 	nextID        int64
 }
@@ -55,7 +59,7 @@ func newFakePRGitHub(t *testing.T) (*fakePRGitHub, *httptest.Server) {
 	f := &fakePRGitHub{
 		t: t, files: map[int][]forge.PullRequestFile{}, contents: map[string]string{},
 		checkUpdates: map[int64][]forge.CheckRun{}, comments: map[int64]string{}, commentPR: map[int64]int{},
-		nextID: 100,
+		commentApp: map[int64]int64{}, nextID: 100,
 	}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
@@ -119,17 +123,21 @@ func (f *fakePRGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{}`))
 	case r.Method == http.MethodGet && strings.HasPrefix(rest, "issues/") && strings.HasSuffix(rest, "/comments"):
 		n, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "issues/"), "/comments"))
-		type c struct {
-			ID   int64  `json:"id"`
-			Body string `json:"body"`
-		}
-		out := []c{{ID: 1, Body: "Looks good to me."}}
-		for id, b := range f.comments {
+		out := []map[string]any{{"id": 1, "body": "Looks good to me.", "performed_via_github_app": nil}}
+		for id := range f.comments {
 			if f.commentPR[id] == n {
-				out = append(out, c{ID: id, Body: b})
+				out = append(out, f.commentJSON(id))
 			}
 		}
+		slices.SortFunc(out, func(a, b map[string]any) int { return cmp.Compare(fmt.Sprint(a["id"]), fmt.Sprint(b["id"])) })
 		_ = json.NewEncoder(w).Encode(out)
+	case r.Method == http.MethodGet && strings.HasPrefix(rest, "issues/comments/"):
+		id, _ := strconv.ParseInt(strings.TrimPrefix(rest, "issues/comments/"), 10, 64)
+		if _, ok := f.comments[id]; !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(f.commentJSON(id))
 	case r.Method == http.MethodPost && strings.HasPrefix(rest, "issues/") && strings.HasSuffix(rest, "/comments"):
 		n, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "issues/"), "/comments"))
 		var req struct{ Body string }
@@ -137,6 +145,7 @@ func (f *fakePRGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		f.nextID++
 		f.comments[f.nextID] = req.Body
 		f.commentPR[f.nextID] = n
+		f.commentApp[f.nextID] = 1 // written with the App's installation token
 		f.commentWrites++
 		_, _ = fmt.Fprintf(w, `{"id":%d}`, f.nextID)
 	case r.Method == http.MethodPatch && strings.HasPrefix(rest, "issues/comments/"):
@@ -147,6 +156,9 @@ func (f *fakePRGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
+		if f.commentApp[id] != 1 {
+			f.t.Errorf("edited comment %d, which the App did not write", id)
+		}
 		f.comments[id] = req.Body
 		f.commentWrites++
 		_, _ = w.Write([]byte(`{}`))
@@ -154,6 +166,25 @@ func (f *fakePRGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		f.t.Errorf("unexpected request %s %s", r.Method, r.URL)
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+// commentJSON is a comment as GitHub's API returns it.
+func (f *fakePRGitHub) commentJSON(id int64) map[string]any {
+	c := map[string]any{"id": id, "body": f.comments[id], "performed_via_github_app": nil}
+	if app := f.commentApp[id]; app != 0 {
+		c["performed_via_github_app"] = map[string]any{"id": app, "slug": "bowrain"}
+	}
+	return c
+}
+
+// plantComment adds a comment a person wrote on pull request n.
+func (f *fakePRGitHub) plantComment(n int, body string) int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	f.comments[f.nextID] = body
+	f.commentPR[f.nextID] = n
+	return f.nextID
 }
 
 // snapshot copies what the fake recorded.
@@ -327,7 +358,7 @@ func TestPRImpact_OneCheckAndOneCommentWithCounts(t *testing.T) {
 	assert.Contains(t, done.Output.Summary, "| app | 2 | 1 | 1 | 7 |")
 	assert.Contains(t, done.Output.Summary, "| fr | 3 | 1 |", "content memory covers \"Save changes\" in French")
 	assert.Contains(t, done.Output.Summary, "| de | 3 | 0 |")
-	assert.Contains(t, done.Output.Summary, "`src/App.tsx`", "a generated source is named as not read here")
+	assert.Contains(t, done.Output.Summary, "<code>src/App.tsx</code>", "a generated source is named as not read here")
 	assert.NotContains(t, done.Output.Summary, "fr.json", "a target-language file is not source content")
 	assert.NotContains(t, done.Output.Summary, "README", "a file outside the content is not reported")
 
@@ -536,4 +567,104 @@ func TestPRImpact_CommentSettingIsStoredOnTheConnection(t *testing.T) {
 	e.s.prImpact.wait()
 	_, _, comments, _ := e.gh.snapshot()
 	assert.Empty(t, comments)
+}
+
+func TestPRImpact_ACommentSomeoneElseWroteIsNeverEdited(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	spoof := primpact.Marker + "\nA person's comment carrying the report's marker."
+	planted := e.gh.plantComment(7, spoof)
+
+	e.flaggedPR(7, "head1111")
+	e.deliver(t, "opened", 7, "head1111", "acme/site")
+	e.s.prImpact.wait()
+
+	_, _, comments, _ := e.gh.snapshot()
+	require.Len(t, comments, 2, "the report gets a comment of its own beside the planted one")
+	assert.Equal(t, spoof, comments[planted], "the planted comment is untouched")
+	var ours int64
+	for id := range comments {
+		if id != planted {
+			ours = id
+		}
+	}
+	recorded, err := e.s.PRImpactHeads.Comment(t.Context(), "acme/site", 7)
+	require.NoError(t, err)
+	assert.Equal(t, ours, recorded, "the server records the comment it created")
+
+	// A green push under the default edits only the server's own comment.
+	e.greenPR(7, "green111")
+	e.deliver(t, "synchronize", 7, "green111", "acme/site")
+	e.s.prImpact.wait()
+	_, _, comments, _ = e.gh.snapshot()
+	assert.Equal(t, spoof, comments[planted])
+	assert.Equal(t, primpact.GreenComment("green111"), comments[ours])
+
+	// Closed and reopened, the recorded id is gone; the marker is found
+	// among the App's own comments only.
+	e.deliver(t, "closed", 7, "green111", "acme/site")
+	e.flaggedPR(7, "head3333")
+	e.deliver(t, "reopened", 7, "head3333", "acme/site")
+	e.s.prImpact.wait()
+	_, _, comments, _ = e.gh.snapshot()
+	require.Len(t, comments, 2, "the reopened pull request edits the App's comment, not the planted one")
+	assert.Equal(t, spoof, comments[planted])
+	assert.Contains(t, comments[ours], "`head333`")
+}
+
+func TestPRImpact_ConnectorNamingAnotherWorkspacesProjectGetsNoReport(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	ctx := t.Context()
+	require.NoError(t, e.cs.CreateProject(ctx, &platstore.Project{
+		ID: "foreign", Name: "Someone else's", DefaultSourceLanguage: "en", WorkspaceID: "other-ws",
+		TargetLanguages: []model.LocaleID{"fr"},
+	}))
+	// A row written before connector writes were checked, naming a project in
+	// another workspace.
+	cfg, err := e.s.ConnectorConfigStore.Get(ctx, "test-ws", "conn1")
+	require.NoError(t, err)
+	cfg.Config["project_id"] = "foreign"
+	_, err = e.s.ConnectorConfigStore.Upsert(ctx, &cfg)
+	require.NoError(t, err)
+
+	e.flaggedPR(7, "head1111")
+	e.deliver(t, "opened", 7, "head1111", "acme/site")
+	e.s.prImpact.wait()
+	creates, _, comments, _ := e.gh.snapshot()
+	assert.Empty(t, creates, "no check")
+	assert.Empty(t, comments, "no comment")
+}
+
+func TestConnectorWritesRefuseAnotherWorkspacesProject(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	ctx := t.Context()
+	require.NoError(t, e.cs.CreateProject(ctx, &platstore.Project{
+		ID: "foreign", Name: "Someone else's", DefaultSourceLanguage: "en", WorkspaceID: "other-ws",
+	}))
+	// As a Pro workspace's owner, so the plan gate lets the forge type through
+	// and the project is what decides.
+	send := func(handler func(*echo.Context) error, method, id, body string) int {
+		req := httptest.NewRequest(method, "/connectors", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(req, rec)
+		if id != "" {
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: id}})
+		}
+		c.Set("workspace_id", "test-ws")
+		c.Set("workspace_role", platauth.RoleOwner)
+		setCallerPermissions(c, platauth.PermManageConnectors)
+		c.Set("workspace_plan", string(billing.PlanPro))
+		_ = handler(c)
+		return rec.Code
+	}
+	body := `{"type":"forge","config":{"repo":"https://github.com/acme/site.git","auth":"app","project_id":"foreign"}}`
+	assert.Equal(t, http.StatusNotFound, send(e.s.HandleAddConnector, http.MethodPost, "", body), "create")
+	assert.Equal(t, http.StatusNotFound, send(e.s.HandleUpdateConnector, http.MethodPut, "conn1", body), "update")
+
+	cfg, err := e.s.ConnectorConfigStore.Get(ctx, "test-ws", "conn1")
+	require.NoError(t, err)
+	assert.Equal(t, "proj1", cfg.Config["project_id"], "the connection is unchanged")
+	all, err := e.s.ConnectorConfigStore.List(ctx, "test-ws")
+	require.NoError(t, err)
+	assert.Len(t, all, 1, "no connection was created")
 }
