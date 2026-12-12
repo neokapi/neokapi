@@ -269,12 +269,17 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 		}
 	}
 
-	boundTo := map[string]string{"project_id": req.Config["project_id"]}
-	if boundTo["project_id"] == "" {
-		boundTo["project_id"] = existing.Config["project_id"]
-	}
-	if err := s.requireConfigProjectInWorkspace(c, wsID, boundTo); err != nil {
+	// Both ends of the binding are checked: the project the connector is bound
+	// to now, so nobody moves a connector away from a project they may not
+	// manage, and the one a request names, when it differs.
+	stored := existing.Config["project_id"]
+	if err := s.requireStoredProjectRights(c, wsID, stored); err != nil {
 		return err
+	}
+	if requested := req.Config["project_id"]; requested != "" && requested != stored {
+		if err := s.requireConfigProjectInWorkspace(c, wsID, req.Config); err != nil {
+			return err
+		}
 	}
 	if err := s.requireAppRepoOwner(c, wsID, connType, req.Config); err != nil {
 		return err
@@ -721,6 +726,22 @@ func (s *Server) requireConfigProjectInWorkspace(c *echo.Context, wsID string, c
 	if err != nil || p == nil || p.WorkspaceID != wsID {
 		_ = apiErr(c, http.StatusNotFound, "project not found")
 		return errAccessDenied
+	}
+	return s.requireOnProject(c, p, platauth.PermManageConnectors)
+}
+
+// requireStoredProjectRights checks the caller's manage-connectors right on
+// the project a stored connector is bound to. A stored id that names no
+// project in this workspace (deleted, or a row written before connector
+// writes were checked) protects nothing here, so it does not block an update
+// that repairs the row; the project the update names is checked on its own.
+func (s *Server) requireStoredProjectRights(c *echo.Context, wsID, projectID string) error {
+	if projectID == "" || s.ContentStore == nil {
+		return nil
+	}
+	p, err := s.ContentStore.GetProject(c.Request().Context(), projectID)
+	if err != nil || p == nil || p.WorkspaceID != wsID {
+		return nil
 	}
 	return s.requireOnProject(c, p, platauth.PermManageConnectors)
 }

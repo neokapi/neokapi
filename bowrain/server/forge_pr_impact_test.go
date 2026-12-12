@@ -640,9 +640,10 @@ func TestConnectorWritesRefuseAnotherWorkspacesProject(t *testing.T) {
 	require.NoError(t, e.cs.CreateProject(ctx, &platstore.Project{
 		ID: "foreign", Name: "Someone else's", DefaultSourceLanguage: "en", WorkspaceID: "other-ws",
 	}))
+	addInboxUser(t, e.s, "test-ws", "ws-admin", platauth.RoleAdmin)
 	body := `{"type":"forge","config":{"repo":"https://github.com/acme/site.git","auth":"app","project_id":"foreign"}}`
-	assert.Equal(t, http.StatusNotFound, e.connectorCall(e.s.HandleAddConnector, http.MethodPost, "", "", body), "create")
-	assert.Equal(t, http.StatusNotFound, e.connectorCall(e.s.HandleUpdateConnector, http.MethodPut, "conn1", "", body), "update")
+	assert.Equal(t, http.StatusNotFound, e.connectorCall(e.s.HandleAddConnector, http.MethodPost, "", "ws-admin", body), "create")
+	assert.Equal(t, http.StatusNotFound, e.connectorCall(e.s.HandleUpdateConnector, http.MethodPut, "conn1", "ws-admin", body), "update")
 
 	cfg, err := e.s.ConnectorConfigStore.Get(ctx, "test-ws", "conn1")
 	require.NoError(t, err)
@@ -696,6 +697,18 @@ func TestConnectorWritesRefuseAMemberWithoutTheProjectPermission(t *testing.T) {
 	all, err := e.s.ConnectorConfigStore.List(t.Context(), "test-ws")
 	require.NoError(t, err)
 	assert.Len(t, all, 1, "no connection was created")
+
+	// With the right on project B but not on A, the member may not repoint
+	// A's connector to B.
+	require.NoError(t, e.cs.CreateProject(t.Context(), &platstore.Project{
+		ID: "projB", Name: "Other", DefaultSourceLanguage: "en", WorkspaceID: "test-ws",
+	}))
+	repoint := `{"type":"forge","config":{"repo":"https://github.com/acme/site.git","auth":"app","project_id":"projB"}}`
+	assert.Equal(t, http.StatusForbidden, e.connectorCall(e.s.HandleUpdateConnector, http.MethodPut, "conn1", user, repoint),
+		"repoint away from a project the member may not manage")
+	cfg, err = e.s.ConnectorConfigStore.Get(t.Context(), "test-ws", "conn1")
+	require.NoError(t, err)
+	assert.Equal(t, "proj1", cfg.Config["project_id"], "the connection still names project A")
 
 	// The same admin with no explicit project role has the workspace role's
 	// rights, and may change the setting.
