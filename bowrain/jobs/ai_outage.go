@@ -10,16 +10,20 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 )
 
-// The platform's AI outage: the state the platform is in while its AI service
-// refuses work for a reason that is the platform's own (an exhausted account
-// quota or spend limit, rate limiting past the retries, server errors, refused
-// credentials). See resilience.FailurePlatformAI.
+// The platform's AI outage: the state the platform is in while its AI account
+// refuses work (an exhausted quota or spend limit, rate limiting past the
+// retries, refused credentials). See resilience.FailurePlatformAI.
 //
 // The state is one row of ai_outage, and every transition is a conditional
 // UPDATE on it, so it holds across any number of server and worker processes:
 //
-//   - Enter opens the outage. Many jobs and runs meet the same failure; the
-//     first write opens it and the rest only refresh the error it records.
+//   - Suspect records that a job met an account-level refusal. One job is one
+//     tenant's request, so it opens nothing: it asks for a probe.
+//   - ClaimConfirm hands the probe that confirms or clears a suspicion to one
+//     process. Only a probe the service refuses the same way opens the
+//     outage, through Enter, so no tenant's request or content can pause the
+//     platform on its own.
+//   - Enter opens the outage.
 //   - ClaimAlert hands the one operator alert to one process.
 //   - ClaimProbe hands each recovery probe to one process, and backs the next
 //     one off.
@@ -47,13 +51,46 @@ func NewAIOutageStore(db *storage.PgDB) *AIOutageStore {
 	return &AIOutageStore{db: db}
 }
 
+// Suspect records rawErr, an account-level refusal one job met, as a reason
+// to probe the service. It opens nothing; ClaimConfirm and the probe decide.
+func (s *AIOutageStore) Suspect(ctx context.Context, rawErr string) error {
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE ai_outage
+		 SET suspected_at = COALESCE(suspected_at, NOW()), last_error = $1
+		 WHERE id = 1 AND started_at IS NULL`, rawErr); err != nil {
+		return fmt.Errorf("suspect AI outage: %w", err)
+	}
+	return nil
+}
+
+// ClaimConfirm claims the probe that confirms or clears a suspected outage,
+// when one is due, and holds the next for every. It returns the refusal the
+// suspicion recorded and true for exactly one caller per suspicion; the
+// suspicion is cleared either way, and the caller opens the outage (Enter)
+// when its probe is refused.
+func (s *AIOutageStore) ClaimConfirm(ctx context.Context, every time.Duration) (string, bool, error) {
+	var rawErr string
+	err := s.db.QueryRowContext(ctx,
+		`UPDATE ai_outage
+		 SET suspected_at = NULL, next_probe_at = NOW() + make_interval(secs => $1)
+		 WHERE id = 1 AND started_at IS NULL AND suspected_at IS NOT NULL AND next_probe_at <= NOW()
+		 RETURNING last_error`, every.Seconds()).Scan(&rawErr)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("claim AI outage confirmation: %w", err)
+	}
+	return rawErr, true, nil
+}
+
 // Enter opens an outage with rawErr as its cause, and reports whether this
 // call opened it. During an open outage it records rawErr as the latest cause
-// and reports false.
+// and reports false. Runs paused while the outage was suspected stay counted.
 func (s *AIOutageStore) Enter(ctx context.Context, rawErr string) (bool, error) {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE ai_outage
-		 SET started_at = NOW(), last_error = $1, paused_runs = 0, alerted_at = NULL,
+		 SET started_at = NOW(), suspected_at = NULL, last_error = $1, alerted_at = NULL,
 		     probes = 0, next_probe_at = NOW()
 		 WHERE id = 1 AND started_at IS NULL`, rawErr)
 	if err != nil {
@@ -83,10 +120,11 @@ func (s *AIOutageStore) Open(ctx context.Context) (bool, error) {
 	return open, nil
 }
 
-// AddPausedRun counts one more run the open outage paused.
+// AddPausedRun counts one more paused run against the outage, open or
+// suspected. Recover resets the count.
 func (s *AIOutageStore) AddPausedRun(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx,
-		`UPDATE ai_outage SET paused_runs = paused_runs + 1 WHERE id = 1 AND started_at IS NOT NULL`); err != nil {
+		`UPDATE ai_outage SET paused_runs = paused_runs + 1 WHERE id = 1`); err != nil {
 		return fmt.Errorf("count paused run: %w", err)
 	}
 	return nil
@@ -139,7 +177,7 @@ func (s *AIOutageStore) Recover(ctx context.Context) (AIOutage, bool, error) {
 	var o AIOutage
 	err := s.db.QueryRowContext(ctx,
 		`UPDATE ai_outage AS o
-		 SET started_at = NULL, alerted_at = NULL, next_resume_at = NOW()
+		 SET started_at = NULL, suspected_at = NULL, alerted_at = NULL, paused_runs = 0, next_resume_at = NOW()
 		 FROM (SELECT started_at, last_error, paused_runs, probes FROM ai_outage WHERE id = 1 FOR UPDATE) AS prev
 		 WHERE o.id = 1 AND o.started_at IS NOT NULL
 		 RETURNING prev.started_at, prev.last_error, prev.paused_runs, prev.probes`).
@@ -154,13 +192,14 @@ func (s *AIOutageStore) Recover(ctx context.Context) (AIOutage, bool, error) {
 }
 
 // ClaimResume claims the next slot to resume a paused run while no outage is
-// open, and holds the following one for interval. Every process asks, and
+// open or awaits its confirming probe, and holds the following one for
+// interval. Every process asks, and
 // one gets each slot, so runs resume at one per interval across the platform
 // rather than one per interval per process.
 func (s *AIOutageStore) ClaimResume(ctx context.Context, interval time.Duration) (bool, error) {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE ai_outage SET next_resume_at = NOW() + make_interval(secs => $1)
-		 WHERE id = 1 AND started_at IS NULL AND next_resume_at <= NOW()`, interval.Seconds())
+		 WHERE id = 1 AND started_at IS NULL AND suspected_at IS NULL AND next_resume_at <= NOW()`, interval.Seconds())
 	if err != nil {
 		return false, fmt.Errorf("claim AI outage resume: %w", err)
 	}

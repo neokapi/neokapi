@@ -43,14 +43,16 @@ func TestAIOutageStop(t *testing.T) {
 			pause: true, cause: "translate chunk 0-2: upstream said no",
 		},
 		{
-			name:  "a server error after retries pauses",
-			jobs:  []*jobs.TranslationJob{failed("openai: API error 503: service unavailable", "")},
-			pause: true, cause: "openai: API error 503: service unavailable",
+			name: "a server error keeps going",
+			jobs: []*jobs.TranslationJob{failed("openai: API error 503: service unavailable", resilience.FailureAIError)},
 		},
 		{
-			name:  "a daily quota recorded without a class pauses",
-			jobs:  []*jobs.TranslationJob{failed(bedrockDailyQuotaMsg, "")},
-			pause: true, cause: bedrockDailyQuotaMsg,
+			name: "text that reads as a quota, recorded as the work's own, keeps going",
+			jobs: []*jobs.TranslationJob{failed(bedrockDailyQuotaMsg, "")},
+		},
+		{
+			name: "a tenant's string about rate limits and quota keeps going",
+			jobs: []*jobs.TranslationJob{failed(`parse reply: "You exceeded your current quota; rate limit reached"`, resilience.FailureAIError)},
 		},
 		{
 			name: "a quota message on a queued row is ignored",

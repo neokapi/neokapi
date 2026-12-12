@@ -18,16 +18,22 @@ const (
 	// code: a file the format cannot read, a constraint the store refused.
 	// Its message is the platform's own and is shown as it is.
 	FailureOwn FailureClass = ""
-	// FailurePlatformAI is the platform's AI service refusing calls for a
-	// reason that is the platform's: its account quota or spend limit is used
-	// up, it rate limited past the retries, it answered with a server error,
-	// or it refused the platform's credentials or model. No item caused it,
-	// and every other call meets it too, so the run pauses and an operator is
-	// told rather than the customer.
+	// FailurePlatformAI is the platform's AI account refusing calls: the
+	// provider answered with a typed account-level status (401 or 403 on the
+	// platform's credentials, 402, or 429 for an exhausted quota or rate
+	// limit past the retries). No item caused it, so the run pauses and an
+	// operator is told rather than the customer. Only this class pauses a
+	// run, and only a typed status decides it, never the error's text, which
+	// can carry the tenant's content.
 	FailurePlatformAI FailureClass = "platform_ai"
 	// FailureAIRejected is an AI service refusing this one request, such as
 	// a validation error on content it cannot take. It is the item's failure.
 	FailureAIRejected FailureClass = "ai_rejected"
+	// FailureAIError is any other failure of an AI provider call: a server
+	// error, a timeout, an open breaker, a reply that could not be read. It
+	// says nothing about the account, so it is the item's failure, told in
+	// plain terms without the provider's text.
+	FailureAIError FailureClass = "ai_error"
 	// FailureWorkspaceAI is the workspace's own AI provider failing, for a
 	// workspace that brought its own key. Its account is the customer's.
 	FailureWorkspaceAI FailureClass = "workspace_ai"
@@ -65,37 +71,42 @@ type awsStatuser interface{ HTTPStatusCode() int }
 // ClassifyFailure decides whose a failure is. platform says the work ran on
 // the platform's AI account rather than a key the workspace brought.
 //
-// A failure from a provider call is known by its types: the aiguard mark, a
-// breaker refusal, or a provider's typed error. Its HTTP status decides
-// between the provider and the item: 400, 413 and 422 refuse the request
-// itself; anything else, an unknown status included, is the service's. A
-// failure with none of those types is the platform's own unless its text
-// reads as an account limit (ClassifyProviderLimit), which covers errors a
-// provider path returns without the guard.
+// It reads the error's types and never its text: the text can carry the
+// tenant's content (a source string, a file name, a model's echo), and a
+// tenant must not be able to word its way into the class that pauses the
+// platform. A failure from a provider call is known by the aiguard mark, a
+// breaker refusal, or a provider's typed error, and its typed HTTP status
+// decides: an account-level status (accountStatus) is the account's, 400, 413
+// and 422 refuse the request itself, and anything else, no status included,
+// is FailureAIError. A failure with none of those types is the platform's
+// own.
 func ClassifyFailure(err error, platform bool) FailureClass {
-	if err == nil {
+	if err == nil || errors.Is(err, context.Canceled) || !fromProvider(err) {
 		return FailureOwn
 	}
-	service := FailureWorkspaceAI
-	if platform {
-		service = FailurePlatformAI
-	}
-	if errors.Is(err, context.Canceled) {
-		return FailureOwn
-	}
-	if !fromProvider(err) {
-		if ClassifyProviderLimit(err.Error()) != NoProviderLimit {
-			return service
-		}
-		return FailureOwn
-	}
-	if ClassifyProviderLimit(err.Error()) != NoProviderLimit {
-		return service
-	}
-	if requestRefused(statusOf(err)) {
+	status := statusOf(err)
+	switch {
+	case accountStatus(status) && platform:
+		return FailurePlatformAI
+	case accountStatus(status):
+		return FailureWorkspaceAI
+	case requestRefused(status):
 		return FailureAIRejected
+	default:
+		return FailureAIError
 	}
-	return service
+}
+
+// accountStatus reports whether a provider's status speaks for the account
+// rather than for one request or one moment: refused credentials (401, 403),
+// payment required (402), or a quota or rate limit (429). A 429 reaches a
+// terminal failure only after the worker's retries.
+func accountStatus(status int) bool {
+	switch status {
+	case 401, 402, 403, 429:
+		return true
+	}
+	return false
 }
 
 func fromProvider(err error) bool {
@@ -113,6 +124,7 @@ func fromProvider(err error) bool {
 	return errors.As(err, &aws)
 }
 
+// statusOf is the HTTP status a provider's typed error carries, or 0.
 func statusOf(err error) int {
 	var hs httpStatuser
 	if errors.As(err, &hs) && hs.HTTPStatus() != 0 {
@@ -122,7 +134,7 @@ func statusOf(err error) int {
 	if errors.As(err, &aws) && aws.HTTPStatusCode() != 0 {
 		return aws.HTTPStatusCode()
 	}
-	return textStatus(err.Error())
+	return 0
 }
 
 // requestRefused reports whether a status refuses the request itself rather
@@ -149,10 +161,11 @@ func textStatus(msg string) int {
 	return n
 }
 
-// ClassifyFailureText classifies a failure from its text alone. It is the
-// fallback for a failure recorded without a class: a row written before the
-// class was stored, or a queue whose rows do not carry one. It reads the text
-// as the platform's account, the only one the platform holds by default.
+// ClassifyFailureText classifies a failure from its text alone, for wording
+// only: PublicReason uses it to keep a provider's text away from a failure
+// recorded without a class (a row written before the class was stored, or a
+// queue whose rows carry none). It never decides a pause or an outage: text
+// can carry the tenant's content.
 func ClassifyFailureText(msg string) FailureClass {
 	if msg == "" {
 		return FailureOwn
@@ -164,9 +177,11 @@ func ClassifyFailureText(msg string) FailureClass {
 	switch {
 	case status == 0:
 		return FailureOwn
+	case accountStatus(status):
+		return FailurePlatformAI
 	case requestRefused(status):
 		return FailureAIRejected
 	default:
-		return FailurePlatformAI
+		return FailureAIError
 	}
 }

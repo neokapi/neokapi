@@ -77,7 +77,9 @@ func publishJobFailed(bus platev.EventBus, job *TranslationJob, cause string) {
 	putIfSet(data, "push_id", job.PushID)
 	putIfSet(data, "step_id", job.StepID)
 	putIfSet(data, "initiator", job.CreatedBy)
-	putIfSet(data, "error_class", job.ErrorClass)
+	// Always present, empty for the work's own failure: the class was
+	// recorded, and a consumer must not re-derive it from the text.
+	data["error_class"] = job.ErrorClass
 
 	bus.Publish(platev.Event{
 		ID:        id.New(),

@@ -76,6 +76,7 @@ ai_outage.next_resume_at timestamp with time zone NOT NULL DEFAULT now()
 ai_outage.paused_runs integer NOT NULL DEFAULT 0
 ai_outage.probes integer NOT NULL DEFAULT 0
 ai_outage.started_at timestamp with time zone NULL
+ai_outage.suspected_at timestamp with time zone NULL
 ai_quotas.monthly_limit bigint NOT NULL DEFAULT 10000000
 ai_quotas.updated_at timestamp with time zone NOT NULL DEFAULT now()
 ai_quotas.workspace_id text NOT NULL DEFAULT ''::text

@@ -325,6 +325,9 @@ var JobMigrations = []storage.Migration{
 				id             SMALLINT PRIMARY KEY CHECK (id = 1),
 				-- NULL while the service works.
 				started_at     TIMESTAMPTZ,
+				-- Set when a job met an account-level refusal and the outage
+				-- is not yet confirmed; a probe confirms or clears it.
+				suspected_at   TIMESTAMPTZ,
 				last_error     TEXT NOT NULL DEFAULT '',
 				paused_runs    INT NOT NULL DEFAULT 0,
 				alerted_at     TIMESTAMPTZ,

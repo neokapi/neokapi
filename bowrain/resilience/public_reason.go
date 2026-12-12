@@ -14,6 +14,9 @@ const (
 	// ReasonAIRejected is told when the AI service refused this request
 	// itself (FailureAIRejected).
 	ReasonAIRejected = "The AI service could not process this content."
+	// ReasonAIError is told when an AI provider call failed for no reason
+	// the account or the request explains (FailureAIError).
+	ReasonAIError = "The AI service returned an error for this work."
 	// ReasonWorkspaceAI is told when the AI provider the workspace configured
 	// refused the work (FailureWorkspaceAI).
 	ReasonWorkspaceAI = "The AI provider configured for this workspace refused the request. Check its key, quota and model in the workspace's AI settings."
@@ -33,6 +36,8 @@ func PublicReason(class FailureClass, msg string) string {
 		return ReasonAIUnavailable
 	case FailureAIRejected:
 		return ReasonAIRejected
+	case FailureAIError:
+		return ReasonAIError
 	case FailureWorkspaceAI:
 		return ReasonWorkspaceAI
 	}

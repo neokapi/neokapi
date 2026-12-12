@@ -35,7 +35,11 @@ const outageFakeProvider aiprovider.ProviderID = "outage-fake"
 type outageFake struct {
 	mu       sync.Mutex
 	refusing string
-	calls    []string
+	// echo makes a refusal an untyped error that echoes the call's text with
+	// words about quota and rate limits, the shape a tenant's own content
+	// takes in an error a parse or the model's reply produced.
+	echo  bool
+	calls []string
 }
 
 var (
@@ -47,13 +51,21 @@ var (
 func (f *outageFake) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.refusing, f.calls = "", nil
+	f.refusing, f.echo, f.calls = "", false, nil
+}
+
+// refuseEchoing refuses the calls whose text contains text with an untyped
+// error carrying the tenant's words about quota and rate limits.
+func (f *outageFake) refuseEchoing(text string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.refusing, f.echo = text, true
 }
 
 func (f *outageFake) refuse(text string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.refusing = text
+	f.refusing, f.echo = text, false
 }
 
 // call records one call and reports the refusal it meets, if any.
@@ -62,6 +74,9 @@ func (f *outageFake) call(text string) error {
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, text)
 	if f.refusing != "" && (f.refusing == "*" || strings.Contains(text, f.refusing)) {
+		if f.echo {
+			return fmt.Errorf("parse the model's reply to %q: You exceeded your current quota; rate limit reached", text)
+		}
 		return &aiprovider.APIError{Provider: "openai", Status: 429, Body: spendLimitRefusal}
 	}
 	return nil
@@ -281,7 +296,15 @@ func TestAIOutage_PauseThenResumeWithoutDoubleWork(t *testing.T) {
 
 	open, err := h.outage.Open(ctx)
 	require.NoError(t, err)
-	assert.True(t, open, "the refused job opened the outage")
+	assert.False(t, open, "one job's refusal opens nothing until a probe confirms it")
+
+	// The probe is refused on the account too, which confirms the outage.
+	theOutageFake.refuse("*")
+	h.s.convergence.outageTick(ctx)
+	open, err = h.outage.Open(ctx)
+	require.NoError(t, err)
+	assert.True(t, open, "a refused probe confirms the job's refusal and opens the outage")
+	assert.Zero(t, h.alerts.Load(), "the alert waits for its tick")
 
 	// A second project's run, started during the outage, pauses before it
 	// reaches the service.
@@ -341,6 +364,70 @@ func TestAIOutage_PauseThenResumeWithoutDoubleWork(t *testing.T) {
 	assert.Equal(t, 3, h.frenchTargets(p2, "Bravo"))
 	assert.Equal(t, int32(1), h.alerts.Load())
 	assert.Zero(t, h.failures.Load())
+}
+
+// One workspace's refusal, which the probe does not confirm, pauses its own
+// run and nobody else's: a run that starts meanwhile goes ahead, the outage
+// never opens, no operator is alerted, and the paused run resumes.
+func TestAIOutage_UnconfirmedRefusalPausesNoOneElse(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	p1 := h.project("refused")
+	p2 := h.project("bystander")
+
+	theOutageFake.refuse("Bravo")
+	r1 := h.await(h.start(h.s, p1).ID)
+	require.Equal(t, bstore.ConvergenceRunPaused, r1.State)
+
+	// The service answers everyone else. A run that starts while the
+	// refusal is unconfirmed is not paused.
+	theOutageFake.refuse("")
+	r2 := h.await(h.start(h.s, p2).ID)
+	assert.Equal(t, bstore.ConvergenceRunConverged, r2.State, "another workspace's run goes ahead")
+
+	// The probe is answered: the suspicion clears, nothing opens, and the
+	// paused run resumes.
+	h.s.convergence.outageTick(ctx)
+	open, err := h.outage.Open(ctx)
+	require.NoError(t, err)
+	assert.False(t, open, "an unconfirmed refusal opens no outage")
+	assert.Equal(t, bstore.ConvergenceRunConverged, h.await(r1.ID).State, "the paused run resumes")
+	h.s.convergence.outageTick(ctx)
+	assert.Zero(t, h.alerts.Load(), "no operator is alerted for one request")
+}
+
+// A failure whose text reads as a quota or a rate limit, because it carries
+// the tenant's own content, is never taken for the account's: no run pauses
+// and no outage opens, even while the service would refuse a probe.
+func TestAIOutage_TenantTextOpensNothing(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	p := h.project("wordy")
+
+	theOutageFake.refuseEchoing("Bravo")
+	r := h.await(h.start(h.s, p).ID)
+	assert.NotEqual(t, bstore.ConvergenceRunPaused, r.State, "the tenant's words do not pause the run")
+
+	all, err := h.jobs.ListJobs(ctx, "_anon", 100)
+	require.NoError(t, err)
+	var failed int
+	for _, j := range all {
+		if j.Status == jobs.StatusFailed {
+			failed++
+			assert.Contains(t, j.Error, "quota", "the raw text is kept")
+			assert.NotEqual(t, string(resilience.FailurePlatformAI), j.ErrorClass)
+		}
+	}
+	require.Positive(t, failed)
+	assert.Positive(t, h.failures.Load(), "the workspace is told about its own failure")
+
+	// Even a probe the service would refuse finds nothing to confirm.
+	theOutageFake.refuse("*")
+	h.s.convergence.outageTick(ctx)
+	open, err := h.outage.Open(ctx)
+	require.NoError(t, err)
+	assert.False(t, open, "text never opens the outage")
+	assert.Zero(t, theOutageFake.callsWith("probe"), "nothing asked for a probe")
 }
 
 // outageSlotNow makes the next resume slot due, as the passing of the pace
@@ -409,9 +496,10 @@ func TestAIOutage_TwoServersResumeOneRun(t *testing.T) {
 	theOutageFake.refuse("*")
 	paused := h.await(h.start(h.s, p).ID)
 	require.Equal(t, bstore.ConvergenceRunPaused, paused.State)
-	_, recovered, err := h.outage.Recover(ctx)
+	// The suspicion clears, as an answered probe clears it.
+	_, cleared, err := h.outage.ClaimConfirm(ctx, 0)
 	require.NoError(t, err)
-	require.True(t, recovered)
+	require.True(t, cleared)
 	theOutageFake.refuse("")
 
 	second := h.server(h.s.JobQueue, nil)

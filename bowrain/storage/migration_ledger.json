@@ -82,7 +82,7 @@
     },
     "16": {
       "description": "the platform's AI outage state",
-      "identity": "beafc1a684d5e019559ffd2f0877b8fb",
+      "identity": "e8cbd08f12270099199f0890adef2cad",
       "names": ["the platform's AI outage state"]
     }
   },

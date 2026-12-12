@@ -20,7 +20,7 @@ func TestPublicReason(t *testing.T) {
 		},
 		{"a daily quota", "bedrock: ThrottlingException: Too many tokens per day", ReasonAIUnavailable},
 		{"throttling after retries", "translate batch: openai: API error 429: Rate limit reached for requests", ReasonAIUnavailable},
-		{"another provider error", `translate batch: anthropic: API error 500: {"type":"error","error":{"type":"api_error"}}`, ReasonAIUnavailable},
+		{"a server error", `translate batch: anthropic: API error 500: {"type":"error","error":{"type":"api_error"}}`, ReasonAIError},
 		{
 			"a Bedrock validation error is the request's, and its text stays out",
 			"translate chunk 0-2: bedrock: converse: operation error Bedrock Runtime: Converse, https response error StatusCode: 400, RequestID: 5c1e, ValidationException: Input is too long for requested model.",
@@ -43,6 +43,7 @@ func TestPublicReason_RecordedClassWins(t *testing.T) {
 	assert.Equal(t, msg, PublicReason(FailureOwn, msg))
 	assert.Equal(t, ReasonAIUnavailable, PublicReason(FailurePlatformAI, msg))
 	assert.Equal(t, ReasonAIRejected, PublicReason(FailureAIRejected, msg))
+	assert.Equal(t, ReasonAIError, PublicReason(FailureAIError, msg))
 	assert.Equal(t, ReasonWorkspaceAI, PublicReason(FailureWorkspaceAI, msg))
 }
 
@@ -72,12 +73,32 @@ func TestClassifyFailure(t *testing.T) {
 		{
 			"an unknown provider error wrapped by the translate step",
 			translateStep(MarkProviderError(errors.New("upstream said no"))),
-			true, FailurePlatformAI,
+			true, FailureAIError,
 		},
 		{
 			"an open breaker",
 			translateStep(&UnavailableError{Dependency: "ai:openai", Kind: KindAI}),
-			true, FailurePlatformAI,
+			true, FailureAIError,
+		},
+		{
+			"a provider timeout",
+			translateStep(MarkProviderError(fmt.Errorf("openai: request: %w", context.DeadlineExceeded))),
+			true, FailureAIError,
+		},
+		{
+			"a typed provider error with no status",
+			translateStep(MarkProviderError(&aiprovider.APIError{Provider: "openai", Status: 0, Body: "rate limit exceeded"})),
+			true, FailureAIError,
+		},
+		{
+			"a reply that echoes the tenant's content about rate limits and quota",
+			translateStep(MarkProviderError(errors.New(`parse the reply: "Your quota is exhausted. You exceeded your rate limit."`))),
+			true, FailureAIError,
+		},
+		{
+			"a 400 caused by the tenant's input, whose body mentions a quota",
+			translateStep(MarkProviderError(&aiprovider.APIError{Provider: "openai", Status: 400, Body: "insufficient_quota rate limit: invalid input"})),
+			true, FailureAIRejected,
 		},
 		{
 			"a spend limit",
@@ -87,6 +108,11 @@ func TestClassifyFailure(t *testing.T) {
 		{
 			"a server error",
 			translateStep(MarkProviderError(&aiprovider.APIError{Provider: "openai", Status: 503, Body: "busy"})),
+			true, FailureAIError,
+		},
+		{
+			"the platform's credentials forbidden",
+			translateStep(MarkProviderError(&aiprovider.APIError{Provider: "openai", Status: 403, Body: "forbidden"})),
 			true, FailurePlatformAI,
 		},
 		{
@@ -121,9 +147,14 @@ func TestClassifyFailure(t *testing.T) {
 			false, FailureWorkspaceAI,
 		},
 		{
-			"a quota read from text without the guard",
+			"text that reads as a quota decides nothing without a provider's type",
 			errors.New("bedrock: ThrottlingException: Too many tokens per day"),
-			true, FailurePlatformAI,
+			true, FailureOwn,
+		},
+		{
+			"a source string about a rate limit and a quota",
+			fmt.Errorf("read strings/en.json: %w", errors.New(`key "limits.quota": "You hit the rate limit; your quota is exceeded"`)),
+			true, FailureOwn,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

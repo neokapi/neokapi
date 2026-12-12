@@ -638,15 +638,19 @@ func jobFailureText(ev platev.Event, count int) (title, body string) {
 // failureReason is a failed job's reason as the people waiting on it read
 // it: a provider failure in plain terms, never the provider's own error body.
 func failureReason(ev platev.Event) string {
+	// PublicReason reads the text of a failure the worker recorded as its
+	// own too, for wording only: a provider's text stays out of what people
+	// read.
 	return resilience.PublicReason(eventFailureClass(ev), ev.Data["error"])
 }
 
 // eventFailureClass is the class of a failed job's failure: the one the worker
-// recorded, or, for a queue whose rows carry none (extraction, context scans),
-// the one its text reads as.
+// recorded, when the event carries the field (the translation worker always
+// sends it, empty for the work's own failure), or, for a queue whose rows
+// carry none (extraction, context scans), the one its text reads as.
 func eventFailureClass(ev platev.Event) resilience.FailureClass {
-	if c := resilience.FailureClass(ev.Data["error_class"]); c != resilience.FailureOwn {
-		return c
+	if c, recorded := ev.Data["error_class"]; recorded {
+		return resilience.FailureClass(c)
 	}
 	return resilience.ClassifyFailureText(ev.Data["error"])
 }

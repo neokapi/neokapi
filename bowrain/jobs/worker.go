@@ -526,11 +526,6 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 		if cerr := deps.JobStore.SetErrorClass(ctx, jobID, string(class)); cerr != nil {
 			slog.WarnContext(ctx, "recording the failure's class failed", "job_id", jobID, "error", cerr)
 		}
-		if class == resilience.FailurePlatformAI && deps.Outage != nil {
-			if _, oerr := deps.Outage.Enter(context.WithoutCancel(ctx), err.Error()); oerr != nil {
-				slog.WarnContext(ctx, "recording the AI outage failed", "job_id", jobID, "error", oerr)
-			}
-		}
 		// A circuit breaker rejected the call before it reached the provider.
 		// Defer the job without consuming a retry attempt.
 		if d := deferralFor(err); d != nil {
@@ -547,6 +542,7 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 				return d
 			}
 			// Deferral budget exhausted: DeferJob marked the job failed.
+			suspectOutage(ctx, deps, job, class, err)
 			emitLog(deps, job.StepID, "error",
 				d.dependency+" did not recover; giving up on this job.",
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "dependency": d.dependency})
@@ -565,6 +561,7 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 				return &transientError{err: err}
 			}
 			// Retry budget exhausted: RetryOrFail marked the job failed.
+			suspectOutage(ctx, deps, job, class, err)
 			emitLog(deps, job.StepID, "error",
 				"Translation failed after retries: "+err.Error(),
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
@@ -580,6 +577,7 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 				"job_id", jobID)
 			return nil
 		}
+		suspectOutage(ctx, deps, job, class, err)
 		emitLog(deps, job.StepID, "error",
 			"Translation failed: "+err.Error(),
 			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
@@ -614,6 +612,20 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 			"blocks": strconv.Itoa(job.DoneBlocks), "tokens": strconv.Itoa(job.TokensUsed)})
 
 	return nil
+}
+
+// suspectOutage asks for a probe of the platform's AI service when a job has
+// failed for good on an account-level refusal of the platform's key. It is
+// called only once the retries and deferrals are spent, and it opens nothing
+// itself: one job is one tenant's request, and only the probe the service
+// refuses the same way opens the outage (see AIOutageStore).
+func suspectOutage(ctx context.Context, deps *WorkerDeps, job *TranslationJob, class resilience.FailureClass, err error) {
+	if class != resilience.FailurePlatformAI || deps.Outage == nil || !job.IsPlatformProvider() {
+		return
+	}
+	if serr := deps.Outage.Suspect(context.WithoutCancel(ctx), err.Error()); serr != nil {
+		slog.WarnContext(ctx, "recording a suspected AI outage failed", "job_id", job.ID, "error", serr)
+	}
 }
 
 // deferInterruptedJob parks a job whose worker was told to stop mid-run. The

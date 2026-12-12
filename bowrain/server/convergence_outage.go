@@ -19,22 +19,30 @@ import (
 
 // Pause and resume on the platform's AI outage.
 //
-// The platform calls its AI service on its own account. When the service
-// refuses work for a reason that is the platform's (resilience.FailurePlatformAI:
-// an exhausted quota or spend limit, rate limiting past the retries, server
-// errors, refused credentials), a run that meets it pauses instead of failing:
+// The platform calls its AI service on its own account. When a job fails for
+// good on a typed account-level refusal of the platform's key
+// (resilience.FailurePlatformAI: an exhausted quota or spend limit, rate
+// limiting past the retries, refused credentials), its run pauses instead of
+// failing:
 //
 //   - its unstarted jobs are taken back (DeleteUnstartedPushJobs), so they
 //     neither reach the service nor count as failed work;
 //   - the job that met the failure is not announced to the workspace
 //     (jobs.announceJobFailure), and the run shows the paused state;
-//   - the outage opens in the shared ai_outage row (jobs.AIOutageStore),
-//     which every server and worker reads.
+//   - the worker records a suspected outage in the shared ai_outage row
+//     (jobs.AIOutageStore).
 //
-// Every server runs the outage monitor. On each tick one of them, chosen by
-// a conditional update on the row, may alert the operators (once per outage),
-// probe the service (with backoff), or resume one paused run (one per
-// interval across the platform). A resumed run is the paused row driven
+// A suspicion pauses no other workspace. Every server runs the outage
+// monitor, and on its next tick one of them probes the service: only a probe
+// the service refuses on the account the same way opens the outage, which
+// then pauses every run that starts. One tenant's request or content cannot
+// pause the platform. A probe the service answers clears the suspicion, and
+// the paused run resumes.
+//
+// On each tick one server, chosen by a conditional update on the row, may
+// confirm a suspicion, alert the operators (once per outage), probe the open
+// outage (with backoff), or resume one paused run (one per interval across
+// the platform). A resumed run is the paused row driven
 // again: it derives the project's pending work from the current state, so
 // what was translated before the pause is not translated again. A paused run
 // that a newer run of its project and stream replaced is marked superseded
@@ -56,13 +64,11 @@ func pausedStall(cause string) *stallError {
 	}
 }
 
-// jobFailureClass is the class a failed job's failure carries, read from its
-// text when it was recorded without one.
+// jobFailureClass is the class the worker recorded with a failed job's
+// failure. A job recorded without one is the work's own: the pause decision
+// never reads the error's text, which can carry the tenant's content.
 func jobFailureClass(j *jobs.TranslationJob) resilience.FailureClass {
-	if c := resilience.FailureClass(j.ErrorClass); c != resilience.FailureOwn {
-		return c
-	}
-	return resilience.ClassifyFailureText(j.Error)
+	return resilience.FailureClass(j.ErrorClass)
 }
 
 // aiOutageStop returns the stop that pauses a run when one of a pass's jobs
@@ -97,23 +103,15 @@ func (o *convergenceOrchestrator) holdUnstartedJobs(ctx context.Context, pushID 
 	}
 }
 
-// recordPause opens the outage, when the failure that paused the run has not
-// opened it already, and counts the run against it. cause is empty for a run
-// paused because the outage was already open.
+// recordPause counts a paused run against the outage. It opens nothing: the
+// worker recorded the suspicion, and the monitor's probe confirms it. cause is
+// empty for a run paused because the outage was already open.
 func (o *convergenceOrchestrator) recordPause(ctx context.Context, run *bstore.ConvergenceRun, cause string) {
 	slog.WarnContext(ctx, "convergence: run paused on the AI outage",
-		"run", run.ID, "project", run.ProjectID, "stream", run.Stream)
+		"run", run.ID, "project", run.ProjectID, "stream", run.Stream, "error", cause)
 	st := o.server.AIOutage
 	if st == nil {
 		return
-	}
-	if cause != "" {
-		entered, err := st.Enter(ctx, cause)
-		if err != nil {
-			slog.WarnContext(ctx, "convergence: recording the AI outage failed", "run", run.ID, "error", err)
-		} else if entered {
-			slog.WarnContext(ctx, "AI outage began", "run", run.ID, "error", cause)
-		}
 	}
 	if err := st.AddPausedRun(ctx); err != nil {
 		slog.WarnContext(ctx, "convergence: counting a paused run failed", "run", run.ID, "error", err)
@@ -193,8 +191,8 @@ func (o *convergenceOrchestrator) StartOutageMonitor() {
 	}()
 }
 
-// outageTick is one look at the outage: alert if due, probe if due, and
-// resume one paused run when the service is back.
+// outageTick is one look at the outage: confirm a suspicion, alert if due,
+// probe if due, and resume one paused run when the service is back.
 func (o *convergenceOrchestrator) outageTick(ctx context.Context) {
 	st := o.server.AIOutage
 	if st == nil {
@@ -205,6 +203,7 @@ func (o *convergenceOrchestrator) outageTick(ctx context.Context) {
 	} else if ok {
 		o.alertOutage(out)
 	}
+	o.confirmSuspicion(ctx)
 
 	open, err := st.Open(ctx)
 	if err != nil {
@@ -215,6 +214,39 @@ func (o *convergenceOrchestrator) outageTick(ctx context.Context) {
 		return
 	}
 	o.resumePaused(ctx)
+}
+
+// confirmSuspicion probes the service when a job recorded a suspected outage
+// and this server claimed the confirming probe. Only a probe the service
+// refuses on the account (resilience.FailurePlatformAI, read from the probe
+// error's types) opens the outage; any other answer clears the suspicion.
+func (o *convergenceOrchestrator) confirmSuspicion(ctx context.Context) {
+	st := o.server.AIOutage
+	cause, ok, err := st.ClaimConfirm(ctx, o.outage.probeBase)
+	if err != nil {
+		slog.WarnContext(ctx, "AI outage: claiming the confirming probe failed", "error", err)
+		return
+	}
+	if !ok {
+		return
+	}
+	pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	perr := o.probeAI(pctx)
+	if resilience.ClassifyFailure(perr, true) != resilience.FailurePlatformAI {
+		slog.InfoContext(ctx, "AI outage: a job's refusal was not confirmed by the probe; nothing paused beyond its run",
+			"job_error", cause, "probe_error", perr)
+		return
+	}
+	entered, err := st.Enter(ctx, cause)
+	if err != nil {
+		slog.WarnContext(ctx, "AI outage: opening the outage failed", "error", err)
+		return
+	}
+	if entered {
+		slog.WarnContext(ctx, "AI outage began: the probe confirmed a job's refusal",
+			"job_error", cause, "probe_error", perr)
+	}
 }
 
 // probeOutage probes the service when a probe is due and this server claimed
