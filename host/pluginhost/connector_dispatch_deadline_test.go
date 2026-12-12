@@ -93,4 +93,3 @@ func TestPushAndPullOutlastTheReportingDeadline(t *testing.T) {
 	err = d.Dispatch(ctx, client, SourceConnectorCall{Op: "pull"})
 	require.Error(t, err, "a pull still stops when kapi's own context ends")
 }
-
