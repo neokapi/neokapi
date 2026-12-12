@@ -647,6 +647,11 @@
       "description": "the convergence runs paused on an AI outage",
       "identity": "e411cdf10a5334d2b2afe6405a293292",
       "names": ["the convergence runs paused on an AI outage"]
+    },
+    "82": {
+      "description": "pull request impact heads: the latest head each pull request's report runs for",
+      "identity": "4b997976386e6a2cbd4c6fdee24e2c7e",
+      "names": ["pull request impact heads: the latest head each pull request's report runs for"]
     }
   },
   "tb_schema_migrations": {

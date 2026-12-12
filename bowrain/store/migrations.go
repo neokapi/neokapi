@@ -2571,4 +2571,24 @@ var Migrations = []storage.Migration{
 				ON convergence_runs(project_id) WHERE state = 'paused';
 		`,
 	},
+	{
+		Version:     82,
+		Description: "pull request impact heads: the latest head each pull request's report runs for",
+		SQL: `
+			-- One row per pull request the impact report covers, holding the
+			-- head commit of its latest push. A report run for any other head
+			-- has been superseded and stops, whichever server instance runs it.
+			-- comment_id is the report comment the server created, the only
+			-- comment it edits (0 until it writes one). The row is deleted
+			-- when the pull request closes.
+			CREATE TABLE IF NOT EXISTS pr_impact_heads (
+				repo       TEXT NOT NULL,
+				pr_number  INTEGER NOT NULL,
+				head_sha   TEXT NOT NULL,
+				comment_id BIGINT NOT NULL DEFAULT 0,
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (repo, pr_number)
+			);
+		`,
+	},
 }

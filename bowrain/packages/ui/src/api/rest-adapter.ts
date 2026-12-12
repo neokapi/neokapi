@@ -71,6 +71,7 @@ import type {
   CollectionInfo,
   CreateCollectionRequest,
   ConnectorInfo,
+  PullRequestCommentMode,
   ConnectorSyncStatus,
   ConnectorContentItem,
   PostHogConnectorConfig,
@@ -1353,6 +1354,17 @@ export class RestApiAdapter implements ApiAdapter {
     await this.fetchJSON(`/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}`, {
       method: "DELETE",
     });
+  }
+
+  async setPullRequestComment(
+    workspaceSlug: string,
+    connectorId: string,
+    mode: PullRequestCommentMode,
+  ): Promise<void> {
+    await this.fetchJSON(
+      `/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}/pull-request-comment`,
+      { method: "PUT", body: JSON.stringify({ mode }) },
+    );
   }
 
   async getConnectorStatus(

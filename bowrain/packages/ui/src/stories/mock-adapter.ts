@@ -1949,6 +1949,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     listConnectors: async () => [],
     addConnector: async (_ws, type) => ({ id: "conn-1", name: "", category: type }),
     removeConnector: async () => {},
+    setPullRequestComment: async () => {},
     getConnectorStatus: async (_ws, connectorId) => ({
       connectorId,
       lastSync: "",

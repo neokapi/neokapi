@@ -2677,7 +2677,18 @@ export interface ConnectorInfo {
   name: string;
   /** Connector category: "cms", "design", "marketing", … */
   category: string;
+  /** Connector type, such as "forge" for a repository connection. */
+  type?: string;
+  /** Stored config with secrets left blank. */
+  config?: Record<string, string>;
 }
+
+/**
+ * When a repository connection's pull request report adds a comment: on every
+ * pull request, only while the check has something to report (the default),
+ * or never.
+ */
+export type PullRequestCommentMode = "always" | "not_green" | "never";
 
 /**
  * A connector's sync state. Counts are best-effort — a connector reports what it

@@ -620,6 +620,10 @@ export class WailsApiAdapter implements ApiAdapter {
     await Backend.RemoveConnector(connectorId);
   }
 
+  setPullRequestComment(): Promise<void> {
+    throw new Error("pull request reports are not available in the desktop app");
+  }
+
   async getConnectorStatus(_ws: string, connectorId: string): Promise<ConnectorSyncStatus> {
     const s = (await Backend.GetConnectorStatus(connectorId)) as {
       connector_id: string;

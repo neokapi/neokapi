@@ -182,6 +182,9 @@ func (s *Server) HandleGitHubAppWebhook(c *echo.Context) error {
 	if event == "installation" || event == "installation_repositories" {
 		return s.recordInstallationEvent(c, body, event)
 	}
+	if event == "pull_request" {
+		return s.handlePullRequestEvent(c, body)
+	}
 	if event != "push" {
 		// ping, and every other type GitHub delivers to the one app hook,
 		// acknowledged; nothing downstream acts on them.

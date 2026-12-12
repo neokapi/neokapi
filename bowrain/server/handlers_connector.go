@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -191,6 +193,9 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.requireConnectorProjects(c, wsID, "", req.Config["project_id"]); err != nil {
+		return err
+	}
 	if err := s.requireAppRepoOwner(c, wsID, req.Type, req.Config); err != nil {
 		return err
 	}
@@ -266,6 +271,9 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 		}
 	}
 
+	if err := s.requireConnectorProjects(c, wsID, existing.Config["project_id"], req.Config["project_id"]); err != nil {
+		return err
+	}
 	if err := s.requireAppRepoOwner(c, wsID, connType, req.Config); err != nil {
 		return err
 	}
@@ -692,4 +700,57 @@ func (s *Server) requireAppRepoOwner(c *echo.Context, wsID, connType string, con
 		return notFound()
 	}
 	return nil
+}
+
+// requireConnectorProjects authorizes a connector write against the projects
+// it touches. stored is the project the connector is bound to now ("" on
+// create), requested the one the request names ("" when it names none). The
+// rule:
+//
+//   - stored, when set, is authorized, so nobody changes or moves a
+//     connector bound to a project they may not manage;
+//   - the effective project (requested, else stored) is authorized when it
+//     is set and differs from stored, so nobody binds one to such a project.
+//
+// project_id arrives in the request body, where ProjectAccessMiddleware's
+// guard (which reads path parameters) never sees it, so the route's own
+// permission context is the workspace's and each project is checked here.
+func (s *Server) requireConnectorProjects(c *echo.Context, wsID, stored, requested string) error {
+	effective := requested
+	if effective == "" {
+		effective = stored
+	}
+	if stored != "" {
+		if err := s.authorizeConnectorProject(c, wsID, stored); err != nil {
+			return err
+		}
+	}
+	if effective != "" && effective != stored {
+		if err := s.authorizeConnectorProject(c, wsID, effective); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// authorizeConnectorProject lets a connector be bound to project id only when
+// the project is in the caller's workspace and the caller may manage
+// connectors on it. It fails closed: a project that does not exist or sits in
+// another workspace answers 404 (as ProjectAccessMiddleware does, so the
+// response does not confirm it exists), a store that cannot answer answers
+// 5xx, and a project-level refusal answers 403, as
+// HandleBindInstallationRepo does.
+func (s *Server) authorizeConnectorProject(c *echo.Context, wsID, id string) error {
+	if s.ContentStore == nil {
+		return serverErrStatus(c, http.StatusServiceUnavailable, errors.New("project store not configured"))
+	}
+	p, err := s.ContentStore.GetProject(c.Request().Context(), id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows), err == nil && (p == nil || p.WorkspaceID != wsID):
+		_ = apiErr(c, http.StatusNotFound, "project not found")
+		return errAccessDenied
+	case err != nil:
+		return serverErr(c, fmt.Errorf("read the connector's project: %w", err))
+	}
+	return s.requireOnProject(c, p, platauth.PermManageConnectors)
 }

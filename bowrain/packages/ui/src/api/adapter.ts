@@ -63,6 +63,7 @@ import type {
   CollectionInfo,
   CreateCollectionRequest,
   ConnectorInfo,
+  PullRequestCommentMode,
   ConnectorSyncStatus,
   ConnectorContentItem,
   PostHogConnectorConfig,
@@ -534,6 +535,12 @@ export interface ApiAdapter {
     config: Record<string, string>,
   ): Promise<ConnectorInfo>;
   removeConnector(workspaceSlug: string, connectorId: string): Promise<void>;
+  /** Sets when a repository connection's pull request report comments. */
+  setPullRequestComment(
+    workspaceSlug: string,
+    connectorId: string,
+    mode: PullRequestCommentMode,
+  ): Promise<void>;
   // GitHub App post-install setup: the repositories an installation covers
   // (annotated with existing bindings), and binding one to a project, which
   // creates an app-auth forge connector server-side.

@@ -26,6 +26,7 @@ import {
   SheetTitle,
   Skeleton,
   PageContainer,
+  SettingsRow,
 } from "@neokapi/ui-primitives";
 import {
   AlertTriangle,
@@ -46,7 +47,12 @@ import { useApi } from "../context/ApiContext";
 import { useAnalytics } from "../context/AnalyticsContext";
 import { AnalyticsEvents } from "../analytics-events";
 import { fetchConnectorStatuses } from "../api/connector-status";
-import type { ConnectorInfo, ConnectorContentItem, ConnectorSyncStatus } from "../types/api";
+import type {
+  ConnectorInfo,
+  ConnectorContentItem,
+  ConnectorSyncStatus,
+  PullRequestCommentMode,
+} from "../types/api";
 
 // ---------------------------------------------------------------------------
 // Connector type catalog
@@ -515,6 +521,10 @@ function ConnectorRow({
         </div>
       </div>
 
+      {connector.type === "forge" && (
+        <PullRequestCommentSetting connector={connector} workspaceSlug={workspaceSlug} />
+      )}
+
       {feedback && <p className="text-muted-foreground mt-3 text-xs">{feedback}</p>}
       {actionError && (
         <p className="text-destructive mt-3 flex items-start gap-1.5 text-xs">
@@ -547,6 +557,76 @@ function ConnectorRow({
         connectorName={displayName}
       />
     </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pull request comment setting
+// ---------------------------------------------------------------------------
+
+function parseCommentMode(value: string | undefined): PullRequestCommentMode {
+  return value === "always" || value === "never" ? value : "not_green";
+}
+
+/**
+ * When the repository connection's pull request report adds a comment. The
+ * check run appears on every pull request whatever this says.
+ */
+function PullRequestCommentSetting({
+  connector,
+  workspaceSlug,
+}: {
+  connector: ConnectorInfo;
+  workspaceSlug: string;
+}) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const stored = parseCommentMode(connector.config?.pr_comment);
+  const [mode, setMode] = useState<PullRequestCommentMode>(stored);
+  const [error, setError] = useState<string | null>(null);
+  const controlId = `pr-comment-${connector.id}`;
+
+  const saveMutation = useMutation({
+    mutationFn: (next: PullRequestCommentMode) =>
+      api.setPullRequestComment(workspaceSlug, connector.id, next),
+    onMutate: () => setError(null),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["connectors", workspaceSlug] });
+    },
+    onError: (e) => {
+      setMode(stored);
+      setError(errorMessage(e));
+    },
+  });
+
+  return (
+    <div className="border-border mt-3 border-t pt-1">
+      <SettingsRow
+        label="Pull request comment"
+        htmlFor={controlId}
+        help="Bowrain reports each pull request's content impact as a check. The comment repeats it on the pull request."
+      >
+        <Select
+          value={mode}
+          disabled={saveMutation.isPending}
+          onValueChange={(v) => {
+            const next = parseCommentMode(v);
+            setMode(next);
+            saveMutation.mutate(next);
+          }}
+        >
+          <SelectTrigger id={controlId} data-testid={`connector-pr-comment-${connector.id}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="not_green">When the check has something to report</SelectItem>
+            <SelectItem value="always">On every pull request</SelectItem>
+            <SelectItem value="never">Never</SelectItem>
+          </SelectContent>
+        </Select>
+        {error && <p className="text-destructive mt-1 text-xs">{error}</p>}
+      </SettingsRow>
+    </div>
   );
 }
 
