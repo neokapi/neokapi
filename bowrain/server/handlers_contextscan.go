@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -257,7 +258,7 @@ func (s *Server) HandleGetContextScan(c *echo.Context) error {
 		"tokens_used": job.TokensUsed,
 	}
 	if job.Error != "" {
-		resp["error"] = job.Error
+		resp["error"] = resilience.PublicReason(job.Error)
 	}
 	if job.Status == jobs.ContextScanStatusCompleted && len(job.Result) > 0 {
 		resp["draft"] = job.Result

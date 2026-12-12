@@ -9,6 +9,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 )
@@ -55,7 +56,7 @@ func toConvergenceRunView(r *bstore.ConvergenceRun) convergenceRunView {
 		Passes:          r.Passes,
 		Locales:         r.Standing,
 		FailingChecks:   r.FailingChecks,
-		Error:           r.Error,
+		Error:           resilience.PublicReason(r.Error),
 		StallReason:     r.StallReason,
 		CurrentStage:    r.CurrentStage,
 		CurrentLocale:   r.CurrentLocale,

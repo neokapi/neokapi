@@ -14,6 +14,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/mailer"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 )
@@ -136,7 +137,10 @@ func TestJobFailureSummonsTheInitiator(t *testing.T) {
 	assert.Equal(t, "high", told[0].Priority)
 	assert.Contains(t, told[0].Title, "translation job did not finish")
 	assert.Contains(t, told[0].Body, "en.json → nb")
-	assert.Contains(t, told[0].Body, "invalid api key")
+	// The provider's account and error body are the platform's: the person
+	// waiting on the work reads what it means for them.
+	assert.Contains(t, told[0].Body, resilience.ReasonAIError)
+	assert.NotContains(t, told[0].Body, "invalid api key")
 	assert.Equal(t, "/acme/p/proj-1/s/main/runs", told[0].LinkURL)
 
 	assert.Empty(t, notificationsFor(t, h, "owner"), "the owners are the fallback, not an addition")
@@ -148,7 +152,8 @@ func TestJobFailureSummonsTheInitiator(t *testing.T) {
 	assert.Equal(t, "t@acme.test", msg.to)
 	assert.Contains(t, msg.subject, "translation job did not finish")
 	assert.Contains(t, msg.body, "https://app.example.test/acme/p/proj-1/s/main/runs")
-	assert.Contains(t, msg.body, "invalid api key")
+	assert.Contains(t, msg.body, resilience.ReasonAIError)
+	assert.NotContains(t, msg.body, "invalid api key")
 }
 
 // A job the platform started itself names no initiator, and the failure belongs

@@ -8,6 +8,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -232,7 +233,7 @@ func (s *Server) HandleGetJob(c *echo.Context) error {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})
 	}
 
-	return c.JSON(http.StatusOK, job)
+	return c.JSON(http.StatusOK, publicJob(job))
 }
 
 // jobInRequestWorkspace reports whether the job belongs to the workspace the
@@ -257,7 +258,22 @@ func (s *Server) HandleListJobs(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	return c.JSON(http.StatusOK, jobList)
+	public := make([]*jobs.TranslationJob, len(jobList))
+	for i, j := range jobList {
+		public[i] = publicJob(j)
+	}
+	return c.JSON(http.StatusOK, public)
+}
+
+// publicJob is a job as the workspace sees it: its failure reason in plain
+// terms (resilience.PublicReason). The stored job keeps the provider's text.
+func publicJob(j *jobs.TranslationJob) *jobs.TranslationJob {
+	if j == nil || j.Error == "" {
+		return j
+	}
+	out := *j
+	out.Error = resilience.PublicReason(j.Error)
+	return &out
 }
 
 // HandleGetAIUsage returns the AI usage summary for a workspace.
