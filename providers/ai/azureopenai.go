@@ -129,7 +129,7 @@ func (p *AzureOpenAIProvider) Chat(ctx context.Context, messages []Message) (*Ch
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("azureopenai: API error %d: %s", httpResp.StatusCode, string(respBody))
+		return nil, &APIError{Provider: "azureopenai", Status: httpResp.StatusCode, Body: string(respBody)}
 	}
 
 	// Azure OpenAI returns the same response format as OpenAI.
@@ -211,7 +211,7 @@ func (p *AzureOpenAIProvider) ChatStructured(ctx context.Context, messages []Mes
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("azureopenai: API error %d: %s", httpResp.StatusCode, string(respBody))
+		return nil, &APIError{Provider: "azureopenai", Status: httpResp.StatusCode, Body: string(respBody)}
 	}
 
 	var apiResp openaiResponse

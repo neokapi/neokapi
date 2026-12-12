@@ -13,6 +13,8 @@ import type { ConvergenceRun } from "../types/api";
  *  - needs_credits    → "Out of credits, N translations left for the AI" + Buy credits
  *  - quota_exceeded   → "AI usage limit reached" (resume when the limit resets)
  *  - no_target_locales → "No target languages configured" (add one in settings)
+ *  - paused           → "Paused" (the AI service is unavailable; resumes on its own)
+ *  - superseded       → "Replaced by a newer run"
  *  - parked (checks)  → "Waiting for review" + Open review
  *  - running w/ frozen last_activity → "waiting…"
  *
@@ -177,6 +179,26 @@ function stallBanner(
   },
 ): ReactNode {
   const reason = run.stall_reason;
+
+  if (run.state === "paused") {
+    return (
+      <BannerAlert
+        variant="warning"
+        title="Paused"
+        body="The AI service is unavailable on our side. We have been alerted, and this work resumes on its own when it is back. Work so far is saved."
+      />
+    );
+  }
+
+  if (run.state === "superseded") {
+    return (
+      <BannerAlert
+        variant="info"
+        title="Replaced by a newer run"
+        body="This run was paused while the AI service was unavailable. A newer run for this project started since, so this one did not resume."
+      />
+    );
+  }
 
   if (reason === "source_not_ready" || (run.blocked_on_source ?? 0) > 0) {
     const n = run.blocked_on_source ?? 0;

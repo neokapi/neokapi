@@ -116,7 +116,7 @@ func (p *OpenAIProvider) complete(ctx context.Context, body openaiRequest) (*Cha
 			continue
 		}
 		if status != http.StatusOK {
-			return nil, fmt.Errorf("openai: API error %d: %s", status, string(respBody))
+			return nil, &APIError{Provider: "openai", Status: status, Body: string(respBody)}
 		}
 		return resp, nil
 	}

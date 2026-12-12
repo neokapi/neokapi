@@ -187,6 +187,11 @@ type Server struct {
 	// QuotaStore tracks AI token usage per workspace. Nil when quota tracking is not configured.
 	QuotaStore jobs.QuotaStore
 
+	// AIOutage is the platform's AI outage state, shared with every server
+	// and worker (convergence_outage.go). Nil when the job system is not
+	// configured, which pauses nothing.
+	AIOutage *jobs.AIOutageStore
+
 	// SweepStore persists model recommendation sweep measurements (measured
 	// steerability). Nil when the job system is not configured.
 	SweepStore jobs.ModelSweepStore
@@ -656,6 +661,7 @@ func NewServer(cfg Config) *Server {
 				s.RecipeChangeStore = pgStore
 			}
 			s.QuotaStore = pg.Quota
+			s.AIOutage = jobs.NewAIOutageStore(pg.DB)
 			s.SweepStore = pg.Sweep
 			s.wsStores.pgDB = pg.DB
 			if pgStore, ok := pg.Content.(*bstore.PostgresStore); ok {
@@ -801,6 +807,9 @@ func NewServer(cfg Config) *Server {
 		// renews are left alone. Startup wiring, no request context exists yet.
 		s.convergence.SweepInterruptedRuns(context.Background())
 		s.convergence.StartHeartbeat()
+		// Alert on, probe, and recover from the platform's AI outage, and
+		// resume the runs it paused.
+		s.convergence.StartOutageMonitor()
 		s.subscribeConvergeOnPush()
 		s.subscribeForgeDelivery()
 		// Governed review → delivery continuation (RV-B): when a project's review

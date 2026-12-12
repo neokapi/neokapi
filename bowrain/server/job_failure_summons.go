@@ -14,6 +14,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/mailer"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/partjoin"
 )
@@ -119,7 +120,7 @@ var (
 // every job it stops; "openai: API error 401" and "openai: API error 429" stay
 // two causes.
 func jobFailureCause(ev platev.Event) string {
-	reason := strings.ToLower(ev.Data["error"])
+	reason := strings.ToLower(failureReason(ev))
 	for _, v := range []string{
 		ev.Data["job_id"], ev.Data["item"], ev.Data["target_locale"],
 		ev.Data["push_id"], ev.Data["step_id"], ev.ProjectID,
@@ -180,6 +181,14 @@ func (s *Server) subscribeJobFailures() {
 func (s *Server) summonOnJobFailure(ctx context.Context, ev platev.Event) {
 	jobID := ev.Data["job_id"]
 	if jobID == "" || s.NotificationDispatcher == nil {
+		return
+	}
+	if eventFailureClass(ev) == resilience.FailurePlatformAI {
+		// The platform's AI service refused the work, which is ours to fix:
+		// the operators are alerted once for the outage, and a paused run
+		// resumes on its own. Nobody in the workspace is told.
+		slog.InfoContext(ctx, "job failed on the platform's AI outage; nobody in the workspace is told",
+			"job_id", jobID, "job_kind", ev.Data["job_kind"])
 		return
 	}
 	if s.NotificationStore == nil {
@@ -432,7 +441,7 @@ func (s *Server) sendJobFailureMail(ctx context.Context, group []pendingFailureM
 			wsName = ws.Name
 		}
 	}
-	reason := first.ev.Data["error"]
+	reason := failureReason(first.ev)
 	if reason == "" {
 		reason = "No reason was recorded."
 	}
@@ -618,12 +627,32 @@ func jobFailureText(ev platev.Event, count int) (title, body string) {
 		return jobFailureTitle(ev), jobFailureBody(ev)
 	}
 	title = fmt.Sprintf("%d %s jobs did not finish", count, jobKindProse(ev.Data["job_kind"]))
-	reason := strings.TrimRight(ev.Data["error"], ". ")
+	reason := strings.TrimRight(failureReason(ev), ". ")
 	if reason == "" {
 		reason = "no reason was recorded"
 	}
 	body = "They stopped for the same reason: " + reason + ". The latest was " + jobFailureSubject(ev) + "."
 	return title, body
+}
+
+// failureReason is a failed job's reason as the people waiting on it read
+// it: a provider failure in plain terms, never the provider's own error body.
+func failureReason(ev platev.Event) string {
+	// PublicReason reads the text of a failure the worker recorded as its
+	// own too, for wording only: a provider's text stays out of what people
+	// read.
+	return resilience.PublicReason(eventFailureClass(ev), ev.Data["error"])
+}
+
+// eventFailureClass is the class of a failed job's failure: the one the worker
+// recorded, when the event carries the field (the translation worker always
+// sends it, empty for the work's own failure), or, for a queue whose rows
+// carry none (extraction, context scans), the one its text reads as.
+func eventFailureClass(ev platev.Event) resilience.FailureClass {
+	if c, recorded := ev.Data["error_class"]; recorded {
+		return resilience.FailureClass(c)
+	}
+	return resilience.ClassifyFailureText(ev.Data["error"])
 }
 
 // jobFailureTitle is the one line that has to carry the failure, in the
@@ -635,7 +664,7 @@ func jobFailureTitle(ev platev.Event) string {
 // jobFailureBody says what stopped and why, in that order.
 func jobFailureBody(ev platev.Event) string {
 	subject := jobFailureSubject(ev)
-	if reason := ev.Data["error"]; reason != "" {
+	if reason := failureReason(ev); reason != "" {
 		return subject + ": " + reason
 	}
 	return subject + " stopped before it finished, with no reason recorded."

@@ -74,6 +74,16 @@
       "description": "the one block a re-draft job drafts",
       "identity": "ea12b48e9e6251692fa96b619c81dcb4",
       "names": ["the one block a re-draft job drafts"]
+    },
+    "15": {
+      "description": "whose a job's failure is",
+      "identity": "59a75661953602bca2a94a3feacef96a",
+      "names": ["whose a job's failure is"]
+    },
+    "16": {
+      "description": "the platform's AI outage state",
+      "identity": "e8cbd08f12270099199f0890adef2cad",
+      "names": ["the platform's AI outage state"]
     }
   },
   "knowledge_schema_migrations": {
@@ -634,6 +644,11 @@
       "names": ["the text index filled for the blocks and translations written before it"]
     },
     "81": {
+      "description": "the convergence runs paused on an AI outage",
+      "identity": "e411cdf10a5334d2b2afe6405a293292",
+      "names": ["the convergence runs paused on an AI outage"]
+    },
+    "82": {
       "description": "pull request impact heads: the latest head each pull request's report runs for",
       "identity": "4b997976386e6a2cbd4c6fdee24e2c7e",
       "names": ["pull request impact heads: the latest head each pull request's report runs for"]

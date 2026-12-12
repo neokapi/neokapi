@@ -21,7 +21,7 @@ const QuotaSkipPrefix = "skipped: the AI provider's quota is exhausted"
 // write is cancelled too, which stops it at its next chunk. The skipped jobs'
 // queue messages are acked unrun, because a claim needs a queued row. Returns
 // how many were skipped.
-func skipQueuedPushSiblings(ctx context.Context, store JobStore, job *TranslationJob, cause error) int {
+func skipQueuedPushSiblings(ctx context.Context, store JobStore, job *TranslationJob, cause error, class resilience.FailureClass) int {
 	if job.PushID == "" || cause == nil {
 		return 0
 	}
@@ -44,6 +44,11 @@ func skipQueuedPushSiblings(ctx context.Context, store JobStore, job *Translatio
 		}
 		if ok {
 			skipped++
+			// The sibling carries the class of the failure that stopped it,
+			// so it is told and counted as the batch's cause.
+			if err := store.SetErrorClass(ctx, sib.ID, string(class)); err != nil {
+				slog.WarnContext(ctx, "quota skip: record failure class failed", "job_id", sib.ID, "error", err)
+			}
 		}
 	}
 	if skipped > 0 {

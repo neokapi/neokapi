@@ -46,6 +46,16 @@ type JobStore interface {
 	// owns or a person asked to stop.
 	CompleteJob(ctx context.Context, id string, epoch int64) (owner bool, err error)
 	DeleteJob(ctx context.Context, id string) error
+	// SetErrorClass records whose a job's failure is (resilience.FailureClass)
+	// beside its error. The worker writes it before the write that makes the
+	// job failed, so a reader that sees the failure sees its class too.
+	SetErrorClass(ctx context.Context, id, class string) error
+	// DeleteUnstartedPushJobs removes the push's jobs that never started: the
+	// queued ones, and the ones a stopped batch skipped before they ran
+	// (error 'skipped: …' with no block done). A run that pauses calls it, so
+	// the work it had not started is neither run later nor counted as failed.
+	// Returns how many it removed.
+	DeleteUnstartedPushJobs(ctx context.Context, pushID string) (int, error)
 	ListJobsByPushID(ctx context.Context, pushID string) ([]*TranslationJob, error)
 	// CountActivePushApplies counts the sync pushes for a project's stream that
 	// are queued or being applied. An empty stream is main.
@@ -289,6 +299,45 @@ var JobMigrations = []storage.Migration{
 				ADD COLUMN IF NOT EXISTS redraft_block TEXT NOT NULL DEFAULT '';
 		`,
 	},
+	{
+		Version:     15,
+		Description: "whose a job's failure is",
+		SQL: `
+			-- The class of the failure in error (resilience.FailureClass):
+			-- '' for the platform's own, platform_ai, ai_rejected or
+			-- workspace_ai. Decided from the error's types where the job
+			-- failed, so nothing downstream parses a provider's text.
+			ALTER TABLE translation_jobs
+				ADD COLUMN IF NOT EXISTS error_class TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     16,
+		Description: "the platform's AI outage state",
+		SQL: `
+			-- One row: whether the platform's AI service is refusing work for
+			-- a reason that is the platform's (resilience.FailurePlatformAI).
+			-- Every server and worker reads and claims it, so an outage is
+			-- alerted once, probed by one process at a time, and its paused
+			-- runs resumed at a pace the whole platform shares (AIOutageStore).
+			-- Times are the database's clock, the one every process compares.
+			CREATE TABLE IF NOT EXISTS ai_outage (
+				id             SMALLINT PRIMARY KEY CHECK (id = 1),
+				-- NULL while the service works.
+				started_at     TIMESTAMPTZ,
+				-- Set when a job met an account-level refusal and the outage
+				-- is not yet confirmed; a probe confirms or clears it.
+				suspected_at   TIMESTAMPTZ,
+				last_error     TEXT NOT NULL DEFAULT '',
+				paused_runs    INT NOT NULL DEFAULT 0,
+				alerted_at     TIMESTAMPTZ,
+				probes         INT NOT NULL DEFAULT 0,
+				next_probe_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				next_resume_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			);
+			INSERT INTO ai_outage (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+		`,
+	},
 }
 
 // jobStore implements JobStore using PostgreSQL.
@@ -331,7 +380,7 @@ func (s *jobStore) GetJob(ctx context.Context, id string) (*TranslationJob, erro
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
 		 FROM translation_jobs WHERE id = $1`, id)
 	return scanJob(row)
 }
@@ -343,7 +392,7 @@ func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, limit int
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
 		 FROM translation_jobs
 		 WHERE workspace_slug = $1
 		 ORDER BY created_at DESC
@@ -613,7 +662,7 @@ func (s *jobStore) PushParts(ctx context.Context, pushID string) (string, error)
 func (s *jobStore) CompleteJob(ctx context.Context, id string, epoch int64) (bool, error) {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE translation_jobs
-		 SET status = 'completed', error = '', updated_at = NOW()
+		 SET status = 'completed', error = '', error_class = '', updated_at = NOW()
 		 WHERE id = $1 AND status = 'processing' AND claim_epoch = $2`, id, epoch)
 	if err != nil {
 		return false, fmt.Errorf("complete job: %w", err)
@@ -657,11 +706,35 @@ func (s *jobStore) DeleteJob(ctx context.Context, id string) error {
 	return nil
 }
 
+func (s *jobStore) SetErrorClass(ctx context.Context, id, class string) error {
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE translation_jobs SET error_class = $1 WHERE id = $2`, class, id); err != nil {
+		return fmt.Errorf("set error class: %w", err)
+	}
+	return nil
+}
+
+func (s *jobStore) DeleteUnstartedPushJobs(ctx context.Context, pushID string) (int, error) {
+	if pushID == "" {
+		return 0, nil
+	}
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM translation_jobs
+		 WHERE push_id = $1
+		   AND (status = 'queued'
+		        OR (status = 'failed' AND error LIKE 'skipped:%' AND done_blocks = 0))`, pushID)
+	if err != nil {
+		return 0, fmt.Errorf("delete unstarted push jobs: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
 func (s *jobStore) ListJobsByPushID(ctx context.Context, pushID string) ([]*TranslationJob, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
 		 FROM translation_jobs
 		 WHERE push_id = $1
 		 ORDER BY created_at ASC`, pushID)
@@ -724,7 +797,7 @@ func scanJob(row *sql.Row) (*TranslationJob, error) {
 	err := row.Scan(
 		&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 		&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock)
+		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass)
 	if err != nil {
 		return nil, fmt.Errorf("scan job: %w", err)
 	}
@@ -741,7 +814,7 @@ func scanJobs(rows *sql.Rows) ([]*TranslationJob, error) {
 		err := rows.Scan(
 			&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 			&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock)
+			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass)
 		if err != nil {
 			return nil, fmt.Errorf("scan job row: %w", err)
 		}

@@ -111,21 +111,28 @@ type guarded struct {
 }
 
 func (g *guarded) Translate(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
-	return resilience.Do(ctx, g.breaker, func(ctx context.Context) (*aiprovider.TranslateResponse, error) {
+	return marked(resilience.Do(ctx, g.breaker, func(ctx context.Context) (*aiprovider.TranslateResponse, error) {
 		return g.LLMProvider.Translate(ctx, req)
-	})
+	}))
 }
 
 func (g *guarded) Chat(ctx context.Context, messages []aiprovider.Message) (*aiprovider.ChatResponse, error) {
-	return resilience.Do(ctx, g.breaker, func(ctx context.Context) (*aiprovider.ChatResponse, error) {
+	return marked(resilience.Do(ctx, g.breaker, func(ctx context.Context) (*aiprovider.ChatResponse, error) {
 		return g.LLMProvider.Chat(ctx, messages)
-	})
+	}))
 }
 
 func (g *guarded) ChatStructured(ctx context.Context, messages []aiprovider.Message, schema aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
-	return resilience.Do(ctx, g.breaker, func(ctx context.Context) (*aiprovider.ChatResponse, error) {
+	return marked(resilience.Do(ctx, g.breaker, func(ctx context.Context) (*aiprovider.ChatResponse, error) {
 		return g.LLMProvider.ChatStructured(ctx, messages, schema)
-	})
+	}))
+}
+
+// marked marks a failed call as the provider's (resilience.ProviderError), so
+// the worker that records the failure knows where it came from however the
+// layers above wrap it. The error text is unchanged.
+func marked[T any](resp T, err error) (T, error) {
+	return resp, resilience.MarkProviderError(err)
 }
 
 type guardedStreaming struct {
@@ -134,15 +141,15 @@ type guardedStreaming struct {
 }
 
 func (g *guardedStreaming) ChatStream(ctx context.Context, messages []aiprovider.Message, onEvent func(aiprovider.ChatStreamEvent)) (*aiprovider.ChatResponse, error) {
-	return resilience.Do(ctx, g.breaker, func(ctx context.Context) (*aiprovider.ChatResponse, error) {
+	return marked(resilience.Do(ctx, g.breaker, func(ctx context.Context) (*aiprovider.ChatResponse, error) {
 		return g.stream.ChatStream(ctx, messages, onEvent)
-	})
+	}))
 }
 
 func (g *guardedStreaming) ChatStructuredStream(ctx context.Context, messages []aiprovider.Message, schema aiprovider.JSONSchema, onEvent func(aiprovider.ChatStreamEvent)) (*aiprovider.ChatResponse, error) {
-	return resilience.Do(ctx, g.breaker, func(ctx context.Context) (*aiprovider.ChatResponse, error) {
+	return marked(resilience.Do(ctx, g.breaker, func(ctx context.Context) (*aiprovider.ChatResponse, error) {
 		return g.stream.ChatStructuredStream(ctx, messages, schema, onEvent)
-	})
+	}))
 }
 
 // Compile-time proof that the guards keep the interfaces they claim.
