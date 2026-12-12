@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -103,12 +104,14 @@ func extractionStoreTests(t *testing.T, store ExtractionJobStore) {
 		pushA := "push-" + uuid.NewString()[:8]
 		pushB := "push-" + uuid.NewString()[:8]
 
-		for _, pid := range []string{pushA, pushA, pushB} {
+		// Three files: one file has at most one queued job, so jobs of the
+		// same file would join.
+		for i, pid := range []string{pushA, pushA, pushB} {
 			job := &ExtractionJob{
 				ID:            uuid.NewString(),
 				WorkspaceSlug: "ws",
 				ProjectID:     "p1",
-				ItemName:      "file.json",
+				ItemName:      fmt.Sprintf("file-%d.json", i),
 				Locale:        "en-US",
 				PushID:        pid,
 				Status:        ExtractionStatusQueued,

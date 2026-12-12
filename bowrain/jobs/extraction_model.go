@@ -35,7 +35,11 @@ type ExtractionJob struct {
 	TotalBlocks  int                 `json:"total_blocks"`
 	DoneBlocks   int                 `json:"done_blocks"`
 	ItemsCreated int                 `json:"items_created"` // review queue items created
-	Error        string              `json:"error,omitempty"`
-	CreatedAt    time.Time           `json:"created_at"`
-	UpdatedAt    time.Time           `json:"updated_at"`
+	// SkippedBlocks counts the blocks the job did not send to the model
+	// because an earlier extraction had already read the same text under the
+	// same settings.
+	SkippedBlocks int       `json:"skipped_blocks"`
+	Error         string    `json:"error,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
