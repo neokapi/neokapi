@@ -28,14 +28,20 @@ type pgStore struct {
 
 var _ blockstore.TextSearcher = (*pgStore)(nil)
 
-// candidatePage is how many candidate blocks one query hands back, and so how
-// many blocks EachBlockText holds at once. It bounds the size of a page, never
-// the size of the answer: EachBlockText reads page after page, keyed on the
-// block id, until the candidates run out, so a term used in more blocks than a
-// page holds is still visited in every one of them.
-const candidatePage = 500
+// candidatePage is how many candidate block ids one query hands back. It
+// bounds the size of a page, never the size of the answer: EachBlockText reads
+// page after page, keyed on the block id, until the candidates run out, so a
+// term used in more blocks than a page holds is still visited in every one of
+// them.
+const candidatePage = 5000
 
-// EachBlockText implements blockstore.TextSearcher over the stored runs.
+// blockPage is how many candidate blocks EachBlockText reads, and so holds, at
+// once.
+const blockPage = 500
+
+// EachBlockText implements blockstore.TextSearcher over the block_texts
+// trigram index, which triggers on blocks and translations keep in step with
+// every write (store migration 79).
 //
 // The query narrows; it does not decide. Every candidate is read back through
 // the ordinary block-fetch path and verified against blockstore.BlockTexts —
@@ -83,39 +89,9 @@ func (s *pgStore) EachBlockText(ctx context.Context, needle string, opts blockst
 		}
 		after = ids[len(ids)-1]
 
-		rows, err := s.opts.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
-			ProjectID: s.opts.ProjectID,
-			Stream:    s.opts.Stream,
-			IDs:       ids,
-		})
-		if err != nil {
-			return fmt.Errorf("bowrain/blockstore: read text candidates: %w", err)
-		}
-		slices.SortFunc(rows, func(a, b *venue.StoredBlock) int { return strings.Compare(a.ID, b.ID) })
-		for _, sb := range rows {
-			kb := toKBF(sb)
-			if kb == nil {
-				continue
-			}
-			// BlockTexts returns the source first and every other edition in
-			// key order, the order the scan reports them in, so one corpus
-			// answers one query the same way twice.
-			for _, bt := range blockstore.BlockTexts(kb) {
-				if !opts.Wants(bt.Locale) {
-					continue
-				}
-				if !strings.Contains(strings.ToLower(bt.Text), lowerNeedle) {
-					continue
-				}
-				if err := fn(blockstore.TextHit{
-					Hash:       kb.Hash,
-					Collection: collections[sb.ID],
-					Locale:     bt.Locale,
-					Text:       bt.Text,
-					Block:      kb,
-				}); err != nil {
-					return err
-				}
+		for page := range slices.Chunk(ids, blockPage) {
+			if err := s.visitCandidates(ctx, page, collections, lowerNeedle, opts, fn); err != nil {
+				return err
 			}
 		}
 		if len(ids) < candidatePage {
@@ -124,9 +100,56 @@ func (s *pgStore) EachBlockText(ctx context.Context, needle string, opts blockst
 	}
 }
 
+// visitCandidates reads one page of candidate blocks and calls fn for each of
+// their texts that holds the needle, in block id order.
+func (s *pgStore) visitCandidates(ctx context.Context, ids []string, collections map[string]string, lowerNeedle string, opts blockstore.TextSearchOptions, fn func(blockstore.TextHit) error) error {
+	rows, err := s.opts.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
+		ProjectID: s.opts.ProjectID,
+		Stream:    s.opts.Stream,
+		IDs:       ids,
+	})
+	if err != nil {
+		return fmt.Errorf("bowrain/blockstore: read text candidates: %w", err)
+	}
+	slices.SortFunc(rows, func(a, b *venue.StoredBlock) int { return strings.Compare(a.ID, b.ID) })
+	for _, sb := range rows {
+		kb := toKBF(sb)
+		if kb == nil {
+			continue
+		}
+		// BlockTexts returns the source first and every other edition in key
+		// order, the order the scan reports them in, so one corpus answers one
+		// query the same way twice.
+		for _, bt := range blockstore.BlockTexts(kb) {
+			if !opts.Wants(bt.Locale) {
+				continue
+			}
+			if !strings.Contains(strings.ToLower(bt.Text), lowerNeedle) {
+				continue
+			}
+			if err := fn(blockstore.TextHit{
+				Hash:       kb.Hash,
+				Collection: collections[sb.ID],
+				Locale:     bt.Locale,
+				Text:       bt.Text,
+				Block:      kb,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // textCandidates returns one page of the ids of the blocks whose text may hold
 // the needle, in id order and after the id given (none for the first page), and
 // the collection each was stored under.
+//
+// The page comes from block_texts: one row per block text, lower-cased, under
+// the locale it is filed under (the empty locale for the source). The LIKE is
+// served by the trigram index on the text; a text holding a plural or a select
+// is a candidate whatever the needle (block_texts.nested), because its text in
+// the index is not the branch the reader flattens it to.
 //
 // Constant SQL fragments carrying $N tokens only; every value binds through
 // args, including the collection name and the locale list.
@@ -142,23 +165,25 @@ func (s *pgStore) textCandidates(
 		return "$" + strconv.Itoa(len(args))
 	}
 	project := bind(s.opts.ProjectID)
+	// One stream's text. The same block id sits on every branch holding it, so
+	// an unscoped search returns a hit per branch and the caller cannot tell
+	// which one it found.
 	stream := bind(s.opts.Stream)
-	// One placeholder for the needle, referenced from every side of the OR.
-	pin := bind(needle)
+	// The needle is lower-cased by the database, as the text in the index was,
+	// so both sides fold case by one rule.
+	pattern := "'%' || lower(" + bind(escapeLike(needle)) + ") || '%'"
 
-	var match []string
-	if wantSource {
-		src := pgRunArray("b.source_json::jsonb")
-		match = append(match, pgTextMatch(src, pin))
+	inner := []string{
+		"bt.project_id = " + project,
+		"bt.stream = " + stream,
+		"(bt.text LIKE " + pattern + " OR bt.nested)",
 	}
-	if anyTarget || len(wantTargets) > 0 {
-		tgt := pgRunArray("t.target_json->'runs'")
-		where := []string{
-			"t.project_id = b.project_id",
-			"t.stream = " + stream,
-			"t.block_id = b.id",
+	if !anyTarget {
+		var sides []string
+		if wantSource {
+			sides = append(sides, "bt.locale = ''")
 		}
-		if !anyTarget {
+		if len(wantTargets) > 0 {
 			marks := make([]string, len(wantTargets))
 			for i, l := range wantTargets {
 				marks[i] = bind(l)
@@ -168,39 +193,35 @@ func (s *pgStore) textCandidates(
 			// BlockTexts files its text under. A requested key matches its own
 			// row, and a requested language also matches the tone and channel
 			// editions in it (blockstore.TextSearchOptions.Wants).
-			clause := "t.locale IN (" + strings.Join(marks, ",") + ")"
+			sides = append(sides, "bt.locale IN ("+strings.Join(marks, ",")+")")
 			if len(languages) > 0 {
 				lmarks := make([]string, len(languages))
 				for i, l := range languages {
 					lmarks[i] = bind(l)
 				}
-				clause = "(" + clause + " OR split_part(t.locale, ';', 1) IN (" + strings.Join(lmarks, ",") + "))"
+				sides = append(sides, "(bt.locale <> '' AND split_part(bt.locale, ';', 1) IN ("+strings.Join(lmarks, ",")+"))")
 			}
-			where = append(where, clause)
 		}
-		where = append(where, pgTextMatch(tgt, pin))
-		match = append(match, "EXISTS (SELECT 1 FROM translations t WHERE "+strings.Join(where, " AND ")+")")
+		inner = append(inner, "("+strings.Join(sides, " OR ")+")")
+	}
+	if after != "" {
+		inner = append(inner, "bt.block_id > "+bind(after))
 	}
 
 	where := []string{
 		"b.project_id = " + project,
-		// One stream's text. The same block id sits on every branch holding it,
-		// so an unscoped search returns a hit per branch and the caller cannot
-		// tell which one it found.
 		"b.stream = " + stream,
-		"(" + strings.Join(match, " OR ") + ")",
+		"b.id IN (SELECT bt.block_id FROM block_texts bt WHERE " + strings.Join(inner, " AND ") + ")",
 	}
 	if collection != "" {
 		where = append(where, "c.name = "+bind(collection))
-	}
-	if after != "" {
-		where = append(where, "b.id > "+bind(after))
 	}
 
 	// Blocks carry an item name, items carry the collection — the same two hops
 	// the block iterator makes, done as a join so a hit can name its collection
 	// without a second lookup. Both joins are LEFT: a block written without an
 	// item still holds text worth finding, it just has no collection to report.
+	// The join to blocks also drops a text row whose block is gone.
 	q := `SELECT b.id, COALESCE(c.name, '')
 		FROM blocks b
 		LEFT JOIN items i ON i.project_id = b.project_id AND i.stream = ` + stream + ` AND i.name = b.item_name
@@ -231,43 +252,8 @@ func (s *pgStore) textCandidates(
 	return ids, collections, nil
 }
 
-// pgTextMatch is the candidate test for one run array: the needle is in the
-// flattened text, or the array holds a construct the flattening cannot reach.
-func pgTextMatch(arr, needle string) string {
-	return fmt.Sprintf("(strpos(lower(%s), lower(%s)) > 0 OR %s)",
-		pgFlatRuns(arr), needle, pgHasNestedRuns(arr))
-}
-
-// pgRunArray guards the expression as a jsonb array. A nil run slice marshals
-// to JSON null, which jsonb_array_elements rejects, and a target with no runs
-// at all leaves the key absent.
-func pgRunArray(expr string) string {
-	return `(CASE WHEN jsonb_typeof(` + expr + `) = 'array' THEN ` + expr + ` ELSE '[]'::jsonb END)`
-}
-
-// pgFlatRuns renders a run array's plain text, matching model.FlattenRuns for
-// every run kind a flat expression can reach: text runs contribute their text,
-// placeholders "{equiv}", subblock references "[equiv]", paired codes nothing.
-// Text runs serialize flat — {"text":"literal"} — so the text is at ->>'text';
-// every other kind nests under its own discriminator and yields NULL there.
-//
-// WITH ORDINALITY preserves document order when aggregating text. Searching the
-// combined text finds phrases that span multiple runs, including styled spans.
-func pgFlatRuns(arr string) string {
-	return `(SELECT string_agg(CASE
-			WHEN r->>'text' IS NOT NULL THEN r->>'text'
-			WHEN r->'ph' IS NOT NULL THEN '{' || COALESCE(r->'ph'->>'equiv', '') || '}'
-			WHEN r->'sub' IS NOT NULL THEN '[' || COALESCE(r->'sub'->>'equiv', '') || ']'
-			ELSE '' END, '' ORDER BY ord)
-		FROM jsonb_array_elements(` + arr + `) WITH ORDINALITY AS e(r, ord))`
-}
-
-// pgHasNestedRuns reports whether the array holds a plural or select run. Their
-// branches sit a level below the flattening above, and flattening picks one
-// branch by name, which is more than a single aggregate can express. A block
-// holding one is therefore a candidate whatever the needle: this filter may
-// over-return, and may not miss.
-func pgHasNestedRuns(arr string) string {
-	return `EXISTS (SELECT 1 FROM jsonb_array_elements(` + arr + `) AS n(r)
-		WHERE r->'plural' IS NOT NULL OR r->'select' IS NOT NULL)`
+// escapeLike makes a needle a literal inside a LIKE pattern: the wildcards and
+// the escape character itself match only themselves.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

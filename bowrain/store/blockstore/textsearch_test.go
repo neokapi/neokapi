@@ -37,7 +37,7 @@ func newSearchStore(t *testing.T) (blockstore.Store, string) {
 
 // newPGStore stands up an empty Postgres-backed Bowrain content store and the
 // blockstore adapter over it.
-func newPGStore(t *testing.T) (blockstore.Store, *bstore.PostgresStore, string) {
+func newPGStore(t testing.TB) (blockstore.Store, *bstore.PostgresStore, string) {
 	t.Helper()
 	ctx := t.Context()
 
