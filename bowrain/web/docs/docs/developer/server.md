@@ -39,6 +39,9 @@ GET    /api/v1/:ws/:id/blocks/:ref/:bid  # One block
 
 ```
 POST /api/v1/:ws/projects/:id/streams/:stream/changes  # Apply a change set to a stream
+POST /api/v1/:ws/projects/:id/streams/:stream/changes/read      # A page of an item's blocks
+POST /api/v1/:ws/projects/:id/streams/:stream/changes/describe  # What the stream accepts for a format
+POST /api/v1/:ws/projects/:id/streams/:stream/changes/history   # A translation's recorded changes
 PUT  /api/v1/:ws/:id/blocks/:ref/:bid/access            # Move a block along the access ladder
 POST /api/v1/:ws/:id/blocks/:ref/:bid/rollback          # Restore a translation to an entry of its history
 POST /api/v1/:ws/:id/revert                             # Revert the changes recorded under one correlation id
@@ -68,6 +71,17 @@ its first rejection's code maps to:
 | `budget_exceeded` | 413 |
 | `guard`, `gate_failed`, `unsupported` | 422 |
 | `unreachable` | 503 |
+
+The read routes answer what a change set needs before it is sent, and each
+needs permission to view the project's content. `read` takes `{doc, blocks,
+editions, cursor, limit}` and returns one page of the item `doc` names: each
+block's reference, the revision to send as `if_match`, its text and its
+translations. A page holds 100 blocks when `limit` is absent and never more
+than 1000, `next` continues the read, and a cursor from an item that has
+changed since is rejected `stale`. `describe` takes `{format}` or `{doc}`.
+`history` takes `{ref, limit}` and lists a translation's saves, most recent
+first, with who made each and the revisions around it. A rejected read returns
+`error`, `code` and the whole `refusal`, with the status the table above gives.
 
 A `stale` rejection includes the edition's current revision and text, so the
 sender can decide again on the current wording. A revision covers an
