@@ -56,6 +56,101 @@ describe("StalePrompt for a translation", () => {
     expect(screen.getByTestId("stale-reapply").textContent).toBe("Save my version");
     expect(screen.getByTestId("stale-mine").textContent).toBe("Salut");
   });
+
+  it("shows every branch of a plural that changed, not only other", () => {
+    const { container } = render(
+      <StalePrompt
+        current={{
+          rev: "r:0000000000000002",
+          text: '<x id="n"/> filer',
+          structures: [
+            {
+              path: [0],
+              kind: "plural",
+              pivot: "count",
+              branches: { other: '<x id="n"/> filer', one: "Ei fil" },
+            },
+          ],
+        }}
+        codes={{ n: { kind: "ph", type: "code:variable", disp: "{n}" } }}
+        translation={{ action: "save", language: "Norwegian" }}
+        onReapply={noop}
+        onDiscard={noop}
+      />,
+    );
+    const branches = [...container.querySelectorAll('[data-slot="stale-prompt-branch"]')];
+    expect(branches.map((b) => b.getAttribute("data-form"))).toEqual(["one", "other"]);
+    expect(branches[0].textContent).toContain("Ei fil");
+    expect(branches[1].textContent).toContain("filer");
+    expect(screen.getByText("Plural forms of count")).toBeTruthy();
+    // The edition is the plural alone, so its text is not shown a second time.
+    expect(screen.getByTestId("stale-current").textContent?.match(/filer/g)).toHaveLength(1);
+  });
+
+  it("shows the branch the person edited in their version", () => {
+    render(
+      <StalePrompt
+        current={{
+          rev: "r:0000000000000002",
+          text: '<x id="n/"/> filer',
+          structures: [
+            {
+              path: [0],
+              kind: "plural",
+              pivot: "count",
+              branches: { one: "Ei fil", other: '<x id="n/"/> filer' },
+            },
+          ],
+        }}
+        codes={{ "n/": { kind: "placeholder", type: "code:variable", disp: "{n}" } }}
+        translation={{
+          action: "save",
+          language: "Norwegian",
+          mine: '<x id="n/"/> filer',
+          mineStructures: [
+            {
+              path: [0],
+              kind: "plural",
+              pivot: "count",
+              branches: { one: "Én fil", other: '<x id="n/"/> filer' },
+            },
+          ],
+        }}
+        onReapply={noop}
+        onDiscard={noop}
+      />,
+    );
+    const mine = screen.getByTestId("stale-mine");
+    expect(mine.textContent).toContain("Én fil");
+    expect(screen.getByTestId("stale-current").textContent).toContain("Ei fil");
+  });
+
+  it("shows the text around a select beside its cases", () => {
+    const { container } = render(
+      <StalePrompt
+        current={{
+          rev: "r:0000000000000003",
+          text: "Visning: gjest",
+          structures: [
+            {
+              path: [1],
+              kind: "select",
+              pivot: "role",
+              branches: { admin: "admin", other: "gjest" },
+            },
+          ],
+        }}
+        translation={{ action: "save", language: "Norwegian" }}
+        onReapply={noop}
+        onDiscard={noop}
+      />,
+    );
+    expect(screen.getByTestId("stale-current").textContent).toContain("Visning: gjest");
+    const names = [...container.querySelectorAll('[data-slot="stale-prompt-branch"]')].map((b) =>
+      b.getAttribute("data-form"),
+    );
+    expect(names).toEqual(["admin", "other"]);
+  });
 });
 
 describe("GatePrompt for a translation", () => {

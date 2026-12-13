@@ -1,5 +1,7 @@
+import type { StructureRead } from "@neokapi/contract-types";
 import { flattenRuns, projectRuns, type ModelRunSpec, type Run } from "@neokapi/kapi-format";
 import { placeholderText } from "./content";
+import { structuresOf } from "./structures";
 import type { EditorBlock, TargetStatus } from "../model";
 
 import {
@@ -18,6 +20,8 @@ export interface SavedTranslation {
   runs: Run[];
   text: string;
   mine: string;
+  /** The plurals and selects of `mine`, each with every branch: `mine` shows one branch of each. */
+  mineStructures: StructureRead[];
 }
 
 /**
@@ -47,6 +51,7 @@ export function savedRuns(runs: Run[]): SavedTranslation {
     runs,
     text: projectRuns(runs, SHOWN_TEXT).join(""),
     mine: placeholderText(runs),
+    mineStructures: structuresOf(runs),
   };
 }
 

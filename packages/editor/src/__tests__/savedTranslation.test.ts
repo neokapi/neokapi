@@ -45,6 +45,41 @@ describe("savedTranslation — what a save carries", () => {
     expect(saved.text).toBe("{count, plural, one {{count} message} other {{count} messages}}");
   });
 
+  it("lists every branch of the person's version for the stale prompt", () => {
+    const nested: Run = {
+      select: {
+        pivot: "role",
+        cases: {
+          admin: [
+            {
+              plural: {
+                pivot: "count",
+                forms: { one: [{ text: "one file" }], other: [count, { text: " files" }] },
+              },
+            },
+          ],
+          other: [{ text: "Guest view" }],
+        },
+      },
+    };
+    const saved = savedRuns([{ text: "View: " }, nested]);
+    expect(saved.mineStructures).toEqual([
+      {
+        path: [1],
+        kind: "select",
+        pivot: "role",
+        branches: { admin: '<x id="0/"/> files', other: "Guest view" },
+      },
+      {
+        path: [1, { select: "admin" }, 0],
+        kind: "plural",
+        pivot: "count",
+        branches: { one: "one file", other: '<x id="0/"/> files' },
+      },
+    ]);
+    expect(savedRuns([{ text: "Flat" }]).mineStructures).toEqual([]);
+  });
+
   it("writes the translation's runs and text onto the block as a reload would serve them", () => {
     const block = makeBlock({ fr: { text: "Bonjour", status: "established" } });
     const next = withSavedTranslation(block, "fr", savedRuns([{ text: "Salut" }]), "r:2");

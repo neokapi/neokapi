@@ -582,6 +582,38 @@
               },
               "text": {
                 "type": "string"
+              },
+              "structures": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "$ref": "#/$defs/path"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "pivot": {
+                      "type": "string"
+                    },
+                    "branches": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "kind",
+                    "branches"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [

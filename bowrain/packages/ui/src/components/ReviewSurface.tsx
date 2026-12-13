@@ -40,6 +40,7 @@ import {
   type TargetStatusSnapshot,
 } from "@neokapi/editor";
 import { translationOps } from "../api/contentChanges";
+import { blockEdition } from "./blockAdapter";
 import { ChangePrompts } from "./editor/ChangePrompts";
 import { useLocales } from "../hooks/useLocales";
 import { useCallerPermissions } from "../hooks/useCallerPermissions";
@@ -508,7 +509,13 @@ export function ReviewSurface({
         await changes.sender.send(
           translationOps(fileName, block, targetLocale, { runs: saved.runs, edits: result.edits }),
           {
-            context: { action: "save", locale: targetLocale, mine: saved.mine },
+            context: {
+              action: "save",
+              locale: targetLocale,
+              mine: saved.mine,
+              mineStructures: saved.mineStructures,
+              codes: blockEdition(block, targetLocale).content.codes,
+            },
             onApplied: (res) => {
               setBlocks((prev) =>
                 prev.map((b) =>

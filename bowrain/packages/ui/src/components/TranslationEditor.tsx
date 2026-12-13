@@ -59,6 +59,7 @@ import {
   EntityMarkPopover,
 } from "@neokapi/editor";
 import { translationOps } from "../api/contentChanges";
+import { blockEdition } from "./blockAdapter";
 import { VisualEditorLayout } from "./editor/VisualEditorLayout";
 import { TableView } from "./editor/TableView";
 import { ChangePrompts } from "./editor/ChangePrompts";
@@ -421,7 +422,13 @@ export function TranslationEditor({
         await changes.sender.send(
           translationOps(fileName, block, targetLocale, { runs: saved.runs, edits: opts.edits }),
           {
-            context: { action: "save", locale: targetLocale, mine: saved.mine },
+            context: {
+              action: "save",
+              locale: targetLocale,
+              mine: saved.mine,
+              mineStructures: saved.mineStructures,
+              codes: blockEdition(block, targetLocale).content.codes,
+            },
             onApplied: (res) => {
               setBlocks((prev) =>
                 prev.map((b) =>

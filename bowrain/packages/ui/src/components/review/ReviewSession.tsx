@@ -22,6 +22,7 @@ import {
   getTargetText,
 } from "@neokapi/editor";
 import { translationOps } from "../../api/contentChanges";
+import { blockEdition } from "../blockAdapter";
 import { useContentChanges } from "../../hooks/useContentChanges";
 import type {
   ApprovePassingResult,
@@ -586,7 +587,13 @@ export function ReviewSession({
             edits: result.edits,
           }),
           {
-            context: { action: "save", locale: entry.locale, mine: content.mine },
+            context: {
+              action: "save",
+              locale: entry.locale,
+              mine: content.mine,
+              mineStructures: content.mineStructures,
+              codes: blockEdition(entry.block, entry.locale).content.codes,
+            },
             onApplied: async (res) => {
               setEditing(false);
               let saved: BlockInfo;
