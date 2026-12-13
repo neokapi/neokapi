@@ -36,9 +36,10 @@ func Describe(f change.FormatFacts) change.Description {
 }
 
 // NewService returns the change service over home: the formats reg declares,
-// the stream's description of them, and opts (the policy, the commit check,
-// the recorder and the decisions the caller brings).
+// the stream's description of them, the history of each edition home records,
+// and opts (the policy, the commit check, the recorder and the decisions the
+// caller brings).
 func NewService(home *Home, reg *registry.FormatRegistry, opts ...change.Option) *change.Service {
-	base := []change.Option{change.WithDescriber(Describe), change.WithOrigin(Origin)}
+	base := []change.Option{change.WithDescriber(Describe), change.WithOrigin(Origin), change.WithHistories(home)}
 	return change.NewService(filehome.Formats{Registry: reg}, change.OneHome(home), append(base, opts...)...)
 }

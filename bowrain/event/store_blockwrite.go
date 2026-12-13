@@ -84,3 +84,14 @@ func (w *eventBlockWrite) Rollback() error {
 	w.ids = nil
 	return w.inner.Rollback()
 }
+
+var _ store.EditionHistoryStore = (*EventEmittingStore)(nil)
+
+// EditionHistory forwards the optional EditionHistoryStore capability.
+func (s *EventEmittingStore) EditionHistory(ctx context.Context, projectID, stream, blockID, variant string, limit int) ([]store.BlockHistoryEntry, error) {
+	hs, ok := s.inner.(store.EditionHistoryStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no edition history", s.inner)
+	}
+	return hs.EditionHistory(ctx, projectID, stream, blockID, variant, limit)
+}

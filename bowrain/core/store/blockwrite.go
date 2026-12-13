@@ -42,3 +42,18 @@ type BlockWrite interface {
 	// Commit and more than once.
 	Rollback() error
 }
+
+// EditionHistoryStore is the optional capability the change service's stream
+// home reads an edition's history through: the recorded changes to the content
+// of one translation of a block, which block_history keeps.
+//
+// Assert for it rather than for a concrete store type: the event-emitting
+// decorator forwards it.
+type EditionHistoryStore interface {
+	// EditionHistory returns the rows that changed the content of the
+	// translation variant names (its edition key in text form) of a block:
+	// added, rewritten or removed, most recent first and at most limit of
+	// them. A decision and any other row that records no content are left
+	// out. The store bounds limit whatever the caller asks.
+	EditionHistory(ctx context.Context, projectID, stream, blockID, variant string, limit int) ([]BlockHistoryEntry, error)
+}
