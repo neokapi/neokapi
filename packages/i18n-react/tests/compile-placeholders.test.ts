@@ -47,7 +47,7 @@ function fileWith(blocks: Block[]): File {
   });
 }
 
-async function compile(blocks: Block[]): Promise<Record<string, string>> {
+async function compile(blocks: Block[], locale = "nb"): Promise<Record<string, string>> {
   const dir = tempDir("compile");
   mkdirSync(join(dir, "i18n"), { recursive: true });
   writeFileSync(join(dir, "i18n", "App.kbf.json"), marshalFile(fileWith(blocks)));
@@ -55,12 +55,12 @@ async function compile(blocks: Block[]): Promise<Record<string, string>> {
   const quiet = vi.spyOn(console, "log").mockImplementation(() => {});
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
-    await runCompile([join(dir, "i18n"), "--locale", "nb", "--out", out]);
+    await runCompile([join(dir, "i18n"), "--locale", locale, "--out", out]);
   } finally {
     quiet.mockRestore();
     warn.mockRestore();
   }
-  return JSON.parse(readFileSync(join(out, "nb.json"), "utf8")) as Record<string, string>;
+  return JSON.parse(readFileSync(join(out, `${locale}.json`), "utf8")) as Record<string, string>;
 }
 
 describe("compile — a target keeps its source's placeholders or it does not ship", () => {
@@ -416,5 +416,65 @@ describe("compile — the placeholder parity vectors shared with core/tools", ()
     ]);
     if (v.sound) expect(dict.vector).toBe(v.target);
     else expect(dict).not.toHaveProperty("vector");
+  });
+});
+
+// A source plural's elements are owed in the categories the target's language
+// has, and other, whichever forms the translation writes: the rule the change
+// service's code guard applies.
+describe("compile — a plural is held to the target language's categories", () => {
+  const name = { ph: { id: "1", type: "jsx:var", data: "{name}", equiv: "name" } } as const;
+  const source: Run[] = [
+    {
+      plural: {
+        pivot: "count",
+        forms: { one: [{ text: "One file for " }, name], other: [{ text: "# files" }] },
+      },
+    },
+  ];
+  const otherOnly = (word: string): Run[] => [
+    { plural: { pivot: "count", forms: { other: [{ text: `# ${word}` }] } } },
+  ];
+  const held = (locale: string, target: Run[]) =>
+    compile([block({ hash: "held", source, targets: { [locale]: target } })], locale);
+
+  it("ships a Japanese plural that writes other alone", async () => {
+    expect((await held("ja", otherOnly("個のファイル"))).held).toBe(
+      "{count, plural, other {# 個のファイル}}",
+    );
+  });
+
+  it("leaves out a Norwegian plural that omits one, which owes one's argument", async () => {
+    expect(await held("nb", otherOnly("filer"))).not.toHaveProperty("held");
+  });
+
+  it("ships a Polish plural in its four categories", async () => {
+    const pl: Run[] = [
+      {
+        plural: {
+          pivot: "count",
+          forms: {
+            one: [{ text: "Jeden plik dla " }, name],
+            few: [{ text: "# pliki" }],
+            many: [{ text: "# plików" }],
+            other: [{ text: "# pliku" }],
+          },
+        },
+      },
+    ];
+    expect(await held("pl", pl)).toHaveProperty("held");
+  });
+
+  it("holds a locale CLDR does not describe to every form", async () => {
+    expect(await held("qps", otherOnly("fíléś"))).not.toHaveProperty("held");
+    const every: Run[] = [
+      {
+        plural: {
+          pivot: "count",
+          forms: { one: [{ text: "Óñé fíĺé fóŕ " }, name], other: [{ text: "# fíĺéś" }] },
+        },
+      },
+    ];
+    expect(await held("qps", every)).toHaveProperty("held");
   });
 });
