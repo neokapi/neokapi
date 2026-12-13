@@ -34,7 +34,6 @@ export const Offline: Story = {
     user: { id: "u-1", email: "translator@example.com", name: "Jane Doe", avatar_url: "" },
     onSignOut: fn(),
     connectionState: "offline",
-    pendingChanges: 3,
   },
 };
 
