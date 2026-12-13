@@ -224,7 +224,7 @@ describe("a plural message through each shape the editor writes", () => {
       "2 filer",
       "5 filer",
       "22 filer",
-      "1.5 filer",
+      "1,5 filer",
     ]);
     expect(text(c.select("admin"))).toBe("Admin-visning");
     expect(text(c.select("guest"))).toBe("Visning for gjester");
@@ -252,7 +252,7 @@ describe("a plural message through each shape the editor writes", () => {
       "2 pliki",
       "5 plików",
       "22 pliki",
-      "1.5 pliku",
+      "1,5 pliku",
     ]);
   });
 
@@ -287,7 +287,7 @@ describe("a plural message through each shape the editor writes", () => {
       "2 filer",
       "5 filer",
       "22 filer",
-      "1.5 filer",
+      "1,5 filer",
     ]);
 
     const back = await compiled("nb", new Map([[flat, branch(flat, '<x id="1/"/> filer')]]));

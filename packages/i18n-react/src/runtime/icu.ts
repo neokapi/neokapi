@@ -38,9 +38,26 @@ export type ICUParamValue = string | number | Date | boolean | null | undefined;
  * that returns `null` for an inactive column is idiomatic JSX and only stops
  * being invisible once the transform has turned it into a string parameter.
  */
-export function paramText(value: ICUParamValue): string {
+export function paramText(value: ICUParamValue, locale?: string): string {
   if (value === null || value === undefined || typeof value === "boolean") return "";
+  if (typeof value === "number" && locale) return plainNumber(value, locale);
   return String(value);
+}
+
+/**
+ * A number written as the language writes it: its decimal separator and its
+ * digits, every fraction digit kept and no grouping, so 1.5 reads `1,5` in
+ * Norwegian and a year or an id reads as its digits. A locale Intl does not
+ * know writes the number as JavaScript does.
+ */
+function plainNumber(n: number, locale: string): string {
+  try {
+    return new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 20 }).format(
+      n,
+    );
+  } catch {
+    return String(n);
+  }
 }
 
 /**
@@ -109,9 +126,9 @@ function parseExpression(
     // supply it, and JSX renders it as nothing, so key presence is what decides.
     const value =
       varName === "#"
-        ? paramText(params._count)
+        ? paramText(params._count, locale)
         : varName in params
-          ? paramText(params[varName])
+          ? paramText(params[varName], locale)
           : `{${varName}}`;
     return { value, end: i + 1 };
   }
