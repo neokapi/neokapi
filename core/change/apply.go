@@ -670,7 +670,7 @@ func (w *workset) setContent(op Op, body *SetContent, res *OpResult) *Error {
 		return err
 	}
 	res.Findings = append(res.Findings, findings...)
-	if err = w.checkCodes(ref, seq, restorable, res); err != nil {
+	if err = w.checkCodes(string(st.key.Locale), ref, seq, restorable, res); err != nil {
 		return err
 	}
 
@@ -794,7 +794,7 @@ func (w *workset) replaceText(op Op, body *ReplaceText, res *OpResult) *Error {
 			// A find that named codes replaced runs, codes included: the
 			// sequence keeps its codes' constraints (section 2.4, rule 2),
 			// which a check of the whole edition cannot see in one branch.
-			if err := w.checkCodes(seq, edited, nil, res); err != nil {
+			if err := w.checkCodes(string(st.key.Locale), seq, edited, nil, res); err != nil {
 				return err
 			}
 		}
@@ -837,7 +837,7 @@ func (w *workset) replaceText(op Op, body *ReplaceText, res *OpResult) *Error {
 			flatEdits = append(flatEdits, model.RunEdit{Start: ix.flat[t], End: ix.flat[t+1], NewLen: width})
 		}
 	}
-	if err := w.checkCodes(cur, next, nil, res); err != nil {
+	if err := w.checkCodes(string(st.key.Locale), cur, next, nil, res); err != nil {
 		return err
 	}
 	if sameRuns(cur, next) || w.keptAsHeld(st, cur, next) {

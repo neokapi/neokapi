@@ -224,7 +224,7 @@ func (w *workset) mark(op Op, body *Mark, res *OpResult) *Error {
 	if !ok {
 		return &Error{Code: CodeNotFound, Field: "range/path", Message: fmt.Sprintf("path %s reaches no plural form or select case", pathText(path))}
 	}
-	if err := w.checkCodes(cur, next, nil, res); err != nil {
+	if err := w.checkCodes(string(st.key.Locale), cur, next, nil, res); err != nil {
 		return err
 	}
 	res.Resolved = []Resolved{resolvedSpan(path, posAt(seq, start), posAt(seq, end))}

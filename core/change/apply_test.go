@@ -200,9 +200,11 @@ func TestApplyBlock_PluralStructure(t *testing.T) {
 	})
 }
 
-// A translation's plural writes its own language's categories: a code the
-// source holds only in a form the translation leaves out is not owed, and the
-// forms it does write keep their codes.
+// A translation's plural is held to its language's plural categories, and
+// other: a code the source holds only in a category the language does not
+// have is not owed, and a category the language has keeps its codes whether
+// or not the translation writes it. A locale CLDR does not describe is held to
+// every form of the source.
 func TestApplyBlock_APluralInTheTargetLanguagesCategories(t *testing.T) {
 	strong := func(id string) []model.Run {
 		return []model.Run{
@@ -220,24 +222,47 @@ func TestApplyBlock_APluralInTheTargetLanguagesCategories(t *testing.T) {
 		return []model.Run{{Plural: &model.PluralRun{Pivot: "count", Forms: forms}}}
 	}
 
-	t.Run("other alone carries other's codes", func(t *testing.T) {
+	other := func(word string) []model.Run {
+		return append([]model.Run{n, model.TextR(" " + word)}, strong("2")...)
+	}
+	otherOnly := plural(map[model.PluralForm][]model.Run{model.PluralOther: other("個の")})
+
+	t.Run("Japanese writes other alone", func(t *testing.T) {
 		b := model.NewRunsBlock("b", source)
-		runs := plural(map[model.PluralForm][]model.Run{
-			model.PluralOther: append([]model.Run{n, model.TextR(" 個の")}, strong("2")...),
-		})
-		requireApplied(t, apply(t, b, person, setRuns("ja", model.AbsentRevision, runs)))
+		requireApplied(t, apply(t, b, person, setRuns("ja", model.AbsentRevision, otherOnly)))
 		assert.Equal(t, "{count: other={n} 個の<2>files</2>}", shape(b.TargetRuns("ja")))
 	})
-	t.Run("a form it writes still owes its codes", func(t *testing.T) {
+	t.Run("Norwegian that leaves out one still owes one's codes", func(t *testing.T) {
+		b := model.NewRunsBlock("b", source)
+		runs := plural(map[model.PluralForm][]model.Run{model.PluralOther: other("filer")})
+		err := requireRefused(t, apply(t, b, person, setRuns("nb", model.AbsentRevision, runs))[0], change.CodeGuard)
+		assert.Equal(t, change.SubcodeCodesChanged, err.Subcode)
+	})
+	t.Run("Norwegian one that drops its codes is refused", func(t *testing.T) {
 		b := model.NewRunsBlock("b", source)
 		runs := plural(map[model.PluralForm][]model.Run{
 			model.PluralOne:   {model.TextR("Én fil")},
-			model.PluralOther: append([]model.Run{n, model.TextR(" ")}, strong("2")...),
+			model.PluralOther: other("filer"),
 		})
 		err := requireRefused(t, apply(t, b, person, setRuns("nb", model.AbsentRevision, runs))[0], change.CodeGuard)
 		assert.Equal(t, change.SubcodeCodesChanged, err.Subcode)
 	})
-	t.Run("other that drops its codes is refused", func(t *testing.T) {
+	t.Run("Polish in its four categories", func(t *testing.T) {
+		b := model.NewRunsBlock("b", source)
+		runs := plural(map[model.PluralForm][]model.Run{
+			model.PluralOne:   append([]model.Run{model.TextR("Jeden ")}, strong("0")...),
+			model.PluralFew:   other("pliki"),
+			model.PluralMany:  other("plików"),
+			model.PluralOther: other("pliku"),
+		})
+		requireApplied(t, apply(t, b, person, setRuns("pl", model.AbsentRevision, runs)))
+	})
+	t.Run("a locale CLDR does not describe is held to every form", func(t *testing.T) {
+		b := model.NewRunsBlock("b", source)
+		err := requireRefused(t, apply(t, b, person, setRuns("qps-Ploc", model.AbsentRevision, otherOnly))[0], change.CodeGuard)
+		assert.Equal(t, change.SubcodeCodesChanged, err.Subcode)
+	})
+	t.Run("Japanese other that drops its codes is refused", func(t *testing.T) {
 		b := model.NewRunsBlock("b", source)
 		runs := plural(map[model.PluralForm][]model.Run{model.PluralOther: {n, model.TextR(" ファイル")}})
 		err := requireRefused(t, apply(t, b, person, setRuns("ja", model.AbsentRevision, runs))[0], change.CodeGuard)

@@ -1,9 +1,6 @@
 package model
 
-import (
-	"slices"
-	"sort"
-)
+import "sort"
 
 // RunsHaveInlineCodes reports whether a run sequence carries anything other
 // than plain text — a placeholder, a paired open/close, a subflow reference, a
@@ -101,43 +98,6 @@ func mergeBranchCodeCounts(counts map[string]int, branches [][]Run) {
 	}
 }
 
-// HeldToPluralForms returns source with each top-level plural cut to the
-// forms the plural at the same place in target writes, and other. Each
-// language writes its own plural categories, so a code the source holds only
-// in a form the target's language does not have is not owed: a Japanese
-// plural writes other alone, though the English one keeps a code in one.
-func HeldToPluralForms(source, target []Run) []Run {
-	var plurals []*PluralRun
-	for _, r := range target {
-		if r.Plural != nil {
-			plurals = append(plurals, r.Plural)
-		}
-	}
-	if len(plurals) == 0 {
-		return source
-	}
-	held := slices.Clone(source)
-	n := 0
-	for i, r := range held {
-		if r.Plural == nil {
-			continue
-		}
-		if n == len(plurals) {
-			break
-		}
-		writes := plurals[n].Forms
-		n++
-		forms := map[PluralForm][]Run{}
-		for form, runs := range r.Plural.Forms {
-			if _, ok := writes[form]; ok || form == PluralOther {
-				forms[form] = runs
-			}
-		}
-		held[i] = Run{Plural: &PluralRun{Pivot: r.Plural.Pivot, Forms: forms}}
-	}
-	return held
-}
-
 // RunCodeDiff reports how a candidate target's inline codes differ from the
 // source's. Both directions are defects, for different reasons:
 //
@@ -188,8 +148,22 @@ func sortedCodeKeys(m map[string]int) []string {
 // predicate for every stage that commits a machine-selected target: TM
 // leverage, diff leverage, and the placeholder check all key off it, so
 // "a target carries its source's codes" means one thing across the pipeline.
+//
+// It holds the target to every plural form the source writes. A stage that
+// knows the target's language compares with DiffRunCodesIn instead.
 func DiffRunCodes(source, target []Run) RunCodeDiff {
-	src := RunCodeCounts(HeldToPluralForms(source, target))
+	return diffCodeCounts(RunCodeCounts(source), target)
+}
+
+// DiffRunCodesIn is DiffRunCodes for a target in the given locale: the source
+// is held to the plural categories the locale's language has, and other (see
+// HeldToLanguageForms), so a Japanese plural that writes other alone carries
+// its source's codes, and a Norwegian one that leaves out one does not.
+func DiffRunCodesIn(locale string, source, target []Run) RunCodeDiff {
+	return diffCodeCounts(RunCodeCounts(HeldToLanguageForms(source, locale)), target)
+}
+
+func diffCodeCounts(src map[string]int, target []Run) RunCodeDiff {
 	tgt := RunCodeCounts(target)
 
 	var d RunCodeDiff
