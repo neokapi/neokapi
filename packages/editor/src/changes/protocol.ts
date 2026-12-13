@@ -17,6 +17,7 @@ import type {
   ChangeFinding,
   ChangeOp,
   ChangeRef,
+  ChangeRun,
   ChangeResult,
   ChangeSet,
   CurrentEdition,
@@ -107,13 +108,27 @@ export function editionContent(read: BlockRead, edition?: string): EditionConten
   };
 }
 
-/** One change a person made in an editor: the whole edition, or one branch of a plural. */
-export interface EditionEdit {
-  /** The plural form or select case, by path; absent for the whole edition. */
-  path?: RunPath;
-  /** The new content in placeholder form. */
-  text: string;
-}
+/**
+ * One change a person made in an editor: the whole edition, or one branch of a
+ * plural or select, as text in placeholder form; or the whole edition as runs,
+ * which is how a change to the edition's structure (a translation made plural,
+ * the first translation of a plural message) travels, because placeholder text
+ * shows one branch only.
+ */
+export type EditionEdit =
+  | {
+      /** The plural form or select case, by path; absent for the whole edition. */
+      path?: RunPath;
+      /** The new content in placeholder form. */
+      text: string;
+      runs?: never;
+    }
+  | {
+      path?: never;
+      text?: never;
+      /** The whole edition as runs: codes named by id and type, never data. */
+      runs: ChangeRun[];
+    };
 
 /** The set_content operations that write edits to an edition read at `rev`. */
 export function setContentOps(
@@ -124,7 +139,7 @@ export function setContentOps(
     op: "set_content" as const,
     at: content.ref,
     if_match: content.rev,
-    text: e.text,
+    ...(e.runs ? { runs: e.runs } : { text: e.text }),
     ...(e.path ? { path: e.path } : {}),
   }));
 }

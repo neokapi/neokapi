@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EditionHistory } from "@neokapi/contract-types";
 
 import { ChangesCard } from "../components/edit/ChangesCard";
-import { EditionEditPanel } from "../components/edit/EditionEditPanel";
 import {
+  EditionEditPanel,
   GatePrompt,
   StalePrompt,
   useChangeSender,

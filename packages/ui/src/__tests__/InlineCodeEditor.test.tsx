@@ -39,7 +39,7 @@ const boldClose: SpanInfo = {
 describe("InlineCodeEditor — onChange wiring", () => {
   // The Lexical editor's internal state mutations and `beforeinput`
   // event handling don't replay reliably in jsdom, so the live
-  // edit-driven contract is exercised by `UnifiedTargetEditor`'s
+  // edit-driven contract is exercised by `EditionEditor`'s
   // tests (which mount the same component inside a real wrapper).
   // Here we keep only the structural assertions that prove the
   // prop is plumbed into the existing EditorObserverPlugin path

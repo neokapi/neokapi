@@ -10,7 +10,7 @@ import {
 import { resolveOverlaySpans, runsPlainText, segmentText } from "@neokapi/ui-primitives/preview";
 import type { ContentNode } from "@neokapi/ui-primitives/preview";
 import type { BlockNote, BlockTermMatch, CheckIssue } from "../../types/api";
-import type { UnifiedSaveResult } from "../UnifiedTargetEditor";
+import type { TargetSaveResult } from "../TargetEditor";
 
 /**
  * What the platform keeps for itself around the shared review cards. The five
@@ -105,7 +105,7 @@ export function AnchoredTarget({
  * What using a content-memory match saves: the match's runs when its answer
  * holds a code or a plural, which its text spells flat, else its text.
  */
-export function matchSaveResult(match: ReviewMemoryMatch): UnifiedSaveResult {
+export function matchSaveResult(match: ReviewMemoryMatch): TargetSaveResult {
   const runs: Run[] =
     match.target_runs && match.target_runs.length > 0
       ? (match.target_runs as Run[])

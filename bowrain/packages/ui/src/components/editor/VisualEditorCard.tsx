@@ -33,11 +33,7 @@ import {
   codeSpans,
   FormatVocabularyBadge,
 } from "@neokapi/editor";
-import {
-  UnifiedTargetEditor,
-  type UnifiedSaveResult,
-  type UnifiedTargetEditorHandle,
-} from "../UnifiedTargetEditor";
+import { TargetEditor, type TargetSaveResult, type TargetEditorHandle } from "../TargetEditor";
 import { TermCreationPopover } from "./TermCreationPopover";
 import { ContextPanel } from "./ContextPanel";
 import { InlineCodeLegend } from "@neokapi/ui-primitives";
@@ -65,7 +61,7 @@ export interface VisualEditorCardProps {
   onEditorModeChange: (mode: VisualEditorMode) => void;
   isEditing: boolean;
   onStartEditing: () => void;
-  onSave: (result: UnifiedSaveResult) => void | Promise<void>;
+  onSave: (result: TargetSaveResult) => void | Promise<void>;
   onCancel: () => void;
   onApprove: () => void;
   /** Reject the target: it drops to draft and re-enters the work queue. */
@@ -91,7 +87,7 @@ export interface VisualEditorCardProps {
   onPrev?: () => void;
   onNext?: () => void;
   /** Ref receiving the open target editor's imperative handle (term insert at cursor). */
-  targetEditorRef?: React.Ref<UnifiedTargetEditorHandle>;
+  targetEditorRef?: React.Ref<TargetEditorHandle>;
 }
 
 // ---------------------------------------------------------------------------
@@ -399,7 +395,7 @@ export function VisualEditorCard({
           Target ({targetLocale})
         </div>
         {editorMode === "translate" && isEditing ? (
-          <UnifiedTargetEditor
+          <TargetEditor
             block={block}
             locale={targetLocale}
             onSave={onSave}

@@ -5,12 +5,13 @@ import type { BlockRead, ChangeResult } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 
 import {
+  ABSENT_REVISION,
   type ChangePort,
   type EditionContent,
   editionContent,
   readBlock,
-  useChangeSender,
-} from "@neokapi/editor";
+} from "../changes";
+import { useChangeSender } from "../send";
 import { EditionEditPanel } from "./EditionEditPanel";
 
 export interface UnitEditSectionProps {
@@ -28,11 +29,24 @@ export interface UnitEditSectionProps {
   onClose: () => void;
 }
 
-/** The edition named by side, matched by key whatever its case. */
+/**
+ * The edition named by side, matched by key whatever its case. A translation
+ * the block does not hold yet is empty, on the absent revision, so its first
+ * save creates it.
+ */
 function contentOn(read: BlockRead, side: string | undefined): EditionContent | null {
   if (!side || side === "source") return editionContent(read);
   const key = Object.keys(read.editions ?? {}).find((k) => k.toLowerCase() === side.toLowerCase());
-  return key ? editionContent(read, key) : null;
+  const held = key ? editionContent(read, key) : null;
+  return (
+    held ?? {
+      ref: { ...read.ref, edition: side },
+      rev: ABSENT_REVISION,
+      text: "",
+      codes: read.codes,
+      structures: [],
+    }
+  );
 }
 
 /**
@@ -119,16 +133,16 @@ export function UnitEditSection({
         <p className="text-xs text-destructive" role="alert">
           {error}
         </p>
-      ) : read && !content ? (
-        <p className="text-xs text-muted-foreground" data-slot="unit-edit-no-edition">
-          {t("This block has no translation in this language yet.")}
-        </p>
       ) : (
         <EditionEditPanel
           sender={sender}
           content={content}
           locale={target}
-          reference={target && read ? { text: read.text, codes: read.codes } : undefined}
+          reference={
+            target && read
+              ? { text: read.text, codes: read.codes, structures: read.structures }
+              : undefined
+          }
           readOnlyReason={
             read && !read.ops.includes("set_content")
               ? t("This format does not write a change to this text.")

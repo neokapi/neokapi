@@ -1,19 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, Loader2, Undo2 } from "lucide-react";
 import { Button } from "@neokapi/ui-primitives";
-import type { CodeRead } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 
-import {
-  type EditionContent,
-  type EditionEdit,
-  setContentOps,
-  PlaceholderText,
-  GatePrompt,
-  StalePrompt,
-  type ChangeSender,
-} from "@neokapi/editor";
-import { EditionEditor } from "./EditionEditor";
+import { type EditionContent, type EditionEdit, setContentOps } from "../changes";
+import { GatePrompt, StalePrompt, type ChangeSender } from "../send";
+import { PlaceholderText } from "../views/PlaceholderText";
+import { EditionEditor, type EditionEditorProps } from "./EditionEditor";
 
 export interface EditionEditPanelProps {
   /** Sends the change sets, and holds a stale refusal for the prompt. */
@@ -23,7 +16,7 @@ export interface EditionEditPanelProps {
   /** The language the edition is written in. */
   locale?: string;
   /** The content a translation answers to (its source), for the tag palette. */
-  reference?: { text: string; codes?: Readonly<Record<string, CodeRead>> };
+  reference?: EditionEditorProps["reference"];
   /** Why the edition cannot be edited here; it is shown read-only with the reason. */
   readOnlyReason?: string;
   /** The label of the save button. */

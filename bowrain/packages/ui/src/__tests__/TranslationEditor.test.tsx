@@ -468,7 +468,8 @@ describe("TranslationEditor — term insert", () => {
     await waitFor(() => expect(adapter.opsOf("set_content")).toHaveLength(1));
     const op = adapter.opsOf("set_content")[0];
     expect(op.at.block).toBe("b1");
-    const saved = JSON.stringify(op.runs);
+    // The edit travels as the translation's placeholder text.
+    const saved = op.text ?? "";
     expect(saved).toContain("localisation");
     expect(saved).toContain("Bonjour le monde");
   });
@@ -631,7 +632,7 @@ describe("TranslationEditor — a plural translation", () => {
 
     await user.click(screen.getByTestId("target-display"));
     const editor = await screen.findByTestId("unified-target-editor");
-    expect(editor.getAttribute("data-mode")).toBe("plural");
+    expect(editor.querySelector('[data-edition-editor="branches"]')).not.toBeNull();
     await user.click(screen.getByTestId("unified-save"));
 
     await waitFor(() => expect(adapter.opsOf("set_content")).toHaveLength(1));

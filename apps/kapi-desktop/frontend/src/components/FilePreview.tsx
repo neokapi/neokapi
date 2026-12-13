@@ -6,10 +6,9 @@ import { FilePreview as PreviewSheet } from "@neokapi/ui-primitives/preview";
 import type { ContentTree, ContentNode, PreviewHighlights } from "@neokapi/ui-primitives/preview";
 import { t } from "@neokapi/i18n-react/runtime";
 import { api } from "../hooks/useApi";
-import type { ChangePort } from "@neokapi/editor";
+import { type ChangePort, UnitEditSection } from "@neokapi/editor";
 import { tabChanges } from "../lib/changes";
 import { qk } from "../lib/queryKeys";
-import { UnitEditSection } from "./edit/UnitEditSection";
 
 // collectMediaNodes walks the tree for media nodes that carry a resolvable URI
 // (the image/audio/video readers emit the asset by URI). Each needs its bytes
@@ -211,7 +210,21 @@ export function FilePreview({
     if (!focusBlockID) return focusKey;
     return (tree ? unitKeyForBlock(tree, focusBlockID) : undefined) ?? focusBlockID;
   }, [picked, focusKey, focusBlockID, tree]);
-  const editSides = useMemo(() => ["source", ...(tree ? targetLocales(tree) : [])], [tree]);
+  // A language the project translates into is editable before the file holds
+  // a translation in it, so its first translation is written here too.
+  const projectQuery = useQuery({
+    queryKey: qk.project(tabID),
+    queryFn: () => api.getProject(tabID),
+    enabled: !!tabID,
+  });
+  const declared = projectQuery.data?.defaults?.target_languages;
+  const editSides = useMemo(
+    () => [
+      "source",
+      ...new Set([...(tree ? targetLocales(tree) : []), ...(declared ?? [])].sort()),
+    ],
+    [tree, declared],
+  );
   const canEdit = !!filePath && !entryPath && !!focus;
   const loading = !presetTree && !!filePath && previewQuery.isLoading;
   const error = previewQuery.error

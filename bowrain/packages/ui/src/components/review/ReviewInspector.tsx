@@ -25,7 +25,7 @@ import {
   sourceRuns,
   targetRuns,
 } from "@neokapi/editor";
-import { UnifiedTargetEditor, type UnifiedSaveResult } from "../UnifiedTargetEditor";
+import { TargetEditor, type TargetSaveResult } from "../TargetEditor";
 import { findingViews, latestNote, matchSaveResult, termHitViews } from "./reviewContext";
 import { Check, Pencil, X } from "../icons";
 
@@ -69,7 +69,7 @@ export interface ReviewInspectorProps {
   /** Reject the target: it drops to draft and re-enters the work queue. */
   onReject: () => void;
   onEditToggle: () => void;
-  onSaveEdit: (result: UnifiedSaveResult) => void | Promise<void>;
+  onSaveEdit: (result: TargetSaveResult) => void | Promise<void>;
   onCancelEdit: () => void;
   onToggleMark: () => void;
   /**
@@ -200,7 +200,7 @@ export function ReviewInspector({
                 className="rounded-lg border border-primary/40 bg-card p-2"
                 data-testid="inspector-editor"
               >
-                <UnifiedTargetEditor
+                <TargetEditor
                   block={block}
                   locale={locale}
                   onSave={onSaveEdit}

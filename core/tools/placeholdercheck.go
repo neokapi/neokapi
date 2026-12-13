@@ -83,7 +83,7 @@ func NewPlaceholderCheckTool(cfg *PlaceholderCheckConfig) *tool.BaseTool {
 		source := v.SourceText()
 		target := v.TargetText(conf.TargetLocale)
 		missing, extra := comparePlaceholders(source, target, conf.FlagExtra)
-		codeDiff := model.DiffRunCodes(v.SourceRuns(), v.TargetRuns(conf.TargetLocale))
+		codeDiff := model.DiffRunCodesIn(string(conf.TargetLocale), v.SourceRuns(), v.TargetRuns(conf.TargetLocale))
 		if len(missing) == 0 && len(extra) == 0 && codeDiff.Balanced() {
 			return nil
 		}

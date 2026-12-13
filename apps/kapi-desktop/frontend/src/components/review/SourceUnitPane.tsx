@@ -11,8 +11,12 @@ import {
 import type { BlockRead, ChangeResult } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 import { api } from "../../hooks/useApi";
-import { editionContent, invalidatedEditions, type ChangeSender } from "@neokapi/editor";
-import { EditionEditPanel } from "../edit/EditionEditPanel";
+import {
+  editionContent,
+  invalidatedEditions,
+  type ChangeSender,
+  EditionEditPanel,
+} from "@neokapi/editor";
 import { ReviewPointSummary } from "./ReviewPointSummary";
 import type { ReviewContext, ReviewItem } from "../../types/api";
 

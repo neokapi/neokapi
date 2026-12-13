@@ -18,7 +18,7 @@ import {
  *
  * A plural or select inside a flat sequence reads as its ICU spelling and comes
  * back as text; a translation that is one plural never comes through here,
- * because `UnifiedTargetEditor` opens one editor per form.
+ * because `EditionEditor` opens one editor per form.
  */
 export interface EditorText {
   codedText: string;

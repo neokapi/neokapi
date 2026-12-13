@@ -22,7 +22,7 @@ import {
   FormattedSourceDisplay,
   CollapsedTargetCell,
 } from "@neokapi/editor";
-import { UnifiedTargetEditor, type UnifiedSaveResult } from "../UnifiedTargetEditor";
+import { TargetEditor, type TargetSaveResult } from "../TargetEditor";
 import { blockToContentNode } from "../../preview/toContentTree";
 import { DocumentPreview } from "../editor/DocumentPreview";
 import {
@@ -112,7 +112,7 @@ export interface FocusedReviewerProps {
   /** Reject the target: it drops to draft and re-enters the work queue. */
   onReject: () => void;
   onEditToggle: () => void;
-  onSaveEdit: (result: UnifiedSaveResult) => void | Promise<void>;
+  onSaveEdit: (result: TargetSaveResult) => void | Promise<void>;
   onCancelEdit: () => void;
   onReCheck: () => void;
   /** Mark the selected source text as a term (governance-aware, in the parent). */
@@ -496,7 +496,7 @@ export function FocusedReviewer({
                   className="rounded-lg border border-primary/40 bg-card p-2"
                   data-testid="reviewer-editor"
                 >
-                  <UnifiedTargetEditor
+                  <TargetEditor
                     block={block}
                     locale={locale}
                     onSave={onSaveEdit}

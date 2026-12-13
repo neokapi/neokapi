@@ -21,7 +21,7 @@ import {
   revisionAfter,
   getTargetText,
 } from "@neokapi/editor";
-import { setTranslation } from "../../api/contentChanges";
+import { translationOps } from "../../api/contentChanges";
 import { useContentChanges } from "../../hooks/useContentChanges";
 import type {
   ApprovePassingResult,
@@ -38,7 +38,7 @@ import { useLocales } from "../../hooks/useLocales";
 import { useCallerPermissions } from "../../hooks/useCallerPermissions";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { ErrorNotice } from "../../errors";
-import { type UnifiedSaveResult } from "../UnifiedTargetEditor";
+import { type TargetSaveResult } from "../TargetEditor";
 import { ArrowLeft, Rocket, CircleCheck, Sparkles, RefreshCw } from "../icons";
 import { ReviewQueueList } from "./ReviewQueueList";
 import { FocusedReviewer, type ReviewerCompliance } from "./FocusedReviewer";
@@ -574,22 +574,17 @@ export function ReviewSession({
   // because the follow-up GET did not land \u2014 offline, or against a server that
   // predates the single-block route.
   const saveEdit = useCallback(
-    async (entry: ReviewEntry, result: UnifiedSaveResult) => {
+    async (entry: ReviewEntry, result: TargetSaveResult) => {
       setBusy(true);
       try {
         const content = savedTranslation(result);
         // A held change leaves the editor open on the reviewer's wording until
         // they answer the prompt.
         await changes.sender.send(
-          [
-            setTranslation(
-              entry.itemName,
-              entry.block,
-              entry.locale,
-              { runs: content.runs },
-              renderedRevision(entry.block, entry.locale),
-            ),
-          ],
+          translationOps(entry.itemName, entry.block, entry.locale, {
+            runs: content.runs,
+            edits: result.edits,
+          }),
           {
             context: { action: "save", locale: entry.locale, mine: content.mine },
             onApplied: async (res) => {

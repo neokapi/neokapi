@@ -148,8 +148,22 @@ func sortedCodeKeys(m map[string]int) []string {
 // predicate for every stage that commits a machine-selected target: TM
 // leverage, diff leverage, and the placeholder check all key off it, so
 // "a target carries its source's codes" means one thing across the pipeline.
+//
+// It holds the target to every plural form the source writes. A stage that
+// knows the target's language compares with DiffRunCodesIn instead.
 func DiffRunCodes(source, target []Run) RunCodeDiff {
-	src := RunCodeCounts(source)
+	return diffCodeCounts(RunCodeCounts(source), target)
+}
+
+// DiffRunCodesIn is DiffRunCodes for a target in the given locale: the source
+// is held to the plural categories the locale's language has, and other (see
+// HeldToLanguageForms), so a Japanese plural that writes other alone carries
+// its source's codes, and a Norwegian one that leaves out one does not.
+func DiffRunCodesIn(locale string, source, target []Run) RunCodeDiff {
+	return diffCodeCounts(RunCodeCounts(HeldToLanguageForms(source, locale)), target)
+}
+
+func diffCodeCounts(src map[string]int, target []Run) RunCodeDiff {
 	tgt := RunCodeCounts(target)
 
 	var d RunCodeDiff

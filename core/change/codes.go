@@ -484,10 +484,11 @@ func isCharacterReference(p *model.PlaceholderRun) bool {
 // past another code only when reorderable, and paired codes stay as well
 // formed as the reference's. A violation refuses the operation, or under a report
 // disposition lands it with the violation among the result's findings.
-func (w *workset) checkCodes(ref, out, restorable []model.Run, res *OpResult) *Error {
+func (w *workset) checkCodes(locale string, ref, out, restorable []model.Run, res *OpResult) *Error {
 	if sameCodeKeys(ref, out) {
 		return nil // the same codes in the same order: nothing to check
 	}
+	ref = model.HeldToLanguageForms(ref, locale)
 	refIdx := map[codeKey]model.Run{}
 	indexCodes(ref, refIdx)
 	indexCodes(restorable, refIdx)

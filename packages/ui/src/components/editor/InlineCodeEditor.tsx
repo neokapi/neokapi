@@ -36,7 +36,7 @@ import { validateTags, type TagValidationResult } from "./tagSemantics";
 
 /**
  * Narrow imperative surface over the live Lexical editor. Exposed via the
- * optional `handleRef` prop so wrappers (e.g. `UnifiedTargetEditor`) can
+ * optional `handleRef` prop so wrappers (e.g. `EditionEditor`) can
  * insert text — a terminology suggestion, say — at the current selection
  * without owning the Lexical instance themselves.
  */
@@ -59,7 +59,7 @@ export interface InlineCodeEditorProps {
    * Optional change callback fired on every editor edit. Lets a parent
    * capture the live coded text + spans without committing through
    * `onSave` — e.g. when a wrapper needs to persist state across
-   * remounts (form-tab switching in `UnifiedTargetEditor`). Backward-
+   * remounts (a wrapper that opens one editor per plural form). Backward-
    * compatible: callers that don't pass it observe identical behaviour.
    */
   onChange?: (codedText: string, spans: SpanInfo[]) => void;

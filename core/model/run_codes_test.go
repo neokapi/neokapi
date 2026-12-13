@@ -184,3 +184,60 @@ func TestRunCodeCountsMultiset(t *testing.T) {
 	assert.Equal(t, 2, counts["ph:n"])
 	assert.Equal(t, 1, counts["ph:total"])
 }
+
+// A target plural is held to its language's plural categories, and other: the
+// codes the source holds only in a category the language does not have are
+// not owed, and a category the language has stays owed whether or not the
+// target writes it. A locale CLDR does not describe owes every form.
+func TestDiffRunCodesInHoldsTheSourceToTheLanguagesCategories(t *testing.T) {
+	b := func(id string) []model.Run {
+		return []model.Run{
+			model.PcOpenR(model.PcOpenRun{ID: id, Type: "fmt:bold"}),
+			model.TextR("files"),
+			model.PcCloseR(model.PcCloseRun{ID: id}),
+		}
+	}
+	plural := func(forms map[model.PluralForm][]model.Run) []model.Run {
+		return []model.Run{{Plural: &model.PluralRun{Pivot: "count", Forms: forms}}}
+	}
+	source := plural(map[model.PluralForm][]model.Run{model.PluralOne: b("0"), model.PluralOther: b("2")})
+
+	otherOnly := plural(map[model.PluralForm][]model.Run{model.PluralOther: b("2")})
+
+	assert.True(t, model.DiffRunCodesIn("ja", source, otherOnly).Balanced(), "Japanese has other alone")
+	assert.Equal(t, []string{"pc-close:0", "pc-open:0"}, model.DiffRunCodesIn("nb", source, otherOnly).MissingCodes(),
+		"Norwegian has one, so one's codes are owed though the target leaves it out")
+	pl := plural(map[model.PluralForm][]model.Run{
+		model.PluralOne: b("0"), model.PluralFew: b("2"), model.PluralMany: b("2"), model.PluralOther: b("2"),
+	})
+	assert.True(t, model.DiffRunCodesIn("pl", source, pl).Balanced(), "Polish in its four categories")
+	assert.True(t, model.DiffRunCodesIn("xx", source, otherOnly).Lossy(), "a locale CLDR does not describe owes every form")
+	assert.True(t, model.DiffRunCodes(source, otherOnly).Lossy(), "with no locale every form is owed")
+
+	flat := []model.Run{model.TextR("files")}
+	assert.True(t, model.DiffRunCodesIn("ja", source, flat).Lossy(), "a flat target still owes other's codes")
+}
+
+func TestPluralCategories(t *testing.T) {
+	for _, tc := range []struct {
+		locale string
+		want   []model.PluralForm
+		known  bool
+	}{
+		{"ja", []model.PluralForm{model.PluralOther}, true},
+		{"nb", []model.PluralForm{model.PluralOne, model.PluralOther}, true},
+		{"nb_NO", []model.PluralForm{model.PluralOne, model.PluralOther}, true},
+		{"pl", []model.PluralForm{model.PluralOne, model.PluralFew, model.PluralMany, model.PluralOther}, true},
+		{"ar", []model.PluralForm{
+			model.PluralZero, model.PluralOne, model.PluralTwo, model.PluralFew, model.PluralMany, model.PluralOther,
+		}, true},
+		{"xx", nil, false},
+		{"qps", nil, false},
+		{"qps-Ploc", nil, false},
+		{"", nil, false},
+	} {
+		got, known := model.PluralCategories(tc.locale)
+		assert.Equal(t, tc.known, known, tc.locale)
+		assert.Equal(t, tc.want, got, tc.locale)
+	}
+}

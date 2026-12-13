@@ -294,13 +294,13 @@ export {
   type DeliveryPanelProps,
   type DeliveryConnectorStatus,
 } from "./components/DeliveryPanel";
-export { UnifiedTargetEditor } from "./components/UnifiedTargetEditor";
+export { TargetEditor } from "./components/TargetEditor";
 export type {
-  UnifiedTargetEditorProps,
-  UnifiedTargetEditorHandle,
-  UnifiedSaveResult,
-} from "./components/UnifiedTargetEditor";
-export { toKapiBlock } from "./components/blockAdapter";
+  TargetEditorProps,
+  TargetEditorHandle,
+  TargetSaveResult,
+} from "./components/TargetEditor";
+export { blockEdition, editedRuns } from "./components/blockAdapter";
 // The shared design vocabulary: one coordinate chip, one status badge and one
 // way of naming a language, drawn from the primitives rather than re-declared
 // per surface.
