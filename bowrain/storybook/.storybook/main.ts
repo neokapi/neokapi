@@ -15,6 +15,8 @@ const config = createMainConfig(
       "../../../packages/editor-grid/src/**/*.stories.@(ts|tsx)",
       "../../../packages/status-views/src/**/*.stories.@(ts|tsx)",
       "../../../packages/project-screens/src/**/*.stories.@(ts|tsx)",
+      "../../../packages/editor/src/**/*.stories.@(ts|tsx)",
+      "../../../packages/review/src/**/*.stories.@(ts|tsx)",
       // Bowrain UI components (includes its own editor stories)
       "../../packages/ui/src/**/*.stories.@(ts|tsx)",
       // Bowrain apps
