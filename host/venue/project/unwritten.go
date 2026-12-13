@@ -15,6 +15,9 @@ type HeldEdition struct {
 	Key string `json:"key"`
 	// Reason is why the last pull that tried it was refused.
 	Reason string `json:"reason"`
+	// Rule names the pull gate's rule when the gate held it back, rather than
+	// the change service or the writer refusing it.
+	Rule string `json:"rule,omitempty"`
 	// Block is the block as the server sent it, holding this one translation.
 	Block json.RawMessage `json:"block"`
 }

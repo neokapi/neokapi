@@ -1561,6 +1561,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 				if c.pullsAnEdition(itemName, outPath) {
 					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, pulledBases(blocks, loc, decisions), mediaRepl)
 				} else {
+					targetMap, refused = gateProjection(blocks, loc, targetMap)
 					werr = c.writeTranslatedFile(ctx, absSource, absOut, formatName, loc, targetMap, mediaRepl...)
 				}
 				cleanupMedia()
@@ -1657,6 +1658,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 		GovernanceDiverged:   contextResult.Diverged,
 		GovernanceDivergence: contextResult.DivergedDetail,
 		Unwritten:            held.unwritten(),
+		Held:                 held.gated(),
 	}, nil
 }
 

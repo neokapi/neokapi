@@ -43,7 +43,18 @@ A translation the project cannot take into its file is not written. Pull writes
 every other translation, lists each one it could not write with its file,
 block, language and the reason, and exits 0. It keeps those translations and
 tries them again on every later pull of their language. --fail-on-unwritten
-makes a pull that could not write one exit 1.`,
+makes a pull that could not write one exit 1.
+
+Before a translation is written, pull checks it against its source: it must
+carry the source's inline codes and the plural or select it chooses by, its
+placeholders, and its tags, links and template actions, and an ICU message
+must still parse. A translation may open a plural on an argument its source
+holds as a plain placeholder, and a plural may write only the forms its
+language uses, plus other. A translation that fails is held back: it is not
+written, its block keeps what the file held (the source, in a file no pull
+wrote before), and pull lists it with the rule and the reason under "held"
+in --json. A held translation never makes pull exit non-zero,
+--fail-on-unwritten included.`,
 	RunE: runPull,
 }
 
@@ -104,6 +115,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 		GovernanceDiverged:   result.GovernanceDiverged,
 		GovernanceDivergence: result.GovernanceDivergence,
 		Unwritten:            result.Unwritten,
+		Held:                 result.Held,
 	}
 
 	// Fold the workspace's governed terminology into the pull: fetch the

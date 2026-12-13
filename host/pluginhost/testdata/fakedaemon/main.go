@@ -232,12 +232,18 @@ func (f *fakeConnector) Push(_ context.Context, req *connectorpb.PushRequest) (*
 	})
 }
 
-// Pull answers with the unwritten translations FAKE_DAEMON_UNWRITTEN holds,
-// as a JSON list, and with none when it is not set.
+// Pull answers with the unwritten translations FAKE_DAEMON_UNWRITTEN holds
+// and the held ones FAKE_DAEMON_HELD holds, each as a JSON list, and with none
+// when it is not set.
 func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*connectorpb.PullResponse, error) {
 	resp := &connectorpb.PullResponse{Stream: actedOn(req.GetStream())}
 	if raw := os.Getenv("FAKE_DAEMON_UNWRITTEN"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &resp.Unwritten); err != nil {
+			return nil, err
+		}
+	}
+	if raw := os.Getenv("FAKE_DAEMON_HELD"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &resp.Held); err != nil {
 			return nil, err
 		}
 	}

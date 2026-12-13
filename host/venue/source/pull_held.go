@@ -228,7 +228,10 @@ func newHeldEditions(was []bproject.HeldEdition, locales []string, replay bool) 
 // refuse keeps the translation into locale that r names, from the blocks of
 // its item, for the next pull. file is the translation's file.
 func (h *heldEditions) refuse(blocks []apiclient.SyncBlock, r refusedEdition, file, locale string) {
-	e := bproject.HeldEdition{File: file, Language: locale, Key: r.block, Reason: r.reason.Error()}
+	e := bproject.HeldEdition{File: file, Language: locale, Key: r.block, Reason: r.why()}
+	if r.hold != nil {
+		e.Rule = r.hold.Rule
+	}
 	// The last block that holds the translation is the one the pull tried:
 	// a block the server sent after a held one takes its place.
 	for _, sb := range slices.Backward(blocks) {
@@ -257,18 +260,39 @@ const lostReason = "; kept from an earlier pull without the block the server sen
 
 // unwritten reports the translations the pull could not write, in order of
 // file, block and language: the ones it refused, the ones it held and can no
-// longer try, and the other translations of a file it did not write.
+// longer try, and the other translations of a file it did not write. The ones
+// the pull gate held back are reported apart (gated).
 func (h *heldEditions) unwritten() []bowrainconn.UnwrittenEdition {
-	if len(h.refused) == 0 && len(h.lost) == 0 && len(h.withheld) == 0 {
-		return nil
-	}
-	out := make([]bowrainconn.UnwrittenEdition, 0, len(h.refused)+len(h.lost)+len(h.withheld))
-	out = append(out, h.withheld...)
+	out := slices.Clone(h.withheld)
 	for _, e := range h.refused {
-		out = append(out, bowrainconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason})
+		if e.Rule == "" {
+			out = append(out, bowrainconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason})
+		}
 	}
 	for _, e := range h.lost {
 		out = append(out, bowrainconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason + lostReason})
+	}
+	return sortedEditions(out)
+}
+
+// gated reports the translations the pull gate held back, in order of file,
+// block and language. Each is tried again on the next pull of its language,
+// and none makes the pull fail.
+func (h *heldEditions) gated() []bowrainconn.UnwrittenEdition {
+	var out []bowrainconn.UnwrittenEdition
+	for _, e := range h.refused {
+		if e.Rule != "" {
+			out = append(out, bowrainconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason, Rule: e.Rule})
+		}
+	}
+	return sortedEditions(out)
+}
+
+// sortedEditions sorts out by file, block and language, and is nil when out
+// is empty.
+func sortedEditions(out []bowrainconn.UnwrittenEdition) []bowrainconn.UnwrittenEdition {
+	if len(out) == 0 {
+		return nil
 	}
 	slices.SortFunc(out, func(a, b bowrainconn.UnwrittenEdition) int {
 		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Block, b.Block), cmp.Compare(a.Language, b.Language))

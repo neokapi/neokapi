@@ -246,6 +246,11 @@ message PullResponse {
 
   // The stream the pull read from.
   string stream = 13;
+
+  // The translations the pull gate held back: each one is unsound against its
+  // source, so it was not written, and its block keeps what the file held.
+  // Each names its rule. A held translation never fails the pull.
+  repeated UnwrittenEdition held = 14;
 }
 
 // One translation a pull could not write into its file.
@@ -258,6 +263,8 @@ message UnwrittenEdition {
   string language = 3;
   // Why the translation was refused.
   string reason = 4;
+  // The pull gate's rule, for a translation in PullResponse.held.
+  string rule = 5;
 }
 
 // ---------------------------------------------------------------------------

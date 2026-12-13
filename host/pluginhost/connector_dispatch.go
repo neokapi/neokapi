@@ -4,6 +4,7 @@ package pluginhost
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -47,6 +48,9 @@ type SourceConnectorCall struct {
 	// Stream is the stream push and pull act on. Empty leaves the daemon to
 	// resolve it from the project's checkout on this request.
 	Stream string
+	// JSON makes pull print its result as one JSON object (--json) rather
+	// than as lines of text.
+	JSON bool
 }
 
 // genericSourceConnectorDispatcher routes "push", "pull", "status" and "ls" to
@@ -95,6 +99,9 @@ func (g *genericSourceConnectorDispatcher) Prepare(op string, args []string) (So
 
 	if err := flags.Parse(args); err != nil {
 		return call, fmt.Errorf("kapi %s did not run: %w. kapi %s --help lists the flags it takes", op, err, op)
+	}
+	if op == "pull" {
+		call.JSON, _ = flags.GetBool("json")
 	}
 	if help {
 		usage := ""
@@ -259,6 +266,16 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		if err := streamHonoured("pull", call.Stream, resp.GetStream()); err != nil {
 			return err
 		}
+		unwritten, held := unwrittenEditions(resp.GetUnwritten()), unwrittenEditions(resp.GetHeld())
+		if call.JSON {
+			if err := printPullJSON(os.Stdout, resp, unwritten, held); err != nil {
+				return err
+			}
+			if te := resp.GetTerminologyError(); te != "" {
+				return fmt.Errorf("the content was pulled; the workspace terminology was not: %s", te)
+			}
+			return connector.UnwrittenError(unwritten, call.FailOnUnwritten)
+		}
 		fmt.Printf("pulled %d blocks across %d locales; wrote %d files\n",
 			resp.GetBlocksPulled(), resp.GetLocalesCount(), resp.GetFilesWritten())
 		if n := resp.GetDecisionsStaged(); n > 0 {
@@ -268,8 +285,10 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		// A translation the project could not take into its file does not
 		// fail the pull: every other one was written, and each of these is
 		// listed. --fail-on-unwritten asks for the failure.
-		unwritten := unwrittenEditions(resp)
 		connector.WriteUnwritten(os.Stdout, unwritten)
+		// A translation the pull gate held back does not fail the pull, with
+		// or without --fail-on-unwritten: its language lags for that string.
+		connector.WriteHeld(os.Stdout, held)
 		if te := resp.GetTerminologyError(); te != "" {
 			return fmt.Errorf("the content above was pulled; the workspace terminology was not: %s", te)
 		}
@@ -288,14 +307,60 @@ func streamHonoured(op, asked, answered string) error {
 	return fmt.Errorf("kapi %s ran on the stream of the project's checkout, not on --stream %s: the plugin serving it predates --stream. Update the plugin with kapi plugin update", op, asked)
 }
 
-// unwrittenEditions reads the translations a pull could not write from its
-// response.
-func unwrittenEditions(resp *pb.PullResponse) []connector.UnwrittenEdition {
+// unwrittenEditions reads a pull response's list of translations: the ones it
+// could not write, or the ones its gate held back.
+func unwrittenEditions(list []*pb.UnwrittenEdition) []connector.UnwrittenEdition {
 	var out []connector.UnwrittenEdition
-	for _, u := range resp.GetUnwritten() {
-		out = append(out, connector.UnwrittenEdition{File: u.GetFile(), Block: u.GetBlock(), Language: u.GetLanguage(), Reason: u.GetReason()})
+	for _, u := range list {
+		out = append(out, connector.UnwrittenEdition{File: u.GetFile(), Block: u.GetBlock(), Language: u.GetLanguage(), Reason: u.GetReason(), Rule: u.GetRule()})
 	}
 	return out
+}
+
+// pullJSON is what `kapi pull --json` prints on the daemon route: the same
+// field names as the plugin's own pull command.
+type pullJSON struct {
+	BlocksPulled           int                          `json:"blocks_pulled"`
+	LocalesCount           int                          `json:"locales_count"`
+	FilesWritten           int                          `json:"files_written"`
+	DecisionsStaged        int                          `json:"decisions_staged,omitempty"`
+	ConceptsPulled         int                          `json:"concepts_pulled,omitempty"`
+	ConceptRelationsPulled int                          `json:"concept_relations_pulled,omitempty"`
+	CollectionsObserved    int                          `json:"collections_observed,omitempty"`
+	GovernanceDiverged     []string                     `json:"governance_diverged,omitempty"`
+	Stream                 string                       `json:"stream,omitempty"`
+	Unwritten              []connector.UnwrittenEdition `json:"unwritten"`
+	Held                   []connector.UnwrittenEdition `json:"held"`
+}
+
+// printPullJSON writes a pull's result to w as one JSON object. Both lists
+// are always present, empty when there is nothing in them, so a build script
+// can read them without testing for the key.
+func printPullJSON(w io.Writer, resp *pb.PullResponse, unwritten, held []connector.UnwrittenEdition) error {
+	out := pullJSON{
+		BlocksPulled:           int(resp.GetBlocksPulled()),
+		LocalesCount:           int(resp.GetLocalesCount()),
+		FilesWritten:           int(resp.GetFilesWritten()),
+		DecisionsStaged:        int(resp.GetDecisionsStaged()),
+		ConceptsPulled:         int(resp.GetConceptsPulled()),
+		ConceptRelationsPulled: int(resp.GetConceptRelationsPulled()),
+		CollectionsObserved:    int(resp.GetCollectionsObserved()),
+		GovernanceDiverged:     resp.GetGovernanceDiverged(),
+		Stream:                 resp.GetStream(),
+		Unwritten:              nonNil(unwritten),
+		Held:                   nonNil(held),
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(out)
+}
+
+// nonNil is list, or an empty list when it is nil, so it encodes as [].
+func nonNil(list []connector.UnwrittenEdition) []connector.UnwrittenEdition {
+	if list == nil {
+		return []connector.UnwrittenEdition{}
+	}
+	return list
 }
 
 // printPushExtras reports the parts of a push that are not blocks: the media
