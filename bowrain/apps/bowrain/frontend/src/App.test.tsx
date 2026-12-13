@@ -141,7 +141,7 @@ describe("desktop launch gate (#1284)", () => {
     expect(screen.getByTestId("bowrain-app")).toBeInTheDocument();
   });
 
-  it("opens the working copy, not sign-in, when the window loads during a reconnect attempt", async () => {
+  it("opens the workspace, not sign-in, when the window loads during a reconnect attempt", async () => {
     backend.GetConnectionState.mockResolvedValue({
       state: "reconnecting",
       server_url: "https://acme.test",

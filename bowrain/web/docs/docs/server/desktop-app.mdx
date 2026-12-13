@@ -1,113 +1,93 @@
 ---
 title: The desktop app
 sidebar_label: The desktop app
-description: Bowrain Desktop is a native client for the same server-hosted workspace as the web client. It stores a working copy of the server's data and works offline.
-keywords: [desktop, offline, working copy, native app, bowrain]
+description: Bowrain Desktop runs the Bowrain web app in its own window, signed in to the server you choose, with native menus, a keychain sign-in and updates of its own.
+keywords: [desktop, native app, sign-in, server, bowrain]
 ---
-
-import { ThemedVideo } from "@neokapi/docs-shared";
 
 # The desktop app
 
-The Bowrain desktop app is a native client for the same workspace you open in
-the browser. It adds offline editing; everything else matches the browser.
+Bowrain Desktop opens your workspace in a window of its own. Inside the window
+is the same application you open in the browser, connected to the same server.
+Every page works the same way in both, and every change goes to the server
+through the same API. Uploads and exports behave as they do in the browser.
 
 The pages on workspaces, the hub, review, the editor, memory, terms and
-connectors apply to both clients. The sections below cover what is
-**different** about the desktop app.
+connectors apply to both. This page covers what the window around the app
+adds: installation, sign-in, the connection to the server, and updates.
 
-<ThemedVideo
-  sources={{
-    light: "/video/bowrain-desktop/bowrain-desktop-dashboard-light.webm",
-    dark: "/video/bowrain-desktop/bowrain-desktop-dashboard-dark.webm",
-  }}
-/>
+## What the desktop app adds
 
-## A working copy of the server
+- A native window and menus.
+- Sign-in through your browser, once. The app keeps the session in the
+  operating system's keychain.
+- A choice of server. You enter the server URL when you sign in, and you can
+  switch to a different server later.
+- `bowrain:` links, such as the **Open in Bowrain Desktop** banner on a project
+  in the web app, open the project in the desktop app.
+- Updates that install from inside the app.
 
-The desktop app is a **working copy of the server**. The server stores the
-content, content memory, terms and project configuration. The desktop app
-stores:
-
-- a **content cache**, so a project opens fast and stays readable offline, and
-- an **offline edit queue**, which stores your changes while the network is down
-  and replays them to the server, in order, on reconnect.
-
-If the local cache is cleared, the desktop app fetches everything again from
-the server. To work on local files and project configuration, such as the
-`kapi.yaml` recipe, use [kapi](/getting-started/kapi-vs-bowrain).
-
-## What the desktop adds: offline editing
-
-The browser client needs a connection. The desktop client keeps working when
-the network drops: on a flight, in a tunnel, or during server maintenance.
-Edits, reviews and memory updates made offline queue locally. When you
-reconnect, they replay in order and the app rejoins the live session.
-
-Each queued edit records the version of the translation it was made against. If
-a teammate changed that translation while you were offline, the app uses
-their version and lists yours, with its wording, as a change that was not
-sent. You then make it again on the current translation (see
-[Troubleshooting](/server/troubleshooting#the-desktop-app-has-pending-or-failed-changes)).
-See [Real-time collaboration](/server/collaboration) for the presence and
-live-update model both clients use.
-
-## Web and desktop, in sync
-
-Both clients connect to the same server and the same workspaces. Choose by
-where you work.
-
-| | **Browser** | **Desktop app** |
-| --- | --- | --- |
-| Install | Nothing; open a URL | Native app (macOS / Linux / Windows) |
-| Real-time presence & live updates | Yes | Yes |
-| Context hub, review session, editor, memory & terms explorers | Yes | Yes |
-| Voice, terms & memory context | Yes | Yes |
-| AI drafting | Yes | Yes |
-| Works offline | No (always online) | **Yes**: edits queue, sync on reconnect |
-| Local footprint | Browser session | **Cache only**: content cache, offline edit queue, memory and terms mirrors |
-| Best for | Quick access, reviewers, occasional contributors | Daily contributors, large files, unreliable connectivity |
+The desktop app needs a connection to the server. It keeps no copy of your
+content, content memory or terms. The server holds all of it, the same as for
+the browser.
 
 ## Installation
 
-Install via Homebrew (`brew install --cask neokapi/tap/bowrain`) or download a
-build for your platform; the [installation page](/installation#bowrain-desktop)
-lists the direct, version-pinned links for the current release.
+Install with Homebrew (`brew install --cask neokapi/tap/bowrain`) or download a
+build for your platform. The [installation page](/installation#bowrain-desktop)
+lists the direct, version-pinned links for the current release. From a
+terminal with kapi installed, `kapi ui` opens the app.
 
 ## First sign-in
 
 1. Launch Bowrain.
-2. Open **Settings** and enter your server URL (for example `https://app.bowrain.cloud`).
-3. Click **Connect**. This opens the login flow in your browser. After
-   authorization, your workspaces appear in the workspace rail.
+2. Enter your server URL, for example `https://app.bowrain.cloud`.
+3. Click **Connect**. Your browser opens the server's sign-in page. After you
+   sign in, the app shows your workspaces.
 4. Pick a workspace, then open a project from its project list.
 
-Until you connect, the rail shows a single placeholder **Personal** workspace.
-To create and configure local-file projects, use
-[kapi](/getting-started/kapi-vs-bowrain). Connect to a server to open real
-projects. Once connected, the workspaces, projects and resources you see are
-**the server's**, the same ones the team works on in the browser. See
-[Workspaces & members](/server/workspaces) for the role and permission model,
-and [The editor](/server/translation-editor) for the editing surfaces both
-clients share.
+The workspaces, projects and resources you see are the server's, the same ones
+your team works on in the browser. See [Workspaces & members](/server/workspaces)
+for roles and permissions, and [The editor](/server/translation-editor) for
+the editing surfaces. To work on local files and project configuration, such
+as the `kapi.yaml` recipe, use [kapi](/getting-started/kapi-vs-bowrain).
 
-## Remote connectors only
+## When the server cannot be reached
 
-Pulling content from a CMS, a git host, or a design tool is configured
-server-side through [connectors](/server/connectors); both clients edit the
-resulting project. The desktop app itself offers only **remote/CMS** connectors
-(WordPress, Figma, HubSpot). The local-filesystem connectors (file, git) are
-registered **server-side only**. A local codebase connects to the workspace through
-kapi (`kapi push` / `kapi pull`).
+If the server is unreachable when you launch the app, it shows a screen that
+says it can't reach your server. The app retries on its own and opens your
+workspace once the server answers. You can also try again yourself, or choose
+**Use a different server** to sign in somewhere else.
 
-## File export
+If the connection drops while you work, the connection indicator in the app
+says so and offers **Retry**. The app reconnects on its own when the server is
+back, and live updates and presence resume. Your edits save to the server, so
+wait for the indicator to clear before you continue editing.
 
-In the browser, **Export** triggers a file download. On the desktop, the file is
-saved to disk and opened in your system file manager. The export itself produces
-the same file in its original format with all translations applied. See
-[The editor](/server/translation-editor#file-export).
+## Closing with unsaved changes
+
+When you close the window or quit while edits are still on their way to the
+server, the app waits until they are saved before it closes. If they cannot be
+saved, it asks whether to close anyway.
+
+## Live updates and presence
+
+The desktop app shows the same presence and live updates as the browser. A
+reviewer in the browser and a contributor in the desktop app see each other on
+the project, and a change one of them saves appears in the other's view without
+a refresh. See [Real-time collaboration](/server/collaboration).
+
+## Updates
+
+The app checks for new releases and installs them from inside the app. If you
+installed with Homebrew, `brew upgrade --cask bowrain` also updates it.
+
+## Usage statistics
+
+On first launch, the app tells you that it collects usage statistics. You can
+turn them off in **Settings**.
 
 ## Platform
 
-Bowrain Desktop runs as a single native application on macOS, Windows, and
-Linux; no additional runtimes or dependencies are needed.
+Bowrain Desktop runs as a native application on macOS, Windows and Linux. It
+needs no additional runtimes or dependencies.

@@ -1,8 +1,8 @@
 package backend
 
-import "context"
+import "github.com/neokapi/neokapi/bowrain/editorclient"
 
-// WorkspaceInfo represents a workspace as exposed to the Bowrain frontend.
+// WorkspaceInfo represents a server workspace as exposed to the Bowrain frontend.
 type WorkspaceInfo struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -12,51 +12,21 @@ type WorkspaceInfo struct {
 	Role        string `json:"role"`
 }
 
-// ListWorkspaces returns the workspaces available to the current user.
-// When connected to a server, returns server workspaces; otherwise returns
-// a single "Personal" local workspace.
-func (a *App) ListWorkspaces() []WorkspaceInfo {
-	if a.isConnected() {
-		client, _ := a.editorRemote()
-		ws, err := client.ListWorkspaces(context.Background())
-		if err == nil && len(ws) > 0 {
-			return editorWorkspacesToInfos(ws)
-		}
-		// Fall through to local on error.
-	}
-	return []WorkspaceInfo{
-		{
-			ID:          "personal",
-			Name:        "Personal",
-			Slug:        "personal",
-			Description: "Your local workspace",
-			Role:        "owner",
-		},
+func editorWorkspaceToInfo(w editorclient.EditorWorkspace) WorkspaceInfo {
+	return WorkspaceInfo{
+		ID:          w.ID,
+		Name:        w.Name,
+		Slug:        w.Slug,
+		Description: w.Description,
+		LogoURL:     w.LogoURL,
+		Role:        w.Role,
 	}
 }
 
-// GetCurrentWorkspace returns the active workspace.
-func (a *App) GetCurrentWorkspace() WorkspaceInfo {
-	if a.isConnected() {
-		a.mu.RLock()
-		slug := a.activeWS
-		a.mu.RUnlock()
-		if slug != "" {
-			client, _ := a.editorRemote()
-			ws, err := client.ListWorkspaces(context.Background())
-			if err == nil {
-				for _, w := range ws {
-					if w.Slug == slug {
-						return editorWorkspaceToInfo(w)
-					}
-				}
-			}
-		}
+func editorWorkspacesToInfos(ws []editorclient.EditorWorkspace) []WorkspaceInfo {
+	out := make([]WorkspaceInfo, len(ws))
+	for i, w := range ws {
+		out[i] = editorWorkspaceToInfo(w)
 	}
-	return WorkspaceInfo{
-		ID:   "personal",
-		Name: "Personal",
-		Slug: "personal",
-		Role: "owner",
-	}
+	return out
 }

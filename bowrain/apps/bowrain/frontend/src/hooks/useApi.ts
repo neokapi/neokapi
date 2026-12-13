@@ -16,7 +16,7 @@ export interface ConnectionInfo {
 /**
  * The desktop connection lifecycle used by the ServerConnect gate (App.tsx):
  * probe/refresh state, PKCE login, workspace selection, and disconnect. All
- * other server reads/writes flow through the composite ApiAdapter now, not
+ * other server reads/writes flow through the desktop ApiAdapter, not
  * per-domain hooks — this is the one hook the shell still needs.
  */
 export function useConnection() {

@@ -91,10 +91,8 @@ so inline codes and plural structure are sent with the edit. Notes and entity
 marks are `annotate` and `unannotate` operations on the source edition, anchored
 at run positions in `source_runs`, which the blocks route serves for any source
 that is more than one run. The
-desktop sends its change sets through `editorclient.ApplyChanges`; with the
-server out of reach it applies one to its local cache and queues it unchanged in
-its offline outbox, so the server checks each `if_match` on replay, and a queued
-edit to a translation that changed meanwhile is rejected and marked failed.
+server checks each operation's `if_match`, so an edit to a translation that
+changed since the sender read it is rejected.
 
 The server checks each operation against what the sender may do on the project:
 
