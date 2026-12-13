@@ -587,8 +587,11 @@ test-platform test-bowrain-plugin test-bowrain: i18n-catalogs ## Run individual 
 # `test-bowrain` excludes apps/bowrain under CI) because the Wails app backend
 # needs the GTK/WebKit toolchain on Linux — mirrors `kapi-desktop-test`. Driven
 # by the `bowrain-desktop` CI job.
+#
+# No fts5 tag: the shell talks to bowrain-server over HTTP and links no SQLite,
+# so `$(GO) test` spells its flags here rather than taking $(GOTEST_BASE)'s tags.
 bowrain-desktop-test: i18n-catalogs ## Run Bowrain Desktop Go backend tests
-	cd bowrain/apps/bowrain && $(GOTEST_BASE) ./backend/... -count=1 -timeout 120s
+	cd bowrain/apps/bowrain && $(GO) test -ldflags=-w $(_ACTIONGRAPH) $(_RACE) $(_SHUFFLE) ./backend/... -count=1 -timeout 120s
 
 # ── CI-equivalent targets (for local reproduction) ──────────────────────────
 

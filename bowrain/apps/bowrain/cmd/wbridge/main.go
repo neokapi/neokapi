@@ -10,7 +10,7 @@
 //
 //	BOWRAIN_DESKTOP_CONFIG_DIR=/tmp/iso/bowrain-desktop \
 //	  BOWRAIN_SERVER_URL=http://localhost:8080 BOWRAIN_TOKEN=<jwt> \
-//	  WBRIDGE_PORT=5275 go run -tags fts5 ./cmd/wbridge
+//	  WBRIDGE_PORT=5275 go run ./cmd/wbridge
 //
 // The frontend installs a custom Wails transport (see src/demo/real-main.tsx)
 // that forwards binding calls to /wbridge. Nothing here is mocked: same backend
