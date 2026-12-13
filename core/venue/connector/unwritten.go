@@ -53,3 +53,31 @@ func UnwrittenError(unwritten []UnwrittenEdition, fail bool) error {
 	}
 	return fmt.Errorf("%s, and --fail-on-unwritten is set; the list above names each one", UnwrittenCount(len(unwritten)))
 }
+
+// HeldCount names how many translations the pull gate held back: "1
+// translation was held back" or "3 translations were held back".
+func HeldCount(n int) string {
+	if n == 1 {
+		return "1 translation was held back"
+	}
+	return fmt.Sprintf("%d translations were held back", n)
+}
+
+// WriteHeld lists the translations the pull gate held back (PullResult.Held),
+// one per line with its file, language, block, the rule it failed and why. It
+// writes nothing when there are none. Fields are printed as WriteUnwritten
+// prints them.
+func WriteHeld(w io.Writer, held []UnwrittenEdition) {
+	if len(held) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "%s: each is unsound against its source, so its block keeps what the file held (its source, in a file no pull wrote before):\n", HeldCount(len(held)))
+	for _, u := range held {
+		fmt.Fprintf(w, "  %s (%s), block %s: %s: %s\n",
+			termtext.Plain(u.File, unwrittenFileLimit),
+			termtext.Plain(u.Language, unwrittenLanguageLimit),
+			termtext.Plain(u.Block, unwrittenBlockLimit),
+			termtext.Plain(u.Rule, unwrittenLanguageLimit),
+			termtext.Plain(u.Reason, unwrittenReasonLimit))
+	}
+}

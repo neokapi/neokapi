@@ -236,7 +236,7 @@ func TestPull_RecordsTheBasisTheVenueGaveATranslation(t *testing.T) {
 			if tc.venue != "" {
 				bases = map[string]pulledBasis{match: pulledBasis(sourceRev(tc.venue))}
 			}
-			wrote, refused, err := conn.pullEdition(ctx, pullServices{}, "locales/en.json", "fr", targets, bases, nil)
+			wrote, refused, err := conn.pullEdition(ctx, pullServices{}, "locales/en.json", "fr", targets, newPullGateFor(nil, "fr"), bases, nil)
 			require.NoError(t, err)
 			require.Empty(t, refused)
 			require.True(t, wrote)

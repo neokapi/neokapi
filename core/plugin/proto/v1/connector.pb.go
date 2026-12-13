@@ -822,7 +822,11 @@ type PullResponse struct {
 	// again on the next pull of its language.
 	Unwritten []*UnwrittenEdition `protobuf:"bytes,12,rep,name=unwritten,proto3" json:"unwritten,omitempty"`
 	// The stream the pull read from.
-	Stream        string `protobuf:"bytes,13,opt,name=stream,proto3" json:"stream,omitempty"`
+	Stream string `protobuf:"bytes,13,opt,name=stream,proto3" json:"stream,omitempty"`
+	// The translations the pull gate held back: each one is unsound against its
+	// source, so it was not written, and its block keeps what the file held.
+	// Each names its rule. A held translation never fails the pull.
+	Held          []*UnwrittenEdition `protobuf:"bytes,14,rep,name=held,proto3" json:"held,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -948,6 +952,13 @@ func (x *PullResponse) GetStream() string {
 	return ""
 }
 
+func (x *PullResponse) GetHeld() []*UnwrittenEdition {
+	if x != nil {
+		return x.Held
+	}
+	return nil
+}
+
 // One translation a pull could not write into its file.
 type UnwrittenEdition struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -958,7 +969,9 @@ type UnwrittenEdition struct {
 	// The language of the translation.
 	Language string `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`
 	// Why the translation was refused.
-	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The pull gate's rule, for a translation in PullResponse.held.
+	Rule          string `protobuf:"bytes,5,opt,name=rule,proto3" json:"rule,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1017,6 +1030,13 @@ func (x *UnwrittenEdition) GetLanguage() string {
 func (x *UnwrittenEdition) GetReason() string {
 	if x != nil {
 		return x.Reason
+	}
+	return ""
+}
+
+func (x *UnwrittenEdition) GetRule() string {
+	if x != nil {
+		return x.Rule
 	}
 	return ""
 }
@@ -1262,7 +1282,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x05force\x18\x03 \x01(\bR\x05force\x12\x17\n" +
 	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12'\n" +
 	"\x0flists_unwritten\x18\x05 \x01(\bR\x0elistsUnwritten\x12\x16\n" +
-	"\x06stream\x18\x06 \x01(\tR\x06stream\"\xcf\x04\n" +
+	"\x06stream\x18\x06 \x01(\tR\x06stream\"\x88\x05\n" +
 	"\fPullResponse\x12#\n" +
 	"\rblocks_pulled\x18\x01 \x01(\x05R\fblocksPulled\x12#\n" +
 	"\rfiles_written\x18\x02 \x01(\x05R\ffilesWritten\x12#\n" +
@@ -1277,12 +1297,14 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	" \x01(\tR\x10terminologyError\x12)\n" +
 	"\x10terms_projection\x18\v \x01(\tR\x0ftermsProjection\x12A\n" +
 	"\tunwritten\x18\f \x03(\v2#.neokapi.plugin.v1.UnwrittenEditionR\tunwritten\x12\x16\n" +
-	"\x06stream\x18\r \x01(\tR\x06stream\"p\n" +
+	"\x06stream\x18\r \x01(\tR\x06stream\x127\n" +
+	"\x04held\x18\x0e \x03(\v2#.neokapi.plugin.v1.UnwrittenEditionR\x04held\"\x84\x01\n" +
 	"\x10UnwrittenEdition\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x14\n" +
 	"\x05block\x18\x02 \x01(\tR\x05block\x12\x1a\n" +
 	"\blanguage\x18\x03 \x01(\tR\blanguage\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x0f\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x12\n" +
+	"\x04rule\x18\x05 \x01(\tR\x04rule\"\x0f\n" +
 	"\rHealthRequest\"Q\n" +
 	"\x0eHealthResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12%\n" +
@@ -1336,23 +1358,24 @@ var file_core_plugin_proto_v1_connector_proto_depIdxs = []int32{
 	0,  // 3: neokapi.plugin.v1.PushRequest.project:type_name -> neokapi.plugin.v1.ProjectRef
 	0,  // 4: neokapi.plugin.v1.PullRequest.project:type_name -> neokapi.plugin.v1.ProjectRef
 	10, // 5: neokapi.plugin.v1.PullResponse.unwritten:type_name -> neokapi.plugin.v1.UnwrittenEdition
-	1,  // 6: neokapi.plugin.v1.SourceConnectorService.Status:input_type -> neokapi.plugin.v1.StatusRequest
-	3,  // 7: neokapi.plugin.v1.SourceConnectorService.ListFiles:input_type -> neokapi.plugin.v1.ListFilesRequest
-	6,  // 8: neokapi.plugin.v1.SourceConnectorService.Push:input_type -> neokapi.plugin.v1.PushRequest
-	8,  // 9: neokapi.plugin.v1.SourceConnectorService.Pull:input_type -> neokapi.plugin.v1.PullRequest
-	11, // 10: neokapi.plugin.v1.DaemonControlService.Health:input_type -> neokapi.plugin.v1.HealthRequest
-	13, // 11: neokapi.plugin.v1.DaemonControlService.Shutdown:input_type -> neokapi.plugin.v1.ShutdownRequest
-	2,  // 12: neokapi.plugin.v1.SourceConnectorService.Status:output_type -> neokapi.plugin.v1.StatusResponse
-	5,  // 13: neokapi.plugin.v1.SourceConnectorService.ListFiles:output_type -> neokapi.plugin.v1.ListFilesResponse
-	7,  // 14: neokapi.plugin.v1.SourceConnectorService.Push:output_type -> neokapi.plugin.v1.PushResponse
-	9,  // 15: neokapi.plugin.v1.SourceConnectorService.Pull:output_type -> neokapi.plugin.v1.PullResponse
-	12, // 16: neokapi.plugin.v1.DaemonControlService.Health:output_type -> neokapi.plugin.v1.HealthResponse
-	14, // 17: neokapi.plugin.v1.DaemonControlService.Shutdown:output_type -> neokapi.plugin.v1.ShutdownResponse
-	12, // [12:18] is the sub-list for method output_type
-	6,  // [6:12] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	10, // 6: neokapi.plugin.v1.PullResponse.held:type_name -> neokapi.plugin.v1.UnwrittenEdition
+	1,  // 7: neokapi.plugin.v1.SourceConnectorService.Status:input_type -> neokapi.plugin.v1.StatusRequest
+	3,  // 8: neokapi.plugin.v1.SourceConnectorService.ListFiles:input_type -> neokapi.plugin.v1.ListFilesRequest
+	6,  // 9: neokapi.plugin.v1.SourceConnectorService.Push:input_type -> neokapi.plugin.v1.PushRequest
+	8,  // 10: neokapi.plugin.v1.SourceConnectorService.Pull:input_type -> neokapi.plugin.v1.PullRequest
+	11, // 11: neokapi.plugin.v1.DaemonControlService.Health:input_type -> neokapi.plugin.v1.HealthRequest
+	13, // 12: neokapi.plugin.v1.DaemonControlService.Shutdown:input_type -> neokapi.plugin.v1.ShutdownRequest
+	2,  // 13: neokapi.plugin.v1.SourceConnectorService.Status:output_type -> neokapi.plugin.v1.StatusResponse
+	5,  // 14: neokapi.plugin.v1.SourceConnectorService.ListFiles:output_type -> neokapi.plugin.v1.ListFilesResponse
+	7,  // 15: neokapi.plugin.v1.SourceConnectorService.Push:output_type -> neokapi.plugin.v1.PushResponse
+	9,  // 16: neokapi.plugin.v1.SourceConnectorService.Pull:output_type -> neokapi.plugin.v1.PullResponse
+	12, // 17: neokapi.plugin.v1.DaemonControlService.Health:output_type -> neokapi.plugin.v1.HealthResponse
+	14, // 18: neokapi.plugin.v1.DaemonControlService.Shutdown:output_type -> neokapi.plugin.v1.ShutdownResponse
+	13, // [13:19] is the sub-list for method output_type
+	7,  // [7:13] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_core_plugin_proto_v1_connector_proto_init() }

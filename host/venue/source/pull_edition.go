@@ -141,12 +141,23 @@ func (c *BowrainSourceConnector) pullsAnEdition(itemName, outPath string) bool {
 type pullServices map[string]*change.Service
 
 // refusedEdition is one translation of a document the change service refused
-// to write.
+// to write, or the pull gate held back (pullGate).
 type refusedEdition struct {
 	// match is the translation's match key (targetMatchKey), and block the
 	// key the change service names its block by.
 	match, block string
 	reason       *change.Error
+	// hold is set when the pull gate held the translation back, and reason
+	// is then nil.
+	hold *gateHold
+}
+
+// why is the reason the translation was not written.
+func (r refusedEdition) why() string {
+	if r.hold != nil {
+		return r.hold.Error()
+	}
+	return r.reason.Error()
 }
 
 // editionBlocks names the blocks of itemName that hold a translation into
@@ -189,7 +200,7 @@ func (c *BowrainSourceConnector) editionBlocks(ctx context.Context, services pul
 // moves. Any other is recorded with none (host.WithStatedBases): the venue
 // made it from wording this checkout does not hold, and the source the
 // checkout holds would claim it current.
-func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullServices, itemName, locale string, targets map[string][]model.Run, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
+func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
 	svc := services[locale]
 	if svc == nil || len(media) > 0 {
 		opts := host.ChangeServiceOptions{
@@ -216,10 +227,18 @@ func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullS
 	// matches holds, for each operation, the match key of its translation.
 	var ops []change.Op
 	var matches []string
+	// A translation the pull gate holds back is never sent, so the block
+	// keeps what the file holds for it.
+	var refused []refusedEdition
 	_, err := svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
 		match := targetMatchKey(b.Name, b.SourceText())
 		runs, ok := targets[match]
 		if !ok {
+			return nil
+		}
+		runs, hold := gate.admit(match, b, runs)
+		if hold != nil {
+			refused = append(refused, refusedEdition{match: match, block: r.Ref.Block, hold: hold})
 			return nil
 		}
 		op := change.Op{
@@ -237,7 +256,6 @@ func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullS
 	if err != nil {
 		return false, nil, err
 	}
-	var refused []refusedEdition
 	for len(ops) > 0 {
 		set := change.Set{Gate: change.GateReport, Note: "pull " + locale, Ops: ops}
 		res, err := svc.Apply(host.WithChangeActor(host.WithStatedBases(ctx, set), pullActor), set, pullActor)

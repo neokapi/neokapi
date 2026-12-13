@@ -21,6 +21,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/plugin/manifest"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/venue/connector"
 )
 
 // A source-connector route reaches a daemon that acts on a project, and push
@@ -333,6 +334,54 @@ func stdoutOf(t *testing.T, fn func()) string {
 	fn()
 	require.NoError(t, write.Close())
 	return <-out
+}
+
+// TestPullRouteReportsTheHeldTranslations pins what `kapi pull` does with the
+// translations the pull gate held back. It lists each one after the summary
+// and exits 0, --fail-on-unwritten included. With --json it prints one object
+// whose held list names each one with its rule.
+func TestPullRouteReportsTheHeldTranslations(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	const held = `[{"file": "msgs/nb.json", "block": "saved", "language": "nb", "reason": "Placeholder {path} is missing", "rule": "placeholders"}]`
+	const listed = "1 translation was held back: each is unsound against its source, so its block keeps what the file held (its source, in a file no pull wrote before):\n" +
+		"  msgs/nb.json (nb), block saved: placeholders: Placeholder {path} is missing\n"
+
+	for _, tc := range []struct {
+		name string
+		args []string
+		json bool
+	}{
+		{name: "a held translation is listed and the pull succeeds"},
+		{name: "--fail-on-unwritten does not fail on a held translation", args: []string{"--fail-on-unwritten"}},
+		{name: "--json names it under held", args: []string{"--json", "--fail-on-unwritten"}, json: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KAPI_NO_PROJECT", "")
+			t.Setenv("KAPI_PROJECT", "")
+			t.Setenv("FAKE_DAEMON_UNWRITTEN", "")
+			t.Setenv("FAKE_DAEMON_HELD", held)
+			r := newConnectorRoute(t)
+
+			var err error
+			out := stdoutOf(t, func() {
+				err = r.dispatch(t, "pull", append([]string{"-p", proj}, tc.args...)...)
+			})
+			require.NoError(t, err)
+			if !tc.json {
+				assert.Contains(t, out, listed)
+				return
+			}
+			var got struct {
+				Unwritten []connector.UnwrittenEdition `json:"unwritten"`
+				Held      []connector.UnwrittenEdition `json:"held"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+			assert.Empty(t, got.Unwritten)
+			assert.Equal(t, []connector.UnwrittenEdition{{File: "msgs/nb.json", Block: "saved", Language: "nb",
+				Reason: "Placeholder {path} is missing", Rule: "placeholders"}}, got.Held)
+		})
+	}
 }
 
 // TestPullRouteListsTheUnwrittenTranslations pins what `kapi pull` does with

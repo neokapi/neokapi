@@ -97,6 +97,43 @@ Pull also reports what it did not apply:
   file's format may have no place for the change. Pull writes every other
   translation, in the same file and in every other file. It lists each
   unwritten one with its file, block, language and the reason, and exits `0`.
+- **Held translations.** A translation that is unsound against its source is
+  held back and not written. See [Held translations](#held-translations).
+
+## Held translations
+
+Pull checks each translation against its source before it writes it. A build
+ships what pull writes with no person reading it first, so a translation is
+held back when it:
+
+- drops or adds an inline code, or the plural or select its source chooses by;
+- drops or adds a placeholder such as `{path}` or `%s`;
+- drops or adds a tag, a link, or a template action such as `{{.Link}}`;
+- no longer parses as an ICU message when its source is one.
+
+A translation may open a plural on an argument that its source holds as a
+plain placeholder, as the editor's **Make plural** does. A plural may write
+only the forms its language uses, plus `other`: a Japanese plural that writes
+`other` alone is written.
+
+A held translation is not written, so its block keeps what the file held. In
+a file no earlier pull wrote, that is the source, and the product shows the
+source for that string. Pull lists each held translation with its file, block,
+language, the rule it failed and the reason:
+
+```text
+1 translation was held back: each is unsound against its source, so its block keeps what the file held (its source, in a file no pull wrote before):
+  msgs/nb.json (nb), block saved: placeholders: Placeholder {path} is missing from the nb target (source 1×, target 0×)
+```
+
+`kapi pull --json` prints the same list under `held`, one object per
+translation with `file`, `block`, `language`, `rule` and `reason`. Pull stores
+each held translation and tries it again on every later pull of its language,
+until the server sends a sound one.
+
+A held translation never makes pull exit non-zero, `--fail-on-unwritten`
+included. The language lags for that one string, which is ordinary pending
+work.
 
 ## Unwritten translations
 
@@ -132,12 +169,13 @@ for it, and the next pull is sent the same changes again.
 
 ## Exit codes
 
-- `0`: success (changes pulled or already up to date), unwritten translations
-  reported
+- `0`: success (changes pulled or already up to date), unwritten and held
+  translations reported
 - `1`: error (server unavailable, auth failed, a file that cannot be written,
   and so on)
 - `--fail-on-unwritten` moves a pull that could not write a translation into
-  `1`, for a pipeline that would rather stop than deliver the rest
+  `1`, for a pipeline that would rather stop than deliver the rest. A held
+  translation does not count
 
 ## Related commands
 

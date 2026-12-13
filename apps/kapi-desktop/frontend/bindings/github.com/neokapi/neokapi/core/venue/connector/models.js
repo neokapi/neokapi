@@ -47,6 +47,15 @@ export class UnwrittenEdition {
              */
             this["reason"] = "";
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Rule names the pull gate's rule for a translation the gate held back
+             * (PullResult.Held): source, codes, placeholders, markup or message.
+             * @member
+             * @type {string | undefined}
+             */
+            this["rule"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }

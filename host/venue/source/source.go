@@ -1559,9 +1559,11 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 				var werr error
 				var refused []refusedEdition
 				if c.pullsAnEdition(itemName, outPath) {
-					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, pulledBases(blocks, loc, decisions), mediaRepl)
+					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, newPullGateFor(blocks, loc), pulledBases(blocks, loc, decisions), mediaRepl)
 				} else {
-					werr = c.writeTranslatedFile(ctx, absSource, absOut, formatName, loc, targetMap, mediaRepl...)
+					gate := newPullGateFor(blocks, loc)
+					werr = c.writeTranslatedFile(ctx, absSource, absOut, formatName, loc, targetMap, gate, mediaRepl...)
+					refused = gate.held
 				}
 				cleanupMedia()
 				if werr != nil {
@@ -1657,6 +1659,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 		GovernanceDiverged:   contextResult.Diverged,
 		GovernanceDivergence: contextResult.DivergedDetail,
 		Unwritten:            held.unwritten(),
+		Held:                 held.gated(),
 	}, nil
 }
 
@@ -2265,7 +2268,7 @@ func targetMatchKey(name, sourceText string) string {
 // than an edition of its source (pullsAnEdition): it reads the source, gives
 // each block the runs targets holds for it, and writes the output file with
 // the writer the output path's format names.
-func (c *BowrainSourceConnector) writeTranslatedFile(ctx context.Context, sourcePath, outputPath, formatName, locale string, targets map[string][]model.Run, mediaReplacements ...MediaReplacement) error {
+func (c *BowrainSourceConnector) writeTranslatedFile(ctx context.Context, sourcePath, outputPath, formatName, locale string, targets map[string][]model.Run, gate *pullGateFor, mediaReplacements ...MediaReplacement) error {
 	// Read source.
 	reader, err := c.formatReg.NewReader(registry.FormatID(formatName))
 	if err != nil {
@@ -2333,8 +2336,17 @@ func (c *BowrainSourceConnector) writeTranslatedFile(ctx context.Context, source
 		p := pr.Part
 		if p.Type == model.PartBlock {
 			if b, ok := p.Resource.(*model.Block); ok {
-				if t, exists := targets[targetMatchKey(b.Name, b.SourceText())]; exists {
-					b.SetTargetRuns(model.LocaleID(locale), t)
+				match := targetMatchKey(b.Name, b.SourceText())
+				if t, exists := targets[match]; exists {
+					// The gate measures each translation against the block
+					// read here, and the block keeps its source when the
+					// gate holds the translation back.
+					admitted, hold := gate.admit(match, b, t)
+					if hold != nil {
+						gate.hold(match, hold)
+					} else {
+						b.SetTargetRuns(model.LocaleID(locale), admitted)
+					}
 				}
 			}
 		}

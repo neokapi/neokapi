@@ -129,6 +129,10 @@ type PullResult struct {
 	// files. Every other translation was written, and each of these is kept
 	// and tried again by the next pull of its language.
 	Unwritten []connector.UnwrittenEdition
+
+	// Held lists the translations the pull gate held back
+	// (connector.PullResult.Held). None of them fails the pull.
+	Held []connector.UnwrittenEdition
 }
 
 // Push uploads proj's changed content to its venue and returns both the result
@@ -346,6 +350,7 @@ func Pull(ctx context.Context, conn *source.BowrainSourceConnector, locales []st
 		GovernanceDiverged:   result.GovernanceDiverged,
 		GovernanceDivergence: result.GovernanceDivergence,
 		Unwritten:            result.Unwritten,
+		Held:                 result.Held,
 	}
 	if dryRun {
 		pr.DryRun = true

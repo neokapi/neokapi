@@ -143,6 +143,14 @@ type PullResult struct {
 	// translation was refused is not written, and when it does not exist the
 	// list also names each other translation it holds.
 	Unwritten []UnwrittenEdition
+
+	// Held lists the translations the pull gate held back: each one dropped a
+	// code, a placeholder, a tag, link or template action its source holds, or
+	// no longer parses as the message its source is. None was written, so its
+	// block keeps what the file held for it (the source, in a file no earlier
+	// pull wrote), and each names its rule. A held translation never fails a
+	// pull, --fail-on-unwritten included: its language lags for that string.
+	Held []UnwrittenEdition
 }
 
 // UnwrittenEdition is one translation a pull could not write into its file.
@@ -155,6 +163,9 @@ type UnwrittenEdition struct {
 	Language string `json:"language"`
 	// Reason is why the translation was refused.
 	Reason string `json:"reason"`
+	// Rule names the pull gate's rule for a translation the gate held back
+	// (PullResult.Held): source, codes, placeholders, markup or message.
+	Rule string `json:"rule,omitempty"`
 }
 
 // SourceConnector represents a content source that pushes to and pulls from Bowrain.

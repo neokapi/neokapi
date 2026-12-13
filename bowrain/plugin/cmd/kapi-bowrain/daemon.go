@@ -533,10 +533,14 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	for _, u := range res.Unwritten {
 		resp.Unwritten = append(resp.Unwritten, &pb.UnwrittenEdition{File: u.File, Block: u.Block, Language: u.Language, Reason: u.Reason})
 	}
+	for _, u := range res.Held {
+		resp.Held = append(resp.Held, &pb.UnwrittenEdition{File: u.File, Block: u.Block, Language: u.Language, Reason: u.Reason, Rule: u.Rule})
+	}
 	if !req.GetListsUnwritten() {
 		// A kapi older than the field prints nothing of it, so the list goes
 		// to the daemon's standard error, which kapi shows.
 		bowrainconn.WriteUnwritten(os.Stderr, res.Unwritten)
+		bowrainconn.WriteHeld(os.Stderr, res.Held)
 	}
 
 	// Terminology travels with the pull, as it does on the cobra route and as

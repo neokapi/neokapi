@@ -198,6 +198,11 @@ type PullOutput struct {
 	// files, each with its file, block, language and the reason. Every other
 	// translation was written, and the next pull tries these again.
 	Unwritten []connector.UnwrittenEdition `json:"unwritten,omitempty"`
+
+	// Held lists the translations the pull gate held back, each with its
+	// file, block, language, rule and reason. None was written and none fails
+	// the pull.
+	Held []connector.UnwrittenEdition `json:"held,omitempty"`
 }
 
 func (o PullOutput) FormatText(w io.Writer) error {
@@ -230,6 +235,7 @@ func (o PullOutput) FormatText(w io.Writer) error {
 			verb, o.ConceptsPulled, o.ConceptRelationsPulled)
 	}
 	connector.WriteUnwritten(w, o.Unwritten)
+	connector.WriteHeld(w, o.Held)
 	if len(o.GovernanceDiverged) > 0 {
 		// The detail names the differing part; the bare names are the fallback
 		// for a result that carries no detail (an older plugin over the daemon).
