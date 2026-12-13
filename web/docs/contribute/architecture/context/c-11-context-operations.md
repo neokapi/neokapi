@@ -644,7 +644,7 @@ Flags and tools are catalogued in
 
 Operations are what moves between machines. `host.App.SyncProjectContext`
 (`kapi context sync`) pulls from the backend that `context.backend` in
-`kapi.yaml` declares (`local`, `file`, `git`, `s3`, or a hosted venue), merges by
+`kapi.yaml` declares (a hosted venue; `local` has nothing to sync with), merges by
 id, settles a merge when `--merged` names one, and pushes unless `--no-push` is
 given. `kapi store export` and `import` carry the operations as one file
 ([C-03](c-03-context-store-and-graph.md)).

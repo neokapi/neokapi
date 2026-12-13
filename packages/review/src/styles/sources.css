@@ -1,0 +1,7 @@
+/*
+ * Registers @neokapi/review/src as a Tailwind @source, so classes used only
+ * inside the review components are generated in the consumer's CSS. Import
+ * this from any CSS file that processes Tailwind utilities and renders them.
+ */
+
+@source "../";

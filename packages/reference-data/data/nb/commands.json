@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T09:39:09Z",
+  "generatedAt": "2026-12-13T16:05:06Z",
   "commands": [
     {
       "id": "add",
@@ -8989,7 +8989,7 @@
       "path": [
         "share"
       ],
-      "use": "share [location]",
+      "use": "share [server-url]",
       "short": "Del reglene med teamet ditt",
       "long": "Del prosjektets regler, termer og beslutninger med dem som arbeider på\nprosjektet, og les det de har delt.\n\nReglene kan deles på ett av tre nivåer:\n\n  På denne maskinen    dine regler, dine assistenter\n  Med teamet ditt      en delt mappe eller git\n  Administrert på Bowrain  en teamkø, hvem som beholdt hva, de samme skjermbildene i en nettleser\n\nUten flagg synkroniserer share gjennom stedet som er oppgitt i kapi.yaml:\nKommandoen leser det andre har delt, fletter det inn her og deler det som er\nbeholdt på denne maskinen. Hvis prosjektet ikke har oppgitt noe sted, skriver\nkommandoen ut nivåene og kommandoen som flytter prosjektet til neste nivå.\n\n--via angir stedet, skriver det inn i kapi.yaml og synkroniserer én gang:\n\n  kapi share --via git              en ref i dette repositoriet, utenfor alle grener\n  kapi share --via folder \u003cpath\u003e    en mappe alle maskinene har tilgang til\n  kapi share --via s3 \u003curl\u003e         en S3-bøtte, s3://\u003cbucket\u003e/\u003cprefix\u003e\n  kapi share --via bowrain \u003curl\u003e    en Bowrain-server (krever programtillegget kapi-bowrain)\n\nHvis en mappe ikke har kapi.yaml, opprettes filen slik kapi init gjør. Sjekk\ninn kapi.yaml, slik at alle utsjekkinger peker på samme sted. --via bowrain\nkjører programtilleggets connect-kommando og skriver ut resultatet fra denne.\nUtdataene er derfor ikke JSON selv om du bruker --json.\n\nEt prosjekt på Bowrain lagrer konteksten sin der. --via bowrain leser alt fra\nstedet som tidligere var oppgitt i kapi.yaml, skriver context: {backend: bowrain}\nog synkroniserer. Dermed flyttes konteksten med prosjektet. Et prosjekt som\nallerede er tilkoblet, flytter konteksten med kapi share --via bowrain uten å\noppgi en server. En oppskrift som er koblet til Bowrain, men lagrer konteksten\net annet sted, avvises. Det samme gjelder --via git, folder eller s3 på et\nprosjekt på Bowrain.\n\n--status skriver ut nivået og siste synkronisering uten å synkronisere.\n--no-push, --files-only, --merged, --pr og --merger har samme betydning som\nfor kapi context sync, kommandoen en assistent eller CI-jobb bruker.\n\nKommandoen avsluttes med status 5 hvis det delte stedet ikke er tilgjengelig.\nDa endres ingenting her.",
       "groupID": "work",
@@ -9042,8 +9042,7 @@
       ],
       "examples": [
         "kapi share",
-        "kapi share --via git",
-        "kapi share --via folder /Volumes/team/kapi",
+        "kapi share --via bowrain https://app.bowrain.cloud",
         "kapi share --status"
       ],
       "offlineCapable": true,
@@ -10250,12 +10249,6 @@
       "long": "Registrer en tillatelse for kommandoene oppskriften kjører nå, uten å starte\nen kjøring. Kommandoene vises først og bekreftes i terminalen. Hvis ingen\nterminal er tilkoblet, registreres ingenting med mindre --yes er angitt.\n\nEn tillatelse er knyttet til kommandoene som vises. Hvis oppskriften endres\nslik at kommandoene endres, blir du spurt på nytt. For å gi én prosess tillit\nuten å registrere noe, kan du i stedet sette KAPI_TRUST_EXEC=1.",
       "flags": [
         {
-          "name": "context-store",
-          "usage": "allow the folder the recipe keeps its context in, instead of the commands it runs",
-          "default": "false",
-          "type": "bool"
-        },
-        {
           "name": "project",
           "shorthand": "p",
           "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
@@ -10264,8 +10257,7 @@
       ],
       "examples": [
         "kapi trust allow -p ./app",
-        "kapi trust allow -p ./app --yes",
-        "kapi trust allow --context-store -p ./app"
+        "kapi trust allow -p ./app --yes"
       ],
       "offlineCapable": true,
       "runnableInBrowser": false,
@@ -10294,12 +10286,6 @@
       "short": "Trekk tilbake beslutningen som er registrert for et prosjekt",
       "long": "Trekk tilbake en beslutning om å tillate eller avslå et prosjekt, slik at du\nblir spurt på nytt ved neste kjøring. Stien angir oppskriften eller katalogen\nden ligger i. En beslutning om en formaterer angis med konfigurasjonsfilen som\nkapi trust list viser for den. Hvis ingen beslutning er registrert, rapporteres\ndette, og kommandoen fullføres.",
       "flags": [
-        {
-          "name": "context-store",
-          "usage": "withdraw the folder approval for the project's context, instead of its commands decision",
-          "default": "false",
-          "type": "bool"
-        },
         {
           "name": "project",
           "shorthand": "p",

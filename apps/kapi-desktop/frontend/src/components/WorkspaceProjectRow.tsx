@@ -1,14 +1,11 @@
 import {
   Cloud,
   Copy,
-  Database,
   Ellipsis,
   FileWarning,
-  Folder,
   FolderKanban,
   FolderOpen,
   FolderX,
-  GitBranch,
   Laptop,
   Library,
   Terminal,
@@ -303,18 +300,8 @@ export interface ProjectReach {
 export function projectReach(sharing?: ProjectSharing): ProjectReach | null {
   if (!sharing) return null;
   if (sharing.venue_host) return { icon: Cloud, word: "Bowrain" };
-  switch (sharing.kind) {
-    case "git":
-      return { icon: GitBranch, word: "git" };
-    case "file":
-      return { icon: Folder, word: t("folder", "where a project's context is shared") };
-    case "s3":
-      return { icon: Database, word: "S3" };
-    case "bowrain":
-      return { icon: Cloud, word: "Bowrain" };
-    default:
-      return { icon: Laptop, word: t("this Mac", "where a project's context is kept") };
-  }
+  if (sharing.kind === "bowrain") return { icon: Cloud, word: "Bowrain" };
+  return { icon: Laptop, word: t("this Mac", "where a project's context is kept") };
 }
 
 /** The word alone, for a reader that has no room for the icon. Empty when unknown. */
@@ -329,25 +316,7 @@ export function reachDetail(
 ): string {
   if (!sharing) return "";
   if (sharing.venue_host) return t("Connected to Bowrain at {host}", { host: sharing.venue_host });
+  if (sharing.kind !== "bowrain") return t("On this Mac");
   const location = sharing.location ? shortenHome(sharing.location) : "";
-  switch (sharing.kind) {
-    case "git":
-      return location
-        ? t("Shared through git, at {location}", { location })
-        : t("Shared through git");
-    case "file":
-      return location
-        ? t("Shared through a folder, at {location}", { location })
-        : t("Shared through a folder");
-    case "s3":
-      return location
-        ? t("Shared through S3, at {location}", { location })
-        : t("Shared through S3");
-    case "bowrain":
-      return location
-        ? t("Managed on Bowrain, at {location}", { location })
-        : t("Managed on Bowrain");
-    default:
-      return t("On this Mac");
-  }
+  return location ? t("Managed on Bowrain, at {location}", { location }) : t("Managed on Bowrain");
 }

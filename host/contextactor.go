@@ -208,6 +208,18 @@ func (a *App) commandActor() (ResolvedActor, error) {
 	return resolved, nil
 }
 
+// agentRunning reports an agent driving this process: it serves an MCP
+// client, the actor resolves to an agent, or an agent host's marker is set
+// beside KAPI_ACTOR=person, which does not make an agent's answer a person's.
+// An assistant that runs kapi with neither marker is not detected.
+func (a *App) agentRunning() bool {
+	if a.servingMCP {
+		return true
+	}
+	actor, err := a.commandActor()
+	return err != nil || actor.Actor.Kind == contextop.ActorAgent || actor.PersonOverride
+}
+
 // testCommandActor is who a test binary's requests that state no actor
 // belong to (SetTestCommandActor).
 var testCommandActor atomic.Pointer[contextop.Actor]

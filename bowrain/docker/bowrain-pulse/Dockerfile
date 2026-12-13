@@ -27,7 +27,7 @@ COPY patches/ patches/
 RUN corepack pnpm fetch
 
 # Workspace manifests for pulse's dependency closure (pulse → @neokapi/ui →
-# concept-ui, contract-types, editor-grid, kapi-format, status-views,
+# concept-ui, contract-types, editor, editor-grid, kapi-format, review, status-views,
 # ui-primitives → neokapi-i18n); glob workspace members resolve only from the
 # dirs present here.
 COPY packages/concept-ui/package.json packages/concept-ui/
@@ -35,6 +35,8 @@ COPY packages/context-atlas/package.json packages/context-atlas/
 COPY packages/context-explorer/package.json packages/context-explorer/
 COPY packages/contract-types/package.json packages/contract-types/
 COPY packages/editor-grid/package.json packages/editor-grid/
+COPY packages/editor/package.json packages/editor/
+COPY packages/review/package.json packages/review/
 COPY packages/kapi-format/package.json packages/kapi-format/
 COPY packages/i18n-react/package.json packages/i18n-react/
 COPY packages/status-views/package.json packages/status-views/
@@ -53,6 +55,8 @@ COPY packages/context-atlas/ packages/context-atlas/
 COPY packages/context-explorer/ packages/context-explorer/
 COPY packages/contract-types/ packages/contract-types/
 COPY packages/editor-grid/ packages/editor-grid/
+COPY packages/editor/ packages/editor/
+COPY packages/review/ packages/review/
 COPY packages/kapi-format/ packages/kapi-format/
 COPY packages/i18n-react/ packages/i18n-react/
 COPY packages/status-views/ packages/status-views/

@@ -152,10 +152,11 @@ const KAPIMART_ROW: WorkspaceProject = {
   context: KAPIMART,
   voice: "kapimart-store",
   sharing: {
-    kind: "git",
-    location: "origin refs/kapi/context",
-    from: "recipe",
+    kind: "bowrain",
+    location: "https://app.bowrain.cloud/acme/kapimart",
+    from: "venue",
     workspace: LOCATION,
+    venue_host: "app.bowrain.cloud",
   },
 };
 
@@ -166,9 +167,9 @@ const FIELD_GUIDE_ROW: WorkspaceProject = {
   checkouts: [],
   context: FIELD_GUIDE,
   sharing: {
-    kind: "s3",
-    location: "s3://acme-context/field-guide",
-    from: "recipe",
+    kind: "bowrain",
+    location: "https://app.bowrain.cloud/acme/field-guide",
+    from: "venue",
     workspace: LOCATION,
     venue_host: "app.bowrain.cloud",
   },
@@ -180,7 +181,7 @@ const HANDBOOK_ROW: WorkspaceProject = {
   last_active: ago(6),
   checkouts: [checkout("handbook")],
   context: HANDBOOK,
-  sharing: { kind: "file", location: "/Volumes/team/context", from: "recipe", workspace: LOCATION },
+  sharing: { kind: "local", from: "default", workspace: LOCATION },
 };
 
 export function workspaceOf(projects: WorkspaceProject[], readOnly = false): WorkspaceHome {

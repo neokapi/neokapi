@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 )
 
@@ -70,45 +69,41 @@ func runRootErr(t *testing.T, args ...string) (string, error) {
 
 func TestShareCmd_FromAFreshFolder(t *testing.T) {
 	dir := shareFolder(t)
-	shared := filepath.Join(t.TempDir(), "team")
 
 	out := runRoot(t, "share")
 	assert.True(t, strings.HasPrefix(out, "How far your rules reach\n"), out)
-	assert.Contains(t, out, "    With your team       kapi share --via git | folder <path>\n")
+	assert.Contains(t, out, "    Managed on Bowrain   kapi share --via bowrain <server-url>  (needs the kapi-bowrain plugin)\n")
+	assert.NotContains(t, out, "With your team")
 	assert.NoFileExists(t, filepath.Join(dir, "kapi.yaml"), "the ladder writes nothing")
 
-	out = runRoot(t, "share", "--via", "folder", shared)
-	assert.Equal(t, "kapi.yaml  created\nWith your team · through a shared folder ("+shared+")\n"+
-		"  pushed none · pulled none · last sync just now\n", out)
-	proj, err := project.Load(filepath.Join(dir, "kapi.yaml"))
-	require.NoError(t, err)
-	assert.Equal(t, &project.ContextBackend{Backend: project.ContextBackendFile, Path: shared}, proj.Context)
-
-	out = runRoot(t, "share")
-	assert.Equal(t, "With your team · through a shared folder ("+shared+")\n"+
-		"  pushed none · pulled none · last sync just now\n", out)
-
-	out = runRoot(t, "share", "--status")
-	assert.Equal(t, "With your team · through a shared folder ("+shared+")\n"+
-		"  nothing to push · nothing to pull · last sync just now\n", out)
+	out, err := runRootErr(t, "share", "--via", "folder", filepath.Join(t.TempDir(), "team"))
+	require.Error(t, err, out)
+	assert.Contains(t, err.Error(), `--via "folder" is not a place to share through; use bowrain <server-url>`)
+	assert.Equal(t, host.ExitUsage, host.ExitCode(nil, err))
+	assert.NoFileExists(t, filepath.Join(dir, "kapi.yaml"), "nothing is written")
 
 	out = runRoot(t, "share", "--status", "--json")
 	var got struct {
 		Rung    string `json:"rung"`
-		Backend struct {
-			Kind     string `json:"kind"`
-			Location string `json:"location"`
+		Backend *struct {
+			Kind string `json:"kind"`
 		} `json:"backend"`
-		Status *struct {
-			ToPush int `json:"to_push"`
-		} `json:"status"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(out), &got), out)
-	assert.Equal(t, host.ShareRungTeam, got.Rung)
-	assert.Equal(t, "file", got.Backend.Kind)
-	assert.Equal(t, shared, got.Backend.Location)
-	require.NotNil(t, got.Status)
-	assert.Equal(t, 0, got.Status.ToPush)
+	assert.Equal(t, host.ShareRungMachine, got.Rung)
+	assert.Nil(t, got.Backend, "a folder with no recipe names no place")
+}
+
+// A recipe that names a retired backend fails, and the error names the
+// backends that replace it.
+func TestShareCmd_ARetiredBackendIsRefused(t *testing.T) {
+	dir := shareFolder(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "kapi.yaml"),
+		[]byte("version: v1\nname: share-retired\ncontext:\n  backend: s3\n  bucket: acme\n"), 0o644))
+	out, err := runRootErr(t, "share", "--status")
+	require.Error(t, err, out)
+	assert.Contains(t, err.Error(), "the s3 backend is retired")
+	assert.Contains(t, err.Error(), "kapi share --via bowrain <server-url>")
 }
 
 func TestShareCmd_BowrainWithoutThePlugin(t *testing.T) {

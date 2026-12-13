@@ -17,12 +17,9 @@ import (
 // Where a project's context reaches.
 //
 // The context lives in this machine account's workspace, which every clone and
-// worktree of the project on this machine reads. A recipe can name a place to
-// share it through under `context:` (a git ref, a folder, an S3 bucket), and
-// `kapi share` pulls and pushes through it. A `bowrain:` block connects the
-// project to a Bowrain server. The Share page reads all three here and writes
-// the `context:` block, through the same recipe save every other settings
-// edit takes.
+// worktree of the project on this machine reads. A `bowrain:` block connects
+// the project to a Bowrain server, which then keeps the context, and `kapi
+// share` pulls and pushes through it. The Share page reads both here.
 
 // sharingTimeout caps one read of a project's sharing, and syncTimeout one
 // sync, which reaches a remote and may wait on the network.
@@ -31,7 +28,8 @@ const (
 	syncTimeout    = 2 * time.Minute
 )
 
-// errNoCheckout refuses a sharing edit or a sync in a tab with no recipe.
+// errNoCheckout refuses a sync, or a read of the checkout's state, in a tab
+// with no recipe.
 var errNoCheckout = errors.New("this tab holds the project's context and no checkout of it; open the project's folder to name where its context is shared")
 
 // projectSharingAt reads where the project at recipe shares its context. A
@@ -89,8 +87,8 @@ func (a *App) workspaceLocation(ctx context.Context) (string, error) {
 
 // ShareView is the Share page: the rung a project's rules reach, the place
 // they are shared through and how far apart this machine and that place were
-// at the last sync. Rung is host.ShareRungMachine, ShareRungTeam or
-// ShareRungBowrain, read the way `kapi share --status` reads it.
+// at the last sync. Rung is host.ShareRungMachine or ShareRungBowrain, read
+// the way `kapi share --status` reads it.
 type ShareView struct {
 	Rung    string          `json:"rung"`
 	Sharing *ProjectSharing `json:"sharing"`
@@ -165,79 +163,9 @@ func (a *App) ShareView(tabID string) (*ShareView, error) {
 	return out, nil
 }
 
-// SetProjectSharing writes the place a tab's project shares its context
-// through into the `context:` block of its recipe, and reports the sharing as
-// it then stands. A local spec removes the block, since keeping the context on
-// this machine is what a recipe without one does. A spec the recipe would
-// refuse is refused here with the words the recipe check uses, and nothing is
-// written.
-func (a *App) SetProjectSharing(tabID string, spec project.ContextBackend) (*ProjectSharing, error) {
-	if err := spec.Validate(); err != nil {
-		return nil, err
-	}
-	a.mu.Lock()
-	op := a.projects[tabID]
-	if op == nil {
-		a.mu.Unlock()
-		return nil, fmt.Errorf("project tab %q not found", tabID)
-	}
-	if op.contextOnly || op.Project == nil || op.Path == "" {
-		a.mu.Unlock()
-		return nil, errNoCheckout
-	}
-	if err := host.RefuseSplitContext(op.Path, spec); err != nil {
-		a.mu.Unlock()
-		return nil, err
-	}
-	// The place is written into the recipe as it stands on disk, read and
-	// written under the file's lock (project.Edit), so an edit made outside the
-	// tab since it opened is kept. A recipe whose context: block no longer
-	// reads is repaired by the new block; a recipe that cannot be read or
-	// parsed is reported and left as it is.
-	err := a.ensureRecipeLocked(op)
-	if err == nil {
-		var fresh *project.KapiProject
-		fresh, err = project.Edit(context.Background(), op.Path, project.LoadOptions{SkipRequiresCheck: true}, func(p *project.KapiProject) error {
-			if spec.Shared() {
-				block := spec
-				p.Context = &block
-			} else {
-				p.Context = nil
-			}
-			return nil
-		})
-		if err == nil {
-			op.Project = fresh
-		}
-	}
-	path, proj := op.Path, op.Project
-	a.mu.Unlock()
-	if err != nil {
-		return nil, err
-	}
-	// The person chose the folder in the setup dialog, which shows it: that
-	// is the approval a sync through it needs.
-	if spec.Kind() == project.ContextBackendFile {
-		if _, err := a.hostEngine().ApproveContextStore(path); err != nil {
-			return nil, err
-		}
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), sharingTimeout)
-	defer cancel()
-	location, err := a.workspaceLocation(ctx)
-	if err != nil {
-		return nil, err
-	}
-	// The home lists every project's sharing, and a recipe edit moves no
-	// workspace log head for its watcher to see.
-	a.emitEvent("workspace:changed", nil)
-	return a.projectSharingAt(ctx, path, proj, location), nil
-}
-
-// SyncProjectContext pulls what other machines shared through the place a
-// tab's recipe names, and pushes what this machine recorded: the sync `kapi
-// share` and `kapi context sync` run. A place that cannot be reached returns
+// SyncProjectContext pulls what other machines shared through the Bowrain
+// project a tab's recipe connects to, and pushes what this machine recorded:
+// the sync `kapi share` and `kapi context sync` run. A place that cannot be reached returns
 // the host's error as it is, with nothing changed here.
 func (a *App) SyncProjectContext(tabID string) (*host.ContextSyncResult, error) {
 	op := a.getOpenProject(tabID)
@@ -267,37 +195,6 @@ func (a *App) SyncProjectContext(tabID string) (*host.ContextSyncResult, error) 
 // and the place are.
 func syncMoved(res host.ContextSyncResult) bool {
 	return (res.Pull != nil && res.Pull.Merged > 0) || (res.Push != nil && res.Push.Pushed > 0)
-}
-
-// PendingContextStore is the folder a tab's recipe keeps its context in when
-// nobody has allowed it yet, and "" when the recipe keeps no context in a
-// folder or the folder is allowed. The share view asks the person, showing
-// this path, before it syncs.
-func (a *App) PendingContextStore(tabID string) (string, error) {
-	path, err := a.checkoutRecipe(tabID)
-	if err != nil {
-		return "", err
-	}
-	location, err := host.ContextStoreLocation(path)
-	if err != nil || location == "" {
-		return "", err
-	}
-	if host.ContextStoreAllowed(path) {
-		return "", nil
-	}
-	return location, nil
-}
-
-// ApproveContextStore records that the person allows the folder a tab's
-// recipe keeps its context in. shown is the resolved folder the dialog
-// showed; when the recipe leads elsewhere by the time of the click, nothing
-// is recorded and the person is asked again.
-func (a *App) ApproveContextStore(tabID, shown string) (string, error) {
-	path, err := a.checkoutRecipe(tabID)
-	if err != nil {
-		return "", err
-	}
-	return a.hostEngine().ApproveContextStoreAt(path, shown)
 }
 
 // checkoutRecipe is the recipe path of a tab with a checkout.
