@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { decideOp, wordsInPlainText } from "../changes";
+import type { ChangeOp, OpResult } from "@neokapi/contract-types";
+
+import { decideOp, rebaseOps, wordsInPlainText } from "../changes";
 
 describe("wordsInPlainText", () => {
   it.each([
@@ -66,5 +68,44 @@ describe("decideOp", () => {
       if_match: want,
       outcome: "establish",
     });
+  });
+});
+
+describe("rebaseOps", () => {
+  const save = (block: string, edition: string): ChangeOp => ({
+    op: "set_content",
+    at: { doc: "messages.json", block, edition },
+    if_match: "r:old",
+    text: "Hallo",
+  });
+  const refused = (i: number, block: string): OpResult => ({
+    i,
+    op: "set_content",
+    status: "refused",
+    at: { doc: "messages.json", block, edition: "de" },
+    error: { code: "stale", message: "moved" },
+  });
+  const current = { rev: "r:new", text: "Hallo {name}" };
+  const revs = (ops: ChangeOp[]) => ops.map((o) => ("if_match" in o ? o.if_match : undefined));
+
+  it("sends the refused operation again on the current revision", () => {
+    expect(revs(rebaseOps([save("b1", "de")], { op: refused(0, "b1"), current }))).toEqual([
+      "r:new",
+    ]);
+  });
+
+  // A server answers with the block under its source id.
+  it("finds the refused operation by its place when the host renames the block", () => {
+    const ops = rebaseOps([save("b0", "de"), save("b1", "de")], {
+      op: refused(1, "u-80eb62307a9b1cce"),
+      current,
+    });
+    expect(revs(ops)).toEqual(["r:old", "r:new"]);
+  });
+
+  it("leaves an operation on another edition alone", () => {
+    expect(revs(rebaseOps([save("b1", "nl")], { op: refused(0, "u-1"), current }))).toEqual([
+      "r:old",
+    ]);
   });
 });

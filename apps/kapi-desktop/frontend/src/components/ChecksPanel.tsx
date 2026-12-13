@@ -31,10 +31,8 @@ import { useError } from "./ErrorBanner";
 import { FilePreview } from "./FilePreview";
 import { useActiveFilter } from "../context/ActiveFilterContext";
 import { findingHighlights, findingSide } from "../lib/findingHighlights";
-import { type ChangePort, wordsInPlainText } from "@neokapi/editor";
+import { type ChangePort, wordsInPlainText, StalePrompt, useChangeSender } from "@neokapi/editor";
 import { tabChanges } from "../lib/changes";
-import { StalePrompt } from "./edit/StalePrompt";
-import { useChangeSender } from "./edit/useChangeSender";
 import type { ChangeOp, CurrentEdition } from "@neokapi/contract-types";
 import type {
   CheckFileResult,

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   Button,
   HistoryCard,
@@ -71,6 +72,12 @@ export interface ReviewInspectorProps {
   onSaveEdit: (result: UnifiedSaveResult) => void | Promise<void>;
   onCancelEdit: () => void;
   onToggleMark: () => void;
+  /**
+   * The prompt for a change on this block that the change service held: a
+   * translation that moved, or a save a check refused. It sits above the
+   * target, where the decision was made.
+   */
+  prompt?: ReactNode;
 }
 
 /**
@@ -105,6 +112,7 @@ export function ReviewInspector({
   onSaveEdit,
   onCancelEdit,
   onToggleMark,
+  prompt,
 }: ReviewInspectorProps) {
   const status = block ? getBlockStatus(block, locale) : "not-started";
   // An empty translation is nothing to approve (the server 422s it) and nothing
@@ -121,9 +129,8 @@ export function ReviewInspector({
         className="gap-3 data-[side=right]:w-full data-[side=right]:sm:w-3/4 data-[side=right]:sm:max-w-none data-[side=right]:lg:w-[42rem]"
         data-testid="review-inspector"
         // Reading on is not dismissing: a click inside the document moves the
-        // inspector rather than closing it, and answering a dialog the
-        // inspector's own action opened (a translation that changed since it
-        // was read) leaves it open. Anywhere else still dismisses.
+        // inspector rather than closing it, and answering a dialog opened over
+        // it leaves it open. Anywhere else still dismisses.
         onInteractOutside={(e) => {
           const target = e.target as HTMLElement | null;
           if (
@@ -163,6 +170,8 @@ export function ReviewInspector({
               actually holds — runs, every target, and the overlays behind the
               marks in the document. */}
           {node && <BlockInspector node={node} />}
+
+          {prompt}
 
           {/* Target — read as rendered, or opened for correction. */}
           <section className="space-y-2">

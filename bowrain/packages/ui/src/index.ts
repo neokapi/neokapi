@@ -586,20 +586,8 @@ export { setTranslation, toChangeRuns } from "./api/contentChanges";
 export type { TranslationContent } from "./api/contentChanges";
 export type { ChangeResult } from "@neokapi/contract-types";
 export { useContentChanges } from "./hooks/useContentChanges";
-export type {
-  CommitOutcome,
-  FindingsChoice,
-  FindingsDialogState,
-  FindingsPrompt,
-  StaleAction,
-  StaleChoice,
-  StaleDialogState,
-  StalePrompt,
-} from "./hooks/useContentChanges";
-export { StaleChangeDialog } from "./components/editor/StaleChangeDialog";
-export type { StaleChangeDialogProps } from "./components/editor/StaleChangeDialog";
-export { CheckFindingsDialog } from "./components/editor/CheckFindingsDialog";
-export type { CheckFindingsDialogProps } from "./components/editor/CheckFindingsDialog";
+export { ChangePrompts } from "./components/editor/ChangePrompts";
+export type { ChangePromptsProps } from "./components/editor/ChangePrompts";
 
 // Collaboration
 export { PresenceAvatars } from "./components/PresenceAvatars";

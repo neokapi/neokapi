@@ -327,7 +327,7 @@ describe("TranslationEditor — a save names the revision the editor showed", ()
     adapter.editElsewhere("b1", "fr-FR", "Salut le monde");
     await user.click(screen.getByTestId("unified-save"));
 
-    const dialog = await screen.findByTestId("stale-change-dialog");
+    const dialog = await screen.findByTestId("stale-prompt");
     expect(screen.getByTestId("stale-current").textContent).toBe("Salut le monde");
     expect(screen.getByTestId("stale-mine").textContent).toBe("Bonjour le monde");
     expect(adapter.opsOf("set_content")).toHaveLength(1);
@@ -366,7 +366,7 @@ describe("TranslationEditor — a save names the revision the editor showed", ()
   });
 });
 
-describe("TranslationEditor — dismissing the changed-translation dialog", () => {
+describe("TranslationEditor — while the changed-translation prompt waits", () => {
   it("leaves the person's wording in the editor, unsaved", async () => {
     const user = userEvent.setup();
     const { adapter } = renderEditor({ view: "visual" });
@@ -376,10 +376,8 @@ describe("TranslationEditor — dismissing the changed-translation dialog", () =
     await screen.findByTestId("unified-target-editor");
     adapter.editElsewhere("b1", "fr-FR", "Salut le monde");
     await user.click(screen.getByTestId("unified-save"));
-    await screen.findByTestId("stale-change-dialog");
+    await screen.findByTestId("stale-prompt");
 
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByTestId("stale-change-dialog")).toBeNull());
     // The editor is still open on the person's version, and nothing more was sent.
     expect(screen.getByTestId("unified-target-editor")).toBeInTheDocument();
     expect(screen.getByTestId("unified-target-editor").textContent).toContain("Bonjour le monde");
@@ -559,7 +557,7 @@ describe("TranslationEditor — a save the project's checks refuse", () => {
     await screen.findByTestId("unified-target-editor");
     await user.click(screen.getByTestId("unified-save"));
 
-    const dialog = await screen.findByTestId("check-findings-dialog");
+    const dialog = await screen.findByTestId("gate-prompt");
     expect(screen.getByTestId("check-finding").textContent).toContain(finding.message);
     expect(screen.getByTestId("check-findings-mine").textContent).toBe("Bonjour le monde");
     expect(adapter.changeSetCalls).toHaveLength(1);
@@ -590,9 +588,7 @@ describe("TranslationEditor — a save the project's checks refuse", () => {
     await user.click(screen.getByTestId("unified-save"));
     await user.click(await screen.findByTestId("findings-revise"));
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("check-findings-dialog")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("gate-prompt")).not.toBeInTheDocument());
     expect(screen.getByTestId("unified-target-editor")).toBeInTheDocument();
     expect(adapter.changeSetCalls).toHaveLength(1);
     expect(screen.queryByText("Couldn't save the translation")).not.toBeInTheDocument();

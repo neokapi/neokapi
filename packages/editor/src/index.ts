@@ -70,3 +70,4 @@ export type { StoryEntry, StoryIndex } from "./storyIndex";
 
 export * from "./changes";
 export * from "./views";
+export * from "./send";

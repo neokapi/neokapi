@@ -4,12 +4,16 @@ import { Button } from "@neokapi/ui-primitives";
 import type { CodeRead } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 
-import { type EditionContent, type EditionEdit, setContentOps } from "@neokapi/editor";
+import {
+  type EditionContent,
+  type EditionEdit,
+  setContentOps,
+  PlaceholderText,
+  GatePrompt,
+  StalePrompt,
+  type ChangeSender,
+} from "@neokapi/editor";
 import { EditionEditor } from "./EditionEditor";
-import { PlaceholderText } from "@neokapi/editor";
-import { GatePrompt } from "./GatePrompt";
-import { StalePrompt } from "./StalePrompt";
-import type { ChangeSender } from "./useChangeSender";
 
 export interface EditionEditPanelProps {
   /** Sends the change sets, and holds a stale refusal for the prompt. */
