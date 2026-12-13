@@ -54,9 +54,9 @@ import {
   savedTranslation,
   withSavedTranslation,
   type SavedTranslation,
+  EntityMarkPopover,
 } from "@neokapi/editor";
 import { setTranslation } from "../api/contentChanges";
-import { EntityMarkPopover } from "./editor/EntityMarkPopover";
 import { VisualEditorLayout } from "./editor/VisualEditorLayout";
 import { TableView } from "./editor/TableView";
 import { StaleChangeDialog } from "./editor/StaleChangeDialog";

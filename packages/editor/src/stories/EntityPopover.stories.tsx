@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { EntityPopover } from "../../components/editor/EntityPopover";
-import type { EntityInfo } from "../../types/api";
+import { EntityPopover } from "../views/EntityPopover";
+import type { EditorEntity } from "../model";
 
-const sampleEntity: EntityInfo = {
+const sampleEntity: EditorEntity = {
   key: "ent-1",
   text: "John Smith",
   type: "entity:person",
@@ -12,7 +12,7 @@ const sampleEntity: EntityInfo = {
   dnt: false,
 };
 
-const dntEntity: EntityInfo = {
+const dntEntity: EditorEntity = {
   key: "ent-2",
   text: "Acme Corp",
   type: "entity:organization",

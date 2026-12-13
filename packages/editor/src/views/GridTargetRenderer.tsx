@@ -1,18 +1,18 @@
 import { DirectionalText, cn, validateTags } from "@neokapi/ui-primitives";
 import { useMemo } from "react";
 import type { PluralForm, Run } from "@neokapi/kapi-format";
-import type { BlockInfo } from "../../types/api";
+import type { EditorBlock } from "../model";
 import {
   blockHasInlineCodes,
   pluralForms,
   pluralOf,
   sourceRuns,
   targetRuns,
-  codeSpans,
-  getTargetText,
-} from "@neokapi/editor";
+} from "../blockContent";
+import { codeSpans } from "../editorText";
+import { getTargetText } from "../blockStatus";
 import { FormattedSourceDisplay } from "./FormattedSourceDisplay";
-import { AlertTriangle } from "../icons";
+import { AlertTriangle } from "lucide-react";
 
 /**
  * Collapsed-cell renderer for a target. Handles three shapes uniformly
@@ -36,7 +36,7 @@ export function CollapsedTargetCell({
   locale,
   testId,
 }: {
-  block: BlockInfo;
+  block: EditorBlock;
   locale: string;
   testId: string;
 }) {

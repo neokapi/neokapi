@@ -1,7 +1,7 @@
 import { DirectionalText, TagChipComponent, editTextToSegments } from "@neokapi/ui-primitives";
 import type { CodeRead } from "@neokapi/contract-types";
 
-export interface EditTextDisplayProps {
+export interface PlaceholderTextProps {
   /** Content in the placeholder form a read shows. */
   text: string;
   /** The read's codes, which type and label each chip. */
@@ -14,15 +14,19 @@ export interface EditTextDisplayProps {
 
 /**
  * Content as a change-service read shows it, drawn with each inline code as a
- * chip: the words a person reads, and the codes in the places they hold.
+ * chip: the words a person reads, and the codes in the places they hold. A
+ * link or a variable reads as a code and not as markup.
  */
-export function EditTextDisplay({
+export function PlaceholderText({
   text,
   codes,
   locale,
   className,
   "data-slot": dataSlot,
-}: EditTextDisplayProps) {
+}: PlaceholderTextProps) {
+  if (text === "") {
+    return <span className="text-muted-foreground italic">No translation</span>;
+  }
   const segments = editTextToSegments(text, codes ?? {});
   return (
     <DirectionalText

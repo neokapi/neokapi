@@ -1,18 +1,18 @@
 import { useState, useMemo } from "react";
 import type { Run } from "@neokapi/kapi-format";
-import type { EntityInfo } from "../../types/api";
+import type { EditorEntity } from "../model";
 import {
   DirectionalText,
   TagChipComponent,
   buildPairs,
   runsToSegments,
 } from "@neokapi/ui-primitives";
-import { entityMarks, markEntities } from "@neokapi/editor";
+import { entityMarks, markEntities } from "../entityMarks";
 
 interface SourceCellDisplayProps {
   /** The content to show, as the runs the server serves it in. */
   runs: readonly Run[];
-  entities?: EntityInfo[];
+  entities?: EditorEntity[];
   /** The locale this text is written in — see FormattedSourceDisplay's `locale`. */
   locale?: string;
 }

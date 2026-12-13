@@ -20,27 +20,27 @@ import type {
   AddConceptRequest,
 } from "../../types/api";
 import type { VisualEditorMode } from "./visual-editor-types";
-import { SourceCellDisplay } from "./SourceCellDisplay";
-import { FormattedSourceDisplay } from "./FormattedSourceDisplay";
 import {
-  UnifiedTargetEditor,
-  type UnifiedSaveResult,
-  type UnifiedTargetEditorHandle,
-} from "../UnifiedTargetEditor";
-import { MarkedSource } from "./MarkedSource";
-import { VisualEditorToolbar } from "./VisualEditorToolbar";
-import { TermCreationPopover } from "./TermCreationPopover";
-import { ContextPanel } from "./ContextPanel";
-import {
+  SourceCellDisplay,
+  FormattedSourceDisplay,
+  MarkedSource,
+  VisualEditorToolbar,
   getBlockStatus,
   getTargetText,
   blockHasInlineCodes,
   sourceRuns,
   targetRuns,
   codeSpans,
+  FormatVocabularyBadge,
 } from "@neokapi/editor";
+import {
+  UnifiedTargetEditor,
+  type UnifiedSaveResult,
+  type UnifiedTargetEditorHandle,
+} from "../UnifiedTargetEditor";
+import { TermCreationPopover } from "./TermCreationPopover";
+import { ContextPanel } from "./ContextPanel";
 import { InlineCodeLegend } from "@neokapi/ui-primitives";
-import { FormatVocabularyBadge } from "./FormatVocabularyBadge";
 import {
   Check,
   X,

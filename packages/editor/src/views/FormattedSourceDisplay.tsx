@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Run } from "@neokapi/kapi-format";
-import type { EntityInfo } from "../../types/api";
+import type { EditorEntity } from "../model";
 import {
   DirectionalText,
   getDefaultRegistry,
@@ -11,7 +11,7 @@ import {
   type SpanInfo,
   type TagColorScheme,
 } from "@neokapi/ui-primitives";
-import { entityMarks, markEntities } from "@neokapi/editor";
+import { entityMarks, markEntities } from "../entityMarks";
 
 interface FormattedSourceDisplayProps {
   /** The content to show, as the runs the server serves it in. */
@@ -21,7 +21,7 @@ interface FormattedSourceDisplayProps {
    * a target cell has none, and a source cell shows them only where the surface
    * has loaded them.
    */
-  entities?: EntityInfo[];
+  entities?: EditorEntity[];
   /**
    * The locale this text is written in (the source language, or the target
    * being displayed) — every caller should pass it: without it this reads

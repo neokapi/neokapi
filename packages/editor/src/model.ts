@@ -106,3 +106,15 @@ export interface PreviewHost {
 
 /** The preview kinds the editor knows how to resolve a view within. */
 export const PREVIEW_KIND_STORYBOOK = "storybook";
+
+/** A term from the terms store found in a block's source, by character offset. */
+export interface EditorTermMatch {
+  source_term: string;
+  target_terms: string[];
+  domain: string;
+  status: string;
+  start: number;
+  end: number;
+  project_id?: string;
+  stream?: string;
+}

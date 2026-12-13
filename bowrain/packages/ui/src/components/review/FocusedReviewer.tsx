@@ -19,9 +19,9 @@ import {
   targetRuns,
   getBlockStatus,
   getTargetText,
+  FormattedSourceDisplay,
+  CollapsedTargetCell,
 } from "@neokapi/editor";
-import { FormattedSourceDisplay } from "../editor/FormattedSourceDisplay";
-import { CollapsedTargetCell } from "../editor/GridTargetRenderer";
 import { UnifiedTargetEditor, type UnifiedSaveResult } from "../UnifiedTargetEditor";
 import { blockToContentNode } from "../../preview/toContentTree";
 import { DocumentPreview } from "../editor/DocumentPreview";

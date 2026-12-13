@@ -7,7 +7,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { useMemo } from "react";
 import type { Run } from "@neokapi/kapi-format";
-import { codeSpans } from "@neokapi/editor";
+import { codeSpans } from "../editorText";
 
 interface VisualEditorToolbarProps {
   /** The source, whose paired codes the toolbar offers. */
@@ -64,8 +64,11 @@ export function VisualEditorToolbar({
 
   return (
     <div className="flex items-center gap-px">
+      {/* Each button names a code type as its format vocabulary spells it:
+          registry data, not interface copy. */}
       {entries.map((entry) => (
         <Button
+          translate="no"
           key={entry.typeName}
           variant="ghost"
           size="sm"

@@ -1,21 +1,21 @@
 import { cn, DirectionalText } from "@neokapi/ui-primitives";
 import { VirtualList } from "@neokapi/editor-grid";
 import type { BlockInfo } from "../../types/api";
-import { FormattedSourceDisplay } from "./FormattedSourceDisplay";
-import { MarkedSource } from "./MarkedSource";
 import {
-  UnifiedTargetEditor,
-  type UnifiedSaveResult,
-  type UnifiedTargetEditorHandle,
-} from "../UnifiedTargetEditor";
-import { CollapsedTargetCell } from "./GridTargetRenderer";
-import {
+  FormattedSourceDisplay,
+  MarkedSource,
+  CollapsedTargetCell,
   blockHasInlineCodes,
   sourceRuns,
   getBlockStatus,
   statusDotClass,
   statusBorderClass,
 } from "@neokapi/editor";
+import {
+  UnifiedTargetEditor,
+  type UnifiedSaveResult,
+  type UnifiedTargetEditorHandle,
+} from "../UnifiedTargetEditor";
 
 export interface TableViewProps {
   blocks: BlockInfo[];

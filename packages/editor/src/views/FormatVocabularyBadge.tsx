@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { Run } from "@neokapi/kapi-format";
 import { cn, getDefaultRegistry } from "@neokapi/ui-primitives";
-import { codeSpans } from "@neokapi/editor";
+import { codeSpans } from "../editorText";
 
 // ---------------------------------------------------------------------------
 // Props

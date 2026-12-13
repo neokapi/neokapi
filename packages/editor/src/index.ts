@@ -9,6 +9,7 @@ export type {
   BlockStatusBucket,
   EditorBlock,
   EditorEntity,
+  EditorTermMatch,
   PreviewHost,
   TargetEntry,
   TargetInfo,
@@ -68,3 +69,4 @@ export {
 export type { StoryEntry, StoryIndex } from "./storyIndex";
 
 export * from "./changes";
+export * from "./views";
