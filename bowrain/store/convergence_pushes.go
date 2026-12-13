@@ -41,6 +41,31 @@ func (s *ConvergenceRunStore) MarkPushesDerived(ctx context.Context, projectID, 
 	return nil
 }
 
+// ProjectsAwaitingAFollowUp returns the projects with a stream whose pushes no
+// run has derived and no running run: their last run ended in a way that
+// started no follow-up, such as the server stopping while it ran.
+func (s *ConvergenceRunStore) ProjectsAwaitingAFollowUp(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT DISTINCT p.project_id FROM convergence_pushes p
+		 WHERE p.pushed > p.derived
+		   AND NOT EXISTS (SELECT 1 FROM convergence_runs r WHERE r.project_id = p.project_id AND r.state = $1)
+		 ORDER BY p.project_id LIMIT 1000`,
+		ConvergenceRunRunning)
+	if err != nil {
+		return nil, fmt.Errorf("projects awaiting a follow-up run: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var projectID string
+		if err := rows.Scan(&projectID); err != nil {
+			return nil, err
+		}
+		out = append(out, projectID)
+	}
+	return out, rows.Err()
+}
+
 // StreamsWithUnderivedPushes returns the project's streams that received a
 // push after the last derive of any run on them. A project has a handful of
 // streams at most.

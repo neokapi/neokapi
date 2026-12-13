@@ -273,18 +273,32 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 // task, or the next task of a rolling deploy, does not fail the live runs of
 // the first. Runs at startup and on every heartbeat, so a dead row does not
 // hold the one-run guard for longer than the lease (F3).
+//
+// A swept run's loop died with its process, so the follow-up a run starts when
+// it ends never ran. The sweep starts it instead, for each project it freed: a
+// push that joined the run after its last derive is converged now rather than
+// at the next push.
 func (o *convergenceOrchestrator) SweepInterruptedRuns(ctx context.Context) {
 	if o.server.ConvergenceRunStore == nil {
 		return
 	}
-	n, err := o.server.ConvergenceRunStore.FailExpiredRuns(ctx, "interrupted: the server driving the run stopped",
+	swept, err := o.server.ConvergenceRunStore.FailExpiredRuns(ctx, "interrupted: the server driving the run stopped",
 		time.Now().Add(-o.runLease))
 	if err != nil {
 		slog.Warn("convergence: sweep of interrupted runs failed", "error", err)
 		return
 	}
-	if n > 0 {
-		slog.Info("convergence: swept interrupted runs", "count", n)
+	if len(swept) == 0 {
+		return
+	}
+	slog.Info("convergence: swept interrupted runs", "count", len(swept))
+	freed := map[string]bool{}
+	for _, run := range swept {
+		if freed[run.ProjectID] {
+			continue
+		}
+		freed[run.ProjectID] = true
+		o.startFollowUpRun(context.WithoutCancel(ctx), run.ProjectID)
 	}
 }
 
@@ -340,6 +354,24 @@ func (o *convergenceOrchestrator) heartbeat(ctx context.Context) {
 		}
 	}
 	o.SweepInterruptedRuns(ctx)
+}
+
+// StartAwaitedFollowUps starts the follow-up run of every project whose pushes
+// no run has derived and that has no running run. A server that stops fails
+// its runs (Close) and starts no follow-up for them, so the next server to
+// start starts it, and pending work is never left without a run.
+func (o *convergenceOrchestrator) StartAwaitedFollowUps(ctx context.Context) {
+	if o.server.ConvergenceRunStore == nil {
+		return
+	}
+	projects, err := o.server.ConvergenceRunStore.ProjectsAwaitingAFollowUp(ctx)
+	if err != nil {
+		slog.Warn("convergence: reading projects awaiting a follow-up run failed", "error", err)
+		return
+	}
+	for _, projectID := range projects {
+		o.startFollowUpRun(ctx, projectID)
+	}
 }
 
 // Close stops the heartbeat and fails the runs this process drives: their

@@ -128,9 +128,12 @@ func TestConvergenceRunStore_GuardAndSweep(t *testing.T) {
 			require.ErrorIs(t, rs.CreateRunGuarded(ctx, second), store.ErrActiveRunExists)
 
 			// The sweep marks the expired run failed (F3), freeing the guard.
-			n, err := rs.FailExpiredRuns(ctx, "interrupted by server restart", time.Now().Add(-time.Minute))
+			swept, err := rs.FailExpiredRuns(ctx, "interrupted by server restart", time.Now().Add(-time.Minute))
 			require.NoError(t, err)
-			assert.Equal(t, int64(1), n)
+			require.Len(t, swept, 1)
+			assert.Equal(t, first.ID, swept[0].ID)
+			assert.Equal(t, "proj-1", swept[0].ProjectID)
+			assert.Equal(t, first.Stream, swept[0].Stream)
 			got, err := rs.GetRun(ctx, first.ID)
 			require.NoError(t, err)
 			assert.Equal(t, store.ConvergenceRunFailed, got.State)
@@ -176,9 +179,13 @@ func TestConvergenceRunStore_SweepSparesLiveOwners(t *testing.T) {
 			legacyBusy := &store.ConvergenceRun{ProjectID: "legacy-busy", Trigger: "cli", CreatedAt: stale, LastActivity: &recent}
 			require.NoError(t, rs.CreateRun(ctx, legacyBusy))
 
-			n, err := rs.FailExpiredRuns(ctx, "interrupted", now.Add(-90*time.Second))
+			swept, err := rs.FailExpiredRuns(ctx, "interrupted", now.Add(-90*time.Second))
 			require.NoError(t, err)
-			assert.Equal(t, int64(2), n)
+			var sweptIDs []string
+			for _, run := range swept {
+				sweptIDs = append(sweptIDs, run.ID)
+			}
+			assert.ElementsMatch(t, []string{dead.ID, legacyOld.ID}, sweptIDs)
 			for runID, want := range map[string]string{
 				live.ID:       store.ConvergenceRunRunning,
 				dead.ID:       store.ConvergenceRunFailed,
@@ -221,7 +228,7 @@ func TestConvergenceRunStore_SweepSparesLiveOwners(t *testing.T) {
 			require.NoError(t, rs.CreateRun(ctx, mine))
 			theirs := &store.ConvergenceRun{ProjectID: "dead", Trigger: "push", Owner: "task-c"}
 			require.NoError(t, rs.CreateRun(ctx, theirs))
-			n, err = rs.FailOwnedRuns(ctx, "task-a", "interrupted by server shutdown")
+			n, err := rs.FailOwnedRuns(ctx, "task-a", "interrupted by server shutdown")
 			require.NoError(t, err)
 			assert.Equal(t, int64(1), n)
 			got, err = rs.GetRun(ctx, theirs.ID)

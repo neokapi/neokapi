@@ -806,6 +806,9 @@ func NewServer(cfg Config) *Server {
 		// keep this server's own runs renewed. Runs another server still
 		// renews are left alone. Startup wiring, no request context exists yet.
 		s.convergence.SweepInterruptedRuns(context.Background())
+		// A server that stopped failed its own runs and started no follow-up
+		// for them: start it now for every project still waiting on one.
+		s.convergence.StartAwaitedFollowUps(context.Background())
 		s.convergence.StartHeartbeat()
 		// Alert on, probe, and recover from the platform's AI outage, and
 		// resume the runs it paused.

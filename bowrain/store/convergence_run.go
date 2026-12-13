@@ -240,25 +240,38 @@ func (s *ConvergenceRunStore) RenewOwnedRuns(ctx context.Context, owner string, 
 // FailExpiredRuns marks failed, with the given reason, every running run whose
 // heartbeat is older than cutoff: the process that drove it stopped renewing
 // it, so no loop drives it, and it would otherwise hold the one-run guard for
-// its project forever. Returns how many were swept.
+// its project forever. Returns the runs it swept, each with its id, project and
+// stream.
 //
 // A run with no heartbeat (written before runs had owners) is judged by its
 // last_activity, and failing that by created_at. Every process sweeps on the
 // same rule, so a run another process still renews is never touched. The
 // heartbeat and the cutoff both come from server process clocks; the lease is
 // long enough that clock skew between tasks does not matter.
-func (s *ConvergenceRunStore) FailExpiredRuns(ctx context.Context, reason string, cutoff time.Time) (int64, error) {
-	res, err := s.db.ExecContext(ctx,
+func (s *ConvergenceRunStore) FailExpiredRuns(ctx context.Context, reason string, cutoff time.Time) ([]*ConvergenceRun, error) {
+	rows, err := s.db.QueryContext(ctx,
 		`UPDATE convergence_runs SET state=$1, error=$2, finished_at=$3
 		 WHERE state=$4
-		   AND COALESCE(NULLIF(heartbeat_at, ''), NULLIF(last_activity, ''), created_at) < $5`,
+		   AND COALESCE(NULLIF(heartbeat_at, ''), NULLIF(last_activity, ''), created_at) < $5
+		 RETURNING id, project_id, stream`,
 		ConvergenceRunFailed, reason, time.Now().UTC().Format(rfc3339Nano), ConvergenceRunRunning,
 		heartbeatText(cutoff))
 	if err != nil {
-		return 0, fmt.Errorf("sweep expired convergence runs: %w", err)
+		return nil, fmt.Errorf("sweep expired convergence runs: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	defer rows.Close()
+	var swept []*ConvergenceRun
+	for rows.Next() {
+		run := &ConvergenceRun{State: ConvergenceRunFailed, Error: reason}
+		if err := rows.Scan(&run.ID, &run.ProjectID, &run.Stream); err != nil {
+			return nil, fmt.Errorf("sweep expired convergence runs: %w", err)
+		}
+		swept = append(swept, run)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sweep expired convergence runs: %w", err)
+	}
+	return swept, nil
 }
 
 // FailOwnedRuns marks failed, with the given reason, every running run owner
