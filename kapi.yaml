@@ -660,7 +660,7 @@ flows:
 # venue seam and never the key's name. It is the ONLY in-repo kapi invocation
 # that binds here — every other one isolates via KAPI_NO_PROJECT (CLAUDE.md
 # "Dogfooding kapi"), so tests / make targets / recorders are unaffected. The
-# nightly + manual sync runs in .github/workflows/dogfood-sync.yml (gated on the
+# nightly + manual run is .github/workflows/converge-content.yml (gated on the
 # DOGFOOD_SYNC_ENABLED repo variable, token in BOWRAIN_AUTH_TOKEN).
 #
 # To disconnect: re-comment this block, set context.backend back to git, and

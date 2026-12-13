@@ -2253,7 +2253,7 @@ beside all of them in package-sized PRs.
     language is not the project's, naming both (`venue.SourceLanguageMismatch`).
 - **Open, for the release:**
   - The kapi and plugin releases cut before this change cannot read a schema 2 catalog, and
-    their push declares such a catalog empty. `dogfood-sync.yml` stops after extraction when the
+    their push declares such a catalog empty. `converge-content.yml` stops after extraction when the
     pinned kapi cannot read the catalogs, so the pin moves to the first release that carries
     this change, cut together with the npm 3.0.0 pair; the workflow stays disabled until then.
   - A 2.0.x of `@neokapi/i18n-react` that refuses a catalog of an unknown schema major, built
