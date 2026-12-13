@@ -44,7 +44,7 @@ func TestMaterializeDelivery_GovernedShipsApprovedOnly(t *testing.T) {
 
 	// Governed (workflow_enabled unset → governed): only the approved fr block
 	// ships; de has no approved block, so it is skipped as empty.
-	items, err := s.materializeDelivery(ctx, proj)
+	items, err := s.materializeDelivery(ctx, proj, "main")
 	require.NoError(t, err)
 	require.Len(t, items, 1, "governed: only fr, and only its one approved block")
 	assert.Equal(t, model.LocaleID("fr"), items[0].Locale)
@@ -54,7 +54,7 @@ func TestMaterializeDelivery_GovernedShipsApprovedOnly(t *testing.T) {
 	// Non-governed: any committed target ships. materializeDelivery reads
 	// governance off the passed project, so mutating it in memory is enough.
 	proj.Properties = map[string]string{"workflow_enabled": "false"}
-	items, err = s.materializeDelivery(ctx, proj)
+	items, err = s.materializeDelivery(ctx, proj, "main")
 	require.NoError(t, err)
 	byLocale := map[model.LocaleID]*platconn.ContentItem{}
 	for _, it := range items {
@@ -79,7 +79,7 @@ func TestMaterializeDelivery_GovernedFullyDraftDeliversNothing(t *testing.T) {
 
 	proj, err := s.ContentStore.GetProject(ctx, "proj1")
 	require.NoError(t, err)
-	items, err := s.materializeDelivery(ctx, proj)
+	items, err := s.materializeDelivery(ctx, proj, "main")
 	require.NoError(t, err)
 	assert.Empty(t, items, "governed project with zero approved targets delivers nothing")
 }
@@ -106,7 +106,7 @@ func TestMaterializeDelivery_EachLocaleShipsItsOwnTranslation(t *testing.T) {
 
 	want := map[model.LocaleID]string{"fr": "Bonjour", "de": "Hallo", "nb": "Hei"}
 	for range 2 {
-		items, err := s.materializeDelivery(ctx, proj)
+		items, err := s.materializeDelivery(ctx, proj, "main")
 		require.NoError(t, err)
 		require.Len(t, items, len(want))
 		for _, it := range items {
