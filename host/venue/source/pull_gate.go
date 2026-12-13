@@ -1,7 +1,6 @@
 package source
 
 import (
-	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -9,7 +8,6 @@ import (
 	"github.com/neokapi/neokapi/core/icu"
 	"github.com/neokapi/neokapi/core/model"
 	coretools "github.com/neokapi/neokapi/core/tools"
-	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 // The pull gate. A pull writes a translation from the server into a file a
@@ -17,9 +15,11 @@ import (
 // written, the pull asks whether it carries what its source carries: the
 // inline codes and the plural or select it chooses by, the interpolation
 // placeholders, the tags, links and template actions, and an ICU message that
-// still parses. A translation that does not is held: the pull leaves it
-// unwritten, the file keeps what it held for the block (its source, in a
-// checkout no earlier pull wrote), and the pull reports it with the reason.
+// still parses, measured against the source this checkout reads (see
+// pull_gate_trust.go for what the gate takes from the server). A translation
+// that does not is held: the pull leaves it unwritten, the file keeps what it
+// held for the block (its source, in a checkout no earlier pull wrote), and
+// the pull reports it with the reason.
 //
 // A held translation is never an error. The language lags for that one
 // string, which is the pending state the loop absorbs, so it does not make a
@@ -38,6 +38,7 @@ import (
 
 // Rules a held translation names, in the report and in --json.
 const (
+	gateSource       = "source"
 	gateCodes        = "codes"
 	gatePlaceholders = "placeholders"
 	gateMarkup       = "markup"
@@ -59,11 +60,17 @@ func pullGate(source, target []model.Run, locale model.LocaleID) *gateHold {
 	if d := codeDelta(held, source, target); d != "" {
 		return &gateHold{Rule: gateCodes, Detail: d}
 	}
+	if d := codeIdentityDelta(source, target); d != "" {
+		return &gateHold{Rule: gateCodes, Detail: d}
+	}
 	srcText, tgtText := model.RunsText(held), model.RunsText(target)
 	if problems := coretools.PlaceholderParityProblems(locale, srcText, tgtText); len(problems) > 0 {
 		return &gateHold{Rule: gatePlaceholders, Detail: strings.Join(problems, "; ")}
 	}
 	if d := markupDelta(model.RenderRunsWithData(held), model.RenderRunsWithData(target)); d != "" {
+		return &gateHold{Rule: gateMarkup, Detail: d}
+	}
+	if d := textMarkupDelta(model.RunsText(source), tgtText); d != "" {
 		return &gateHold{Rule: gateMarkup, Detail: d}
 	}
 	if strings.Contains(srcText, "{") {
@@ -367,27 +374,4 @@ func sortedForms(m map[model.PluralForm][]model.Run) []model.PluralForm {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// gateProjection takes out of targets each translation into locale the pull
-// gate holds back, for a target a writer projects rather than the change
-// service writing it as an edition. The source a translation is measured
-// against is the one the server holds for its block, which the match key
-// ties to the source this checkout reads.
-func gateProjection(blocks []apiclient.SyncBlock, locale string, targets map[string][]model.Run) (map[string][]model.Run, []refusedEdition) {
-	var held []refusedEdition
-	for _, sb := range blocks {
-		match := targetMatchKey(sb.Name, sb.SourceText)
-		runs, ok := targets[match]
-		if !ok {
-			continue
-		}
-		hold := pullGate(apiclient.SyncBlockToBlock(sb).SourceRuns(), runs, model.LocaleID(locale))
-		if hold == nil {
-			continue
-		}
-		delete(targets, match)
-		held = append(held, refusedEdition{match: match, block: cmp.Or(sb.Name, sb.ID), hold: hold})
-	}
-	return targets, held
 }

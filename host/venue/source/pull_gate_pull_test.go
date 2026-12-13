@@ -202,6 +202,27 @@ func TestPull_GateHoldsBackAnUnsoundTranslation(t *testing.T) {
 	})
 }
 
+// TestPull_GateHoldsATranslationOfAnotherSource pins that the gate measures
+// against the checkout's source: a translation the server made from a source
+// the checkout no longer holds is held, and the block keeps the checkout's
+// source.
+func TestPull_GateHoldsATranslationOfAnotherSource(t *testing.T) {
+	p := newGateProject(t)
+	p.serve(t, "msgs/en.json", "json", "nb", map[string][]model.Run{
+		"saved": {model.TextR("Lagret i {path}")},
+		"done":  {model.TextR("Ferdig")},
+	})
+	require.NoError(t, os.WriteFile(filepath.Join(p.root, "msgs", "en.json"),
+		[]byte(`{"saved": "Stored at {path}", "done": "Done"}`+"\n"), 0o644))
+
+	res, err := p.conn.Pull(context.Background(), bowrainconn.PullOptions{Locales: []model.LocaleID{"nb"}})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"saved": "Stored at {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
+	require.Len(t, res.Held, 1)
+	assert.Equal(t, "saved", res.Held[0].Block)
+	assert.Equal(t, gateSource, res.Held[0].Rule)
+}
+
 // TestPull_GateWritesAPluralMadeOverAFlatPlaceholder pins #4371's rule
 // through a pull: a translation that opens a plural on the argument its flat
 // source holds as a placeholder is written.

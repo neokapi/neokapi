@@ -200,7 +200,7 @@ func (c *BowrainSourceConnector) editionBlocks(ctx context.Context, services pul
 // moves. Any other is recorded with none (host.WithStatedBases): the venue
 // made it from wording this checkout does not hold, and the source the
 // checkout holds would claim it current.
-func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullServices, itemName, locale string, targets map[string][]model.Run, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
+func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
 	svc := services[locale]
 	if svc == nil || len(media) > 0 {
 		opts := host.ChangeServiceOptions{
@@ -236,7 +236,8 @@ func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullS
 		if !ok {
 			return nil
 		}
-		if hold := pullGate(b.SourceRuns(), runs, model.LocaleID(locale)); hold != nil {
+		runs, hold := gate.admit(match, b, runs)
+		if hold != nil {
 			refused = append(refused, refusedEdition{match: match, block: r.Ref.Block, hold: hold})
 			return nil
 		}

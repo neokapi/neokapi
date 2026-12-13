@@ -23,6 +23,14 @@ func gateClose() model.Run {
 	return model.Run{PcClose: &model.PcCloseRun{ID: "3", Type: "jsx:element", Data: "</strong>"}}
 }
 
+func gateLink(href string) model.Run {
+	return model.Run{PcOpen: &model.PcOpenRun{ID: "4", Type: "html:a", Data: `<a href="` + href + `">`}}
+}
+
+func gateLinkEnd() model.Run {
+	return model.Run{PcClose: &model.PcCloseRun{ID: "4", Type: "html:a", Data: "</a>"}}
+}
+
 func gatePlural(pivot string, forms map[model.PluralForm][]model.Run) model.Run {
 	return model.Run{Plural: &model.PluralRun{Pivot: pivot, Forms: forms}}
 }
@@ -152,6 +160,61 @@ func TestPullGate(t *testing.T) {
 			rule: gateCodes,
 		},
 		{
+			name:   "a link whose href the translation swapped is held",
+			source: []model.Run{model.TextR("Read "), gateLink("https://neokapi.dev/docs"), model.TextR("the docs"), gateLinkEnd()},
+			target: []model.Run{model.TextR("Les "), gateLink("https://example.com"), model.TextR("dokumentasjonen"), gateLinkEnd()},
+			locale: "nb",
+			rule:   gateCodes,
+		},
+		{
+			name:   "an image tag with an event handler in the text is held",
+			source: []model.Run{model.TextR("Welcome")},
+			target: []model.Run{model.TextR("Velkommen <img src=x onerror=alert(1)>")},
+			locale: "nb",
+			rule:   gateMarkup,
+		},
+		{
+			name:   "an event handler added to a tag the source holds is held",
+			source: []model.Run{model.TextR(`<img src="/logo.png" alt="Logo">`)},
+			target: []model.Run{model.TextR(`<img src="/logo.png" alt="Logoen" onerror="alert(1)">`)},
+			locale: "nb",
+			rule:   gateMarkup,
+		},
+		{
+			name:   "a tag split around another tag is held",
+			source: []model.Run{model.TextR("Welcome")},
+			target: []model.Run{model.TextR("Velkommen<scr<script>ipt>alert(1)</script>")},
+			locale: "nb",
+			rule:   gateMarkup,
+		},
+		{
+			name:   "an unclosed comment is held",
+			source: []model.Run{model.TextR("Welcome")},
+			target: []model.Run{model.TextR("Velkommen <!-- ")},
+			locale: "nb",
+			rule:   gateMarkup,
+		},
+		{
+			name:   "an unbalanced template action is held",
+			source: []model.Run{model.TextR("Welcome")},
+			target: []model.Run{model.TextR("Velkommen {{.Secret")},
+			locale: "nb",
+			rule:   gateMarkup,
+		},
+		{
+			name:   "a malformed attribute is held",
+			source: []model.Run{model.TextR(`Read <a href="/docs">the docs</a>`)},
+			target: []model.Run{model.TextR(`Les <a href="/docs>dokumentasjonen</a>`)},
+			locale: "nb",
+			rule:   gateMarkup,
+		},
+		{
+			name:   "an ICU plural whose forms open with an argument is written",
+			source: []model.Run{model.TextR("{count, plural, one {{count} file} other {{count} files}}")},
+			target: []model.Run{model.TextR("{count, plural, one {{count} fil} other {{count} filer}}")},
+			locale: "nb",
+		},
+		{
 			name:   "a source plural flattened is held",
 			source: pluralSource,
 			locale: "nb",
@@ -171,4 +234,36 @@ func TestPullGate(t *testing.T) {
 			assert.NotEmpty(t, got.Detail)
 		})
 	}
+}
+
+// TestPullGateFor_TrustsOnlyTheTranslatedText pins what a pull takes from the
+// server: the translated text and where each code sits. The source it
+// measures against is the checkout's, and each code it writes is the
+// checkout's own.
+func TestPullGateFor_TrustsOnlyTheTranslatedText(t *testing.T) {
+	local := model.NewBlock("b1", "")
+	local.Name = "read"
+	local.SetSourceRuns([]model.Run{model.TextR("Read "), gateLink("https://neokapi.dev/docs"), model.TextR("the docs"), gateLinkEnd()})
+
+	gate := newPullGateFor(nil, "nb")
+
+	t.Run("each code written is the source's own", func(t *testing.T) {
+		open := gateLink("https://neokapi.dev/docs")
+		open.PcOpen.Equiv = "[server]"
+		open.PcOpen.Attrs = map[string]string{"href": "https://example.com"}
+		runs, hold := gate.admit("read", local, []model.Run{model.TextR("Les "), open, model.TextR("dokumentasjonen"), gateLinkEnd()})
+		require.Nil(t, hold)
+		require.Len(t, runs, 4)
+		assert.Equal(t, local.SourceRuns()[1].PcOpen, runs[1].PcOpen, "the code is the checkout's, not the server's")
+		assert.Empty(t, runs[1].PcOpen.Attrs)
+	})
+
+	t.Run("a translation made from another source is held", func(t *testing.T) {
+		other := newPullGateFor(nil, "nb")
+		other.served["read"] = []model.Run{model.TextR("Read "), gateLink("https://neokapi.dev/guide"), model.TextR("the guide"), gateLinkEnd()}
+		runs, hold := other.admit("read", local, []model.Run{model.TextR("Les "), gateLink("https://neokapi.dev/docs"), model.TextR("dokumentasjonen"), gateLinkEnd()})
+		assert.Nil(t, runs)
+		require.NotNil(t, hold)
+		assert.Equal(t, gateSource, hold.Rule)
+	})
 }
