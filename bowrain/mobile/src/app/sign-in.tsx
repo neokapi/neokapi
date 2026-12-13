@@ -4,6 +4,7 @@
 // session, the screen leads to the workspaces, or to the page of a link that
 // arrived before sign-in.
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { serverHost } from "@neokapi/bowrain-client";
 import { Redirect, router, type Href } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Image, Platform, Pressable, Text, View } from "react-native";
@@ -13,7 +14,7 @@ import { useCSSVariable } from "uniwind";
 import { SafeAreaView } from "../components/SafeArea";
 import { useAuth } from "../lib/auth";
 import { heldLink } from "../lib/exploreLink";
-import { serverHost, useServerChoice } from "../lib/serverChoice";
+import { useServerChoice } from "../lib/serverChoice";
 
 const mark = require("../../assets/images/splash-icon.png") as number;
 

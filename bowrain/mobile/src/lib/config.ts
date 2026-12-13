@@ -4,10 +4,8 @@
 // release build uses Bowrain cloud, so a store build never points at
 // localhost. A person can choose another server from the sign-in screen
 // (serverChoice.ts).
+import { cloudServerUrl, localServerUrl } from "@neokapi/bowrain-client";
 import Constants from "expo-constants";
-
-export const cloudServerUrl = "https://app.bowrain.cloud";
-export const localServerUrl = "http://localhost:8080";
 
 const configured = Constants.expoConfig?.extra?.serverUrl as string | undefined;
 

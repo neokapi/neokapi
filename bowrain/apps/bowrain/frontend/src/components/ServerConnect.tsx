@@ -25,16 +25,14 @@ import {
   currentServer,
   deepLinkVerdict,
   defaultServer,
-  devBuild,
-  loadServerChoice,
   localServerUrl,
   normalizeServerUrl,
   optionServer,
-  saveServerChoice,
   serverHost,
   serverOption,
   type ServerOption,
-} from "../lib/serverChoice";
+} from "@neokapi/bowrain-client";
+import { devBuild, loadServerChoice, saveServerChoice } from "../lib/serverChoice";
 
 interface ServerConnectProps {
   onConnect: (serverURL: string) => Promise<ConnectionInfo>;
