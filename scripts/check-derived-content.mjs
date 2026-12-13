@@ -692,7 +692,17 @@ function readJSON(path) {
  * that carries it, measured in bytes of the text it was read from.
  */
 function leafSpans(text) {
+  return memberSpans(text).leaves;
+}
+
+/**
+ * Every member of a raw JSON document's objects and arrays, as key path → its
+ * span and the path of the container that holds it (`members`), and the string
+ * leaves among them as key path → span (`leaves`).
+ */
+function memberSpans(text) {
   const out = new Map();
+  const members = new Map();
   let i = 0;
 
   const ws = () => {
@@ -752,6 +762,7 @@ function leafSpans(text) {
         child = `${path}[${n}]`;
       }
       const v = value(child);
+      members.set(child, { memberStart, memberEnd: i, parent: path });
       if (v.string) out.set(child, { memberStart, memberEnd: i });
       ws();
       if (text[i] === ",") {
@@ -766,7 +777,7 @@ function leafSpans(text) {
   }
 
   value("");
-  return out;
+  return { leaves: out, members };
 }
 
 /**
@@ -779,14 +790,29 @@ function leafSpans(text) {
 function exciseLeaf(text, keyPath) {
   let spans;
   try {
-    spans = leafSpans(text);
+    spans = memberSpans(text);
   } catch {
     return null;
   }
-  if (spans.size <= 1) return null;
-  const span = spans.get(keyPath);
-  if (span === undefined) return null;
+  if (spans.leaves.size <= 1 || !spans.leaves.has(keyPath)) return null;
 
+  // A leaf that is the only member of its object takes the object with it, and
+  // so on up: the Go catalogs hold each flag's text as `"flag": {"usage": "…"}`,
+  // and an empty object left behind would be a key that holds nothing.
+  let path = keyPath;
+  for (;;) {
+    const next = exciseMember(text, spans.members.get(path));
+    if (next !== null) return next;
+    path = spans.members.get(path).parent;
+    if (path === "" || !spans.members.has(path)) return null;
+  }
+}
+
+/**
+ * The document without the member at span, with the comma that joined it to a
+ * sibling, or null when the member has no sibling to take a comma from.
+ */
+function exciseMember(text, span) {
   const { memberStart, memberEnd } = span;
 
   // The member and the comma that joins it to the next one, so the line it sat
@@ -1374,6 +1400,19 @@ function selfTest() {
   // regeneration to everything downstream.
   check("the only leaf of a document is not excised", exciseLeaf('{\n  "a": "one"\n}\n', "a"), null);
   check("a leaf the document does not carry is not excised", exciseLeaf(flat, "zz"), null);
+
+  // The Go catalogs give each flag an object of its own with one member.
+  const flags = '{\n  "f": {\n    "out": {\n      "usage": "a"\n    },\n    "in": {\n      "usage": "b"\n    }\n  }\n}\n';
+  check(
+    "a leaf that is its object's only member takes the object with it",
+    exciseLeaf(flags, "f.out.usage"),
+    '{\n  "f": {\n    "in": {\n      "usage": "b"\n    }\n  }\n}\n',
+  );
+  check(
+    "an emptied object is excised up to the first member with a sibling",
+    exciseLeaf('{\n  "a": {\n    "b": {\n      "c": "x"\n    }\n  },\n  "d": "y"\n}\n', "a.b.c"),
+    '{\n  "d": "y"\n}\n',
+  );
   check(
     "the last leaf beside a value that is not one is not excised either",
     exciseLeaf('{\n  "a": "one",\n  "n": 3\n}\n', "a"),

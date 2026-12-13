@@ -2109,18 +2109,29 @@ l10n-verify: l10n-build ## CI gate: every build-derived artifact regenerates byt
 # <target artifact>:<the document it is measured against>. The reference is the
 # qps probe where a surface has one — it expands every source string and keeps
 # its placeholders — and the source document otherwise.
-L10N_REPORT_PAIRS = \
+#
+# Two kinds, told apart by what writes the artifact. kapi pull writes the
+# first set itself, and `make l10n-compile` reads it (the Go catalogs compile
+# to MO, and the reference datasets derive from them). Compile writes the
+# second set out of the per-surface catalogs. A gate that holds back a string
+# reads the first set before compile runs, so nothing compile writes carries a
+# string the gate would hold (.github/actions/pull-translations).
+L10N_PULLED_PAIRS = \
 	core/i18n/catalogs/$(1).json:core/i18n/builtins/metadata.json \
 	host/i18n/catalogs/$(1).json:host/i18n/catalogs/qps.json \
 	bowrain/mailer/subjects/$(1).json:bowrain/mailer/subjects/en.json \
+	bowrain/mobile/i18n/$(1).json:bowrain/mobile/i18n/en.json
+
+L10N_COMPILED_PAIRS = \
 	$(KAPI_DESKTOP_FRONTEND)/public/translations/$(1).json:$(KAPI_DESKTOP_FRONTEND)/public/translations/qps.json \
 	bowrain/apps/web/public/translations/$(1).json:bowrain/apps/web/public/translations/qps.json \
 	bowrain/apps/bowrain/frontend/public/translations/$(1).json:bowrain/apps/bowrain/frontend/public/translations/qps.json \
 	bowrain/apps/ctrl/public/translations/$(1).json:bowrain/apps/ctrl/public/translations/qps.json \
 	bowrain/apps/pulse/public/translations/$(1).json:bowrain/apps/pulse/public/translations/qps.json \
 	$(LANDING_DIR)/translations/$(1).json:$(LANDING_DIR)/translations/qps.json \
-	bowrain/mobile/i18n/$(1).json:bowrain/mobile/i18n/en.json \
 	bowrain/mobile/translations/$(1).json:bowrain/mobile/translations/qps.json
+
+L10N_REPORT_PAIRS = $(call L10N_PULLED_PAIRS,$(1)) $(call L10N_COMPILED_PAIRS,$(1))
 
 l10n-report: app-qps ## Report per-locale coverage and placeholder parity over the loop-owned tier (never gates)
 	@$(foreach lang,$(L10N_LANGS),node scripts/l10n-loop-report.mjs $(lang) $(call L10N_REPORT_PAIRS,$(lang));)
@@ -2131,6 +2142,11 @@ l10n-report: app-qps ## Report per-locale coverage and placeholder parity over t
 # readings of one relation.
 l10n-content-pairs: ## Print <artifact>:<reference> for every derived artifact whose content can be read
 	@$(foreach lang,$(L10N_LANGS),echo "$(lang) $(call L10N_REPORT_PAIRS,$(lang))";)
+
+# The subset kapi pull writes and compile reads (L10N_PULLED_PAIRS), in the
+# same shape, for the gate that runs between the pull and the compile.
+l10n-pulled-pairs: ## Print <artifact>:<reference> for the derived artifacts kapi pull writes and compile reads
+	@$(foreach lang,$(L10N_LANGS),echo "$(lang) $(call L10N_PULLED_PAIRS,$(lang))";)
 
 # The content question over the whole committed tier — the standing burndown of
 # what is already in git. `scripts/check-loop-output.sh` asks it of what a run
@@ -3456,7 +3472,7 @@ help: ## Show this help
         l10n-verify l10n-derived-paths l10n-loop-owned-paths l10n-owned-paths \
         l10n-extract-globs l10n-extract-warnings-check l10n-extract-warnings-baseline l10n-review-export \
         l10n-context-import \
-        l10n-collapse-check l10n-report l10n-content-pairs l10n-content-check \
+        l10n-collapse-check l10n-report l10n-content-pairs l10n-pulled-pairs l10n-content-check \
         l10n-orphans l10n-orphans-report l10n-stale-report \
         app-qps kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-pulse-qps bowrain-mobile-qps \
         flow-editor-deps flow-editor-check flow-editor-test \
