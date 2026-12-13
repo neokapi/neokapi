@@ -10,9 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"gopkg.in/yaml.v3"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/graph"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/profile/packs"
@@ -360,7 +361,7 @@ func (a *App) SaveVoiceProfile(tabID, profileName string, profile coreprofile.Vo
 	saved, err := a.hostEngine().SaveVoiceProfileAt(
 		ctx, root,
 		project.GovernancePoint{Profile: profileName},
-		contextop.Actor{Kind: contextop.ActorPerson},
+		optypes.Actor{Kind: optypes.ActorPerson},
 		&profile,
 	)
 	if err != nil {

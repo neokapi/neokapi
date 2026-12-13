@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -50,7 +51,7 @@ func open(t *testing.T) (*projector.Projector, *workspace.Workspace, *projectdb.
 }
 
 // testPerson is the person a test's projector writes as.
-var testPerson = contextop.Actor{Kind: contextop.ActorPerson, Name: "dana"}
+var testPerson = optypes.Actor{Kind: optypes.ActorPerson, Name: "dana"}
 
 // personLog is a workspace's log on which every store write records a
 // person as its author (projector.Attribute), as a checkout's admitted log

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
@@ -457,7 +459,7 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		project: src.project,
 		key:     src.key,
 		member:  s.ledgerMemberOf(c),
-		reader:  contextop.Actor{Kind: contextop.ActorPerson, Name: rv.name},
+		reader:  optypes.Actor{Kind: optypes.ActorPerson, Name: rv.name},
 		byID:    map[string]contextop.Record{},
 	}
 	for _, r := range src.records {
@@ -523,7 +525,7 @@ func (s *Server) selfReviewCard(c *echo.Context, src deckSource, rv deckReviewer
 		project: src.project,
 		key:     src.key,
 		member:  s.ledgerMemberOf(c),
-		reader:  contextop.Actor{Kind: contextop.ActorPerson, Name: rv.name},
+		reader:  optypes.Actor{Kind: optypes.ActorPerson, Name: rv.name},
 		byID:    map[string]contextop.Record{},
 	}
 	attest := contextop.Record{
@@ -810,7 +812,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 			return []contextop.Record{attest}, deckOutcomeAttested, nil
 		}
 		attest.Target = card.Item.ID
-		if card.Status == string(contextop.StatusSuggested) {
+		if card.Status == string(optypes.StatusSuggested) {
 			target := st.byID[card.Item.ID]
 			keep := st.record(contextop.KindKeep, target)
 			keep.Scope = target.Scope
@@ -852,7 +854,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 	// A suggestion is set aside as Decide sets it aside. A rule in force is
 	// retired under the workspace's change-set policy: under block a second
 	// person has to approve it, which the ledger cannot stage yet.
-	if card.Status == string(contextop.StatusEstablished) {
+	if card.Status == string(optypes.StatusEstablished) {
 		mode, err := s.sodMode(c, src.wsID)
 		if err != nil {
 			return nil, "", serverErr(c, err)

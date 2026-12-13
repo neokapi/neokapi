@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 
 	"github.com/neokapi/neokapi/core/axis"
@@ -20,13 +22,13 @@ func TestContextUsage_CountsOnlyRulesInForce(t *testing.T) {
 	ended := at.AddDate(0, 0, -1)
 	rec := func(id string, term string, established bool, to *time.Time) contextop.Record {
 		rule := coreprofile.TermRule{Term: term, Replacement: "use"}
-		status := contextop.StatusSuggested
+		status := optypes.StatusSuggested
 		if established {
-			status = contextop.StatusEstablished
+			status = optypes.StatusEstablished
 		}
 		return contextop.Record{
 			ID: id, Project: project, Kind: contextop.KindObserve, Status: status, Established: established,
-			Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule},
+			Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule},
 			Scope:   contextop.Scope{ValidTo: to},
 		}
 	}

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/axis"
@@ -161,21 +163,21 @@ type AtlasGeometry struct {
 // AtlasRecord is one thing the context holds: a rule, a note, a content-memory
 // pair, a term, or a cell of content.
 type AtlasRecord struct {
-	ID          string               `json:"id"`
-	Family      string               `json:"family"`
-	Label       string               `json:"label"`
-	Weight      int                  `json:"weight"`
-	Coordinates map[string]string    `json:"coordinates"`
-	Recorded    time.Time            `json:"recorded"`
-	ValidFrom   *time.Time           `json:"valid_from,omitempty"`
-	ValidTo     *time.Time           `json:"valid_to,omitempty"`
-	History     []AtlasState         `json:"history"`
-	Short       string               `json:"short,omitempty"`
-	Actor       *contextop.Actor     `json:"actor,omitempty"`
-	Evidence    []contextop.Evidence `json:"evidence,omitempty"`
-	Text        string               `json:"text,omitempty"`
-	Scope       string               `json:"scope,omitempty"`
-	ContestedBy []string             `json:"contested_by,omitempty"`
+	ID          string             `json:"id"`
+	Family      string             `json:"family"`
+	Label       string             `json:"label"`
+	Weight      int                `json:"weight"`
+	Coordinates map[string]string  `json:"coordinates"`
+	Recorded    time.Time          `json:"recorded"`
+	ValidFrom   *time.Time         `json:"valid_from,omitempty"`
+	ValidTo     *time.Time         `json:"valid_to,omitempty"`
+	History     []AtlasState       `json:"history"`
+	Short       string             `json:"short,omitempty"`
+	Actor       *optypes.Actor     `json:"actor,omitempty"`
+	Evidence    []optypes.Evidence `json:"evidence,omitempty"`
+	Text        string             `json:"text,omitempty"`
+	Scope       string             `json:"scope,omitempty"`
+	ContestedBy []string           `json:"contested_by,omitempty"`
 }
 
 // AtlasState is the state a record held from an instant on.
@@ -186,13 +188,13 @@ type AtlasState struct {
 
 // AtlasEvent is one moment on the atlas's clocks.
 type AtlasEvent struct {
-	ID        string           `json:"id"`
-	At        time.Time        `json:"at"`
-	Effective *time.Time       `json:"effective,omitempty"`
-	Kind      string           `json:"kind"`
-	Record    string           `json:"record,omitempty"`
-	Actor     *contextop.Actor `json:"actor,omitempty"`
-	Label     string           `json:"label,omitempty"`
+	ID        string         `json:"id"`
+	At        time.Time      `json:"at"`
+	Effective *time.Time     `json:"effective,omitempty"`
+	Kind      string         `json:"kind"`
+	Record    string         `json:"record,omitempty"`
+	Actor     *optypes.Actor `json:"actor,omitempty"`
+	Label     string         `json:"label,omitempty"`
 }
 
 // The states a content cell takes: the content ladder's wire values, with
@@ -341,7 +343,7 @@ func (b *atlasBuilder) operations(ctx context.Context) error {
 	var bearers []contextop.Record
 	for _, r := range all {
 		if r.Kind.Bears() {
-			if r.Subject.Kind != contextop.SubjectNone {
+			if r.Subject.Kind != optypes.SubjectNone {
 				bearers = append(bearers, r)
 			}
 			if r.Scope.Windowed() {
@@ -412,9 +414,9 @@ func (b *atlasBuilder) operationRecord(r contextop.Record, history []contextop.S
 		// A file a person read in: its rows arrive as the term and content
 		// memory records, and the import itself is the provenance.
 		family = AtlasFamilyImport
-	case r.Subject.Kind == contextop.SubjectTerm:
+	case r.Subject.Kind == optypes.SubjectTerm:
 		family = AtlasFamilyRule
-	case r.Subject.Kind == contextop.SubjectMemory:
+	case r.Subject.Kind == optypes.SubjectMemory:
 		family = AtlasFamilyMemory
 	}
 	coordinates := maps.Clone(r.Scope.Coordinates)
@@ -422,7 +424,7 @@ func (b *atlasBuilder) operationRecord(r contextop.Record, history []contextop.S
 		coordinates = map[string]string{}
 	}
 	coordinates[AtlasAxisFamily] = family
-	coordinates[AtlasAxisActor] = string(cmp.Or(r.Actor.Kind, contextop.ActorPerson))
+	coordinates[AtlasAxisActor] = string(cmp.Or(r.Actor.Kind, optypes.ActorPerson))
 	if b.all && r.Project != "" {
 		coordinates[AtlasAxisProject] = string(r.Project)
 	}
@@ -561,7 +563,7 @@ func (b *atlasBuilder) conceptRecord(c termtypes.Concept, source model.LocaleID)
 		Weight:      1,
 		Coordinates: coordinates,
 		Recorded:    c.CreatedAt.UTC(),
-		History:     []AtlasState{{At: c.CreatedAt.UTC(), State: string(contextop.StatusEstablished)}},
+		History:     []AtlasState{{At: c.CreatedAt.UTC(), State: string(optypes.StatusEstablished)}},
 		Text:        c.Definition,
 	}
 	if window != nil {
@@ -730,7 +732,7 @@ func (b *atlasBuilder) axes(ctx context.Context) {
 		case AtlasAxisFamily:
 			ax.Values = plainValues(inOrder(used, []string{AtlasFamilyRule, AtlasFamilyNote, AtlasFamilyMemory, AtlasFamilyTerm, AtlasFamilyContent, AtlasFamilyImport}), nil)
 		case AtlasAxisActor:
-			ax.Values = plainValues(inOrder(used, []string{string(contextop.ActorPerson), string(contextop.ActorAgent), string(contextop.ActorTool)}), nil)
+			ax.Values = plainValues(inOrder(used, []string{string(optypes.ActorPerson), string(optypes.ActorAgent), string(optypes.ActorTool)}), nil)
 		case AtlasAxisProject:
 			ax.Values = plainValues(slices.Sorted(maps.Keys(used)), b.projectLabels(ctx, used))
 		case AtlasAxisRegion:
@@ -1074,8 +1076,8 @@ func setLocale(coordinates map[string]string, locale string) {
 
 // subjectLabel is the phrase a person reads for a subject: a note's own
 // words, and the rule or the pair as a log line phrases it.
-func subjectLabel(s contextop.Subject) string {
-	if s.Kind == contextop.SubjectNote {
+func subjectLabel(s optypes.Subject) string {
+	if s.Kind == optypes.SubjectNote {
 		return s.Text
 	}
 	return s.Phrase()
@@ -1083,9 +1085,9 @@ func subjectLabel(s contextop.Subject) string {
 
 // actorRef is an actor as a record carries it, with an empty kind read as a
 // person.
-func actorRef(a contextop.Actor) *contextop.Actor {
+func actorRef(a optypes.Actor) *optypes.Actor {
 	if a.Kind == "" {
-		a.Kind = contextop.ActorPerson
+		a.Kind = optypes.ActorPerson
 	}
 	return &a
 }

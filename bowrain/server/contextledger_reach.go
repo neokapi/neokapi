@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -117,7 +119,7 @@ type ReachError struct {
 	Target string
 	// Declared and Held are set when the operation declares a subject kind
 	// other than the one the operation it acts on holds.
-	Declared, Held contextop.SubjectKind
+	Declared, Held optypes.SubjectKind
 	// Why is set when what the operation is about cannot be read for any
 	// other reason (contextop.UnreadableError).
 	Why string
@@ -168,11 +170,11 @@ func describeReach(r platauth.CoordinateReach) string {
 // suggestion with no subject, what the registry says a keep of one needs. A
 // subject kind the registry does not declare needs every governing
 // permission at once.
-func governingPermission(kind contextop.SubjectKind) platauth.Permission {
+func governingPermission(kind optypes.SubjectKind) platauth.Permission {
 	if p, ok := termslog.SubjectPermission(kind); ok {
 		return p
 	}
-	if kind == contextop.SubjectNone {
+	if kind == optypes.SubjectNone {
 		if rule, err := contextop.RuleOf(contextop.OpKindPrefix + string(contextop.KindKeep)); err == nil {
 			if p, ok := termslog.NeedPermission(rule.NoSubject); ok {
 				return p
@@ -189,7 +191,7 @@ const governingPermissions = platauth.PermManageTerms | platauth.PermManageVoice
 // subjectKindOf returns the subject kind a context operation decides about
 // (contextop.SubjectOf). One whose subject cannot be read is refused with a
 // *ReachError naming why.
-func subjectKindOf(op workspace.Op, kind contextop.Kind, byID map[string]workspace.Op) (contextop.SubjectKind, error) {
+func subjectKindOf(op workspace.Op, kind contextop.Kind, byID map[string]workspace.Op) (optypes.SubjectKind, error) {
 	subject, err := contextop.SubjectOf(op, byID)
 	if err != nil {
 		return "", reachErrorOf(op, kind, err)
@@ -207,10 +209,10 @@ func reachErrorOf(op workspace.Op, kind contextop.Kind, err error) error {
 
 // subjectOf reads the subject kind and the target a context operation's
 // payload carries, for a reader that only counts what an operation is about.
-func subjectOf(op workspace.Op) (kind contextop.SubjectKind, target string) {
+func subjectOf(op workspace.Op) (kind optypes.SubjectKind, target string) {
 	var body struct {
 		Subject struct {
-			Kind contextop.SubjectKind `json:"kind"`
+			Kind optypes.SubjectKind `json:"kind"`
 		} `json:"subject"`
 		Target string `json:"target"`
 	}
@@ -222,7 +224,7 @@ func subjectOf(op workspace.Op) (kind contextop.SubjectKind, target string) {
 
 // describeSubjectKind names a subject kind for a refusal, and an unreadable
 // one as such.
-func describeSubjectKind(k contextop.SubjectKind) string {
+func describeSubjectKind(k optypes.SubjectKind) string {
 	if k == "" {
 		return "unreadable"
 	}

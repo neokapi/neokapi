@@ -9,7 +9,7 @@ import (
 )
 
 // ContextActorKind is the class of actor behind a context change. It uses
-// the vocabulary of contextop.ActorKind.
+// the vocabulary of optypes.ActorKind.
 type ContextActorKind string
 
 // The actor kinds a context change names.

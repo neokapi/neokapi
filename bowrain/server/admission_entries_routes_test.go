@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -100,9 +102,9 @@ func recordRule(t *testing.T, key workspace.ProjectKey, person, term string) (*d
 	d := newDesktop(t, key)
 	r, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
 		Project: key,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: person},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: person},
 		Kind:    contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &coreprofile.TermRule{Term: term, Replacement: "use"}},
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{Term: term, Replacement: "use"}},
 	})
 	require.NoError(t, err)
 	return d, r
@@ -120,7 +122,7 @@ func desktopOps(t *testing.T, d *desktop, key workspace.ProjectKey) []workspace.
 
 // ruleStatus reads a context operation's status as the server's ledger folds
 // it.
-func (env *matrixEnv) ruleStatus(t *testing.T, projectID, id string) contextop.Status {
+func (env *matrixEnv) ruleStatus(t *testing.T, projectID, id string) optypes.Status {
 	t.Helper()
 	ledger, err := env.s.ContextSettler(projectID)
 	require.NoError(t, err)
@@ -145,7 +147,7 @@ func driveS1Context(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	person := payloadActor(c.Principal)
 	d, rule := recordRule(t, key, person, "mx-rule-"+env.cellSuffix())
 	keep, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
-		Project: key, Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: person},
+		Project: key, Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: person},
 		Kind: contextop.KindKeep, Target: rule.ID,
 	})
 	require.NoError(t, err)
@@ -162,7 +164,7 @@ func driveS1Context(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 		}
 		return env.result(t, f, outAdmitted)
 	}
-	if env.ruleStatus(t, pid, rule.ID) == contextop.StatusEstablished {
+	if env.ruleStatus(t, pid, rule.ID) == optypes.StatusEstablished {
 		return env.result(t, f, outAdmitted)
 	}
 	return env.result(t, f, outSuggested)
@@ -196,9 +198,9 @@ func (env *matrixEnv) pushAgentRuleSuggestion(t *testing.T, f *matrixFixture, pi
 	d := newDesktop(t, key)
 	r, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
 		Project: key,
-		Actor:   contextop.Actor{Kind: contextop.ActorAgent, Name: "claude"},
+		Actor:   optypes.Actor{Kind: optypes.ActorAgent, Name: "claude"},
 		Kind:    contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &coreprofile.TermRule{Term: "mx-agent-rule-" + env.cellSuffix(), Replacement: "use"}},
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{Term: "mx-agent-rule-" + env.cellSuffix(), Replacement: "use"}},
 	})
 	require.NoError(t, err)
 	env.pushAsOwner(t, f, pid, desktopOps(t, d, key)...)
@@ -210,7 +212,7 @@ func (env *matrixEnv) pushAgentRuleSuggestion(t *testing.T, f *matrixFixture, pi
 func (env *matrixEnv) decidedOutcome(t *testing.T, pid, ruleID string, status int) matrixOutcome {
 	t.Helper()
 	out := routeOutcome(status)
-	if out == outAdmitted && env.ruleStatus(t, pid, ruleID) != contextop.StatusEstablished {
+	if out == outAdmitted && env.ruleStatus(t, pid, ruleID) != optypes.StatusEstablished {
 		out = outSuggested
 	}
 	return out

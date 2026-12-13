@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/devenvtest"
@@ -16,7 +18,6 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
@@ -64,16 +65,16 @@ func TestVerdict_ARefusedKeepIsASuggestionEverywhere(t *testing.T) {
 			a.InitRegistries()
 			t.Cleanup(a.Shutdown)
 			rule, err := a.RecordContextObservation(ctx, host.ContextObserveRequest{
-				Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s-verdict"}, Project: p.Recipe,
+				Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s-verdict"}, Project: p.Recipe,
 				Term: "Reuse", InsteadOf: []string{"recycling"},
-				Evidence: []contextop.Evidence{{Path: "docs/guide.md", Quote: "Reuse comes from the content memory."}},
+				Evidence: []optypes.Evidence{{Path: "docs/guide.md", Quote: "Reuse comes from the content memory."}},
 			})
 			require.NoError(t, err)
 			_, err = a.SyncProjectContextWith(ctx, p.Recipe, contextRemote(t, hs.URL, "test", proj.ID, owner), true, true)
 			require.NoError(t, err)
 
 			kept, err := a.KeepContextOperation(ctx, host.ContextKeepRequest{
-				Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "member"}, Project: p.Recipe, ID: rule.ID,
+				Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "member"}, Project: p.Recipe, ID: rule.ID,
 			})
 			require.NoError(t, err)
 			w, err := a.Projector(ctx, p.Root)
@@ -89,9 +90,9 @@ func TestVerdict_ARefusedKeepIsASuggestionEverywhere(t *testing.T) {
 			_, err = a.SyncProjectContextWith(ctx, p.Recipe, remote, true, false)
 			require.NoError(t, err)
 
-			status := contextop.StatusSuggested
+			status := optypes.StatusSuggested
 			if tc.applies {
-				status = contextop.StatusEstablished
+				status = optypes.StatusEstablished
 			}
 
 			// The checkout that kept it.

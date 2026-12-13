@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/host"
 )
 
@@ -43,7 +44,7 @@ func SeedSessions(ctx context.Context, app *host.App, name, recipe string) (bool
 		return false, fmt.Errorf("read the sample's context history: %w", err)
 	}
 	for _, op := range log.Operations {
-		if op.Actor.Kind == contextop.ActorAgent {
+		if op.Actor.Kind == optypes.ActorAgent {
 			return false, nil
 		}
 	}
@@ -53,10 +54,10 @@ func SeedSessions(ctx context.Context, app *host.App, name, recipe string) (bool
 		return false, err
 	}
 
-	claude := contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: ClaudeCodeSession}
-	codex := contextop.Actor{Kind: contextop.ActorAgent, Name: "codex", Session: CodexSession}
-	seen := func(path, quote string) []contextop.Evidence {
-		return []contextop.Evidence{{Path: path, Quote: quote}}
+	claude := optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: ClaudeCodeSession}
+	codex := optypes.Actor{Kind: optypes.ActorAgent, Name: "codex", Session: CodexSession}
+	seen := func(path, quote string) []optypes.Evidence {
+		return []optypes.Evidence{{Path: path, Quote: quote}}
 	}
 	observations := []host.ContextObserveRequest{
 		{
@@ -133,10 +134,10 @@ const OsloCampaignPage = "campaigns/oslo/en/summer-pass.md"
 // The windows are set from today, so whenever the sample is opened one is in
 // force, one has ended and one has yet to begin.
 func seedTeamNotes(ctx context.Context, app *host.App, recipe string) error {
-	team := contextop.Actor{Kind: contextop.ActorPerson, Name: TeamMember}
+	team := optypes.Actor{Kind: optypes.ActorPerson, Name: TeamMember}
 	day := func(offset int) string { return time.Now().UTC().AddDate(0, 0, offset).Format(time.DateOnly) }
-	seen := func(quote string) []contextop.Evidence {
-		return []contextop.Evidence{{Path: "src/en/store-ui.json", Quote: quote}}
+	seen := func(quote string) []optypes.Evidence {
+		return []optypes.Evidence{{Path: "src/en/store-ui.json", Quote: quote}}
 	}
 	notes := []host.ContextObserveRequest{
 		{
@@ -167,7 +168,7 @@ func seedTeamNotes(ctx context.Context, app *host.App, recipe string) error {
 		{
 			Point: map[string]string{"market": "oslo", "age": "13-17"},
 			Text:  "The Oslo youth campaign speaks to the reader and leaves the account to a parent or guardian, who adds the pass.",
-			Evidence: []contextop.Evidence{{
+			Evidence: []optypes.Evidence{{
 				Path:  OsloCampaignPage,
 				Quote: "Ask a parent or guardian to add the pass to the family account.",
 			}},

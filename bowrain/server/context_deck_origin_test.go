@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/labstack/echo/v5"
@@ -78,8 +80,8 @@ func TestVoiceWriteProfile(t *testing.T) {
 		want string
 	}{
 		{"from the edit", contextop.Record{Kind: contextop.KindEdit, Voice: &contextop.VoiceEdit{Profile: "docs"}}, "docs"},
-		{"from the note", contextop.Record{Kind: contextop.KindEdit, Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "voice profile neokapi-documentation edited whole"}}, "neokapi-documentation"},
-		{"from a note with changes", contextop.Record{Kind: contextop.KindEdit, Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "voice profile docs: tone.formality"}}, "docs"},
+		{"from the note", contextop.Record{Kind: contextop.KindEdit, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "voice profile neokapi-documentation edited whole"}}, "neokapi-documentation"},
+		{"from a note with changes", contextop.Record{Kind: contextop.KindEdit, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "voice profile docs: tone.formality"}}, "docs"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -136,10 +138,10 @@ func TestContextDeck_BulkOperationsDealTheirItems(t *testing.T) {
 	require.NoError(t, err)
 	ledger, err := s.ContextLedger(ctx, proj.ID, LedgerMember{UserID: owner, Permissions: decideAll})
 	require.NoError(t, err)
-	note := func(text string) contextop.Subject { return contextop.Subject{Kind: contextop.SubjectNote, Text: text} }
+	note := func(text string) optypes.Subject { return optypes.Subject{Kind: optypes.SubjectNote, Text: text} }
 	termsImport, err := ledger.Append(ctx, contextop.Record{
 		Project: "prj_bulkoriginsaaaaaaaaa", Kind: contextop.KindImport,
-		Subject: note("terms bundle .kapi/terms.json, 61 concepts"), Evidence: []contextop.Evidence{{Path: ".kapi/terms.json"}},
+		Subject: note("terms bundle .kapi/terms.json, 61 concepts"), Evidence: []optypes.Evidence{{Path: ".kapi/terms.json"}},
 		Note: "recorded as a person in a claude-code shell",
 	})
 	require.NoError(t, err)
@@ -239,7 +241,7 @@ func TestRecordAuthorResolvesMemberIDs(t *testing.T) {
 	s, _, owner := newRecheckHarness(t)
 	names := map[string]string{}
 	person := func(name string) contextop.Record {
-		return contextop.Record{Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: name}}
+		return contextop.Record{Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: name}}
 	}
 	a := s.recordAuthor(t.Context(), person(owner), nil, names)
 	assert.Equal(t, "Owner", a.Name)
@@ -249,7 +251,7 @@ func TestRecordAuthorResolvesMemberIDs(t *testing.T) {
 	assert.Equal(t, "asgeir", b.Name)
 	assert.Empty(t, b.userID)
 
-	agent := s.recordAuthor(t.Context(), contextop.Record{Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: owner}}, nil, names)
+	agent := s.recordAuthor(t.Context(), contextop.Record{Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: owner}}, nil, names)
 	assert.Equal(t, owner, agent.Name, "an agent's name is never looked up as a member")
 
 	unknown := s.memberAuthor(t.Context(), "y2tWvDNp", names)

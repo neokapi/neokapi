@@ -20,10 +20,11 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // Kind is what sort of principal acts.
@@ -156,16 +157,16 @@ func (p Principal) Pusher() platstore.Pusher {
 }
 
 // Actor is the actor contextop.PersonDecides judges the principal as.
-func (p Principal) Actor() contextop.Actor {
+func (p Principal) Actor() optypes.Actor {
 	switch p.Kind {
 	case Tool:
-		return contextop.Actor{Kind: contextop.ActorTool, Name: p.Tool, OnBehalfOf: p.UserID}
+		return optypes.Actor{Kind: optypes.ActorTool, Name: p.Tool, OnBehalfOf: p.UserID}
 	case Agent:
-		return contextop.Actor{Kind: contextop.ActorAgent, Name: p.Session, OnBehalfOf: p.UserID}
+		return optypes.Actor{Kind: optypes.ActorAgent, Name: p.Session, OnBehalfOf: p.UserID}
 	case Claim, System:
-		return contextop.Actor{Kind: contextop.ActorTool, Name: string(p.Kind)}
+		return optypes.Actor{Kind: optypes.ActorTool, Name: string(p.Kind)}
 	}
-	return contextop.Actor{Kind: contextop.ActorPerson, Name: p.UserID}
+	return optypes.Actor{Kind: optypes.ActorPerson, Name: p.UserID}
 }
 
 // Narrow intersects the principal with a ceiling: permissions, languages

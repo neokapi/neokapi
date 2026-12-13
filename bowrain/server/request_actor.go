@@ -3,10 +3,11 @@ package server
 import (
 	"net/http"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/labstack/echo/v5"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // toolNameKey is the echo context key handleAPIToken sets the tool's name
@@ -69,11 +70,11 @@ func (a requestActor) pusher() platstore.Pusher {
 // person with no name, whom a reader names after the member who pushed the
 // segment, or the tool. A reader fills in the member a tool ran for from the
 // segment's stamp.
-func (a requestActor) contextActor() contextop.Actor {
+func (a requestActor) contextActor() optypes.Actor {
 	if a.isTool() {
-		return contextop.Actor{Kind: contextop.ActorTool, Name: a.Tool}
+		return optypes.Actor{Kind: optypes.ActorTool, Name: a.Tool}
 	}
-	return contextop.Actor{Kind: contextop.ActorPerson}
+	return optypes.Actor{Kind: optypes.ActorPerson}
 }
 
 // eventTool is the tool an event records, the zero value for a person.

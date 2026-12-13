@@ -4,23 +4,25 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-var mergeTool = contextop.Actor{Kind: contextop.ActorTool, Name: "settle-merged"}
+var mergeTool = optypes.Actor{Kind: optypes.ActorTool, Name: "settle-merged"}
 
-func observe(t *testing.T, l *contextop.Ledger, actor contextop.Actor, term, use string) contextop.Record {
+func observe(t *testing.T, l *contextop.Ledger, actor optypes.Actor, term, use string) contextop.Record {
 	t.Helper()
 	r, err := l.Append(t.Context(), contextop.Record{Project: "prj", Actor: actor, Kind: contextop.KindObserve, Subject: termRule(term, use, false),
-		Evidence: []contextop.Evidence{{Path: "docs/guide.md"}}})
+		Evidence: []optypes.Evidence{{Path: "docs/guide.md"}}})
 	require.NoError(t, err)
 	return r
 }
 
-func correct(t *testing.T, l *contextop.Ledger, actor contextop.Actor, from, to string) contextop.Record {
+func correct(t *testing.T, l *contextop.Ledger, actor optypes.Actor, from, to string) contextop.Record {
 	t.Helper()
 	r, err := l.Append(t.Context(), contextop.Record{Project: "prj", Actor: actor, Kind: contextop.KindCorrect,
 		Correction: &contextop.Correction{From: from, To: to}})
@@ -57,7 +59,7 @@ func TestSettle_AMergeEstablishesASuggestion(t *testing.T) {
 	m := signal(t, l, s.ID, contextop.Signal{Source: contextop.SignalMerge, Commit: "abc1234def", PR: 412, Preferred: 2})
 	settled := settleAll(t, l)
 	require.Len(t, settled, 1)
-	assert.Equal(t, contextop.StatusEstablished, settled[0].Status)
+	assert.Equal(t, optypes.StatusEstablished, settled[0].Status)
 	assert.True(t, settled[0].Established)
 	assert.Equal(t, "merged in #412", settled[0].Standing.Describe())
 
@@ -91,7 +93,7 @@ func TestSettle_StandingAloneSettlesNothing(t *testing.T) {
 
 	r, err := l.Get(t.Context(), a.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusSuggested, r.Status)
+	assert.Equal(t, optypes.StatusSuggested, r.Status)
 	assert.Equal(t, "seen in 2 sessions · 14 of 15 uses in docs/", r.Standing.Describe())
 }
 
@@ -110,7 +112,7 @@ func TestSettle_EvidenceAgainstLeavesItContested(t *testing.T) {
 	away := correct(t, l, person("asgeir"), "use", "utilise")
 	assert.Empty(t, settleAll(t, l))
 	st, by := status(t, l, s.ID)
-	assert.Equal(t, contextop.StatusContested, st)
+	assert.Equal(t, optypes.StatusContested, st)
 	assert.Equal(t, []string{away.ID}, by)
 	r, err := l.Get(t.Context(), s.ID)
 	require.NoError(t, err)
@@ -119,7 +121,7 @@ func TestSettle_EvidenceAgainstLeavesItContested(t *testing.T) {
 	_, err = l.Append(t.Context(), contextop.Record{Project: "prj", Actor: person("asgeir"), Kind: contextop.KindKeep, Target: s.ID})
 	require.NoError(t, err)
 	st, _ = status(t, l, s.ID)
-	assert.Equal(t, contextop.StatusEstablished, st, "a keep settles it whatever the evidence")
+	assert.Equal(t, optypes.StatusEstablished, st, "a keep settles it whatever the evidence")
 }
 
 func TestSettle_ContentMovingToTheRejectedFormCountsAgainst(t *testing.T) {
@@ -130,7 +132,7 @@ func TestSettle_ContentMovingToTheRejectedFormCountsAgainst(t *testing.T) {
 	signal(t, l, s.ID, contextop.Signal{Source: contextop.SignalMerge, Commit: "c1", Preferred: 1})
 	assert.Empty(t, settleAll(t, l))
 	st, _ := status(t, l, s.ID)
-	assert.Equal(t, contextop.StatusContested, st)
+	assert.Equal(t, optypes.StatusContested, st)
 }
 
 func TestSettle_ADropIsThePersonsAnswer(t *testing.T) {
@@ -148,7 +150,7 @@ func TestSettle_ADropIsThePersonsAnswer(t *testing.T) {
 	require.Len(t, settled, 1)
 	assert.Equal(t, fresh.ID, settled[0].ID)
 	st, _ := status(t, l, later.ID)
-	assert.Equal(t, contextop.StatusSuggested, st)
+	assert.Equal(t, optypes.StatusSuggested, st)
 }
 
 func TestSettle_ARivalRuleIsOpen(t *testing.T) {
@@ -158,7 +160,7 @@ func TestSettle_ARivalRuleIsOpen(t *testing.T) {
 	signal(t, l, a.ID, contextop.Signal{Source: contextop.SignalMerge, Commit: "c1", Preferred: 1})
 	assert.Empty(t, settleAll(t, l))
 	st, by := status(t, l, a.ID)
-	assert.Equal(t, contextop.StatusContested, st)
+	assert.Equal(t, optypes.StatusContested, st)
 	assert.Equal(t, []string{b.ID}, by)
 	r, err := l.Get(t.Context(), a.ID)
 	require.NoError(t, err)
@@ -207,9 +209,9 @@ func TestSettle_TheAnswerIsTheSameWhateverTheMergeOrder(t *testing.T) {
 
 	for _, l := range []*contextop.Ledger{la, lb} {
 		st, _ := status(t, l, contested.ID)
-		assert.Equal(t, contextop.StatusContested, st)
+		assert.Equal(t, optypes.StatusContested, st)
 		st, _ = status(t, l, settles.ID)
-		assert.Equal(t, contextop.StatusEstablished, st)
+		assert.Equal(t, optypes.StatusEstablished, st)
 	}
 	ea, err := a.Select(ctx, workspace.OpQuery{KindPrefix: contextop.OpKindPrefix})
 	require.NoError(t, err)
@@ -238,7 +240,7 @@ func TestSettle_EvidenceEstablishesOnlyWhereItWasSeen(t *testing.T) {
 		r := contextop.Record{Project: "prj", Actor: agent("claude", session), Kind: contextop.KindObserve,
 			Subject: termRule("Workspace", "Space", false), Scope: contextop.Scope{Level: contextop.LevelProject, Coordinates: at}}
 		if path != "" {
-			r.Evidence = []contextop.Evidence{{Path: path}}
+			r.Evidence = []optypes.Evidence{{Path: path}}
 		}
 		out, err := l.Append(t.Context(), r)
 		require.NoError(t, err)
@@ -248,22 +250,22 @@ func TestSettle_EvidenceEstablishesOnlyWhereItWasSeen(t *testing.T) {
 		name       string
 		correction map[string]string
 		merge      string
-		want       map[string]contextop.Status
+		want       map[string]optypes.Status
 	}{
 		{
 			name:       "a correction in the help pages",
 			correction: help,
-			want:       map[string]contextop.Status{"help": contextop.StatusEstablished, "legal": contextop.StatusSuggested, "nowhere": contextop.StatusSuggested},
+			want:       map[string]optypes.Status{"help": optypes.StatusEstablished, "legal": optypes.StatusSuggested, "nowhere": optypes.StatusSuggested},
 		},
 		{
 			name:  "a merge that changed the legal terms",
 			merge: "legal",
-			want:  map[string]contextop.Status{"help": contextop.StatusSuggested, "legal": contextop.StatusEstablished, "nowhere": contextop.StatusSuggested},
+			want:  map[string]optypes.Status{"help": optypes.StatusSuggested, "legal": optypes.StatusEstablished, "nowhere": optypes.StatusSuggested},
 		},
 		{
 			name:       "a correction with no place",
 			correction: map[string]string{},
-			want:       map[string]contextop.Status{"help": contextop.StatusSuggested, "legal": contextop.StatusSuggested, "nowhere": contextop.StatusSuggested},
+			want:       map[string]optypes.Status{"help": optypes.StatusSuggested, "legal": optypes.StatusSuggested, "nowhere": optypes.StatusSuggested},
 		},
 	}
 	for _, tt := range tests {

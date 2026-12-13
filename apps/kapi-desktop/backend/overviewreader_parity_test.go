@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -60,11 +61,11 @@ func recordOverviewParityLog(t *testing.T, app *host.App, recipe, path string) {
 	for _, op := range before {
 		after = max(after, op.Seq)
 	}
-	person := contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"}
+	person := optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"}
 	term, err := app.RecordContextObservation(ctx, host.ContextObserveRequest{
-		Project: recipe, Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "codex@build-01", Session: "s-map"},
+		Project: recipe, Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "codex@build-01", Session: "s-map"},
 		Term: "video appointment", InsteadOf: []string{"video call"},
-		Evidence: []contextop.Evidence{{Path: readerParityFile, Quote: "Ask a trusted adult to book a video call with you."}},
+		Evidence: []optypes.Evidence{{Path: readerParityFile, Quote: "Ask a trusted adult to book a video call with you."}},
 	})
 	require.NoError(t, err)
 	_, err = app.DecideRule(ctx, host.RuleDecideRequest{Actor: person, Project: recipe, ID: term.ID, Answer: host.RuleAnswerKeep})
@@ -147,7 +148,7 @@ func TestOverviewReaderParity(t *testing.T) {
 	// store import ./context` reads it.
 	importer := &host.App{}
 	importer.InitRegistries()
-	importer.ActAs(contextop.Actor{Kind: contextop.ActorPerson})
+	importer.ActAs(optypes.Actor{Kind: optypes.ActorPerson})
 	_, err = importer.ProjectDB(t.Context(), dir)
 	require.NoError(t, err)
 	_, err = importer.ImportProjectContext(t.Context(), recipe, host.ContextImportRequest{Dir: filepath.Join(dir, "context")})

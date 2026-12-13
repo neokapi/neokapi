@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
@@ -62,12 +64,12 @@ func settleable(t *testing.T) (log *memLog, evidence []workspace.Op, settling wo
 	ctx := t.Context()
 	ledger := contextop.NewLedger(log, contextop.PersonDecides)
 	observed, err := ledger.Append(ctx, contextop.Record{
-		Project: key, Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "ada"}, Kind: contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "utilise", Replacement: "use"}},
+		Project: key, Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "ada"}, Kind: contextop.KindObserve,
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "utilise", Replacement: "use"}},
 	})
 	require.NoError(t, err)
 	_, err = ledger.Append(ctx, contextop.Record{
-		Project: key, Actor: contextop.Actor{Kind: contextop.ActorTool, Name: "settle-merged"}, Kind: contextop.KindSignal,
+		Project: key, Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "settle-merged"}, Kind: contextop.KindSignal,
 		Target: observed.ID, Signal: &contextop.Signal{Source: contextop.SignalMerge, Commit: "abc1234def", PR: 7, Preferred: 1},
 	})
 	require.NoError(t, err)

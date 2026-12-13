@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -588,7 +590,7 @@ func capitalize(s string) string {
 
 // lookSubjectText states a suggestion's subject as the Overview's one line: the
 // form to write and the forms to avoid, or the note.
-func lookSubjectText(s contextop.Subject, sentence string) string {
+func lookSubjectText(s optypes.Subject, sentence string) string {
 	if rule, ok := s.Rule(); ok {
 		avoid := append([]string{rule.Term}, rule.Forms...)
 		if rule.Replacement == "" {
@@ -1052,7 +1054,7 @@ func (a *App) lookRulesAt(cmd Command, abs string) []LookRule {
 			if strings.TrimSpace(p.Regex) == "" {
 				continue
 			}
-			out = append(out, LookRule{Kind: "Tone", Rule: cmp.Or(p.Description, p.Regex), Status: string(contextop.StatusEstablished), From: from})
+			out = append(out, LookRule{Kind: "Tone", Rule: cmp.Or(p.Description, p.Regex), Status: string(optypes.StatusEstablished), From: from})
 		}
 	}
 	for _, r := range res.Rules {
@@ -1069,7 +1071,7 @@ func (a *App) lookRulesAt(cmd Command, abs string) []LookRule {
 		case r.Say == "":
 			text = "avoid " + strings.Join(r.Not, ", ")
 		}
-		out = append(out, LookRule{Kind: kind, Rule: text, Status: string(contextop.StatusEstablished), From: strings.Join(r.From, ", "), avoid: r.Not})
+		out = append(out, LookRule{Kind: kind, Rule: text, Status: string(optypes.StatusEstablished), From: strings.Join(r.From, ", "), avoid: r.Not})
 	}
 	for _, n := range res.EstablishedNotes {
 		out = append(out, LookRule{Kind: "Note", Rule: n.Text, Status: n.Status, From: n.SuggestedBy, At: n.At})
@@ -1081,12 +1083,12 @@ func (a *App) lookRulesAt(cmd Command, abs string) []LookRule {
 		}
 	}
 	for _, c := range res.Suggestions {
-		if c.Kind != string(contextop.SubjectNote) && stated[fold(c.Term)] {
+		if c.Kind != string(optypes.SubjectNote) && stated[fold(c.Term)] {
 			continue
 		}
 		rule := LookRule{Status: c.Status, From: c.SuggestedBy, At: c.At, avoid: append([]string{c.Term}, c.Forms...)}
-		subject := contextop.Subject{Kind: contextop.SubjectKind(c.Kind), Text: c.Text}
-		if c.Kind == string(contextop.SubjectTerm) {
+		subject := optypes.Subject{Kind: optypes.SubjectKind(c.Kind), Text: c.Text}
+		if c.Kind == string(optypes.SubjectTerm) {
 			subject.Term = &coreprofile.TermRule{Term: c.Term, Forms: c.Forms, Replacement: c.Replacement}
 		}
 		rule.Kind = lookThemeKind(rulesview.ThemeOf(subject))
@@ -1191,11 +1193,11 @@ const (
 // it, or the actor that recorded it and the day.
 func lookWho(r LookRule) string {
 	var parts []string
-	if r.Status == string(contextop.StatusSuggested) || r.Status == string(contextop.StatusContested) {
+	if r.Status == string(optypes.StatusSuggested) || r.Status == string(optypes.StatusContested) {
 		parts = append(parts, r.Status)
 	}
 	switch {
-	case r.From != "" && r.Status == string(contextop.StatusEstablished) && r.At != "":
+	case r.From != "" && r.Status == string(optypes.StatusEstablished) && r.At != "":
 		parts = append(parts, "kept, recorded by "+r.From)
 	case r.From != "" && r.At != "":
 		parts = append(parts, "by "+r.From)

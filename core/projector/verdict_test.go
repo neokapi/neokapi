@@ -6,12 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -215,7 +216,7 @@ func (l agentLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspace.
 func (l agentLog) RecordIf(ctx context.Context, expect []workspace.Expect, ops ...workspace.Op) ([]workspace.Op, error) {
 	out := make([]workspace.Op, len(ops))
 	for i, op := range ops {
-		attributed, err := projector.Attribute(op, contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s1"})
+		attributed, err := projector.Attribute(op, optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s1"})
 		if err != nil {
 			return nil, err
 		}

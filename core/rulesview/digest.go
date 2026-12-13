@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -87,16 +89,16 @@ type Item struct {
 	ID    string `json:"id"`
 	Short string `json:"short"`
 	// Status is the operation's folded status.
-	Status contextop.Status `json:"status"`
+	Status optypes.Status `json:"status"`
 	// Theme is which suggestion theme the item belongs to.
 	Theme string `json:"theme"`
 	// Sentence is the rule as a sentence: "Write Quickcast, not Quick cast or
 	// QuickCast."
 	Sentence string `json:"sentence"`
 	// Subject is the rule itself, for a surface that renders its parts.
-	Subject contextop.Subject `json:"subject"`
+	Subject optypes.Subject `json:"subject"`
 	// Quote is the evidence the item was seen in, with the file it links to.
-	Quote *contextop.Evidence `json:"quote,omitempty"`
+	Quote *optypes.Evidence `json:"quote,omitempty"`
 	// Collection is the collection the evidence sits in, empty when the
 	// project declares none or the recipe is not at hand.
 	Collection string `json:"collection,omitempty"`
@@ -107,7 +109,7 @@ type Item struct {
 	// count, for a rule a check has counted.
 	Usage *Usage `json:"usage,omitempty"`
 	// RecordedBy is who recorded it.
-	RecordedBy contextop.Actor `json:"recorded_by"`
+	RecordedBy optypes.Actor `json:"recorded_by"`
 	// At is when it was recorded.
 	At time.Time `json:"at"`
 	// New reports an item recorded (or, for an established rule, established)
@@ -252,7 +254,7 @@ func BuildDigest(records []contextop.Record, key workspace.ProjectKey, since, no
 			// came from, not a rule a person decided: it stays in the log and
 			// out of the digest, where "established" means a rule in force.
 			continue
-		case r.Status == contextop.StatusContested:
+		case r.Status == optypes.StatusContested:
 			if conflicted[r.ID] {
 				continue
 			}
@@ -272,7 +274,7 @@ func BuildDigest(records []contextop.Record, key workspace.ProjectKey, since, no
 			if drift, ok := drifted(r, acts[r.ID], it); ok {
 				out.Drift = append(out.Drift, drift)
 			}
-		case r.Subject.Kind != contextop.SubjectNone:
+		case r.Subject.Kind != optypes.SubjectNone:
 			it := item(r)
 			out.Numbers.Suggested++
 			if themed[it.Theme] == nil {
@@ -403,15 +405,15 @@ func NewItem(r contextop.Record, collectionFor func(string) string) Item {
 	switch {
 	case r.Established:
 		it.Droppable = true
-		if r.Status == contextop.StatusEstablished {
+		if r.Status == optypes.StatusEstablished {
 			it.WidenTo = WidenOptions(r.Subject.Kind, r.Scope)
 			it.Widenable = len(it.WidenTo) > 0
 		}
-	case r.Subject.Kind == contextop.SubjectNote:
+	case r.Subject.Kind == optypes.SubjectNote:
 		it.Droppable = true
 	default:
 		it.Droppable = true
-		it.Keepable = r.Status == contextop.StatusSuggested || r.ContestedByEvidence()
+		it.Keepable = r.Status == optypes.StatusSuggested || r.ContestedByEvidence()
 	}
 	return it
 }
@@ -420,9 +422,9 @@ func NewItem(r contextop.Record, collectionFor func(string) string) Item {
 // whole workspace, and each axis its point is specific about. A rule already
 // answering workspace-wide has nowhere further to go, and a note holds within
 // its project at the widest, so neither is offered the workspace.
-func WidenOptions(subject contextop.SubjectKind, scope contextop.Scope) []string {
+func WidenOptions(subject optypes.SubjectKind, scope contextop.Scope) []string {
 	out := []string{}
-	if scope.Level != contextop.LevelWorkspace && subject != contextop.SubjectNote {
+	if scope.Level != contextop.LevelWorkspace && subject != optypes.SubjectNote {
 		out = append(out, WidenToWorkspace)
 	}
 	axes := make([]string, 0, len(scope.Coordinates))
@@ -515,7 +517,7 @@ func conflict(r contextop.Record, byID map[string]contextop.Record, taken map[st
 func contestedByRival(r contextop.Record, byID map[string]contextop.Record, taken map[string]bool) bool {
 	for _, id := range r.ContestedBy {
 		other, ok := byID[id]
-		if ok && !taken[id] && other.Kind.Bears() && other.Subject.Kind == contextop.SubjectTerm {
+		if ok && !taken[id] && other.Kind.Bears() && other.Subject.Kind == optypes.SubjectTerm {
 			return true
 		}
 	}
@@ -579,7 +581,7 @@ func Establishment(r contextop.Record, acts []contextop.Record, byID map[string]
 // EstablishedBy reads who put a rule in force, from the same operations
 // Establishment reads: the person who kept it, the actor that settled it on
 // the evidence, or the one that imported or wrote it.
-func EstablishedBy(r contextop.Record, acts []contextop.Record) contextop.Actor {
+func EstablishedBy(r contextop.Record, acts []contextop.Record) optypes.Actor {
 	if r.Kind == contextop.KindImport || r.Kind == contextop.KindEdit {
 		return r.Actor
 	}

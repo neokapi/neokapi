@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -36,7 +38,7 @@ var decideParityDir = filepath.Join("screens", "testdata", "decide-parity")
 
 // decideParityReader is the member reading the view: what they recorded
 // reads as "you".
-var decideParityReader = contextop.Actor{Kind: contextop.ActorPerson, Name: "member-a"}
+var decideParityReader = optypes.Actor{Kind: optypes.ActorPerson, Name: "member-a"}
 
 // DecideParityPushed is what a push of the parity project carries: each
 // collection at its point, and each file's blocks.
@@ -136,7 +138,7 @@ func golden(t *testing.T, path string, value any) {
 func recordDecideParityLog(t *testing.T, app *App, recipe string, key workspace.ProjectKey, path string) {
 	t.Helper()
 	ctx := t.Context()
-	agent := contextop.Actor{Kind: contextop.ActorAgent, Name: "codex@build-01", Session: "s-parity"}
+	agent := optypes.Actor{Kind: optypes.ActorAgent, Name: "codex@build-01", Session: "s-parity"}
 	observe := func(req ContextObserveRequest) ContextOperation {
 		t.Helper()
 		req.Project = recipe
@@ -146,26 +148,26 @@ func recordDecideParityLog(t *testing.T, app *App, recipe string, key workspace.
 	}
 	observe(ContextObserveRequest{
 		Actor: agent, Term: "Sign in", InsteadOf: []string{"Sign In"},
-		Evidence: []contextop.Evidence{{Path: "docs/a.md", Quote: "Please Sign In first."}},
+		Evidence: []optypes.Evidence{{Path: "docs/a.md", Quote: "Please Sign In first."}},
 	})
 	observe(ContextObserveRequest{
 		Actor: agent, Term: "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
+		Evidence: []optypes.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
 	})
 	observe(ContextObserveRequest{
 		Actor: agent, Term: "employ", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
+		Evidence: []optypes.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
 	})
 	observe(ContextObserveRequest{
 		Actor: decideParityReader, Text: "Help pages address a reader who is stuck.",
-		Evidence: []contextop.Evidence{{Path: "help/c.md"}},
+		Evidence: []optypes.Evidence{{Path: "help/c.md"}},
 	})
 	widget := observe(ContextObserveRequest{
 		Actor: agent, Term: "widget", InsteadOf: []string{"gadget"},
-		Evidence: []contextop.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
+		Evidence: []optypes.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
 	})
 	_, err := app.DecideRule(ctx, RuleDecideRequest{
-		Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"}, Project: recipe, ID: widget.ID, Answer: RuleAnswerKeep,
+		Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"}, Project: recipe, ID: widget.ID, Answer: RuleAnswerKeep,
 	})
 	require.NoError(t, err)
 

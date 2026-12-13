@@ -3,10 +3,10 @@ package host
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // Two suggestions that say different things about one word disagree when they
@@ -23,7 +23,7 @@ func TestContextAxes_ARegionAndACountryInsideItDisagree(t *testing.T) {
 		t.Helper()
 		op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 			Actor: agentIn("s2"), Project: recipeOf(root), Term: term, InsteadOf: []string{"utilise"},
-			Evidence: []contextop.Evidence{{Path: rel}},
+			Evidence: []optypes.Evidence{{Path: rel}},
 		})
 		require.NoError(t, err)
 		return op
@@ -31,7 +31,7 @@ func TestContextAxes_ARegionAndACountryInsideItDisagree(t *testing.T) {
 	norway := observe("norway/a.md", "employ")
 	germany := observe("germany/a.md", "apply")
 
-	statusOf := func(id string) contextop.Status {
+	statusOf := func(id string) optypes.Status {
 		t.Helper()
 		log, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root), ID: id})
 		require.NoError(t, err)
@@ -43,9 +43,9 @@ func TestContextAxes_ARegionAndACountryInsideItDisagree(t *testing.T) {
 		t.Fatalf("%s is not in the log", id)
 		return ""
 	}
-	assert.Equal(t, contextop.StatusContested, statusOf(nordic.ID), "the Nordic rule meets the Norwegian one")
-	assert.Equal(t, contextop.StatusContested, statusOf(norway.ID))
-	assert.Equal(t, contextop.StatusSuggested, statusOf(germany.ID), "Germany is outside the Nordics")
+	assert.Equal(t, optypes.StatusContested, statusOf(nordic.ID), "the Nordic rule meets the Norwegian one")
+	assert.Equal(t, optypes.StatusContested, statusOf(norway.ID))
+	assert.Equal(t, optypes.StatusSuggested, statusOf(germany.ID), "Germany is outside the Nordics")
 
 	digest, err := app.ContextDigest(t.Context(), ContextDigestRequest{Project: recipeOf(root)})
 	require.NoError(t, err)

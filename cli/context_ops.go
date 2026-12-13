@@ -6,7 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/output"
 	"github.com/spf13/cobra"
@@ -208,7 +209,7 @@ every operation.`,
 			req := host.ContextLogRequest{
 				Project:  projectPath,
 				Session:  session,
-				Status:   contextop.Status(status),
+				Status:   optypes.Status(status),
 				Actor:    actor,
 				Subjects: subjects,
 				Limit:    limit,
@@ -217,7 +218,7 @@ every operation.`,
 				req.ID = args[0]
 			}
 			if status != "" && !req.Status.Valid() {
-				return fmt.Errorf("--status takes one of %v, not %q", contextop.Statuses, status)
+				return fmt.Errorf("--status takes one of %v, not %q", optypes.Statuses, status)
 			}
 			if since != "" {
 				at, perr := parseSince(since)
@@ -301,16 +302,16 @@ instead. --dry-run says what a reset would set aside without doing it.`,
 // evidenceFrom turns the --seen-in paths and the --quote into evidence. A quote
 // with no path is evidence of wording nobody can find again, so it rides on the
 // first path when there is one and stands alone when there is not.
-func evidenceFrom(paths []string, quote string) []contextop.Evidence {
+func evidenceFrom(paths []string, quote string) []optypes.Evidence {
 	if len(paths) == 0 {
 		if quote == "" {
 			return nil
 		}
-		return []contextop.Evidence{{Quote: quote}}
+		return []optypes.Evidence{{Quote: quote}}
 	}
-	out := make([]contextop.Evidence, 0, len(paths))
+	out := make([]optypes.Evidence, 0, len(paths))
 	for i, path := range paths {
-		e := contextop.Evidence{Path: path}
+		e := optypes.Evidence{Path: path}
 		if i == 0 {
 			e.Quote = quote
 		}

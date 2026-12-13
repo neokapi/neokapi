@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
@@ -29,18 +31,18 @@ func TestJudgePulledJudgesByTheRecordedActor(t *testing.T) {
 	ctx := t.Context()
 	_, ws, _ := open(t)
 	ledger := contextop.NewLedger(ws, contextop.Allow)
-	rule := contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "utilise", Replacement: "use"}}
-	agent := contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s1"}
+	rule := optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "utilise", Replacement: "use"}}
+	agent := optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s1"}
 
 	kept, err := ledger.Append(ctx, contextop.Record{Project: key, Actor: agent, Kind: contextop.KindObserve, Subject: rule})
 	require.NoError(t, err)
 	_, err = ledger.Append(ctx, contextop.Record{Project: key, Actor: testPerson, Kind: contextop.KindKeep, Target: kept.ID})
 	require.NoError(t, err)
 	unkept, err := ledger.Append(ctx, contextop.Record{Project: key, Actor: agent, Kind: contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "leverage", Replacement: "use"}}})
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "leverage", Replacement: "use"}}})
 	require.NoError(t, err)
 	demotedKept, err := ledger.Append(ctx, contextop.Record{Project: key, Actor: agent, Kind: contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "berth", Replacement: "quay"}}})
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "berth", Replacement: "quay"}}})
 	require.NoError(t, err)
 	demotedKeep, err := ledger.Append(ctx, contextop.Record{Project: key, Actor: agent, Kind: contextop.KindKeep, Target: demotedKept.ID})
 	require.NoError(t, err)
@@ -55,7 +57,7 @@ func TestJudgePulledJudgesByTheRecordedActor(t *testing.T) {
 	require.NoError(t, err)
 
 	n := 0
-	write := func(t *testing.T, origin projector.Origin, actor *contextop.Actor, change projector.TermsChange) workspace.Op {
+	write := func(t *testing.T, origin projector.Origin, actor *optypes.Actor, change projector.TermsChange) workspace.Op {
 		t.Helper()
 		op, err := projector.TermsWrite(key, at, origin, change)
 		require.NoError(t, err)
@@ -71,8 +73,8 @@ func TestJudgePulledJudgesByTheRecordedActor(t *testing.T) {
 		n++
 		return projector.TermsChange{PutConcepts: []termtypes.Concept{concept("c-"+string(rune('a'+n)), text, model.TermPreferred)}}
 	}
-	tool := contextop.Actor{Kind: contextop.ActorTool, Name: "settle"}
-	unnamed := contextop.Actor{Kind: contextop.ActorPerson}
+	tool := optypes.Actor{Kind: optypes.ActorTool, Name: "settle"}
+	unnamed := optypes.Actor{Kind: optypes.ActorPerson}
 	apply := projector.Origin{By: "apply"}
 
 	byPerson := write(t, apply, &testPerson, put("berth"))

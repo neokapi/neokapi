@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
@@ -96,7 +98,7 @@ func (a *App) EditVoiceProfile(ctx context.Context, cmd Command, req VoiceEditRe
 		return res, errors.New("voice: this project has no voice store")
 	}
 
-	if err := a.mayWriteVoice(contextop.Actor{}); err != nil {
+	if err := a.mayWriteVoice(optypes.Actor{}); err != nil {
 		return res, err
 	}
 
@@ -225,7 +227,7 @@ func readEditedProfile(data []byte) (*coreprofile.VoiceProfile, error) {
 // profile, so a write path asks here first and a refused agent leaves the store
 // as it found it. An empty kind leaves the environment to answer, as
 // recordVoiceWrite does.
-func (a *App) mayWriteVoice(actor contextop.Actor) error {
+func (a *App) mayWriteVoice(actor optypes.Actor) error {
 	if actor.Kind == "" {
 		resolved, err := a.commandActor()
 		if err != nil {
@@ -236,14 +238,14 @@ func (a *App) mayWriteVoice(actor contextop.Actor) error {
 	return teachRefusal(contextop.PersonDecides(contextop.Transition{
 		Actor:   actor,
 		Kind:    contextop.KindEdit,
-		Subject: contextop.SubjectNote,
+		Subject: optypes.SubjectNote,
 	}))
 }
 
 // recordVoiceEdit puts the edit on the project's context record, as the person
 // who made it.
 func (a *App) recordVoiceEdit(ctx context.Context, recipePath string, edit *contextop.VoiceEdit) (string, error) {
-	return a.recordVoiceWrite(ctx, recipePath, contextop.Actor{}, edit,
+	return a.recordVoiceWrite(ctx, recipePath, optypes.Actor{}, edit,
 		"edited", "edited with `kapi voice edit`")
 }
 
@@ -257,7 +259,7 @@ func (a *App) recordVoiceEdit(ctx context.Context, recipePath string, edit *cont
 func (a *App) recordVoiceWrite(
 	ctx context.Context,
 	recipePath string,
-	actor contextop.Actor,
+	actor optypes.Actor,
 	edit *contextop.VoiceEdit,
 	what, how string,
 ) (string, error) {
@@ -278,8 +280,8 @@ func (a *App) recordVoiceWrite(
 	record, err := s.ledger.Append(ctx, s.stamp(contextop.Record{
 		Actor: actor,
 		Kind:  contextop.KindEdit,
-		Subject: contextop.Subject{
-			Kind: contextop.SubjectNote,
+		Subject: optypes.Subject{
+			Kind: optypes.SubjectNote,
 			Text: text,
 		},
 		Note:  note,

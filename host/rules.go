@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/axis"
@@ -124,22 +126,22 @@ type RuleLine struct {
 	words []string
 	// keeper and keptAt say who put a rule found in the log in force and when;
 	// kept reports a line that has them. subject is the operation's subject kind.
-	keeper  contextop.Actor
+	keeper  optypes.Actor
 	keptAt  time.Time
 	kept    bool
-	subject contextop.SubjectKind
+	subject optypes.SubjectKind
 }
 
 // Kept answers who put the rule in force and when, for a rule the operation
 // log holds. A rule held only in the terms store or the voice profile, and a
 // suggestion, answer false.
-func (r RuleLine) Kept() (contextop.Actor, time.Time, bool) {
+func (r RuleLine) Kept() (optypes.Actor, time.Time, bool) {
 	return r.keeper, r.keptAt, r.kept
 }
 
 // SubjectKind is the kind of subject the operation behind the line is about:
 // a term or a note. Empty for a line the log does not hold.
-func (r RuleLine) SubjectKind() contextop.SubjectKind { return r.subject }
+func (r RuleLine) SubjectKind() optypes.SubjectKind { return r.subject }
 
 // FormatText renders a listing: the counts, then each group. Under a limit
 // the groups share it, each listing its first rules.
@@ -337,7 +339,7 @@ func (st *rulesState) established() []contextop.Record {
 		if r.Project != st.key || !r.Kind.Bears() || r.Kind == contextop.KindImport || !r.Established || !r.Status.Answers() {
 			continue
 		}
-		if r.Subject.Kind != contextop.SubjectTerm && r.Subject.Kind != contextop.SubjectNote {
+		if r.Subject.Kind != optypes.SubjectTerm && r.Subject.Kind != optypes.SubjectNote {
 			continue
 		}
 		out = append(out, r)
@@ -425,7 +427,7 @@ func (a *App) listRules(ctx context.Context, st *rulesState) (RulesListing, erro
 	// state: a rule narrowed to a part of the project, and a rule the terms
 	// store cannot hold, such as one whose forms differ only in case.
 	for _, r := range established {
-		if matched[r.ID] || r.Subject.Kind != contextop.SubjectTerm {
+		if matched[r.ID] || r.Subject.Kind != optypes.SubjectTerm {
 			continue
 		}
 		rule, _ := r.Rule()
@@ -443,7 +445,7 @@ func (a *App) listRules(ctx context.Context, st *rulesState) (RulesListing, erro
 		noted[n.Operation] = true
 	}
 	for _, r := range established {
-		if r.Subject.Kind != contextop.SubjectNote {
+		if r.Subject.Kind != optypes.SubjectNote {
 			continue
 		}
 		line := st.opLine(r)
@@ -513,14 +515,14 @@ func (st *rulesState) suggestionLines() []RuleLine {
 	var out []RuleLine
 	for _, r := range st.records {
 		if r.Project != st.key || !r.Kind.Bears() || r.Kind == contextop.KindImport || r.Established ||
-			!r.Status.Advisory() || r.Subject.Kind == contextop.SubjectNone {
+			!r.Status.Advisory() || r.Subject.Kind == optypes.SubjectNone {
 			continue
 		}
 		line := st.opLine(r)
 		line.Group = RulesGroupSuggested
 		line.From = []string{"suggested by " + actorPhrase(r.Actor, false)}
 		line.Narrowed = false
-		if r.Status == contextop.StatusContested {
+		if r.Status == optypes.StatusContested {
 			line.Status = "contested"
 		}
 		out = append(out, line)
@@ -609,7 +611,7 @@ func rulesGroupOf(r ContextRule) string {
 }
 
 // rulesSubjectGroup sorts a subject of the log the same way.
-func rulesSubjectGroup(s contextop.Subject) string {
+func rulesSubjectGroup(s optypes.Subject) string {
 	switch rulesview.ThemeOf(s) {
 	case DigestThemeNames:
 		return RulesGroupNames
@@ -631,7 +633,7 @@ func contextRuleSentence(r ContextRule) string {
 }
 
 // subjectWords are the wordings a subject mentions.
-func subjectWords(s contextop.Subject) []string {
+func subjectWords(s optypes.Subject) []string {
 	if rule, ok := s.Rule(); ok {
 		return append([]string{rule.Term, rule.Replacement}, rule.Forms...)
 	}
@@ -761,7 +763,7 @@ func (a *App) FindRules(ctx context.Context, req RulesFindRequest) (RulesFound, 
 		}
 	}
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Status != contextop.StatusDropped || !mentions(r, q) {
+		if r.Project != st.key || !r.Kind.Bears() || r.Status != optypes.StatusDropped || !mentions(r, q) {
 			continue
 		}
 		line := st.opLine(r)

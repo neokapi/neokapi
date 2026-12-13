@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -50,8 +52,8 @@ func TestContextActorE2E(t *testing.T) {
 	suggest := func(name, term string) {
 		t.Helper()
 		_, err := contextop.NewLedger(checkout.ws, nil).Append(ctx, contextop.Record{
-			Project: key, Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: name}, Kind: contextop.KindObserve,
-			Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: term, Replacement: "use"}},
+			Project: key, Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: name}, Kind: contextop.KindObserve,
+			Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: term, Replacement: "use"}},
 		})
 		require.NoError(t, err)
 	}

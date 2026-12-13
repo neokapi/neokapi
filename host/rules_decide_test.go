@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // TestDecideRuleRecordsOneAnswerAtATime: the call a surface makes for one
@@ -50,7 +50,7 @@ func TestDecideRuleRecordsOneAnswerAtATime(t *testing.T) {
 	require.Len(t, kept.Review.Kept, 1)
 	subject, err := app.ContextSubject(t.Context(), recipe, name.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusEstablished, subject.Status)
+	assert.Equal(t, optypes.StatusEstablished, subject.Status)
 	rule, _ := subject.Rule()
 	assert.Equal(t, "Sign In", rule.Replacement, "the form picked is the one the rule writes")
 
@@ -107,7 +107,7 @@ func TestDecideRuleRefusesAnUnknownAnswer(t *testing.T) {
 	require.ErrorContains(t, err, "none of keep, drop and later")
 	subject, err := app.ContextSubject(t.Context(), recipeOf(root), name.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusSuggested, subject.Status)
+	assert.Equal(t, optypes.StatusSuggested, subject.Status)
 }
 
 // TestDecideRuleChoosesASide: a keep naming one side of a disagreement
@@ -120,7 +120,7 @@ func TestDecideRuleChoosesASide(t *testing.T) {
 		Actor:   rulesAgent,
 		Project: recipeOf(root),
 		Term:    "employ", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
+		Evidence: []optypes.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
 	})
 	require.NoError(t, err)
 
@@ -139,8 +139,8 @@ func TestDecideRuleChoosesASide(t *testing.T) {
 	require.NotNil(t, res.Review.Chosen)
 	chosen, err := app.ContextSubject(t.Context(), recipeOf(root), employ.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusEstablished, chosen.Status)
+	assert.Equal(t, optypes.StatusEstablished, chosen.Status)
 	other, err := app.ContextSubject(t.Context(), recipeOf(root), use.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusDropped, other.Status)
+	assert.Equal(t, optypes.StatusDropped, other.Status)
 }

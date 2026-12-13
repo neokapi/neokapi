@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 )
 
 // ContextActorDTO is who performed an operation.
@@ -26,10 +26,10 @@ type ContextActorDTO struct {
 
 // ActorFrom shapes an actor for a screen. An actor with no kind is a person,
 // and a name written "<client>@<host>" is split into its name and host.
-func ActorFrom(a contextop.Actor) ContextActorDTO {
+func ActorFrom(a optypes.Actor) ContextActorDTO {
 	kind := string(a.Kind)
 	if kind == "" {
-		kind = string(contextop.ActorPerson)
+		kind = string(optypes.ActorPerson)
 	}
 	out := ContextActorDTO{Kind: kind, Name: a.Name, Session: a.Session, AgentHost: a.AgentHost}
 	if name, host, found := strings.Cut(a.Name, "@"); found && name != "" && host != "" {
@@ -52,16 +52,16 @@ type DigestItem struct {
 	ID    string `json:"id"`
 	Short string `json:"short"`
 	// Status is the operation's folded status.
-	Status contextop.Status `json:"status"`
+	Status optypes.Status `json:"status"`
 	// Theme is which suggestion theme the item belongs to.
 	Theme string `json:"theme"`
 	// Sentence is the rule as a sentence: "Write Quickcast, not Quick cast or
 	// QuickCast."
 	Sentence string `json:"sentence"`
 	// Subject is the rule itself, for a surface that renders its parts.
-	Subject contextop.Subject `json:"subject"`
+	Subject optypes.Subject `json:"subject"`
 	// Quote is the evidence the item was seen in, with the file it links to.
-	Quote *contextop.Evidence `json:"quote,omitempty"`
+	Quote *optypes.Evidence `json:"quote,omitempty"`
 	// Collection is the collection the evidence sits in, empty when the
 	// project declares none or the recipe is not on this machine.
 	Collection string `json:"collection,omitempty"`
@@ -72,7 +72,7 @@ type DigestItem struct {
 	// count, for a rule a check has counted.
 	Usage *DigestUsage `json:"usage,omitempty"`
 	// RecordedBy is who recorded it.
-	RecordedBy contextop.Actor `json:"recorded_by"`
+	RecordedBy optypes.Actor `json:"recorded_by"`
 	// At is when it was recorded.
 	At time.Time `json:"at"`
 	// New reports an item recorded (or, for an established rule, established)

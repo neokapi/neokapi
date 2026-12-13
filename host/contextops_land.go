@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
@@ -71,9 +73,9 @@ func (s *contextOpsSession) landAt(ctx context.Context, r contextop.Record, resc
 	}
 	if landed == "" {
 		switch r.Subject.Kind {
-		case contextop.SubjectMemory:
+		case optypes.SubjectMemory:
 			landed = landedMemory
-		case contextop.SubjectNote:
+		case optypes.SubjectNote:
 			landed = landedNote
 		default:
 			landed = landedTerms
@@ -116,11 +118,11 @@ func (s *contextOpsSession) reconcile(ctx context.Context, before []contextop.Re
 		if !held || !r.Established || !prior.Established {
 			continue
 		}
-		binding := r.Status == contextop.StatusEstablished
-		wasBinding := prior.Status == contextop.StatusEstablished
+		binding := r.Status == optypes.StatusEstablished
+		wasBinding := prior.Status == optypes.StatusEstablished
 		switch {
 		case wasBinding && !binding:
-			r.Status = contextop.StatusEstablished
+			r.Status = optypes.StatusEstablished
 			where, rerr := s.retract(ctx, r)
 			if rerr != nil {
 				return nil, rerr
@@ -153,7 +155,7 @@ func (s *contextOpsSession) settle(ctx context.Context) ([]string, error) {
 	}
 	var out []string
 	for _, r := range established {
-		if r.Status != contextop.StatusEstablished {
+		if r.Status != optypes.StatusEstablished {
 			continue
 		}
 		where, lerr := s.land(ctx, r)
@@ -189,7 +191,7 @@ func (s *contextOpsSession) writer(ctx context.Context, r contextop.Record) (*pr
 // nobody kept put nothing anywhere, so retracting it is a no-op: the rule
 // stops being reported the moment the log says so.
 func (s *contextOpsSession) retract(ctx context.Context, r contextop.Record) (string, error) {
-	if r.Status != contextop.StatusEstablished {
+	if r.Status != optypes.StatusEstablished {
 		return "", nil
 	}
 	ctx = carryingOut(ctx, r.ID, false)
@@ -210,7 +212,7 @@ func (s *contextOpsSession) retract(ctx context.Context, r contextop.Record) (st
 // retractFromProject removes a rule from the store a keep wrote it to.
 func (s *contextOpsSession) retractFromProject(ctx context.Context, r contextop.Record) (string, error) {
 	switch {
-	case r.Subject.Kind == contextop.SubjectTerm && r.Subject.Term != nil:
+	case r.Subject.Kind == optypes.SubjectTerm && r.Subject.Term != nil:
 		where := ""
 		for _, form := range storedForms(*r.Subject.Term) {
 			rule := *r.Subject.Term
@@ -224,7 +226,7 @@ func (s *contextOpsSession) retractFromProject(ctx context.Context, r contextop.
 			}
 		}
 		return where, nil
-	case r.Subject.Kind == contextop.SubjectMemory && r.Subject.Memory != nil:
+	case r.Subject.Kind == optypes.SubjectMemory && r.Subject.Memory != nil:
 		return s.retractMemoryPair(ctx, *r.Subject.Memory)
 	}
 	return "", nil
@@ -240,7 +242,7 @@ func (s *contextOpsSession) assetEntries(r contextop.Record) []changeEntry {
 	// Widening past it is a person's act.
 	profile, coordinates := landingScope(r)
 	switch {
-	case r.Subject.Kind == contextop.SubjectTerm && r.Subject.Term != nil:
+	case r.Subject.Kind == optypes.SubjectTerm && r.Subject.Term != nil:
 		rule := *r.Subject.Term
 		if rule.Replacement == "" {
 			return []changeEntry{{
@@ -274,7 +276,7 @@ func (s *contextOpsSession) assetEntries(r contextop.Record) []changeEntry {
 			})
 		}
 		return out
-	case r.Subject.Kind == contextop.SubjectMemory && r.Subject.Memory != nil:
+	case r.Subject.Kind == optypes.SubjectMemory && r.Subject.Memory != nil:
 		pair := *r.Subject.Memory
 		return []changeEntry{{
 			Kind:         kindMemory,
@@ -374,7 +376,7 @@ func (s *contextOpsSession) retractTerm(ctx context.Context, rule coreprofile.Te
 }
 
 // retractMemoryPair removes a pair from the project's content memory.
-func (s *contextOpsSession) retractMemoryPair(ctx context.Context, pair contextop.MemoryPair) (string, error) {
+func (s *contextOpsSession) retractMemoryPair(ctx context.Context, pair optypes.MemoryPair) (string, error) {
 	w, err := s.projector(ctx)
 	if err != nil {
 		return "", err

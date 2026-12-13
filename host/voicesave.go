@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
@@ -116,7 +117,7 @@ func (a *App) SaveVoiceProfileAt(
 	ctx context.Context,
 	root string,
 	point project.GovernancePoint,
-	actor contextop.Actor,
+	actor optypes.Actor,
 	prof *coreprofile.VoiceProfile,
 ) (VoiceProfileSave, error) {
 	var res VoiceProfileSave

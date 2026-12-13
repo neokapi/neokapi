@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 )
@@ -52,7 +53,7 @@ func TestContextAtlas_ReadsTheLog(t *testing.T) {
 	agent := agentIn("s-atlas")
 	rule, err := app.RecordContextObservation(ctx, ContextObserveRequest{
 		Actor: agent, Project: recipeOf(root), Term: "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "nordic/a.md", Quote: "We utilise the widget."}},
+		Evidence: []optypes.Evidence{{Path: "nordic/a.md", Quote: "We utilise the widget."}},
 	})
 	require.NoError(t, err)
 	_, err = app.KeepContextOperation(ctx, ContextKeepRequest{
@@ -61,7 +62,7 @@ func TestContextAtlas_ReadsTheLog(t *testing.T) {
 	require.NoError(t, err)
 	note, err := app.RecordContextObservation(ctx, ContextObserveRequest{
 		Actor: agent, Project: recipeOf(root), Text: "the teen pages address the reader as you",
-		Evidence: []contextop.Evidence{{Path: "teens/a.md"}}, Point: map[string]string{"age": "14-16"},
+		Evidence: []optypes.Evidence{{Path: "teens/a.md"}}, Point: map[string]string{"age": "14-16"},
 	})
 	require.NoError(t, err)
 	_, err = app.DropContextOperation(ctx, ContextDropRequest{Actor: person, Project: recipeOf(root), ID: note.ID})
@@ -213,7 +214,7 @@ func TestContextAtlas_Limit(t *testing.T) {
 	root := axesProject(t, "ctxops-atlas-limit")
 	for _, text := range []string{"one", "two", "three"} {
 		_, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
-			Actor: person, Project: recipeOf(root), Text: text, Evidence: []contextop.Evidence{{Path: "plain/a.md"}},
+			Actor: person, Project: recipeOf(root), Text: text, Evidence: []optypes.Evidence{{Path: "plain/a.md"}},
 		})
 		require.NoError(t, err)
 	}
@@ -235,7 +236,7 @@ func TestContextAtlas_AllProjects(t *testing.T) {
 	for _, name := range []string{"ctxops-atlas-one", "ctxops-atlas-two"} {
 		root := axesProject(t, name)
 		_, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
-			Actor: person, Project: recipeOf(root), Text: "fact about " + name, Evidence: []contextop.Evidence{{Path: "plain/a.md"}},
+			Actor: person, Project: recipeOf(root), Text: "fact about " + name, Evidence: []optypes.Evidence{{Path: "plain/a.md"}},
 		})
 		require.NoError(t, err)
 	}

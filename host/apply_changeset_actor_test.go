@@ -4,11 +4,12 @@ import (
 	"os"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // kapi apply stamps the actor the environment names, and a change set has no
@@ -55,14 +56,14 @@ func TestApply_StampsTheEnvironmentsActor(t *testing.T) {
 				assert.Equal(t, change.OpApplied, res.Ops[0].Status, "%+v", res.Ops[0].Error)
 				assert.NotContains(t, projectTerms(t, app, root), "leverage", "an agent's term waits for a person")
 				require.Len(t, log.Operations, 1)
-				assert.Equal(t, contextop.ActorAgent, log.Operations[0].Actor.Kind)
-				assert.Equal(t, contextop.StatusSuggested, log.Operations[0].Status)
+				assert.Equal(t, optypes.ActorAgent, log.Operations[0].Actor.Kind)
+				assert.Equal(t, optypes.StatusSuggested, log.Operations[0].Status)
 				return
 			}
 			require.NoError(t, err)
 			assert.Equal(t, change.OpApplied, res.Ops[0].Status, "%+v", res.Ops[0].Error)
 			require.Len(t, log.Operations, 1)
-			assert.Equal(t, contextop.ActorPerson, log.Operations[0].Actor.Kind)
+			assert.Equal(t, optypes.ActorPerson, log.Operations[0].Actor.Kind)
 			assert.Equal(t, tt.wantNote, log.Operations[0].Note)
 			assert.Equal(t, tt.agentHost, log.Operations[0].Actor.AgentHost)
 		})

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/profile"
 )
@@ -31,7 +33,7 @@ import (
 func contest(records []Record, establishedAt []int64) {
 	for c := range records {
 		corr := records[c]
-		if corr.Kind != KindCorrect || corr.Correction == nil || corr.Actor.Kind != ActorPerson || !corr.Status.Answers() {
+		if corr.Kind != KindCorrect || corr.Correction == nil || corr.Actor.Kind != optypes.ActorPerson || !corr.Status.Answers() {
 			continue
 		}
 		for e := range records {
@@ -132,7 +134,7 @@ func candidatePairs(records []Record, live []int) [][2]int {
 
 // markContested sets a record contested by another, naming it once.
 func markContested(r *Record, by string) {
-	r.Status = StatusContested
+	r.Status = optypes.StatusContested
 	if !slices.Contains(r.ContestedBy, by) {
 		r.ContestedBy = append(r.ContestedBy, by)
 	}

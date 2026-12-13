@@ -8,6 +8,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -30,7 +32,7 @@ import (
 // result that nothing was recorded.
 type importScribe struct {
 	ops   *contextOpsSession
-	actor contextop.Actor
+	actor optypes.Actor
 	note  string
 }
 
@@ -45,7 +47,7 @@ func (a *App) importScribe(ctx context.Context, recipePath string) (*importScrib
 	if err != nil {
 		return nil, err
 	}
-	if resolved.Actor.Kind != contextop.ActorPerson {
+	if resolved.Actor.Kind != optypes.ActorPerson {
 		return nil, fmt.Errorf("%s may not import context: reading a checkout's context files puts them in force for everyone working in this project, which a person decides: ask the person working here to run `kapi store import`: %w",
 			resolved.Actor.String(), contextop.ErrRefused)
 	}
@@ -152,14 +154,14 @@ func (s *importScribe) recordAs(ctx context.Context, id, rel, digest, subject st
 	if !s.records() {
 		return nil
 	}
-	evidence := []contextop.Evidence{{Path: rel}}
+	evidence := []optypes.Evidence{{Path: rel}}
 	if digest != "" {
 		evidence[0].Quote = "sha256:" + digest
 	}
 	r := s.ops.stamp(contextop.Record{
 		Actor:    s.actor,
 		Kind:     contextop.KindImport,
-		Subject:  contextop.Subject{Kind: contextop.SubjectNote, Text: subject},
+		Subject:  optypes.Subject{Kind: optypes.SubjectNote, Text: subject},
 		Evidence: evidence,
 		Note:     s.note,
 		Import:   source,

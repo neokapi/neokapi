@@ -10,7 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/screens"
 )
@@ -66,7 +67,7 @@ func keptRuleDTO(l host.RuleLine) (screens.KeptRuleDTO, bool) {
 
 // keptRuleKind names a line's kind the way the screens mark it.
 func keptRuleKind(l host.RuleLine) string {
-	if l.SubjectKind() == contextop.SubjectNote {
+	if l.SubjectKind() == optypes.SubjectNote {
 		return "note"
 	}
 	switch l.Group {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -25,7 +27,7 @@ func TestVoiceWrite_RefusesAnAgentBeforeTheStore(t *testing.T) {
 			return err
 		},
 		"voice save": func(_ *testing.T, a *App, _ Command, root string) error {
-			_, err := a.SaveVoiceProfileAt(context.Background(), root, project.GovernancePoint{}, contextop.Actor{},
+			_, err := a.SaveVoiceProfileAt(context.Background(), root, project.GovernancePoint{}, optypes.Actor{},
 				&coreprofile.VoiceProfile{Name: "Agent Voice", Tone: coreprofile.ToneProfile{Formality: "casual"}})
 			return err
 		},

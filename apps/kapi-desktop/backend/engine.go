@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/host"
 )
@@ -29,7 +30,7 @@ func (a *App) hostEngine() *host.App {
 		// launched the app: a terminal inside an agent host leaves that
 		// host's marker in the environment, and read from there the
 		// person's imports and decisions would be refused as an agent's.
-		e.ActAs(contextop.Actor{Kind: contextop.ActorPerson})
+		e.ActAs(optypes.Actor{Kind: optypes.ActorPerson})
 		a.engine = e
 	}
 	return a.engine
@@ -53,7 +54,7 @@ func (a *App) newProjectEngine(op *openProject) *host.App {
 		run.ResolveEncoding(op.Project.Defaults.Encoding)
 	}
 	owner.ShareProjectStores(run)
-	run.ActAs(contextop.Actor{Kind: contextop.ActorPerson})
+	run.ActAs(optypes.Actor{Kind: optypes.ActorPerson})
 	return run
 }
 

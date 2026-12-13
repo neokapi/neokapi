@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/graph"
 )
@@ -91,7 +92,7 @@ type changeEntry struct {
 
 	// Evidence is where the wording behind an asset change was seen, recorded
 	// on the operation so the decision can be argued with later.
-	Evidence []contextop.Evidence
+	Evidence []optypes.Evidence
 }
 
 // assetResult is the outcome of one asset entry.

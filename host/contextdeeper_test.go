@@ -9,6 +9,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -112,9 +114,9 @@ func TestDeeperLook_FilesTermsAndVoiceAsKapiWithTheModel(t *testing.T) {
 
 	rule, err := app.ContextSubject(ctx, recipeOf(root), terms[1].ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.Actor{Kind: contextop.ActorTool, Name: aiprovider.DemoModelName}, rule.Actor)
+	assert.Equal(t, optypes.Actor{Kind: optypes.ActorTool, Name: aiprovider.DemoModelName}, rule.Actor)
 	assert.Equal(t, contextop.KindObserve, rule.Kind)
-	assert.Equal(t, contextop.StatusSuggested, rule.Status, "it is reported and fails nothing until a person keeps it")
+	assert.Equal(t, optypes.StatusSuggested, rule.Status, "it is reported and fails nothing until a person keeps it")
 	got, ok := rule.Rule()
 	require.True(t, ok)
 	assert.Equal(t, "Harbor Help", got.Replacement)
@@ -124,7 +126,7 @@ func TestDeeperLook_FilesTermsAndVoiceAsKapiWithTheModel(t *testing.T) {
 
 	note, err := app.ContextSubject(ctx, recipeOf(root), terms[0].ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.SubjectNote, note.Subject.Kind)
+	assert.Equal(t, optypes.SubjectNote, note.Subject.Kind)
 
 	assert.Equal(t, "second", measureOf(t, res, "person_pov").Value)
 	assert.Equal(t, "The reader is addressed as you (person_pov: second).", measureOf(t, res, "person_pov").Sentence)
@@ -197,7 +199,7 @@ func TestDeeperLook_DroppedStaysDropped(t *testing.T) {
 	terms := deeperOf(first, SuggestKindTerm)
 	require.NotEmpty(t, terms)
 	_, err = app.DecideContextReview(ctx, ContextReviewRequest{
-		Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root), Drop: []string{terms[0].ID},
+		Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root), Drop: []string{terms[0].ID},
 	})
 	require.NoError(t, err)
 
@@ -429,7 +431,7 @@ func TestDeeperLook_DroppedAddressStaysDroppedInBothOrders(t *testing.T) {
 	drop := func(t *testing.T, app *App, root, id string) {
 		t.Helper()
 		_, err := app.DecideContextReview(context.Background(), ContextReviewRequest{
-			Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root), Drop: []string{id},
+			Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root), Drop: []string{id},
 		})
 		require.NoError(t, err)
 	}

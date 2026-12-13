@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -29,7 +31,7 @@ import (
 type ContextResetRequest struct {
 	// Actor is who is acting. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go). Only a person resets.
-	Actor contextop.Actor
+	Actor optypes.Actor
 	// Project is the recipe path.
 	Project string
 	// Before names the point to go back to: an agent session (the context as it
@@ -196,7 +198,7 @@ func (s *contextOpsSession) resetPlan(ctx context.Context, before string) (Conte
 	// The same reset again, with nothing recorded since, would only record a
 	// second reset that changes nothing.
 	if n := len(held); n > 0 {
-		if r := held[n-1]; r.Kind == contextop.KindReset && r.Before == point && r.Status != contextop.StatusReset {
+		if r := held[n-1]; r.Kind == contextop.KindReset && r.Before == point && r.Status != optypes.StatusReset {
 			return ContextResetResult{}, fmt.Errorf(
 				"the context already stands as it did before %s (reset #%s), and nothing was recorded since; nothing to do",
 				before, r.Short)
@@ -214,13 +216,13 @@ func (s *contextOpsSession) resetPlan(ctx context.Context, before string) (Conte
 		case r.Kind == contextop.KindCheck:
 			// A check run records what a check found and decides nothing, so
 			// a reset counts it neither as a rule nor as a decision.
-		case aside[r.ID] && r.Status != contextop.StatusReset:
+		case aside[r.ID] && r.Status != optypes.StatusReset:
 			if r.Kind.Bears() {
 				out.SetAside = append(out.SetAside, ContextOperation{Record: r})
 			} else {
 				out.Decisions++
 			}
-		case !aside[r.ID] && r.Status == contextop.StatusReset && r.Kind.Bears():
+		case !aside[r.ID] && r.Status == optypes.StatusReset && r.Kind.Bears():
 			out.Restored = append(out.Restored, ContextOperation{Record: r})
 		}
 	}

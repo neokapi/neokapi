@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -785,8 +787,8 @@ func contextProjectKey(key string) (string, error) {
 // deskPerson is who the desktop records as. The app holds no account, and the
 // person at the keyboard is the one acting, which is what an actor with no
 // name means.
-func deskPerson() contextop.Actor {
-	return contextop.Actor{Kind: contextop.ActorPerson}
+func deskPerson() optypes.Actor {
+	return optypes.Actor{Kind: optypes.ActorPerson}
 }
 
 // decidable reports a suggestion a person can keep or drop: one still
@@ -797,7 +799,7 @@ func decidable(r contextop.Record) bool {
 		return false
 	}
 	switch r.Subject.Kind {
-	case contextop.SubjectTerm, contextop.SubjectMemory:
+	case optypes.SubjectTerm, optypes.SubjectMemory:
 		return true
 	}
 	return false
@@ -927,7 +929,7 @@ type checkSessions struct {
 
 // checkSession is one session's check runs, summarised.
 type checkSession struct {
-	actor       contextop.Actor
+	actor       optypes.Actor
 	projects    []workspace.ProjectKey
 	first, last time.Time
 	// reached reports a run that reached a verdict; failed, one that reached
@@ -1057,7 +1059,7 @@ func contextGroupKey(r contextop.Record) (id, day string) {
 	day = r.At.Local().Format(time.DateOnly)
 	kind := string(r.Actor.Kind)
 	if kind == "" {
-		kind = string(contextop.ActorPerson)
+		kind = string(optypes.ActorPerson)
 	}
 	return "actor:" + kind + "/" + r.Actor.Name + ":" + day, day
 }
@@ -1148,13 +1150,13 @@ func voiceWrite(r contextop.Record) bool {
 	if r.Voice != nil {
 		return true
 	}
-	return r.Kind == contextop.KindEdit && r.Subject.Kind == contextop.SubjectNote &&
+	return r.Kind == contextop.KindEdit && r.Subject.Kind == optypes.SubjectNote &&
 		strings.HasPrefix(r.Subject.Text, "voice profile ")
 }
 
 // actorDTO renders an actor, splitting a "<client>@<host>" name so a reader
 // sees which machine an agent ran on.
-func actorDTO(a contextop.Actor) screens.ContextActorDTO {
+func actorDTO(a optypes.Actor) screens.ContextActorDTO {
 	return screens.ActorFrom(a)
 }
 
@@ -1173,14 +1175,14 @@ func saidNote(r contextop.Record) string {
 }
 
 // subjectDTO flattens a subject for the feed.
-func subjectDTO(s contextop.Subject) ContextSubjectDTO {
+func subjectDTO(s optypes.Subject) ContextSubjectDTO {
 	out := ContextSubjectDTO{Kind: string(s.Kind), Text: s.Text, Describe: s.Describe()}
 	switch s.Kind {
-	case contextop.SubjectTerm:
+	case optypes.SubjectTerm:
 		if s.Term != nil {
 			out.Term, out.Forms, out.Replacement, out.Advisory = s.Term.Term, s.Term.Forms, s.Term.Replacement, s.Term.Advisory
 		}
-	case contextop.SubjectMemory:
+	case optypes.SubjectMemory:
 		if s.Memory != nil {
 			out.Source, out.Target, out.TargetLocale = s.Memory.Source, s.Memory.Target, s.Memory.TargetLocale
 		}

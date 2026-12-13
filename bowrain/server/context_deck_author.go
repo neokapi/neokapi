@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -25,7 +27,7 @@ import (
 
 // unnamed reports an author no record names: neither a member nor a name.
 func (a contextDeckAuthor) unnamed() bool {
-	return (a.Kind == "" || a.Kind == string(contextop.ActorPerson)) && a.Name == "" && a.userID == "" && a.Host == ""
+	return (a.Kind == "" || a.Kind == string(optypes.ActorPerson)) && a.Name == "" && a.userID == "" && a.Host == ""
 }
 
 // judged is the author a card is judged by: the importer behind an agent
@@ -64,11 +66,11 @@ func writtenAuthor(origin *contextDeckOrigin, importer contextDeckAuthor, keys [
 	// The member the agent ran for is the one who pushed what it wrote: the
 	// importer, or the member a tool ran for.
 	forName := importer.Name
-	if importer.Kind != string(contextop.ActorPerson) {
+	if importer.Kind != string(optypes.ActorPerson) {
 		forName = importer.OnBehalfOf
 	}
 	return contextDeckAuthor{
-		Kind: string(contextop.ActorAgent), Name: claim.Agent, Session: claim.Session,
+		Kind: string(optypes.ActorAgent), Name: claim.Agent, Session: claim.Session,
 		OnBehalfOf: forName, AgentAuthored: true, importer: &importer,
 	}
 }
@@ -81,7 +83,7 @@ func (s *Server) pusherAuthor(ctx context.Context, p platstore.Pusher, names map
 		return member
 	}
 	return contextDeckAuthor{
-		Kind: string(contextop.ActorTool), Name: p.Tool, OnBehalfOf: member.Name,
+		Kind: string(optypes.ActorTool), Name: p.Tool, OnBehalfOf: member.Name,
 		AgentAuthored: true, directedBy: directors(p.UserID),
 	}
 }

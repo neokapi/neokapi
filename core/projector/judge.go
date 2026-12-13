@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -27,7 +29,7 @@ import (
 // payload, for a store write that governs content (terms, voice, rules,
 // settings). A context operation records its actor itself, and an operation
 // of any other kind is returned as it is.
-func Attribute(op workspace.Op, actor contextop.Actor) (workspace.Op, error) {
+func Attribute(op workspace.Op, actor optypes.Actor) (workspace.Op, error) {
 	rule, err := contextop.RuleOf(op.Kind)
 	if err != nil || !rule.Governs() || rule.Context() || rule.System {
 		return op, nil
@@ -52,12 +54,12 @@ func Attribute(op workspace.Op, actor contextop.Actor) (workspace.Op, error) {
 // recordedActor reads the actor an operation records: a context operation's
 // author, or the appender of a store write (Attribute). The zero Actor, which
 // names nobody, when it records none.
-func recordedActor(op workspace.Op) contextop.Actor {
+func recordedActor(op workspace.Op) optypes.Actor {
 	var body struct {
-		Actor contextop.Actor `json:"actor"`
+		Actor optypes.Actor `json:"actor"`
 	}
 	if len(op.Payload) == 0 || json.Unmarshal(op.Payload, &body) != nil {
-		return contextop.Actor{}
+		return optypes.Actor{}
 	}
 	return body.Actor
 }

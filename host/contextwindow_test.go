@@ -6,10 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
 )
 
@@ -104,7 +105,7 @@ func observeUtilise(t *testing.T, app *App, root, rel string, req ContextObserve
 	t.Helper()
 	req.Actor, req.Project = person, recipeOf(root)
 	req.Term, req.InsteadOf = "use", []string{"utilise"}
-	req.Evidence = []contextop.Evidence{{Path: rel}}
+	req.Evidence = []optypes.Evidence{{Path: rel}}
 	op, err := app.RecordContextObservation(t.Context(), req)
 	require.NoError(t, err)
 	return op
@@ -250,7 +251,7 @@ func TestSubmittedPoint_Narrows(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 				Actor: person, Project: recipeOf(root), Term: "use", InsteadOf: []string{"utilise"},
-				Evidence: []contextop.Evidence{{Path: tt.rel}}, Point: tt.point,
+				Evidence: []optypes.Evidence{{Path: tt.rel}}, Point: tt.point,
 			})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
@@ -259,7 +260,7 @@ func TestSubmittedPoint_Narrows(t *testing.T) {
 
 	_, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Text: "the Nordic pages say use",
-		Evidence: []contextop.Evidence{{Path: "plain/a.md"}}, ValidFrom: "soon",
+		Evidence: []optypes.Evidence{{Path: "plain/a.md"}}, ValidFrom: "soon",
 	})
 	require.ErrorContains(t, err, "valid_from")
 }

@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/check"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -268,7 +269,7 @@ func TestLookProject_KeptRuleRunsNoPass(t *testing.T) {
 	})
 	op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: agentIn("s1"), Project: recipeOf(root), Term: "email", InsteadOf: []string{"e-mail"},
-		Evidence: []contextop.Evidence{{Path: "docs/a.md"}},
+		Evidence: []optypes.Evidence{{Path: "docs/a.md"}},
 	})
 	require.NoError(t, err)
 	_, err = app.KeepContextOperation(t.Context(), ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: op.ID})

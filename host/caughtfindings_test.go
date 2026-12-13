@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 
 	"github.com/neokapi/neokapi/core/contextop"
@@ -51,7 +53,7 @@ func TestCaughtFindings_MarksAddUpToTheSessionsCount(t *testing.T) {
 			Project: project,
 			Kind:    contextop.KindCheck,
 			At:      at.Add(time.Duration(minute) * time.Minute),
-			Actor:   contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: "s1"},
+			Actor:   optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: "s1"},
 			Check:   &run,
 		}
 	}
@@ -201,7 +203,7 @@ func TestCheckSequences_OnePerProjectAndSessionInLogOrder(t *testing.T) {
 	run := contextop.CheckRun{Verdict: "passed", Clean: true}
 	rec := func(id string, project workspace.ProjectKey, session string) contextop.Record {
 		return contextop.Record{ID: id, Project: project, Kind: contextop.KindCheck,
-			Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: session}, Check: &run}
+			Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: session}, Check: &run}
 	}
 	noCheck := rec("op-9", "p", "s1")
 	noCheck.Check = nil
@@ -236,7 +238,7 @@ func TestCaughtMarks_PairsOnlyRunsThatReachedAVerdict(t *testing.T) {
 	logIn := contextop.CheckFinding{File: "docs/guide.md", Rule: "terms.vocabulary", Quote: "Log in"}
 	rec := func(id string, run contextop.CheckRun) contextop.Record {
 		return contextop.Record{ID: id, Project: "p", Kind: contextop.KindCheck,
-			Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: "s1"}, Check: &run}
+			Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: "s1"}, Check: &run}
 	}
 	seq := []contextop.Record{
 		rec("op-1", contextop.CheckRun{Verdict: "failed", Failing: 1, Findings: []contextop.CheckFinding{logIn}}),
@@ -259,7 +261,7 @@ func TestCaughtMarks_AnEditRunCatchesOnlyOnItsFile(t *testing.T) {
 	gateOnly := contextop.CheckFinding{File: "docs/guide.md", Rule: "completeness", Message: "greeting has no translation"}
 	rec := func(id string, run contextop.CheckRun) contextop.Record {
 		return contextop.Record{ID: id, Project: "p", Kind: contextop.KindCheck,
-			Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: "s1"}, Check: &run}
+			Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: "s1"}, Check: &run}
 	}
 	edit := func(file string, findings ...contextop.CheckFinding) contextop.CheckRun {
 		run := contextop.CheckRun{Hook: contextop.CheckHookEdit, Files: []string{file}, Edited: true, Covered: 1,

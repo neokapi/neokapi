@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/place"
@@ -86,7 +88,7 @@ func TestScope_InForce(t *testing.T) {
 func TestResolve_TypedAxesAndWindows(t *testing.T) {
 	ctx := context.Background()
 	ledger := contextop.NewLedger(openWorkspace(t), contextop.Allow)
-	add := func(subject contextop.Subject, scope contextop.Scope) {
+	add := func(subject optypes.Subject, scope contextop.Scope) {
 		t.Helper()
 		_, err := ledger.Append(ctx, contextop.Record{
 			Project: "prj", Actor: person("ana"), Kind: contextop.KindObserve, Subject: subject, Scope: scope,
@@ -130,7 +132,7 @@ func TestLedger_KeepWithWindowFoldsOntoTheRule(t *testing.T) {
 	require.NoError(t, err)
 	got, err := ledger.Get(ctx, noted.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusEstablished, got.Status)
+	assert.Equal(t, optypes.StatusEstablished, got.Status)
 	require.NotNil(t, got.Scope.ValidTo)
 	assert.True(t, got.Scope.ValidTo.Equal(day(20)))
 }
@@ -148,7 +150,7 @@ func TestLedger_RecordsAsOf(t *testing.T) {
 	_, err = ledger.Append(ctx, contextop.Record{Project: "prj", Actor: person("ana"), Kind: contextop.KindDrop, Target: noted.ID, At: day(5)})
 	require.NoError(t, err)
 
-	statusAt := func(at time.Time) contextop.Status {
+	statusAt := func(at time.Time) optypes.Status {
 		t.Helper()
 		rs, err := ledger.RecordsAsOf(ctx, at, contextop.Filter{Subjects: true})
 		require.NoError(t, err)
@@ -157,11 +159,11 @@ func TestLedger_RecordsAsOf(t *testing.T) {
 		}
 		return rs[0].Status
 	}
-	assert.Equal(t, contextop.Status(""), statusAt(day(1).Add(-time.Hour)), "nothing was recorded yet")
-	assert.Equal(t, contextop.StatusSuggested, statusAt(day(2)))
-	assert.Equal(t, contextop.StatusEstablished, statusAt(day(3)), "the instant itself is included")
-	assert.Equal(t, contextop.StatusEstablished, statusAt(day(4)))
-	assert.Equal(t, contextop.StatusDropped, statusAt(day(6)))
+	assert.Equal(t, optypes.Status(""), statusAt(day(1).Add(-time.Hour)), "nothing was recorded yet")
+	assert.Equal(t, optypes.StatusSuggested, statusAt(day(2)))
+	assert.Equal(t, optypes.StatusEstablished, statusAt(day(3)), "the instant itself is included")
+	assert.Equal(t, optypes.StatusEstablished, statusAt(day(4)))
+	assert.Equal(t, optypes.StatusDropped, statusAt(day(6)))
 }
 
 func TestLedger_Histories(t *testing.T) {
@@ -189,18 +191,18 @@ func TestLedger_Histories(t *testing.T) {
 	assert.True(t, complete)
 
 	assert.Equal(t, []contextop.StatusAt{
-		{At: day(1), Status: contextop.StatusSuggested},
-		{At: day(2), Status: contextop.StatusEstablished},
-		{At: day(4), Status: contextop.StatusDropped},
+		{At: day(1), Status: optypes.StatusSuggested},
+		{At: day(2), Status: optypes.StatusEstablished},
+		{At: day(4), Status: optypes.StatusDropped},
 	}, hist[kept.ID])
 	assert.Equal(t, []contextop.StatusAt{
-		{At: day(5), Status: contextop.StatusSuggested},
-		{At: day(6), Status: contextop.StatusContested},
+		{At: day(5), Status: optypes.StatusSuggested},
+		{At: day(6), Status: optypes.StatusContested},
 	}, hist[a.ID], "a rival recorded later contests it from that instant")
-	assert.Equal(t, []contextop.StatusAt{{At: day(6), Status: contextop.StatusContested}}, hist[b.ID])
+	assert.Equal(t, []contextop.StatusAt{{At: day(6), Status: optypes.StatusContested}}, hist[b.ID])
 	assert.Equal(t, []contextop.StatusAt{
-		{At: day(7), Status: contextop.StatusSuggested},
-		{At: day(8), Status: contextop.StatusReset},
+		{At: day(7), Status: optypes.StatusSuggested},
+		{At: day(8), Status: optypes.StatusReset},
 	}, hist[late.ID])
 }
 
@@ -214,7 +216,7 @@ func TestLedger_HistoriesBounded(t *testing.T) {
 	for i := 2; i <= 6; i++ {
 		_, err := ledger.Append(ctx, contextop.Record{
 			Project: "prj", Actor: agent("claude", "s1"), Kind: contextop.KindObserve,
-			Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "note"}, At: day(i),
+			Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "note"}, At: day(i),
 		})
 		require.NoError(t, err)
 	}
@@ -225,8 +227,8 @@ func TestLedger_HistoriesBounded(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, complete, "seven instants is past a limit of three")
 	assert.Equal(t, []contextop.StatusAt{
-		{At: day(1), Status: contextop.StatusSuggested},
-		{At: day(9), Status: contextop.StatusEstablished},
+		{At: day(1), Status: optypes.StatusSuggested},
+		{At: day(9), Status: optypes.StatusEstablished},
 	}, hist[noted.ID], "past the limit a subject reports its birth and where it stands now")
 	assert.Len(t, hist, 6)
 }

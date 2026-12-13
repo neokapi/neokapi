@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
@@ -91,7 +93,7 @@ func (a *App) applyAssetEntryTo(ctx context.Context, w *projector.Projector, e c
 // always the calling agent in the server's session (mcpAgentActor). An entry
 // has no field that could claim a person's rights for an agent.
 type changeActor struct {
-	Actor contextop.Actor
+	Actor optypes.Actor
 	Note  string
 }
 
@@ -114,7 +116,7 @@ type changeActor struct {
 // moved, and it records an observation or a correction instead.
 func (a *App) applyRecordedAssetEntry(ctx context.Context, cmd Command, who changeActor, e changeEntry) assetResult {
 	ctx = contextop.WithActor(ctx, who.Actor)
-	if e.Kind == kindTerm && who.Actor.Kind != contextop.ActorPerson {
+	if e.Kind == kindTerm && who.Actor.Kind != optypes.ActorPerson {
 		return a.suggestTermEntry(ctx, cmd, who, e)
 	}
 	if refusal, refused := actorRefusal(who, e); refused {
@@ -172,24 +174,24 @@ func actorRefusal(who changeActor, e changeEntry) (assetResult, bool) {
 // assetSubject reads an asset entry as the context subject it decides, and
 // reports whether the entry decides one. A recipe field is configuration rather
 // than context, so it records no operation here.
-func assetSubject(e changeEntry) (contextop.Subject, bool) {
+func assetSubject(e changeEntry) (optypes.Subject, bool) {
 	switch e.Kind {
 	case kindTerm:
-		return contextop.Subject{Kind: contextop.SubjectTerm, Term: &coreprofile.TermRule{
+		return optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{
 			Term:        e.Term,
 			Replacement: e.Replacement,
 			Advisory:    e.Advisory,
 			Competitor:  e.Competitor,
 		}}, true
 	case kindMemory:
-		return contextop.Subject{Kind: contextop.SubjectMemory, Memory: &contextop.MemoryPair{
+		return optypes.Subject{Kind: optypes.SubjectMemory, Memory: &optypes.MemoryPair{
 			Source:       e.Source,
 			Target:       e.Target,
 			SourceLocale: e.SourceLocale,
 			TargetLocale: e.TargetLocale,
 		}}, true
 	}
-	return contextop.Subject{}, false
+	return optypes.Subject{}, false
 }
 
 // agentAssetRoute is what an actor refused an asset entry does instead.
@@ -215,7 +217,7 @@ func assetTarget(e changeEntry) string {
 // recordAppliedAsset writes the operation an applied asset entry produced: one
 // edit, established from the start, because the person who applied it wrote
 // the rule directly.
-func (a *App) recordAppliedAsset(ctx context.Context, cmd Command, who changeActor, subject contextop.Subject, evidence []contextop.Evidence) error {
+func (a *App) recordAppliedAsset(ctx context.Context, cmd Command, who changeActor, subject optypes.Subject, evidence []optypes.Evidence) error {
 	recipePath, err := ResolveProjectPath(cmd)
 	if err != nil || recipePath == "" {
 		return err

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -59,15 +61,15 @@ func TestDigestConvertsWhole(t *testing.T) {
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	rule := &profile.TermRule{Replacement: "studio", Term: "business"}
 	records := []contextop.Record{
-		{ID: "03", Project: key, Kind: contextop.KindSignal, Target: "01", At: now.Add(-time.Hour), Status: contextop.StatusEstablished,
+		{ID: "03", Project: key, Kind: contextop.KindSignal, Target: "01", At: now.Add(-time.Hour), Status: optypes.StatusEstablished,
 			Signal: &contextop.Signal{Source: contextop.SignalUsage, Preferred: 9, Rejected: 4}},
-		{ID: "02", Project: key, Kind: contextop.KindSignal, Target: "01", At: now.Add(-30 * time.Hour), Status: contextop.StatusEstablished,
+		{ID: "02", Project: key, Kind: contextop.KindSignal, Target: "01", At: now.Add(-30 * time.Hour), Status: optypes.StatusEstablished,
 			Signal: &contextop.Signal{Source: contextop.SignalUsage, Preferred: 9, Rejected: 1}},
-		{ID: "01", Project: key, Kind: contextop.KindObserve, At: now.Add(-48 * time.Hour), Status: contextop.StatusEstablished, Established: true,
-			Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: rule}},
-		{ID: "04", Project: key, Kind: contextop.KindObserve, At: now.Add(-2 * time.Hour), Status: contextop.StatusSuggested,
-			Subject:  contextop.Subject{Kind: contextop.SubjectNote, Text: "Short sentences."},
-			Evidence: []contextop.Evidence{{Path: "docs/a.md", Quote: "A short one."}}},
+		{ID: "01", Project: key, Kind: contextop.KindObserve, At: now.Add(-48 * time.Hour), Status: optypes.StatusEstablished, Established: true,
+			Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: rule}},
+		{ID: "04", Project: key, Kind: contextop.KindObserve, At: now.Add(-2 * time.Hour), Status: optypes.StatusSuggested,
+			Subject:  optypes.Subject{Kind: optypes.SubjectNote, Text: "Short sentences."},
+			Evidence: []optypes.Evidence{{Path: "docs/a.md", Quote: "A short one."}}},
 	}
 	model := rulesview.BuildDigest(records, key, now.Add(-10*time.Hour), now, func(string) string { return "docs" })
 	require.Len(t, model.Drift, 1)

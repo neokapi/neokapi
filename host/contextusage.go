@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/profile"
@@ -65,7 +67,7 @@ func newContextUsage(records []contextop.Record, project workspace.ProjectKey, s
 		if !ok || rule.Replacement == "" || r.Project != project || !r.Kind.Bears() || !r.Scope.InForce(at) {
 			continue
 		}
-		if r.Established && r.Status == contextop.StatusEstablished {
+		if r.Established && r.Status == optypes.StatusEstablished {
 			u.established = append(u.established, r)
 			continue
 		}
@@ -254,7 +256,7 @@ func countUses(text string, re *regexp.Regexp) int {
 }
 
 // usageActor is who records usage counts: the check that counted them.
-var usageActor = contextop.Actor{Kind: contextop.ActorTool, Name: "check"}
+var usageActor = optypes.Actor{Kind: optypes.ActorTool, Name: "check"}
 
 // recordContextUsage records the counts a whole-project check gathered as
 // usage signals, and brings the stores in line with what they settle. A signal
@@ -359,15 +361,15 @@ func (a *App) countProjectUsage(ctx context.Context, cmd Command, recipe string,
 
 // applyActor is who records that an agent's edit followed a suggestion: the
 // apply that wrote it.
-var applyActor = contextop.Actor{Kind: contextop.ActorTool, Name: "apply"}
+var applyActor = optypes.Actor{Kind: optypes.ActorTool, Name: "apply"}
 
 // noteAgentEdits records that an agent's applied edits write the form a
 // suggestion prefers, one signal per suggestion and file. It adds to the
 // suggestion's standing and establishes nothing: an agent following a
 // suggestion is no person's signal. Every failure is swallowed, as
 // recordContextUsage's are.
-func (a *App) noteAgentEdits(ctx context.Context, recipe string, actor contextop.Actor, texts map[string][]editWording) {
-	if actor.Kind != contextop.ActorAgent || len(texts) == 0 {
+func (a *App) noteAgentEdits(ctx context.Context, recipe string, actor optypes.Actor, texts map[string][]editWording) {
+	if actor.Kind != optypes.ActorAgent || len(texts) == 0 {
 		return
 	}
 	s, err := a.contextOps(ctx, recipe)
@@ -392,7 +394,7 @@ func (a *App) noteAgentEdits(ctx context.Context, recipe string, actor contextop
 		if filepath.IsAbs(file) {
 			rel = relSlash(s.root, file)
 		}
-		_, point := s.basisAt([]contextop.Evidence{{Path: rel}})
+		_, point := s.basisAt([]optypes.Evidence{{Path: rel}})
 		for _, key := range slices.Sorted(maps.Keys(usage.byTerm)) {
 			r := usage.byTerm[key]
 			rule, _ := r.Rule()

@@ -3,6 +3,8 @@ package contextop
 import (
 	"errors"
 	"fmt"
+
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 )
 
 // Transition is one operation about to be recorded, beside the operation it
@@ -13,11 +15,11 @@ import (
 // site.
 type Transition struct {
 	// Actor is who is recording it.
-	Actor Actor
+	Actor optypes.Actor
 	// Kind is what they are doing.
 	Kind Kind
 	// Subject is what a subject-bearing operation is about.
-	Subject SubjectKind
+	Subject optypes.SubjectKind
 	// Target is the operation being acted on, and Targeted reports whether
 	// there is one. A reset names a point in the log rather than an operation.
 	Target   Record
@@ -59,7 +61,7 @@ func PersonDecides(t Transition) error {
 	if t.Kind == KindWithdraw {
 		return withdrawable(t)
 	}
-	if t.Actor.Kind == ActorPerson {
+	if t.Actor.Kind == optypes.ActorPerson {
 		return nil
 	}
 	switch t.Kind {
@@ -80,7 +82,7 @@ func PersonDecides(t Transition) error {
 		// Settling and the evidence it reads are recorded by a tool acting on
 		// what a person did: a merge, the project's own content. An agent's
 		// say-so is a suggestion, never evidence for one.
-		if t.Actor.Kind == ActorTool {
+		if t.Actor.Kind == optypes.ActorTool {
 			return nil
 		}
 		return refuse(t, "only a tool records evidence and settles on it")
@@ -120,7 +122,7 @@ func refuse(t Transition, why string) error {
 // party as itself within one session; two sessions of one agent are not, because
 // a later run has no standing to withdraw what an earlier one recorded and a
 // person reviewed.
-func sameActor(a, b Actor) bool {
+func sameActor(a, b optypes.Actor) bool {
 	return a.Kind == b.Kind && a.Name == b.Name && a.Session == b.Session
 }
 

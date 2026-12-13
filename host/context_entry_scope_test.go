@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 const bookCatalog = `msgid ""
@@ -45,7 +45,7 @@ func bookProject(t *testing.T) string {
 func TestContextRules_KeepTheEntryAChangeWasMadeAt(t *testing.T) {
 	app, _ := contextOpsApp(t)
 	root := bookProject(t)
-	at := []contextop.Evidence{{Path: "locales/nb/messages.po", Unit: "button/Book"}}
+	at := []optypes.Evidence{{Path: "locales/nb/messages.po", Unit: "button/Book"}}
 
 	_, err := app.RecordContextCorrection(t.Context(), ContextCorrectRequest{
 		Actor: agentIn("s1"), Project: recipeOf(root), From: "Bok", To: "Bestill", Evidence: at, Suggest: true,
@@ -70,7 +70,7 @@ func TestContextRules_KeepTheEntryAChangeWasMadeAt(t *testing.T) {
 	// Evidence that names no entry is weighed as the file, as before.
 	_, err = app.RecordContextCorrection(t.Context(), ContextCorrectRequest{
 		Actor: agentIn("s1"), Project: recipeOf(root), From: "Bok", To: "Bestill",
-		Evidence: []contextop.Evidence{{Path: "locales/nb/messages.po"}}, Suggest: true,
+		Evidence: []optypes.Evidence{{Path: "locales/nb/messages.po"}}, Suggest: true,
 	})
 	assert.NoError(t, err)
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -13,12 +15,12 @@ import (
 func TestAttest_PolicyLetsOnlyAPersonAttest(t *testing.T) {
 	tests := []struct {
 		name  string
-		actor contextop.Actor
+		actor optypes.Actor
 		ok    bool
 	}{
 		{"a person attests", person("asgeir"), true},
 		{"an agent does not", agent("claude", "s1"), false},
-		{"a tool does not", contextop.Actor{Kind: contextop.ActorTool, Name: "settle"}, false},
+		{"a tool does not", optypes.Actor{Kind: optypes.ActorTool, Name: "settle"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -72,7 +74,7 @@ func TestAttest_RevisionAndReviews(t *testing.T) {
 	assert.Equal(t, first.ID, reviews[key].ID)
 	assert.Equal(t, contextop.BasisAgentAuthored, reviews[key].Basis)
 	assert.True(t, reviews[key].Current(read().Revision), "the attestation covers the revision it named")
-	assert.Equal(t, contextop.StatusSuggested, read().Status, "an attestation changes nothing in force")
+	assert.Equal(t, optypes.StatusSuggested, read().Status, "an attestation changes nothing in force")
 
 	// A plain keep leaves the rule as it reads, so the review still holds.
 	_, err = ledger.Append(ctx, contextop.Record{Project: "prj", Actor: person("asgeir"), Kind: contextop.KindKeep, Target: observed.ID})
@@ -117,13 +119,13 @@ func TestReviews_CountsOnlyAPersonsAttestation(t *testing.T) {
 	item := contextop.ItemRef{Kind: contextop.ItemOp, ID: "op1"}
 	tests := []struct {
 		name   string
-		actor  contextop.Actor
+		actor  optypes.Actor
 		counts bool
 	}{
 		{"a person", person("asgeir"), true},
-		{"an actor with no kind reads as a person", contextop.Actor{Name: "asgeir"}, true},
+		{"an actor with no kind reads as a person", optypes.Actor{Name: "asgeir"}, true},
 		{"an agent", agent("claude", "s1"), false},
-		{"a tool issued by a member", contextop.Actor{Kind: contextop.ActorTool, Name: "dogfood-sync", OnBehalfOf: "Asgeir"}, false},
+		{"a tool issued by a member", optypes.Actor{Kind: optypes.ActorTool, Name: "dogfood-sync", OnBehalfOf: "Asgeir"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

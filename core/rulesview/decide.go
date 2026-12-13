@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/profile"
@@ -59,7 +61,7 @@ type Decision struct {
 	// Consequence says what keeping it does, for a decision with no options.
 	Consequence string `json:"consequence,omitempty"`
 	// Seen is where the suggestion was seen.
-	Seen *contextop.Evidence `json:"seen,omitempty"`
+	Seen *optypes.Evidence `json:"seen,omitempty"`
 	// Applies is where a kept rule holds.
 	Applies string `json:"applies"`
 	// SuggestedBy names who suggested it.
@@ -68,9 +70,9 @@ type Decision struct {
 	// Subject is what the question is about, Scope where the suggestion
 	// holds, and RecordedBy who suggested it: the first side's, for a
 	// disagreement.
-	Subject    contextop.Subject `json:"-"`
-	Scope      contextop.Scope   `json:"-"`
-	RecordedBy contextop.Actor   `json:"-"`
+	Subject    optypes.Subject `json:"-"`
+	Scope      contextop.Scope `json:"-"`
+	RecordedBy optypes.Actor   `json:"-"`
 }
 
 // Option is one answer to a question.
@@ -90,9 +92,9 @@ type Option struct {
 
 	// Subject, Scope and RecordedBy are the side's, for a disagreement. An
 	// option that is a form of a name carries the question's scope alone.
-	Subject    contextop.Subject `json:"-"`
-	Scope      contextop.Scope   `json:"-"`
-	RecordedBy contextop.Actor   `json:"-"`
+	Subject    optypes.Subject `json:"-"`
+	Scope      contextop.Scope `json:"-"`
+	RecordedBy optypes.Actor   `json:"-"`
 }
 
 // Block is one block of the project's source as a count reads it: the file it
@@ -145,7 +147,7 @@ func Questions(d Digest, records []contextop.Record) []Decision {
 // whether the blocks of the project's source are worth reading.
 func NeedsBlocks(decisions []Decision) bool {
 	return slices.ContainsFunc(decisions, func(d Decision) bool {
-		return d.Kind == DecisionDisagreement || d.Subject.Kind == contextop.SubjectTerm
+		return d.Kind == DecisionDisagreement || d.Subject.Kind == optypes.SubjectTerm
 	})
 }
 
@@ -184,9 +186,9 @@ func suggestion(it Item, scope contextop.Scope) Decision {
 		Subject: it.Subject, Scope: scope, RecordedBy: it.RecordedBy,
 	}
 	switch {
-	case it.Subject.Kind == contextop.SubjectMemory:
+	case it.Subject.Kind == optypes.SubjectMemory:
 		d.Kind = DecisionMemory
-	case it.Subject.Kind == contextop.SubjectNote || it.Subject.Kind == contextop.SubjectNone:
+	case it.Subject.Kind == optypes.SubjectNote || it.Subject.Kind == optypes.SubjectNone:
 		d.Kind = DecisionNote
 	case ThemeOf(it.Subject) == ThemeNames:
 		d.Kind, d.Question = DecisionName, questionWhichForm
@@ -318,12 +320,12 @@ func (c Counter) applies(scope contextop.Scope) string {
 // then reports, and where it applies. label is the wording the kept rule
 // writes, empty to call it "it"; name counts the avoided wordings as the
 // other forms of one name rather than listing them.
-func (c Counter) keepConsequence(subject contextop.Subject, scope contextop.Scope, label string, name bool) string {
+func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope, label string, name bool) string {
 	where := " Applies to " + c.applies(scope) + "."
 	switch subject.Kind {
-	case contextop.SubjectNote, contextop.SubjectNone:
+	case optypes.SubjectNote, optypes.SubjectNone:
 		return "If you keep it: it is stated to writers and assistants where it applies. No check reads it." + where
-	case contextop.SubjectMemory:
+	case optypes.SubjectMemory:
 		return "If you keep it: the content memory holds this wording." + where
 	}
 	rule, _ := subject.Rule()

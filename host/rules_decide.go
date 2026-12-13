@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
@@ -72,15 +74,15 @@ type RuleDecision struct {
 	// Consequence says what keeping it does, for a decision with no options.
 	Consequence string `json:"consequence,omitempty"`
 	// Seen is where the suggestion was seen.
-	Seen *contextop.Evidence `json:"seen,omitempty"`
+	Seen *optypes.Evidence `json:"seen,omitempty"`
 	// Applies is where a kept rule holds.
 	Applies string `json:"applies"`
 	// SuggestedBy names who suggested it.
 	SuggestedBy string `json:"suggested_by,omitempty"`
 
-	subject    contextop.Subject
+	subject    optypes.Subject
 	scope      contextop.Scope
-	recordedBy contextop.Actor
+	recordedBy optypes.Actor
 }
 
 // RuleOption is one answer to a question.
@@ -98,9 +100,9 @@ type RuleOption struct {
 	// Consequence says what keeping this option does.
 	Consequence string `json:"consequence"`
 
-	subject    contextop.Subject
+	subject    optypes.Subject
 	scope      contextop.Scope
-	recordedBy contextop.Actor
+	recordedBy optypes.Actor
 }
 
 // DecideRules reads the suggestions waiting in a project as questions. It
@@ -296,11 +298,11 @@ func (d RuleDecision) DropRequest() ContextReviewRequest {
 
 // RecordedBy is who suggested what the question is about: the suggestion's
 // actor, or the first side's for a disagreement.
-func (d RuleDecision) RecordedBy() contextop.Actor { return d.recordedBy }
+func (d RuleDecision) RecordedBy() optypes.Actor { return d.recordedBy }
 
 // RecordedBy is who suggested the side an option stands for. An option that is
 // a form of a name has none of its own.
-func (o RuleOption) RecordedBy() contextop.Actor { return o.recordedBy }
+func (o RuleOption) RecordedBy() optypes.Actor { return o.recordedBy }
 
 // Label is the wording a question is about, for a list that shows each
 // question on one line. For a name it is the form the suggestion says to
@@ -343,7 +345,7 @@ const (
 type RuleDecideRequest struct {
 	// Actor is who is answering. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go).
-	Actor contextop.Actor
+	Actor optypes.Actor
 	// Project is the recipe path.
 	Project string
 	// ID names the suggestion, or for a disagreement the side a keep chooses.
@@ -485,7 +487,7 @@ func fileCount(n int) string {
 }
 
 // seenLine renders where a suggestion was seen: the quote and its file.
-func seenLine(e *contextop.Evidence) string {
+func seenLine(e *optypes.Evidence) string {
 	if e == nil {
 		return ""
 	}
@@ -539,7 +541,7 @@ func (a *App) LeaveRulesForLater(ctx context.Context, project string, ids []stri
 type RulesNarrowRequest struct {
 	// Actor is who is acting. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go).
-	Actor   contextop.Actor
+	Actor   optypes.Actor
 	Project string
 	// ID names the rule, or a decision about it.
 	ID string
@@ -602,9 +604,9 @@ func (a *App) NarrowRule(ctx context.Context, req RulesNarrowRequest) (RulesNarr
 		return RulesNarrowResult{}, err
 	}
 	switch {
-	case target.Status != contextop.StatusEstablished:
+	case target.Status != optypes.StatusEstablished:
 		return RulesNarrowResult{}, fmt.Errorf("operation %s is %s; keep it before narrowing it", contextop.ShortID(target.ID), target.Status)
-	case target.Subject.Kind == contextop.SubjectMemory:
+	case target.Subject.Kind == optypes.SubjectMemory:
 		return RulesNarrowResult{}, errors.New("a content-memory pair holds across the project and cannot be narrowed")
 	case target.Scope.Level == contextop.LevelWorkspace:
 		return RulesNarrowResult{}, errors.New("this rule holds across the workspace, in the workspace's rule store, which holds no collections: drop it and keep it in this project to narrow it")

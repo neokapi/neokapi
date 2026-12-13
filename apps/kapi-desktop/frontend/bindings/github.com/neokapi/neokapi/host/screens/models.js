@@ -8,7 +8,7 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as contextop$0 from "../../core/contextop/models.js";
+import * as optypes$0 from "../../core/contextop/optypes/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as model$0 from "../../core/model/models.js";
@@ -209,9 +209,9 @@ export class DigestItem {
             /**
              * Status is the operation's folded status.
              * @member
-             * @type {contextop$0.Status}
+             * @type {optypes$0.Status}
              */
-            this["status"] = contextop$0.Status.$zero;
+            this["status"] = optypes$0.Status.$zero;
         }
         if (!("theme" in $$source)) {
             /**
@@ -234,15 +234,15 @@ export class DigestItem {
             /**
              * Subject is the rule itself, for a surface that renders its parts.
              * @member
-             * @type {contextop$0.Subject}
+             * @type {optypes$0.Subject}
              */
-            this["subject"] = (new contextop$0.Subject());
+            this["subject"] = (new optypes$0.Subject());
         }
         if (/** @type {any} */(false)) {
             /**
              * Quote is the evidence the item was seen in, with the file it links to.
              * @member
-             * @type {contextop$0.Evidence | null | undefined}
+             * @type {optypes$0.Evidence | null | undefined}
              */
             this["quote"] = undefined;
         }
@@ -277,9 +277,9 @@ export class DigestItem {
             /**
              * RecordedBy is who recorded it.
              * @member
-             * @type {contextop$0.Actor}
+             * @type {optypes$0.Actor}
              */
-            this["recorded_by"] = (new contextop$0.Actor());
+            this["recorded_by"] = (new optypes$0.Actor());
         }
         if (!("at" in $$source)) {
             /**
@@ -1783,12 +1783,12 @@ export class RulesDecideViewDTO {
 // Private type creation functions
 const $$createType0 = DigestItem.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = contextop$0.Subject.createFrom;
-const $$createType3 = contextop$0.Evidence.createFrom;
+const $$createType2 = optypes$0.Subject.createFrom;
+const $$createType3 = optypes$0.Evidence.createFrom;
 const $$createType4 = $Create.Nullable($$createType3);
 const $$createType5 = DigestUsage.createFrom;
 const $$createType6 = $Create.Nullable($$createType5);
-const $$createType7 = contextop$0.Actor.createFrom;
+const $$createType7 = optypes$0.Actor.createFrom;
 const $$createType8 = $Create.Array($Create.Any);
 const $$createType9 = ContextActorDTO.createFrom;
 const $$createType10 = DigestConflict.createFrom;

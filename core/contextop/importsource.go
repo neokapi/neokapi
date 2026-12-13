@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 )
 
 // The kinds of context file an import reads.
@@ -123,7 +125,7 @@ func (r Record) VoiceWrite() bool {
 	if r.Voice != nil {
 		return true
 	}
-	return r.Kind == KindEdit && r.Subject.Kind == SubjectNote &&
+	return r.Kind == KindEdit && r.Subject.Kind == optypes.SubjectNote &&
 		strings.HasPrefix(r.Subject.Text, "voice profile ")
 }
 

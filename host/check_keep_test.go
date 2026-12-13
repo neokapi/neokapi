@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/check"
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // A rename held in one part of a project leaves the old name correct
@@ -77,7 +78,7 @@ func TestCheckReportsAnAdvisoryRenameWithoutFailing(t *testing.T) {
 	app, root := spacesProject(t)
 	op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "Board", InsteadOf: []string{"Project"},
-		Evidence: []contextop.Evidence{{Path: "help/getting-started.md"}},
+		Evidence: []optypes.Evidence{{Path: "help/getting-started.md"}},
 		Text:     "the help pages call projects boards",
 	})
 	require.NoError(t, err)

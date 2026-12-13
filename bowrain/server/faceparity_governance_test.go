@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -65,7 +67,7 @@ func TestFaceParity_ServerGovernanceMatchesTheCheckout(t *testing.T) {
 	}
 	// A person states a rule on the concept's term, which the log carries.
 	_, err = a.RecordContextObservation(ctx, host.ContextObserveRequest{
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: "Ana"},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: "Ana"},
 		Project: p.Recipe, Term: "content memory", InsteadOf: []string{"translation memory"},
 	})
 	require.NoError(t, err)
@@ -169,7 +171,7 @@ func TestFaceParity_ServerGovernanceMatchesTheCheckout(t *testing.T) {
 	rule := profile.TermRule{Term: "translation memory", Replacement: "content memory"}
 	_, err = ledger.Append(ctx, contextop.Record{
 		Project: workspace.ProjectKey(key), Kind: contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule},
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule},
 	})
 	require.NoError(t, err)
 	serverConcept = contextnav.NeighboursAnswer{}

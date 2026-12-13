@@ -10,11 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
-	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
@@ -375,9 +376,9 @@ func (b *profileBinder) upsert(ctx context.Context, name string, existing, pushe
 // write is the voicewrite.Write of one pushed profile, by the pusher: the
 // member, or the tool whose token made the push.
 func (b *profileBinder) write(before, after *coreprofile.VoiceProfile, recorded string) voicewrite.Write {
-	actor := contextop.Actor{Kind: contextop.ActorPerson}
+	actor := optypes.Actor{Kind: optypes.ActorPerson}
 	if b.pusher.Tool != "" {
-		actor = contextop.Actor{Kind: contextop.ActorTool, Name: b.pusher.Tool}
+		actor = optypes.Actor{Kind: optypes.ActorTool, Name: b.pusher.Tool}
 	}
 	return voicewrite.Write{
 		Before:   before,

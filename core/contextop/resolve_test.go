@@ -3,6 +3,8 @@ package contextop_test
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/stretchr/testify/assert"
@@ -12,17 +14,17 @@ import (
 func TestResolve_CandidatesAnswerInTheirOwnProject(t *testing.T) {
 	here := contextop.Record{
 		ID: "1", Seq: 1, Project: "prj_docs", Kind: contextop.KindObserve,
-		Subject: termRule("utilise", "use", false), Status: contextop.StatusSuggested,
+		Subject: termRule("utilise", "use", false), Status: optypes.StatusSuggested,
 		Scope: contextop.Scope{Level: contextop.LevelProject},
 	}
 	elsewhere := contextop.Record{
 		ID: "2", Seq: 2, Project: "prj_web", Kind: contextop.KindObserve,
-		Subject: termRule("leverage", "use", false), Status: contextop.StatusSuggested,
+		Subject: termRule("leverage", "use", false), Status: optypes.StatusSuggested,
 		Scope: contextop.Scope{Level: contextop.LevelProject},
 	}
 	widened := contextop.Record{
 		ID: "3", Seq: 3, Project: "prj_web", Kind: contextop.KindObserve,
-		Subject: termRule("synergy", "fit", false), Status: contextop.StatusSuggested,
+		Subject: termRule("synergy", "fit", false), Status: optypes.StatusSuggested,
 		Scope: contextop.Scope{Level: contextop.LevelWorkspace},
 	}
 
@@ -35,13 +37,13 @@ func TestResolve_CandidatesAnswerInTheirOwnProject(t *testing.T) {
 
 func TestResolve_OnlyCandidatesAdvise(t *testing.T) {
 	tests := []struct {
-		status   contextop.Status
+		status   optypes.Status
 		advisory bool
 	}{
-		{contextop.StatusSuggested, true},
-		{contextop.StatusEstablished, false},
-		{contextop.StatusDropped, false},
-		{contextop.StatusReset, false},
+		{optypes.StatusSuggested, true},
+		{optypes.StatusEstablished, false},
+		{optypes.StatusDropped, false},
+		{optypes.StatusReset, false},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.status), func(t *testing.T) {
@@ -59,7 +61,7 @@ func TestResolve_OnlyCandidatesAdvise(t *testing.T) {
 func TestResolve_ScopeCoordinatesNarrowWhereARuleAnswers(t *testing.T) {
 	scoped := contextop.Record{
 		ID: "1", Seq: 1, Project: "prj_docs", Kind: contextop.KindObserve,
-		Subject: termRule("utilise", "use", false), Status: contextop.StatusSuggested,
+		Subject: termRule("utilise", "use", false), Status: optypes.StatusSuggested,
 		Scope: contextop.Scope{
 			Level:       contextop.LevelProject,
 			Coordinates: map[string]string{"brand": "northsea", "mode": "reference"},
@@ -104,11 +106,11 @@ func TestResolve_TheProjectsOwnTermsHideAWidenedRule(t *testing.T) {
 func TestResolve_TheLatestStatementAboutATermAnswers(t *testing.T) {
 	older := contextop.Record{
 		ID: "1", Seq: 1, Project: "prj_docs", Kind: contextop.KindObserve,
-		Subject: termRule("utilise", "use", false), Status: contextop.StatusSuggested,
+		Subject: termRule("utilise", "use", false), Status: optypes.StatusSuggested,
 	}
 	newer := contextop.Record{
 		ID: "2", Seq: 2, Project: "prj_docs", Kind: contextop.KindObserve,
-		Subject: termRule("utilise", "employ", false), Status: contextop.StatusSuggested,
+		Subject: termRule("utilise", "employ", false), Status: optypes.StatusSuggested,
 	}
 	got := contextop.Resolve([]contextop.Record{older, newer}, nil, contextop.ResolveRequest{Project: "prj_docs"})
 	require.Len(t, got.Advisory, 1, "one rule per term")
@@ -154,7 +156,7 @@ func TestWidenAndNarrow(t *testing.T) {
 
 	r := contextop.Record{
 		ID: "7", Seq: 7, Project: "prj_docs", Kind: contextop.KindObserve,
-		Subject: termRule("utilise", "use", false), Status: contextop.StatusEstablished,
+		Subject: termRule("utilise", "use", false), Status: optypes.StatusEstablished,
 		Scope: contextop.Scope{Level: contextop.LevelWorkspace},
 	}
 	require.NoError(t, contextop.Widen(ctx, ws, r))
@@ -184,7 +186,7 @@ func TestWidenAndNarrow(t *testing.T) {
 	assert.Equal(t, "prj_web", string(held[0].Project))
 
 	assert.Error(t, contextop.Widen(ctx, ws, contextop.Record{
-		ID: "8", Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "a fact"},
+		ID: "8", Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "a fact"},
 	}), "a note states no rule to widen")
 }
 
@@ -203,8 +205,8 @@ func TestResolve_KeptRuleEnforcesTheFormsTheStoreCannotHold(t *testing.T) {
 	rule := contextop.ObservedRule("Quickcast", []string{"Quick cast"})
 	kept := contextop.Record{
 		ID: "1", Seq: 1, Project: "prj_docs", Kind: contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule},
-		Status:  contextop.StatusEstablished, Established: true,
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule},
+		Status:  optypes.StatusEstablished, Established: true,
 		Scope: contextop.Scope{Level: contextop.LevelProject},
 	}
 	got := contextop.Resolve([]contextop.Record{kept}, nil, contextop.ResolveRequest{Project: "prj_docs"})
@@ -215,7 +217,7 @@ func TestResolve_KeptRuleEnforcesTheFormsTheStoreCannotHold(t *testing.T) {
 	assert.Empty(t, got.Advisory)
 
 	plain := contextop.ObservedRule("use", []string{"utilise"})
-	kept.Subject = contextop.Subject{Kind: contextop.SubjectTerm, Term: &plain}
+	kept.Subject = optypes.Subject{Kind: optypes.SubjectTerm, Term: &plain}
 	got = contextop.Resolve([]contextop.Record{kept}, nil, contextop.ResolveRequest{Project: "prj_docs"})
 	assert.Empty(t, got.Binding, "the store holds every form of this rule")
 }

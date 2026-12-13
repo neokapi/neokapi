@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -177,7 +179,7 @@ func TestSuggestFromFiles_SpellingFiledByKapi(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, SuggestActor, op.Actor)
 	assert.Equal(t, contextop.KindObserve, op.Kind)
-	assert.Equal(t, contextop.StatusSuggested, op.Status, "it is reported and fails nothing until a person keeps it")
+	assert.Equal(t, optypes.StatusSuggested, op.Status, "it is reported and fails nothing until a person keeps it")
 	assert.False(t, op.Established)
 	rule, ok := op.Rule()
 	require.True(t, ok)
@@ -240,7 +242,7 @@ func TestSuggestFromFiles_PackWords(t *testing.T) {
 			var got []string
 			for _, s := range suggestionsOf(res, SuggestKindPackWords) {
 				got = append(got, s.Sentence)
-				assert.Equal(t, contextop.SubjectNote, s.Subject.Kind)
+				assert.Equal(t, optypes.SubjectNote, s.Subject.Kind)
 			}
 			assert.Equal(t, tt.want, got)
 		})
@@ -330,7 +332,7 @@ func TestSuggestFromFiles_DroppedStaysDropped(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, first.Suggestions, 1)
 	_, err = app.DecideContextReview(ctx, ContextReviewRequest{
-		Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root), Drop: []string{first.Suggestions[0].ID},
+		Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root), Drop: []string{first.Suggestions[0].ID},
 	})
 	require.NoError(t, err)
 
@@ -343,7 +345,7 @@ func TestSuggestFromFiles_DroppedStaysDropped(t *testing.T) {
 	assert.Equal(t, SuggestDropped, again.Suggestions[0].Outcome)
 	assert.Equal(t, first.Suggestions[0].ID, again.Suggestions[0].ID)
 
-	suggested, err := app.ContextOperations(ctx, ContextLogRequest{Project: recipeOf(root), Status: contextop.StatusSuggested})
+	suggested, err := app.ContextOperations(ctx, ContextLogRequest{Project: recipeOf(root), Status: optypes.StatusSuggested})
 	require.NoError(t, err)
 	assert.Empty(t, suggested.Operations, "nothing was filed again")
 }
@@ -375,18 +377,18 @@ func TestSuggestFromFiles_GainedFormUpdatesInPlace(t *testing.T) {
 
 	old, err := app.ContextSubject(ctx, recipeOf(root), spelling[0].ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusWithdrawn, old.Status, "the earlier suggestion is taken back")
+	assert.Equal(t, optypes.StatusWithdrawn, old.Status, "the earlier suggestion is taken back")
 
 	refiled, err := app.ContextSubject(ctx, recipeOf(root), updated[0].ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusSuggested, refiled.Status, "taking back its own earlier wording does not contest it")
+	assert.Equal(t, optypes.StatusSuggested, refiled.Status, "taking back its own earlier wording does not contest it")
 	if refiled.Standing != nil {
 		assert.Zero(t, refiled.Standing.Against, "the withdrawal that replaced it counts for nothing against it")
 		assert.Empty(t, refiled.Standing.AgainstBy)
 	}
 
 	// One suggestion about the word is waiting, not two.
-	waiting, err := app.ContextOperations(ctx, ContextLogRequest{Project: recipeOf(root), Status: contextop.StatusSuggested, Subjects: true})
+	waiting, err := app.ContextOperations(ctx, ContextLogRequest{Project: recipeOf(root), Status: optypes.StatusSuggested, Subjects: true})
 	require.NoError(t, err)
 	require.Len(t, waiting.Operations, 1)
 	assert.Equal(t, updated[0].ID, waiting.Operations[0].ID)
@@ -414,7 +416,7 @@ func TestSuggestFromFiles_KnownWordIsLeftAlone(t *testing.T) {
 		"docs/a.md": "Send an email.\n\nReply by email.\n\nOr send an e-mail.\n",
 	})
 	_, err := app.RecordContextObservation(ctx, ContextObserveRequest{
-		Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s1"}, Project: recipeOf(root),
+		Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s1"}, Project: recipeOf(root),
 		Term: "e-mail", InsteadOf: []string{"email"},
 	})
 	require.NoError(t, err)

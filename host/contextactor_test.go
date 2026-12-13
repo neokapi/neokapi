@@ -3,10 +3,10 @@ package host
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // envOf is a getenv over a fixed set of variables.
@@ -36,7 +36,7 @@ func TestEveryAgentHostRowIsDetected(t *testing.T) {
 				row.Session: "run-of-" + row.Name,
 			}))
 			require.NoError(t, err)
-			assert.Equal(t, contextop.ActorAgent, resolved.Actor.Kind)
+			assert.Equal(t, optypes.ActorAgent, resolved.Actor.Kind)
 			assert.Equal(t, row.Name, resolved.Actor.Name)
 			assert.Equal(t, "run-of-"+row.Name, resolved.Actor.Session)
 			assert.Equal(t, row.Name, resolved.Host)
@@ -49,7 +49,7 @@ func TestEveryAgentHostRowIsDetected(t *testing.T) {
 			}
 			resolved, err := ResolveCommandActor(envOf(map[string]string{row.Marker: "1"}))
 			require.NoError(t, err)
-			assert.Equal(t, contextop.ActorAgent, resolved.Actor.Kind)
+			assert.Equal(t, optypes.ActorAgent, resolved.Actor.Kind)
 			assert.Equal(t, AgentRunSession(), resolved.Actor.Session,
 				"a host that names no session falls back to the one derived from its process")
 		})
@@ -57,7 +57,7 @@ func TestEveryAgentHostRowIsDetected(t *testing.T) {
 		t.Run(row.Name+" cleared", func(t *testing.T) {
 			resolved, err := ResolveCommandActor(envOf(map[string]string{row.Marker: "  "}))
 			require.NoError(t, err)
-			assert.Equal(t, contextop.ActorPerson, resolved.Actor.Kind,
+			assert.Equal(t, optypes.ActorPerson, resolved.Actor.Kind,
 				"an empty marker is how a harness clears one it inherited")
 		})
 	}
@@ -67,7 +67,7 @@ func TestResolveCommandActor(t *testing.T) {
 	cases := []struct {
 		name         string
 		env          map[string]string
-		wantKind     contextop.ActorKind
+		wantKind     optypes.ActorKind
 		wantName     string
 		wantSession  string
 		wantHost     string
@@ -76,7 +76,7 @@ func TestResolveCommandActor(t *testing.T) {
 		{
 			name:     "a plain shell is a person",
 			env:      map[string]string{},
-			wantKind: contextop.ActorPerson,
+			wantKind: optypes.ActorPerson,
 		},
 		{
 			name: "an unrecognised host names itself",
@@ -85,14 +85,14 @@ func TestResolveCommandActor(t *testing.T) {
 				EnvAgentName:    "some-assistant",
 				EnvAgentSession: "run-7",
 			},
-			wantKind:    contextop.ActorAgent,
+			wantKind:    optypes.ActorAgent,
 			wantName:    "some-assistant",
 			wantSession: "run-7",
 		},
 		{
 			name:        "a declared agent that names nothing is still an agent",
 			env:         map[string]string{EnvActor: "agent"},
-			wantKind:    contextop.ActorAgent,
+			wantKind:    optypes.ActorAgent,
 			wantSession: AgentRunSession(),
 		},
 		{
@@ -102,7 +102,7 @@ func TestResolveCommandActor(t *testing.T) {
 				"CLAUDE_CODE_SESSION_ID": "the-host-id",
 				EnvAgentSession:          "the-caller-id",
 			},
-			wantKind:    contextop.ActorAgent,
+			wantKind:    optypes.ActorAgent,
 			wantName:    "claude-code",
 			wantSession: "the-caller-id",
 			wantHost:    "claude-code",
@@ -114,7 +114,7 @@ func TestResolveCommandActor(t *testing.T) {
 				"CLAUDE_CODE_SESSION_ID": "the-host-id",
 				EnvAgentName:             "a-subagent",
 			},
-			wantKind:    contextop.ActorAgent,
+			wantKind:    optypes.ActorAgent,
 			wantName:    "a-subagent",
 			wantSession: "the-host-id",
 			wantHost:    "claude-code",
@@ -122,7 +122,7 @@ func TestResolveCommandActor(t *testing.T) {
 		{
 			name:     "a person says so where no host is detected",
 			env:      map[string]string{EnvActor: "person"},
-			wantKind: contextop.ActorPerson,
+			wantKind: optypes.ActorPerson,
 		},
 		{
 			name: "a person typing in an agent host's shell is on the record",
@@ -130,14 +130,14 @@ func TestResolveCommandActor(t *testing.T) {
 				"CLAUDECODE": "1",
 				EnvActor:     "person",
 			},
-			wantKind:     contextop.ActorPerson,
+			wantKind:     optypes.ActorPerson,
 			wantHost:     "claude-code",
 			wantOverride: true,
 		},
 		{
 			name:        "the value is read without regard to case or spacing",
 			env:         map[string]string{EnvActor: "  Agent  ", EnvAgentSession: "run-9"},
-			wantKind:    contextop.ActorAgent,
+			wantKind:    optypes.ActorAgent,
 			wantSession: "run-9",
 		},
 	}
@@ -173,7 +173,7 @@ func TestUnreadableActorKindIsRefused(t *testing.T) {
 func TestAPersonOverrideIsRecordedOnTheActor(t *testing.T) {
 	under, err := ResolveCommandActor(envOf(map[string]string{EnvActor: "person", "CLAUDECODE": "1"}))
 	require.NoError(t, err)
-	assert.Equal(t, contextop.ActorPerson, under.Actor.Kind)
+	assert.Equal(t, optypes.ActorPerson, under.Actor.Kind)
 	assert.Equal(t, "claude-code", under.Actor.AgentHost)
 	assert.Equal(t, "claude-code", changeActorOf(under.Actor).AgentHost, "the change service records it too")
 

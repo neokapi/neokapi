@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/host/screens"
@@ -55,20 +56,20 @@ func TestFixtures(t *testing.T) {
 
 var (
 	recordedAt  = time.Date(2026, 10, 28, 9, 30, 0, 0, time.UTC)
-	agent       = contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code@build-01", Session: "s-7f3a"}
-	personAlone = contextop.Actor{Kind: contextop.ActorPerson}
+	agent       = optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code@build-01", Session: "s-7f3a"}
+	personAlone = optypes.Actor{Kind: optypes.ActorPerson}
 )
 
 // quickcastSides are the two sides of a disagreement about one product name.
 func quickcastSides() []screens.DigestItem {
 	return []screens.DigestItem{
 		{
-			ID: "01JBQ8X4K2M7Z9", Short: "q7z9", Status: contextop.StatusContested, Theme: "names",
+			ID: "01JBQ8X4K2M7Z9", Short: "q7z9", Status: optypes.StatusContested, Theme: "names",
 			Sentence: "Write Quickcast, not Quick cast or QuickCast.",
-			Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{
+			Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{
 				Term: "Quick cast", Replacement: "Quickcast", Forms: []string{"QuickCast"},
 			}},
-			Quote:      &contextop.Evidence{Path: "docs/billing.md", Unit: "b2", Quote: "Quickcast keeps your credits."},
+			Quote:      &optypes.Evidence{Path: "docs/billing.md", Unit: "b2", Quote: "Quickcast keeps your credits."},
 			Collection: "docs",
 			Standing:   "seen in 3 sessions · 14 of 17 uses in docs/",
 			Usage: &screens.DigestUsage{
@@ -79,12 +80,12 @@ func quickcastSides() []screens.DigestItem {
 			Droppable: true,
 		},
 		{
-			ID: "01JBQ9A1C3D5E7", Short: "e5e7", Status: contextop.StatusContested, Theme: "names",
+			ID: "01JBQ9A1C3D5E7", Short: "e5e7", Status: optypes.StatusContested, Theme: "names",
 			Sentence: "Write QuickCast, not Quickcast.",
-			Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{
+			Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{
 				Term: "Quickcast", Replacement: "QuickCast",
 			}},
-			Quote:      &contextop.Evidence{Path: "docs/release-notes.md", Quote: "QuickCast now reads PDF files."},
+			Quote:      &optypes.Evidence{Path: "docs/release-notes.md", Quote: "QuickCast now reads PDF files."},
 			RecordedBy: personAlone, At: recordedAt.Add(2 * time.Hour), Scope: "project acme/docs",
 			Droppable: true,
 		},
@@ -123,10 +124,10 @@ func overviewSummary() screens.OverviewSummaryDTO {
 			{
 				Group: "suggested",
 				Item: screens.DigestItem{
-					ID: "01JBQB7F2G4H6J", Short: "h6j1", Status: contextop.StatusSuggested, Theme: "writing",
+					ID: "01JBQB7F2G4H6J", Short: "h6j1", Status: optypes.StatusSuggested, Theme: "writing",
 					Sentence:   "Keep sentences in release notes under 25 words.",
-					Subject:    contextop.Subject{Kind: contextop.SubjectNote, Text: "Keep sentences in release notes under 25 words."},
-					Quote:      &contextop.Evidence{Path: "docs/release-notes.md", Unit: "b7", Quote: "QuickCast now reads PDF files."},
+					Subject:    optypes.Subject{Kind: optypes.SubjectNote, Text: "Keep sentences in release notes under 25 words."},
+					Quote:      &optypes.Evidence{Path: "docs/release-notes.md", Unit: "b7", Quote: "QuickCast now reads PDF files."},
 					RecordedBy: agent, At: recordedAt.Add(time.Hour), New: true, Scope: "project acme/docs",
 					Keepable: true, Droppable: true,
 				},

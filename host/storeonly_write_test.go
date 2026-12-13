@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -85,7 +87,7 @@ func TestImport_EachCheckoutReadsItsOwnFiles(t *testing.T) {
 	require.Len(t, ops, 2, "the log names both imports")
 	for _, op := range ops {
 		assert.Equal(t, contextop.KindImport, op.Kind)
-		assert.Equal(t, contextop.StatusEstablished, op.Status, "what a person imports is established")
+		assert.Equal(t, optypes.StatusEstablished, op.Status, "what a person imports is established")
 		require.NotEmpty(t, op.Evidence)
 		assert.Equal(t, ".kapi/terms.json", op.Evidence[0].Path)
 		assert.True(t, strings.HasPrefix(op.Evidence[0].Quote, "sha256:"),
@@ -103,7 +105,7 @@ func TestImport_RefusesAnAgent(t *testing.T) {
 	c := newTwoCheckoutProject(t)
 	ctx := context.Background()
 	writeTermsSource(t, c.aRoot, map[string]string{"widget": "dings"})
-	t.Setenv(EnvActor, string(contextop.ActorAgent))
+	t.Setenv(EnvActor, string(optypes.ActorAgent))
 	t.Setenv(EnvAgentName, "test-agent")
 
 	_, err := c.a.ImportProjectContext(ctx, c.aRecipe, ContextImportRequest{})
@@ -170,14 +172,14 @@ func TestApply_LandsInTheStoreAndIsRecorded(t *testing.T) {
 
 	ops := recordedOps(t, a, recipe)
 	require.Len(t, ops, 3, "each applied term and memory pair is one edit")
-	edited := map[contextop.SubjectKind]int{}
+	edited := map[optypes.SubjectKind]int{}
 	for _, op := range ops {
 		if op.Kind == contextop.KindEdit {
 			edited[op.Subject.Kind]++
 		}
 	}
-	assert.Equal(t, map[contextop.SubjectKind]int{
-		contextop.SubjectTerm: 2, contextop.SubjectMemory: 1,
+	assert.Equal(t, map[optypes.SubjectKind]int{
+		optypes.SubjectTerm: 2, optypes.SubjectMemory: 1,
 	}, edited)
 }
 

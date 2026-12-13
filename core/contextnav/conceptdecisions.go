@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
@@ -65,8 +67,8 @@ func OperationsOnConcept(records []contextop.Record, concept termtypes.Concept, 
 
 // actorName names an actor as a person reference does: a person by name, any
 // other actor by its kind and name.
-func actorName(a contextop.Actor) string {
-	if a.Kind == contextop.ActorPerson || a.Kind == "" {
+func actorName(a optypes.Actor) string {
+	if a.Kind == optypes.ActorPerson || a.Kind == "" {
 		return a.Name
 	}
 	return a.String()

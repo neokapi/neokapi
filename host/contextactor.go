@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 )
 
 // Who a command-line context operation is recorded as.
@@ -30,13 +30,13 @@ import (
 // a person puts an unreviewed rule on the record with a person's standing. A
 // marker therefore means agent. A person typing in an agent host's shell says
 // so with KAPI_ACTOR=person, and the agent host is recorded on the actor
-// (contextop.Actor.AgentHost) for a reviewer to see. The note stays what the
+// (optypes.Actor.AgentHost) for a reviewer to see. The note stays what the
 // person typed.
 const (
 	// EnvActor names the actor kind outright: "agent" or "person".
 	EnvActor = "KAPI_ACTOR"
 	// EnvAgentName is the agent's own name, for a host kapi does not recognise.
-	// It fills contextop.Actor.Name, which `kapi context log --actor` matches.
+	// It fills optypes.Actor.Name, which `kapi context log --actor` matches.
 	EnvAgentName = "KAPI_AGENT_NAME"
 	// EnvAgentSession groups everything one agent run records, so a person can
 	// read it back and review it together.
@@ -79,7 +79,7 @@ func AgentHostMarkers() []AgentHostMarker {
 // rested on.
 type ResolvedActor struct {
 	// Actor is the answer, ready to ride on a request.
-	Actor contextop.Actor
+	Actor optypes.Actor
 	// Host is the agent host the environment named, empty when none did.
 	Host string
 	// PersonOverride reports that KAPI_ACTOR asked for a person under a host
@@ -96,24 +96,24 @@ type ResolvedActor struct {
 func ResolveCommandActor(getenv func(string) string) (ResolvedActor, error) {
 	agentHost := detectAgentHost(getenv)
 	switch strings.ToLower(strings.TrimSpace(getenv(EnvActor))) {
-	case string(contextop.ActorPerson):
+	case string(optypes.ActorPerson):
 		// A person in an agent host's shell: the host is recorded on the
 		// actor, beside the note and never inside it.
 		return ResolvedActor{
-			Actor:          contextop.Actor{Kind: contextop.ActorPerson, AgentHost: agentHost.Name},
+			Actor:          optypes.Actor{Kind: optypes.ActorPerson, AgentHost: agentHost.Name},
 			Host:           agentHost.Name,
 			PersonOverride: agentHost.Name != "",
 		}, nil
-	case string(contextop.ActorAgent):
+	case string(optypes.ActorAgent):
 		return ResolvedActor{Actor: agentActor(getenv, agentHost), Host: agentHost.Name}, nil
 	case "":
 		if agentHost.Name == "" {
-			return ResolvedActor{Actor: contextop.Actor{Kind: contextop.ActorPerson}}, nil
+			return ResolvedActor{Actor: optypes.Actor{Kind: optypes.ActorPerson}}, nil
 		}
 		return ResolvedActor{Actor: agentActor(getenv, agentHost), Host: agentHost.Name}, nil
 	default:
 		return ResolvedActor{}, fmt.Errorf("%s takes %q or %q, not %q",
-			EnvActor, contextop.ActorAgent, contextop.ActorPerson, getenv(EnvActor))
+			EnvActor, optypes.ActorAgent, optypes.ActorPerson, getenv(EnvActor))
 	}
 }
 
@@ -131,13 +131,13 @@ func detectAgentHost(getenv func(string) string) AgentHostMarker {
 
 // agentActor builds the agent's identity: the name it goes by, and the session
 // that groups one run of it.
-func agentActor(getenv func(string) string, agentHost AgentHostMarker) contextop.Actor {
+func agentActor(getenv func(string) string, agentHost AgentHostMarker) optypes.Actor {
 	name := strings.TrimSpace(getenv(EnvAgentName))
 	if name == "" {
 		name = agentHost.Name
 	}
-	return contextop.Actor{
-		Kind:    contextop.ActorAgent,
+	return optypes.Actor{
+		Kind:    optypes.ActorAgent,
 		Name:    name,
 		Session: agentSession(getenv, agentHost),
 	}
@@ -171,7 +171,7 @@ func agentSession(getenv func(string) string, agentHost AgentHostMarker) string 
 // host's marker inherited from that shell must not turn their decisions into
 // an assistant's and have the policy refuse them. A person actor with no name
 // is named from version control the way a command line's is.
-func (a *App) ActAs(actor contextop.Actor) {
+func (a *App) ActAs(actor optypes.Actor) {
 	a.actingActor = &actor
 }
 
@@ -185,7 +185,7 @@ func (a *App) ActAs(actor contextop.Actor) {
 func (a *App) commandActor() (ResolvedActor, error) {
 	if a.actingActor != nil {
 		resolved := ResolvedActor{Actor: *a.actingActor}
-		if resolved.Actor.Kind == contextop.ActorPerson && resolved.Actor.Name == "" {
+		if resolved.Actor.Kind == optypes.ActorPerson && resolved.Actor.Name == "" {
 			resolved.Actor.Name = vcsPersonName()
 		}
 		return resolved, nil
@@ -196,13 +196,13 @@ func (a *App) commandActor() (ResolvedActor, error) {
 		if a := testCommandActor.Load(); a != nil {
 			return ResolvedActor{Actor: *a}, nil
 		}
-		return ResolvedActor{Actor: contextop.Actor{Kind: contextop.ActorPerson}}, nil
+		return ResolvedActor{Actor: optypes.Actor{Kind: optypes.ActorPerson}}, nil
 	}
 	resolved, err := ResolveCommandActor(os.Getenv)
 	if err != nil {
 		return resolved, err
 	}
-	if resolved.Actor.Kind == contextop.ActorPerson && resolved.Actor.Name == "" {
+	if resolved.Actor.Kind == optypes.ActorPerson && resolved.Actor.Name == "" {
 		resolved.Actor.Name = vcsPersonName()
 	}
 	return resolved, nil
@@ -217,23 +217,23 @@ func (a *App) agentRunning() bool {
 		return true
 	}
 	actor, err := a.commandActor()
-	return err != nil || actor.Actor.Kind == contextop.ActorAgent || actor.PersonOverride
+	return err != nil || actor.Actor.Kind == optypes.ActorAgent || actor.PersonOverride
 }
 
 // testCommandActor is who a test binary's requests that state no actor
 // belong to (SetTestCommandActor).
-var testCommandActor atomic.Pointer[contextop.Actor]
+var testCommandActor atomic.Pointer[optypes.Actor]
 
 // SetTestCommandActor names the actor a test binary's requests that state no
 // actor belong to, in place of nobody. A test package whose tests write
 // context as the person at the keyboard calls it from TestMain. It has no
 // effect outside a test binary.
-func SetTestCommandActor(actor contextop.Actor) {
+func SetTestCommandActor(actor optypes.Actor) {
 	testCommandActor.Store(&actor)
 }
 
 // TestPerson is the person ActAsTestPerson names.
-var TestPerson = contextop.Actor{Kind: contextop.ActorPerson, Name: "test-person"}
+var TestPerson = optypes.Actor{Kind: optypes.ActorPerson, Name: "test-person"}
 
 // ActAsTestPerson names TestPerson as who a test binary's requests that
 // state no actor belong to (SetTestCommandActor), as a command on a machine

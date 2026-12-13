@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -78,7 +80,7 @@ func TestContextWithdrawTakesBackThisSessionsCandidate(t *testing.T) {
 	assert.Equal(t, string(contextop.KindWithdraw), withdrawn.Kind)
 	assert.Equal(t, "withdrew note "+recorded.Operation, withdrawn.Recorded)
 
-	log, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root), Status: contextop.StatusSuggested})
+	log, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root), Status: optypes.StatusSuggested})
 	require.NoError(t, err)
 	for _, op := range log.Operations {
 		assert.NotEqual(t, recorded.Operation, op.ID, "a withdrawn correction is no longer a candidate")
@@ -93,10 +95,10 @@ func TestContextWithdrawRefusesWhatIsNotThisSessions(t *testing.T) {
 	session := growthSession(t, app)
 
 	other, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
-		Actor:   contextop.Actor{Kind: contextop.ActorAgent, Name: "codex", Session: "s-earlier"},
+		Actor:   optypes.Actor{Kind: optypes.ActorAgent, Name: "codex", Session: "s-earlier"},
 		Project: recipeOf(root),
 		Term:    "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
 	_, res := callRecord(t, session, "context_note", map[string]any{
@@ -110,7 +112,7 @@ func TestContextWithdrawRefusesWhatIsNotThisSessions(t *testing.T) {
 	})
 	require.False(t, res.IsError, resultText(res))
 	_, err = app.KeepContextOperation(t.Context(), ContextKeepRequest{
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: "ada"},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: "ada"},
 		Project: recipeOf(root),
 		ID:      mine.Operation,
 	})

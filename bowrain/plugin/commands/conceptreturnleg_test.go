@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/devenvtest"
@@ -158,7 +160,7 @@ func TestConceptPull_WritesTheStoreAndRecordsTheArrival(t *testing.T) {
 	ops := contextLog(t, proj)
 	require.Len(t, ops, 1, "the arrival is one line on the record")
 	assert.Equal(t, res.Recorded, ops[0].ID)
-	assert.Equal(t, contextop.ActorTool, ops[0].Actor.Kind, "nobody at this keyboard decided it")
+	assert.Equal(t, optypes.ActorTool, ops[0].Actor.Kind, "nobody at this keyboard decided it")
 	assert.Equal(t, "acme", ops[0].Actor.Name, "the workspace it came from")
 	assert.Equal(t, contextop.KindObserve, ops[0].Kind)
 	assert.Contains(t, ops[0].Subject.Text, "2 concepts")

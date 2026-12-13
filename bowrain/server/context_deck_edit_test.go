@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -96,7 +98,7 @@ func TestContextDeck_EditUnderSoDBlockStaysASuggestion(t *testing.T) {
 	rule, ok := keeps[0].Subject.Rule()
 	require.True(t, ok)
 	assert.Equal(t, "Log in", rule.Replacement, "with the reviewer's wording")
-	assert.Equal(t, contextop.StatusSuggested, keeps[0].Status, "as a suggestion for a second person")
+	assert.Equal(t, optypes.StatusSuggested, keeps[0].Status, "as a suggestion for a second person")
 	assert.Empty(t, recordsAbout(t, srv, pid, contextop.KindAttest, signIn.Item.ID), "the reviewer attests nothing")
 
 	after := readContextDeck(t, e, pid, "")
@@ -120,7 +122,7 @@ func TestContextDeck_EditUnderSoDOffIsKeptOnTheFreshBasis(t *testing.T) {
 
 	attests := recordsAbout(t, srv, pid, contextop.KindAttest, signIn.Item.ID)
 	require.Len(t, attests, 1)
-	assert.Equal(t, contextop.ActorPerson, attests[0].Actor.Kind)
+	assert.Equal(t, optypes.ActorPerson, attests[0].Actor.Kind)
 	assert.Equal(t, contextop.BasisAgentAuthored, attests[0].Attest.Basis, "the fresh card's basis: an agent wrote the rule")
 	assert.NotEqual(t, signIn.Revision, attests[0].Attest.Revision, "the revision the keep gave the rule")
 	for _, c := range readContextDeck(t, e, pid, "").Cards {
@@ -157,7 +159,7 @@ func TestAttestEditedUsesTheFreshCardOnly(t *testing.T) {
 			setCallerPermissions(c, caller.perms)
 			src, rv, err := srv.deckRequest(c)
 			require.NoError(t, err)
-			st := &decideState{project: src.project, key: src.key, member: member, reader: contextop.Actor{Kind: contextop.ActorPerson, Name: rv.name}, byID: map[string]contextop.Record{}}
+			st := &decideState{project: src.project, key: src.key, member: member, reader: optypes.Actor{Kind: optypes.ActorPerson, Name: rv.name}, byID: map[string]contextop.Record{}}
 			srv.attestEdited(c, st, stale, "")
 			return c.NoContent(http.StatusNoContent)
 		})

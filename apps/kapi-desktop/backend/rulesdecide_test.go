@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -185,7 +187,7 @@ func TestDecideRule_KeepRecordsWhatRulesKeepRecords(t *testing.T) {
 	assert.Equal(t, &screens.RuleDecideResultDTO{Answer: "keep", Kept: 1}, res)
 	// What `kapi rules --keep <id>` calls, from a process of its own.
 	_, err = engine.DecideContextReview(context.Background(), host.ContextReviewRequest{
-		Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipe, Keep: []string{inTerminal.ID},
+		Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipe, Keep: []string{inTerminal.ID},
 	})
 	require.NoError(t, err)
 
@@ -211,7 +213,7 @@ func TestDecideRule_KeepRecordsWhatRulesKeepRecords(t *testing.T) {
 	for _, id := range []string{inDecide.ID, inTerminal.ID} {
 		subject, serr := engine.ContextSubject(context.Background(), recipe, id)
 		require.NoError(t, serr)
-		assert.Equal(t, contextop.StatusEstablished, subject.Status)
+		assert.Equal(t, optypes.StatusEstablished, subject.Status)
 	}
 
 	dropped, err := app.DecideRule(tabID, notARule.ID, host.RuleAnswerDrop, "")
@@ -219,14 +221,14 @@ func TestDecideRule_KeepRecordsWhatRulesKeepRecords(t *testing.T) {
 	assert.Equal(t, 1, dropped.Dropped)
 	subject, err := engine.ContextSubject(context.Background(), recipe, notARule.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusDropped, subject.Status)
+	assert.Equal(t, optypes.StatusDropped, subject.Status)
 
 	left, err := app.DecideRule(tabID, later.ID, host.RuleAnswerLater, "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, left.Later)
 	subject, err = engine.ContextSubject(context.Background(), recipe, later.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusSuggested, subject.Status, "later records nothing")
+	assert.Equal(t, optypes.StatusSuggested, subject.Status, "later records nothing")
 
 	view, err := app.RulesDecideView(tabID)
 	require.NoError(t, err)
@@ -260,10 +262,10 @@ func TestDecideRule_ChoosesASide(t *testing.T) {
 	assert.Equal(t, 1, res.Dropped)
 	kept, err := engine.ContextSubject(context.Background(), recipe, shop.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusEstablished, kept.Status)
+	assert.Equal(t, optypes.StatusEstablished, kept.Status)
 	other, err := engine.ContextSubject(context.Background(), recipe, studio.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusDropped, other.Status)
+	assert.Equal(t, optypes.StatusDropped, other.Status)
 }
 
 // TestRulesDecideView_FolderWithoutRecipe: a folder opened without a kapi.yaml

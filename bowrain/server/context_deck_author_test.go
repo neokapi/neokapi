@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
@@ -51,10 +53,10 @@ func pushImport(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind,
 	importID := workspace.NewOpID(in.at, "")
 	_, err := contextop.NewLedger(d.ws, nil).AppendAs(t.Context(), importID, contextop.Record{
 		Project: f.KeyA,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson},
 		At:      in.at,
 		Kind:    contextop.KindImport,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle .kapi/profiles/source/terms.json, 1 concept"},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "terms bundle .kapi/profiles/source/terms.json, 1 concept"},
 		Import: &contextop.ImportSource{
 			Source: contextop.ImportTerms, Path: ".kapi/profiles/source/terms.json", Count: 1, WrittenBy: in.written, Rows: in.rows,
 		},
@@ -155,7 +157,7 @@ func TestContextDeck_ImportedAgentWorkIsDirectedByItsPusher(t *testing.T) {
 	importedTerm(t, env, f, pManager, "mxmanager", "c-island", "island", "øy", claude, nil)
 
 	own := conceptCard(t, deckAs(t, env, f, pManager), "project")
-	assert.Equal(t, string(contextop.ActorAgent), own.Author.Kind)
+	assert.Equal(t, string(optypes.ActorAgent), own.Author.Kind)
 	assert.Equal(t, "Claude", own.Author.Name)
 	assert.Equal(t, "session_x", own.Author.Session)
 	assert.Equal(t, matrixManager, own.Author.OnBehalfOf)
@@ -182,7 +184,7 @@ func TestContextDeck_ImportedTermWithoutHistoryIsThePushers(t *testing.T) {
 	importedTerm(t, env, f, pManager, "mxmanager", "c-collection", "collection", "samling", nil, nil)
 
 	own := conceptCard(t, mineAs(t, env, f, pManager), "collection")
-	assert.Equal(t, string(contextop.ActorPerson), own.Author.Kind)
+	assert.Equal(t, string(optypes.ActorPerson), own.Author.Kind)
 	assert.Equal(t, matrixManager, own.Author.Name)
 	assert.True(t, own.OwnWork)
 	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
@@ -217,7 +219,7 @@ func TestContextDeck_LaterImportDoesNotRewriteTheAuthor(t *testing.T) {
 		map[string]contextop.Authorship{"harbour": *claude})
 
 	card := conceptCard(t, mineAs(t, env, f, pManager), "harbour")
-	assert.Equal(t, string(contextop.ActorPerson), card.Author.Kind)
+	assert.Equal(t, string(optypes.ActorPerson), card.Author.Kind)
 	assert.Equal(t, matrixManager, card.Author.Name, "the creating import's pusher stays the author")
 	assert.True(t, card.OwnWork)
 	assert.Equal(t, keepRefusedOwnWork, card.KeepRefused)
@@ -236,9 +238,9 @@ func TestContextDeck_ImportActorNamingAColleagueIsRefused(t *testing.T) {
 	importID := workspace.NewOpID(time.Now(), "")
 	_, err := contextop.NewLedger(d.ws, nil).AppendAs(t.Context(), importID, contextop.Record{
 		Project: f.KeyA,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: matrixAdmin},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: matrixAdmin},
 		Kind:    contextop.KindImport,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle, 1 concept"},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "terms bundle, 1 concept"},
 		Import:  &contextop.ImportSource{Source: contextop.ImportTerms, Path: ".kapi/profiles/source/terms.json", Count: 1},
 	})
 	require.NoError(t, err)
@@ -265,7 +267,7 @@ func TestContextDeck_BackdatedImportDoesNotClaimTheItem(t *testing.T) {
 	})
 
 	card := conceptCard(t, mineAs(t, env, f, pManager), "pier")
-	assert.Equal(t, string(contextop.ActorPerson), card.Author.Kind)
+	assert.Equal(t, string(optypes.ActorPerson), card.Author.Kind)
 	assert.Equal(t, matrixManager, card.Author.Name, "the first accepted write's import is credited")
 	assert.True(t, card.OwnWork)
 
@@ -286,9 +288,9 @@ func pushAttribution(t *testing.T, env *matrixEnv, f *matrixFixture, p principal
 	d := newDesktop(t, f.KeyA)
 	_, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
 		Project: f.KeyA,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson},
 		Kind:    contextop.KindImport,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle " + legacySource + ", 0 concepts"},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "terms bundle " + legacySource + ", 0 concepts"},
 		Import:  &contextop.ImportSource{Source: contextop.ImportTerms, Path: legacySource, Rows: rows, Attributes: true},
 	})
 	require.NoError(t, err)
@@ -344,9 +346,9 @@ func TestContextDeck_NoProvableImportLeavesTheAuthorUnnamed(t *testing.T) {
 	d := newDesktop(t, f.KeyA)
 	_, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
 		Project: f.KeyA,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson},
 		Kind:    contextop.KindImport,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle terms.json, 1 concept"},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "terms bundle terms.json, 1 concept"},
 		Import:  &contextop.ImportSource{Source: contextop.ImportTerms, Path: "terms.json", Count: 1, WrittenBy: claude},
 	})
 	require.NoError(t, err)
@@ -385,7 +387,7 @@ func TestContextDeck_ToolWorkUnderSoDBlockIsKeptByItsIssuer(t *testing.T) {
 	var issuerDeck contextDeckResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &issuerDeck))
 	own := deckCardWhere(t, issuerDeck, ruleCard)
-	assert.Equal(t, string(contextop.ActorTool), own.Author.Kind)
+	assert.Equal(t, string(optypes.ActorTool), own.Author.Kind)
 	assert.False(t, own.OwnWork, "a tool's work is not hand-written by its issuer")
 	ownerName := env.s.personName(t.Context(), matrixOwner)
 	require.NotEqual(t, matrixOwner, ownerName)
@@ -435,7 +437,7 @@ func TestContextDeck_ScanIdentityIsNotTheScans(t *testing.T) {
 
 	deck := deckAs(t, env, f, pManager)
 	fake := conceptCard(t, deck, "wharf")
-	assert.Equal(t, string(contextop.ActorTool), fake.Author.Kind)
+	assert.Equal(t, string(optypes.ActorTool), fake.Author.Kind)
 	assert.Empty(t, fake.Basis, "a member's write is not the scan's work")
 	assert.Equal(t, keepRefusedUnknownAuthor, fake.KeepRefused)
 
@@ -528,7 +530,7 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 		{"a concept nobody is recorded as writing", contextDeckAuthor{Kind: "person"}, "", ada, true, keepRefusedUnknownAuthor},
 		{"the sole member keeps a concept nobody is recorded as writing", contextDeckAuthor{Kind: "person"}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, solo: true}, true, ""},
-		{"a contested item", contextDeckAuthor{Kind: "person", Name: "Bea"}, string(contextop.StatusContested), ada, true, keepRefusedContested},
+		{"a contested item", contextDeckAuthor{Kind: "person", Name: "Bea"}, string(optypes.StatusContested), ada, true, keepRefusedContested},
 		{"a reader who may not decide it", contextDeckAuthor{Kind: "person", Name: "Bea"}, "", deckReviewer{userID: "u1", name: "Ada"}, true, keepRefusedNoPermission},
 		{"an unbound project", contextDeckAuthor{Kind: "person", Name: "Bea"}, "", ada, false, ""},
 		{"an agent a file's history names, read by its importer", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true,
@@ -773,7 +775,7 @@ func TestContextDeck_SelfReviewMovesTheCardToAPeer(t *testing.T) {
 			require.Less(t, rec.Code, 300, rec.Body.String())
 
 			peer := deckCardWhere(t, deckAs(t, env, f, pAdmin), isRule)
-			assert.Equal(t, string(contextop.StatusSuggested), peer.Status, "a self-review puts nothing in force")
+			assert.Equal(t, string(optypes.StatusSuggested), peer.Status, "a self-review puts nothing in force")
 			require.NotNil(t, peer.SelfReview, "the peer sees who self-reviewed it")
 			assert.Equal(t, env.s.personName(t.Context(), matrixOwner), peer.SelfReview.By)
 			assert.NotEmpty(t, peer.SelfReview.By)

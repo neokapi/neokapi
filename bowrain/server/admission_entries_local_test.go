@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/require"
@@ -67,14 +69,14 @@ func localEntries() []matrixEntry {
 }
 
 // localActor is the actor a checkout's surface names for a principal.
-func localActor(p principalKind) contextop.Actor {
+func localActor(p principalKind) optypes.Actor {
 	switch p {
 	case pManager:
-		return contextop.Actor{Kind: contextop.ActorPerson, Name: matrixManager}
+		return optypes.Actor{Kind: optypes.ActorPerson, Name: matrixManager}
 	case pTool:
-		return contextop.Actor{Kind: contextop.ActorTool, Name: "matrix-tool"}
+		return optypes.Actor{Kind: optypes.ActorTool, Name: "matrix-tool"}
 	}
-	return contextop.Actor{}
+	return optypes.Actor{}
 }
 
 // localCheckout opens a checkout of the fixture project in a data root of
@@ -122,7 +124,7 @@ func verifyLocal(t *testing.T, a *host.App, p facetest.Project, before map[strin
 		if op.Demoted {
 			continue
 		}
-		if op.Actor.Kind != contextop.ActorPerson || op.Actor.Name == "" {
+		if op.Actor.Kind != optypes.ActorPerson || op.Actor.Name == "" {
 			out = append(out, fmt.Sprintf("operation %s (%s) stands by %s, who is no named person", op.ID, op.Kind, op.Actor))
 		}
 	}
@@ -135,9 +137,9 @@ func driveL1Keep(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	ctx := t.Context()
 	a, p := localCheckout(t)
 	rule, err := a.RecordContextObservation(ctx, host.ContextObserveRequest{
-		Actor:   contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s-matrix"},
+		Actor:   optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s-matrix"},
 		Project: p.Recipe, Term: "Reuse", InsteadOf: []string{"recycling"},
-		Evidence: []contextop.Evidence{{Path: "docs/guide.md", Quote: "Reuse comes from the content memory."}},
+		Evidence: []optypes.Evidence{{Path: "docs/guide.md", Quote: "Reuse comes from the content memory."}},
 	})
 	require.NoError(t, err)
 	before := heldOps(t, a, p)
@@ -154,7 +156,7 @@ func driveL1Keep(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	ops, err := a.ContextOperations(ctx, host.ContextLogRequest{Project: p.Recipe})
 	require.NoError(t, err)
 	for _, op := range ops.Operations {
-		if op.ID == rule.ID && op.Status == contextop.StatusEstablished {
+		if op.ID == rule.ID && op.Status == optypes.StatusEstablished {
 			out = outAdmitted
 		}
 	}

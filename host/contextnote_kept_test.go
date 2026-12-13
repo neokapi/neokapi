@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -35,7 +37,7 @@ func TestKeptNoteAnswersWhereItHolds(t *testing.T) {
 
 	noted, err := app.RecordContextObservation(ctx, ContextObserveRequest{
 		Actor: agentIn("s-keptnote"), Project: recipeOf(root), Text: text,
-		Evidence: []contextop.Evidence{{Path: "teens/a.md"}},
+		Evidence: []optypes.Evidence{{Path: "teens/a.md"}},
 	})
 	require.NoError(t, err)
 
@@ -59,8 +61,8 @@ func TestKeptNoteAnswersWhereItHolds(t *testing.T) {
 		Actor:    person,
 		Kind:     contextop.KindImport,
 		Project:  workspace.ProjectKey(read.Project),
-		Subject:  contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle context/terms.json, 3 concepts"},
-		Evidence: []contextop.Evidence{{Path: "context/terms.json"}},
+		Subject:  optypes.Subject{Kind: optypes.SubjectNote, Text: "terms bundle context/terms.json, 3 concepts"},
+		Evidence: []optypes.Evidence{{Path: "context/terms.json"}},
 		Scope:    contextop.Scope{Level: contextop.LevelProject},
 	})
 	require.NoError(t, err)
@@ -70,8 +72,8 @@ func TestKeptNoteAnswersWhereItHolds(t *testing.T) {
 	require.Len(t, at.EstablishedNotes, 1, "the kept note answers at its evidence file")
 	got := at.EstablishedNotes[0]
 	assert.Equal(t, noted.ID, got.Operation)
-	assert.Equal(t, string(contextop.SubjectNote), got.Kind)
-	assert.Equal(t, string(contextop.StatusEstablished), got.Status)
+	assert.Equal(t, string(optypes.SubjectNote), got.Kind)
+	assert.Equal(t, string(optypes.StatusEstablished), got.Status)
 	assert.Equal(t, text, got.Text)
 	assert.NotEqual(t, CoverageEmpty, at.Coverage, "a kept note is context the answer stands on")
 
@@ -108,7 +110,7 @@ func TestKeptNoteHoldsWithinItsProject(t *testing.T) {
 
 	noted, err := app.RecordContextObservation(ctx, ContextObserveRequest{
 		Actor: agentIn("s-keptnotews"), Project: recipeOf(root), Text: "The teen pages address the reader as you.",
-		Evidence: []contextop.Evidence{{Path: "teens/a.md"}},
+		Evidence: []optypes.Evidence{{Path: "teens/a.md"}},
 	})
 	require.NoError(t, err)
 

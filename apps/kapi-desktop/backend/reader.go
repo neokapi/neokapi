@@ -19,8 +19,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
@@ -129,7 +130,7 @@ func (a *App) applyReaderFixes(tabID, relPath string, r *readerRead, ids []strin
 		recipe = op.Path
 	}
 	res, err := a.hostEngine().ApplyDocFixes(ctx, host.DocFixRequest{
-		Service: svc, Actor: contextop.Actor{Kind: contextop.ActorPerson}, Recipe: recipe,
+		Service: svc, Actor: optypes.Actor{Kind: optypes.ActorPerson}, Recipe: recipe,
 		Note: note, File: r.dto.Abs, Fixes: fixes,
 	})
 	if err != nil {

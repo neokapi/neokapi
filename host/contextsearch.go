@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/blockstore"
@@ -763,7 +765,7 @@ func suggestionsAbout(records []contextop.Record, query string, limit int) []Con
 				entry.Note = r.Subject.Text
 			}
 		} else {
-			entry.Kind = string(contextop.SubjectNote)
+			entry.Kind = string(optypes.SubjectNote)
 			entry.Text = r.Subject.Text
 			if entry.Text == "" && r.Correction != nil {
 				entry.Text = fmt.Sprintf("%q became %q", r.Correction.From, r.Correction.To)

@@ -6,111 +6,6 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as profile$0 from "../profile/models.js";
-
-/**
- * Actor is who performed an operation.
- */
-export class Actor {
-    /**
-     * Creates a new Actor instance.
-     * @param {Partial<Actor>} [$$source = {}] - The source object to create the Actor.
-     */
-    constructor($$source = {}) {
-        if (!("kind" in $$source)) {
-            /**
-             * Kind is the class of actor, which decides what it may do.
-             * @member
-             * @type {ActorKind}
-             */
-            this["kind"] = ActorKind.$zero;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Name identifies the actor within its kind: a person's name or handle, an
-             * agent's client name, a tool's name. It may be empty for a person working
-             * alone.
-             * @member
-             * @type {string | undefined}
-             */
-            this["name"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Session groups the operations one agent run recorded, so a whole session
-             * can be reviewed together, or the context reset to before it. Empty for a
-             * person and for a tool.
-             * @member
-             * @type {string | undefined}
-             */
-            this["session"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * OnBehalfOf names the member an agent or a tool ran for, when the server
-             * that records the operation knows it: the member who issued the token a
-             * tool pushed with. Empty for a person.
-             * @member
-             * @type {string | undefined}
-             */
-            this["on_behalf_of"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * AgentHost is the agent host whose shell a person declared themselves in
-             * (KAPI_ACTOR=person), such as "claude-code". Empty for anyone else. It
-             * is recorded here and never inside the operation's note.
-             * @member
-             * @type {string | undefined}
-             */
-            this["agent_host"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new Actor instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {Actor}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new Actor(/** @type {Partial<Actor>} */($$parsedSource));
-    }
-}
-
-/**
- * ActorKind says what sort of actor performed an operation. It is what the
- * policy reads, so the rights an actor class has are decided in one place.
- * @readonly
- * @enum {string}
- */
-export const ActorKind = {
-    /**
-     * The Go zero value for the underlying type of the enum.
-     */
-    $zero: "",
-
-    /**
-     * ActorPerson is a human working in the project.
-     */
-    ActorPerson: "person",
-
-    /**
-     * ActorAgent is a coding agent acting under a session of its own.
-     */
-    ActorAgent: "agent",
-
-    /**
-     * ActorTool is an automated pass with no session: a convergence run, an
-     * importer.
-     */
-    ActorTool: "tool",
-};
-
 /**
  * Attestation is what an attest operation carries: a person read one item at
  * one revision and keeps it. It changes nothing in force.
@@ -533,64 +428,6 @@ export class Correction {
 }
 
 /**
- * Evidence is where the subject was seen: a file in the project, a unit inside
- * it, and the wording as it stood. A rule with no evidence behind it is a
- * preference somebody typed; a rule with evidence can be argued with.
- */
-export class Evidence {
-    /**
-     * Creates a new Evidence instance.
-     * @param {Partial<Evidence>} [$$source = {}] - The source object to create the Evidence.
-     */
-    constructor($$source = {}) {
-        if (/** @type {any} */(false)) {
-            /**
-             * Path is project-relative and slash-separated.
-             * @member
-             * @type {string | undefined}
-             */
-            this["path"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Unit is the block or unit key inside the file.
-             * @member
-             * @type {string | undefined}
-             */
-            this["unit"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Quote is the text the subject was seen in.
-             * @member
-             * @type {string | undefined}
-             */
-            this["quote"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * URL is a web page the subject was seen on.
-             * @member
-             * @type {string | undefined}
-             */
-            this["url"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new Evidence instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {Evidence}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new Evidence(/** @type {Partial<Evidence>} */($$parsedSource));
-    }
-}
-
-/**
  * ImportSource is the context file an import operation read.
  */
 export class ImportSource {
@@ -885,58 +722,6 @@ export const Level = {
      */
     LevelWorkspace: "workspace",
 };
-
-/**
- * MemoryPair is a source and its translation, for the content memory.
- */
-export class MemoryPair {
-    /**
-     * Creates a new MemoryPair instance.
-     * @param {Partial<MemoryPair>} [$$source = {}] - The source object to create the MemoryPair.
-     */
-    constructor($$source = {}) {
-        if (!("source" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["source"] = "";
-        }
-        if (!("target" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["target"] = "";
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["source_locale"] = undefined;
-        }
-        if (!("target_locale" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["target_locale"] = "";
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new MemoryPair instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {MemoryPair}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new MemoryPair(/** @type {Partial<MemoryPair>} */($$parsedSource));
-    }
-}
 
 /**
  * ReviewBasis is the ground an attestation is valid on, decided by the
@@ -1278,155 +1063,6 @@ export class Standing {
 }
 
 /**
- * Status is what became of a subject-bearing operation. It is folded from the
- * log rather than stored, because the log is never edited.
- * @readonly
- * @enum {string}
- */
-export const Status = {
-    /**
-     * The Go zero value for the underlying type of the enum.
-     */
-    $zero: "",
-
-    /**
-     * StatusSuggested is an operation nothing has acted on. Checks report its
-     * rule and never fail on it.
-     */
-    StatusSuggested: "suggested",
-
-    /**
-     * StatusEstablished is a rule a person kept, imported or wrote. It is in
-     * force at the severity it carries.
-     */
-    StatusEstablished: "established",
-
-    /**
-     * StatusContested is a rule that disagrees with another: two suggestions
-     * naming different forms for one word, a suggestion that contradicts an
-     * established rule, or an established rule a person's own correction
-     * reversed. Checks report it and fail on none until a person chooses.
-     * Record.ContestedBy names the other side.
-     */
-    StatusContested: "contested",
-
-    /**
-     * StatusWithdrawn is a suggestion its author took back in the session that
-     * recorded it. It stops answering.
-     */
-    StatusWithdrawn: "withdrawn",
-
-    /**
-     * StatusDropped is a suggestion or a rule a person set aside. It stops
-     * answering.
-     */
-    StatusDropped: "dropped",
-
-    /**
-     * StatusReset is an operation a reset set aside. It stops answering, and a
-     * later reset before that one brings it back.
-     */
-    StatusReset: "reset",
-};
-
-/**
- * Subject is what an operation is about. Exactly one field is set, and Kind
- * says which.
- */
-export class Subject {
-    /**
-     * Creates a new Subject instance.
-     * @param {Partial<Subject>} [$$source = {}] - The source object to create the Subject.
-     */
-    constructor($$source = {}) {
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {SubjectKind | undefined}
-             */
-            this["kind"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {profile$0.TermRule | null | undefined}
-             */
-            this["term"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {MemoryPair | null | undefined}
-             */
-            this["memory"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Text is the prose of a note, or what the observer said about a term rule
-             * in their own words.
-             * @member
-             * @type {string | undefined}
-             */
-            this["text"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new Subject instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {Subject}
-     */
-    static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType11;
-        const $$createField2_0 = $$createType13;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("term" in $$parsedSource) {
-            $$parsedSource["term"] = $$createField1_0($$parsedSource["term"]);
-        }
-        if ("memory" in $$parsedSource) {
-            $$parsedSource["memory"] = $$createField2_0($$parsedSource["memory"]);
-        }
-        return new Subject(/** @type {Partial<Subject>} */($$parsedSource));
-    }
-}
-
-/**
- * SubjectKind names what an operation is about.
- * @readonly
- * @enum {string}
- */
-export const SubjectKind = {
-    /**
-     * The Go zero value for the underlying type of the enum.
-     */
-    $zero: "",
-
-    /**
-     * SubjectNone is an operation that acts on another rather than carrying a
-     * subject of its own.
-     */
-    SubjectNone: "",
-
-    /**
-     * SubjectTerm is a term rule: the form to avoid (and its other forms), what
-     * to write instead, how hard it bites.
-     */
-    SubjectTerm: "term",
-
-    /**
-     * SubjectMemory is a source and target pair for the content memory.
-     */
-    SubjectMemory: "memory",
-
-    /**
-     * SubjectNote is prose: a fact worth recording that states no rule.
-     */
-    SubjectNote: "note",
-};
-
-/**
  * Uses is how often the content writes the preferred form, out of every use of
  * the rule's forms.
  */
@@ -1584,7 +1220,7 @@ export class VoiceEdit {
      * @returns {VoiceEdit}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType15;
+        const $$createField1_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("changes" in $$parsedSource) {
             $$parsedSource["changes"] = $$createField1_0($$parsedSource["changes"]);
@@ -1604,9 +1240,5 @@ const $$createType6 = $Create.Map($Create.Any, $$createType4);
 const $$createType7 = $Create.Map($Create.Any, $Create.Any);
 const $$createType8 = Uses.createFrom;
 const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = profile$0.TermRule.createFrom;
-const $$createType11 = $Create.Nullable($$createType10);
-const $$createType12 = MemoryPair.createFrom;
-const $$createType13 = $Create.Nullable($$createType12);
-const $$createType14 = VoiceChange.createFrom;
-const $$createType15 = $Create.Array($$createType14);
+const $$createType10 = VoiceChange.createFrom;
+const $$createType11 = $Create.Array($$createType10);

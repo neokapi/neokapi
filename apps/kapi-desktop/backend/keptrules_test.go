@@ -6,10 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/screens"
 )
@@ -78,5 +79,5 @@ func TestKeptRuleKind(t *testing.T) {
 	assert.Equal(t, "word", keptRuleKind(host.RuleLine{Group: host.RulesGroupWords}))
 	_, _, ok := host.RuleLine{}.Kept()
 	assert.False(t, ok, "a line built outside the log names no keeper")
-	assert.Equal(t, contextop.SubjectKind(""), host.RuleLine{}.SubjectKind())
+	assert.Equal(t, optypes.SubjectKind(""), host.RuleLine{}.SubjectKind())
 }

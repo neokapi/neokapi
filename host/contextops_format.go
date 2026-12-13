@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/host/output"
 )
@@ -38,8 +40,8 @@ func (o ContextOperation) line() string {
 	}
 	parts = append(parts, string(o.Kind))
 	switch o.Subject.Kind {
-	case contextop.SubjectNone:
-	case contextop.SubjectNote:
+	case optypes.SubjectNone:
+	case optypes.SubjectNote:
 		parts = append(parts, o.Subject.Phrase())
 	default:
 		parts = append(parts, o.Subject.Describe())
@@ -125,7 +127,7 @@ func (l ContextOperationList) FormatText(w io.Writer) error {
 
 // describeEvidence renders one piece of evidence: where it was seen and what it
 // said there.
-func describeEvidence(e contextop.Evidence) string {
+func describeEvidence(e optypes.Evidence) string {
 	where := e.Path
 	if e.Unit != "" {
 		if where != "" {

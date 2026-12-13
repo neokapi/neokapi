@@ -6,10 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
 )
@@ -76,7 +77,7 @@ func TestSeedSessions_TheDigestOnFirstOpen(t *testing.T) {
 	require.NoError(t, err)
 	sessions := map[string]int{}
 	for _, op := range log.Operations {
-		if op.Actor.Kind == contextop.ActorAgent {
+		if op.Actor.Kind == optypes.ActorAgent {
 			sessions[op.Actor.Name+"/"+op.Actor.Session]++
 		}
 	}

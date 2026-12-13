@@ -32,6 +32,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
@@ -266,7 +268,7 @@ const ContextSessionQuietAfter = 2 * time.Minute
 // session, or a person's or a tool's work on one local day.
 type ContextActivity struct {
 	// Actor is who did it.
-	Actor contextop.Actor `json:"actor"`
+	Actor optypes.Actor `json:"actor"`
 	// At is the session's latest operation in the project.
 	At time.Time `json:"at"`
 	// Working reports an agent session with an operation in the last
@@ -414,14 +416,14 @@ func latestActivity(records []contextop.Record, key workspace.ProjectKey, since,
 		case contextop.KindCorrect:
 			out.Corrected++
 		}
-		if r.Kind.Bears() && r.Status.Answers() && r.Subject.Kind != contextop.SubjectNone && (since.IsZero() || r.At.After(since)) {
+		if r.Kind.Bears() && r.Status.Answers() && r.Subject.Kind != optypes.SubjectNone && (since.IsZero() || r.At.After(since)) {
 			if out.NewByTheme == nil {
 				out.NewByTheme = map[string]int{}
 			}
 			out.NewByTheme[rulesview.ThemeOf(r.Subject)]++
 		}
 	}
-	out.Working = out.Actor.Kind == contextop.ActorAgent && now.Sub(out.At) < ContextSessionQuietAfter
+	out.Working = out.Actor.Kind == optypes.ActorAgent && now.Sub(out.At) < ContextSessionQuietAfter
 	return out
 }
 
@@ -433,8 +435,8 @@ type ContextWorkspaceRule struct {
 	ID    string `json:"id"`
 	Short string `json:"short"`
 	// Sentence is the rule as a sentence, and Subject the rule itself.
-	Sentence string            `json:"sentence"`
-	Subject  contextop.Subject `json:"subject"`
+	Sentence string          `json:"sentence"`
+	Subject  optypes.Subject `json:"subject"`
 	// Project is the project the rule was decided in, and ProjectName what a
 	// person calls it.
 	Project     string `json:"project"`
@@ -512,7 +514,7 @@ func contextActivityGroup(r contextop.Record) string {
 	}
 	kind := r.Actor.Kind
 	if kind == "" {
-		kind = contextop.ActorPerson
+		kind = optypes.ActorPerson
 	}
 	return "actor:" + string(kind) + "/" + r.Actor.Name + ":" + r.At.Local().Format(time.DateOnly)
 }
@@ -667,12 +669,12 @@ func digestUsage(preferred string, rejected []string, preferredCount, rejectedCo
 
 // seenBy returns the records as the person reading them sees them
 // (rulesview.SeenBy).
-func seenBy(records []contextop.Record, reader contextop.Actor) []contextop.Record {
+func seenBy(records []contextop.Record, reader optypes.Actor) []contextop.Record {
 	return rulesview.SeenBy(records, reader)
 }
 
 // actorPhrase names an actor in a sentence (rulesview.ActorPhrase).
-func actorPhrase(a contextop.Actor, possessive bool) string {
+func actorPhrase(a optypes.Actor, possessive bool) string {
 	return rulesview.ActorPhrase(a, possessive)
 }
 
@@ -821,7 +823,7 @@ func loadDigestMarkers() contextDigestMarkers {
 // is.
 func (a *App) NoteContextDigestRead(d ContextDigest) error {
 	resolved, err := a.commandActor()
-	if err != nil || resolved.Actor.Kind != contextop.ActorPerson {
+	if err != nil || resolved.Actor.Kind != optypes.ActorPerson {
 		return nil //nolint:nilerr // an actor that cannot be resolved is no person
 	}
 	_, err = MarkContextDigestSeen(workspace.ProjectKey(d.Project), time.Now().UTC())

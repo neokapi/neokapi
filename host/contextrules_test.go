@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -103,9 +104,9 @@ func TestContextAnswerTextIsTaskShaped(t *testing.T) {
 		VoiceBrief: coreprofile.RenderVoiceBrief(voice),
 		Voice:      &ContextVoice{Name: "Fernwell"},
 		Suggestions: []ContextSuggestion{
-			{Kind: string(contextop.SubjectNote), Text: "Quickcast is the forecast feature, one word", SuggestedBy: "claude-code",
-				Evidence: []contextop.Evidence{{Path: "README.md", Quote: "Quickcast"}}},
-			{Kind: string(contextop.SubjectTerm), Term: "seat", Replacement: "person", SuggestedBy: "codex"},
+			{Kind: string(optypes.SubjectNote), Text: "Quickcast is the forecast feature, one word", SuggestedBy: "claude-code",
+				Evidence: []optypes.Evidence{{Path: "README.md", Quote: "Quickcast"}}},
+			{Kind: string(optypes.SubjectTerm), Term: "seat", Replacement: "person", SuggestedBy: "codex"},
 		},
 		Notes: []string{"project scope: concept relations, revisions and market scoping live in a connected workspace"},
 	}

@@ -3,6 +3,8 @@ package termslog
 import (
 	"fmt"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -28,7 +30,7 @@ func NeedPermission(n contextop.Need) (platauth.Permission, bool) {
 // SubjectPermission is the permission a decision about a subject of kind
 // needs (contextop.SubjectNeed). ok is false for a subject kind the registry
 // does not declare, which nobody may decide about.
-func SubjectPermission(kind contextop.SubjectKind) (platauth.Permission, bool) {
+func SubjectPermission(kind optypes.SubjectKind) (platauth.Permission, bool) {
 	need, ok := contextop.SubjectNeed(kind)
 	if !ok {
 		return 0, false

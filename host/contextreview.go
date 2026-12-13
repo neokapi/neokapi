@@ -7,7 +7,8 @@ import (
 	"io"
 	"slices"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/host/screens"
 )
 
@@ -25,7 +26,7 @@ const ContextReviewAll = "all"
 type ContextReviewRequest struct {
 	// Actor is who is deciding. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go). Only a person decides.
-	Actor contextop.Actor
+	Actor optypes.Actor
 	// Project is the recipe path.
 	Project string
 	// Keep names the suggestions to keep. A rule already in force named here
@@ -157,7 +158,7 @@ func (a *App) DecideContextReview(ctx context.Context, req ContextReviewRequest)
 		if err != nil {
 			return out, err
 		}
-		if subject.Established && subject.Status == contextop.StatusEstablished && req.WidenTo != "" {
+		if subject.Established && subject.Status == optypes.StatusEstablished && req.WidenTo != "" {
 			widened, werr := a.WidenContextOperation(ctx, ContextWidenRequest{
 				Actor: req.Actor, Project: req.Project, ID: id, To: req.WidenTo, Note: req.Note,
 			})

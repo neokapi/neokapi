@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -91,7 +93,7 @@ func TestAPersonsDayListsNoRuns(t *testing.T) {
 	person := contextop.Record{
 		ID:      "op-1",
 		Project: "kapimart",
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: "ana"},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: "ana"},
 		Kind:    contextop.KindObserve,
 		At:      at,
 	}
@@ -106,7 +108,7 @@ func checkRecord(id, session string, at time.Time, run contextop.CheckRun) conte
 	return contextop.Record{
 		ID:      id,
 		Project: "kapimart",
-		Actor:   contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: session},
+		Actor:   optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: session},
 		Kind:    contextop.KindCheck,
 		At:      at,
 		Check:   &run,

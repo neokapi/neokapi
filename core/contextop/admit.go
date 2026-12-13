@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -71,7 +73,7 @@ func systemWrite(ctx context.Context, a Authority, op workspace.Op) bool {
 // AdmitPrincipal is who appends: the actor PersonDecides judges, and what it
 // may do. An actor with no kind is unattributed, and refused.
 type AdmitPrincipal struct {
-	Actor     Actor
+	Actor     optypes.Actor
 	Authority Authority
 }
 
@@ -108,7 +110,7 @@ type AdmitProject struct {
 	// (PayloadActor), the zero Actor when it records none. An error refuses
 	// the append. Nil checks nothing. An operation the log holds is not
 	// checked: it arrives again as it was admitted.
-	Recorded func(ctx context.Context, op workspace.Op, actor Actor) error
+	Recorded func(ctx context.Context, op workspace.Op, actor optypes.Actor) error
 }
 
 // Admission is what Admit hands a log transaction to write, all of it or
@@ -601,11 +603,11 @@ func landingOf(ctx context.Context, project AdmitProject, op workspace.Op, rule 
 // actorOf is the actor PersonDecides judges an operation by: the
 // principal's, unless the principal is a person and the operation's payload
 // names an agent or a tool. A payload may narrow who acts, never widen it.
-func actorOf(principal Actor, op workspace.Op, rule KindRule) Actor {
-	if principal.Kind != ActorPerson || !rule.Context() {
+func actorOf(principal optypes.Actor, op workspace.Op, rule KindRule) optypes.Actor {
+	if principal.Kind != optypes.ActorPerson || !rule.Context() {
 		return principal
 	}
-	if a := PayloadActor(op); a.Kind != "" && a.Kind != ActorPerson {
+	if a := PayloadActor(op); a.Kind != "" && a.Kind != optypes.ActorPerson {
 		return a
 	}
 	return principal
@@ -613,12 +615,12 @@ func actorOf(principal Actor, op workspace.Op, rule KindRule) Actor {
 
 // PayloadActor is the actor an operation's payload records under "actor",
 // the zero Actor when it records none or cannot be read.
-func PayloadActor(op workspace.Op) Actor {
+func PayloadActor(op workspace.Op) optypes.Actor {
 	var body struct {
-		Actor Actor `json:"actor"`
+		Actor optypes.Actor `json:"actor"`
 	}
 	if len(op.Payload) == 0 || json.Unmarshal(op.Payload, &body) != nil {
-		return Actor{}
+		return optypes.Actor{}
 	}
 	return body.Actor
 }
@@ -628,7 +630,7 @@ func PayloadActor(op workspace.Op) Actor {
 // widens too. A withdrawal is its author's to decide in the ledger that
 // records it, against the suggestion it takes back, so admission asks
 // nothing of it; nor of a write that governs nothing outside the ledger.
-func transitionOf(actor Actor, op workspace.Op, rule KindRule) (Transition, bool) {
+func transitionOf(actor optypes.Actor, op workspace.Op, rule KindRule) (Transition, bool) {
 	if !rule.Context() {
 		if !rule.Governs() {
 			return Transition{}, false

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/rulesview"
 )
@@ -74,7 +76,7 @@ func (r ContextSettleResult) FormatText(w io.Writer) error {
 }
 
 // mergeActor is who records a merge signal: a tool acting for the merge.
-var mergeActor = contextop.Actor{Kind: contextop.ActorTool, Name: "merge"}
+var mergeActor = optypes.Actor{Kind: optypes.ActorTool, Name: "merge"}
 
 // SettleContext records the evidence a merge carries, when one is named, and
 // establishes every suggestion the log now supports. It is idempotent: the
@@ -156,7 +158,7 @@ func (s *contextOpsSession) recordMerge(ctx context.Context, req ContextSettleRe
 		preferred, rejected := 0, 0
 		use, avoid := rulesview.FormMatcher([]string{rule.Replacement}, rule.MatchesCase()), rulesview.FormMatcher(append([]string{rule.Term}, rule.Forms...), rule.MatchesCase())
 		for _, f := range files {
-			if _, scope := s.basisAt([]contextop.Evidence{{Path: f.path}}); !r.Scope.CoversIn(s.proj.AxisSpace(), scope.Coordinates) {
+			if _, scope := s.basisAt([]optypes.Evidence{{Path: f.path}}); !r.Scope.CoversIn(s.proj.AxisSpace(), scope.Coordinates) {
 				continue
 			}
 			preferred += countLines(f.added, use)

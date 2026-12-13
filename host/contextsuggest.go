@@ -14,6 +14,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -105,7 +107,7 @@ type SuggestedFinding struct {
 	// Sentence is the suggestion in the words the review queue shows.
 	Sentence string `json:"sentence"`
 	// Subject is what is recorded.
-	Subject contextop.Subject `json:"subject"`
+	Subject optypes.Subject `json:"subject"`
 	// Forms are the spellings of a word, or the pack words found, each with
 	// its counts. The first spelling of a word is the one proposed.
 	Forms []SuggestedForm `json:"forms,omitempty"`
@@ -121,7 +123,7 @@ type SuggestedFinding struct {
 	Blocks int      `json:"blocks"`
 	Files  []string `json:"files"`
 	// Quote is one place it was seen.
-	Quote *contextop.Evidence `json:"quote,omitempty"`
+	Quote *optypes.Evidence `json:"quote,omitempty"`
 }
 
 // SuggestedForm is one spelling of a word, or one pack word, with where the
@@ -446,7 +448,7 @@ type suggestFinding struct {
 	// signature is what the finding says, so a later run can tell whether
 	// the files changed it.
 	signature string
-	subject   contextop.Subject
+	subject   optypes.Subject
 	// note is what the record carries in its note.
 	note     string
 	forms    []SuggestedForm
@@ -456,7 +458,7 @@ type suggestFinding struct {
 	value    string
 	blocks   int
 	files    []string
-	evidence []contextop.Evidence
+	evidence []optypes.Evidence
 	// usage is the count a spelling finding's usage signal records.
 	usage *contextop.Signal
 }
@@ -776,14 +778,14 @@ func spellingFinding(c suggestCorpus, key string, forms map[string]*variantCount
 	fd.blocks = len(blocks)
 
 	rule := contextop.ObservedRule(list[0].written, others)
-	fd.subject = contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule, Text: spellingCounts(fd.forms)}
+	fd.subject = optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule, Text: spellingCounts(fd.forms)}
 	fd.signature = ruleSignature(rule)
 
 	// The block quoted shows an avoided form, so its file comes first; the
 	// other files that write an avoided form follow, since they are where the
 	// rule would report, and then the files that write the form to use.
 	sample := c.blocks[list[1].v.sample]
-	evidence := []contextop.Evidence{{Path: sample.file, Quote: quoteAround(sample.plain, list[1].written)}}
+	evidence := []optypes.Evidence{{Path: sample.file, Quote: quoteAround(sample.plain, list[1].written)}}
 	named := map[string]bool{sample.file: true}
 	order := append(slices.Clone(list[1:]), list[0])
 	for _, r := range order {
@@ -792,7 +794,7 @@ func spellingFinding(c suggestCorpus, key string, forms map[string]*variantCount
 				continue
 			}
 			named[f] = true
-			evidence = append(evidence, contextop.Evidence{Path: f})
+			evidence = append(evidence, optypes.Evidence{Path: f})
 		}
 	}
 	fd.evidence = evidence
@@ -945,7 +947,7 @@ func packFindings(c suggestCorpus) ([]suggestFinding, error) {
 		}
 		fd.signature = strings.Join(slices.Sorted(slices.Values(words)), ", ")
 		fd.note = suggestNotePack(name) + fd.signature
-		fd.subject = contextop.Subject{Kind: contextop.SubjectNote, Text: fmt.Sprintf(
+		fd.subject = optypes.Subject{Kind: optypes.SubjectNote, Text: fmt.Sprintf(
 			"%d words on the %s starter pack's avoid list appear in the files: %s, in %s across %s.",
 			len(found), name, andList(counted), countWord(fd.blocks, "block", "blocks"), countWord(len(fd.files), "file", "files"))}
 		fd.evidence = fileEvidence(fd.files, c.blocks[sample], found[0].Form)
@@ -956,13 +958,13 @@ func packFindings(c suggestCorpus) ([]suggestFinding, error) {
 
 // fileEvidence names the files a finding was seen in, the sample block's file
 // first and quoted.
-func fileEvidence(files []string, sample suggestBlock, form string) []contextop.Evidence {
-	out := []contextop.Evidence{{Path: sample.file, Quote: quoteAround(sample.plain, form)}}
+func fileEvidence(files []string, sample suggestBlock, form string) []optypes.Evidence {
+	out := []optypes.Evidence{{Path: sample.file, Quote: quoteAround(sample.plain, form)}}
 	for _, f := range files {
 		if f == sample.file || len(out) == maxSuggestEvidence {
 			continue
 		}
-		out = append(out, contextop.Evidence{Path: f})
+		out = append(out, optypes.Evidence{Path: f})
 	}
 	return out
 }
@@ -1041,7 +1043,7 @@ func addressFinding(c suggestCorpus) (suggestFinding, bool) {
 		blocks:    you,
 		files:     slices.Sorted(maps.Keys(files)),
 	}
-	fd.subject = contextop.Subject{Kind: contextop.SubjectNote, Text: fmt.Sprintf(
+	fd.subject = optypes.Subject{Kind: optypes.SubjectNote, Text: fmt.Sprintf(
 		"The reader is addressed as you (person_pov: second): %d of %d blocks with a personal pronoun contain you, and none contains we.",
 		you, any)}
 	fd.evidence = fileEvidence(fd.files, c.blocks[sample], "you")
@@ -1056,7 +1058,7 @@ type suggestFiler struct {
 	s *contextOpsSession
 	// actor files the findings: kapi for the pass over the files, kapi with
 	// the model's name for the deeper look (ai).
-	actor   contextop.Actor
+	actor   optypes.Actor
 	ai      bool
 	records []contextop.Record
 	dry     bool
@@ -1149,7 +1151,7 @@ func (f *suggestFiler) file(ctx context.Context, fd suggestFinding) (SuggestedFi
 	case prior == nil && f.known(fd):
 		out.Outcome = SuggestKnown
 		return out, nil
-	case prior != nil && (f.signature(*prior) == fd.signature || prior.Established || prior.Status != contextop.StatusSuggested ||
+	case prior != nil && (f.signature(*prior) == fd.signature || prior.Established || prior.Status != optypes.StatusSuggested ||
 		prior.Actor != f.actor):
 		// Unchanged, or no longer the pass's to change: a person kept it, it
 		// waits on a choice between two sides, or another model filed it, and
@@ -1224,7 +1226,7 @@ func (f *suggestFiler) prior(fd suggestFinding) (answering, dropped *contextop.R
 		}
 		mine := f.mine(*r)
 		othersDrop := fd.kind == SuggestKindSpelling || fd.kind == SuggestKindAddress || f.ai
-		if !mine && !(othersDrop && r.Status == contextop.StatusDropped) {
+		if !mine && !(othersDrop && r.Status == optypes.StatusDropped) {
 			continue
 		}
 		key := f.keyOf(*r)
@@ -1241,7 +1243,7 @@ func (f *suggestFiler) prior(fd suggestFinding) (answering, dropped *contextop.R
 			if answering == nil {
 				answering = r
 			}
-		case r.Status == contextop.StatusDropped:
+		case r.Status == optypes.StatusDropped:
 			if dropped == nil && answering == nil {
 				dropped = r
 			}
@@ -1254,13 +1256,13 @@ func (f *suggestFiler) prior(fd suggestFinding) (answering, dropped *contextop.R
 // suggestFinding.key uses; empty for anything else.
 func (f *suggestFiler) keyOf(r contextop.Record) string {
 	switch r.Subject.Kind {
-	case contextop.SubjectTerm:
+	case optypes.SubjectTerm:
 		rule, ok := r.Rule()
 		if !ok || rule.Replacement == "" {
 			return ""
 		}
 		return "spelling:" + rulesview.SpellingKey(rule.Replacement)
-	case contextop.SubjectNote:
+	case optypes.SubjectNote:
 		switch {
 		case r.Note == suggestNoteAddress:
 			return "address:second"
@@ -1281,10 +1283,10 @@ func (f *suggestFiler) keyOf(r contextop.Record) string {
 // suggestFinding.signature uses.
 func (f *suggestFiler) signature(r contextop.Record) string {
 	switch r.Subject.Kind {
-	case contextop.SubjectTerm:
+	case optypes.SubjectTerm:
 		rule, _ := r.Rule()
 		return ruleSignature(rule)
-	case contextop.SubjectNote:
+	case optypes.SubjectNote:
 		if r.Note == suggestNoteAddress {
 			return "second"
 		}
@@ -1388,7 +1390,7 @@ func (f *suggestFiler) pointOf(files []string) (contextop.Basis, contextop.Scope
 	for i, file := range files {
 		p, ok := f.scopes[file]
 		if !ok {
-			p.basis, p.scope = f.s.basisAt([]contextop.Evidence{{Path: file}})
+			p.basis, p.scope = f.s.basisAt([]optypes.Evidence{{Path: file}})
 			f.scopes[file] = p
 		}
 		if i == 0 {

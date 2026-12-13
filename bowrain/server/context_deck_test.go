@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/labstack/echo/v5"
@@ -276,7 +278,7 @@ func TestContextDeck_Decide_SQLite(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, records, 3)
 	for _, r := range records {
-		assert.Equal(t, contextop.ActorPerson, r.Actor.Kind)
+		assert.Equal(t, optypes.ActorPerson, r.Actor.Kind)
 		assert.Equal(t, contextop.VerdictKeep, r.Attest.Verdict)
 	}
 }
@@ -390,23 +392,23 @@ func TestOpAuthor(t *testing.T) {
 		agent bool
 		host  string
 	}{
-		{"an agent", contextop.Record{Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s1"}}, true, ""},
-		{"a tool", contextop.Record{Actor: contextop.Actor{Kind: contextop.ActorTool, Name: "settle"}}, true, ""},
-		{"a person", contextop.Record{Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"}}, false, ""},
+		{"an agent", contextop.Record{Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s1"}}, true, ""},
+		{"a tool", contextop.Record{Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "settle"}}, true, ""},
+		{"a person", contextop.Record{Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"}}, false, ""},
 		{"a person in an agent host's shell", contextop.Record{
-			Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"},
+			Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"},
 			Note:  "recorded as a person in a claude-code shell",
 		}, true, "claude-code"},
 		{"a person with a note of their own before it", contextop.Record{
-			Actor: contextop.Actor{Kind: contextop.ActorPerson},
+			Actor: optypes.Actor{Kind: optypes.ActorPerson},
 			Note:  "fixed the casing (recorded as a person in a codex shell)",
 		}, true, "codex"},
 		{"a person whose own note says the words", contextop.Record{
-			Actor: contextop.Actor{Kind: contextop.ActorPerson},
+			Actor: optypes.Actor{Kind: optypes.ActorPerson},
 			Note:  "I was recorded as a person in a bash shell",
 		}, false, ""},
 		{"a person in an agent host's shell, held on the actor", contextop.Record{
-			Actor: contextop.Actor{Kind: contextop.ActorPerson, AgentHost: "codex"},
+			Actor: optypes.Actor{Kind: optypes.ActorPerson, AgentHost: "codex"},
 			Note:  "fixed the casing",
 		}, true, "codex"},
 	}
@@ -435,7 +437,7 @@ func TestContextDeckCardJudge(t *testing.T) {
 		{"an agent's rule", contextDeckAuthor{Kind: "agent", AgentAuthored: true}, deckKindTermRule, "established",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, contextop.BasisAgentAuthored, false, []string{"keep", "reject", "later"}},
 		{"a tool's rule, read by the member who issued its token",
-			opAuthor(contextop.Record{Actor: contextop.Actor{Kind: contextop.ActorTool, Name: "dogfood-sync", OnBehalfOf: "Ada"}}),
+			opAuthor(contextop.Record{Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "dogfood-sync", OnBehalfOf: "Ada"}}),
 			deckKindTermRule, "established",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, contextop.BasisAgentAuthored, false, []string{"keep", "reject", "later"}},
 		{"another person's rule", contextDeckAuthor{Kind: "person", Name: "Bea"}, deckKindTermRule, "established",
@@ -478,7 +480,7 @@ func TestOriginNoteDropsTheHostMarker(t *testing.T) {
 	assert.Equal(t, "fixed the casing;", originNote(legacy("fixed the casing; (recorded as a person in a codex shell)")), "the person's text is kept as typed")
 	assert.Equal(t, "I was recorded as a person in a bash shell", originNote(legacy("I was recorded as a person in a bash shell")))
 
-	held := contextop.Record{Note: "fixed the casing", Actor: contextop.Actor{Kind: contextop.ActorPerson, AgentHost: "codex"}}
+	held := contextop.Record{Note: "fixed the casing", Actor: optypes.Actor{Kind: optypes.ActorPerson, AgentHost: "codex"}}
 	assert.Equal(t, "fixed the casing", originNote(held))
 	assert.Equal(t, "codex", opAuthor(held).Host, "the author carries the host either way")
 	assert.Equal(t, "codex", opAuthor(legacy("recorded as a person in a codex shell")).Host)
@@ -497,7 +499,7 @@ func TestVoiceEditHistoryFindsTheWriteThatAddedARule(t *testing.T) {
 	first := contextop.Record{ID: "op1", At: t0, Voice: &contextop.VoiceEdit{Profile: "docs"}}
 	second := contextop.Record{
 		ID: "op2", At: t0.Add(time.Hour),
-		Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "u1"},
+		Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "u1"},
 		Note:  "recorded as a person in a claude-code shell",
 		Voice: &contextop.VoiceEdit{Profile: "docs", Previous: "name: Docs\nstyle:\n  prohibited_patterns:\n    - regex: '\\bleverage\\b'\n      description: no leverage\n"},
 	}

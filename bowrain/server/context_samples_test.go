@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -25,24 +27,24 @@ func ledgerOp(t *testing.T, id string, kind contextop.Kind, body map[string]any)
 // a keep read from the operation it keeps, and no more than the bound.
 func TestSampleLedgerOps(t *testing.T) {
 	rule := func(term, replacement string) map[string]any {
-		return map[string]any{"subject": contextop.Subject{
-			Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: term, Replacement: replacement},
+		return map[string]any{"subject": optypes.Subject{
+			Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: term, Replacement: replacement},
 		}}
 	}
 	ops := []workspace.Op{
 		ledgerOp(t, "o1", contextop.KindObserve, rule("translation memory", "content memory")),
 		ledgerOp(t, "o2", contextop.KindKeep, map[string]any{"target": "held"}),
-		ledgerOp(t, "o3", contextop.KindObserve, map[string]any{"subject": contextop.Subject{
-			Kind: contextop.SubjectNote, Text: strings.Repeat("a", 200),
+		ledgerOp(t, "o3", contextop.KindObserve, map[string]any{"subject": optypes.Subject{
+			Kind: optypes.SubjectNote, Text: strings.Repeat("a", 200),
 		}}),
 		ledgerOp(t, "o4", contextop.KindObserve, rule("glossary", "terms")),
 	}
 	var change platev.ContextChange
-	sampleLedgerOps(&change, ops, func(id string) (contextop.Subject, bool) {
+	sampleLedgerOps(&change, ops, func(id string) (optypes.Subject, bool) {
 		if id != "held" {
-			return contextop.Subject{}, false
+			return optypes.Subject{}, false
 		}
-		return contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "Quick cast", Replacement: "Quickcast"}}, true
+		return optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "Quick cast", Replacement: "Quickcast"}}, true
 	})
 
 	require.Len(t, change.Samples, platev.MaxContextSamples)

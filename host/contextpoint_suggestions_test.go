@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -27,8 +29,8 @@ func TestContextSuggestions_NameTheOperationThatHoldsHere(t *testing.T) {
 	record := func(id, market string, from *time.Time) contextop.Record {
 		r := rule
 		return contextop.Record{
-			ID: id, Kind: contextop.KindObserve, Status: contextop.StatusSuggested,
-			Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &r},
+			ID: id, Kind: contextop.KindObserve, Status: optypes.StatusSuggested,
+			Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &r},
 			Scope:   contextop.Scope{Coordinates: map[string]string{"market": market}, ValidFrom: from},
 		}
 	}

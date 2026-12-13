@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/profile"
@@ -149,7 +151,7 @@ func (n *nav) voice(ctx context.Context, name string, ans *NeighboursAnswer) err
 		shelf := Shelf{Relation: "suggestions", Kind: KindOperation, Items: []Item{}, Note: why}
 		all := []Item{}
 		for _, r := range records {
-			if r.Status != contextop.StatusSuggested {
+			if r.Status != optypes.StatusSuggested {
 				continue
 			}
 			for _, e := range r.Evidence {

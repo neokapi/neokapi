@@ -127,7 +127,7 @@ var FeedKinds = []FeedKind{
 }
 
 // The actor kinds a feed entry names, in the vocabulary of
-// contextop.ActorKind.
+// optypes.ActorKind.
 const (
 	ActorKindPerson = "person"
 	ActorKindAgent  = "agent"
