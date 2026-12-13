@@ -118,6 +118,63 @@ function heldTo(source: Run[], target: readonly Run[]): Run[] {
   });
 }
 
+const ARGUMENT = /^\s*(\/?=?[A-Za-z_][A-Za-z0-9_.-]*)\s*(?:,\s*([A-Za-z]+)\s*)?(?:,|$)/;
+const PRINTF = /%[-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]/g;
+
+/**
+ * The tokens of a message that opens a picker, read as ICU reads it: each
+ * argument and marker the message or a branch of one of its pickers mentions,
+ * and the printf verbs of its text. A branch body is a sub-message, not a
+ * token, so a one-word branch such as `other {Gjestevisning}` is read as the
+ * word it holds, though it is spelled like an argument.
+ */
+function messageTokens(text: string): Set<string> {
+  const out = new Set<string>(text.match(PRINTF) ?? []);
+  readMessage(text, 0, out);
+  return out;
+}
+
+/** Reads a message from start to its closing brace or the end, and returns where it stopped. */
+function readMessage(text: string, start: number, out: Set<string>): number {
+  let i = start;
+  while (i < text.length && text[i] !== "}") {
+    if (text[i] !== "{") {
+      i++;
+      continue;
+    }
+    const end = closingBrace(text, i);
+    const inner = text.slice(i + 1, end);
+    const arg = ARGUMENT.exec(inner);
+    if (arg && /^(?:plural|select|selectordinal)$/.test(arg[2] ?? "")) {
+      readBranches(text, i + 1 + arg[0].length, end, out);
+    } else if (arg && arg[2] === undefined && !inner.includes(",")) {
+      out.add(`{${arg[1]}}`);
+    }
+    i = end + 1;
+  }
+  return i;
+}
+
+/** Reads the `key {message}` pairs of a picker between start and end. */
+function readBranches(text: string, start: number, end: number, out: Set<string>): void {
+  let i = start;
+  while (i < end) {
+    const open = text.indexOf("{", i);
+    if (open === -1 || open >= end) return;
+    i = readMessage(text, open + 1, out) + 1;
+  }
+}
+
+/** The index of the brace that closes the one at start, or the end of the text. */
+function closingBrace(text: string, start: number): number {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return i;
+  }
+  return text.length;
+}
+
 function matchSet(re: RegExp, text: string): Set<string> {
   return new Set([...text.matchAll(re)].map((m) => m[0]));
 }
@@ -165,16 +222,16 @@ function sameSet(want: Set<string>, got: Set<string>): boolean {
  * lossy. What such a target owes is the picker's head and every argument
  * inside it, both by presence: a flattened plural loses the head, and a renamed
  * argument resolves against nothing at render time. Branch bodies are not
- * tokens, which the narrow braced form above already reflects, so the text a
- * translator writes inside a branch is theirs to change.
+ * tokens, and `messageTokens` reads them as ICU does, so the text a translator
+ * writes inside a branch is theirs to change, a single word included.
  */
 function carriesItsPlaceholders(sourceText: string, targetText: string): boolean {
   if (hasICUSyntax(sourceText) || hasICUSyntax(targetText)) {
     const wantHeads = matchSet(PICKER_HEAD, sourceText);
     const gotHeads = matchSet(PICKER_HEAD, targetText);
     if (wantHeads.size > 0 || gotHeads.size > 0) {
-      const want = matchSet(TOKEN, sourceText);
-      const got = matchSet(TOKEN, targetText);
+      const want = messageTokens(sourceText);
+      const got = messageTokens(targetText);
       // The argument a picker is made on is carried as the picker's head.
       const picked = new Set<string>();
       for (const head of madePickers(wantHeads, gotHeads, want)) {

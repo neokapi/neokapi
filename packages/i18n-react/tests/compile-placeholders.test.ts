@@ -196,6 +196,66 @@ describe("compile — a target keeps its source's placeholders or it does not sh
     expect(dict.fewer).toBe("{count, plural, other {# filer}}");
   });
 
+  // A one-word branch is spelled like an argument, `{Gjestevisning}`, and is
+  // still a sub-message: the words a translator writes in a branch are theirs.
+  it("ships a select whose target writes a one-word case", async () => {
+    const dict = await compile([
+      block({
+        hash: "oneword",
+        source: [
+          {
+            select: {
+              pivot: "role",
+              cases: { admin: [{ text: "Admin view" }], other: [{ text: "Guest view" }] },
+            },
+          },
+        ],
+        targets: {
+          nb: [
+            {
+              select: {
+                pivot: "role",
+                cases: { admin: [{ text: "Adminvisning" }], other: [{ text: "Gjestevisning" }] },
+              },
+            },
+          ],
+        },
+      }),
+    ]);
+    expect(dict.oneword).toBe("{role, select, admin {Adminvisning} other {Gjestevisning}}");
+  });
+
+  // Reading a branch as a sub-message still reads the arguments inside it.
+  it("leaves out a select that dropped an argument beside a one-word case", async () => {
+    const dict = await compile([
+      block({
+        hash: "onewordhole",
+        source: [
+          {
+            select: {
+              pivot: "role",
+              cases: {
+                admin: [{ text: "Admin " }, { ph: { id: "1", equiv: "name" } }],
+                other: [{ text: "Guest view" }],
+              },
+            },
+          },
+        ],
+        targets: {
+          nb: [
+            {
+              select: {
+                pivot: "role",
+                cases: { admin: [{ text: "Admin" }], other: [{ text: "Gjestevisning" }] },
+              },
+            },
+          ],
+        },
+      }),
+    ]);
+    expect(dict).not.toHaveProperty("onewordhole");
+  });
+
   // A picker whose argument the target renamed resolves against nothing at
   // render time, so it is as lost as a dropped token.
   it("leaves out one that renamed the picker's argument", async () => {
