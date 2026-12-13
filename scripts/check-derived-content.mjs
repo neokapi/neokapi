@@ -348,8 +348,41 @@ function placeholderDelta(source, target) {
     if (at === -1) missing.push(token);
     else rest.splice(at, 1);
   }
-  if (missing.length === 0 && rest.length === 0) return null;
-  return { missing, extra: rest };
+  const made = madePickers(source, target, rest);
+  const extra = rest.filter((token) => !made.has(token));
+  // A flat source is unambiguous about its arguments, so a translation that
+  // made it a picker still owes each one it did not pick on.
+  if (made.size > 0) {
+    const targetTokens = new Set(tokens(target));
+    const picked = new Set([...made].map((head) => `{${HEAD_ARG.exec(head)[1]}}`));
+    for (const token of new Set(tokens(source))) {
+      if (!picked.has(token) && !targetTokens.has(token)) missing.push(token);
+    }
+  }
+  if (missing.length === 0 && extra.length === 0) return null;
+  return { missing, extra };
+}
+
+/** The argument a picker head opens on: `{count, plural` names `count`. */
+const HEAD_ARG = /^\{\s*([A-Za-z_][A-Za-z0-9_.-]*)/;
+
+/**
+ * The picker heads a translation opened on an argument its source has as a
+ * plain placeholder, from the heads the source does not account for. A flat
+ * `{count} files` may be translated as `{count, plural, one {# fil} other {#
+ * filer}}`: the editor's Make plural writes exactly that, because the
+ * translation's language needs the categories the source's did not. Only a
+ * flat source makes one: a source picker's head is owed as it stands.
+ */
+function madePickers(source, target, heads) {
+  if (hasPicker(source)) return new Set();
+  const plain = new Set(tokens(source));
+  return new Set(
+    heads.filter((token) => {
+      const arg = token.includes(",") ? HEAD_ARG.exec(token)?.[1] : undefined;
+      return arg !== undefined && plain.has(`{${arg}}`);
+    }),
+  );
 }
 
 // ── documents ────────────────────────────────────────────────────────────────
@@ -907,6 +940,30 @@ function selfTest() {
       source: "{gender, select, male {he} other {they}}",
       target: "{kjonn, select, other {de}}",
       want: { missing: ["{gender, select"], extra: ["{kjonn, select"] },
+    },
+    {
+      label: "a flat message made plural on its own placeholder is sound",
+      source: "{count} files",
+      target: "{count, plural, one {# fil} other {# filer}}",
+      want: null,
+    },
+    {
+      label: "a flat message made plural still owes its other placeholders",
+      source: "{count} files for {user}",
+      target: "{count, plural, one {# fil} other {# filer}}",
+      want: { missing: ["{user}"], extra: [] },
+    },
+    {
+      label: "a picker on an argument the source never had is refused",
+      source: "{count} files",
+      target: "{total, plural, other {{count} filer}}",
+      want: { missing: [], extra: ["{total, plural"] },
+    },
+    {
+      label: "a plural source flattened in translation is refused",
+      source: "{count, plural, one {# file} other {# files}}",
+      target: "{count} filer",
+      want: { missing: ["{count, plural"], extra: [] },
     },
     {
       label: "an element marker dropped from inside a plural is refused",
