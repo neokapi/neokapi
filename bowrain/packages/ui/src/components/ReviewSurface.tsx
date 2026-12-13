@@ -39,7 +39,7 @@ import {
   type BlockStatus,
   type TargetStatusSnapshot,
 } from "@neokapi/editor";
-import { setTranslation } from "../api/contentChanges";
+import { translationOps } from "../api/contentChanges";
 import { ChangePrompts } from "./editor/ChangePrompts";
 import { useLocales } from "../hooks/useLocales";
 import { useCallerPermissions } from "../hooks/useCallerPermissions";
@@ -49,7 +49,7 @@ import { ProblemsPanel } from "./editor/ProblemsPanel";
 import { ApplyMemoryDialog } from "./review/ApplyMemoryDialog";
 import { ReviewInspector } from "./review/ReviewInspector";
 import { blocksToContentTree, type BlockEvidence } from "../preview/toContentTree";
-import type { UnifiedSaveResult } from "./UnifiedTargetEditor";
+import type { TargetSaveResult } from "./TargetEditor";
 import { Check, AlertTriangle } from "./icons";
 
 interface ReviewSurfaceProps {
@@ -499,22 +499,14 @@ export function ReviewSurface({
   // makes: a change set on the revision the reviewer read, with the status the
   // change service derives.
   const saveTarget = useCallback(
-    async (block: BlockInfo, result: UnifiedSaveResult) => {
+    async (block: BlockInfo, result: TargetSaveResult) => {
       const fail = (e: unknown) => setError({ title: "Couldn't save the translation", cause: e });
       try {
         const saved = savedTranslation(result);
         // A held change leaves the editor open on the reviewer's wording until
         // they answer the prompt: keeping the current translation closes it.
         await changes.sender.send(
-          [
-            setTranslation(
-              fileName,
-              block,
-              targetLocale,
-              { runs: saved.runs },
-              renderedRevision(block, targetLocale),
-            ),
-          ],
+          translationOps(fileName, block, targetLocale, { runs: saved.runs, edits: result.edits }),
           {
             context: { action: "save", locale: targetLocale, mine: saved.mine },
             onApplied: (res) => {

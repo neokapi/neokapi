@@ -50,3 +50,5 @@ export type {
 
 export { savedRuns, savedTranslation, statusAfterEdit, withSavedTranslation } from "./saved";
 export type { SavedTranslation } from "./saved";
+
+export { placeholderTextRuns, pluralEdit, selectEdit } from "./structure";

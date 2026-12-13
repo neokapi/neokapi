@@ -87,7 +87,7 @@ describe("fromEditorText — an edit back into runs", () => {
   it("reads a plural edited as ICU text back as one text run", () => {
     // A flat editor has no per-form affordance: the ICU spelling it showed is
     // the text it gives back. A translation that is one plural never comes
-    // through here; UnifiedTargetEditor opens one editor per form.
+    // through here; EditionEditor opens one editor per form.
     const { codedText, spans } = toEditorText([SAMPLE.plural]);
     expect(fromEditorText(codedText, spans)).toEqual([
       { text: "{n, plural, one {one item} other {items}}" },

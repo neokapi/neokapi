@@ -488,6 +488,7 @@ func (w *workset) checkCodes(ref, out, restorable []model.Run, res *OpResult) *E
 	if sameCodeKeys(ref, out) {
 		return nil // the same codes in the same order: nothing to check
 	}
+	ref = model.HeldToPluralForms(ref, out)
 	refIdx := map[codeKey]model.Run{}
 	indexCodes(ref, refIdx)
 	indexCodes(restorable, refIdx)

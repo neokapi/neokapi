@@ -14,7 +14,7 @@ import type {
 import type { VisualEditorMode, PreviewContentMode } from "./visual-editor-types";
 import { DocumentPreview } from "./DocumentPreview";
 import { VisualEditorCard } from "./VisualEditorCard";
-import type { UnifiedSaveResult, UnifiedTargetEditorHandle } from "../UnifiedTargetEditor";
+import type { TargetSaveResult, TargetEditorHandle } from "../TargetEditor";
 import { TermSidebar } from "./TermSidebar";
 import { ProblemsPanel } from "./ProblemsPanel";
 import { useVisualEditorKeyboard } from "./useVisualEditorKeyboard";
@@ -38,7 +38,7 @@ interface VisualEditorLayoutProps {
   targetLocale: string;
   onNavigate: (index: number) => void;
   onStartEditing: () => void;
-  onSave: (result: UnifiedSaveResult) => void | Promise<void>;
+  onSave: (result: TargetSaveResult) => void | Promise<void>;
   onCancelEditing: () => void;
   onApprove: () => void;
   onReject: () => void;
@@ -64,7 +64,7 @@ interface VisualEditorLayoutProps {
   // Term creation (enrich mode)
   onTermCreate?: (req: AddConceptRequest) => Promise<void>;
   /** Ref receiving the open target editor's imperative handle (term insert at cursor). */
-  targetEditorRef?: React.Ref<UnifiedTargetEditorHandle>;
+  targetEditorRef?: React.Ref<TargetEditorHandle>;
 }
 
 // ---------------------------------------------------------------------------

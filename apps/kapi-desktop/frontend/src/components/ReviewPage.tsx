@@ -54,8 +54,8 @@ import { FilePreview } from "./FilePreview";
 import { SourceUnitPane } from "./review/SourceUnitPane";
 import { ReviewPointSummary } from "./review/ReviewPointSummary";
 import { ChangesCard } from "./edit/ChangesCard";
-import { EditionEditPanel } from "./edit/EditionEditPanel";
 import {
+  EditionEditPanel,
   PlaceholderText,
   StalePrompt,
   useChangeSender,

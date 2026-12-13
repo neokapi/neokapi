@@ -1,6 +1,9 @@
 package model
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // RunsHaveInlineCodes reports whether a run sequence carries anything other
 // than plain text — a placeholder, a paired open/close, a subflow reference, a
@@ -98,6 +101,43 @@ func mergeBranchCodeCounts(counts map[string]int, branches [][]Run) {
 	}
 }
 
+// HeldToPluralForms returns source with each top-level plural cut to the
+// forms the plural at the same place in target writes, and other. Each
+// language writes its own plural categories, so a code the source holds only
+// in a form the target's language does not have is not owed: a Japanese
+// plural writes other alone, though the English one keeps a code in one.
+func HeldToPluralForms(source, target []Run) []Run {
+	var plurals []*PluralRun
+	for _, r := range target {
+		if r.Plural != nil {
+			plurals = append(plurals, r.Plural)
+		}
+	}
+	if len(plurals) == 0 {
+		return source
+	}
+	held := slices.Clone(source)
+	n := 0
+	for i, r := range held {
+		if r.Plural == nil {
+			continue
+		}
+		if n == len(plurals) {
+			break
+		}
+		writes := plurals[n].Forms
+		n++
+		forms := map[PluralForm][]Run{}
+		for form, runs := range r.Plural.Forms {
+			if _, ok := writes[form]; ok || form == PluralOther {
+				forms[form] = runs
+			}
+		}
+		held[i] = Run{Plural: &PluralRun{Pivot: r.Plural.Pivot, Forms: forms}}
+	}
+	return held
+}
+
 // RunCodeDiff reports how a candidate target's inline codes differ from the
 // source's. Both directions are defects, for different reasons:
 //
@@ -149,7 +189,7 @@ func sortedCodeKeys(m map[string]int) []string {
 // leverage, diff leverage, and the placeholder check all key off it, so
 // "a target carries its source's codes" means one thing across the pipeline.
 func DiffRunCodes(source, target []Run) RunCodeDiff {
-	src := RunCodeCounts(source)
+	src := RunCodeCounts(HeldToPluralForms(source, target))
 	tgt := RunCodeCounts(target)
 
 	var d RunCodeDiff

@@ -54,15 +54,16 @@ import {
   savedRuns,
   savedTranslation,
   withSavedTranslation,
+  type EditionEdit,
   type SavedTranslation,
   EntityMarkPopover,
 } from "@neokapi/editor";
-import { setTranslation } from "../api/contentChanges";
+import { translationOps } from "../api/contentChanges";
 import { VisualEditorLayout } from "./editor/VisualEditorLayout";
 import { TableView } from "./editor/TableView";
 import { ChangePrompts } from "./editor/ChangePrompts";
 import { ArrowUp, ArrowDown } from "./icons";
-import { type UnifiedSaveResult, type UnifiedTargetEditorHandle } from "./UnifiedTargetEditor";
+import { type TargetSaveResult, type TargetEditorHandle } from "./TargetEditor";
 
 /** The Translate editor exposes two views the user toggles between. */
 export type TranslateView = "visual" | "table";
@@ -156,7 +157,7 @@ export function TranslationEditor({
   // Table cell — only one mounts at a time). React nulls it on unmount, so
   // `targetEditorRef.current` doubles as an "is an editor open" probe for
   // the term-insert-at-cursor path.
-  const targetEditorRef = useRef<UnifiedTargetEditorHandle | null>(null);
+  const targetEditorRef = useRef<TargetEditorHandle | null>(null);
 
   const { getDisplayName } = useLocales();
   const fullApi = useApi();
@@ -408,20 +409,17 @@ export function TranslationEditor({
     async (
       block: BlockInfo,
       saved: SavedTranslation,
-      opts: { errorTitle: string; extra?: Partial<BlockInfo>; onSaved?: () => void },
+      opts: {
+        errorTitle: string;
+        extra?: Partial<BlockInfo>;
+        edits?: EditionEdit[];
+        onSaved?: () => void;
+      },
     ): Promise<void> => {
       const fail = (cause: unknown) => setError({ title: opts.errorTitle, cause });
       try {
         await changes.sender.send(
-          [
-            setTranslation(
-              fileName,
-              block,
-              targetLocale,
-              { runs: saved.runs },
-              renderedRevision(block, targetLocale),
-            ),
-          ],
+          translationOps(fileName, block, targetLocale, { runs: saved.runs, edits: opts.edits }),
           {
             context: { action: "save", locale: targetLocale, mine: saved.mine },
             onApplied: (res) => {
@@ -451,14 +449,15 @@ export function TranslationEditor({
     [changes, fileName, targetLocale, refreshBlock],
   );
 
-  // Single dispatcher for the UnifiedTargetEditor: a flat result and a plural
+  // Single dispatcher for the TargetEditor: a flat result and a plural
   // one are both saved as runs, the plural as one plural run with its forms.
   // See AD #408 / #409.
-  const handleUnifiedSave = useCallback(
-    async (index: number, result: UnifiedSaveResult) => {
+  const handleTargetSave = useCallback(
+    async (index: number, result: TargetSaveResult) => {
       const block = blocks[index];
       if (!block) return;
       await saveTranslation(block, savedTranslation(result), {
+        edits: result.edits,
         errorTitle: "Couldn't save the translation",
         onSaved: () => {
           capture(AnalyticsEvents.translationSaved, { locale: targetLocale, method: "editor" });
@@ -582,11 +581,11 @@ export function TranslationEditor({
 
   // Visual card handlers.
   const handleVisualSave = useCallback(
-    async (result: UnifiedSaveResult) => {
+    async (result: TargetSaveResult) => {
       if (editingIndex === null) return;
-      await handleUnifiedSave(editingIndex, result);
+      await handleTargetSave(editingIndex, result);
     },
-    [editingIndex, handleUnifiedSave],
+    [editingIndex, handleTargetSave],
   );
 
   const handleVisualApprove = useCallback(() => {
@@ -909,7 +908,7 @@ export function TranslationEditor({
               onSelect={setSelectedIndex}
               onStartEditing={startEditing}
               onCancelEditing={() => setEditingIndex(null)}
-              onSave={handleUnifiedSave}
+              onSave={handleTargetSave}
               targetEditorRef={targetEditorRef}
             />
           )}

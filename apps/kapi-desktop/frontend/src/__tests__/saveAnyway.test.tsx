@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "./testUtils";
 
-import { EditionEditPanel } from "../components/edit/EditionEditPanel";
 import {
+  EditionEditPanel,
   GatePrompt,
   useChangeSender,
   type EditionContent,
@@ -13,7 +13,7 @@ import { MemoryChanges } from "../stories/memoryChanges";
 
 // The rich editor is a Lexical surface jsdom cannot type into; a field that
 // reports its text as the editor's edits stands in for it.
-vi.mock("../components/edit/EditionEditor", () => ({
+vi.mock("../../../../../packages/editor/src/edit/EditionEditor", () => ({
   EditionEditor: ({
     content,
     onChange,

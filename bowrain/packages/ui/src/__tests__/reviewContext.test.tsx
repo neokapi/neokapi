@@ -13,7 +13,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import type { UnifiedSaveResult } from "../components/UnifiedTargetEditor";
+import type { TargetSaveResult } from "../components/TargetEditor";
 import { savedTranslation } from "@neokapi/editor";
 import { FocusedReviewer } from "../components/review/FocusedReviewer";
 import { ReviewInspector } from "../components/review/ReviewInspector";
@@ -486,7 +486,7 @@ describe("using a content-memory match", () => {
   });
 
   it("saves the match's runs from the focused reviewer, so the code stays", async () => {
-    const saves: UnifiedSaveResult[] = [];
+    const saves: TargetSaveResult[] = [];
     render(
       <FocusedReviewer
         entry={entry()}
@@ -520,7 +520,7 @@ describe("using a content-memory match", () => {
   });
 
   it("saves the match's runs from the document's inspector", async () => {
-    const saves: UnifiedSaveResult[] = [];
+    const saves: TargetSaveResult[] = [];
     render(
       <ReviewInspector
         block={block()}
@@ -555,7 +555,7 @@ describe("using a content-memory match", () => {
   });
 
   it("saves a plain match as its text", async () => {
-    const saves: UnifiedSaveResult[] = [];
+    const saves: TargetSaveResult[] = [];
     render(
       <ReviewInspector
         block={block()}

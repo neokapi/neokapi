@@ -200,6 +200,51 @@ func TestApplyBlock_PluralStructure(t *testing.T) {
 	})
 }
 
+// A translation's plural writes its own language's categories: a code the
+// source holds only in a form the translation leaves out is not owed, and the
+// forms it does write keep their codes.
+func TestApplyBlock_APluralInTheTargetLanguagesCategories(t *testing.T) {
+	strong := func(id string) []model.Run {
+		return []model.Run{
+			model.PcOpenR(model.PcOpenRun{ID: id, Type: "fmt:bold", Data: "<b>", Constraints: &model.RunConstraints{}}),
+			model.TextR("files"),
+			model.PcCloseR(model.PcCloseRun{ID: id, Data: "</b>"}),
+		}
+	}
+	n := model.PhR(model.PlaceholderRun{ID: "n", Type: "code:variable", Data: "{n}", Constraints: &model.RunConstraints{}})
+	source := []model.Run{{Plural: &model.PluralRun{Pivot: "count", Forms: map[model.PluralForm][]model.Run{
+		model.PluralOne:   append([]model.Run{model.TextR("One ")}, strong("0")...),
+		model.PluralOther: append([]model.Run{n, model.TextR(" ")}, strong("2")...),
+	}}}}
+	plural := func(forms map[model.PluralForm][]model.Run) []model.Run {
+		return []model.Run{{Plural: &model.PluralRun{Pivot: "count", Forms: forms}}}
+	}
+
+	t.Run("other alone carries other's codes", func(t *testing.T) {
+		b := model.NewRunsBlock("b", source)
+		runs := plural(map[model.PluralForm][]model.Run{
+			model.PluralOther: append([]model.Run{n, model.TextR(" 個の")}, strong("2")...),
+		})
+		requireApplied(t, apply(t, b, person, setRuns("ja", model.AbsentRevision, runs)))
+		assert.Equal(t, "{count: other={n} 個の<2>files</2>}", shape(b.TargetRuns("ja")))
+	})
+	t.Run("a form it writes still owes its codes", func(t *testing.T) {
+		b := model.NewRunsBlock("b", source)
+		runs := plural(map[model.PluralForm][]model.Run{
+			model.PluralOne:   {model.TextR("Én fil")},
+			model.PluralOther: append([]model.Run{n, model.TextR(" ")}, strong("2")...),
+		})
+		err := requireRefused(t, apply(t, b, person, setRuns("nb", model.AbsentRevision, runs))[0], change.CodeGuard)
+		assert.Equal(t, change.SubcodeCodesChanged, err.Subcode)
+	})
+	t.Run("other that drops its codes is refused", func(t *testing.T) {
+		b := model.NewRunsBlock("b", source)
+		runs := plural(map[model.PluralForm][]model.Run{model.PluralOther: {n, model.TextR(" ファイル")}})
+		err := requireRefused(t, apply(t, b, person, setRuns("ja", model.AbsentRevision, runs))[0], change.CodeGuard)
+		assert.Equal(t, change.SubcodeCodesChanged, err.Subcode)
+	})
+}
+
 // A runs payload names codes by id and carries no native form; the applier
 // takes it from the code the edition holds.
 func TestApplyBlock_SetContentRuns(t *testing.T) {

@@ -135,3 +135,45 @@ export function setPluralForm(target: readonly Run[], form: PluralForm, formRuns
     ...target.slice(1),
   ];
 }
+
+/** The order a person reads plural forms in. */
+const CLDR_ORDER: readonly PluralForm[] = ["zero", "one", "two", "few", "many", "other"];
+
+/**
+ * The plural categories a language distinguishes, in reading order, from the
+ * CLDR rules the runtime carries: `other` for Japanese, `one` and `other` for
+ * Norwegian, `one`, `few`, `many` and `other` for Polish. A translation of a
+ * plural message is written in these and no others. A locale the runtime
+ * does not know answers `other` alone.
+ */
+export function pluralCategoriesOf(locale: string | undefined): PluralForm[] {
+  let categories: readonly string[] = ["other"];
+  try {
+    categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
+  } catch {
+    // A malformed locale: the one category every language has.
+  }
+  const have = new Set<string>(categories);
+  have.add("other");
+  return CLDR_ORDER.filter((form) => have.has(form));
+}
+
+/** A code as a change read lists it: its kind and its text equivalent. */
+export interface ReadCodeName {
+  kind: string;
+  equiv?: string;
+}
+
+/**
+ * The arguments a flat translation may be made plural on: the text
+ * equivalent of each placeholder a change read lists for the source, once
+ * each, in the order listed. A placeholder without one names no argument.
+ */
+export function pluralPivotsOfCodes(codes: Readonly<Record<string, ReadCodeName>>): string[] {
+  const out: string[] = [];
+  for (const read of Object.values(codes)) {
+    const name = read.kind === "placeholder" ? read.equiv?.trim() : undefined;
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}

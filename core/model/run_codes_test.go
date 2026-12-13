@@ -184,3 +184,29 @@ func TestRunCodeCountsMultiset(t *testing.T) {
 	assert.Equal(t, 2, counts["ph:n"])
 	assert.Equal(t, 1, counts["ph:total"])
 }
+
+// A target plural writes its own language's categories: the codes the source
+// holds only in a form the target leaves out are not owed, and the forms it
+// writes still owe theirs.
+func TestDiffRunCodesHoldsTheSourceToTheTargetsForms(t *testing.T) {
+	b := func(id string) []model.Run {
+		return []model.Run{
+			model.PcOpenR(model.PcOpenRun{ID: id, Type: "fmt:bold"}),
+			model.TextR("files"),
+			model.PcCloseR(model.PcCloseRun{ID: id}),
+		}
+	}
+	plural := func(forms map[model.PluralForm][]model.Run) []model.Run {
+		return []model.Run{{Plural: &model.PluralRun{Pivot: "count", Forms: forms}}}
+	}
+	source := plural(map[model.PluralForm][]model.Run{model.PluralOne: b("0"), model.PluralOther: b("2")})
+
+	ja := plural(map[model.PluralForm][]model.Run{model.PluralOther: b("2")})
+	assert.True(t, model.DiffRunCodes(source, ja).Balanced(), "a Japanese plural writes other alone")
+
+	nb := plural(map[model.PluralForm][]model.Run{model.PluralOne: {model.TextR("fil")}, model.PluralOther: b("2")})
+	assert.Equal(t, []string{"pc-close:0", "pc-open:0"}, model.DiffRunCodes(source, nb).MissingCodes())
+
+	flat := []model.Run{model.TextR("files")}
+	assert.True(t, model.DiffRunCodes(source, flat).Lossy(), "a flat target still owes every form's codes")
+}

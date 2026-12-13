@@ -11,11 +11,7 @@ import {
   statusDotClass,
   statusBorderClass,
 } from "@neokapi/editor";
-import {
-  UnifiedTargetEditor,
-  type UnifiedSaveResult,
-  type UnifiedTargetEditorHandle,
-} from "../UnifiedTargetEditor";
+import { TargetEditor, type TargetSaveResult, type TargetEditorHandle } from "../TargetEditor";
 
 export interface TableViewProps {
   blocks: BlockInfo[];
@@ -30,15 +26,15 @@ export interface TableViewProps {
   onSelect: (index: number) => void;
   onStartEditing: (index: number) => void;
   onCancelEditing: () => void;
-  onSave: (index: number, result: UnifiedSaveResult) => void | Promise<void>;
+  onSave: (index: number, result: TargetSaveResult) => void | Promise<void>;
   /** Ref receiving the open target editor's imperative handle (term insert at cursor). */
-  targetEditorRef?: React.Ref<UnifiedTargetEditorHandle>;
+  targetEditorRef?: React.Ref<TargetEditorHandle>;
 }
 
 /**
  * TableView is the Translate editor's row-based scanning surface — source /
  * target columns with a status accent, click-to-edit inline editing, and the
- * same UnifiedTargetEditor + chip rendering the Visual view uses. It is one of
+ * same TargetEditor + chip rendering the Visual view uses. It is one of
  * the editor's two views (Visual being the other); it replaces the retired
  * grid / focus / split-h / split-v layout modes.
  *
@@ -152,7 +148,7 @@ export function TableView({
               }}
             >
               {editingIndex === index ? (
-                <UnifiedTargetEditor
+                <TargetEditor
                   block={block}
                   locale={targetLocale}
                   onSave={(result) => void onSave(index, result)}
