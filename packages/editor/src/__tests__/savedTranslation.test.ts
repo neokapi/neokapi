@@ -1,24 +1,22 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { Run } from "@neokapi/kapi-format";
 
-import {
-  savedRuns,
-  savedTranslation,
-  statusAfterEdit,
-  withSavedTranslation,
-} from "../components/editor/savedTranslation";
-import type { BlockInfo, TargetEntry } from "../types/api";
+import { savedRuns, savedTranslation, statusAfterEdit, withSavedTranslation } from "../changes";
+import type { EditorBlock, TargetEntry } from "../model";
 
 const open: Run = { pcOpen: { id: "1", type: "fmt:bold", data: "<b>", equiv: "b" } };
 const close: Run = { pcClose: { id: "1", type: "fmt:bold", data: "</b>", equiv: "b" } };
 const count: Run = { ph: { id: "0", type: "jsx:var", data: "{count}", equiv: "count" } };
 
-function makeBlock(targets: Record<string, TargetEntry>, runs?: Record<string, Run[]>): BlockInfo {
+function makeBlock(
+  targets: Record<string, TargetEntry>,
+  runs?: Record<string, Run[]>,
+): EditorBlock {
   return {
     id: "b1",
     source: "Hello",
     targets,
-    targets_runs: runs as BlockInfo["targets_runs"],
+    targets_runs: runs as EditorBlock["targets_runs"],
     translatable: true,
     properties: {},
   };

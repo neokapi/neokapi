@@ -60,14 +60,14 @@ import { StalePrompt } from "./edit/StalePrompt";
 import { useChangeSender } from "./edit/useChangeSender";
 import { useActiveFilter } from "../context/ActiveFilterContext";
 import {
-  type ChangeClient,
+  type ChangePort,
   decideOp,
   editionContent,
   readBlock,
   refusalMessage,
   setContentOps,
-  tabChanges,
-} from "../lib/changes";
+} from "@neokapi/editor";
+import { tabChanges } from "../lib/changes";
 import type { BlockRead, ChangeResult, EditionHistory } from "@neokapi/contract-types";
 import type {
   CheckWarning,
@@ -110,7 +110,7 @@ export interface ReviewPageProps {
    * decision to, as change sets (Storybook/tests pass an in-memory one);
    * defaults to the tab's.
    */
-  changes?: ChangeClient;
+  changes?: ChangePort;
   /** Override the source review-model loader (Storybook/tests); defaults to
    *  api.getSourceUnitContext. */
   loadSourceContext?: (item: ReviewItem) => Promise<ReviewContext | null>;

@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from "vite-plus/test";
 import type { ChangeResult, ChangeSet } from "@neokapi/contract-types";
 
 import { KeptConflicts } from "../components/KeptConflicts";
-import type { ChangeClient } from "../lib/changes";
+import type { ChangePort } from "@neokapi/editor";
 import {
   documentConflict,
   editConflict,
@@ -14,7 +14,7 @@ import {
 
 function client(status: "applied" | "refused" = "applied") {
   const sent: ChangeSet[] = [];
-  const c: ChangeClient = {
+  const c: ChangePort = {
     read: async () => null,
     apply: async (set) => {
       sent.push(set);

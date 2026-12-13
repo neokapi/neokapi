@@ -4,17 +4,12 @@ import { Button, LocaleLabel } from "@neokapi/ui-primitives";
 import type { BlockRead, ChangeResult } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 
-import {
-  type ChangeClient,
-  type EditionContent,
-  editionContent,
-  readBlock,
-} from "../../lib/changes";
+import { type ChangePort, type EditionContent, editionContent, readBlock } from "@neokapi/editor";
 import { EditionEditPanel } from "./EditionEditPanel";
 import { useChangeSender } from "./useChangeSender";
 
 export interface UnitEditSectionProps {
-  client: ChangeClient;
+  client: ChangePort;
   /** The document, as a path the change service resolves. */
   doc: string;
   /** The unit's key. */

@@ -180,8 +180,8 @@ export const api = {
 
   // The change service: every edit, check fix and review decision is a change
   // set (kapi.change/v1) sent with the revision the surface read. Each binding
-  // takes and returns the contract's JSON as a string; src/lib/changes.ts types
-  // them with @neokapi/contract-types.
+  // takes and returns the contract's JSON as a string; src/lib/changes.ts parses
+  // them into the @neokapi/contract-types shapes @neokapi/editor works with.
   readBlocks: (tabID: string, request: string) => call<string>("Read", tabID, request),
   applyChanges: (tabID: string, changeSet: string) => call<string>("Apply", tabID, changeSet),
   describeFormat: (tabID: string, request: string) => call<string>("Describe", tabID, request),

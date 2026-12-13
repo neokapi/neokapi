@@ -4,7 +4,7 @@ import { Button } from "@neokapi/ui-primitives";
 import type { CodeRead } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 
-import { type EditionContent, type EditionEdit, setContentOps } from "../../lib/changes";
+import { type EditionContent, type EditionEdit, setContentOps } from "@neokapi/editor";
 import { EditionEditor } from "./EditionEditor";
 import { EditTextDisplay } from "./EditTextDisplay";
 import { GatePrompt } from "./GatePrompt";

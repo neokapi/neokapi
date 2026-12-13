@@ -6,7 +6,7 @@ import {
   readOutcome,
   revisionAfter,
   type ChangeResult,
-} from "../api/contentChanges";
+} from "@neokapi/editor";
 import { useEditorApi } from "./useEditorApi";
 
 /** What a person was doing when the translation moved under them. */

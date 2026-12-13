@@ -27,21 +27,8 @@ import {
   decideTranslation,
   decisionOutcome,
   renderedRevision,
-  setTranslation,
-} from "../api/contentChanges";
-import { StaleChangeDialog } from "./editor/StaleChangeDialog";
-import { CheckFindingsDialog } from "./editor/CheckFindingsDialog";
-import { savedTranslation, withSavedTranslation } from "./editor/savedTranslation";
-import { useLocales } from "../hooks/useLocales";
-import { useCallerPermissions } from "../hooks/useCallerPermissions";
-import { useAnalytics } from "../context/AnalyticsContext";
-import { AnalyticsEvents } from "../analytics-events";
-import { ProblemsPanel } from "./editor/ProblemsPanel";
-import { ApplyMemoryDialog } from "./review/ApplyMemoryDialog";
-import { ReviewInspector } from "./review/ReviewInspector";
-import { blocksToContentTree, type BlockEvidence } from "../preview/toContentTree";
-import type { UnifiedSaveResult } from "./UnifiedTargetEditor";
-import {
+  savedTranslation,
+  withSavedTranslation,
   captureTargetStatus,
   getBlockStatus,
   getTargetText,
@@ -51,6 +38,18 @@ import {
   type BlockStatus,
   type TargetStatusSnapshot,
 } from "@neokapi/editor";
+import { setTranslation } from "../api/contentChanges";
+import { StaleChangeDialog } from "./editor/StaleChangeDialog";
+import { CheckFindingsDialog } from "./editor/CheckFindingsDialog";
+import { useLocales } from "../hooks/useLocales";
+import { useCallerPermissions } from "../hooks/useCallerPermissions";
+import { useAnalytics } from "../context/AnalyticsContext";
+import { AnalyticsEvents } from "../analytics-events";
+import { ProblemsPanel } from "./editor/ProblemsPanel";
+import { ApplyMemoryDialog } from "./review/ApplyMemoryDialog";
+import { ReviewInspector } from "./review/ReviewInspector";
+import { blocksToContentTree, type BlockEvidence } from "../preview/toContentTree";
+import type { UnifiedSaveResult } from "./UnifiedTargetEditor";
 import { Check, AlertTriangle } from "./icons";
 
 interface ReviewSurfaceProps {

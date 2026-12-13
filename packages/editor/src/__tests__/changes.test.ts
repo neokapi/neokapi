@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { decideOp, wordsInPlainText } from "../lib/changes";
+import { decideOp, wordsInPlainText } from "../changes";
 
 describe("wordsInPlainText", () => {
   it.each([

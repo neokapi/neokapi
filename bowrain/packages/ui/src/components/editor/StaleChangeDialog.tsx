@@ -7,7 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@neokapi/ui-primitives";
-import { ABSENT_REVISION } from "../../api/contentChanges";
+import { ABSENT_REVISION } from "@neokapi/editor";
 import type { StaleAction, StaleDialogState } from "../../hooks/useContentChanges";
 import { useLocales } from "../../hooks/useLocales";
 import { PlaceholderText } from "./PlaceholderText";

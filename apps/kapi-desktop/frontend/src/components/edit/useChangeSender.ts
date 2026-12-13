@@ -8,12 +8,12 @@ import type {
 } from "@neokapi/contract-types";
 
 import {
-  type ChangeClient,
+  type ChangePort,
   gateFindings,
   rebaseOps,
   refusalMessage,
   staleRefusal,
-} from "../../lib/changes";
+} from "@neokapi/editor";
 
 /** A change that was refused because the content moved, held until the person decides. */
 export interface PendingStale {
@@ -83,10 +83,7 @@ export interface ChangeSender {
  * the person can save it anyway; any other refusal is an error sentence. A
  * gated refusal sets the sentence too, for a surface that offers no override.
  */
-export function useChangeSender(
-  client: ChangeClient,
-  opts: ChangeSenderOptions = {},
-): ChangeSender {
+export function useChangeSender(client: ChangePort, opts: ChangeSenderOptions = {}): ChangeSender {
   const { onApplied, onReload, rebase } = opts;
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState<PendingStale | null>(null);
