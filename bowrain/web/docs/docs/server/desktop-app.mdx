@@ -52,9 +52,30 @@ one, open **Server** under **Sign in** and pick **Use Bowrain Cloud** or
 app remembers it. A session you are signed in to stays on its own server until
 you sign out. Opening a Bowrain link from a server selects that server.
 
-An organisation that runs its own server can preset it: set the
-`BOWRAIN_SERVER_URL` environment variable for the app, and the app signs in
-there unless the person chooses another server.
+### Preset the server for your organisation
+
+If your organisation runs its own server, you can preset it. The app then signs
+in there unless the person chooses another server. The app reads the preset
+from three places and uses the first one that names a server:
+
+1. **A managed preference (macOS).** Deliver the `ServerURL` key in the
+   `io.github.neokapi.bowrain` preference domain with a configuration profile
+   from your device management service. The app reads the value only when the
+   profile enforces it, so a person cannot override it with `defaults write`.
+2. **The `BOWRAIN_SERVER_URL` environment variable.**
+3. **The app's config file.** Put the server in `config.json` in the app's
+   configuration directory: `~/Library/Application Support/bowrain-desktop/`
+   on macOS, `%AppData%\bowrain-desktop\` on Windows, and
+   `~/.config/bowrain-desktop/` on Linux.
+
+   ```json
+   { "server_url": "https://bowrain.example.com" }
+   ```
+
+With none of them, the app signs in to Bowrain Cloud. A Bowrain link from the
+preset server switches to it at once, as a link from Bowrain Cloud does. A link
+to any other server asks you first, and the app refuses a link to a server on
+plain `http`.
 
 The workspaces, projects and resources you see are the server's, the same ones
 your team works on in the browser. See [Workspaces & members](/server/workspaces)
