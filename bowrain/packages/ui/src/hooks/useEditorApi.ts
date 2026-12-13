@@ -25,7 +25,7 @@ import type {
   PendingReviewOptions,
   PendingReviewPage,
 } from "../types/api";
-import type { ChangeResult, ContentChangeSet } from "../api/contentChanges";
+import type { ChangeResult, ContentChangeSet } from "@neokapi/editor";
 
 export function useEditorApi() {
   const api = useApi();

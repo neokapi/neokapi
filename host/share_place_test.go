@@ -1,7 +1,6 @@
 package host
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,44 +13,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/pluginhost"
 )
-
-// TestShare_ViaGitKeepsTheRemoteAndRef: --via git through a recipe whose git
-// block names its own remote and ref keeps both, since --via has no way to
-// name them.
-func TestShare_ViaGitKeepsTheRemoteAndRef(t *testing.T) {
-	first, _, bare := sharedGitProject(t)
-	app, _ := contextOpsApp(t)
-	recipe, err := os.ReadFile(recipeOf(first))
-	require.NoError(t, err)
-	named := bytes.Replace(recipe, []byte("context:\n  backend: git\n"),
-		[]byte("context:\n  backend: git\n  remote: origin\n  ref: refs/kapi/team\n"), 1)
-	require.NoError(t, os.WriteFile(recipeOf(first), named, 0o600))
-	proposeUtilise(t, app, first, person)
-
-	res, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(first), Via: ShareViaGit})
-	require.NoError(t, err)
-	assert.Equal(t, []ShareFile{{Path: "kapi.yaml", Action: ShareFileKept}}, res.Files)
-	proj, err := project.Load(recipeOf(first))
-	require.NoError(t, err)
-	assert.Equal(t, project.ContextBackend{Backend: project.ContextBackendGit, Remote: "origin", Ref: "refs/kapi/team"}, *proj.Context)
-	assert.Contains(t, shareText(t, res), "through git (origin refs/kapi/team)")
-	runGit(t, first, "--git-dir", bare, "rev-parse", "--verify", "refs/kapi/team")
-}
-
-// TestKeepUnsetFields: the fields --via cannot name carry over from a block of
-// the same kind, and a block of another kind carries nothing.
-func TestKeepUnsetFields(t *testing.T) {
-	s3 := project.ContextBackend{Backend: project.ContextBackendS3, Bucket: "acme", Prefix: "site/"}
-	was := &project.ContextBackend{Backend: project.ContextBackendS3, Bucket: "old", Prefix: "old/", Region: "eu-north-1", Endpoint: "https://s3.example"}
-	assert.Equal(t, project.ContextBackend{Backend: project.ContextBackendS3, Bucket: "acme", Prefix: "site/", Region: "eu-north-1", Endpoint: "https://s3.example"},
-		keepUnsetFields(s3, was), "the bucket and prefix are the ones named; the region and endpoint are kept")
-
-	git := project.ContextBackend{Backend: project.ContextBackendGit}
-	assert.Equal(t, project.ContextBackend{Backend: project.ContextBackendGit, Remote: "upstream", Ref: "refs/kapi/team"},
-		keepUnsetFields(git, &project.ContextBackend{Backend: project.ContextBackendGit, Remote: "upstream", Ref: "refs/kapi/team"}))
-	assert.Equal(t, git, keepUnsetFields(git, was), "an S3 block gives a git block nothing")
-	assert.Equal(t, s3, keepUnsetFields(s3, nil))
-}
 
 // standInBowrain installs a plugin named bowrain whose connect handler runs
 // script, standing in for the kapi-bowrain binary.

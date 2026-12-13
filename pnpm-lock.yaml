@@ -241,6 +241,9 @@ importers:
       '@neokapi/contract-types':
         specifier: '*'
         version: link:../../../packages/contract-types
+      '@neokapi/editor':
+        specifier: '*'
+        version: link:../../../packages/editor
       '@neokapi/editor-grid':
         specifier: '*'
         version: link:../../../packages/editor-grid
@@ -262,6 +265,9 @@ importers:
       '@neokapi/reference-data':
         specifier: '*'
         version: link:../../../packages/reference-data
+      '@neokapi/review':
+        specifier: '*'
+        version: link:../../../packages/review
       '@neokapi/status-views':
         specifier: '*'
         version: link:../../../packages/status-views
@@ -362,18 +368,9 @@ importers:
 
   bowrain/apps/bowrain/frontend:
     dependencies:
-      '@lexical/react':
-        specifier: ^0.54.0
-        version: 0.54.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2)(yjs@13.6.33)
       '@neokapi/bowrain-app':
         specifier: '*'
         version: link:../../../packages/app
-      '@neokapi/contract-types':
-        specifier: '*'
-        version: link:../../../../packages/contract-types
-      '@neokapi/flow-editor':
-        specifier: '*'
-        version: link:../../../../packages/flow-editor
       '@neokapi/i18n-react':
         specifier: '*'
         version: link:../../../../packages/i18n-react
@@ -395,12 +392,6 @@ importers:
       '@wailsio/runtime':
         specifier: ^3.1.0
         version: 3.1.0
-      '@xyflow/react':
-        specifier: 13.0.3
-        version: 13.0.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.1.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
-      lexical:
-        specifier: ^0.54.0
-        version: 0.54.0(typescript@7.0.2)
       lucide-react:
         specifier: ^1.87.0
         version: 1.88.0(@types/react@19.3.3)(react@19.3.1)
@@ -952,6 +943,9 @@ importers:
       '@neokapi/contract-types':
         specifier: '*'
         version: link:../../../packages/contract-types
+      '@neokapi/editor':
+        specifier: '*'
+        version: link:../../../packages/editor
       '@neokapi/editor-grid':
         specifier: '*'
         version: link:../../../packages/editor-grid
@@ -964,6 +958,9 @@ importers:
       '@neokapi/project-screens':
         specifier: '*'
         version: link:../../../packages/project-screens
+      '@neokapi/review':
+        specifier: '*'
+        version: link:../../../packages/review
       '@neokapi/status-views':
         specifier: '*'
         version: link:../../../packages/status-views
@@ -1386,6 +1383,67 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  packages/editor:
+    dependencies:
+      '@neokapi/contract-types':
+        specifier: '*'
+        version: link:../contract-types
+      '@neokapi/editor-grid':
+        specifier: '*'
+        version: link:../editor-grid
+      '@neokapi/i18n-react':
+        specifier: '*'
+        version: link:../i18n-react
+      '@neokapi/kapi-format':
+        specifier: '*'
+        version: link:../kapi-format
+      '@neokapi/ui-primitives':
+        specifier: '*'
+        version: link:../ui
+      '@tanstack/react-query':
+        specifier: 5.108.4
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      lucide-react:
+        specifier: ^1.87.0
+        version: 1.88.0(@types/react@19.3.3)(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@storybook/react-vite':
+        specifier: ^10.6.10
+        version: 10.6.10(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.23.15)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.10(@types/react@19.3.3)(prettier@3.9.5)(react@19.3.1)(vite-plus@1.10.0(@types/node@26.6.11)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.0.1)(playwright@1.65.2)(terser@5.49.0)(tsx@4.23.15)(typescript@7.0.2)))(supports-color@8.1.1)(typescript@7.0.2)
+      '@testing-library/jest-dom':
+        specifier: ^8.0.0
+        version: 8.0.0(@testing-library/dom@10.4.2)(vitest@5.1.2)
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@testing-library/user-event':
+        specifier: ^14.6.14
+        version: 14.6.14(@testing-library/dom@10.4.2)
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      jsdom:
+        specifier: ^31.0.1
+        version: 31.0.1
+      storybook:
+        specifier: ^10.6.10
+        version: 10.6.10(@types/react@19.3.3)(prettier@3.9.5)(react@19.3.1)(vite-plus@1.10.0(@types/node@26.6.11)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.0.1)(playwright@1.65.2)(terser@5.49.0)(tsx@4.23.15)(typescript@7.0.2))
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.10.0(@types/node@26.6.11)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.0.1)(playwright@1.65.2)(terser@5.49.0)(tsx@4.23.15)(typescript@7.0.2)
+
   packages/editor-grid:
     dependencies:
       '@tanstack/react-virtual':
@@ -1787,6 +1845,67 @@ importers:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
+
+  packages/review:
+    dependencies:
+      '@neokapi/contract-types':
+        specifier: '*'
+        version: link:../contract-types
+      '@neokapi/editor':
+        specifier: '*'
+        version: link:../editor
+      '@neokapi/i18n-react':
+        specifier: '*'
+        version: link:../i18n-react
+      '@neokapi/kapi-format':
+        specifier: '*'
+        version: link:../kapi-format
+      '@neokapi/ui-primitives':
+        specifier: '*'
+        version: link:../ui
+      '@tanstack/react-query':
+        specifier: 5.108.4
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      lucide-react:
+        specifier: ^1.87.0
+        version: 1.88.0(@types/react@19.3.3)(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@storybook/react-vite':
+        specifier: ^10.6.10
+        version: 10.6.10(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.23.15)(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.10(@types/react@19.3.3)(prettier@3.9.5)(react@19.3.1)(vite-plus@1.10.0(@types/node@26.6.11)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.0.1)(playwright@1.65.2)(terser@5.49.0)(tsx@4.23.15)(typescript@7.0.2)))(supports-color@8.1.1)(typescript@7.0.2)
+      '@testing-library/jest-dom':
+        specifier: ^8.0.0
+        version: 8.0.0(@testing-library/dom@10.4.2)(vitest@5.1.2)
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@testing-library/user-event':
+        specifier: ^14.6.14
+        version: 14.6.14(@testing-library/dom@10.4.2)
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      jsdom:
+        specifier: ^31.0.1
+        version: 31.0.1
+      storybook:
+        specifier: ^10.6.10
+        version: 10.6.10(@types/react@19.3.3)(prettier@3.9.5)(react@19.3.1)(vite-plus@1.10.0(@types/node@26.6.11)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.0.1)(playwright@1.65.2)(terser@5.49.0)(tsx@4.23.15)(typescript@7.0.2))
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.10.0(@types/node@26.6.11)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.0.1)(playwright@1.65.2)(terser@5.49.0)(tsx@4.23.15)(typescript@7.0.2)
 
   packages/status-views:
     dependencies:

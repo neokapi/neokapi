@@ -17,17 +17,16 @@ import { SaveFailedOnClose } from "./components/SaveFailedOnClose";
 import { useFlushOnClose } from "./hooks/useFlushOnClose";
 import { UnsavedEditsNotice } from "./components/UnsavedEditsNotice";
 
-// "offline" is the designed launch state (#1284): the server is configured but
-// unreachable, distinct from "connecting" (no/expired session → sign in).
+// "offline" is the launch state when the server is configured but unreachable
+// (#1284), distinct from "connecting" (no/expired session → sign in).
 type AppMode = "loading" | "connecting" | "offline" | "ready";
 
 // One adapter + platform + history for the app's lifetime.
 //
-// The composite adapter runs the shared RestApiAdapter over a Wails ProxyRequest
-// transport (real server, keychain auth), with the desktop's local-first
-// surfaces served by bindings. It reports the server's real config, so the
-// shared router runs in server mode against the connected server — the real
-// server auth is the ServerConnect gate below.
+// The adapter is the web app's RestApiAdapter over a Wails ProxyRequest
+// transport (the connected server, keychain auth). It reports the server's
+// config, so the shared router runs in server mode against the connected
+// server; sign-in is the ServerConnect gate below.
 const desktopAdapter = createDesktopAdapter();
 const desktopPlatform = createDesktopPlatform();
 // Opt-out desktop analytics (D1): keyless builds and DNT stay silent; the
@@ -44,9 +43,9 @@ const desktopHistory = createHashHistory();
 /**
  * Desktop entry. A thin connection gate (loading spinner → ServerConnect PKCE
  * screen) precedes the shared @neokapi/bowrain-app, which mounts once the
- * backend reports a connected (or offline) working copy. Phase 2 of the
+ * backend reports a connected (or reconnecting) session. Phase 2 of the
  * web/desktop unification (#1273): the desktop now renders the identical shared
- * route tree the web app does, over a WailsApiAdapter + desktop PlatformAdapter.
+ * route tree the web app does, over the desktop ApiAdapter + PlatformAdapter.
  */
 function AppInner() {
   const connection = useConnection();
@@ -161,7 +160,7 @@ function AppInner() {
   // A rejected/expired session (sign-out, or a 401 the adapter could not refresh)
   // disconnects the backend — route that to ServerConnect sign-in, whether from
   // the app, the offline-launch state, or launch itself. A mid-session network
-  // drop reports "offline" (a valid cached working copy) and stays in the app.
+  // drop reports "offline" and stays in the app while the backend reconnects.
   useEffect(() => {
     const cancel = Events.On("connection-state-changed", () => {
       void connection.refresh().then((ci) => {
@@ -178,8 +177,8 @@ function AppInner() {
 
   // Demote out of the mounted app when the session drops: the desktop sign-out
   // (platform.signOut → Logout) disconnects, returning the user to ServerConnect.
-  // A network blip reports "offline" and a reconnect attempt "reconnecting"; both
-  // keep a valid working copy, so only a disconnect demotes.
+  // A network blip reports "offline" and a reconnect attempt "reconnecting"; the
+  // session is still valid in both, so only a disconnect demotes.
   useEffect(() => {
     if (mode === "ready" && connection.info.state === "disconnected") {
       setMode("connecting");
@@ -205,7 +204,8 @@ function AppInner() {
         if (ci.state === "connected") {
           if (!aborted) await applyProbeOutcome(ci);
         } else if (ci.state === "offline" || ci.state === "reconnecting") {
-          // Backend already holds a mid-session offline working copy — mount it.
+          // The backend is reconnecting a session it already holds (the page
+          // reloaded mid-outage): mount the app and let the reconnect finish.
           await ensureWorkspaceSelected(ci);
           if (!aborted) setMode("ready");
         } else if ((window as { __skipConnection?: boolean }).__skipConnection) {
@@ -259,7 +259,6 @@ function AppInner() {
           <div className="flex-1 min-h-0 overflow-y-auto">
             <UnsavedEditsNotice />
             <ServerConnect
-              info={connection.info}
               onConnect={handleServerConnect}
               onStartLogin={connection.startLogin}
               onWaitForLogin={connection.waitForLogin}
@@ -295,8 +294,8 @@ function AppInner() {
     );
   }
 
-  // Connected (or offline working copy): mount the shared app. It owns theme,
-  // providers, and routing; the desktop passes the Wails data + platform seams
+  // Connected (or reconnecting): mount the shared app. It owns theme,
+  // providers, and routing; the desktop passes the proxy adapter + platform seams
   // and a hash history.
   return (
     <>

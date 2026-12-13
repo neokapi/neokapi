@@ -113,6 +113,10 @@ func execTrustKey(recipePath string) string {
 // loadExecTrust reads the record. A missing or unreadable file is not an
 // error: it means nothing has been decided yet, which is the same starting
 // state as an empty one.
+// retiredContextStoreKeySuffix marks a record entry that approved a folder for
+// the retired file context backend.
+const retiredContextStoreKeySuffix = "#context-store"
+
 func loadExecTrust() execTrustFile {
 	f := execTrustFile{Version: 1, Projects: map[string]execTrustRecord{}}
 	data, err := os.ReadFile(ExecTrustPath())
@@ -125,6 +129,14 @@ func loadExecTrust() execTrustFile {
 	}
 	if parsed.Projects == nil {
 		parsed.Projects = map[string]execTrustRecord{}
+	}
+	// An approval of a folder for the retired file context backend grants
+	// nothing, so it is dropped as the record is read and left out of the
+	// next save.
+	for key := range parsed.Projects {
+		if strings.HasSuffix(key, retiredContextStoreKeySuffix) {
+			delete(parsed.Projects, key)
+		}
 	}
 	parsed.Version = 1
 	return parsed

@@ -5,7 +5,17 @@
  * are all computed by the server.
  */
 
-import type { ChangeResult, ChangeSet, OverlayView } from "@neokapi/contract-types";
+import type {
+  ChangeResult,
+  ChangeSet,
+  DescribeRequest,
+  EditionHistory,
+  FormatDescription,
+  HistoryRequest,
+  OverlayView,
+  ReadPage,
+  ReadRequest,
+} from "@neokapi/contract-types";
 import type { Run } from "@neokapi/kapi-format";
 
 import {
@@ -422,6 +432,22 @@ export interface BowrainClient {
   ): Promise<FixCandidates | null>;
   /** Send a change set. A refusal answers with its result, not an exception. */
   applyChanges(scope: ProjectScope, set: ChangeSet): Promise<ChangeResult>;
+  /**
+   * One page of an item's blocks as a change set addresses them: each block's
+   * reference, the revision to send as `if_match`, its text and its
+   * translations. `doc` names the item by its path. A page holds `limit`
+   * blocks, 100 when none is given and at most 1000; `next` continues the
+   * read. A refusal throws an ApiError whose body carries `code` and the
+   * `refusal` (409 `stale` for a cursor from an item that has changed since).
+   */
+  readChanges(scope: ProjectScope, request: ReadRequest): Promise<ReadPage>;
+  /** What the stream accepts for a format, named or as an item's format. */
+  describeChanges(scope: ProjectScope, request: DescribeRequest): Promise<FormatDescription>;
+  /**
+   * The recorded changes to one translation, most recent first. `limit` is 50
+   * when none is given and at most 500.
+   */
+  changeHistory(scope: ProjectScope, request: HistoryRequest): Promise<EditionHistory>;
   /** One page of a project's feed, newest first. */
   feed(workspace: string, project: string, query?: FeedQuery): Promise<FeedPage>;
   /** The decisions a review entry of the feed counts, newest first. */
@@ -508,6 +534,8 @@ export const ROUTES = {
     `/${enc(s.workspace)}/${enc(s.project)}/blocks/${stream(s)}/${enc(blockId)}/fix-candidates`,
   changes: (s: ProjectScope) =>
     `/${enc(s.workspace)}/projects/${enc(s.project)}/streams/${stream(s)}/changes`,
+  changesRead: (s: ProjectScope, verb: "read" | "describe" | "history") =>
+    `/${enc(s.workspace)}/projects/${enc(s.project)}/streams/${stream(s)}/changes/${verb}`,
   feed: (workspace: string, project: string) => `/${enc(workspace)}/${enc(project)}/feed`,
   contextDeck: (workspace: string, project: string) =>
     `/${enc(workspace)}/${enc(project)}/context/deck`,
@@ -667,6 +695,14 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
    */
   async function get<T>(path: string, timeoutMs: number = readTimeout): Promise<T> {
     return (await send(path, {}, undefined, timeoutMs)).body as T;
+  }
+
+  // A read whose request is a body: bounded like a GET, answered or thrown
+  // the same way.
+  async function post(path: string, request: unknown): Promise<unknown> {
+    return (
+      await send(path, { method: "POST", body: JSON.stringify(request) }, undefined, readTimeout)
+    ).body;
   }
 
   const client: BowrainClient = {
@@ -1052,6 +1088,18 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
         throw new ApiError(status, message, body);
       }
       return body;
+    },
+
+    async readChanges(scope, request) {
+      return (await post(ROUTES.changesRead(scope, "read"), request)) as ReadPage;
+    },
+
+    async describeChanges(scope, request) {
+      return (await post(ROUTES.changesRead(scope, "describe"), request)) as FormatDescription;
+    },
+
+    async changeHistory(scope, request) {
+      return (await post(ROUTES.changesRead(scope, "history"), request)) as EditionHistory;
     },
 
     async feed(ws, pid, q) {

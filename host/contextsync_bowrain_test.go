@@ -70,8 +70,8 @@ bowrain:
 	assert.Contains(t, err.Error(), "`bowrain.url`")
 }
 
-// The context: block of a bowrain backend takes no field another backend
-// reads.
+// The context: block takes backend alone: a location a retired backend read
+// is refused.
 func TestResolveContextBackend_BowrainTakesNoLocationFields(t *testing.T) {
 	recipe := writeRecipe(t, `version: v1
 source_language: en
@@ -83,7 +83,7 @@ bowrain:
 `)
 	_, err := ResolveContextBackend(recipe)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "context.bucket: applies to the s3 backend, and this recipe names bowrain")
+	assert.Contains(t, err.Error(), "context.bucket: is not a key of the context block")
 }
 
 // A pull or a push through a bowrain backend names Bowrain and the project,
@@ -91,7 +91,7 @@ bowrain:
 func TestDescribeRemote_NamesBowrainForTheProduct(t *testing.T) {
 	assert.Equal(t, "Bowrain (https://bowrain.example/acme/p123)",
 		describeRemote(workspace.RemoteDescriptor{Kind: project.ContextBackendBowrain, Location: "https://bowrain.example/acme/p123"}))
-	assert.Equal(t, "s3 s3://acme/site/", describeRemote(workspace.RemoteDescriptor{Kind: "s3", Location: "s3://acme/site/"}))
+	assert.Equal(t, "folder the page's folder", describeRemote(workspace.RemoteDescriptor{Kind: "folder", Location: "the page's folder"}))
 }
 
 // A project whose context is shared on Bowrain stands on the ladder's top

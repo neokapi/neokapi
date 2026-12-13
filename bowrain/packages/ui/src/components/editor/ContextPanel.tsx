@@ -1,8 +1,7 @@
 import { Button, cn } from "@neokapi/ui-primitives";
 import type { MemoryMatchInfo, BlockTermMatch, EntityInfo } from "../../types/api";
 import { ArrowRight } from "../icons";
-import { entityLabel } from "./entityMarks";
-import { memoryScoreClass, termStatusClass } from "./blockStatus";
+import { entityLabel, memoryScoreClass, termStatusClass } from "@neokapi/editor";
 
 export interface ContextPanelProps {
   memoryMatches: MemoryMatchInfo[];

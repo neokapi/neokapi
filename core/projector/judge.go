@@ -12,8 +12,8 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// A remote that does not govern what it holds (a directory, a git ref, a
-// bucket) carries no verdict a checkout may trust: anyone who can write to
+// A remote that does not govern what it holds (a folder the browser engine
+// shares through, a transfer file) carries no verdict a checkout may trust: anyone who can write to
 // it could write one, and the checkout that judged an operation keeps its
 // verdict to itself (LocalKinds). So a checkout judges what it pulls from
 // such a remote again, by the actor each operation records, with the

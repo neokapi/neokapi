@@ -20,16 +20,15 @@ import (
 // `kapi share`: how far a project's rules reach, and a sync through the place
 // they are shared.
 //
-// A project's context reaches as far as one of three rungs: this machine's
-// workspace, a place the team shares (the `context:` block of kapi.yaml), or a
-// Bowrain server (the plugin's `bowrain:` block). Share names the rung in a
-// person's words, writes the `context:` block the desktop's Share section
-// writes, and syncs through it with the same sync `kapi context sync` runs.
+// A project's context reaches as far as one of two rungs: this machine's
+// workspace, or a Bowrain server (the plugin's `bowrain:` block, which keeps
+// the context with `context: {backend: bowrain}`). Share names the rung in a
+// person's words, connects the project to a Bowrain server, and syncs through
+// it with the same sync `kapi context sync` runs.
 
 // The rungs of the sharing ladder.
 const (
 	ShareRungMachine = "machine"
-	ShareRungTeam    = "team"
 	ShareRungBowrain = "bowrain"
 )
 
@@ -37,16 +36,8 @@ const (
 // backend, on every surface a person reads.
 const ShareLabelBowrain = "Managed on Bowrain"
 
-// The places `kapi share --via` takes.
-const (
-	ShareViaGit     = "git"
-	ShareViaFolder  = "folder"
-	ShareViaS3      = "s3"
-	ShareViaBowrain = "bowrain"
-)
-
-// ShareVias lists the places `--via` takes, in the order help names them.
-var ShareVias = []string{ShareViaGit, ShareViaFolder, ShareViaS3, ShareViaBowrain}
+// ShareViaBowrain is the place `kapi share --via` takes: a Bowrain server.
+const ShareViaBowrain = "bowrain"
 
 // bowrainPlugin is the registry name of the plugin that connects a project to
 // a Bowrain server, and bowrainConnect the handler of its `kapi init`
@@ -61,11 +52,11 @@ type ShareRequest struct {
 	// Project is the recipe path. The file may not exist yet: a share that
 	// names a place writes it.
 	Project string
-	// Via names the place to share through: git, folder, s3 or bowrain.
-	// Empty syncs through the place the recipe already names.
+	// Via names the place to share through: bowrain. Empty syncs through the
+	// place the recipe already names.
 	Via string
-	// Location is the value the place needs: the folder's path, the S3 URL,
-	// or the Bowrain server's URL. Git needs none.
+	// Location is the Bowrain server's URL. A project already connected
+	// needs none.
 	Location string
 	// Status reports the rung and the last sync without syncing.
 	Status bool
@@ -105,7 +96,7 @@ type ShareRung struct {
 
 // ShareResult reports one `kapi share`.
 type ShareResult struct {
-	// Rung is where the project's rules reach: machine, team or bowrain.
+	// Rung is where the project's rules reach: machine or bowrain.
 	Rung string `json:"rung"`
 	// Backend is the place the recipe shares the context through, nil when
 	// it names none.
@@ -142,7 +133,7 @@ func machineLabel() string {
 	return "On this machine"
 }
 
-// shareLadder is the three rungs, with the current one marked.
+// shareLadder is the two rungs, with the current one marked.
 func shareLadder(current string, plugin bool) []ShareRung {
 	bowrainNext := "kapi share --via bowrain <server-url>"
 	if !plugin {
@@ -150,8 +141,6 @@ func shareLadder(current string, plugin bool) []ShareRung {
 	}
 	return []ShareRung{
 		{Rung: ShareRungMachine, Label: machineLabel(), Reach: "your rules, your assistants", Current: current == ShareRungMachine},
-		{Rung: ShareRungTeam, Label: "With your team", Reach: "a shared folder or git", Current: current == ShareRungTeam,
-			Next: "kapi share --via git | folder <path>"},
 		{Rung: ShareRungBowrain, Label: ShareLabelBowrain, Reach: "a team queue, who kept what, the same screens in a browser",
 			Current: current == ShareRungBowrain, Next: bowrainNext},
 	}
@@ -203,53 +192,25 @@ func (r *ShareResult) FormatText(w io.Writer) error {
 }
 
 // movedLine says where the context came from when the share moved it to
-// Bowrain, such as "context moved from git (origin refs/kapi/context), 12
-// operations read from there".
+// Bowrain.
 func (r *ShareResult) movedLine() string {
 	if r.Moved == nil {
 		return ""
 	}
-	if r.Moved.From == project.ContextBackendLocal {
-		return "context moved from this machine"
-	}
-	where := r.Moved.From
-	if r.Moved.Location != "" {
-		where += " (" + r.Moved.Location + ")"
-	}
-	return fmt.Sprintf("context moved from %s, %s read from there", where,
-		pluralUnit(r.Moved.Pulled, "operation", "operations"))
+	return "context moved from this machine"
 }
 
 // rungLine names the rung and the place, such as
-// "With your team · through git (origin refs/kapi/context)".
+// "Managed on Bowrain · https://app.bowrain.cloud/acme/fernwell".
 func (r *ShareResult) rungLine() string {
-	switch r.Rung {
-	case ShareRungBowrain:
+	if r.Rung == ShareRungBowrain {
 		line := ShareLabelBowrain
 		if r.Server != "" {
 			line += " · " + r.Server
 		}
 		return line
-	case ShareRungTeam:
-		return "With your team · " + throughPlace(r.Backend)
 	}
 	return machineLabel() + " · your rules, your assistants"
-}
-
-// throughPlace names a shared place in a person's words.
-func throughPlace(b *ContextBackendInfo) string {
-	if b == nil {
-		return ""
-	}
-	switch b.Kind {
-	case project.ContextBackendGit:
-		return "through git (" + b.Location + ")"
-	case project.ContextBackendFile:
-		return "through a shared folder (" + b.Location + ")"
-	case project.ContextBackendS3:
-		return "through S3 (" + b.Location + ")"
-	}
-	return "through " + b.Kind + " (" + b.Location + ")"
 }
 
 // formatSync renders what the sync did under the rung line.
@@ -365,7 +326,7 @@ func (a *App) Share(ctx context.Context, req ShareRequest) (*ShareResult, error)
 			return nil, err
 		}
 	} else if req.Location != "" {
-		return nil, WithExitCode(ExitUsage, fmt.Errorf("%q names a place: give it with --via, such as kapi share --via folder %s", req.Location, req.Location))
+		return nil, WithExitCode(ExitUsage, fmt.Errorf("%q names a place: give it with --via, such as kapi share --via bowrain %s", req.Location, req.Location))
 	}
 	if err := a.readRung(ctx, req.Project, res); err != nil {
 		return nil, err
@@ -429,7 +390,6 @@ func (a *App) readRung(ctx context.Context, recipe string, res *ShareResult) err
 	}
 	res.Backend = &info
 	if info.Kind != project.ContextBackendLocal {
-		res.Rung = ShareRungTeam
 		res.Status = a.ContextSyncStatus(ctx, filepath.Dir(recipe))
 	}
 	if server := recipeServer(recipe); server != "" {
@@ -457,14 +417,10 @@ func RecipeRung(recipe string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	switch {
-	case recipeServer(recipe) != "" || info.Kind == project.ContextBackendBowrain:
+	if recipeServer(recipe) != "" || info.Kind == project.ContextBackendBowrain {
 		return ShareRungBowrain, nil
-	case info.Kind != project.ContextBackendLocal:
-		return ShareRungTeam, nil
-	default:
-		return ShareRungMachine, nil
 	}
+	return ShareRungMachine, nil
 }
 
 // recipeServer is the URL of the Bowrain server the recipe connects to. The
@@ -503,147 +459,13 @@ func (a *App) bowrainPlugin() *pluginhost.Plugin {
 	return a.PluginHost.Plugin(bowrainPlugin)
 }
 
-// shareVia writes the place req names into the recipe, writing the recipe
-// first when the folder has none. Everything the place needs is checked
-// before anything is written.
+// shareVia connects the project to the place req names. Bowrain is the one
+// place a project's context is shared through.
 func (a *App) shareVia(ctx context.Context, req ShareRequest, res *ShareResult) error {
-	if req.Via == ShareViaBowrain {
-		return a.shareViaBowrain(ctx, req, res)
+	if req.Via != ShareViaBowrain {
+		return WithExitCode(ExitUsage, fmt.Errorf("--via %q is not a place to share through; use %s <server-url>", req.Via, ShareViaBowrain))
 	}
-	spec, err := a.ShareBlock(ctx, req)
-	if err != nil {
-		return err
-	}
-	if err := RefuseSplitContext(req.Project, spec); err != nil {
-		return WithExitCode(ExitUsage, err)
-	}
-	file, err := a.ensureRecipe(ctx, req.Project)
-	if err != nil {
-		return err
-	}
-	proj, err := project.LoadWithOptions(req.Project, project.LoadOptions{SkipRequiresCheck: true})
-	if err != nil {
-		return fmt.Errorf("load project: %w", err)
-	}
-	if proj.Context == nil || *proj.Context != spec {
-		block := spec
-		proj.Context = &block
-		if err := project.SaveContext(ctx, req.Project, proj); err != nil {
-			return err
-		}
-		if file.Action == ShareFileKept {
-			file.Action = ShareFileUpdated
-		}
-	}
-	// A person who names the folder with --via folder has chosen it, which
-	// is the approval a sync through it needs (requireContextStore). An
-	// agent's choice is not one.
-	if req.Via == ShareViaFolder && !a.agentRunning() {
-		if _, err := a.ApproveContextStore(req.Project); err != nil {
-			return err
-		}
-	}
-	res.Files = append(res.Files, file)
-	return nil
-}
-
-// ShareBlock is the `context:` block `kapi share --via` writes for req: the
-// place req names, with the fields --via cannot name kept from the block the
-// recipe already holds. It writes nothing and reaches no place.
-func (a *App) ShareBlock(ctx context.Context, req ShareRequest) (project.ContextBackend, error) {
-	spec, err := shareSpec(ctx, req, filepath.Dir(req.Project))
-	if err != nil {
-		return spec, err
-	}
-	existing, err := recipeContextBackend(req.Project)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return spec, err
-	}
-	return keepUnsetFields(spec, existing), nil
-}
-
-// keepUnsetFields carries over the fields of the recipe's block that --via
-// has no way to name, when the block is of the same kind: a git block's
-// remote and ref, an S3 block's region and endpoint. A share through the place
-// the recipe already names keeps the place as it was written.
-func keepUnsetFields(spec project.ContextBackend, existing *project.ContextBackend) project.ContextBackend {
-	if existing == nil || existing.Kind() != spec.Kind() {
-		return spec
-	}
-	keep := func(field *string, was string) {
-		if *field == "" {
-			*field = was
-		}
-	}
-	switch spec.Kind() {
-	case project.ContextBackendGit:
-		keep(&spec.Remote, existing.Remote)
-		keep(&spec.Ref, existing.Ref)
-	case project.ContextBackendS3:
-		keep(&spec.Region, existing.Region)
-		keep(&spec.Endpoint, existing.Endpoint)
-	}
-	return spec
-}
-
-// shareSpec is the `context:` block a --via names, in the shape the desktop's
-// Share section saves for the same place. A place that cannot be used from
-// this folder is refused, with the flag or value that is missing.
-func shareSpec(ctx context.Context, req ShareRequest, root string) (project.ContextBackend, error) {
-	var spec project.ContextBackend
-	switch req.Via {
-	case ShareViaGit:
-		if req.Location != "" {
-			return spec, WithExitCode(ExitUsage, fmt.Errorf("--via git takes no value: the context is kept in this repository, outside every branch (%q was given)", req.Location))
-		}
-		if _, ok := workspace.GitRepoRoot(ctx, root); !ok {
-			return spec, WithExitCode(ExitUsage, fmt.Errorf("%s is not in a git repository: share through a folder instead, with kapi share --via folder <path>", root))
-		}
-		spec = project.ContextBackend{Backend: project.ContextBackendGit}
-	case ShareViaFolder:
-		if req.Location == "" {
-			return spec, WithExitCode(ExitUsage, errors.New("--via folder needs the folder: kapi share --via folder <path>"))
-		}
-		spec = project.ContextBackend{Backend: project.ContextBackendFile, Path: folderPath(req.Location, root)}
-	case ShareViaS3:
-		if req.Location == "" {
-			return spec, WithExitCode(ExitUsage, errors.New("--via s3 needs the bucket: kapi share --via s3 s3://<bucket>/<prefix>"))
-		}
-		if !HasContextRemote(project.ContextBackendS3) {
-			return spec, fmt.Errorf("this build of kapi has no %s backend", project.ContextBackendS3)
-		}
-		bucket, prefix := parseS3URL(req.Location)
-		spec = project.ContextBackend{Backend: project.ContextBackendS3, Bucket: bucket, Prefix: prefix}
-	default:
-		return spec, WithExitCode(ExitUsage, fmt.Errorf("--via %q is not a place to share through; use %s", req.Via, strings.Join(ShareVias, ", ")))
-	}
-	return spec, spec.Validate()
-}
-
-// folderPath is the path the recipe keeps for a folder a person named. A
-// relative path was typed against the working directory, and the recipe reads
-// a relative path against its own directory, so it is rewritten to name the
-// same folder from there.
-func folderPath(path, root string) string {
-	if filepath.IsAbs(path) {
-		return filepath.Clean(path)
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return path
-	}
-	rel, err := filepath.Rel(root, abs)
-	if err != nil {
-		return abs
-	}
-	return filepath.ToSlash(rel)
-}
-
-// parseS3URL splits s3://bucket/prefix, or bucket/prefix, into its parts.
-func parseS3URL(url string) (bucket, prefix string) {
-	rest := strings.TrimPrefix(url, "s3://")
-	bucket, prefix, _ = strings.Cut(rest, "/")
-	return bucket, prefix
+	return a.shareViaBowrain(ctx, req, res)
 }
 
 // ensureRecipe writes the draft `kapi init` writes when the folder has no
@@ -686,10 +508,9 @@ func (a *App) shareViaBowrain(ctx context.Context, req ShareRequest, res *ShareR
 	if req.Location == "" && !connected {
 		return WithExitCode(ExitUsage, errors.New("--via bowrain needs the server: kapi share --via bowrain <server-url>"))
 	}
-	// The context moves with the project. Everything the place it was shared
-	// through holds is read first, so a place that cannot be reached stops the
-	// share before anything is written.
-	move, err := a.readContextToMove(ctx, req.Project)
+	// The context moves with the project: the sync that follows the share
+	// pushes everything this machine holds to Bowrain.
+	move, err := readContextToMove(req.Project)
 	if err != nil {
 		return err
 	}
@@ -705,23 +526,18 @@ func (a *App) shareViaBowrain(ctx context.Context, req ShareRequest, res *ShareR
 	return nil
 }
 
-// ContextMove reports the context a project carried to Bowrain when it was
-// connected: where it was kept before, and how many operations were read
-// from there that this machine did not hold. The sync that follows the share
-// pushes everything this machine holds to Bowrain.
+// ContextMove reports that a project carried its context to Bowrain when it
+// was connected. The sync that follows the share pushes everything this
+// machine holds to Bowrain.
 type ContextMove struct {
-	// From is the backend the context was kept on: local, file, git or s3.
+	// From is the backend the context was kept on: local.
 	From string `json:"from"`
-	// Location is where that backend kept it; empty for local.
-	Location string `json:"location,omitempty"`
-	// Pulled counts the operations read from there that this machine lacked.
-	Pulled int `json:"pulled"`
 }
 
-// readContextToMove pulls everything the recipe's current backend holds onto
-// this machine, so the sync to Bowrain carries it all. It answers nil when
-// the context is already on Bowrain or there is no recipe yet.
-func (a *App) readContextToMove(ctx context.Context, recipe string) (*ContextMove, error) {
+// readContextToMove reports the context a connect to Bowrain carries there:
+// the context this machine keeps. It answers nil when the context is already
+// on Bowrain or there is no recipe yet.
+func readContextToMove(recipe string) (*ContextMove, error) {
 	if _, err := os.Stat(recipe); err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -739,27 +555,7 @@ func (a *App) readContextToMove(ctx context.Context, recipe string) (*ContextMov
 	if prev.Kind == project.ContextBackendBowrain {
 		return nil, nil
 	}
-	move := &ContextMove{From: prev.Kind, Location: prev.Location}
-	if prev.Kind == project.ContextBackendLocal {
-		return move, nil
-	}
-	w, err := a.Projector(ctx, layout.Root)
-	if err != nil {
-		return nil, err
-	}
-	s, err := a.contextSync(ctx, layout, prev, w, true)
-	if err != nil {
-		return nil, fmt.Errorf("read the context from %s %s before moving it to Bowrain: %w; nothing was changed", prev.Kind, prev.Location, err)
-	}
-	if s == nil {
-		return move, nil
-	}
-	rep, err := s.Pull(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read the context from %s %s before moving it to Bowrain: %w; nothing was changed", prev.Kind, prev.Location, err)
-	}
-	move.Pulled = rep.Merged
-	return move, nil
+	return &ContextMove{From: prev.Kind}, nil
 }
 
 // setBowrainBackend writes `context: {backend: bowrain}` into the recipe.

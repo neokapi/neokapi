@@ -9,10 +9,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Run } from "@neokapi/kapi-format";
 import { TagPalette, InlineCodeLegend, type SpanInfo } from "@neokapi/ui-primitives";
-import { FormattedSourceDisplay } from "../../components/editor/FormattedSourceDisplay";
-import { SourceCellDisplay } from "../../components/editor/SourceCellDisplay";
-import { FormatVocabularyBadge } from "../../components/editor/FormatVocabularyBadge";
-import { codeSpans } from "../../components/editor/editorText";
+import {
+  FormattedSourceDisplay,
+  SourceCellDisplay,
+  FormatVocabularyBadge,
+  codeSpans,
+} from "@neokapi/editor";
 import { pair, runsOf } from "../fixtures";
 
 // ---------------------------------------------------------------------------

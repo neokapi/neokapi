@@ -17,10 +17,14 @@ import {
 import { BlockInspector } from "@neokapi/ui-primitives/preview";
 import type { ContentNode } from "@neokapi/ui-primitives/preview";
 import type { BlockInfo, BlockTermMatch, CheckIssue, ReviewContext } from "../../types/api";
-import { CollapsedTargetCell } from "../editor/GridTargetRenderer";
+import {
+  CollapsedTargetCell,
+  getBlockStatus,
+  getTargetText,
+  sourceRuns,
+  targetRuns,
+} from "@neokapi/editor";
 import { UnifiedTargetEditor, type UnifiedSaveResult } from "../UnifiedTargetEditor";
-import { getBlockStatus, getTargetText } from "../editor/blockStatus";
-import { sourceRuns, targetRuns } from "../editor/blockContent";
 import { findingViews, latestNote, matchSaveResult, termHitViews } from "./reviewContext";
 import { Check, Pencil, X } from "../icons";
 

@@ -113,14 +113,13 @@ func (a *App) UntrackedContent(proj *coreproj.KapiProject, recipePath string, pr
 	}
 	tracked[filepath.Base(recipePath)] = true
 
-	isContext := ContextFileFilter(recipePath)
 	out := output.LsOutput{Untracked: true}
 	err = coreproj.WalkProjectDir(root, func(rel string, info os.FileInfo) error {
 		if info.IsDir() {
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
-		if tracked[rel] || isContext(rel) || !MatchesPathPrefix(rel, prefixes) {
+		if tracked[rel] || IsContextFile(rel) || !MatchesPathPrefix(rel, prefixes) {
 			return nil
 		}
 		for _, pattern := range proj.Defaults.Exclude {

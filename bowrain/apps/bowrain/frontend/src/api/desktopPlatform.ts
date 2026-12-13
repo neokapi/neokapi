@@ -1,6 +1,6 @@
 import { Browser, Events } from "@wailsio/runtime";
 import type { PlatformAdapter } from "@neokapi/bowrain-app";
-import type { ConnectionState, FailedChange } from "@neokapi/ui";
+import type { ConnectionState } from "@neokapi/ui";
 import { Backend } from "./backend";
 import {
   analyticsAvailable,
@@ -19,11 +19,8 @@ import {
  *
  *   - openExternal   → Browser.OpenURL (OS default browser)
  *   - connectivity   → GetConnectionState + the connection-state-changed event,
- *                      the pending/failed offline-queue counts, and
- *                      RetryConnection for an attempt now (also fired when the
- *                      webview reports the network is back)
- *   - onFilesDropped → the native window's files-dropped event (paths)
- *   - openInOS       → OpenFileInOS
+ *                      and RetryConnection for an attempt now (also fired when
+ *                      the webview reports the network is back)
  *   - collabSession  → GetCollabSession (server URL + keychain token for Yjs)
  *   - webBaseUrl     → GetConnectionState().server_url, for openExternal to the
  *                      web app on browser-only flows (passkeys, OIDC step-up)
@@ -114,25 +111,27 @@ export function createDesktopPlatform(): PlatformAdapter {
     connectivity: {
       state: () => lastState,
       onChange: (cb) => {
+        let active = true;
         const cancel = Events.On("connection-state-changed", (event: { data: unknown }) => {
           cb(mapState((event.data as { state?: string } | undefined)?.state));
         });
-        return () => cancel?.();
+        // state() answers from a cached value that the first GetConnectionState
+        // read may not have filled yet, and no event follows that read. Read the
+        // state for this subscriber too, so a connected app never keeps showing
+        // the "offline" placeholder.
+        void (Backend.GetConnectionState() as Promise<{ state?: string }>)
+          .then((ci) => {
+            lastState = mapState(ci?.state);
+            if (active) cb(lastState);
+          })
+          .catch(() => {});
+        return () => {
+          active = false;
+          cancel?.();
+        };
       },
-      pendingCount: () => Backend.GetPendingChangesCount() as Promise<number>,
-      failedChanges: () => Backend.GetFailedChanges() as Promise<FailedChange[]>,
-      failedChangeIds: () => Backend.GetFailedChangeIDs() as Promise<number[]>,
-      dismissFailedChange: (id: number) => Backend.DismissFailedChange(id) as Promise<void>,
-      dismissFailedChanges: () => Backend.DismissFailedChanges() as Promise<void>,
       retry: retryConnection,
     },
-    onFilesDropped: (cb) => {
-      const cancel = Events.On("files-dropped", (event: { data: unknown }) => {
-        cb((event.data as string[]) ?? []);
-      });
-      return () => cancel?.();
-    },
-    openInOS: (path) => Backend.OpenFileInOS(path) as Promise<void>,
     collabSession: async () => {
       try {
         const s = (await Backend.GetCollabSession()) as {

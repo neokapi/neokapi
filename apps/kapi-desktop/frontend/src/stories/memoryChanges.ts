@@ -1,5 +1,5 @@
 /**
- * An in-memory ChangeClient, for Storybook stories and component tests: a few
+ * An in-memory ChangePort, for Storybook stories and component tests: a few
  * blocks held as a read shows them, a revision per edition computed from its
  * content, and change sets applied with the contract's precondition, so a
  * stale revision is refused with the edition as it stands. Term rules stand in
@@ -27,7 +27,7 @@ import type {
   StructureRead,
 } from "@neokapi/contract-types";
 
-import type { ChangeClient } from "../lib/changes";
+import type { ChangePort } from "@neokapi/editor";
 import type { ReviewItem } from "../types/api";
 
 export interface MemoryBlock {
@@ -82,7 +82,7 @@ function sameRef(a: ChangeRef, b: { doc: string; block?: string; edition?: strin
   return a.doc === b.doc && a.block === b.block && (a.edition ?? "") === (b.edition ?? "");
 }
 
-export class MemoryChanges implements ChangeClient {
+export class MemoryChanges implements ChangePort {
   /** Every change set applied, in order, refused ones included. */
   readonly sets: ChangeSet[] = [];
   private blocks: MemoryBlock[];

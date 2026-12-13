@@ -9,13 +9,13 @@
 import type { ChangeResult } from "@neokapi/contract-types";
 
 import { api } from "../hooks/useApi";
-import type { ChangeClient } from "../lib/changes";
+import type { ChangePort } from "@neokapi/editor";
 import { qk } from "../lib/queryKeys";
 import type { DocumentRebase, KeptConflict } from "../types/api";
 import { KeptConflicts, type ConflictSource } from "./KeptConflicts";
 
 /** The change service of a .kpz's document named by its absolute path. */
-const workspaceClient: ChangeClient = {
+const workspaceClient: ChangePort = {
   read: async () => null,
   apply: async (set) => {
     const raw = await api.applyWorkspaceDocument(JSON.stringify(set));
@@ -34,7 +34,7 @@ export interface WorkspaceConflictsProps {
   /** Pre-loaded for Storybook and tests; read from the workspace otherwise. */
   conflicts?: KeptConflict[];
   /** The change service; the workspace home's when absent. */
-  client?: ChangeClient;
+  client?: ChangePort;
   rebase?: (doc: string, edit: string) => Promise<DocumentRebase | null>;
   discard?: (doc: string, edit: string) => Promise<void>;
 }

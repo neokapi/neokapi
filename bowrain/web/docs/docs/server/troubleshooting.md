@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 sidebar_position: 21
-description: Fixes for the problems that come up in normal use, from sync conflicts and exhausted AI credits to connector failures, the desktop offline queue, sign-in and automation logs.
+description: Fixes for the problems that come up in normal use, from sync conflicts and exhausted AI credits to connector failures, a desktop app that cannot reach its server, sign-in and automation logs.
 ---
 
 # Troubleshooting
@@ -75,48 +75,21 @@ like push and pull, it compares content and moves only what changed.
 
 See [Connectors](/server/connectors).
 
-## The desktop app has pending or failed changes
+## The desktop app cannot reach the server
 
-The Bowrain desktop app is a working copy of the server. When the server is
-unreachable, edits you make are queued locally instead of being lost, and the app
-shows a **pending** count. When the connection returns, the queue is replayed in
-order.
+The Bowrain desktop app works against your server and keeps no copy of the
+content, so it needs a connection to that server.
 
-Two counts matter, and they mean different things:
+- **At launch**, the app shows that it can't reach your server. It retries on
+  its own and opens your workspace once the server answers. If the server URL
+  is wrong or the server has moved, choose **Use a different server** and sign
+  in again.
+- **While you work**, the connection indicator shows that the server is out of
+  reach and offers **Retry**. The app reconnects on its own when the server is
+  back. Wait for the indicator to clear before you continue editing.
 
-- **Pending**: changes waiting to be sent. These drain automatically once the
-  server is reachable again.
-- **Not sent**: changes that will not be retried and need attention. The count
-  opens a list of them: what each change was (a translation, an approval, a
-  note), the file and language it applied to, the wording it carried, and why
-  it was not sent.
-
-A change is not sent in one of three ways:
-
-- **Transient failure** (the server was unreachable, a request timed out, or the
-  server was rate-limiting). The app retries the change on later replay passes, up
-  to five attempts, before giving up on it.
-- **Permanent rejection.** If the server rejects the request itself with a client
-  error (a `4xx` status other than request-timeout (`408`) or rate-limited
-  (`429`)), the same request would fail again, so the app marks the change
-  failed at once. "Failed-permanent" means the server declined the operation,
-  for example because of a validation error or a permission the account has
-  lost.
-
-- **Queued by an earlier version.** An edit or a review queued by an earlier
-  version of the app records no version of the translation, so sending it could
-  overwrite a teammate's wording. This version does not send it, and lists it
-  with a notice instead.
-
-The most common permanent rejection is an edit or review made offline to a
-translation someone else changed before you reconnected. Each queued edit records
-the version of the translation it was made against. The server rejects one
-whose translation has changed since, so the teammate's wording stays.
-
-Changes that were not sent do not replay on their own. Open the list from the
-count, read each translation as it now stands, and make the change again where
-it still applies, copying its wording from the list. Dismiss an entry once you
-have dealt with it, or dismiss them all.
+If the browser reaches the same server while the desktop app does not, check
+the server URL the app signed in to. See [The desktop app](/server/desktop-app).
 
 ## Sign-in or session problems
 

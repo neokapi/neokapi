@@ -114,7 +114,7 @@ func TestConnectToServerFailsWhenTheServerIsUnreachable(t *testing.T) {
 	require.Error(t, err)
 	require.NotErrorIs(t, err, errAuthRequired, "an unreachable server is worth retrying")
 	assert.Equal(t, StateOffline, app.GetConnectionState().State,
-		"a failed attempt leaves an offline working copy offline, not signed out")
+		"a failed attempt leaves an offline app offline, not signed out")
 }
 
 func TestConnectToServerReportsARejectedSessionAsTerminal(t *testing.T) {
@@ -240,8 +240,7 @@ func TestRetryConnectionAttemptsWithoutWaitingOutTheBackoff(t *testing.T) {
 }
 
 // TestAReconnectAttemptIsReportedWhileItRuns: the person sees the app trying
-// while an attempt is under way, and the app stays offline throughout, so an
-// edit made meanwhile still goes to the queue.
+// while an attempt is under way, and the app stays offline throughout.
 func TestAReconnectAttemptIsReportedWhileItRuns(t *testing.T) {
 	release := make(chan struct{})
 	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -444,11 +443,9 @@ func (r *tcpRelay) restore(t *testing.T) {
 }
 
 // TestReconnectAfterTheRelayDropsAndReturns is #2596 end to end: a connection
-// cut mid-session, edits queued behind it, and the connection back a few
-// seconds later with nobody to tell the client. The backend has to notice on
-// its own, replay what it queued, and put the project subscription back.
+// cut mid-session and back a few seconds later with nobody to tell the client.
+// The backend has to notice on its own and put the project subscription back.
 func TestReconnectAfterTheRelayDropsAndReturns(t *testing.T) {
-	var replays atomic.Int64
 	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/auth/me":
@@ -459,9 +456,7 @@ func TestReconnectAfterTheRelayDropsAndReturns(t *testing.T) {
 			// watcher's context ends, the way the server's SSE relay does.
 			<-r.Context().Done()
 		default:
-			replays.Add(1)
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"schema":"kapi.change-result/v1","status":"applied","record":"c1","docs":[],"ops":[]}`))
+			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	defer srv.Close()
@@ -477,24 +472,15 @@ func TestReconnectAfterTheRelayDropsAndReturns(t *testing.T) {
 	app := newTestApp(t)
 	require.Equal(t, StateConnected, app.GetConnectionState().State)
 
-	q := newTestQueue(t)
-	if app.offlineQueue != nil {
-		app.offlineQueue.Close()
-	}
-	app.offlineQueue = q
 	app.mu.Lock()
 	app.activeWS = "acme"
 	app.watchedProject = "p1"
 	app.mu.Unlock()
 
-	// The outage. Two edits land in the outbox behind it.
+	// The outage.
 	relay.cut()
 	app.goOffline()
 	require.Equal(t, StateOffline, app.GetConnectionState().State)
-	for _, text := range []string{"Bonjour", "Bonsoir"} {
-		app.enqueue(queuedSave(t, text))
-	}
-	require.Equal(t, 2, q.PendingCount(t.Context()))
 
 	// Attempts keep failing while the relay is down.
 	require.Never(t, func() bool {
@@ -504,10 +490,9 @@ func TestReconnectAfterTheRelayDropsAndReturns(t *testing.T) {
 	relay.restore(t)
 
 	require.Eventually(t, func() bool {
-		return app.GetConnectionState().State == StateConnected && q.PendingCount(t.Context()) == 0
+		return app.GetConnectionState().State == StateConnected
 	}, 30*time.Second, 100*time.Millisecond,
-		"the connection came back on its own and the queue drained behind it")
-	assert.Equal(t, int64(2), replays.Load(), "both queued edits reached the server")
+		"the connection came back on its own")
 
 	// The project subscription is back on the new client.
 	require.Eventually(t, func() bool {

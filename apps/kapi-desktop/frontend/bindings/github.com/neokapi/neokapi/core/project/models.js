@@ -702,16 +702,12 @@ export class ContentItem {
  * block of a recipe.
  * 
  * 	context:
- * 	  backend: git                  # local (default), file, git, s3, bowrain
- * 	  ref: refs/kapi/context        # git: a ref in this repository
- * 	# file:    path: /Volumes/team/kapi/fernwell
- * 	# s3:      bucket: acme-kapi, prefix: fernwell/
- * 	# bowrain: no further keys; the project is the one `bowrain: {url: ...}` names
+ * 	  backend: bowrain   # local (default) or bowrain
  * 
- * Credentials never appear here: a git backend uses the repository's own
- * remote access, an S3 backend the standard AWS environment and profile, and
- * a bowrain backend the sign-in that `kapi auth login` stores.
- * `kapi context sync` shares the context through it.
+ * A bowrain backend names no location here: the project is the one the
+ * recipe's `bowrain: {url: ...}` block connects to, and the sign-in is the
+ * one `kapi auth login` stores. `kapi context sync` shares the context
+ * through it.
  */
 export class ContextBackend {
     /**
@@ -721,67 +717,11 @@ export class ContextBackend {
     constructor($$source = {}) {
         if (/** @type {any} */(false)) {
             /**
-             * Backend names the kind: local, file, git, s3 or bowrain. Empty means
-             * local.
+             * Backend names the kind: local or bowrain. Empty means local.
              * @member
              * @type {string | undefined}
              */
             this["backend"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Ref is the git ref the context is kept on. Default refs/kapi/context.
-             * @member
-             * @type {string | undefined}
-             */
-            this["ref"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Remote is the git remote pushed to and fetched from. Default origin.
-             * @member
-             * @type {string | undefined}
-             */
-            this["remote"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Path is the directory a file backend keeps the context in. A relative
-             * path is read against the recipe's directory.
-             * @member
-             * @type {string | undefined}
-             */
-            this["path"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Bucket, Prefix, Region and Endpoint place an S3 backend. Endpoint is
-             * for an S3-compatible service other than AWS.
-             * @member
-             * @type {string | undefined}
-             */
-            this["bucket"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["prefix"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["region"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["endpoint"] = undefined;
         }
 
         Object.assign(this, $$source);
@@ -1570,8 +1510,9 @@ export class KapiProject {
         if (/** @type {any} */(false)) {
             /**
              * Context says where the project's context is shared: on this machine
-             * only (the default), or through a directory, a git ref or an S3 bucket
-             * that every checkout pulls from and pushes to. See contextbackend.go.
+             * only (the default), or through the Bowrain project the recipe connects
+             * to, which every checkout pulls from and pushes to. See
+             * contextbackend.go.
              * @member
              * @type {ContextBackend | null | undefined}
              */

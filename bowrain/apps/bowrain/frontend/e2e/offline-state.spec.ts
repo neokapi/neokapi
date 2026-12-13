@@ -2,18 +2,17 @@ import { test, expect } from "@playwright/test";
 import { injectMockBackend } from "./mock-backend";
 
 /**
- * Tests for the offline state indicators in the TopBar and the
+ * Tests for the connection indicator in the TopBar and the
  * connection-state-changed event handling in App.tsx.
  *
- * The offline state shows a WifiOff icon with a "N pending" text
- * in the TopBar when the connection is offline with pending changes,
+ * When the server cannot be reached the TopBar says the app is offline,
  * beside a Retry button that asks the backend to reconnect now.
  */
 
 /** Push a connection state through the mocked Wails event + binding pair. */
-async function setConnectionState(page: any, state: string, pending: number) {
+async function setConnectionState(page: any, state: string) {
   await page.evaluate(
-    ({ state, pending }: { state: string; pending: number }) => {
+    ({ state }: { state: string }) => {
       const ids = (window as any).__wailsIDs;
       const mock = (window as any).__wailsMock;
 
@@ -28,7 +27,6 @@ async function setConnectionState(page: any, state: string, pending: number) {
           workspace: "personal",
         };
       };
-      mock[ids.GetPendingChangesCount] = () => pending;
 
       const listeners = (window as any).__wailsEventListeners?.["connection-state-changed"];
       if (listeners) {
@@ -37,7 +35,7 @@ async function setConnectionState(page: any, state: string, pending: number) {
         }
       }
     },
-    { state, pending },
+    { state },
   );
 }
 
@@ -61,77 +59,11 @@ async function setupConnected(page: any) {
 test("should show Offline status when connection-state-changed event fires", async ({ page }) => {
   await setupConnected(page);
 
-  // Simulate the backend going offline with pending changes
-  await page.evaluate(() => {
-    const ids = (window as any).__wailsIDs;
-    const mock = (window as any).__wailsMock;
+  await setConnectionState(page, "offline");
+  await expect(page.getByTestId("connection-offline")).toBeVisible({ timeout: 5000 });
 
-    mock[ids.GetConnectionState] = () => ({
-      state: "offline",
-      server_url: "http://mock-server",
-      user_name: "Test User",
-      workspace: "personal",
-    });
-    mock[ids.GetPendingChangesCount] = () => 3;
-
-    const listeners = (window as any).__wailsEventListeners?.["connection-state-changed"];
-    if (listeners) {
-      for (const fn of listeners) {
-        fn({ data: { state: "offline" } });
-      }
-    }
-  });
-
-  // Should show pending changes count in the TopBar
-  await expect(page.getByText("3 pending")).toBeVisible({ timeout: 5000 });
-});
-
-test("should clear pending changes when reconnected", async ({ page }) => {
-  await setupConnected(page);
-
-  // Go offline with pending changes
-  await page.evaluate(() => {
-    const ids = (window as any).__wailsIDs;
-    const mock = (window as any).__wailsMock;
-    mock[ids.GetConnectionState] = () => ({
-      state: "offline",
-      server_url: "http://mock-server",
-      user_name: "Test User",
-      workspace: "personal",
-    });
-    mock[ids.GetPendingChangesCount] = () => 5;
-
-    const listeners = (window as any).__wailsEventListeners?.["connection-state-changed"];
-    if (listeners) {
-      for (const fn of listeners) {
-        fn({ data: { state: "offline" } });
-      }
-    }
-  });
-
-  await expect(page.getByText("5 pending")).toBeVisible({ timeout: 5000 });
-
-  // Reconnect
-  await page.evaluate(() => {
-    const ids = (window as any).__wailsIDs;
-    const mock = (window as any).__wailsMock;
-    mock[ids.GetConnectionState] = () => ({
-      state: "connected",
-      server_url: "http://mock-server",
-      user_name: "Test User",
-      workspace: "personal",
-    });
-
-    const listeners = (window as any).__wailsEventListeners?.["connection-state-changed"];
-    if (listeners) {
-      for (const fn of listeners) {
-        fn({ data: { state: "connected" } });
-      }
-    }
-  });
-
-  // Pending changes text should disappear
-  await expect(page.getByText("pending")).not.toBeVisible({ timeout: 5000 });
+  await setConnectionState(page, "connected");
+  await expect(page.getByTestId("connection-offline")).toBeHidden({ timeout: 5000 });
 });
 
 test("offers Retry while offline and calls the backend", async ({ page }) => {
@@ -146,8 +78,8 @@ test("offers Retry while offline and calls the backend", async ({ page }) => {
     };
   });
 
-  await setConnectionState(page, "offline", 2);
-  await expect(page.getByTestId("offline-pending")).toBeVisible({ timeout: 5000 });
+  await setConnectionState(page, "offline");
+  await expect(page.getByTestId("connection-offline")).toBeVisible({ timeout: 5000 });
 
   await page.getByTestId("connection-retry").click();
   await expect
@@ -158,19 +90,17 @@ test("offers Retry while offline and calls the backend", async ({ page }) => {
 test("reports an attempt in flight while reconnecting", async ({ page }) => {
   await setupConnected(page);
 
-  await setConnectionState(page, "offline", 1);
+  await setConnectionState(page, "offline");
   await expect(page.getByTestId("connection-offline")).toBeVisible({ timeout: 5000 });
 
   const reads = await page.evaluate(() => (window as any).__connectionStateReads ?? 0);
-  await setConnectionState(page, "reconnecting", 1);
+  await setConnectionState(page, "reconnecting");
   // The app reads the state again on the event; once it has, the indicator
   // shows what that read decided, and the app stays mounted.
   await expect
     .poll(async () => page.evaluate(() => (window as any).__connectionStateReads ?? 0))
     .toBeGreaterThan(reads);
   await expect(page.getByTestId("connection-reconnecting")).toBeVisible();
-  // The app is still offline during the attempt: what is pending stays shown,
-  // and the attempt takes the place of Retry.
-  await expect(page.getByTestId("offline-pending")).toBeVisible();
+  // The attempt takes the place of Retry.
   await expect(page.getByTestId("connection-retry")).toBeHidden();
 });

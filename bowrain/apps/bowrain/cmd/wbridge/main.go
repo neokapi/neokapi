@@ -36,9 +36,6 @@ import (
 	"sync"
 	"time"
 
-	// Parity with the desktop app: register bowrain recipe schema extensions.
-	_ "github.com/neokapi/neokapi/host/venue/schema"
-
 	"github.com/neokapi/neokapi/bowrain/apps/bowrain/backend"
 )
 
@@ -129,8 +126,7 @@ func main() {
 		allowOrigin = "http://localhost:5274"
 	}
 
-	app := backend.NewAppWithoutPlugins()
-	go app.LoadPlugins()
+	app := backend.NewApp()
 	appVal := reflect.ValueOf(app)
 
 	// Stream backend events (connection-state-changed, blocks-changed, …) to

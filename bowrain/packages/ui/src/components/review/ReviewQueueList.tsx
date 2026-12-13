@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { cn, DirectionalText, LocaleLabel } from "@neokapi/ui-primitives";
-import { getTargetText } from "../editor/blockStatus";
+import { getTargetText } from "@neokapi/editor";
 import { AlertTriangle, CircleCheck, Info } from "../icons";
 import {
   BLOCKER_LABELS,

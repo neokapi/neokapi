@@ -367,19 +367,19 @@ Everything on this page runs the loop inside your own CI. A project whose recipe
 
 ## Sync context around a job {#pull-context-before-push-after}
 
-A project that declares a [context backend](/kapi/context-portability#sharing-context-through-a-backend)
+A project whose context a server keeps
+([Sharing context](/kapi/context-portability#sharing-context-through-a-backend))
 copies its context to a runner with `kapi context sync --no-push` before the
 job, which reads the shared context and shares nothing, and shares what the job
-recorded with `kapi context sync` after it. With the `git`
-backend the context is stored on a ref of the repository itself, so the job
-needs nothing but the checkout and permission to push:
+recorded with `kapi context sync` after it. The runner signs in to the server
+with a token that `setup-kapi` takes as `auth-token`:
 
 ```yaml
-permissions:
-  contents: write          # push the context ref
 steps:
   - uses: actions/checkout@v5
   - uses: neokapi/setup-kapi@v1
+    with:
+      auth-token: ${{ secrets.SERVER_TOKEN }}
   - run: kapi context sync --no-push
   - run: kapi up
   - run: kapi context sync
@@ -391,12 +391,10 @@ record of the source each was made from, so a source edited since a
 translation was made is not graded stale there. `kapi up` and `kapi status`
 print one line about it that suggests `kapi context sync`.
 
-`kapi context sync` fetches the context ref itself (`refs/kapi/context`),
-which a checkout does not. A pull request from a fork can read the shared
-context and cannot share back to it, so its jobs run `kapi context sync
---no-push` and leave sharing to a job that runs in the repository. A sync that
-cannot connect to the backend exits with status 5 and changes nothing, so a job can
-retry it.
+A job with no token cannot read the shared context, as in a pull request from
+a fork, so leave sharing to a job that runs in the repository. A sync that
+cannot connect to the server exits with status 5 and changes nothing, so a job
+can retry it.
 
 A job whose gates depend on terms or a voice stored in the repository runs
 `kapi store import` before the gate, which reads them into the project's store.

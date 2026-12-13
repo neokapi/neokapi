@@ -9,7 +9,7 @@ import {
   cn,
 } from "@neokapi/ui-primitives";
 import type { AppliedMemory, BlockInfo } from "../../types/api";
-import { memoryScoreClass } from "../editor/blockStatus";
+import { memoryScoreClass } from "@neokapi/editor";
 
 export interface ApplyMemoryDialogProps {
   /**

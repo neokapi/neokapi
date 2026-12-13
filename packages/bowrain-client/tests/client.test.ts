@@ -4,6 +4,7 @@ import type { ChangeResult } from "@neokapi/contract-types";
 import type { Run } from "@neokapi/kapi-format";
 
 import {
+  ApiError,
   approveSet,
   createBowrainClient,
   feedQueryString,
@@ -1240,5 +1241,81 @@ describe("documentBlocks", () => {
       limit: 5,
     });
     expect(last.nextOffset).toBeUndefined();
+  });
+});
+
+describe("change reads", () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const answering = (status: number, body: unknown) =>
+    createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(JSON.stringify(body), { status });
+      }) as typeof fetch,
+    });
+  afterEach(() => {
+    calls.length = 0;
+  });
+  const scope = { workspace: "acme", project: "p1" };
+
+  it("posts read, describe and history beside the changes route", async () => {
+    const page = {
+      doc: "a.json",
+      home: "stream:main",
+      format: "json",
+      head: "h",
+      blocks: [],
+      next: "c2",
+    };
+    const read = await answering(200, page).readChanges(scope, {
+      doc: "a.json",
+      limit: 50,
+      cursor: "c1",
+    });
+    expect(read.next).toBe("c2");
+    expect(calls[0]?.url).toBe("http://server/api/v1/acme/projects/p1/streams/main/changes/read");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      doc: "a.json",
+      limit: 50,
+      cursor: "c1",
+    });
+
+    await answering(200, {
+      format: "json",
+      editions: "in_file",
+      ops: {},
+      native: [],
+    }).describeChanges({ ...scope, stream: "draft" }, { doc: "a.json" });
+    expect(calls[1]?.url).toBe(
+      "http://server/api/v1/acme/projects/p1/streams/draft/changes/describe",
+    );
+
+    const ref = { doc: "a.json", block: "b1", edition: "fr" };
+    const hist = await answering(200, { ref, rev: "r", entries: [] }).changeHistory(scope, {
+      ref,
+      limit: 5,
+    });
+    expect(hist.rev).toBe("r");
+    expect(calls[2]?.url).toBe(
+      "http://server/api/v1/acme/projects/p1/streams/main/changes/history",
+    );
+  });
+
+  it("throws a refused read with its code", async () => {
+    const refusal = {
+      code: "stale",
+      field: "cursor",
+      message: "a.json changed since the page the cursor came from",
+    };
+    const err = await answering(409, { error: refusal.message, code: "stale", refusal })
+      .readChanges(scope, { doc: "a.json", cursor: "old" })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(409);
+    expect((err as ApiError).message).toBe(refusal.message);
+    expect(((err as ApiError).body as { code: string }).code).toBe("stale");
   });
 });
