@@ -106,6 +106,51 @@ describe("editedRuns and translationOps: a save from the target editor", () => {
     ]);
   });
 
+  it("reaches a plural inside a select case, and writes the edit into it", () => {
+    const nested = runs([
+      {
+        select: {
+          pivot: "role",
+          cases: {
+            admin: [
+              {
+                plural: {
+                  pivot: "count",
+                  forms: { one: [{ text: "Én fil" }], other: [count, { text: " filer" }] },
+                },
+              },
+            ],
+            other: [{ text: "Gjestevisning" }],
+          },
+        },
+      },
+    ]);
+    const b = block({ targets_runs: { nb: nested }, target_revisions: { nb: "r3" } });
+    const path = [0, { select: "admin" }, 0, { plural: "one" as const }];
+    expect(blockEdition(b, "nb").content.structures?.map((s) => s.path)).toEqual([
+      [0],
+      [0, { select: "admin" }, 0],
+    ]);
+    expect(editedRuns(b, "nb", [{ path, text: "Ei fil" }])).toEqual([
+      {
+        select: {
+          pivot: "role",
+          cases: {
+            admin: [
+              {
+                plural: {
+                  pivot: "count",
+                  forms: { one: [{ text: "Ei fil" }], other: [count, { text: " filer" }] },
+                },
+              },
+            ],
+            other: [{ text: "Gjestevisning" }],
+          },
+        },
+      },
+    ]);
+  });
+
   it("sends a translation made plural as the whole edition, on the absent revision", () => {
     const b = block();
     const edit = pluralEdit(

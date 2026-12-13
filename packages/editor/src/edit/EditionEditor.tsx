@@ -29,6 +29,7 @@ import {
   type EditionContent,
   type EditionEdit,
 } from "../changes";
+import { PlaceholderText } from "../views/PlaceholderText";
 
 /** The order a person reads plural forms in. */
 const FORM_ORDER: readonly PluralForm[] = ["zero", "one", "two", "few", "many", "other"];
@@ -597,17 +598,20 @@ function branchRuns(text: string, codes: Codes): Run[] {
  */
 function PluralFormEditor({
   form,
+  field,
   runs,
   bind,
   onEdit,
 }: {
   form: PluralForm;
+  /** The form's field among the editor's fields, unique across nested structures. */
+  field: string;
   runs: readonly Run[];
   bind: Bind;
   onEdit: (runs: Run[]) => void;
 }) {
   const [initial] = useState(() => runsToCoded(runs));
-  const { handleRef, onFocusCapture } = bind(`plural:${form}`);
+  const { handleRef, onFocusCapture } = bind(field);
   return (
     <div
       data-slot="edition-editor-plural-form"
@@ -653,6 +657,17 @@ function BranchEditors({
     }
     return out;
   }, [structures]);
+  // A branch that holds a plural or select of its own is edited through that
+  // structure's branches, listed after it: the change service refuses text
+  // that would flatten it.
+  const holders = useMemo(
+    () =>
+      new Set(
+        structures.filter((s) => s.path.length > 1).map((s) => JSON.stringify(s.path.slice(0, -1))),
+      ),
+    [structures],
+  );
+  const held = (s: StructureRead) => (name: string) => holders.has(JSON.stringify(pathTo(s, name)));
   const current = useRef(new Map<string, string>());
 
   const emit = () => {
@@ -677,6 +692,7 @@ function BranchEditors({
             structure={s}
             codes={content.codes ?? {}}
             bind={bind}
+            held={held(s)}
             onBranch={(form, text) => set(pathTo(s, form), text)}
           />
         ) : (
@@ -685,6 +701,7 @@ function BranchEditors({
             structure={s}
             codes={content.codes ?? {}}
             bind={bind}
+            held={held(s)}
             onBranch={(name, text) => set(pathTo(s, name), text)}
           />
         ),
@@ -697,11 +714,13 @@ function PluralBranches({
   structure,
   codes,
   bind,
+  held,
   onBranch,
 }: {
   structure: StructureRead;
   codes: Codes;
   bind: Bind;
+  held: (form: string) => boolean;
   onBranch: (form: PluralForm, text: string) => void;
 }) {
   const forms = useMemo(
@@ -734,9 +753,24 @@ function PluralBranches({
         target={target}
         forms={forms}
         fixedStructure
-        renderForm={(form, runs, onEdit) => (
-          <PluralFormEditor form={form} runs={runs} bind={bind} onEdit={onEdit} />
-        )}
+        renderForm={(form, runs, onEdit) =>
+          held(form) ? (
+            <HeldBranch
+              text={structure.branches[form]}
+              codes={codes}
+              slot="edition-editor-plural-form"
+              name={form}
+            />
+          ) : (
+            <PluralFormEditor
+              form={form}
+              field={`${JSON.stringify(structure.path)}:${form}`}
+              runs={runs}
+              bind={bind}
+              onEdit={onEdit}
+            />
+          )
+        }
         onChange={(next) => {
           setTarget(next);
           // The structure is fixed, so the editor hands back the plural it was
@@ -744,6 +778,7 @@ function PluralBranches({
           if (!isPlural(next)) return;
           const plural = (next[0] as PluralRunWrapper).plural;
           for (const f of forms) {
+            if (held(f)) continue;
             const runs = plural.forms[f] ?? [];
             const coded = runsToCoded(runs);
             onBranch(f, codedToEditText(coded.codedText, coded.spans));
@@ -754,15 +789,40 @@ function PluralBranches({
   );
 }
 
+/**
+ * A branch that holds a plural or select of its own, shown as it reads: its
+ * words are edited in that structure's branches, which follow.
+ */
+function HeldBranch({
+  text,
+  codes,
+  slot,
+  name,
+}: {
+  text: string;
+  codes: Codes;
+  slot: string;
+  name: string;
+}) {
+  return (
+    <div className="min-w-0 flex-1 space-y-0.5" data-slot={slot} data-form={name} data-held="">
+      <PlaceholderText text={text} codes={codes} className="text-sm text-muted-foreground" />
+      <p className="text-[11px] text-muted-foreground">{t("Edit its forms below.")}</p>
+    </div>
+  );
+}
+
 function SelectBranches({
   structure,
   codes,
   bind,
+  held,
   onBranch,
 }: {
   structure: StructureRead;
   codes: Codes;
   bind: Bind;
+  held: (name: string) => boolean;
   onBranch: (name: string, text: string) => void;
 }) {
   const names = useMemo(() => Object.keys(structure.branches).sort(), [structure.branches]);
@@ -772,8 +832,26 @@ function SelectBranches({
         {structure.pivot ? t("Cases of {pivot}", { pivot: structure.pivot }) : t("Cases")}
       </p>
       {names.map((name) => {
+        if (held(name)) {
+          return (
+            <div key={name} className="flex gap-3">
+              <span
+                className="mt-0.5 w-20 shrink-0 text-right text-xs text-muted-foreground"
+                translate="no"
+              >
+                {name}
+              </span>
+              <HeldBranch
+                text={structure.branches[name]}
+                codes={codes}
+                slot="edition-editor-select-case"
+                name={name}
+              />
+            </div>
+          );
+        }
         const { codedText, spans } = editTextToCoded(structure.branches[name], codes);
-        const { handleRef, onFocusCapture } = bind(`select:${name}`);
+        const { handleRef, onFocusCapture } = bind(`${JSON.stringify(structure.path)}:${name}`);
         return (
           <label key={name} className="flex gap-3" onFocusCapture={onFocusCapture}>
             <span
