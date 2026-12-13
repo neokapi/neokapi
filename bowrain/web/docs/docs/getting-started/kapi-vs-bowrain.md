@@ -37,36 +37,34 @@ voice profiles, terms and content memory. Bowrain also provides:
 
 ## From one machine to a workspace
 
-Kapi Desktop shows where a project's context is shared, as three rungs in the
-project's **Share** section. Every rung stores the same kinds of context: rules,
+Kapi Desktop shows where a project's context is shared, as two rungs in the
+project's **Share** section. Both rungs store the same kinds of context: rules,
 terms, voice profiles, content memory and the suggestions assistants recorded.
-The rungs differ in who can read the context and where people make decisions
-about it.
+They differ in who can read the context and where people make decisions about
+it.
 
 <AxisLadderDiagram
   rungs={[
     { grade: "1", name: "On this Mac", gloss: "every checkout on one machine" },
-    { grade: "2", name: "Shared with your team", gloss: "a git ref, a folder or an S3 bucket" },
-    { grade: "3", name: "Managed on Bowrain", gloss: "one place on the server for every project" },
+    { grade: "2", name: "Managed on Bowrain", gloss: "one place on the server for every project" },
   ]}
-  caption="The same context, read by more people at each rung."
+  caption="The same context, read by more people on the second rung."
 />
 
 - **On this Mac.** kapi stores the context in a workspace on your machine.
   Every clone and worktree of the project on that machine reads it. No other
   machine does.
-- **Shared with your team.** The recipe sets a shared location: a git ref in
-  the project's own repository, a folder, or an S3 bucket. `kapi context sync`
-  downloads what others shared and uploads what your machine recorded, so every
-  machine that syncs reads the same context. Each person still makes decisions
-  on their own machine.
 - **Managed on Bowrain.** A Bowrain workspace stores every project's context in
-  one place, on the server. A project connects to it through the `bowrain:`
-  block in its recipe and the kapi-bowrain plugin. Kapi Desktop then shows the
-  server and the project's name there.
+  one place, on the server, hosted or [self-hosted](/server/self-hosting). A
+  project connects to it with `kapi share --via bowrain <server-url>`, which
+  needs the kapi-bowrain plugin. The command writes the `bowrain:` block into
+  the recipe and moves the context there. `kapi context sync` then downloads
+  what others shared and uploads what your machine recorded, so every machine
+  that syncs reads the same context. Kapi Desktop shows the server and the
+  project's name there.
 
-A shared location gives every machine the same context. A workspace also gives
-the team one place to make decisions about it, and adds the following:
+Beyond the shared context, a workspace gives the team one place to make
+decisions about it, and adds the following:
 
 - **Roles.** Who may review, approve and change the context is set per member.
   See [Members and roles](/server/members-and-roles).

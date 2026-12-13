@@ -173,20 +173,13 @@ describe("how far a project's context reaches", () => {
 
   it("names each place in the one word the column has room for", () => {
     expect(sharingWord(at("local"))).toBe("this Mac");
-    expect(sharingWord(at("git"))).toBe("git");
-    expect(sharingWord(at("file"))).toBe("folder");
-    expect(sharingWord(at("s3"))).toBe("S3");
-    expect(sharingWord(at("git", "app.bowrain.cloud"))).toBe("Bowrain");
+    expect(sharingWord(at("local", "app.bowrain.cloud"))).toBe("Bowrain");
     expect(sharingWord(undefined)).toBe("");
     expect(projectReach(undefined)).toBeNull();
   });
 
   it("spells the reach out, with where the shared copy is, for the tooltip", () => {
-    expect(reachDetail(at("git", undefined, "origin refs/kapi/context"))).toBe(
-      "Shared through git, at origin refs/kapi/context",
-    );
-    expect(reachDetail(at("file"))).toBe("Shared through a folder");
-    expect(reachDetail(at("s3", "app.bowrain.cloud"))).toBe(
+    expect(reachDetail(at("bowrain", "app.bowrain.cloud"))).toBe(
       "Connected to Bowrain at app.bowrain.cloud",
     );
     expect(reachDetail(at("local"))).toBe("On this Mac");

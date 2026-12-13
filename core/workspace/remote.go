@@ -39,10 +39,11 @@ const (
 
 // RemoteDescriptor is what a remote says about itself.
 type RemoteDescriptor struct {
-	// Kind names the implementation: "file", "git", "s3", "transfer".
+	// Kind names the implementation: "file", "folder", "transfer" or
+	// "bowrain".
 	Kind string
 	// Location is where the remote is, in the spelling a person would
-	// recognise: a directory, a repository ref, a bucket and prefix. Kind and
+	// recognise: a directory, a file, or a Bowrain project. Kind and
 	// Location together identify the remote, which is what the workspace keys
 	// what it knows about the remote by.
 	Location string
@@ -88,8 +89,8 @@ type Remote interface {
 	// Put creates objects. An object the remote already holds with the same
 	// bytes is left as it is; one it holds with different bytes is refused
 	// with ErrObjectExists, and no object of the call is then promised to have
-	// been written. A remote that can write several objects as one change (a
-	// git commit) does so.
+	// been written. A remote that can write several objects as one change does
+	// so.
 	Put(ctx context.Context, objs ...Object) error
 
 	// Close releases what the remote holds open. It is idempotent.

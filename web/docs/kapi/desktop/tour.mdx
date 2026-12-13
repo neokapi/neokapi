@@ -134,7 +134,7 @@ set aside.
 ## Share
 
 <ThemedImage
-  alt="The Share ladder: On this Mac, With your team and the managed rung, with the current rung marked"
+  alt="The Share ladder: On this Mac and the managed rung, with the current rung marked"
   sources={{
     light: "/img/desktop/light/share.png",
     dark: "/img/desktop/dark/share.png",
@@ -142,22 +142,17 @@ set aside.
 />
 
 **Share**, a tab of **Project Settings**, is titled with the project's name, such as **Fernwell · Share**, and
-lists how widely your rules are shared as three rungs. Each rung states what
+lists how widely your rules are shared as two rungs. Each rung states what
 moving to it changes for you, and the project's current rung has a **Current**
 badge. **On this Mac** is where every project starts: your rules and your
 assistants, read by every clone and worktree on this machine. While it is
-current, it shows your workspace folder and **Change**, which opens the dialog
-that sets a place. **With your team** is a git ref, a folder or an S3 bucket
-that every machine syncs. Once `kapi.yaml` sets one, the rung shows the number
-of rules and the last sync, such as "12 rules · synced 10:03". Under it are
-the place, the changes to push and to pull, **Sync now** and
-**Change**. In a folder you opened without a `kapi.yaml`, **Change** writes
-the recipe first. See [Share context with your
+current, it shows your workspace folder. See [Share context with your
 team](/kapi/desktop/recipes/share-context-with-your-team).
 
 :::note[Works with Bowrain]
-The third rung is **Managed on Bowrain**: a team queue, who kept what, the
-same screens in a browser. **Preview** opens the project as a Bowrain project
+The second rung is **Managed on Bowrain**: a team queue, who kept what, the
+same screens in a browser, and a copy of the context that every machine
+syncs. **Preview** opens the project as a Bowrain project
 page renders it. When the recipe sets a server and this Mac is signed in to it,
 Preview reads the server and is labelled **As Bowrain shows it**; otherwise it
 reads this Mac and is labelled **As this Mac shows it**. When the recipe sets
@@ -178,10 +173,12 @@ opens the Bowrain topic in **Help** (the full story is [How Bowrain and kapi fit
 together](https://bowrain.cloud/docs/getting-started/kapi-vs-bowrain)), and the
 command that connects it, `kapi share --via bowrain <server-url>`, which needs
 the **kapi-bowrain** plugin (`brew install neokapi/tap/bowrain-cli`). A
-project whose recipe declares a `bowrain:` block is on the third rung, which
+project whose recipe declares a `bowrain:` block is on the second rung, which
 then shows the server and the workspace, for example
 `app.bowrain.cloud` and `acme`, and offers **Open the project** beside
-**Preview**.
+**Preview**. Once Bowrain keeps the context, the rung shows the number of
+rules and the last sync, such as "12 rules · synced 10:03", the changes to
+push and to pull, and **Sync now**.
 :::
 
 ## Where the project stands

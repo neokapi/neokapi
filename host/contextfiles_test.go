@@ -1,12 +1,9 @@
 package host
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestIsContextFileNamesEveryKindOfContextFile(t *testing.T) {
@@ -30,16 +27,4 @@ func TestIsContextFileNamesEveryKindOfContextFile(t *testing.T) {
 	} {
 		assert.False(t, IsContextFile(rel), rel)
 	}
-}
-
-func TestContextFileFilterLeavesOutAFileBackendInsideTheProject(t *testing.T) {
-	root := t.TempDir()
-	recipe := filepath.Join(root, "kapi.yaml")
-	require.NoError(t, os.WriteFile(recipe, []byte("version: v1\ncontext:\n  backend: file\n  path: shared\n"), 0o644))
-
-	isContext := ContextFileFilter(recipe)
-	assert.True(t, isContext("shared/anything.bin"))
-	assert.True(t, isContext("context/voice.yaml"))
-	assert.False(t, isContext("sharedness/home.json"))
-	assert.False(t, isContext("web/en/home.json"))
 }

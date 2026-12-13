@@ -112,9 +112,8 @@ func TestEdit_RepairsABrokenContextBlockAndKeepsTheRest(t *testing.T) {
 	_, err = Load(path)
 	require.Error(t, err, "the recipe no longer loads")
 
-	shared := t.TempDir()
 	proj, err := Edit(t.Context(), path, LoadOptions{SkipRequiresCheck: true}, func(p *KapiProject) error {
-		p.Context = &ContextBackend{Backend: ContextBackendFile, Path: shared}
+		p.Context = &ContextBackend{Backend: ContextBackendBowrain}
 		return nil
 	})
 	require.NoError(t, err)
@@ -123,7 +122,7 @@ func TestEdit_RepairsABrokenContextBlockAndKeepsTheRest(t *testing.T) {
 	require.NoError(t, err, "the repaired recipe loads")
 	assert.Equal(t, "edited elsewhere", now.Name, "the other writer's edit is kept")
 	require.NotNil(t, now.Context)
-	assert.Equal(t, shared, now.Context.Path)
+	assert.Equal(t, ContextBackendBowrain, now.Context.Backend)
 }
 
 // TestEdit_WritesNothingItCannotRead pins that a recipe that cannot be read,

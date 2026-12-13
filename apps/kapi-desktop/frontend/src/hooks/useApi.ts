@@ -73,9 +73,7 @@ import type {
   ContextResetSummary,
   ContextWidenPreview,
   WorkspaceRule,
-  ProjectSharing,
   ShareView,
-  ContextBackend,
   ContextSyncResult,
   AgentHostStatus,
   AgentWiringResult,
@@ -500,28 +498,16 @@ export const api = {
   /** The rules a person applied to every project in the workspace, oldest first. */
   workspaceRules: () => call<WorkspaceRule[]>("WorkspaceRules"),
 
-  // Where a project's context reaches: this machine, a place the recipe names
-  // under `context:`, and a Bowrain server.
+  // Where a project's context reaches: this machine, or a Bowrain server.
   /** The Share page: the rung, the place, the counts and the last sync. */
   shareView: (tabID: string) => call<ShareView>("ShareView", tabID),
-  /**
-   * Write the `context:` block of the tab's recipe, writing the recipe first
-   * in a folder that has none; a local spec removes the block.
-   */
-  setProjectSharing: (tabID: string, spec: ContextBackend) =>
-    call<ProjectSharing>("SetProjectSharing", tabID, spec),
   /** Pull and push the tab's project's context, as `kapi share` does. */
   syncProjectContext: (tabID: string) => call<ContextSyncResult>("SyncProjectContext", tabID),
-  /** The folder the tab's recipe keeps its context in, when nobody has allowed it yet; "" otherwise. */
-  pendingContextStore: (tabID: string) => call<string>("PendingContextStore", tabID),
-  /** Record that the person allows the folder the dialog showed; refused when the recipe now leads elsewhere. */
   /** The question the tab's project's commands need answered before a run; null when none. */
   pendingExecTrust: (tabID: string) => call<ExecTrustRequest | null>("PendingExecTrust", tabID),
   /** Record that the person allows the project's commands as the request with this digest showed them. */
   approveExecTrust: (tabID: string, digest: string) =>
     call<void>("ApproveExecTrust", tabID, digest),
-  approveContextStore: (tabID: string, shown: string) =>
-    call<string>("ApproveContextStore", tabID, shown),
   /** The one-time lines about the tab's checkout state nobody has been shown, with the transfer each offers. */
   pendingCheckoutState: (tabID: string) =>
     call<CheckoutStateNotice[] | null>("PendingCheckoutState", tabID),

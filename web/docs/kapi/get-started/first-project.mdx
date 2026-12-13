@@ -438,20 +438,20 @@ and you decide on them as in step 3. See [Use with Claude](/kapi/get-started/use
 Your rules are saved on this computer, linked to the project's `id:`, so every
 copy of the project here uses the same rules. Open **Project Settings** and go
 to **Share** to see who else can use them. Every project starts **On this
-Mac**. **With your team** shares the rules through git, a shared folder or an
-S3 bucket. Click **Change** to pick where, and **Sync now** to send your rules
-and get your team's.
+Mac**. The second rung, a managed workspace, shares the rules through a
+server and shows the command that connects the project. Once it is connected,
+click **Sync now** to send your rules and get your team's.
 
 <ThemedImage
-  alt="The Share page with three rungs, On this Mac marked Current, With your team and the managed workspace"
+  alt="The Share page with two rungs, On this Mac marked Current and the managed workspace"
   sources={{
     light: "/img/desktop/light/share.png",
     dark: "/img/desktop/dark/share.png",
   }}
 />
 
-Commit the change to `kapi.yaml`, so everyone's copy shares through the same
-place. See [Share context with your
+Commit the change to `kapi.yaml`, so everyone's copy connects to the same
+project on the server. See [Share context with your
 team](/kapi/desktop/recipes/share-context-with-your-team).
 
 </TabItem>
@@ -459,18 +459,12 @@ team](/kapi/desktop/recipes/share-context-with-your-team).
 
 Your rules are saved on this computer, linked to the project's `id:`, so every
 copy of the project here uses the same rules. Run `kapi share` to share them
-with your team. In a git repository with a remote, `--via git` stores them in
-git, separate from your branches:
+with your team. With no place to share through, it prints the two rungs and
+the command that connects the project to a server. That command moves the
+rules there and syncs.
 
-```text
-$ kapi share --via git
-kapi.yaml  updated
-With your team · through git (origin refs/kapi/context)
-  pushed 6 changes · pulled none · last sync just now
-```
-
-Commit the change to `kapi.yaml`, so everyone's copy shares through the same
-place. After that, run `kapi share` to send your rules and get your team's. See [Sharing context](/kapi/context-portability).
+Commit the change to `kapi.yaml`, so everyone's copy connects to the same
+project on the server. After that, run `kapi share` to send your rules and get your team's. See [Sharing context](/kapi/context-portability).
 
 </TabItem>
 </Tabs>

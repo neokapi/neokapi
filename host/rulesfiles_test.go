@@ -857,8 +857,8 @@ func TestRulesFiles_AFolderFileGoesOnlyWhenTheContextIsComplete(t *testing.T) {
 
 	recipe, err := os.ReadFile(recipeOf(root))
 	require.NoError(t, err)
-	share := t.TempDir()
-	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("context:\n  backend: file\n  path: "+share+"\n")...), 0o644))
+	standInBowrainRemote(t)
+	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("context:\n  backend: bowrain\nbowrain:\n  url: https://bowrain.example/acme/rules\n")...), 0o644))
 	plant()
 	res, err = app.UpdateRulesFiles(t.Context(), recipeOf(root))
 	require.NoError(t, err)
@@ -869,10 +869,6 @@ func TestRulesFiles_AFolderFileGoesOnlyWhenTheContextIsComplete(t *testing.T) {
 
 	// Once a sync has reached the backend and left nothing to pull, the
 	// context is complete and the file goes.
-	app.AssumeYes = true
-	allowed, err := app.ContextStoreAllow(NewEnvCommand(t.Context(), "trust"), recipeOf(root))
-	require.NoError(t, err)
-	require.True(t, allowed.Recorded)
 	_, err = app.SyncProjectContext(t.Context(), ContextSyncRequest{Project: recipeOf(root)})
 	require.NoError(t, err)
 	plant()

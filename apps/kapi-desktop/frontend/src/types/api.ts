@@ -848,7 +848,7 @@ export interface ContextProjectStanding {
 
 /** A remote a project's context syncs with. The Go struct carries no JSON tags. */
 export interface RemoteDescriptor {
-  /** "file", "git", "s3" or "transfer". */
+  /** "bowrain", "file", "folder" or "transfer". */
   Kind: string;
   Location: string;
 }
@@ -870,11 +870,14 @@ export interface SyncStatus {
 
 /** Where a project's context is kept and how far it reaches. */
 export interface ProjectSharing {
-  /** "local", "file", "git" or "s3". */
+  /** "local" or "bowrain". */
   kind: string;
-  /** Where a shared backend keeps the context. */
+  /** Where a shared backend keeps the context: the Bowrain project's URL. */
   location?: string;
-  /** "recipe" when kapi.yaml names the backend, "default" when it names none. */
+  /**
+   * "recipe" when kapi.yaml names the backend, "venue" when it names none and
+   * connects the project to Bowrain, "default" when it does neither.
+   */
   from: string;
   /** Absent for a local backend. */
   status?: SyncStatus;
@@ -886,7 +889,7 @@ export interface ProjectSharing {
 }
 
 /** The rungs of the sharing ladder, as `kapi share --status` names them. */
-export type ShareRungID = "machine" | "team" | "bowrain";
+export type ShareRungID = "machine" | "bowrain";
 
 /** The Share page: how far a project's rules reach, and through what. */
 export interface ShareView {
@@ -925,22 +928,6 @@ export interface BowrainPreviewAnswer {
   decide?: RulesDecideView;
   kept?: KeptRule[];
   refusal?: PreviewRefusal;
-}
-
-/** The `context:` block of a recipe: where the project's context is shared. */
-export interface ContextBackend {
-  /** "local" (or absent), "file", "git" or "s3". */
-  backend?: string;
-  /** git: the ref the context is kept on. Default refs/kapi/context. */
-  ref?: string;
-  /** git: the remote. Default origin. */
-  remote?: string;
-  /** file: the directory, relative to the recipe or absolute. */
-  path?: string;
-  bucket?: string;
-  prefix?: string;
-  region?: string;
-  endpoint?: string;
 }
 
 /** What a project's commands run and what an answer about them checks. */

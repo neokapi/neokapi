@@ -166,13 +166,11 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   over a `FileSystemDirectoryHandle`, from `showDirectoryPicker()` or the
   origin private file system. The folder keeps the layout `FileRemote` keeps
   on disk, one file per object, each written under a dot-name and moved into
-  place, so a recipe with `context: {backend: file, path: <folder>}` on the
-  same computer shares the context. The facade's `syncContext(folder, opts)`
-  sends the handle to the Worker, where the remote is built, and the files
-  panel offers **Sync context with a folder** where `showDirectoryPicker`
-  exists (Chromium). The other backends stay native: a `git` backend runs the
-  `git` executable, which a page cannot start, and the `s3` backend reads the
-  AWS credential chain, which a page has no safe place to hold.
+  place, so another page that syncs with the same folder reads the same
+  context. The facade's `syncContext(folder, opts)` sends the handle to the
+  Worker, where the remote is built, and the files panel offers
+  **Sync context with a folder** where `showDirectoryPicker` exists
+  (Chromium).
 
 - **The bridge.** `packages/engine/src/sqlite.ts` loads the module and installs
   one object on `globalThis`, `__kapiSQL`, before Go starts. The Go driver

@@ -255,9 +255,11 @@ Folding, rebasing, settling and delivery are in
 one adapter ships, `workspace.LocalBackend`, the directory of SQLite files.
 `workspacetest.RunConformance` states what every adapter owes.
 
-A recipe's `context.backend` (`local`, `file`, `git` or `s3`) names where a
-project's context is shared. Every shared backend is a `workspace.Remote` with
-one layout: append-only operation segments under each writer's own name, the
+A recipe's `context.backend` names where a project's context is shared:
+`local`, the default, keeps it in this machine's workspace, and a hosted venue
+the recipe connects to keeps it otherwise. The `context:` block takes that one
+key; the venue's own block names the project. A shared backend is a
+`workspace.Remote` with one layout: append-only operation segments under each writer's own name, the
 blobs they name, and checkpoints. A remote owes three things (list, read,
 create-only write), so no lock is taken. `kapi context sync` pulls, merges by
 operation id and pushes. A transfer file (`kapi store export`, `kapi store
