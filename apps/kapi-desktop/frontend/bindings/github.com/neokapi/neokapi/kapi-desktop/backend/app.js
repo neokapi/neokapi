@@ -262,19 +262,6 @@ export function ApplyWorkspaceDocument(changeSet) {
 }
 
 /**
- * ApproveContextStore records that the person allows the folder a tab's
- * recipe keeps its context in. shown is the resolved folder the dialog
- * showed; when the recipe leads elsewhere by the time of the click, nothing
- * is recorded and the person is asked again.
- * @param {string} tabID
- * @param {string} shown
- * @returns {$CancellablePromise<string>}
- */
-export function ApproveContextStore(tabID, shown) {
-    return $Call.ByID(4149791345, tabID, shown);
-}
-
-/**
  * ApproveExecTrust records that the person allows a tab's project's commands
  * as the dialog showed them (digest). A project that changed since is not
  * recorded, and the dialog asks again.
@@ -2449,18 +2436,6 @@ export function PendingCheckoutState(tabID) {
 }
 
 /**
- * PendingContextStore is the folder a tab's recipe keeps its context in when
- * nobody has allowed it yet, and "" when the recipe keeps no context in a
- * folder or the folder is allowed. The share view asks the person, showing
- * this path, before it syncs.
- * @param {string} tabID
- * @returns {$CancellablePromise<string>}
- */
-export function PendingContextStore(tabID) {
-    return $Call.ByID(1401683387, tabID);
-}
-
-/**
  * PendingExecTrust is the question a tab's project's commands need answered
  * before a run, or nil when they need none. The desktop asks it through a
  * dialog before each run, so a script changed after the answer is asked about
@@ -3283,23 +3258,6 @@ export function SetLocale(locale) {
 }
 
 /**
- * SetProjectSharing writes the place a tab's project shares its context
- * through into the `context:` block of its recipe, and reports the sharing as
- * it then stands. A local spec removes the block, since keeping the context on
- * this machine is what a recipe without one does. A spec the recipe would
- * refuse is refused here with the words the recipe check uses, and nothing is
- * written.
- * @param {string} tabID
- * @param {project$0.ContextBackend} spec
- * @returns {$CancellablePromise<$models.ProjectSharing | null>}
- */
-export function SetProjectSharing(tabID, spec) {
-    return $Call.ByID(237044235, tabID, spec).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType209($result);
-    }));
-}
-
-/**
  * SetProviderDefault marks a credential as the default for its provider type
  * (clearing the flag on the provider's other keys). Used when a provider has
  * more than one saved key so a run resolves deterministically.
@@ -3380,21 +3338,21 @@ export function SetUnsavedTabs(tabIDs) {
  */
 export function ShareView(tabID) {
     return $Call.ByID(451446390, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType211($result);
+        return $$createType209($result);
     }));
 }
 
 /**
- * SyncProjectContext pulls what other machines shared through the place a
- * tab's recipe names, and pushes what this machine recorded: the sync `kapi
- * share` and `kapi context sync` run. A place that cannot be reached returns
+ * SyncProjectContext pulls what other machines shared through the Bowrain
+ * project a tab's recipe connects to, and pushes what this machine recorded:
+ * the sync `kapi share` and `kapi context sync` run. A place that cannot be reached returns
  * the host's error as it is, with nothing changed here.
  * @param {string} tabID
  * @returns {$CancellablePromise<host$0.ContextSyncResult | null>}
  */
 export function SyncProjectContext(tabID) {
     return $Call.ByID(4171570643, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType213($result);
+        return $$createType211($result);
     }));
 }
 
@@ -3414,7 +3372,7 @@ export function SyncProjectContext(tabID) {
  */
 export function SyncProjectStore(tabID) {
     return $Call.ByID(2847086273, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType215($result);
+        return $$createType213($result);
     }));
 }
 
@@ -3502,7 +3460,7 @@ export function ValidateContentPath(path) {
  */
 export function ValidateProjectFlows(tabID) {
     return $Call.ByID(3090313048, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType217($result);
+        return $$createType215($result);
     }));
 }
 
@@ -3518,7 +3476,7 @@ export function ValidateProjectFlows(tabID) {
  */
 export function ValidateVoiceProfile(profile) {
     return $Call.ByID(3282285205, profile).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType219($result);
+        return $$createType217($result);
     }));
 }
 
@@ -3529,7 +3487,7 @@ export function ValidateVoiceProfile(profile) {
  */
 export function VoiceFieldValues() {
     return $Call.ByID(3817869228).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType221($result);
+        return $$createType219($result);
     }));
 }
 
@@ -3540,7 +3498,7 @@ export function VoiceFieldValues() {
  */
 export function VoiceStarterPack(name) {
     return $Call.ByID(3653487720, name).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType223($result);
+        return $$createType221($result);
     }));
 }
 
@@ -3573,7 +3531,7 @@ export function WidenContextRule(req) {
  */
 export function WorkspaceRemovalFor(key) {
     return $Call.ByID(936404802, key).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType225($result);
+        return $$createType223($result);
     }));
 }
 
@@ -3584,7 +3542,7 @@ export function WorkspaceRemovalFor(key) {
  */
 export function WorkspaceRules() {
     return $Call.ByID(1084501936).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType227($result);
+        return $$createType225($result);
     }));
 }
 
@@ -3596,7 +3554,7 @@ export function WorkspaceRules() {
  */
 export function WriteRulesFiles(tabID) {
     return $Call.ByID(2534931649, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType229($result);
+        return $$createType227($result);
     }));
 }
 
@@ -3829,25 +3787,23 @@ const $$createType204 = $models.MemorySearchResult.createFrom;
 const $$createType205 = $Create.Nullable($$createType204);
 const $$createType206 = $models.TermSearchResult.createFrom;
 const $$createType207 = $Create.Nullable($$createType206);
-const $$createType208 = $models.ProjectSharing.createFrom;
+const $$createType208 = $models.ShareView.createFrom;
 const $$createType209 = $Create.Nullable($$createType208);
-const $$createType210 = $models.ShareView.createFrom;
+const $$createType210 = host$0.ContextSyncResult.createFrom;
 const $$createType211 = $Create.Nullable($$createType210);
-const $$createType212 = host$0.ContextSyncResult.createFrom;
+const $$createType212 = $models.StoreSyncResult.createFrom;
 const $$createType213 = $Create.Nullable($$createType212);
-const $$createType214 = $models.StoreSyncResult.createFrom;
-const $$createType215 = $Create.Nullable($$createType214);
-const $$createType216 = project$0.FlowValidationIssue.createFrom;
+const $$createType214 = project$0.FlowValidationIssue.createFrom;
+const $$createType215 = $Create.Array($$createType214);
+const $$createType216 = profile$0.ProfileProblem.createFrom;
 const $$createType217 = $Create.Array($$createType216);
-const $$createType218 = profile$0.ProfileProblem.createFrom;
-const $$createType219 = $Create.Array($$createType218);
-const $$createType220 = profile$0.FieldValueSet.createFrom;
-const $$createType221 = $Create.Map($Create.Any, $$createType220);
-const $$createType222 = profile$0.VoiceProfile.createFrom;
+const $$createType218 = profile$0.FieldValueSet.createFrom;
+const $$createType219 = $Create.Map($Create.Any, $$createType218);
+const $$createType220 = profile$0.VoiceProfile.createFrom;
+const $$createType221 = $Create.Nullable($$createType220);
+const $$createType222 = $models.WorkspaceRemoval.createFrom;
 const $$createType223 = $Create.Nullable($$createType222);
-const $$createType224 = $models.WorkspaceRemoval.createFrom;
-const $$createType225 = $Create.Nullable($$createType224);
-const $$createType226 = $models.WorkspaceRule.createFrom;
-const $$createType227 = $Create.Array($$createType226);
-const $$createType228 = host$0.RulesFilesResult.createFrom;
-const $$createType229 = $Create.Nullable($$createType228);
+const $$createType224 = $models.WorkspaceRule.createFrom;
+const $$createType225 = $Create.Array($$createType224);
+const $$createType226 = host$0.RulesFilesResult.createFrom;
+const $$createType227 = $Create.Nullable($$createType226);

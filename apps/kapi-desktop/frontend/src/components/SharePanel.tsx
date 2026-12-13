@@ -1,36 +1,20 @@
-// Share: how far one project's rules reach, as three rungs in one list.
-// On this Mac, the workspace every clone and worktree here reads. With your
-// team, the place kapi.yaml names under `context:`, which every machine that
-// syncs the project reads. Managed on Bowrain, the server a recipe's
-// `bowrain:` block connects to.
+// Share: how far one project's rules reach, as two rungs in one list. On this
+// Mac, the workspace every clone and worktree here reads. Managed on Bowrain,
+// the server a recipe's `bowrain:` block connects to, which keeps the context
+// every machine that syncs the project reads.
 //
 // The backend's ShareView names the rung the way `kapi share --status` does,
 // and the list marks it. The facts and actions sit under the rung they
-// belong to: the workspace under this Mac's while it is current, the place,
-// its counts, Sync now and Change under the team rung once the recipe names a
-// place, and the server under Bowrain's once the recipe connects to one.
-// Sync now is the sync `kapi share` runs. Its result, or its error word for
-// word, stays under the rung until the next sync. Change opens the dialog
-// that writes the `context:` block, and the recipe with it in a folder that
-// has none.
+// belong to: the workspace under this Mac's while it is current, and the
+// server, the counts and Sync now under Bowrain's once the recipe connects
+// to one. Sync now is the sync `kapi share` runs. Its result, or its error
+// word for word, stays under the rung until the next sync.
 
 import { useState } from "react";
-import { ContextStoreApprovalDialog } from "./ContextStoreApprovalDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProjectScreensPort } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
-import {
-  Cloud,
-  ExternalLink,
-  Eye,
-  Folder,
-  GitBranch,
-  Laptop,
-  Server,
-  Share2,
-  TriangleAlert,
-  Users,
-} from "lucide-react";
+import { ExternalLink, Eye, Laptop, Server, TriangleAlert } from "lucide-react";
 import {
   Badge,
   Button,
@@ -44,7 +28,6 @@ import {
 import { qk } from "../lib/queryKeys";
 import { useInvalidateOnEvent } from "../hooks/useInvalidateOnEvent";
 import { useShortenHome } from "../hooks/useShortenHome";
-import { ShareSetupDialog } from "./ShareSetupDialog";
 import { BowrainPreviewSheet } from "./BowrainPreviewSheet";
 import { usePreviewPort } from "../lib/previewPort";
 import { api } from "../hooks/useApi";
@@ -66,23 +49,17 @@ export const BOWRAIN_ABOUT_URL = "https://bowrain.cloud/docs/getting-started/kap
 export const BOWRAIN_SHARE_COMMAND = "kapi share --via bowrain <server-url>";
 
 /** The rungs of the ladder, nearest first. */
-export const RUNGS: ShareRungID[] = ["machine", "team", "bowrain"];
+export const RUNGS: ShareRungID[] = ["machine", "bowrain"];
 
-/** True when kapi.yaml names a place to share the context through. */
-export function sharingSetUp(sharing: ProjectSharing): boolean {
-  return !!sharing.kind && sharing.kind !== "local";
+/** True when Bowrain keeps the project's context, so a sync has a place to reach. */
+export function syncsThroughBowrain(sharing: ProjectSharing): boolean {
+  return sharing.kind === "bowrain";
 }
 
-/**
- * The rungs a project has reached. This Mac always is; the team rung once the
- * recipe names a place; Bowrain's once the recipe connects to a server. A
- * project connected to Bowrain without a team place has not reached the team
- * rung, and a context kept on Bowrain is the top rung, not a team place.
- */
+/** The rungs a project has reached. This Mac always is; Bowrain's once the recipe connects to a server. */
 export function reachedRungs(view: ShareView): Record<ShareRungID, boolean> {
   return {
     machine: true,
-    team: sharingSetUp(view.sharing) && view.sharing.kind !== "bowrain",
     bowrain: view.rung === "bowrain",
   };
 }
@@ -112,8 +89,6 @@ export interface SharePanelProps {
    * named in kapi.yaml, so no rung can be set up from it.
    */
   contextOnly?: boolean;
-  /** Called once Change has saved a place to kapi.yaml. */
-  onSetUp?: (sharing: ProjectSharing) => void;
   /** What Preview reads through, for Storybook and tests; the tab's own project otherwise. */
   previewPort?: ProjectScreensPort;
 }
@@ -123,16 +98,12 @@ export function SharePanel({
   projectName,
   view: given,
   contextOnly,
-  onSetUp,
   previewPort: givenPort,
 }: SharePanelProps) {
   const qc = useQueryClient();
-  const [settingUp, setSettingUp] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [result, setResult] = useState<ContextSyncResult | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
-  // The folder waiting for the person's approval before the first sync.
-  const [pendingStore, setPendingStore] = useState<string | null>(null);
 
   const key = qk.shareView(tabID);
   const query = useQuery({
@@ -160,14 +131,6 @@ export function SharePanel({
     onSettled: refresh,
   });
 
-  // A folder the recipe names is allowed once, by the person, before
-  // anything is read from or written to it.
-  const syncAfterApproval = async () => {
-    const location = await api.pendingContextStore(tabID);
-    if (location) setPendingStore(location);
-    else sync.mutate();
-  };
-
   const view = given ?? query.data ?? null;
   const preview = usePreviewPort(tabID, view);
   const previewPort = givenPort ?? preview.port;
@@ -182,7 +145,6 @@ export function SharePanel({
   if (!view) return query.isLoading ? <LoadingSpinner /> : null;
 
   const reached = reachedRungs(view);
-  const change = () => setSettingUp(true);
 
   return (
     <div data-slot="share-panel">
@@ -201,24 +163,7 @@ export function SharePanel({
             reached={reached[rung]}
           >
             {rung === "machine" && view.rung === "machine" && (
-              <MachineDetail view={view} contextOnly={contextOnly} onChange={change} />
-            )}
-            {rung === "team" && reached.team && (
-              <TeamDetail
-                sharing={view.sharing}
-                onChange={change}
-                onSync={() => void syncAfterApproval()}
-                syncing={sync.isPending}
-                result={result}
-                syncError={syncError}
-              />
-            )}
-            {rung === "team" && !reached.team && view.rung === "bowrain" && (
-              <Actions>
-                <Button size="sm" variant="outline" data-slot="share-change" onClick={change}>
-                  Change
-                </Button>
-              </Actions>
+              <MachineDetail view={view} contextOnly={contextOnly} />
             )}
             {rung === "bowrain" && (
               <BowrainDetail
@@ -227,11 +172,13 @@ export function SharePanel({
                 onPreview={contextOnly ? undefined : () => setPreviewing(true)}
               />
             )}
-            {rung === "bowrain" && view.sharing.kind === "bowrain" && (
-              <TeamDetail
+            {rung === "bowrain" && view.rung === "bowrain" && view.error && (
+              <ViewError error={view.error} />
+            )}
+            {rung === "bowrain" && syncsThroughBowrain(view.sharing) && (
+              <SyncDetail
                 sharing={view.sharing}
-                onChange={change}
-                onSync={() => void syncAfterApproval()}
+                onSync={() => sync.mutate()}
                 syncing={sync.isPending}
                 result={result}
                 syncError={syncError}
@@ -253,31 +200,6 @@ export function SharePanel({
           signedOut={!!view.sharing.venue_host && !view.signed_in}
         />
       )}
-
-      {!contextOnly && (
-        <ShareSetupDialog
-          tabID={tabID}
-          open={settingUp}
-          onClose={() => setSettingUp(false)}
-          onSaved={(s) => {
-            refresh();
-            onSetUp?.(s);
-          }}
-          onSync={() => void syncAfterApproval()}
-        />
-      )}
-      <ContextStoreApprovalDialog
-        location={pendingStore}
-        onCancel={() => setPendingStore(null)}
-        onAllow={() => {
-          const shown = pendingStore ?? "";
-          setPendingStore(null);
-          void api
-            .approveContextStore(tabID, shown)
-            .then(() => sync.mutate())
-            .catch((e) => setSyncError(parseAppError(e).title));
-        }}
-      />
     </div>
   );
 }
@@ -331,33 +253,34 @@ function RungName({ rung }: { rung: ShareRungID }) {
   switch (rung) {
     case "machine":
       return <>On this Mac</>;
-    case "team":
-      return <>With your team</>;
     case "bowrain":
       return <>Managed on Bowrain</>;
   }
 }
 
 /**
- * What reaching a rung changes for the person. A team rung the project has
- * reached says instead how many rules travel and when this Mac last synced.
+ * What reaching a rung changes for the person. Once Bowrain keeps the
+ * context, its rung says instead how many rules travel and when this Mac
+ * last synced.
  */
 function RungReach({ rung, view }: { rung: ShareRungID; view: ShareView }) {
   switch (rung) {
     case "machine":
       return <>Your rules, your assistants</>;
-    case "team":
-      return reachedRungs(view).team ? <TeamStanding view={view} /> : <>A shared folder or git</>;
     case "bowrain":
-      return <>A team queue, who kept what, the same screens in a browser</>;
+      return syncsThroughBowrain(view.sharing) ? (
+        <SyncStanding view={view} />
+      ) : (
+        <>A team queue, who kept what, the same screens in a browser</>
+      );
   }
 }
 
-/** "12 rules · synced 10:03", for a project shared with the team. */
-function TeamStanding({ view }: { view: ShareView }) {
+/** "12 rules · synced 10:03", for a project whose context Bowrain keeps. */
+function SyncStanding({ view }: { view: ShareView }) {
   const contacted = view.sharing.status?.contacted;
   return (
-    <span data-slot="share-team-standing">
+    <span data-slot="share-sync-standing">
       {view.rules !== undefined && (
         <span className="tabular-nums">
           {t("{count, plural, one {# rule} other {# rules}}", { count: view.rules })}
@@ -384,8 +307,6 @@ function RungIcon({ rung, reached }: { rung: ShareRungID; reached: boolean }) {
   switch (rung) {
     case "machine":
       return <Laptop {...props} />;
-    case "team":
-      return <Users {...props} />;
     case "bowrain":
       return <Server {...props} />;
   }
@@ -438,15 +359,26 @@ function NeedsCheckout() {
   );
 }
 
-function MachineDetail({
-  view,
-  contextOnly,
-  onChange,
-}: {
-  view: ShareView;
-  contextOnly?: boolean;
-  onChange: () => void;
-}) {
+/** What reading the recipe's place reported, word for word. */
+function ViewError({ error }: { error: string }) {
+  return (
+    <div className="mt-3 ml-7">
+      <p className="flex items-center gap-1.5 text-sm text-warning-ink">
+        <TriangleAlert size={14} aria-hidden className="shrink-0" />
+        <span>The place kapi.yaml names could not be read.</span>
+      </p>
+      <p
+        data-slot="share-view-error"
+        className="mt-1 font-mono text-[11px] text-muted-foreground"
+        translate="no"
+      >
+        {error}
+      </p>
+    </div>
+  );
+}
+
+function MachineDetail({ view, contextOnly }: { view: ShareView; contextOnly?: boolean }) {
   const shorten = useShortenHome();
   const workspace = view.sharing.workspace;
   return (
@@ -463,44 +395,21 @@ function MachineDetail({
           </SimpleTooltip>
         </Fact>
       </Facts>
-      {view.error && (
-        <div className="mt-3 ml-7">
-          <p className="flex items-center gap-1.5 text-sm text-warning-ink">
-            <TriangleAlert size={14} aria-hidden className="shrink-0" />
-            <span>The place kapi.yaml names could not be read.</span>
-          </p>
-          <p
-            data-slot="share-view-error"
-            className="mt-1 font-mono text-[11px] text-muted-foreground"
-            translate="no"
-          >
-            {view.error}
-          </p>
-        </div>
-      )}
-      {contextOnly ? (
-        <NeedsCheckout />
-      ) : (
-        <Actions>
-          <Button size="sm" data-slot="share-change" onClick={onChange}>
-            Change
-          </Button>
-        </Actions>
-      )}
+      {view.error && <ViewError error={view.error} />}
+      {contextOnly && <NeedsCheckout />}
     </>
   );
 }
 
-function TeamDetail({
+/** Under Bowrain's rung once it keeps the context: the counts, Sync now and its result. */
+function SyncDetail({
   sharing,
-  onChange,
   onSync,
   syncing,
   result,
   syncError,
 }: {
   sharing: ProjectSharing;
-  onChange: () => void;
   onSync: () => void;
   syncing: boolean;
   result: ContextSyncResult | null;
@@ -510,17 +419,13 @@ function TeamDetail({
   return (
     <>
       <Facts>
-        <Fact label={t("Through")}>
-          <PlaceKind kind={sharing.kind} />
-          {sharing.location && <MonoChip slot="share-place">{sharing.location}</MonoChip>}
-        </Fact>
         <Standing status={status} />
       </Facts>
       {status?.error && (
         <div className="mt-3 ml-7">
           <p className="flex items-center gap-1.5 text-sm text-warning-ink">
             <TriangleAlert size={14} aria-hidden className="shrink-0" />
-            <span>The place could not be reached.</span>
+            <span>The server could not be reached.</span>
           </p>
           <p
             data-slot="share-status-error"
@@ -534,9 +439,6 @@ function TeamDetail({
       <Actions>
         <Button size="sm" data-slot="share-sync" disabled={syncing} onClick={onSync}>
           Sync now
-        </Button>
-        <Button size="sm" variant="ghost" data-slot="share-change" onClick={onChange}>
-          Change
         </Button>
         {syncing && <LoadingSpinner size="sm" />}
       </Actions>
@@ -552,47 +454,6 @@ function TeamDetail({
         </p>
       )}
     </>
-  );
-}
-
-/** The kind of place, with its mark. */
-function PlaceKind({ kind }: { kind: string }) {
-  const icon = { size: 14, "aria-hidden": true, className: "shrink-0 text-muted-foreground" };
-  switch (kind) {
-    case "git":
-      return (
-        <span data-slot="share-kind" className="inline-flex items-center gap-1.5">
-          <GitBranch {...icon} />
-          <span translate="no">git</span>
-        </span>
-      );
-    case "file":
-      return (
-        <span data-slot="share-kind" className="inline-flex items-center gap-1.5">
-          <Folder {...icon} />
-          {t("A shared folder")}
-        </span>
-      );
-    case "s3":
-      return (
-        <span data-slot="share-kind" className="inline-flex items-center gap-1.5">
-          <Cloud {...icon} />
-          <span translate="no">S3</span>
-        </span>
-      );
-    case "bowrain":
-      return (
-        <span data-slot="share-kind" className="inline-flex items-center gap-1.5">
-          <Cloud {...icon} />
-          {t("Managed on Bowrain")}
-        </span>
-      );
-  }
-  return (
-    <span data-slot="share-kind" className="inline-flex items-center gap-1.5">
-      <Share2 {...icon} />
-      <span translate="no">{kind}</span>
-    </span>
   );
 }
 

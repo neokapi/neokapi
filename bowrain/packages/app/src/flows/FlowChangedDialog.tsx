@@ -55,7 +55,7 @@ function Steps({
  * Asks what to do when a flow save meets a flow someone else saved after it
  * was opened: the server refused the save, and the dialog shows the flow as it
  * stands and the person's version, so they keep the current flow or save
- * theirs over it. It follows the translation editor's StaleChangeDialog.
+ * theirs over it. It follows the translation editor's stale prompt (StalePrompt in @neokapi/editor).
  */
 export function FlowChangedDialog({
   state,

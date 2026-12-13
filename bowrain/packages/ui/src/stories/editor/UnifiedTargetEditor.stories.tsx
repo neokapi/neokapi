@@ -4,7 +4,7 @@ import { flattenRuns, isPlural } from "@neokapi/kapi-format";
 
 import { UnifiedTargetEditor } from "../../components/UnifiedTargetEditor";
 import type { BlockInfo } from "../../types/api";
-import { getTargetText } from "../../components/editor/blockStatus";
+import { getTargetText } from "@neokapi/editor";
 
 function makeMessagesBlock(targets: Record<string, string>): BlockInfo {
   return {

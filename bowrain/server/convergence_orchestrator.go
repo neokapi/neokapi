@@ -535,7 +535,7 @@ func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bsto
 		}
 	}
 	settleStart := time.Now()
-	res, err := o.settleSource(ctx, run.ProjectID)
+	res, err := o.settleSource(ctx, run.ProjectID, run.Stream)
 	if d := time.Since(settleStart); d > 30*time.Second {
 		slog.Info("convergence: source settlement finished", "run", run.ID, "duration", d.Round(time.Second),
 			"total", res.Total, "settled", res.Settled, "blocked", res.BlockedOnSource)
@@ -1108,7 +1108,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// whole locale has nothing producible AND some source is held, terminate
 		// with source_not_ready so the run parks on source review instead of
 		// spinning, no AI spend, no discarded work.
-		producible, blockedItems, gErr := o.gateItemsBySource(ctx, projectID, itemNames)
+		producible, blockedItems, gErr := o.gateItemsBySource(ctx, projectID, stream, itemNames)
 		if gErr != nil {
 			return convergence.PassProduction{}, gErr
 		}
@@ -1125,9 +1125,6 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// list): propagate it so driveWith labels the run's stall_reason
 		// (needs_credits) instead of parking with no reason (theme C). Work so
 		// far is untouched, the refusal spawns nothing, it discards nothing.
-		// The orchestrator's derivation (stats, pending work, gates) is
-		// main-scoped throughout, so its produce step stays on main too;
-		// stream-scoped convergence arrives with the orchestrator, not here.
 		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "", runID)
 		if err != nil {
 			return convergence.PassProduction{}, err

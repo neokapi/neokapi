@@ -7,7 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@neokapi/ui-primitives";
-import type { User, NotificationInfo, ActivityInfo, TaskInfo, FailedChange } from "../types/api";
+import type { User, NotificationInfo, ActivityInfo, TaskInfo } from "../types/api";
 import { useTheme, type Theme } from "../context/ThemeContext";
 import { Sun, Moon, Monitor, LogOut, Settings } from "./icons";
 import { ConnectionIndicator, type ConnectionState } from "./ConnectionIndicator";
@@ -19,11 +19,6 @@ export interface TopBarProps {
   onSignOut?: () => void;
   onSettings?: () => void;
   connectionState?: ConnectionState;
-  pendingChanges?: number;
-  /** Offline changes that did not reach the server (desktop shells only). */
-  failedChanges?: FailedChange[];
-  onDismissFailedChange?: (id: number) => void;
-  onDismissFailedChanges?: () => void;
   /** Ask the backend to reconnect now (desktop shells only). */
   onRetryConnection?: () => void;
   notifications?: NotificationInfo[];
@@ -89,7 +84,6 @@ export function TopBar({
   onSignOut,
   onSettings,
   connectionState,
-  pendingChanges,
   notifications,
   unreadCount,
   onMarkNotificationRead,
@@ -108,9 +102,6 @@ export function TopBar({
   onViewAllTasks,
   leftSlot,
   beforeAvatarSlot,
-  failedChanges,
-  onDismissFailedChange,
-  onDismissFailedChanges,
   onRetryConnection,
 }: TopBarProps) {
   const { theme, setTheme } = useTheme();
@@ -122,10 +113,6 @@ export function TopBar({
 
       <ConnectionIndicator
         connectionState={connectionState}
-        pendingChanges={pendingChanges}
-        failedChanges={failedChanges}
-        onDismissFailedChange={onDismissFailedChange}
-        onDismissFailedChanges={onDismissFailedChanges}
         onRetryConnection={onRetryConnection}
       />
 

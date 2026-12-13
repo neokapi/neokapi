@@ -79,16 +79,14 @@ i18n/{lang}/docusaurus-plugin-content-docs/current/{path}.md
 `.github/workflows/kapi.yml` uses the two published actions as published.
 `neokapi/setup-kapi@v1` installs and caches the CLI, `neokapi/kapi-action@v1`
 runs one kapi command and reports what it found. A runner starts with an empty
-context store, so each job reads `context/` in and pulls what earlier runs
-pushed to the repository's context ref (`context: backend: git` in
-`kapi.yaml`).
+context store, so each job reads `context/` in before it runs kapi.
 
 Three jobs, and the relationship between them is the whole arrangement:
 
 | Job | On | What it does |
 | --- | --- | --- |
 | `plan` | pull request | a dry run: what is pending, what recycles, what the remainder would cost, posted as one sticky comment, plus a coverage summary |
-| `converge` | push to `main` | runs the loop and pushes the context it recorded, so the next run reads the same drafts |
+| `converge` | push to `main` | runs the loop and records the drafts in the runner's context |
 | `build` | both | builds the site, and **depends on neither of the other two** |
 
 `fail-on-parked` stays `false`, deliberately. *Parked* means work remains that the

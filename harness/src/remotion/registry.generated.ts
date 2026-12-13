@@ -62,10 +62,6 @@ export const DEMOS: RegistryEntry[] = [
     "title": "Nobody has to remember to translate anything"
   },
   {
-    "id": "bowrain-desktop-dashboard",
-    "title": "It keeps working when the network drops"
-  },
-  {
     "id": "bowrain-sizzle",
     "title": "Bowrain, shared content guidance and review"
   },

@@ -1,8 +1,8 @@
 ---
 title: Real-time collaboration
 sidebar_label: Real-time collaboration
-description: A team works together in Bowrain. See who is on which block, watch edits and reviews appear live, hand off review, and work offline on the desktop, with the web and desktop apps as equal real-time clients of the same server.
-keywords: [collaboration, presence, real-time, co-editing, review, offline, web, desktop, bowrain]
+description: A team works together in Bowrain. See who is on which block, watch edits and reviews appear live, and hand off review, with the web and desktop apps as equal real-time clients of the same server.
+keywords: [collaboration, presence, real-time, co-editing, review, web, desktop, bowrain]
 ---
 
 import { ThemedVideo } from "@neokapi/docs-shared";
@@ -10,8 +10,8 @@ import { ThemedVideo } from "@neokapi/docs-shared";
 # Real-time collaboration
 
 In Bowrain, a **team** works on the same content at the same time. You see who
-is on which block, edits and reviews appear live, and the desktop app keeps
-working offline.
+is on which block, and edits and reviews appear live in the web app and the
+desktop app.
 
 The web app and the desktop app are clients of one server with the same
 real-time features. You invite teammates with roles, bound to a language or a
@@ -74,32 +74,21 @@ work:
 | Install | Nothing; open a URL | Native app (macOS / Linux / Windows) |
 | Real-time presence & live updates | Yes | Yes |
 | Voice, terms & memory context | Yes | Yes |
-| Works offline | No (always online) | **Yes**: edit on a flight; changes queue and sync on reconnect |
-| Local footprint | Browser session | **Cache only**: a content cache, an offline edit queue, and memory and terms mirrors |
-| Best for | Quick access, reviewers, occasional contributors | Daily contributors, large files, unreliable connectivity |
+| Sign-in | Browser session | Signs in once; the session is kept in the OS keychain |
+| Needs a connection to the server | Yes | Yes |
+| Best for | Quick access, reviewers, occasional contributors | Daily contributors who want the workspace in its own window |
 
 Presence, edits, reviews, content memory and terms are the same in both. A
 reviewer in the browser and a contributor in the desktop app see each other's
 presence, and a change one saves appears in the other's view without a
 refresh.
 
-The desktop app's local store is a **working copy of the server**. It speeds up
-editing and lets you work offline, and the server stores the saved state. To
-work on local files and project configuration, such as the `kapi.yaml` recipe,
+The desktop app runs the same application as the browser and keeps no copy of
+the content. The server stores it. See [The desktop app](/server/desktop-app).
+To work on local files and project configuration, such as the `kapi.yaml` recipe,
 use [kapi](/getting-started/kapi-vs-bowrain). To source content from a
 filesystem or a git checkout, use a server-side
 [connector](/server/connectors).
-
-## Offline on the desktop
-
-The desktop app keeps a local cache of the project, so you can keep working
-when the network drops: on a flight, in a tunnel, or during server maintenance.
-Edits, reviews, and memory updates made offline queue locally and replay in
-order when you reconnect, then rejoin the live session. Each queued edit and
-review records the version of the translation it was made against. If a
-teammate changed that translation while you were offline, the app uses their
-version and lists yours, with its wording, as a change that was not sent (see
-[Troubleshooting](/server/troubleshooting#the-desktop-app-has-pending-or-failed-changes)).
 
 ## Related
 

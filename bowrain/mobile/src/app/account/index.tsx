@@ -1,6 +1,7 @@
 // The account screen, as a grouped list: who is signed in, the account page
 // on the server, the server itself, the app's appearance, what build and
 // update is running, and signing out.
+import { serverHost } from "@neokapi/bowrain-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -15,7 +16,6 @@ import { APPEARANCES, setAppearance, useAppearance } from "../../lib/appearance"
 import { useAuth } from "../../lib/auth";
 import { queuedDecisions } from "../../lib/decisions";
 import { useProfile } from "../../lib/profile";
-import { serverHost } from "../../lib/serverChoice";
 
 const APPEARANCE_ICONS = { system: "contrast", light: "sunny", dark: "moon" } as const;
 

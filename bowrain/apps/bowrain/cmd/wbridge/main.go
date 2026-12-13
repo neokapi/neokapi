@@ -10,7 +10,7 @@
 //
 //	BOWRAIN_DESKTOP_CONFIG_DIR=/tmp/iso/bowrain-desktop \
 //	  BOWRAIN_SERVER_URL=http://localhost:8080 BOWRAIN_TOKEN=<jwt> \
-//	  WBRIDGE_PORT=5275 go run -tags fts5 ./cmd/wbridge
+//	  WBRIDGE_PORT=5275 go run ./cmd/wbridge
 //
 // The frontend installs a custom Wails transport (see src/demo/real-main.tsx)
 // that forwards binding calls to /wbridge. Nothing here is mocked: same backend
@@ -35,9 +35,6 @@ import (
 	"reflect"
 	"sync"
 	"time"
-
-	// Parity with the desktop app: register bowrain recipe schema extensions.
-	_ "github.com/neokapi/neokapi/host/venue/schema"
 
 	"github.com/neokapi/neokapi/bowrain/apps/bowrain/backend"
 )
@@ -129,8 +126,7 @@ func main() {
 		allowOrigin = "http://localhost:5274"
 	}
 
-	app := backend.NewAppWithoutPlugins()
-	go app.LoadPlugins()
+	app := backend.NewApp()
 	appVal := reflect.ValueOf(app)
 
 	// Stream backend events (connection-state-changed, blocks-changed, …) to

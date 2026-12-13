@@ -2,8 +2,8 @@
 id: share-context-with-your-team
 title: "Share context with your team"
 sidebar_label: "Share context with your team"
-description: "Use Kapi Desktop's Share page to move a project's context from this Mac to a place every machine syncs: a git ref, a folder or an S3 bucket."
-keywords: [Kapi Desktop, share, sync, context, git, folder, S3, workspace, kapi share, kapi context sync, team]
+description: "Use Kapi Desktop's Share page to move a project's context from this Mac to a managed workspace on a server that every machine syncs."
+keywords: [Kapi Desktop, share, sync, context, server, workspace, kapi share, kapi context sync, team]
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
@@ -13,17 +13,18 @@ import { ThemedImage } from "@neokapi/docs-shared";
 **Goal:** have everyone who works on a project read the same rules, terms,
 voice profile and content memory, and see what everyone else's assistants
 recorded. The **Share** tab of the project's **Project Settings** shows how
-widely its rules are shared and sets up the next step. A rule one person keeps
-then applies on every machine that syncs the project.
+widely its rules are shared. A project shares its context through a managed
+workspace on a server. A rule one person keeps then applies on every machine
+that syncs the project.
 
 ## On this Mac
 
 Every project starts here. The page is titled with the project's name, such
-as **Fernwell · Share**, and lists three rungs under "How far your rules
+as **Fernwell · Share**, and lists two rungs under "How far your rules
 reach". Each rung states what moving to it changes for you:
 
 <ThemedImage
-  alt="The Share page with three rungs, On this Mac marked Current, With your team and the managed workspace"
+  alt="The Share page with two rungs, On this Mac marked Current and the managed workspace"
   sources={{
     light: "/img/desktop/light/share.png",
     dark: "/img/desktop/dark/share.png",
@@ -33,13 +34,11 @@ reach". Each rung states what moving to it changes for you:
 | Rung | What it adds |
 | --- | --- |
 | **On this Mac** | your rules, your assistants |
-| **With your team** | a shared folder or git |
+| a managed workspace | a team queue, who kept what, the same screens in a browser |
 
-The third rung is a managed workspace; see [A managed
-workspace](#a-managed-workspace). The project's current rung has a
-**Current** badge. While **On this Mac** is current, it shows **Workspace**,
-your workspace folder by its last two segments, and **Change**. Hover over the
-folder for the full path.
+The project's current rung has a **Current** badge. While **On this Mac** is
+current, it shows **Workspace**, your workspace folder by its last two
+segments. Hover over the folder for the full path.
 
 Your workspace is one folder for your account on this machine, and it stores
 the context of every project you work on. kapi links a checkout to its
@@ -48,79 +47,54 @@ of the same repository reads the same context. A rule you keep in one applies
 in all of them, with nothing to sync. Another machine, or another person, has
 no access to it until you share it.
 
-## Choose a place to share it
+## Connect the project
 
-Click **Change** under **On this Mac**. The dialog, **Set up sharing**, offers
-three places:
+Until the project is connected, the managed rung shows **Preview**, a link
+to more information, and the command that connects the project. **Preview**
+draws the project the way the server's project page draws it. Run the command
+from the project's checkout. It needs the server's plugin, and the rung says
+so when the plugin is missing. The note in the
+[tour](/kapi/desktop/tour#share) gives the command and the plugin.
 
-| Place | What it needs | Who can access it |
-| --- | --- | --- |
-| **git** | the project's own repository; kapi stores the context in a ref outside every branch, `refs/kapi/context` on `origin` unless you set others | whoever can push a branch can push it |
-| **a folder** | a path every machine mounts, such as a team share | whoever the filesystem lets in |
-| **S3** | a bucket, with a prefix, a region and an endpoint for an S3-compatible service | whoever your AWS credentials let in |
-
-Credentials never go in the recipe. git uses the access you already have to
-the repository. S3 reads the standard AWS environment, shared configuration
-and profile on each machine.
-
-Saving writes a `context:` block into `kapi.yaml`, for example:
-
-```yaml title="kapi.yaml"
-context:
-  backend: git
-  ref: refs/kapi/context
-```
-
-In a folder you opened without a `kapi.yaml`, saving writes the recipe first,
-the same draft `kapi init` writes, with the `context:` block in it. Commit the
-recipe, so every checkout of the project uses the same place.
+The command writes the server's block into `kapi.yaml`, sets the `context:`
+block so the server keeps the context, moves the context this Mac holds to
+the server, and syncs once. In a folder without a `kapi.yaml`, it writes the
+recipe first, the same draft `kapi init` writes. Commit the recipe, so every
+checkout of the project connects to the same project on the server.
+Credentials never go in the recipe: each person signs in with their own
+account.
 
 ## Sync
 
-Saving offers **Sync now**. A sync reads what the rest of the team shared and
-merges it here, then shares what this machine recorded, then rewrites the
-project's rules files so the next assistant session reads the team's
-decisions. The result appears under the rung, such as "Pulled 3, pushed 2,
-rules files written". Running it twice changes nothing, and two people who
-sync at once both succeed.
-
-Once `kapi.yaml` sets a place, **With your team** is current. The rung shows
-the number of rules and when this machine last synced, such as "12 rules ·
-synced 10:03". Under it, the rung shows where the context is shared and how far
-apart this machine and the shared copy were at the last sync:
+Once the server keeps the context, the managed rung is current. It shows the
+number of rules and when this Mac last synced, such as "12 rules · synced
+10:03". Under it, the rung shows the server and the workspace there,
+**Open the project**, which opens it in a browser, and how far apart this Mac
+and the server were at the last sync:
 
 | Fact | Example |
 | --- | --- |
-| **Through** | git, `origin refs/kapi/context` |
+| **Server** | `app.example.com` |
+| **Workspace** | `acme` |
 | **To push** | 2 |
 | **To pull** | 0 |
 
-**Change** opens the same dialog, to set another place. A teammate who pulls
-the recipe opens the project and clicks **Sync now** under the same rung. When
-the place is a folder that teammate has not chosen on this Mac, **Share
-through this folder?** shows the folder's full path first, and the sync runs
-only after **Allow and sync**. The answer is stored for that folder, so the
-prompt appears again only when the recipe sets another folder. A fresh clone
-fetches branches and tags and leaves the context ref alone, so the first sync
-reads the context in.
+**Sync now** reads what the rest of the team shared and merges it here, then
+shares what this Mac recorded, then rewrites the project's rules files so the
+next assistant session reads the team's decisions. The result appears under
+the rung, such as "Pulled 3, pushed 2, rules files written". Running it twice
+changes nothing, and two people who sync at once both succeed.
 
-When kapi cannot connect to the place, the rung shows "The place could not be
-reached." and the error the place returned. Nothing changes here: what this
-machine recorded stays local, and the next sync shares it.
+A teammate who pulls the recipe opens the project and clicks **Sync now**
+under the same rung. The first sync on their machine reads the context in.
+
+When kapi cannot connect to the server, the rung shows "The server could not
+be reached." and the error the server returned. Nothing changes here: what
+this Mac recorded stays local, and the next sync shares it.
 
 When the `context:` block in `kapi.yaml` cannot be read, for example after a
-hand edit sets a backend kapi does not have, **On this Mac** stays current.
-It shows "The place kapi.yaml names could not be read." and the recipe check's
-message, and keeps **Change**, which saves a valid place.
-
-## A managed workspace
-
-The third rung is a managed workspace. It adds a team queue, a record of who
-kept what, and the same screens in a browser. Until a project is connected,
-the rung shows the command that connects it. A project connects to one
-through a block of its recipe that is separate from the `context:` place, and
-the rung then shows the server and the workspace there. The note in the
-[tour](/kapi/desktop/tour#share) links to more information.
+hand edit names a backend kapi does not have, the current rung shows "The
+place kapi.yaml names could not be read." and the recipe check's message.
 
 ## The same on the command line
 
@@ -128,14 +102,13 @@ the rung then shows the server and the workspace there. The note in the
 
 | Command | What it does |
 | --- | --- |
-| `kapi share` | prints the rungs with the current one marked, or syncs through the place set in `kapi.yaml` |
-| `kapi share --via git` | stores the context in a ref of the project's repository, then syncs |
-| `kapi share --via folder <path>` | stores it in a folder every machine can access, then syncs |
-| `kapi share --via s3 s3://<bucket>/<prefix>` | stores it in an S3 bucket, then syncs |
+| `kapi share` | prints the rungs with the current one marked, with the command that connects the project, or syncs through the server `kapi.yaml` connects to |
+| `kapi share --via`, with the server's name and address | connects the project to a server, moves the context there, then syncs |
 | `kapi share --status` | prints the rung and the last sync, without syncing |
 
-`--via` writes the same `context:` block the dialog saves, and writes a
-`kapi.yaml` first in a folder that has none. An assistant or a CI job runs
+A recipe that connects to a server and sets `context: {backend: local}` keeps
+the context on this machine. `kapi share` reports the split and prints the
+command that moves the context. An assistant or a CI job runs
 `kapi context sync`, which syncs the same way; see
 [Sharing context](/kapi/context-portability) for its flags.
 

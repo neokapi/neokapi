@@ -4,12 +4,16 @@ import { Button } from "@neokapi/ui-primitives";
 import type { CodeRead } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 
-import { type EditionContent, type EditionEdit, setContentOps } from "../../lib/changes";
+import {
+  type EditionContent,
+  type EditionEdit,
+  setContentOps,
+  PlaceholderText,
+  GatePrompt,
+  StalePrompt,
+  type ChangeSender,
+} from "@neokapi/editor";
 import { EditionEditor } from "./EditionEditor";
-import { EditTextDisplay } from "./EditTextDisplay";
-import { GatePrompt } from "./GatePrompt";
-import { StalePrompt } from "./StalePrompt";
-import type { ChangeSender } from "./useChangeSender";
 
 export interface EditionEditPanelProps {
   /** Sends the change sets, and holds a stale refusal for the prompt. */
@@ -123,7 +127,7 @@ export function EditionEditPanel({
         </div>
       ) : readOnlyReason ? (
         <div className="space-y-1">
-          <EditTextDisplay text={content.text} codes={content.codes} locale={locale} />
+          <PlaceholderText text={content.text} codes={content.codes} locale={locale} />
           <p className="text-[11px] text-muted-foreground" data-slot="edition-read-only">
             {readOnlyReason}
           </p>

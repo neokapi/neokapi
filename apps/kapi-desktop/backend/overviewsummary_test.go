@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/screens"
+	"github.com/neokapi/neokapi/host/venue/schema"
 	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
 )
 
@@ -232,7 +233,7 @@ func TestOverviewSummary_UnknownTab(t *testing.T) {
 func TestOverviewSummary_Steps(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	app := newWorkspaceApp(t)
-	tab, _ := openSharingProject(t, app, "Steps")
+	tab, recipe := openSharingProject(t, app, "Steps")
 
 	steps := func() map[string]screens.OverviewStepDTO {
 		t.Helper()
@@ -251,8 +252,9 @@ func TestOverviewSummary_Steps(t *testing.T) {
 	assert.False(t, first[screens.StepConnect].Done)
 	assert.False(t, first[screens.StepShare].Done, "the rules stay on this machine")
 
-	_, err := app.SetProjectSharing(tab, project.ContextBackend{Backend: project.ContextBackendFile, Path: filepath.Join(t.TempDir(), "team")})
+	data, err := os.ReadFile(recipe)
 	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(recipe, append(data, []byte(schema.VenueKey+":\n  url: https://app.bowrain.cloud/acme/steps\n")...), 0o644))
 	assert.True(t, steps()[screens.StepShare].Done)
 
 	require.NoError(t, app.DismissOverviewSteps(tab))

@@ -43,28 +43,24 @@ import {
   markEntity,
   removeNote,
   renderedRevision,
-  setTranslation,
+  revisionAfter,
   translationRuns,
-} from "../api/contentChanges";
-import { EntityMarkPopover } from "./editor/EntityMarkPopover";
-import { VisualEditorLayout } from "./editor/VisualEditorLayout";
-import { TableView } from "./editor/TableView";
-import { StaleChangeDialog } from "./editor/StaleChangeDialog";
-import { CheckFindingsDialog } from "./editor/CheckFindingsDialog";
-import {
   captureTargetStatus,
   getTargetText,
   rollbackTargetStatus,
   withTargetStatus,
   type TargetStatusSnapshot,
-} from "./editor/blockStatus";
-import { blockHasInlineCodes } from "./editor/blockContent";
-import {
+  blockHasInlineCodes,
   savedRuns,
   savedTranslation,
   withSavedTranslation,
   type SavedTranslation,
-} from "./editor/savedTranslation";
+  EntityMarkPopover,
+} from "@neokapi/editor";
+import { setTranslation } from "../api/contentChanges";
+import { VisualEditorLayout } from "./editor/VisualEditorLayout";
+import { TableView } from "./editor/TableView";
+import { ChangePrompts } from "./editor/ChangePrompts";
 import { ArrowUp, ArrowDown } from "./icons";
 import { type UnifiedSaveResult, type UnifiedTargetEditorHandle } from "./UnifiedTargetEditor";
 
@@ -399,38 +395,58 @@ export function TranslationEditor({
 
   /**
    * Save a translation the person wrote, as runs, on the revision the editor
-   * showed. A translation someone changed since is shown to them before
-   * anything is written; when they keep it, the block is read back as it
-   * stands. A save a check refuses shows the findings, and the person saves
-   * anyway or goes back to their wording (`revise`). A save that lands is
-   * written into the block as a reload would fetch it.
+   * showed. A translation someone changed since is held for the stale prompt
+   * before anything is written; when the person keeps it, the editor closes
+   * and the block is read back as it stands. A save a check refuses is held
+   * with the findings, and the person saves anyway or goes back to their
+   * wording, which stays open in the editor. A save that lands, at once or
+   * from a prompt, is written into the block as a reload would fetch it and
+   * then `onSaved` runs. A refusal no prompt answers is shown under
+   * `errorTitle`.
    */
   const saveTranslation = useCallback(
     async (
       block: BlockInfo,
       saved: SavedTranslation,
-      extra?: Partial<BlockInfo>,
-    ): Promise<"saved" | "kept" | "revise"> => {
-      const outcome = await changes.commit(
-        (ifMatch) => setTranslation(fileName, block, targetLocale, { runs: saved.runs }, ifMatch),
-        renderedRevision(block, targetLocale),
-        { action: "save", locale: targetLocale, mine: saved.mine },
-      );
-      if (outcome.status === "kept") {
-        await refreshBlock(block.id);
-        return "kept";
+      opts: { errorTitle: string; extra?: Partial<BlockInfo>; onSaved?: () => void },
+    ): Promise<void> => {
+      const fail = (cause: unknown) => setError({ title: opts.errorTitle, cause });
+      try {
+        await changes.sender.send(
+          [
+            setTranslation(
+              fileName,
+              block,
+              targetLocale,
+              { runs: saved.runs },
+              renderedRevision(block, targetLocale),
+            ),
+          ],
+          {
+            context: { action: "save", locale: targetLocale, mine: saved.mine },
+            onApplied: (res) => {
+              setBlocks((prev) =>
+                prev.map((b) =>
+                  b.id === block.id
+                    ? {
+                        ...withSavedTranslation(b, targetLocale, saved, revisionAfter(res)),
+                        ...opts.extra,
+                      }
+                    : b,
+                ),
+              );
+              opts.onSaved?.();
+            },
+            onKept: async () => {
+              setEditingIndex(null);
+              await refreshBlock(block.id);
+            },
+            onRefused: fail,
+          },
+        );
+      } catch (e) {
+        fail(e);
       }
-      // Going back to their wording, or closing the dialog without choosing,
-      // leaves the editor open on it.
-      if (outcome.status === "revise" || outcome.status === "unsent") return "revise";
-      setBlocks((prev) =>
-        prev.map((b) =>
-          b.id === block.id
-            ? { ...withSavedTranslation(b, targetLocale, saved, outcome.after), ...extra }
-            : b,
-        ),
-      );
-      return "saved";
     },
     [changes, fileName, targetLocale, refreshBlock],
   );
@@ -442,24 +458,17 @@ export function TranslationEditor({
     async (index: number, result: UnifiedSaveResult) => {
       const block = blocks[index];
       if (!block) return;
-      try {
-        const done = await saveTranslation(block, savedTranslation(result));
-        // A save the person takes back to revise keeps the editor open on
-        // their wording.
-        if (done === "revise") return;
-        if (done === "kept") {
+      await saveTranslation(block, savedTranslation(result), {
+        errorTitle: "Couldn't save the translation",
+        onSaved: () => {
+          capture(AnalyticsEvents.translationSaved, { locale: targetLocale, method: "editor" });
+          // The block changed bucket, so the histogram is re-asked for.
+          void loadCounts();
+          const nextIndex = index + 1;
           setEditingIndex(null);
-          return;
-        }
-        capture(AnalyticsEvents.translationSaved, { locale: targetLocale, method: "editor" });
-        // The block changed bucket, so the histogram is re-asked for.
-        void loadCounts();
-        const nextIndex = index + 1;
-        setEditingIndex(null);
-        if (nextIndex < blocks.length) setSelectedIndex(nextIndex);
-      } catch (e) {
-        setError({ title: "Couldn't save the translation", cause: e });
-      }
+          if (nextIndex < blocks.length) setSelectedIndex(nextIndex);
+        },
+      });
     },
     [blocks, saveTranslation, capture, targetLocale, loadCounts],
   );
@@ -498,13 +507,18 @@ export function TranslationEditor({
   // call lands on a clearing call: "draft" for a reviewer rejection,
   // translated by default. An approval always lands on established.
   const applyReview = useCallback(
-    async (block: BlockInfo, reviewed: boolean, rung?: ReviewRung): Promise<boolean> => {
+    async (
+      block: BlockInfo,
+      reviewed: boolean,
+      rung?: ReviewRung,
+      onDecided?: () => void,
+    ): Promise<void> => {
       // Clearing the review state of a locale with no translation is a no-op:
       // the server treats it as an idempotent 200 success, so an optimistic
       // write here would fabricate a phantom {text: "", status} entry that no
       // rollback ever removes (approval is guarded by the callers and the
       // server's 422).
-      if (!reviewed && !getTargetText(block, targetLocale).trim()) return true;
+      if (!reviewed && !getTargetText(block, targetLocale).trim()) return;
       capture(AnalyticsEvents.reviewDecisionClicked, {
         decision: reviewed ? "approve" : rung === "draft" ? "reject" : "clear",
         locale: targetLocale,
@@ -522,22 +536,7 @@ export function TranslationEditor({
         }),
       );
       const outcome = decisionOutcome(reviewed, rung);
-      try {
-        // The decision binds to the wording the reviewer read: a translation
-        // someone changed since is shown before anything is recorded.
-        const done = await changes.commit(
-          (ifMatch) => decideTranslation(fileName, block, targetLocale, outcome, ifMatch),
-          renderedRevision(block, targetLocale),
-          { action: outcome, locale: targetLocale },
-        );
-        // Nothing was recorded: the block is read back as it stands.
-        if (done.status === "kept" || done.status === "unsent") {
-          await refreshBlock(block.id);
-          return false;
-        }
-        void loadCounts();
-        return true;
-      } catch (e) {
+      const fail = (e: unknown) => {
         setBlocks((prev) =>
           prev.map((b) =>
             b.id === block.id ? rollbackTargetStatus(b, targetLocale, snapshot) : b,
@@ -549,7 +548,33 @@ export function TranslationEditor({
             : "Couldn't update the review status",
           cause: e,
         });
-        return false;
+      };
+      try {
+        // The decision binds to the wording the reviewer read: a translation
+        // someone changed since is held for the stale prompt before anything
+        // is recorded. Keeping it reads the block back as it stands.
+        await changes.sender.send(
+          [
+            decideTranslation(
+              fileName,
+              block,
+              targetLocale,
+              outcome,
+              renderedRevision(block, targetLocale),
+            ),
+          ],
+          {
+            context: { action: outcome, locale: targetLocale },
+            onApplied: () => {
+              void loadCounts();
+              onDecided?.();
+            },
+            onKept: () => refreshBlock(block.id),
+            onRefused: fail,
+          },
+        );
+      } catch (e) {
+        fail(e);
       }
     },
     [changes, capture, fileName, targetLocale, loadCounts, refreshBlock],
@@ -575,9 +600,9 @@ export function TranslationEditor({
     // Only advance once the review persisted: advancing optimistically would
     // bounce the reviewer to the next block and then surface the rollback +
     // error for a block no longer on screen.
-    void applyReview(block, true).then((ok) => {
-      if (ok) setSelectedIndex((i) => (i === index && i < total - 1 ? i + 1 : i));
-    });
+    void applyReview(block, true, undefined, () =>
+      setSelectedIndex((i) => (i === index && i < total - 1 ? i + 1 : i)),
+    );
   }, [blocks, selectedIndex, targetLocale, applyReview]);
 
   const handleVisualReject = useCallback(() => {
@@ -600,14 +625,13 @@ export function TranslationEditor({
           ? (match.target_runs as Run[])
           : [{ text: match.target }];
       void saveTranslation(block, savedRuns(runs), {
-        properties: { ...block.properties, "translation-origin": "memory" },
-      })
-        .then((done) => {
-          if (done !== "saved") return;
+        errorTitle: "Couldn't apply the match",
+        extra: { properties: { ...block.properties, "translation-origin": "memory" } },
+        onSaved: () => {
           capture(AnalyticsEvents.translationSaved, { locale: targetLocale, method: "tm" });
           void loadCounts();
-        })
-        .catch((e) => setError({ title: "Couldn't apply the match", cause: e }));
+        },
+      });
     },
     [memoryMatches, blocks, selectedIndex, saveTranslation, capture, targetLocale, loadCounts],
   );
@@ -626,9 +650,7 @@ export function TranslationEditor({
       }
       // The term joins the translation's runs, so its codes stay where they are.
       const runs = appendText(translationRuns(block, targetLocale), text);
-      void saveTranslation(block, savedRuns(runs)).catch((e) =>
-        setError({ title: "Couldn't insert the term", cause: e }),
-      );
+      void saveTranslation(block, savedRuns(runs), { errorTitle: "Couldn't insert the term" });
     },
     [blocks, selectedIndex, editingIndex, saveTranslation, targetLocale],
   );
@@ -825,7 +847,9 @@ export function TranslationEditor({
         </span>
       </div>
 
-      {/* Messages */}
+      {/* Messages, and the prompt for a change held because its translation
+          moved or a check refused it. */}
+      <ChangePrompts sender={changes.sender} className="mb-2 space-y-2" />
       {error && (
         <ErrorNotice title={error.title} error={error.cause} variant="inline" className="mb-2" />
       )}
@@ -929,8 +953,6 @@ export function TranslationEditor({
           onCancel={() => setEntityMarkState(null)}
         />
       )}
-      <StaleChangeDialog state={changes.staleDialog} />
-      <CheckFindingsDialog state={changes.findingsDialog} />
     </div>
   );
 }

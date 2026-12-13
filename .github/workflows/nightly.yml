@@ -98,7 +98,7 @@ jobs:
         with:
           packages: libgtk-4-dev libwebkitgtk-6.0-dev libicu-dev pkg-config
 
-      # host/s3remote runs the mirrored S3 gateway from ghcr.io.
+      # The bowrain suites start test images mirrored on ghcr.io.
       - name: Login to ghcr.io
         uses: ./.github/actions/registry-login
         with:

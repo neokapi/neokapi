@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -35,7 +34,7 @@ func contentFolder(t *testing.T) string {
 }
 
 // TestShare_NoPlacePrintsTheLadder: a folder whose recipe names no place, or
-// that has no recipe at all, prints the three rungs with the first marked and
+// that has no recipe at all, prints the two rungs with the first marked and
 // writes nothing.
 func TestShare_NoPlacePrintsTheLadder(t *testing.T) {
 	app, _ := contextOpsApp(t)
@@ -52,7 +51,7 @@ func TestShare_NoPlacePrintsTheLadder(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, ShareRungMachine, res.Rung)
 			assert.Nil(t, res.Sync, "nothing to sync with")
-			require.Len(t, res.Ladder, 3)
+			require.Len(t, res.Ladder, 2)
 			assert.True(t, res.Ladder[0].Current)
 			assert.False(t, res.Ladder[1].Current)
 			assert.False(t, res.BowrainPlugin)
@@ -61,110 +60,13 @@ func TestShare_NoPlacePrintsTheLadder(t *testing.T) {
 			assert.True(t, strings.HasPrefix(out, "How far your rules reach\n"), out)
 			assert.Contains(t, out, "  * "+machineLabel())
 			assert.Contains(t, out, "your rules, your assistants")
-			assert.Contains(t, out, "    With your team       kapi share --via git | folder <path>\n")
+			assert.NotContains(t, out, "With your team")
 			assert.Contains(t, out, "    Managed on Bowrain   kapi share --via bowrain <server-url>  (needs the kapi-bowrain plugin)\n")
 
 			after, _ := os.ReadFile(recipeOf(tt.root))
 			assert.Equal(t, before, after, "the ladder writes nothing")
 		})
 	}
-}
-
-// TestShare_ViaFolderWritesTheRecipeAndSyncs: --via folder on a folder with no
-// recipe writes the draft kapi init writes with the `context:` block the
-// desktop saves, and syncs once; a second share keeps the recipe and syncs
-// again with nothing new.
-func TestShare_ViaFolderWritesTheRecipeAndSyncs(t *testing.T) {
-	app, _ := contextOpsApp(t)
-	root := contentFolder(t)
-	shared := filepath.Join(t.TempDir(), "team")
-
-	res, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(root), Via: ShareViaFolder, Location: shared})
-	require.NoError(t, err)
-	assert.Equal(t, []ShareFile{{Path: "kapi.yaml", Action: ShareFileCreated}}, res.Files)
-	assert.Equal(t, ShareRungTeam, res.Rung)
-	require.NotNil(t, res.Sync)
-	require.NotNil(t, res.Sync.Pull)
-	require.NotNil(t, res.Sync.Push)
-
-	proj, err := project.Load(recipeOf(root))
-	require.NoError(t, err)
-	assert.NotEmpty(t, proj.ID, "the recipe is the one kapi init writes, with an id")
-	assert.NotEmpty(t, proj.Collections, "and the collections it proposes")
-	rung, err := RecipeRung(recipeOf(root))
-	require.NoError(t, err)
-	assert.Equal(t, ShareRungTeam, rung, "RecipeRung reads the rung from the recipe alone")
-	require.NotNil(t, proj.Context)
-	assert.Equal(t, project.ContextBackend{Backend: project.ContextBackendFile, Path: shared}, *proj.Context,
-		"the block the desktop's Share section saves for the same folder")
-
-	out := shareText(t, res)
-	assert.Equal(t, "kapi.yaml  created\nWith your team · through a shared folder ("+shared+")\n"+
-		"  pushed none · pulled none · last sync just now\n", out)
-
-	proposeUtilise(t, app, root, person)
-	res, err = app.Share(t.Context(), ShareRequest{Project: recipeOf(root), Via: ShareViaFolder, Location: shared})
-	require.NoError(t, err)
-	assert.Equal(t, []ShareFile{{Path: "kapi.yaml", Action: ShareFileKept}}, res.Files)
-	assert.Equal(t, 1, res.Sync.Push.Pushed)
-	assert.Contains(t, shareText(t, res), "  pushed 1 change · pulled none · last sync just now\n")
-
-	res, err = app.Share(t.Context(), ShareRequest{Project: recipeOf(root)})
-	require.NoError(t, err)
-	assert.Empty(t, res.Files)
-	assert.Equal(t, 0, res.Sync.Push.Pushed, "running it twice changes nothing")
-}
-
-// TestShare_ARelativeFolderNamesTheSamePlace: a relative folder was typed
-// against the working directory, and the recipe keeps it relative to itself.
-func TestShare_ARelativeFolderNamesTheSamePlace(t *testing.T) {
-	app, _ := contextOpsApp(t)
-	parent := t.TempDir()
-	root := filepath.Join(parent, "site")
-	require.NoError(t, os.MkdirAll(root, 0o700))
-	t.Chdir(parent)
-
-	_, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(root), Via: ShareViaFolder, Location: "team"})
-	require.NoError(t, err)
-	proj, err := project.Load(recipeOf(root))
-	require.NoError(t, err)
-	assert.Equal(t, "../team", proj.Context.Path)
-	info, err := ResolveContextBackend(recipeOf(root))
-	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(parent, "team"), info.Location)
-}
-
-// TestShare_ViaGit shares through a ref of the project's own repository,
-// pushed to a bare repository standing in for the hosting service.
-func TestShare_ViaGit(t *testing.T) {
-	first, _, bare := sharedGitProject(t)
-	app, _ := contextOpsApp(t)
-	// The recipe sharedGitProject writes already names git; take it out, so
-	// the share is what writes it.
-	recipe, err := os.ReadFile(recipeOf(first))
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(recipeOf(first), bytes.Replace(recipe, []byte("context:\n  backend: git\n"), nil, 1), 0o600))
-	proposeUtilise(t, app, first, person)
-
-	res, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(first), Via: ShareViaGit})
-	require.NoError(t, err)
-	assert.Equal(t, []ShareFile{{Path: "kapi.yaml", Action: ShareFileUpdated}}, res.Files)
-	proj, err := project.Load(recipeOf(first))
-	require.NoError(t, err)
-	assert.Equal(t, project.ContextBackend{Backend: project.ContextBackendGit}, *proj.Context)
-	assert.Equal(t, 1, res.Sync.Push.Pushed)
-
-	out := shareText(t, res)
-	assert.Contains(t, out, "With your team · through git (origin refs/kapi/context)\n")
-	assert.Contains(t, out, "  pushed 1 change · pulled none · last sync just now\n")
-
-	runGit(t, first, "--git-dir", bare, "rev-parse", "--verify", "refs/kapi/context")
-
-	status, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(first), Status: true})
-	require.NoError(t, err)
-	assert.Nil(t, status.Sync, "--status does not sync")
-	assert.Equal(t, "With your team · through git (origin refs/kapi/context)\n"+
-		"  nothing to push · nothing to pull · last sync just now\n", shareText(t, status))
 }
 
 // TestShare_RefusesWhatItCannotUse: a place that needs a value the person did
@@ -178,16 +80,14 @@ func TestShare_RefusesWhatItCannotUse(t *testing.T) {
 		want string
 		code int
 	}{
-		{name: "a folder with no path", req: ShareRequest{Via: ShareViaFolder}, want: "kapi share --via folder <path>"},
-		{name: "s3 with no bucket", req: ShareRequest{Via: ShareViaS3}, want: "kapi share --via s3 s3://<bucket>/<prefix>"},
-		{name: "git outside a repository", req: ShareRequest{Via: ShareViaGit}, want: "is not in a git repository"},
-		{name: "git with a value", req: ShareRequest{Via: ShareViaGit, Location: "origin"}, want: "--via git takes no value"},
-		{name: "no such place", req: ShareRequest{Via: "ftp"}, want: `--via "ftp" is not a place to share through; use git, folder, s3, bowrain`},
+		{name: "no such place", req: ShareRequest{Via: "ftp"}, want: `--via "ftp" is not a place to share through; use bowrain <server-url>`},
+		{name: "a folder", req: ShareRequest{Via: "folder", Location: "/tmp/x"}, want: `--via "folder" is not a place to share through; use bowrain <server-url>`},
+		{name: "git", req: ShareRequest{Via: "git"}, want: `--via "git" is not a place to share through; use bowrain <server-url>`},
 		{name: "a value with no place", req: ShareRequest{Location: "/tmp/x"}, want: "give it with --via"},
 		{name: "bowrain without the plugin", req: ShareRequest{Via: ShareViaBowrain, Location: "https://bowrain.example"},
 			want: "needs the kapi-bowrain plugin, which is not installed: install it with `kapi plugin install bowrain` or `brew install neokapi/tap/bowrain-cli`",
 			code: ExitError},
-		{name: "a place with --status", req: ShareRequest{Via: ShareViaFolder, Location: "/tmp/x", Status: true}, want: "--status"},
+		{name: "a place with --status", req: ShareRequest{Via: ShareViaBowrain, Location: "https://bowrain.example", Status: true}, want: "--status"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -207,18 +107,25 @@ func TestShare_RefusesWhatItCannotUse(t *testing.T) {
 // TestShare_JSON: --json gives the rung, the place and the sync as data.
 func TestShare_JSON(t *testing.T) {
 	app, _ := contextOpsApp(t)
+	standInBowrainRemote(t)
 	root := contextOpsProject(t, "share-json")
-	shared := filepath.Join(t.TempDir(), "team")
-	res, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(root), Via: ShareViaFolder, Location: shared})
+	recipe, err := os.ReadFile(recipeOf(root))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("bowrain:\n  url: https://bowrain.example/acme/site\n")...), 0o600))
+	res, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(root)})
 	require.NoError(t, err)
 	data, err := json.Marshal(res)
 	require.NoError(t, err)
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(data, &got))
-	assert.Equal(t, "team", got["rung"])
+	assert.Equal(t, "bowrain", got["rung"])
+	assert.Equal(t, "https://bowrain.example/acme/site", got["server"])
 	assert.Equal(t, false, got["bowrain_plugin"])
-	assert.Equal(t, map[string]any{"kind": "file", "location": shared, "from": "recipe"}, got["backend"])
-	assert.Equal(t, []any{map[string]any{"path": "kapi.yaml", "action": "updated"}}, got["files"])
+	backend, ok := got["backend"].(map[string]any)
+	require.True(t, ok, "the place is in the data: %s", data)
+	assert.Equal(t, "bowrain", backend["kind"])
+	assert.Equal(t, "https://bowrain.example/acme/site", backend["location"])
+	assert.Equal(t, "venue", backend["from"])
 	sync, ok := got["sync"].(map[string]any)
 	require.True(t, ok, "the sync is in the data: %s", data)
 	assert.Contains(t, sync, "pull")
@@ -226,7 +133,7 @@ func TestShare_JSON(t *testing.T) {
 }
 
 // TestShare_ARecipeConnectedToBowrain reads the plugin's block, which a
-// binary without the plugin keeps as an unknown key, as the third rung.
+// binary without the plugin keeps as an unknown key, as the second rung.
 func TestShare_ARecipeConnectedToBowrain(t *testing.T) {
 	app, _ := contextOpsApp(t)
 	standInBowrainRemote(t)

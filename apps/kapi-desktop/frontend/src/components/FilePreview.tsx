@@ -6,7 +6,8 @@ import { FilePreview as PreviewSheet } from "@neokapi/ui-primitives/preview";
 import type { ContentTree, ContentNode, PreviewHighlights } from "@neokapi/ui-primitives/preview";
 import { t } from "@neokapi/i18n-react/runtime";
 import { api } from "../hooks/useApi";
-import { type ChangeClient, tabChanges } from "../lib/changes";
+import type { ChangePort } from "@neokapi/editor";
+import { tabChanges } from "../lib/changes";
 import { qk } from "../lib/queryKeys";
 import { UnitEditSection } from "./edit/UnitEditSection";
 
@@ -110,7 +111,7 @@ export interface FilePreviewProps {
    * The change service an edit made in the document is sent to
    * (Storybook/tests pass an in-memory one); defaults to the tab's.
    */
-  changes?: ChangeClient;
+  changes?: ChangePort;
 }
 
 // FilePreview is the desktop's project-content preview surface. It binds the

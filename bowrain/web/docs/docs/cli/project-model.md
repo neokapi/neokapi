@@ -164,8 +164,7 @@ leaves half a push on the server. The push report has one line for each part.
 
 A project on Bowrain stores its context there. `kapi share --via bowrain
 <server-url>` connects the project and moves its context in one step: it reads
-everything the earlier backend stores (git, a folder, S3 or this machine),
-writes the `bowrain` backend into the recipe and syncs. A project that is
+the context this machine holds, writes the `bowrain` backend into the recipe and syncs. A project that is
 already connected moves its context with `kapi share --via bowrain` and no
 server. The recipe then reads:
 
@@ -177,10 +176,10 @@ bowrain:
 ```
 
 A recipe with a `bowrain:` block and no `context:` block stores its context on
-Bowrain too. A recipe that connects to Bowrain and sets another backend is
-rejected, with the command that moves the context, and so is
-`kapi share --via git`, `folder` or `s3` on a project on Bowrain. Content and
-context stay together, so reviewers read the same terms and rules the
+Bowrain too. A recipe that connects to Bowrain and sets `backend: local`
+keeps its context on the machine: `kapi share` reports the split, and a sync
+is refused, with the command that moves the context,
+`kapi share --via bowrain`. Content and context stay together, so reviewers read the same terms and rules the
 project's agents recorded.
 
 The `context:` block takes no other field for this backend. The project comes

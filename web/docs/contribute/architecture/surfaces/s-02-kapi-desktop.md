@@ -382,7 +382,7 @@ sections, in order:
 | **Terms** | the terms store: search, facets, provenance, concept relations | `SearchTerms` |
 | **Content Memory** (`memory`) | the content memory: search, facets, activity, provenance, the languages gate | `SearchMemoryEntries` |
 | **Sessions** (`history`) | the project's feed ([below](#the-feed-of-recorded-context-operations)), with a reset to before each session. It has no tab of its own: a session on the Assistants page, or **All sessions** there, opens it, and Project Settings marks Assistants while it is open | `ContextFeed` with the project key, `ContextResetScope`, `ResetContext` |
-| **Share** (`share`) | how widely the project's context is shared, as three rungs ([below](#sharing-and-the-ladder-of-reach)) | `ProjectSharing`, `SetProjectSharing`, `SyncProjectContext` |
+| **Share** (`share`) | how widely the project's context is shared, as two rungs ([below](#sharing-and-the-ladder-of-reach)) | `ShareView`, `SyncProjectContext` |
 
 Each id is routable, so a persisted view and a link from the home or the
 Overview land on its section. Each section names the command that does the same on the
@@ -575,40 +575,39 @@ dropped and widened from Sessions.
 
 ### Sharing and the ladder of reach
 
-**Share** shows how widely a project's context is shared, as three rungs: on this
-machine, shared through a backend, and a managed venue. The current rung is
-marked, and the project rows on the home carry the same answer as one word.
+**Share** shows how widely a project's context is shared, as two rungs: on
+this machine, and a managed venue. The current rung is marked, and the project
+rows on the home carry the same answer as one word.
 
-The backend resolves it through `host`. `ResolveContextBackend` returns the
-`ContextBackendInfo` the recipe declares: the kind, its location, and whether
-it came from the recipe or the default. `ContextSyncStatus` returns how far
-apart this machine and the shared copy were at the last sync, without
-contacting the backend. `ProjectSharing` folds the two with the workspace
-directory on this machine and the venue the recipe declares into one answer. A project
-with no readable checkout here is `local`, from the default.
+`ShareView` reads the page through the host's `kapi share --status`: the rung,
+the context backend the recipe resolves to, the rule count, whether the
+venue's plugin is installed, and whether a sign-in on this machine names the
+venue's server. The backend comes from `host.ResolveContextBackend`, which
+returns the kind (`local`, or the venue's own kind), where it keeps the
+context, and whether the recipe declared it, the venue implied it, or neither
+did. `ContextSyncStatus` returns how far apart this machine and the venue were
+at the last sync, without contacting it. A tab with no readable checkout here
+stands on the first rung, and so does a recipe whose `context:` block the
+recipe check refuses, with that message beside the rung.
 
 The first rung is the workspace itself
 ([C-03](../context/c-03-context-store-and-graph.md)): every clone and worktree
-of the project on this machine reads the same context store. The second offers
-the three backends C-03 defines: `git`, a ref of the project's own repository
-outside every branch; `file`, a directory; and `s3`, a bucket with a prefix, a
-region and an endpoint. **Set up sharing** is `SetProjectSharing`, which writes
-the `context:` block into the tab's recipe through the same project update path
-a Project Settings edit takes, so undo, redo and the file watcher see it, and
-which rejects an unknown kind with the same message the CLI prints. Credentials stay out
-of the recipe: each backend reads its own access on the machine. **Sync now**
-is one `host.App.SyncProjectContext`, the call `kapi context sync` makes: pull
-and merge, push, and rewrite the rules files. When the backend cannot be
-reached, the host's error is shown unchanged and nothing changes on this
-machine. A sync that merged anything emits `workspace:changed`, so the home
-refetches.
+of the project on this machine reads the same context store. The second is the
+convergence venue the recipe declares, read the way
+[the runner](#runs-go-through-the-up-venue) reads it. Until the recipe
+declares one, the rung shows the command that connects the project, which
+needs the venue's plugin; the desktop writes no `context:` block itself.
+Once the recipe declares a venue, the rung shows where it points. A venue
+keeps the context unless the recipe sets `context: {backend: local}` beside
+it. While the venue keeps the context, the rung also carries the sync: the rule count, the last
+sync, the counts to push and to pull, and **Sync now**.
 
-The third rung is the convergence venue the recipe declares, read the way
-[the runner](#runs-go-through-the-up-venue) reads it. A venue and a backend are
-separate keys of the recipe: the backend is where the context's operations are
-shared, and the venue is where the project converges and a team reviews. The
-rung shows whether a venue is declared and where it points, and offers no sync
-of its own.
+**Sync now** is one `host.App.SyncProjectContext`, the call
+`kapi context sync` makes: pull and merge, push, and rewrite the rules files.
+Credentials stay out of the recipe: the venue reads the sign-in stored on the
+machine. When the venue cannot be reached, the host's error is shown
+unchanged and nothing changes on this machine. A sync that merged anything
+emits `workspace:changed`, so the home refetches.
 
 ### Connecting an assistant
 

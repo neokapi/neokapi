@@ -51,8 +51,7 @@ const (
 	StateOffline      ConnectionState = "offline"
 	// StateReconnecting is what the frontend is told while the app is offline
 	// and an attempt to reach the server is under way. It is never held as
-	// the connection state: the app stays offline during the attempt, so an
-	// edit made meanwhile still goes to the offline queue.
+	// the connection state: the app stays offline during the attempt.
 	StateReconnecting ConnectionState = "reconnecting"
 )
 
@@ -150,12 +149,12 @@ func (a *App) connectWithToken(serverURL, token string) error {
 	return nil
 }
 
-// GetDefaultServerURL returns the default server URL for the desktop app.
-// It checks the BOWRAIN_SERVER_URL environment variable first, falling back
-// to the Bowrain SaaS instance URL.
+// GetDefaultServerURL returns the default server URL for the desktop app: the
+// preset an organisation made (a managed preference, BOWRAIN_SERVER_URL, or
+// the config file; see serverpreset.go), else Bowrain Cloud.
 func (a *App) GetDefaultServerURL() string {
-	if envURL := os.Getenv("BOWRAIN_SERVER_URL"); envURL != "" {
-		return config.NormalizeServerURL(envURL)
+	if preset := presetServerURL(); preset != "" {
+		return preset
 	}
 	return DefaultServerURL
 }
@@ -167,21 +166,12 @@ func (a *App) isConnected() bool {
 	return a.connState == StateConnected && a.remoteHTTP != nil
 }
 
-// isOffline returns true when the app has lost its server connection
-// and is operating from the local cache with changes queued.
+// isOffline returns true when the app has lost its server connection and a
+// reconnect loop is trying to restore it.
 func (a *App) isOffline() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.connState == StateOffline
-}
-
-// GetPendingChangesCount returns the number of queued offline changes.
-// Exposed to the frontend so it can show a pending sync indicator.
-func (a *App) GetPendingChangesCount() int {
-	if a.offlineQueue == nil {
-		return 0
-	}
-	return a.offlineQueue.PendingCount(a.queueCtx())
 }
 
 // credentialsFor returns the credentials to present to serverURL, preferring the
@@ -227,13 +217,13 @@ func (a *App) credentialsFor(serverURL string) (*config.StoredAuth, error) {
 //
 // The connection is confirmed with a round trip before it is reported as one:
 // a stored token proves the user logged in once, not that the server is
-// reachable now. Reporting a connection the network cannot carry sends the next
-// write straight into the offline queue and the reconnect loop straight into a
-// success it did not have.
+// reachable now. Reporting a connection the network cannot carry sends the
+// reconnect loop straight into a success it did not have.
 //
-// A failed attempt leaves an offline app offline. Offline is a working copy with
-// a queue behind it; disconnected is the sign-in screen, and demoting between
-// them on a network error throws the user out of the app mid-outage.
+// A failed attempt leaves an offline app offline. Offline keeps the window on
+// the page the user was working in while the app tries again; disconnected is
+// the sign-in screen, and demoting between them on a network error throws the
+// user out of the app mid-outage.
 func (a *App) ConnectToServer(serverURL string) error {
 	return a.connect(context.Background(), serverURL)
 }
@@ -548,6 +538,10 @@ func (a *App) HandleDeepLink(webURL string) {
 
 	// Reconstruct the server URL (scheme + host).
 	serverURL := parsed.Scheme + "://" + parsed.Host
+	if !deepLinkServerAllowed(parsed, devBuild()) {
+		slog.Info("bowrain: deep link names a server the app does not accept", "server_url", serverURL)
+		return
+	}
 
 	// Parse path: /ws/{workspace}/projects/{projectId}[/files/{fileId}]
 	segments := strings.Split(strings.Trim(parsed.Path, "/"), "/")

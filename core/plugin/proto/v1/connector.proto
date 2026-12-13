@@ -116,6 +116,12 @@ message PushRequest {
   repeated string paths = 2;
   bool force = 3;
   bool dry_run = 4;
+
+  // The stream to push to, as `--stream` names it. Empty asks the daemon to
+  // resolve the stream for this request from the project's checkout. A daemon
+  // older than the field ignores it, and PushResponse.stream then comes back
+  // empty.
+  string stream = 5;
 }
 
 message PushResponse {
@@ -169,6 +175,9 @@ message PushResponse {
   // fails stops the push, so nothing was pushed; a post-push one fails after
   // the content landed. The dispatcher prints the report, then fails.
   string automation_error = 18;
+
+  // The stream the push went to.
+  string stream = 19;
 }
 
 // ---------------------------------------------------------------------------
@@ -185,6 +194,10 @@ message PullRequest {
   // does not set it writes the list to its own standard error, so a kapi
   // older than the field still shows which translations were not written.
   bool lists_unwritten = 5;
+
+  // The stream to pull from, as `--stream` names it. Empty asks the daemon to
+  // resolve the stream for this request from the project's checkout.
+  string stream = 6;
 }
 
 message PullResponse {
@@ -230,6 +243,9 @@ message PullResponse {
   // translation was written, and the pull keeps each of these and tries it
   // again on the next pull of its language.
   repeated UnwrittenEdition unwritten = 12;
+
+  // The stream the pull read from.
+  string stream = 13;
 }
 
 // One translation a pull could not write into its file.

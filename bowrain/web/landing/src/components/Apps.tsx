@@ -16,7 +16,7 @@ const PLACES = [
     icon: Laptop,
     where: t("As a desktop app"),
     body: t(
-      "A signed native build for macOS, Windows and Linux. It keeps working offline and syncs when you reconnect.",
+      "A signed native build for macOS, Windows and Linux. It opens the same workspace in its own window, and you sign in once.",
     ),
   },
   {

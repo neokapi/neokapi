@@ -44,6 +44,9 @@ type SourceConnectorCall struct {
 	// FailOnUnwritten makes a pull that could not write a translation an
 	// error, after it has listed each one.
 	FailOnUnwritten bool
+	// Stream is the stream push and pull act on. Empty leaves the daemon to
+	// resolve it from the project's checkout on this request.
+	Stream string
 }
 
 // genericSourceConnectorDispatcher routes "push", "pull", "status" and "ls" to
@@ -129,11 +132,13 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		takesPaths = true
 		flags.BoolVar(&call.Force, "force", false, "re-upload everything, even unchanged blocks")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would be uploaded without sending it")
+		flags.StringVar(&call.Stream, "stream", "", "stream to push to (default: the checkout's branch or CI branch)")
 	case "pull":
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
 		flags.StringSliceVar(&call.Locales, "locale", nil, "languages to download (e.g. fr,de)")
 		flags.BoolVar(&call.FailOnUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, instead of reporting it and writing the rest")
+		flags.StringVar(&call.Stream, "stream", "", "stream to pull from (default: the checkout's branch or CI branch)")
 	default:
 		return nil, false, fmt.Errorf("unknown source-connector op %q", call.Op)
 	}
@@ -215,9 +220,13 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			Paths:   call.Paths,
 			Force:   call.Force,
 			DryRun:  call.DryRun,
+			Stream:  call.Stream,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Push: %w", err)
+		}
+		if err := streamHonoured("push", call.Stream, resp.GetStream()); err != nil {
+			return err
 		}
 		if report := resp.GetReport(); report != "" {
 			fmt.Print(report)
@@ -242,9 +251,13 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			DryRun:  call.DryRun,
 			// This kapi prints the translations the pull could not write.
 			ListsUnwritten: true,
+			Stream:         call.Stream,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Pull: %w", err)
+		}
+		if err := streamHonoured("pull", call.Stream, resp.GetStream()); err != nil {
+			return err
 		}
 		fmt.Printf("pulled %d blocks across %d locales; wrote %d files\n",
 			resp.GetBlocksPulled(), resp.GetLocalesCount(), resp.GetFilesWritten())
@@ -263,6 +276,16 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		return connector.UnwrittenError(unwritten, call.FailOnUnwritten)
 	}
 	return fmt.Errorf("unknown source-connector op %q", call.Op)
+}
+
+// streamHonoured reports a --stream the daemon did not act on. A plugin older
+// than the request's stream field ignores it, acts on its checkout's stream,
+// and answers with no stream at all.
+func streamHonoured(op, asked, answered string) error {
+	if asked == "" || answered != "" {
+		return nil
+	}
+	return fmt.Errorf("kapi %s ran on the stream of the project's checkout, not on --stream %s: the plugin serving it predates --stream. Update the plugin with kapi plugin update", op, asked)
 }
 
 // unwrittenEditions reads the translations a pull could not write from its

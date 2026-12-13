@@ -263,4 +263,65 @@ describe("compile — a target keeps its source's placeholders or it does not sh
     ]);
     expect(dict).not.toHaveProperty("numberarg");
   });
+
+  // Make plural in the editor: a flat source whose target language needs the
+  // categories the source's did not. The target opens a plural on the
+  // argument the source has as a plain placeholder, and ships.
+  it("ships a flat message made plural on its own placeholder", async () => {
+    const count = { ph: { id: "1", equiv: "count", data: "{count}" } };
+    const dict = await compile([
+      block({
+        hash: "made",
+        source: [count, { text: " files" }],
+        targets: {
+          nb: [
+            {
+              plural: {
+                pivot: "count",
+                forms: { one: [{ text: "# fil" }], other: [count, { text: " filer" }] },
+              },
+            },
+          ],
+        },
+      }),
+    ]);
+    expect(dict.made).toBe("{count, plural, one {# fil} other {{count} filer}}");
+  });
+
+  it("leaves out a made plural that dropped another placeholder", async () => {
+    const dict = await compile([
+      block({
+        hash: "madeshort",
+        source: [
+          { ph: { id: "1", equiv: "count" } },
+          { text: " files for " },
+          { ph: { id: "2", equiv: "user" } },
+        ],
+        targets: {
+          nb: [{ plural: { pivot: "count", forms: { other: [{ text: "# filer" }] } } }],
+        },
+      }),
+    ]);
+    expect(dict).not.toHaveProperty("madeshort");
+  });
+
+  it("leaves out a plural on an argument the source never had", async () => {
+    const dict = await compile([
+      block({
+        hash: "madeunknown",
+        source: [{ ph: { id: "1", equiv: "count" } }, { text: " files" }],
+        targets: {
+          nb: [
+            {
+              plural: {
+                pivot: "total",
+                forms: { other: [{ ph: { id: "1", equiv: "count" } }, { text: " filer" }] },
+              },
+            },
+          ],
+        },
+      }),
+    ]);
+    expect(dict).not.toHaveProperty("madeunknown");
+  });
 });

@@ -207,7 +207,7 @@ import type {
   StartPilotRequest,
 } from "../types/brand-graph";
 import type { ContextProfilesResponse } from "../types/context-profiles";
-import type { ChangeResult, ContentChangeSet } from "./contentChanges";
+import type { ChangeResult, ContentChangeSet } from "@neokapi/editor";
 import type {
   ChannelAliasJudgement,
   ChannelAliasProposal,

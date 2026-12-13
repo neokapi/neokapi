@@ -145,7 +145,6 @@ export interface AppSidebarProps<V extends string = string> {
   onCollapsedChange: (collapsed: boolean) => void;
   collapsedWidth?: number;
   connectionState?: ConnectionState;
-  pendingChanges?: number;
   showThemeToggle?: boolean;
   sidebarContext?: SidebarContext;
   activeSubNav?: string;
@@ -558,7 +557,6 @@ export function AppSidebar<V extends string = string>({
   onCollapsedChange: _onCollapsedChange,
   collapsedWidth: _collapsedWidth,
   connectionState: _connectionState,
-  pendingChanges: _pendingChanges,
   showThemeToggle: _showThemeToggle,
   ...props
 }: AppSidebarProps<V> & Omit<React.ComponentProps<typeof Sidebar>, keyof AppSidebarProps>) {

@@ -65,7 +65,6 @@ export type SizzleProps = {
 // The authored reel. Beats/ids verified against each demo's screencast.json.
 // Each clip carries one plain sentence under its headline.
 const PLAN: ClipPlan[] = [
-  { demoId: "bowrain-desktop-dashboard", beatId: "projects", maxDurSec: 3.0, title: "One workspace for the team", subtitle: "Every project, in one home." },
   { demoId: "bowrain-web-editor", beatId: "split", maxDurSec: 4.0, title: "One editor, every language", subtitle: "Source and target, side by side." },
   { demoId: "bowrain-web-collaboration", beatId: "teammate-joins", maxDurSec: 4.0, title: "Presence, live", subtitle: "A teammate opens the file, and their cursor arrives." },
   { demoId: "bowrain-web-governance", beatId: "tm-search", maxDurSec: 3.8, title: "Terms and memory, shared", subtitle: "One concept, with its status in every language." },

@@ -53,8 +53,8 @@ func translateAfterFor(proj *platstore.Project) model.TranslateAfterLevel {
 	return platstore.TranslateAfterFor(proj)
 }
 
-// settleSource runs the source-settlement phase over a project's source-locale
-// blocks. For each translatable block it derives the source-authoring status:
+// settleSource runs the source-settlement phase over the source-locale blocks
+// of one stream of a project: the stream the run converges. For each translatable block it derives the source-authoring status:
 // it resets a block whose source changed since it was last settled, runs the
 // source checks, and stamps the status through the framework's
 // SourceReadinessTool. It persists the blocks whose status moved, and returns
@@ -63,7 +63,8 @@ func translateAfterFor(proj *platstore.Project) model.TranslateAfterLevel {
 // It is a no-op (no store writes, BlockedOnSource=0) at
 // `translate_after: none`: the opt-out must never pay the settlement cost or hold
 // the fan-out.
-func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID string) (settleResult, error) {
+func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID, stream string) (settleResult, error) {
+	stream = runStream(stream)
 	s := o.server
 	// No content store (the in-memory driveWith tests): report the level as
 	// `none` so the caller emits no settle event and never holds: settlement
@@ -86,9 +87,9 @@ func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID st
 	// at ~16 MiB and this read drove it past 934 MiB of a 1 GiB task on a
 	// thousand-item project. Peak is now the batch, whatever the corpus.
 	err = platstore.EachBlockBatch(ctx, s.ContentStore,
-		platstore.BlockQuery{ProjectID: projectID, Stream: "main"}, 0,
+		platstore.BlockQuery{ProjectID: projectID, Stream: stream}, 0,
 		func(blocks []*venue.StoredBlock) error {
-			return o.settleBatch(ctx, projectID, blocks, &res)
+			return o.settleBatch(ctx, projectID, stream, blocks, &res)
 		})
 	if err != nil {
 		return res, err
@@ -100,7 +101,7 @@ func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID st
 // so the batch becomes garbage before the next one is read.
 func (o *convergenceOrchestrator) settleBatch(
 	ctx context.Context,
-	projectID string,
+	projectID, stream string,
 	blocks []*venue.StoredBlock,
 	res *settleResult,
 ) error {
@@ -161,7 +162,7 @@ func (o *convergenceOrchestrator) settleBatch(
 	// SQLite store) writes the blocks back to the rows that still hold the
 	// source revision they were read with.
 	if _, held := o.server.ContentStore.(platstore.BlockWriteStore); !held {
-		if _, err := o.server.ContentStore.WriteBackBlocks(ctx, projectID, "main", changed); err != nil {
+		if _, err := o.server.ContentStore.WriteBackBlocks(ctx, projectID, stream, changed); err != nil {
 			return fmt.Errorf("persist settled source: %w", err)
 		}
 		return nil
@@ -170,21 +171,22 @@ func (o *convergenceOrchestrator) settleBatch(
 	for _, sb := range changed {
 		drafts = append(drafts, changes.Draft{Doc: sb.ItemName, Before: states[sb.Block.ID], After: sb.Block})
 	}
-	home := &changes.Home{Store: o.server.ContentStore, ProjectID: projectID, Stream: "main"}
+	home := &changes.Home{Store: o.server.ContentStore, ProjectID: projectID, Stream: stream}
 	if _, err := home.WriteMeta(ctx, drafts); err != nil {
 		return fmt.Errorf("persist settled source: %w", err)
 	}
 	return nil
 }
 
-// gateItemsBySource partitions a project's items by the translate_after level: an
+// gateItemsBySource partitions the items of one stream of a project by the
+// translate_after level: an
 // item is producible when at least one of its translatable source blocks clears
 // the gate; an item whose blocks are ALL below the gate is held on source. It
 // returns the producible item names (order preserved) and how many named items
 // were fully held. At `translate_after: none` every item is
 // producible and none is held, so the caller behaves exactly as before
 // source-first.
-func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, projectID string, itemNames []string) (producible []string, blockedItems int, err error) {
+func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, projectID, stream string, itemNames []string) (producible []string, blockedItems int, err error) {
 	s := o.server
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
@@ -205,7 +207,7 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 	readyItem := map[string]bool{}
 	seenItem := map[string]bool{}
 	err = platstore.EachBlockBatch(ctx, s.ContentStore,
-		platstore.BlockQuery{ProjectID: projectID, Stream: "main"}, 0,
+		platstore.BlockQuery{ProjectID: projectID, Stream: runStream(stream)}, 0,
 		func(blocks []*venue.StoredBlock) error {
 			for _, sb := range blocks {
 				if sb == nil || sb.Block == nil || !sb.Block.Translatable {

@@ -92,7 +92,7 @@ export const ApproveMeetsAChangedTranslation: Story = {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await canvas.findByTestId("review-block-blk-1"));
     await userEvent.click(await body.findByTestId("approve-blk-1"));
-    await expect(await body.findByTestId("stale-change-dialog")).toBeInTheDocument();
+    await expect(await body.findByTestId("stale-prompt")).toBeInTheDocument();
     await expect(body.getByTestId("stale-reapply")).toHaveTextContent("Approve this version");
   },
 };

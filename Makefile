@@ -587,8 +587,11 @@ test-platform test-bowrain-plugin test-bowrain: i18n-catalogs ## Run individual 
 # `test-bowrain` excludes apps/bowrain under CI) because the Wails app backend
 # needs the GTK/WebKit toolchain on Linux — mirrors `kapi-desktop-test`. Driven
 # by the `bowrain-desktop` CI job.
+#
+# No fts5 tag: the shell talks to bowrain-server over HTTP and links no SQLite,
+# so `$(GO) test` spells its flags here rather than taking $(GOTEST_BASE)'s tags.
 bowrain-desktop-test: i18n-catalogs ## Run Bowrain Desktop Go backend tests
-	cd bowrain/apps/bowrain && $(GOTEST_BASE) ./backend/... -count=1 -timeout 120s
+	cd bowrain/apps/bowrain && $(GO) test -ldflags=-w $(_ACTIONGRAPH) $(_RACE) $(_SHUFFLE) ./backend/... -count=1 -timeout 120s
 
 # ── CI-equivalent targets (for local reproduction) ──────────────────────────
 
@@ -794,6 +797,7 @@ ci-frontend-packages: ## Mirror the CI `frontend-packages` job: unit-test the sh
 	cd packages/context-explorer && vp test run
 	cd packages/docs-palette && vp test run
 	cd packages/docs-shared && vp test run
+	cd packages/editor && vp test run
 	cd packages/editor-grid && vp test run
 	cd packages/engine && vp test run
 	cd packages/kapi-lab && vp test run
@@ -1410,7 +1414,8 @@ check-kapi-desktop-bundle: ## Guard: the Kapi Desktop production bundle loads it
 	node scripts/check-desktop-bundle.mjs $(KAPI_DESKTOP_DIR)/frontend/dist ListWorkspaceProjects
 
 check-bowrain-desktop-bundle: ## Guard: the Bowrain Desktop production bundle loads its Wails bindings (build the frontend first)
-	node scripts/check-desktop-bundle.mjs bowrain/apps/bowrain/frontend/dist AbandonChangeset
+	node scripts/check-desktop-bundle.mjs bowrain/apps/bowrain/frontend/dist ProxyRequest \
+		bowrain/apps/bowrain/frontend/bindings/github.com/neokapi/neokapi/bowrain/apps/bowrain/backend/app.js
 
 kapi-desktop-frontend-test: kapi-desktop-frontend-deps ## Run Kapi Desktop frontend tests
 	cd $(KAPI_DESKTOP_DIR)/frontend && vp test
@@ -1500,9 +1505,9 @@ bowrain-ui-ignores = $(call src-ignores,$(1)) --ignore "$(1)**/demo/**"
 # One variable per surface, and the extract targets below run exactly these —
 # so `l10n-extract-globs` can hand the whole set to the fixture guard and be
 # checking what the pipeline actually scans.
-KAPI_DESKTOP_EXTRACT_SRC := --src "src/**/*.{tsx,jsx}" --src "../../../packages/ui/src/**/*.tsx" --src "../../../packages/flow-editor/src/**/*.tsx" --src "../../../packages/status-views/src/**/*.tsx" --src "../../../packages/context-explorer/src/**/*.tsx" --src "../../../packages/context-atlas/src/**/*.tsx" --src "../../../packages/project-screens/src/**/*.tsx" $(call src-ignores,) $(call src-ignores,../../../)
+KAPI_DESKTOP_EXTRACT_SRC := --src "src/**/*.{tsx,jsx}" --src "../../../packages/ui/src/**/*.tsx" --src "../../../packages/flow-editor/src/**/*.tsx" --src "../../../packages/status-views/src/**/*.tsx" --src "../../../packages/context-explorer/src/**/*.tsx" --src "../../../packages/context-atlas/src/**/*.tsx" --src "../../../packages/project-screens/src/**/*.tsx" --src "../../../packages/editor/src/**/*.tsx" --src "../../../packages/review/src/**/*.tsx" $(call src-ignores,) $(call src-ignores,../../../)
 BOWRAIN_UI_IGNORES        := $(call bowrain-ui-ignores,)
-BOWRAIN_APP_EXTRACT_SRC   := --src "src/**/*.{tsx,jsx}" --src "../ui/src/**/*.tsx" --src "../../apps/web/src/**/*.tsx" --src "../../apps/bowrain/frontend/src/**/*.tsx" --src "../../../packages/ui/src/**/*.tsx" --src "../../../packages/context-explorer/src/**/*.tsx" --src "../../../packages/project-screens/src/**/*.tsx" $(BOWRAIN_UI_IGNORES) $(call bowrain-ui-ignores,../) $(call bowrain-ui-ignores,../../) $(call src-ignores,../../../)
+BOWRAIN_APP_EXTRACT_SRC   := --src "src/**/*.{tsx,jsx}" --src "../ui/src/**/*.tsx" --src "../../apps/web/src/**/*.tsx" --src "../../apps/bowrain/frontend/src/**/*.tsx" --src "../../../packages/ui/src/**/*.tsx" --src "../../../packages/context-explorer/src/**/*.tsx" --src "../../../packages/project-screens/src/**/*.tsx" --src "../../../packages/editor/src/**/*.tsx" --src "../../../packages/review/src/**/*.tsx" $(BOWRAIN_UI_IGNORES) $(call bowrain-ui-ignores,../) $(call bowrain-ui-ignores,../../) $(call src-ignores,../../../)
 # ctrl and pulse each scan only their own src/, so the unprefixed set is whole.
 BOWRAIN_SHELL_EXTRACT_SRC := --src "src/**/*.{tsx,jsx}" $(BOWRAIN_UI_IGNORES)
 EMAILS_EXTRACT_SRC        := --src "src/*.tsx" --ignore "src/*.stories.tsx" --ignore "src/storybook-decorator.tsx"

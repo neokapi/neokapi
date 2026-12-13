@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -27,8 +25,9 @@ import (
 // recorded, and every answer that reads the context says how far apart the two
 // were at the last contact.
 
-// RemoteOpener builds the remote for one backend kind. The S3 adapter
-// registers itself this way, so this package does not link its client.
+// RemoteOpener builds the remote for one backend kind. The bowrain backend
+// registers itself this way (host/venue/contextbackend), so this package does
+// not link its client.
 type RemoteOpener func(ctx context.Context, spec project.ContextBackend) (workspace.Remote, error)
 
 var (
@@ -44,10 +43,9 @@ func RegisterContextRemote(kind string, open RemoteOpener) {
 }
 
 // HasContextRemote reports whether this build can open a backend of the kind:
-// local, file and git always, any other kind once a package registered it.
+// local always, bowrain once a package registered it.
 func HasContextRemote(kind string) bool {
-	switch kind {
-	case project.ContextBackendLocal, project.ContextBackendFile, project.ContextBackendGit:
+	if kind == project.ContextBackendLocal {
 		return true
 	}
 	remoteOpenersMu.RLock()
@@ -58,7 +56,7 @@ func HasContextRemote(kind string) bool {
 // ContextBackendInfo says which backend a project's context is shared
 // through, and where that choice was made.
 type ContextBackendInfo struct {
-	// Kind is local, file, git, s3 or bowrain.
+	// Kind is local or bowrain.
 	Kind string `json:"kind"`
 	// Location is where a shared backend keeps the context.
 	Location string `json:"location,omitempty"`
@@ -72,9 +70,6 @@ type ContextBackendInfo struct {
 	Status *workspace.SyncStatus `json:"status,omitempty"`
 
 	spec project.ContextBackend
-	// folderInfo identifies an approved folder as it was resolved; the
-	// remote refuses to open another directory at its path.
-	folderInfo fs.FileInfo
 }
 
 // FormatText renders the backend for a reader.
@@ -91,7 +86,7 @@ func (b ContextBackendInfo) FormatText(w io.Writer) error {
 	case b.From == "recipe":
 		fmt.Fprintf(w, "Context backend: %s, declared in the recipe.\n", where)
 	default:
-		fmt.Fprintln(w, "Context backend: local. The context stays on this machine; declare context.backend in kapi.yaml to share it.")
+		fmt.Fprintln(w, "Context backend: local. The context stays on this machine; connect the project to a Bowrain server with `kapi share --via bowrain <server-url>` to share it.")
 	}
 	if b.Status != nil {
 		fmt.Fprintln(w, SyncLine(b.Status))
@@ -168,7 +163,7 @@ func (a *App) ContextBackend(ctx context.Context, projectPath string) (ContextBa
 	if err != nil {
 		return info, err
 	}
-	if s, err := a.contextSync(ctx, layout, info, w, false); err == nil && s != nil {
+	if s, err := a.contextSync(ctx, info, w); err == nil && s != nil {
 		st, err := s.Status(ctx)
 		if err == nil {
 			info.Status = &st
@@ -235,22 +230,7 @@ func declaredBackend(layout project.Layout) (ContextBackendInfo, error) {
 // describeBackend fills in where a backend spec keeps the context.
 func describeBackend(layout project.Layout, spec project.ContextBackend, from string) (ContextBackendInfo, error) {
 	info := ContextBackendInfo{From: from, Kind: spec.Kind(), spec: spec}
-	if spec.Kind() == project.ContextBackendFile {
-		if err := checkContextPath(spec.Path); err != nil {
-			return ContextBackendInfo{}, err
-		}
-	}
-	if spec.Kind() == project.ContextBackendFile && !filepath.IsAbs(spec.Path) {
-		info.spec.Path = filepath.Join(layout.Root, spec.Path)
-	}
-	switch spec.Kind() {
-	case project.ContextBackendFile:
-		info.Location = info.spec.Path
-	case project.ContextBackendGit:
-		info.Location = workspace.NewGitRemote("", spec.Remote, spec.Ref).Describe().Location
-	case project.ContextBackendS3:
-		info.Location = "s3://" + spec.Bucket + "/" + spec.Prefix
-	case project.ContextBackendBowrain:
+	if spec.Kind() == project.ContextBackendBowrain {
 		venue, err := project.ReadContextVenue(layout.RecipePath)
 		if err != nil {
 			return ContextBackendInfo{}, err
@@ -259,26 +239,6 @@ func describeBackend(layout project.Layout, spec project.ContextBackend, from st
 		info.Location = venue.URL
 	}
 	return info, nil
-}
-
-// RefuseSplitContext refuses writing a `context:` block that keeps the
-// context away from the Bowrain project the recipe connects to. A recipe with
-// no `bowrain:` block takes any backend.
-func RefuseSplitContext(recipe string, spec project.ContextBackend) error {
-	venue, onBowrain, err := project.RecipeVenue(recipe)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil || !onBowrain {
-		return err
-	}
-	if !spec.Shared() || spec.Kind() == project.ContextBackendBowrain {
-		// A local spec removes the block, and a recipe connected to Bowrain
-		// with no block keeps its context there.
-		return nil
-	}
-	return fmt.Errorf("%s connects the project to Bowrain (%s), which keeps its context; it cannot be shared through %s as well",
-		filepath.Base(recipe), venue.URL, spec.Kind())
 }
 
 // ContextSplitError refuses a recipe that connects its project to Bowrain and
@@ -305,23 +265,10 @@ func (e *ContextSplitError) Error() string {
 }
 
 // openRemote builds the remote a backend names.
-func openRemote(ctx context.Context, layout project.Layout, info ContextBackendInfo) (workspace.Remote, error) {
+func openRemote(ctx context.Context, info ContextBackendInfo) (workspace.Remote, error) {
 	spec := info.spec
-	switch spec.Kind() {
-	case project.ContextBackendLocal:
+	if spec.Kind() == project.ContextBackendLocal {
 		return nil, nil
-	case project.ContextBackendFile:
-		remote := workspace.NewFileRemote(spec.Path)
-		if info.folderInfo != nil {
-			remote.Expect(info.folderInfo)
-		}
-		return remote, nil
-	case project.ContextBackendGit:
-		repo, ok := workspace.GitRepoRoot(ctx, layout.Root)
-		if !ok {
-			return nil, fmt.Errorf("the recipe keeps the context on a git ref, and %s is not in a git repository", layout.Root)
-		}
-		return workspace.NewGitRemote(repo, spec.Remote, spec.Ref), nil
 	}
 	remoteOpenersMu.RLock()
 	open := remoteOpeners[spec.Kind()]
@@ -332,22 +279,12 @@ func openRemote(ctx context.Context, layout project.Layout, info ContextBackendI
 	return open(ctx, spec)
 }
 
-// contextSync links the project to its backend; nil for a local one. A
-// folder backend is linked only once the person allowed it
-// (requireContextStore): with ask set, a person at a terminal is asked, and
-// otherwise the sync is refused with the command that approves.
-func (a *App) contextSync(ctx context.Context, layout project.Layout, info ContextBackendInfo, w *projector.Projector, ask bool) (*workspace.Sync, error) {
+// contextSync links the project to its backend; nil for a local one.
+func (a *App) contextSync(ctx context.Context, info ContextBackendInfo, w *projector.Projector) (*workspace.Sync, error) {
 	if !w.Logged() || info.Kind == project.ContextBackendLocal {
 		return nil, nil
 	}
-	folder, err := a.requireContextStore(ctx, layout, info, ask)
-	if err != nil {
-		return nil, err
-	}
-	if folder.Resolved != "" {
-		info.spec.Path, info.folderInfo = folder.Resolved, folder.Info
-	}
-	remote, err := openRemote(ctx, layout, info)
+	remote, err := openRemote(ctx, info)
 	if err != nil || remote == nil {
 		return nil, err
 	}
@@ -374,9 +311,9 @@ func (a *App) projectSync(ctx context.Context, projectPath string) (*workspace.S
 		return nil, err
 	}
 	if info.Kind == project.ContextBackendLocal {
-		return nil, errors.New("there is nowhere to sync with: the recipe declares no context backend. Declare one in kapi.yaml, for example `context: {backend: git}`")
+		return nil, errors.New("there is nowhere to sync with: the context stays on this machine. Connect the project to a Bowrain server to share it: `kapi share --via bowrain <server-url>`")
 	}
-	s, err := a.contextSync(ctx, layout, info, w, true)
+	s, err := a.contextSync(ctx, info, w)
 	if err != nil {
 		return nil, err
 	}
@@ -500,7 +437,7 @@ func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*w
 	if err != nil {
 		return nil, err
 	}
-	s, err := a.contextSync(ctx, layout, info, w, false)
+	s, err := a.contextSync(ctx, info, w)
 	if err != nil || s == nil {
 		return nil, err
 	}
@@ -588,7 +525,7 @@ func (a *App) ContextSyncStatus(ctx context.Context, root string) *workspace.Syn
 	if err != nil || info.Kind == project.ContextBackendLocal {
 		return nil
 	}
-	s, err := a.contextSync(ctx, layout, info, w, false)
+	s, err := a.contextSync(ctx, info, w)
 	if err != nil || s == nil {
 		return nil
 	}

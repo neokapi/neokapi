@@ -49,6 +49,7 @@ kapi pull --concepts
 | `--locale`   | Target locales to pull (repeatable)                                         | all     |
 | `--force`    | Re-download everything, ignoring what the tree already contains             | `false` |
 | `--dry-run`  | Show what would be pulled without changing files                            | `false` |
+| `--stream`   | Stream to pull from (default: auto-detected from git/CI)                    | `$auto` |
 | `--concepts` | Sync only the workspace terms (concepts + relations) into the local terms store; no content transport, no automations | `false` |
 | `--fail-on-unwritten` | Exit `1` when a translation could not be written, instead of reporting it and writing the rest | `false` |
 

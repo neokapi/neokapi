@@ -32,17 +32,18 @@ import type { ChangeResult } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 
 import { api, call } from "../hooks/useApi";
-import { tabChanges, type ChangeClient } from "../lib/changes";
+import type { ChangePort } from "@neokapi/editor";
+import { tabChanges } from "../lib/changes";
 import { qk } from "../lib/queryKeys";
 import type { DocumentRebase, KeptConflict, KeptConflictBlock } from "../types/api";
-import { EditTextDisplay } from "./edit/EditTextDisplay";
+import { PlaceholderText } from "@neokapi/editor";
 
 export interface KeptConflictsProps {
   tabID: string;
   /** Pre-loaded for Storybook and tests; read from the project otherwise. */
   conflicts?: KeptConflict[];
   /** The change service; the tab's when absent. */
-  client?: ChangeClient;
+  client?: ChangePort;
   /** Drops the workspace's copy of blocks beside their file; the binding when absent. */
   release?: (doc: string, locale: string, blocks: string[]) => Promise<void>;
   /** Rebases a document's divergent write onto its head; the binding when absent. */
@@ -285,7 +286,7 @@ export function KeptConflicts({
                       {b.source && (
                         <>
                           {" · "}
-                          <EditTextDisplay text={b.source} className="inline text-xs" />
+                          <PlaceholderText text={b.source} className="inline text-xs" />
                         </>
                       )}
                     </div>
@@ -485,7 +486,7 @@ function Wording({
       {text === null ? (
         <span className="text-sm text-muted-foreground italic">{t("no wording")}</span>
       ) : (
-        <EditTextDisplay text={text} locale={locale} />
+        <PlaceholderText text={text} locale={locale} />
       )}
       <Button
         variant="outline"

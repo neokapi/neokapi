@@ -23,13 +23,14 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { Block, BlockV1 } from "@neokapi/kapi-format";
+import type { Block, BlockV1, ModelRunSpec, Run } from "@neokapi/kapi-format";
 import {
   editionRuns,
   flattenRuns,
   isKbfPath,
   isLanguageKey,
   parseFile,
+  projectRuns,
   sourceRuns,
   targetKeys,
   upgradeBlock,
@@ -74,8 +75,70 @@ function tokenCounts(text: string): Map<string, number> {
  */
 const PICKER_HEAD = /\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*,\s*(?:plural|select|selectordinal)\b/g;
 
+/** The forms of the first plural a run sequence opens, or null when it opens none. */
+const PLURAL_FORMS: ModelRunSpec<string[] | null> = {
+  text: () => null,
+  ph: () => null,
+  pcOpen: () => null,
+  pcClose: () => null,
+  sub: () => null,
+  plural: ({ plural }) => Object.keys(plural.forms),
+  select: () => null,
+  fallback: () => null,
+};
+
+/**
+ * The source as a target is held to it. A target that writes a plural in its
+ * own language's categories owes what the source says in those categories and
+ * in `other`, and nothing a category it does not write says: Japanese writes
+ * `other` alone, so an element the source's `one` holds is not Japanese's to
+ * carry.
+ */
+function heldTo(source: Run[], target: readonly Run[]): Run[] {
+  const written = projectRuns(target, PLURAL_FORMS).find((forms) => forms !== null);
+  if (!written) return source;
+  const keep = new Set([...written, "other"]);
+  const same = (r: Run) => r;
+  return projectRuns(source, {
+    text: same,
+    ph: same,
+    pcOpen: same,
+    pcClose: same,
+    sub: same,
+    plural: (r) => ({
+      plural: {
+        ...r.plural,
+        forms: Object.fromEntries(Object.entries(r.plural.forms).filter(([f]) => keep.has(f))),
+      },
+    }),
+    select: same,
+    fallback: (kind, why) => {
+      throw new Error(`a "${kind}" run cannot be compared: ${why}`);
+    },
+  });
+}
+
 function matchSet(re: RegExp, text: string): Set<string> {
   return new Set([...text.matchAll(re)].map((m) => m[0]));
+}
+
+/** The argument a picker head opens on: `{count, plural` names `count`. */
+function argOf(head: string): string {
+  return head.slice(1).split(",")[0].trim();
+}
+
+/**
+ * The picker heads a target opened on an argument its flat source has as a
+ * plain placeholder. A flat `{count} files` may ship as `{count, plural, one {#
+ * fil} other {# filer}}`: the editor's Make plural writes that when the
+ * target's language needs categories the source's did not. Only a flat source
+ * makes one, so a source picker's head is still owed as it stands.
+ *
+ * The same rule `scripts/check-derived-content.mjs` applies.
+ */
+function madePickers(wantHeads: Set<string>, gotHeads: Set<string>, want: Set<string>): string[] {
+  if (wantHeads.size > 0) return [];
+  return [...gotHeads].filter((head) => want.has(`{${argOf(head)}}`));
 }
 
 function sameSet(want: Set<string>, got: Set<string>): boolean {
@@ -110,10 +173,17 @@ function carriesItsPlaceholders(sourceText: string, targetText: string): boolean
     const wantHeads = matchSet(PICKER_HEAD, sourceText);
     const gotHeads = matchSet(PICKER_HEAD, targetText);
     if (wantHeads.size > 0 || gotHeads.size > 0) {
-      return (
-        sameSet(wantHeads, gotHeads) &&
-        sameSet(matchSet(TOKEN, sourceText), matchSet(TOKEN, targetText))
-      );
+      const want = matchSet(TOKEN, sourceText);
+      const got = matchSet(TOKEN, targetText);
+      // The argument a picker is made on is carried as the picker's head.
+      const picked = new Set<string>();
+      for (const head of madePickers(wantHeads, gotHeads, want)) {
+        gotHeads.delete(head);
+        picked.add(`{${argOf(head)}}`);
+      }
+      const carried = [...want].every((tok) => got.has(tok) || picked.has(tok));
+      const known = [...got].every((tok) => want.has(tok));
+      return sameSet(wantHeads, gotHeads) && carried && known;
     }
   }
 
@@ -189,7 +259,7 @@ export async function runCompile(args: string[]) {
       const runs = editionRuns(block, locale);
       if (!runs || runs.length === 0) continue;
       const text = flattenRuns(runs);
-      if (!carriesItsPlaceholders(flattenRuns(sourceRuns(block)), text)) {
+      if (!carriesItsPlaceholders(flattenRuns(heldTo(sourceRuns(block), runs)), text)) {
         holes.push(block.hash);
         continue;
       }

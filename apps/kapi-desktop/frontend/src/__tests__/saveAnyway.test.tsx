@@ -2,9 +2,13 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "./testUtils";
 
 import { EditionEditPanel } from "../components/edit/EditionEditPanel";
-import { GatePrompt } from "../components/edit/GatePrompt";
-import { useChangeSender } from "../components/edit/useChangeSender";
-import { type EditionContent, editionContent, gateFindings } from "../lib/changes";
+import {
+  GatePrompt,
+  useChangeSender,
+  type EditionContent,
+  editionContent,
+  gateFindings,
+} from "@neokapi/editor";
 import { MemoryChanges } from "../stories/memoryChanges";
 
 // The rich editor is a Lexical surface jsdom cannot type into; a field that

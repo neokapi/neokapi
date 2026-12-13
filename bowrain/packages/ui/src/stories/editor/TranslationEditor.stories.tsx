@@ -63,7 +63,7 @@ export const SaveMeetsAChangedTranslation: Story = {
     await userEvent.click(await canvas.findByTestId("target-display"));
     await canvas.findByTestId("unified-target-editor");
     await userEvent.click(canvas.getByTestId("unified-save"));
-    await expect(await body.findByTestId("stale-change-dialog")).toBeInTheDocument();
+    await expect(await body.findByTestId("stale-prompt")).toBeInTheDocument();
     await expect(body.getByTestId("stale-current")).toHaveTextContent("Bienvenue dans Neokapi");
   },
 };
@@ -95,7 +95,7 @@ export const SaveMeetsAFailingCheck: Story = {
     await userEvent.click(await canvas.findByTestId("target-display"));
     await canvas.findByTestId("unified-target-editor");
     await userEvent.click(canvas.getByTestId("unified-save"));
-    await expect(await body.findByTestId("check-findings-dialog")).toBeInTheDocument();
+    await expect(await body.findByTestId("gate-prompt")).toBeInTheDocument();
     await expect(body.getByTestId("check-finding")).toHaveTextContent("Neokapi");
   },
 };

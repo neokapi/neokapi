@@ -4,7 +4,7 @@ import type { ContentTree } from "@neokapi/ui-primitives/preview";
 import { ErrorProvider } from "../components/ErrorBanner";
 import { ChecksPanel } from "../components/ChecksPanel";
 import type { CheckRunResult } from "../types/api";
-import type { ChangeClient } from "../lib/changes";
+import type { ChangePort } from "@neokapi/editor";
 import { MemoryChanges, type MemoryBlock } from "./memoryChanges";
 
 /** The checked file's blocks as the change service reads them. */
@@ -310,7 +310,7 @@ export const InteractiveFix: StoryObj<typeof ChecksPanel> = {
   render: () => {
     function Wrapper() {
       const [result, setResult] = useState<CheckRunResult>(FAILING);
-      const [changes] = useState<ChangeClient>(() => {
+      const [changes] = useState<ChangePort>(() => {
         const memory = new MemoryChanges(CHECKED_BLOCKS);
         return {
           read: (r) => memory.read(r),

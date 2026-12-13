@@ -40,6 +40,8 @@ type loggedConnectorCall struct {
 	// ListsUnwritten is what a pull's caller said about printing the
 	// translations the pull could not write.
 	ListsUnwritten bool `json:"lists_unwritten,omitempty"`
+	// Stream is the stream push or pull was asked to act on.
+	Stream string `json:"stream,omitempty"`
 }
 
 // connectorRoute is a Mode-C plugin with the generic source-connector
@@ -137,7 +139,8 @@ func TestSourceConnectorDispatch(t *testing.T) {
 		args []string
 		// want is the one call the daemon receives. When nil, the route runs
 		// nothing and starts no daemon, and the dispatch returns pflag.ErrHelp
-		// (help) or an error containing wantErr.
+		// (help) or an error containing wantErr. With both, the call reaches
+		// the daemon and the dispatch then fails with wantErr.
 		want    *loggedConnectorCall
 		help    bool
 		wantErr string
@@ -151,6 +154,40 @@ func TestSourceConnectorDispatch(t *testing.T) {
 			name: "a pull runs with its locales",
 			cwd:  other, op: "pull", args: []string{"-p", proj, "--locale", "fr,de", "--dry-run"},
 			want: &loggedConnectorCall{RPC: "Pull", Root: proj, Locales: []string{"fr", "de"}, DryRun: true, ListsUnwritten: true},
+		},
+		{
+			name: "a push runs on the stream --stream names",
+			cwd:  other, op: "push", args: []string{"-p", proj, "--stream", "feature-x"},
+			want: &loggedConnectorCall{RPC: "Push", Root: proj, Stream: "feature-x"},
+		},
+		{
+			name: "a pull runs on the stream --stream names",
+			cwd:  other, op: "pull", args: []string{"-p", proj, "--stream", "feature-x"},
+			want: &loggedConnectorCall{RPC: "Pull", Root: proj, Stream: "feature-x", ListsUnwritten: true},
+		},
+		{
+			name: "must fail: a push --stream a plugin ignored is reported",
+			env:  map[string]string{"FAKE_DAEMON_OLD_CONNECTOR": "1"},
+			cwd:  other, op: "push", args: []string{"-p", proj, "--stream", "feature-x"},
+			want:    &loggedConnectorCall{RPC: "Push", Root: proj, Stream: "feature-x"},
+			wantErr: "predates --stream",
+		},
+		{
+			name: "must fail: a pull --stream a plugin ignored is reported",
+			env:  map[string]string{"FAKE_DAEMON_OLD_CONNECTOR": "1"},
+			cwd:  other, op: "pull", args: []string{"-p", proj, "--stream", "feature-x"},
+			want:    &loggedConnectorCall{RPC: "Pull", Root: proj, Stream: "feature-x", ListsUnwritten: true},
+			wantErr: "predates --stream",
+		},
+		{
+			name: "a plugin that ignores the stream field serves a push that names none",
+			env:  map[string]string{"FAKE_DAEMON_OLD_CONNECTOR": "1"},
+			cwd:  other, op: "push", args: []string{"-p", proj},
+			want: &loggedConnectorCall{RPC: "Push", Root: proj},
+		},
+		{
+			name: "must fail: status takes no --stream",
+			cwd:  proj, op: "status", args: []string{"--stream", "feature-x"}, wantErr: "--stream",
 		},
 		{
 			name: "ls runs with its paths",
@@ -248,7 +285,12 @@ func TestSourceConnectorDispatch(t *testing.T) {
 			calls := r.calls(t)
 
 			if tc.want != nil {
-				require.NoError(t, err)
+				if tc.wantErr != "" {
+					require.Error(t, err)
+					assert.Contains(t, err.Error(), tc.wantErr)
+				} else {
+					require.NoError(t, err)
+				}
 				require.Len(t, calls, 1, "the daemon receives one call")
 				got := calls[0]
 				require.True(t, filepath.IsAbs(got.Root), "the daemon receives an absolute project root, not %q", got.Root)

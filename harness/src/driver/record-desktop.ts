@@ -421,92 +421,6 @@ async function startRealStack(): Promise<{ url: string; teardown: () => Promise<
   };
 }
 
-// ── The desktop's link to its server, cut and restored on camera ─────────────
-// The Bowrain Desktop walk shows the offline queue, and that queue only fills
-// when the desktop's Go backend genuinely loses the server. So the recorder
-// puts a TCP relay between the wbridge and bowrain-server and points the
-// wbridge at the relay. Closing the relay destroys the live sockets and
-// refuses new ones, so the backend's next REST call fails the way a dropped
-// network fails, `goOffline` fires, edits queue, and the backend's own
-// reconnect loop drains the queue when the relay returns. Nothing about the
-// offline state is simulated inside the app.
-interface ServerLink {
-  /** The URL the wbridge is given: the relay, not the server. */
-  url: string;
-  /** Drop the link: destroy every live socket and stop accepting. */
-  cut: () => Promise<void>;
-  /** Bring the link back on the same port. */
-  restore: () => Promise<void>;
-  close: () => Promise<void>;
-}
-
-/** The relay for the Bowrain Desktop take, so a walk can cut the connection. */
-let bowrainServerLink: ServerLink | null = null;
-
-/** An unused loopback port, taken by binding zero and reading the assignment. */
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const addr = probe.address();
-      const port = typeof addr === "object" && addr ? addr.port : 0;
-      probe.close(() => (port ? resolve(port) : reject(new Error("no free port"))));
-    });
-  });
-}
-
-async function startServerLink(target: string): Promise<ServerLink> {
-  const t = new URL(target);
-  const host = t.hostname;
-  const port = Number(t.port || (t.protocol === "https:" ? 443 : 80));
-  const relayPort = await freePort();
-  const live = new Set<net.Socket>();
-  let server: net.Server | null = null;
-
-  const listen = () =>
-    new Promise<void>((resolve, reject) => {
-      const s = net.createServer((client) => {
-        const upstream = net.connect({ port, host });
-        live.add(client);
-        live.add(upstream);
-        const drop = () => {
-          live.delete(client);
-          live.delete(upstream);
-        };
-        client.on("close", drop);
-        upstream.on("close", drop);
-        client.on("error", () => upstream.destroy());
-        upstream.on("error", () => client.destroy());
-        client.pipe(upstream);
-        upstream.pipe(client);
-      });
-      s.once("error", reject);
-      s.listen(relayPort, "127.0.0.1", () => {
-        server = s;
-        resolve();
-      });
-    });
-
-  const cut = async () => {
-    const s = server;
-    server = null;
-    for (const sock of live) sock.destroy();
-    live.clear();
-    if (s) await new Promise<void>((r) => s.close(() => r()));
-  };
-
-  await listen();
-  return {
-    url: `http://127.0.0.1:${relayPort}`,
-    cut,
-    restore: async () => {
-      if (!server) await listen();
-    },
-    close: cut,
-  };
-}
-
 /**
  * Start the REAL Bowrain Desktop stack for recording, isolated from user data
  * and auto-connected to a running bowrain-server:
@@ -525,22 +439,15 @@ async function startBowrainStack(): Promise<{ url: string; teardown: () => Promi
   fs.rmSync(BW_ISO, { recursive: true, force: true });
   fs.mkdirSync(BW_ISO, { recursive: true });
 
-  // Everything the desktop backend sends to the server goes through a relay the
-  // recorder owns, so the offline walk can drop the connection for real.
-  const link = await startServerLink(server);
-  bowrainServerLink = link;
-
   console.log("  · building + starting bowrain wbridge (real backend over HTTP)");
   const bridgeBin = path.join(os.tmpdir(), "bowrain-wbridge-rec");
-  await runToCompletion("go", ["build", "-tags", "fts5", "-o", bridgeBin, "./cmd/wbridge"], {
+  await runToCompletion("go", ["build", "-o", bridgeBin, "./cmd/wbridge"], {
     cwd: BOWRAIN_DESKTOP_DIR,
     env: goEnv(),
   });
   await assertPortFree(BW_WBRIDGE_PORT, "bowrain wbridge");
-  // Keep the backend's own log. The offline walk turns on what the reconnect
-  // loop and the outbox replay do, and with the backend's stdio discarded a
-  // walk that timed out waiting for the queue to drain said only that the
-  // indicator was still on screen.
+  // Keep the backend's own log: with its stdio discarded, a walk that timed
+  // out says only what was still on screen.
   // Outside BW_ISO, which the next take wipes before it starts: the log of the
   // run that failed is the one worth reading.
   const bridgeLog = path.join(os.tmpdir(), "bowrain-wbridge-rec.log");
@@ -548,7 +455,7 @@ async function startBowrainStack(): Promise<{ url: string; teardown: () => Promi
   const bridge = spawn(bridgeBin, [], {
     env: goEnv({
       BOWRAIN_DESKTOP_CONFIG_DIR: BW_ISO,
-      BOWRAIN_SERVER_URL: link.url,
+      BOWRAIN_SERVER_URL: server,
       BOWRAIN_TOKEN: token,
       WBRIDGE_PORT: String(BW_WBRIDGE_PORT),
       KAPI_PLUGIN_DIR: path.join(BW_ISO, "plugins"),
@@ -588,11 +495,10 @@ async function startBowrainStack(): Promise<{ url: string; teardown: () => Promi
     }
     await new Promise((r) => setTimeout(r, 1000));
   }
-  // Select the first workspace so the backend has an active workspace: the
-  // dashboard reads GetCurrentWorkspace/ListProjects, which need one set (the
+  // Select the first workspace so the backend has an active workspace (the
   // frontend doesn't auto-select on a cold backend).
   try {
-    const wss = (await callBridge("ListWorkspaces")) as Array<{ slug?: string }>;
+    const wss = (await callBridge("GetServerWorkspaces")) as Array<{ slug?: string }>;
     const slug = process.env.BOWRAIN_WORKSPACE_SLUG || wss?.[0]?.slug;
     if (slug) {
       await callBridge("SelectWorkspace", [slug]);
@@ -623,8 +529,6 @@ async function startBowrainStack(): Promise<{ url: string; teardown: () => Promi
     teardown: async () => {
       bridge.kill("SIGTERM");
       stopTree(vite);
-      await link.close();
-      bowrainServerLink = null;
       await new Promise((r) => setTimeout(r, 600));
     },
   };
@@ -2253,89 +2157,6 @@ async function bowrainCollaborationWalk(c: WalkCtx): Promise<void> {
   });
 }
 
-/** Bowrain Desktop: the same shared workspace the browser opens, and the one
- *  thing only the native app does — keep working with the server gone.
- *
- *  The desktop mounts the SAME shared app (@neokapi/bowrain-app) the browser
- *  runs, so nav testids match the web: workspace-level nav-* rail, project-scoped
- *  subnav-* views (dashboard | automations | runs | connectors).
- *
- *  The offline beats are real. `startBowrainStack` puts a TCP relay between the
- *  desktop backend and bowrain-server; cutting the relay drops the connection
- *  the way a lost network does, so the backend queues the edit, the chrome
- *  shows the queue depth, and the backend's own reconnect loop replays it when
- *  the relay returns. Nothing about the offline state is staged in the frontend,
- *  and a take without the relay fails rather than narrating a queue it cannot
- *  produce. */
-async function bowrainDesktopWalk(c: WalkCtx): Promise<void> {
-  const { page, beat, beatEls, cursorTo } = c;
-  const link = bowrainServerLink;
-  if (!link) {
-    throw new Error(
-      "bowrain-desktop-dashboard: no server relay. The offline beats need the stack this recorder starts (unset DEMO_URL).",
-    );
-  }
-
-  // The workspace, in a native window: the same projects the browser shows.
-  await beat("projects", { x: 0.03, y: 0.1, w: 0.94, h: 0.56 }, async () => {
-    await moveTo(page, WIDTH * 0.4, HEIGHT * 0.4, 700);
-    await page.waitForTimeout(2400);
-  });
-
-  // Open a file and edit one block, with the server still there.
-  await openProjectSource(page);
-  await openFileInTranslate(page);
-  await beatEls("edit", ['[data-testid="visual-editor-card"]'], async () => {
-    await openVisualView(page);
-    const start = page.getByTestId("edit-btn");
-    if (await start.count()) await humanClick(page, start);
-    await page.waitForSelector('[data-testid="unified-target-editor"]', { timeout: 20_000 });
-    const field = page.locator('[data-testid="unified-target-editor"] [contenteditable="true"]').first();
-    await humanClick(page, field);
-    await page.keyboard.press("ControlOrMeta+a");
-    await field.pressSequentially("Bienvenue chez BowMart.", { delay: 85 });
-    await page.waitForTimeout(500);
-    await humanClick(page, page.getByTestId("unified-save"));
-    await page.waitForTimeout(2200);
-  });
-
-  // Cut the link and keep working. The next save cannot reach the server, the
-  // backend goes offline, and the queue depth appears in the chrome. The
-  // narration says the edits are queued, so the indicator is a hard wait.
-  await beatEls("offline", ['[data-testid="offline-pending"]'], async () => {
-    await link.cut();
-    for (const text of ["Ouvert tous les jours.", "Livraison sous 48 heures."]) {
-      const start = page.getByTestId("edit-btn");
-      if (await start.count()) await humanClick(page, start);
-      const field = page.locator('[data-testid="unified-target-editor"] [contenteditable="true"]').first();
-      if (await field.count()) {
-        await humanClick(page, field);
-        await page.keyboard.press("ControlOrMeta+a");
-        await field.pressSequentially(text, { delay: 70 });
-        await humanClick(page, page.getByTestId("unified-save"));
-      }
-      await page.waitForTimeout(1400);
-      const next = page.getByTestId("next-block-btn");
-      if (await next.count()) await humanClick(page, next);
-      await page.waitForTimeout(800);
-    }
-    await page.waitForSelector('[data-testid="offline-pending"]', { timeout: 30_000 });
-    await page.waitForTimeout(900);
-    await cursorTo('[data-testid="offline-pending"]');
-    await page.waitForTimeout(2200);
-  });
-
-  // Put the link back. The backend's reconnect loop replays the queue in order
-  // and the indicator clears itself; nothing here clicks a retry.
-  await beatEls("replayed", ['[data-testid="connection-status"]'], async () => {
-    await link.restore();
-    await page.waitForSelector('[data-testid="offline-pending"]', { state: "detached", timeout: 60_000 });
-    await page.waitForTimeout(1200);
-    await cursorTo('[data-testid="connection-status"]');
-    await page.waitForTimeout(2200);
-  });
-}
-
 /** Bowrain Desktop: a project's standing rules and the server-side runs they
  *  drive — the unified project views (dashboard | automations | runs |
  *  connectors) that replaced the decommissioned flows/FlowBuilder screens.
@@ -2737,7 +2558,6 @@ const WALKTHROUGHS: Record<string, (c: WalkCtx) => Promise<void>> = {
   "bowrain-web-collaboration": bowrainCollaborationWalk,
   "bowrain-web-correction-loop": bowrainCorrectionLoopWalk,
   "bowrain-web-project-screens": bowrainProjectScreensWalk,
-  "bowrain-desktop-dashboard": bowrainDesktopWalk,
   "bowrain-desktop-automations": bowrainDesktopAutomationsWalk,
 };
 

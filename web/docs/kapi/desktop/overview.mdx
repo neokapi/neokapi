@@ -228,13 +228,13 @@ assistant](/kapi/desktop/recipes/connect-an-assistant).
 ## Share {#share}
 
 **Share**, a tab of **Project Settings**, shows who can read the project's
-rules, at one of three levels:
+rules, at one of two levels:
 
 - **On this Mac**: every clone and worktree on this machine reads them.
-- **With your team**: git, a shared folder or S3 copies them to every machine
-  that syncs the project. **Sync now** runs `kapi context sync`.
-- **In a managed workspace**: a server that stores the rules for the team,
-  with a queue for the decisions and a record of who kept what.
+- **In a managed workspace**: a server stores the rules for the team and
+  copies them to every machine that syncs the project, with a queue for the
+  decisions and a record of who kept what. **Sync now** runs
+  `kapi context sync`.
 
 Everything else stays on your machine, in your project and your workspace.
 See [Share context with your

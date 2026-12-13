@@ -5,7 +5,7 @@ import type { Run } from "@neokapi/contract-types";
 import type { BlockInfo, FileCheckResult, CheckIssue } from "../../types/api";
 import { ErrorNotice } from "../../errors";
 import { X, Check, AlertTriangle, Info, FileText } from "../icons";
-import { getTargetText } from "./blockStatus";
+import { getTargetText } from "@neokapi/editor";
 
 interface ProblemsPanelProps {
   /**

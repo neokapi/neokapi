@@ -1,8 +1,8 @@
 package host
 
 import (
+	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,57 +13,33 @@ import (
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// runGit runs git for a test, with an identity and no user configuration.
-func runGit(t *testing.T, dir string, args ...string) {
+// sharedBowrainProject writes one project connected to Bowrain, whose context
+// a folder standing in for the server keeps (standInBowrainRemote), and
+// copies it a second time: two machines' checkouts of one project.
+func sharedBowrainProject(t *testing.T) (first, second string) {
 	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, "git %s: %s", strings.Join(args, " "), out)
-}
-
-// sharedGitProject writes one project into a repository whose context is kept
-// on a git ref, pushes it to a bare repository standing in for the hosting
-// service, and clones it a second time: two machines' checkouts of one
-// project.
-func sharedGitProject(t *testing.T) (first, second, bare string) {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
-	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-	t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
-	t.Setenv("GIT_AUTHOR_NAME", "t")
-	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
-	t.Setenv("GIT_COMMITTER_NAME", "t")
-	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 
 	first = contextOpsProject(t, "ctxsync-shared")
 	recipe, err := os.ReadFile(recipeOf(first))
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(recipeOf(first), append(recipe, []byte("context:\n  backend: git\n")...), 0o600))
-
-	bare = filepath.Join(t.TempDir(), "origin.git")
-	runGit(t, first, "init", "--quiet", "--bare", bare)
-	runGit(t, first, "init", "--quiet")
-	runGit(t, first, "add", ".")
-	runGit(t, first, "commit", "--quiet", "-m", "project")
-	runGit(t, first, "remote", "add", "origin", bare)
-	runGit(t, first, "push", "--quiet", "origin", "HEAD:refs/heads/main")
-	second = filepath.Join(t.TempDir(), "second")
-	runGit(t, filepath.Dir(second), "clone", "--quiet", "--branch", "main", bare, second)
-	return first, second, bare
+	block := "context:\n  backend: bowrain\nbowrain:\n  url: https://bowrain.example/acme/ctxsync-shared\n"
+	require.NoError(t, os.WriteFile(recipeOf(first), append(recipe, []byte(block)...), 0o600))
+	second = t.TempDir()
+	require.NoError(t, os.CopyFS(second, os.DirFS(first)))
+	standInBowrainRemote(t)
+	return first, second
 }
 
-// TestContextTravelsThroughAGitRef records context on one machine, pushes it
-// to the repository's context ref, pulls it on another machine and finds the
-// same stores there; then the other direction, and the answers' sync line.
-func TestContextTravelsThroughAGitRef(t *testing.T) {
-	first, second, _ := sharedGitProject(t)
+// TestContextTravelsThroughTheBackend records context on one machine, pushes
+// it to the project's backend, pulls it on another machine and finds the same
+// stores there; then the other direction, and the answers' sync line.
+func TestContextTravelsThroughTheBackend(t *testing.T) {
+	first, second := sharedBowrainProject(t)
 	ctx := t.Context()
 	appA, _ := contextOpsApp(t)
 	appB, _ := contextOpsApp(t)
@@ -117,12 +93,15 @@ func TestContextTravelsThroughAGitRef(t *testing.T) {
 // a backend that cannot be reached, which exits with its own code and keeps
 // the queue, and a recipe that declares no backend.
 func TestContextSyncOfflineAndLocal(t *testing.T) {
-	first, _, _ := sharedGitProject(t)
+	first, _ := sharedBowrainProject(t)
 	ctx := t.Context()
 	app, _ := contextOpsApp(t)
 	proposeUtilise(t, app, first, person)
 
-	runGit(t, first, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone.git"))
+	gone := filepath.Join(t.TempDir(), "gone", "project")
+	RegisterContextRemote(project.ContextBackendBowrain, func(context.Context, project.ContextBackend) (workspace.Remote, error) {
+		return workspace.NewFileRemote(gone), nil
+	})
 	_, err := app.PushProjectContext(ctx, recipeOf(first))
 	require.Error(t, err)
 	assert.Equal(t, ExitUnreachable, ExitCode(nil, err))
@@ -138,7 +117,7 @@ func TestContextSyncOfflineAndLocal(t *testing.T) {
 
 	info, err := app.ContextBackend(ctx, recipeOf(first))
 	require.NoError(t, err)
-	assert.Equal(t, "git", info.Kind)
+	assert.Equal(t, project.ContextBackendBowrain, info.Kind)
 	assert.Equal(t, "recipe", info.From)
 
 	local := contextOpsProject(t, "ctxsync-local")
@@ -151,7 +130,7 @@ func TestContextSyncOfflineAndLocal(t *testing.T) {
 // the second machine's stores are rebuilt without what the reset set aside,
 // and both machines' logs keep it.
 func TestAResetTravelsWithTheContext(t *testing.T) {
-	first, second, _ := sharedGitProject(t)
+	first, second := sharedBowrainProject(t)
 	ctx := t.Context()
 	appA, _ := contextOpsApp(t)
 	appB, _ := contextOpsApp(t)
@@ -262,16 +241,30 @@ func TestSyncLine(t *testing.T) {
 }
 
 // TestAnAgentsDecisionsTravelAsSuggestions syncs one checkout's agent writes
-// through a remote that does not govern what it holds (a git ref). The
+// through a remote that does not govern what it holds (a folder, as the
+// browser engine shares through). The
 // checkout that recorded them kept its verdicts to itself, so the second
 // checkout judges each write by the actor it records: the agent's term and
 // its keep of a rule fold there as suggestions that change nothing, and a
 // person's keep of the same rule folds as admitted.
 func TestAnAgentsDecisionsTravelAsSuggestions(t *testing.T) {
-	first, second, _ := sharedGitProject(t)
 	ctx := t.Context()
+	first := contextOpsProject(t, "ctxsync-agent")
+	second := t.TempDir()
+	require.NoError(t, os.CopyFS(second, os.DirFS(first)))
+	folder := t.TempDir()
 	appA, _ := contextOpsApp(t)
 	appB, _ := contextOpsApp(t)
+	push := func() {
+		t.Helper()
+		_, err := appA.SyncProjectContextWith(ctx, recipeOf(first), workspace.NewFileRemote(folder), false, true)
+		require.NoError(t, err)
+	}
+	pull := func() {
+		t.Helper()
+		_, err := appB.SyncProjectContextWith(ctx, recipeOf(second), workspace.NewFileRemote(folder), true, false)
+		require.NoError(t, err)
+	}
 
 	proposed := proposeUtilise(t, appA, first, person)
 	kept, err := appA.KeepContextOperation(ctx, ContextKeepRequest{Actor: agentIn("s-sync"), Project: recipeOf(first), ID: proposed.ID})
@@ -283,10 +276,8 @@ func TestAnAgentsDecisionsTravelAsSuggestions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, change.SetApplied, resultJSON(t, out).Status, "%s", out)
 
-	_, err = appA.PushProjectContext(ctx, recipeOf(first))
-	require.NoError(t, err)
-	_, err = appB.PullProjectContext(ctx, recipeOf(second))
-	require.NoError(t, err)
+	push()
+	pull()
 
 	statuses := func(app *App, root string) map[string]ContextOperation {
 		t.Helper()
@@ -325,10 +316,8 @@ func TestAnAgentsDecisionsTravelAsSuggestions(t *testing.T) {
 	// A person's keep of the same rule takes effect on both.
 	_, err = appA.KeepContextOperation(ctx, ContextKeepRequest{Actor: person, Project: recipeOf(first), ID: proposed.ID})
 	require.NoError(t, err)
-	_, err = appA.PushProjectContext(ctx, recipeOf(first))
-	require.NoError(t, err)
-	_, err = appB.PullProjectContext(ctx, recipeOf(second))
-	require.NoError(t, err)
+	push()
+	pull()
 	assert.Equal(t, contextop.StatusEstablished, statuses(appB, second)[proposed.ID].Status, "the person's keep folds as admitted")
 	binds := false
 	for _, d := range vocabularyFindings(checkWith(t, appB, second)) {

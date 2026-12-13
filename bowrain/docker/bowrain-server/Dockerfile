@@ -52,7 +52,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     -o /out/bowrain-server ./cmd/bowrain-server
 
 # ── Stage 2: Minimal runtime ─────────────────────────────────────────────
-FROM alpine:3.24
+FROM alpine:3.25
 # The base tag can lag Alpine's security fixes by weeks (busybox 1.37.0-r32
 # was out while alpine:3.24 still carried r31), so each build takes them.
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata git

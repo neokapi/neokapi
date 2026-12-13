@@ -817,7 +817,7 @@ content-addressed blobs and the log (codex-design §3).
 | H1 working tree (git) | sources, delivered targets, `kapi.yaml`, context exports that only an import reads, decision shards | the file home; git authoritative for text, branches and merges; shards stay an import format |
 | H2 `.kapi/work/store.db` | block cache, overlays, stamps, **and the only copy of parked drafts** (`host/storedtargets.go:14-27`) | a cache; parked drafts move to the workspace home |
 | H3 workspace (`workspace.db`, project stores) | the log; terms, memory, voice, rules and decisions as projections | the same, plus `content.edit`, `document.adopt`, the history view and the workspace home |
-| H4 context backends (git ref, file, S3) | the log, exchanged | unchanged; `content.edit` segments travel with the rest |
+| H4 context backend (the Bowrain project the recipe connects to) | the log, exchanged | unchanged; `content.edit` segments travel with the rest |
 | H5 browser | in-memory forks, a JSON ledger sidecar, no log (`host/projectstore.go:212-219`) | the same workspace on sqlite-wasm: in memory in 1.3.0, OPFS after |
 | H6 KPZ | a portable snapshot | a portable workspace home plus log segments; checkpoints are already `.kpz` (`core/projector/checkpoint.go:21-120`) |
 | H7 Bowrain | rows per stream, `block_history`, `change_log`, its own decision ledger | the stream home; history rows written from the same transition shape; after 1.3.0 the log exchanged as a `workspace.Remote` |
@@ -898,9 +898,9 @@ The research weighed it and rejected it (ws-store §4, option A):
 - People, editors and `git checkout`, `merge` and `rebase` all write the working tree. The
   projector's rule "a store never holds a row the log does not explain"
   (`core/projector/projector.go:12-14`) cannot hold for a file an editor saved.
-- The log is branch-independent on purpose: the git backend lives on `refs/kapi/context`,
-  outside every branch (`core/workspace/gitremote.go:15-31`). Content is per branch, so
-  projecting files would rebuild git branches inside the log.
+- The log is branch-independent on purpose: one project has one context, shared by every
+  branch and checkout (`host/venue/contextremote`). Content is per branch, so projecting files
+  would rebuild git branches inside the log.
 - A union-merged log orders two concurrent edits by id with nothing marking the conflict
   (ws-store §9, observed), so projecting text from it would pick a winner silently.
 - Rebuild and `kapi context sync` would rewrite tracked files.
@@ -1649,9 +1649,8 @@ The browser build runs the same service and the same stores.
   exported before a reset imports again in the same browser; a removal also clears the project's
   sync state, and a push leaves out the operations before it. `kapiSyncContext` syncs a project's
   context through a `workspace.Remote` the page holds (`App.SyncProjectContextWith`): a folder from
-  the File System Access API, in the layout `FileRemote` keeps, so a native `file` backend on the
-  same computer shares it. `git` and `s3` stay native: one runs the `git` executable, the other reads
-  the AWS credential chain. `make wasm-persist-smoke` proves reload, restart, a takeover in both
+  the File System Access API, in the layout `FileRemote` keeps, so another page that syncs with
+  the same folder reads the same context. `make wasm-persist-smoke` proves reload, restart, a takeover in both
   directions, a waiting tab, a reset and re-import, a folder sync and the export in headless
   Chromium without COOP/COEP headers.
 - **One storage contract.** `core/storage` stays the only way to open a database. Each driver

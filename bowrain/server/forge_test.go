@@ -271,6 +271,52 @@ func TestForgeDelivery_MaterializesPerLocaleAndPublishes(t *testing.T) {
 	assert.Contains(t, opts.Message, "run1")
 }
 
+// storeApprovedTarget stores one item on a stream of proj1 with one block whose
+// fr target is approved, so a governed delivery ships it.
+func storeApprovedTarget(t *testing.T, s *Server, stream, item, source, target string) {
+	t.Helper()
+	ctx := context.Background()
+	require.NoError(t, s.ContentStore.StoreItem(ctx, "proj1", stream, &platstore.Item{
+		ProjectID: "proj1", Name: item, Format: "plaintext",
+	}))
+	b := model.NewBlock("greeting", source)
+	b.SetTargetText("fr", target)
+	b.SetEditionStatus(model.Variant("fr"), model.Status(model.TargetStatusEstablished))
+	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, "proj1", stream, item, []*model.Block{b}))
+}
+
+// Delivery carries the stream it was asked for and nothing from another. The
+// forge's pull request is against the branch main is fetched from, so a run on
+// a branch stream delivers nothing to it, and a main run delivers main's
+// content without the branch's.
+func TestForgeDelivery_DeliversOnlyItsStream(t *testing.T) {
+	s, stub := newForgeTestServer(t, "conn1", "proj1", "s3cret")
+	ctx := context.Background()
+	storeApprovedTarget(t, s, "main", "locales/en/app.txt", "Hello", "Bonjour")
+	storeApprovedTarget(t, s, "feature-x", "locales/en/branch.txt", "Branch only", "Seulement la branche")
+
+	proj, err := s.ContentStore.GetProject(ctx, "proj1")
+	require.NoError(t, err)
+	onBranch, err := s.materializeDelivery(ctx, proj, "feature-x")
+	require.NoError(t, err)
+	require.Len(t, onBranch, 1)
+	assert.Equal(t, "locales/fr/branch.txt", onBranch[0].Path, "a stream's delivery holds that stream's items")
+
+	require.NoError(t, s.deliverToForges(ctx, platev.Event{
+		Type: platev.EventConvergenceRunCompleted, ProjectID: "proj1",
+		Data: map[string]string{"run_id": "run-branch", "state": bstore.ConvergenceRunConverged, "stream": "feature-x"},
+	}))
+	assert.Nil(t, stub.Published(), "a branch run delivers nothing to the forge main is fetched from")
+
+	require.NoError(t, s.deliverToForges(ctx, platev.Event{
+		Type: platev.EventConvergenceRunCompleted, ProjectID: "proj1",
+		Data: map[string]string{"run_id": "run-main", "state": bstore.ConvergenceRunConverged, "stream": "main"},
+	}))
+	published := stub.Published()
+	require.Len(t, published, 1, "the main run delivers main's one translated item")
+	assert.Equal(t, "locales/fr/app.txt", published[0].Path)
+}
+
 func TestForgeDelivery_IgnoresFailedRuns(t *testing.T) {
 	s, stub := newForgeTestServer(t, "conn1", "proj1", "s3cret")
 	s.subscribeForgeDelivery()

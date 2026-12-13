@@ -220,34 +220,26 @@ Each app has its own Playwright setup for integration-level testing against a ru
 
 #### Bowrain Desktop
 
-Specs live under `bowrain/apps/bowrain/frontend/e2e/`, one `*.spec.ts` per
-user flow, for example:
+Specs live under `bowrain/apps/bowrain/frontend/e2e/` and cover only what the
+desktop shell adds around the web app:
 
 ```
 bowrain/apps/bowrain/frontend/e2e/
 ├── connection-flow.spec.ts: Server connect and sign-in gate
-├── context-panel.spec.ts: content memory/term context panel in editor
-├── flow-builder.spec.ts: Flow list and canvas, under a project's Automations
-├── memory-explorer.spec.ts: Content memory CRUD
-├── offline-state.spec.ts: Offline launch and retry
-├── project-dashboard.spec.ts: Project creation and listing
-├── project-view.spec.ts: File management, upload, stats
-├── settings.spec.ts: Settings page, theme toggle
-└── term-explorer.spec.ts: Terminology CRUD
+├── offline-state.spec.ts: Unreachable server at launch, retry
+└── mock-backend.ts: Wails bindings the specs stub
 ```
 
-The editor flows this suite once covered are asserted against a real server by
-`bowrain/apps/web/e2e/editor-happy-path.spec.ts` and at component level under
-`bowrain/packages/ui/src/__tests__/`: the mock backend models Wails bindings,
-and the desktop editor reads its blocks over calls it does not serve. Moving
-the suite onto the headless binary and a real server is tracked in #1579.
+The pages inside the shell are the shared web app, so their flows are tested
+by the web app's own suites against a real server: `bowrain/apps/web/e2e/`
+and `bowrain/e2e/cloud/`.
 
 **Running:**
 
 ```bash
 cd bowrain/apps/bowrain/frontend
 vpx playwright test                    # all specs
-vpx playwright test e2e/settings.spec.ts  # single spec
+vpx playwright test e2e/connection-flow.spec.ts  # single spec
 ```
 
 **Configuration:** `playwright.config.ts` uses the Vite dev server with mock API routes. Tests seed data via `page.route()` interception, requiring no backend.

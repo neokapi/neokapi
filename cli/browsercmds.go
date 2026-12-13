@@ -78,7 +78,7 @@ var browserGaps = map[string]browserGap{
 	"share": {
 		short:  "Share the rules with your team",
 		group:  "work",
-		reason: "sharing reaches a git remote, a folder or a bucket outside the page, which the browser has no access to",
+		reason: "sharing reaches a Bowrain server through the sign-in stored on your own machine, which the browser has no access to",
 	},
 	"open": {
 		short:  "Open this folder in Kapi Desktop",

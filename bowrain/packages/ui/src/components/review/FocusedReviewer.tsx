@@ -13,12 +13,16 @@ import {
 } from "@neokapi/ui-primitives";
 import type { EntityInfo, ComplianceBasis, ReviewContext } from "../../types/api";
 import { ComplianceRateChip } from "../ComplianceRateChip";
-import { entityLabel } from "../editor/entityMarks";
-import { sourceRuns, targetRuns } from "../editor/blockContent";
-import { FormattedSourceDisplay } from "../editor/FormattedSourceDisplay";
-import { CollapsedTargetCell } from "../editor/GridTargetRenderer";
+import {
+  entityLabel,
+  sourceRuns,
+  targetRuns,
+  getBlockStatus,
+  getTargetText,
+  FormattedSourceDisplay,
+  CollapsedTargetCell,
+} from "@neokapi/editor";
 import { UnifiedTargetEditor, type UnifiedSaveResult } from "../UnifiedTargetEditor";
-import { getBlockStatus, getTargetText } from "../editor/blockStatus";
 import { blockToContentNode } from "../../preview/toContentTree";
 import { DocumentPreview } from "../editor/DocumentPreview";
 import {
