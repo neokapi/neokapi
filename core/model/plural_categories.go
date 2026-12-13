@@ -28,24 +28,6 @@ var formOf = map[cldr.Form]PluralForm{
 // every category a language has is reached by an integer below 1000 or a
 // decimal with one or two fraction digits.
 func PluralCategories(locale string) ([]PluralForm, bool) {
-	if got, ok := categoriesOf.Load(locale); ok {
-		c := got.(categories)
-		return slices.Clone(c.forms), c.known
-	}
-	forms, known := readCategories(locale)
-	categoriesOf.Store(locale, categories{forms, known})
-	return slices.Clone(forms), known
-}
-
-// categoriesOf holds each locale's categories once read.
-var categoriesOf sync.Map
-
-type categories struct {
-	forms []PluralForm
-	known bool
-}
-
-func readCategories(locale string) ([]PluralForm, bool) {
 	tag, err := language.Parse(strings.ReplaceAll(locale, "_", "-"))
 	if err != nil {
 		return nil, false
@@ -54,6 +36,21 @@ func readCategories(locale string) ([]PluralForm, bool) {
 	if conf != language.Exact || base.String() == "und" || privateUse(base.String()) {
 		return nil, false
 	}
+	if got, ok := categoriesOf.Load(base); ok {
+		return slices.Clone(got.([]PluralForm)), true
+	}
+	forms := readCategories(language.Make(base.String()))
+	categoriesOf.Store(base, forms)
+	return slices.Clone(forms), true
+}
+
+// categoriesOf holds the categories of each language read so far, keyed by
+// its base language: the languages are those of the ISO 639 registry, so the
+// map stays bounded whatever locale strings callers pass. A locale that is not
+// a known language is never stored.
+var categoriesOf sync.Map
+
+func readCategories(tag language.Tag) []PluralForm {
 	seen := map[cldr.Form]bool{}
 	for i := range 1000 {
 		seen[cldr.Cardinal.MatchPlural(tag, i, 0, 0, 0, 0)] = true
@@ -70,7 +67,7 @@ func readCategories(locale string) ([]PluralForm, bool) {
 			out = append(out, formOf[f])
 		}
 	}
-	return out, true
+	return out
 }
 
 // privateUse reports whether a language subtag is in the private-use range
