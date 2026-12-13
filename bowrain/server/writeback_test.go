@@ -79,7 +79,7 @@ func TestSettleSource_AnItemRemovedDuringSettlementStaysRemoved(t *testing.T) {
 	s := &Server{ContentStore: racing}
 	s.convergence = newConvergenceOrchestrator(s)
 
-	_, err = s.convergence.settleSource(t.Context(), projectID)
+	_, err = s.convergence.settleSource(t.Context(), projectID, "main")
 	require.NoError(t, err)
 	requireNothingStored(t, cs, projectID)
 }
@@ -118,7 +118,7 @@ func TestSettleSource_KeepsATranslationRewrittenDuringSettlement(t *testing.T) {
 		editAsPerson(t, s, projectID, rewritten, "fr", textContent("Une phrase bien formée."))
 	}
 	s.convergence = newConvergenceOrchestrator(s)
-	_, err = s.convergence.settleSource(t.Context(), projectID)
+	_, err = s.convergence.settleSource(t.Context(), projectID, "main")
 	require.NoError(t, err)
 
 	got, err := cs.GetBlock(t.Context(), projectID, "main", rewritten)
@@ -233,7 +233,7 @@ func TestSettleSource_LeavesThePushedRecordHashesStanding(t *testing.T) {
 	if o == nil {
 		o = newConvergenceOrchestrator(srv)
 	}
-	res, err := o.settleSource(t.Context(), pid)
+	res, err := o.settleSource(t.Context(), pid, "main")
 	require.NoError(t, err)
 	require.Equal(t, len(items), res.Total, "settlement checked every pushed block")
 	assert.Zero(t, missing(), "after settlement the next push has nothing to upload")
