@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
-import { pseudoAccent, pseudoTranslate, pseudoWrap } from "../components/editor/pseudoTranslate";
+import { pseudoAccent, pseudoTranslate, pseudoWrap } from "../pseudoTranslate";
 
 const OPEN = "▒ ";
 const CLOSE = " ▒";

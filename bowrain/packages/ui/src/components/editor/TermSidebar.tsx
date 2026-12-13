@@ -4,7 +4,7 @@ import { BlockTermMatch } from "../../types/api";
 import type { VisualEditorMode } from "./visual-editor-types";
 // The full model.TermStatus ladder lives beside the block-status reads; a copy
 // here covered four of the six rungs and painted `deprecated` as a failure.
-import { termStatusClass } from "./blockStatus";
+import { termStatusClass } from "@neokapi/editor";
 
 export interface TermSidebarProps {
   termMatches: BlockTermMatch[];

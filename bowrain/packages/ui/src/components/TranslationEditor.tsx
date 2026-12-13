@@ -57,8 +57,8 @@ import {
   rollbackTargetStatus,
   withTargetStatus,
   type TargetStatusSnapshot,
-} from "./editor/blockStatus";
-import { blockHasInlineCodes } from "./editor/blockContent";
+  blockHasInlineCodes,
+} from "@neokapi/editor";
 import {
   savedRuns,
   savedTranslation,

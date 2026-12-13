@@ -11,7 +11,7 @@ import {
   type SpanInfo,
   type TagColorScheme,
 } from "@neokapi/ui-primitives";
-import { entityMarks, markEntities } from "./entityMarks";
+import { entityMarks, markEntities } from "@neokapi/editor";
 
 interface FormattedSourceDisplayProps {
   /** The content to show, as the runs the server serves it in. */

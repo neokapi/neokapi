@@ -794,6 +794,7 @@ ci-frontend-packages: ## Mirror the CI `frontend-packages` job: unit-test the sh
 	cd packages/context-explorer && vp test run
 	cd packages/docs-palette && vp test run
 	cd packages/docs-shared && vp test run
+	cd packages/editor && vp test run
 	cd packages/editor-grid && vp test run
 	cd packages/engine && vp test run
 	cd packages/kapi-lab && vp test run

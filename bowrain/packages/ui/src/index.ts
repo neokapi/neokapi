@@ -275,7 +275,7 @@ export {
   pluralOf,
   sourceRuns,
   targetRuns,
-} from "./components/editor/blockContent";
+} from "@neokapi/editor";
 export { blockToContentNode, blocksToContentTree } from "./preview/toContentTree";
 export type {
   BlockEvidence,
@@ -472,7 +472,7 @@ export {
 
 // Editor components
 export { MarkedSource } from "./components/editor/MarkedSource";
-export { entityLabel } from "./components/editor/entityMarks";
+export { entityLabel } from "@neokapi/editor";
 export { EntityPopover } from "./components/editor/EntityPopover";
 export { EntityMarkPopover } from "./components/editor/EntityMarkPopover";
 export { SourceCellDisplay } from "./components/editor/SourceCellDisplay";
@@ -504,8 +504,8 @@ export {
   statusRuleClass,
   memoryScoreClass,
   termStatusClass,
-} from "./components/editor/blockStatus";
-export type { BlockStatus } from "./components/editor/blockStatus";
+} from "@neokapi/editor";
+export type { BlockStatus } from "@neokapi/editor";
 
 // Editor utilities — re-exported from shared @neokapi/ui-primitives
 export {

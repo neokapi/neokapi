@@ -8,7 +8,7 @@
 import type { ReviewPoint } from "@neokapi/contract-types";
 import type { Run } from "@neokapi/kapi-format";
 import type { SpanInfo } from "@neokapi/ui-primitives";
-import { codeSpans } from "../components/editor/editorText";
+import { codeSpans } from "@neokapi/editor";
 import type {
   ReviewContext,
   BlockInfo,

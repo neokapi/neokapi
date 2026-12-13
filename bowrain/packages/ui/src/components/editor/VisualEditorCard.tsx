@@ -31,9 +31,14 @@ import { MarkedSource } from "./MarkedSource";
 import { VisualEditorToolbar } from "./VisualEditorToolbar";
 import { TermCreationPopover } from "./TermCreationPopover";
 import { ContextPanel } from "./ContextPanel";
-import { getBlockStatus, getTargetText } from "./blockStatus";
-import { blockHasInlineCodes, sourceRuns, targetRuns } from "./blockContent";
-import { codeSpans } from "./editorText";
+import {
+  getBlockStatus,
+  getTargetText,
+  blockHasInlineCodes,
+  sourceRuns,
+  targetRuns,
+  codeSpans,
+} from "@neokapi/editor";
 import { InlineCodeLegend } from "@neokapi/ui-primitives";
 import { FormatVocabularyBadge } from "./FormatVocabularyBadge";
 import {

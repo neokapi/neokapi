@@ -5,7 +5,7 @@ import type {
   PreReviewInfo,
   TermCompliance,
 } from "../../types/api";
-import { getBlockStatus, getTargetText } from "../editor/blockStatus";
+import { getBlockStatus, getTargetText } from "@neokapi/editor";
 
 /**
  * Pure model + helpers for the governed review session's queue.

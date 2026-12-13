@@ -17,7 +17,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { FormattedSourceDisplay } from "../../components/editor/FormattedSourceDisplay";
 import { SourceCellDisplay } from "../../components/editor/SourceCellDisplay";
-import { codeSpans } from "../../components/editor/editorText";
+import { codeSpans } from "@neokapi/editor";
 import { pair, runsOf } from "../fixtures";
 
 // ---------------------------------------------------------------------------

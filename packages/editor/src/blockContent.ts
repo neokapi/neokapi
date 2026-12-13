@@ -7,7 +7,7 @@ import {
   type PluralForm,
   type Run,
 } from "@neokapi/kapi-format";
-import type { BlockInfo } from "../../types/api";
+import type { EditorBlock } from "./model";
 import { getTargetText } from "./blockStatus";
 
 /**
@@ -20,13 +20,13 @@ import { getTargetText } from "./blockStatus";
  */
 
 /** The block's source as runs. */
-export function sourceRuns(block: BlockInfo): Run[] {
+export function sourceRuns(block: EditorBlock): Run[] {
   if (block.source_runs && block.source_runs.length > 0) return block.source_runs as Run[];
   return block.source ? [{ text: block.source }] : [];
 }
 
 /** A locale's translation as runs; empty when the block holds none there. */
-export function targetRuns(block: BlockInfo, locale: string): Run[] {
+export function targetRuns(block: EditorBlock, locale: string): Run[] {
   const runs = block.targets_runs?.[locale];
   if (runs && runs.length > 0) return runs as Run[];
   const text = getTargetText(block, locale);
@@ -81,7 +81,7 @@ export function hasInlineCodes(runs: readonly Run[] | undefined): boolean {
 }
 
 /** Whether a block's source carries an inline code: the server's flag, else read from its runs. */
-export function blockHasInlineCodes(block: BlockInfo): boolean {
+export function blockHasInlineCodes(block: EditorBlock): boolean {
   return block.has_inline_codes ?? hasInlineCodes(block.source_runs as Run[] | undefined);
 }
 

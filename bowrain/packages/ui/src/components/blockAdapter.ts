@@ -16,7 +16,7 @@
 import type { Block, Placeholder, Run } from "@neokapi/kapi-format";
 import { projectRuns, sourceEditions, type ModelRunSpec } from "@neokapi/kapi-format";
 
-import { sourceRuns } from "./editor/blockContent";
+import { sourceRuns } from "@neokapi/editor";
 import type { BlockInfo } from "../types/api";
 
 export function toKapiBlock(block: BlockInfo): Pick<Block, "editions" | "placeholders"> {

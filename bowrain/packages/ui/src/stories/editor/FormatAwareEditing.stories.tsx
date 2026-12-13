@@ -12,7 +12,7 @@ import { TagPalette, InlineCodeLegend, type SpanInfo } from "@neokapi/ui-primiti
 import { FormattedSourceDisplay } from "../../components/editor/FormattedSourceDisplay";
 import { SourceCellDisplay } from "../../components/editor/SourceCellDisplay";
 import { FormatVocabularyBadge } from "../../components/editor/FormatVocabularyBadge";
-import { codeSpans } from "../../components/editor/editorText";
+import { codeSpans } from "@neokapi/editor";
 import { pair, runsOf } from "../fixtures";
 
 // ---------------------------------------------------------------------------

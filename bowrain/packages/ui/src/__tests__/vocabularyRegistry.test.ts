@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { getDefaultRegistry, semanticLabel } from "../index";
 import { getDefaultRegistry as primitivesRegistry, type SpanInfo } from "@neokapi/ui-primitives";
-import { codeSpans } from "../components/editor/editorText";
+import { codeSpans } from "@neokapi/editor";
 import { unknownOpen, unknownClose } from "../stories/fixtures";
 
 function span(

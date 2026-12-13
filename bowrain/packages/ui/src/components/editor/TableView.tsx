@@ -9,8 +9,13 @@ import {
   type UnifiedTargetEditorHandle,
 } from "../UnifiedTargetEditor";
 import { CollapsedTargetCell } from "./GridTargetRenderer";
-import { blockHasInlineCodes, sourceRuns } from "./blockContent";
-import { getBlockStatus, statusDotClass, statusBorderClass } from "./blockStatus";
+import {
+  blockHasInlineCodes,
+  sourceRuns,
+  getBlockStatus,
+  statusDotClass,
+  statusBorderClass,
+} from "@neokapi/editor";
 
 export interface TableViewProps {
   blocks: BlockInfo[];

@@ -2,7 +2,12 @@ import { flattenRuns, projectRuns, type ModelRunSpec, type Run } from "@neokapi/
 import { placeholderText } from "../../api/contentChanges";
 import type { BlockInfo, TargetStatus } from "../../types/api";
 import type { UnifiedSaveResult } from "../UnifiedTargetEditor";
-import { getTargetStatus, getTargetText, withTargetEntry, withTargetRevision } from "./blockStatus";
+import {
+  getTargetStatus,
+  getTargetText,
+  withTargetEntry,
+  withTargetRevision,
+} from "@neokapi/editor";
 
 /**
  * A translation a person saves, in each shape a surface needs: the runs the

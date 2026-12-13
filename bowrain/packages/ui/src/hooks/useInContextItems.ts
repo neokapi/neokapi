@@ -1,9 +1,8 @@
 import { useMemo } from "react";
 import type { CollectionPreview } from "../types/api";
 import { useOptionalWorkspace } from "../context/WorkspaceContext";
-import { canReadInContext } from "../components/editor/previewHost";
+import { canReadInContext, hasStoryFor, storyComponents } from "@neokapi/editor";
 import { useStoryIndex } from "../components/editor/StoryPreview";
-import { hasStoryFor, storyComponents } from "../components/editor/storyIndex";
 
 /**
  * Which of a collection's items can be read inside the component that ships

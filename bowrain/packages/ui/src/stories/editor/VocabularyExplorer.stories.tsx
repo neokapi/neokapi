@@ -9,7 +9,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { VocabularyExplorer } from "../../components/editor/VocabularyExplorer";
 import { InlineCodeLegend, TagChipComponent, type SpanInfo } from "@neokapi/ui-primitives";
 import { FormatVocabularyBadge } from "../../components/editor/FormatVocabularyBadge";
-import { codeSpans } from "../../components/editor/editorText";
+import { codeSpans } from "@neokapi/editor";
 import {
   boldOpen,
   boldClose,
