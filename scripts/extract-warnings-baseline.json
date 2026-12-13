@@ -28,7 +28,6 @@
     "bowrain/packages/ui/src/components/ReviewSurface.tsx | ternary-attr-complex | title": 1,
     "bowrain/packages/ui/src/components/ShipStateBadge.tsx | dyn-label-splice | meta.label": 2,
     "bowrain/packages/ui/src/components/TaskBoard.tsx | dyn-label-splice | task.title": 1,
-    "bowrain/packages/ui/src/components/UnifiedTargetEditor.tsx | dyn-label-splice | c.label": 1,
     "bowrain/packages/ui/src/components/assistant-ui/thread.tsx | unknown-component | ActionBarMorePrimitive.Item": 1,
     "bowrain/packages/ui/src/components/billing/PlanCard.tsx | dyn-label-splice | f.label": 1,
     "bowrain/packages/ui/src/components/billing/PlanComparisonTable.tsx | dyn-label-splice | f.label": 1,
