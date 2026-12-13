@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { entityLabel } from "@neokapi/editor";
+import { entityLabel } from "../entityMarks";
 
 const entityTypes = [
   "entity:person",

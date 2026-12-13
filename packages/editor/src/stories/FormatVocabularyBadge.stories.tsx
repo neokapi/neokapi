@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { FormatVocabularyBadge } from "../../components/editor/FormatVocabularyBadge";
+import { FormatVocabularyBadge } from "../views/FormatVocabularyBadge";
 import {
   boldOpen,
   boldClose,
@@ -10,7 +10,7 @@ import {
   codeOpen,
   lineBreak,
   imgTag,
-} from "../fixtures";
+} from "./fixtures";
 
 const meta: Meta<typeof FormatVocabularyBadge> = {
   title: "Editor/Tags/FormatVocabularyBadge",

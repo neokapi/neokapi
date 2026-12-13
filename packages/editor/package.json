@@ -8,6 +8,7 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./fixtures": "./src/stories/fixtures.ts",
     "./*": "./src/*",
     "./package.json": "./package.json"
   },

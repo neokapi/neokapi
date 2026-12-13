@@ -1,16 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { SourceCellDisplay } from "../../components/editor/SourceCellDisplay";
+import { FormattedSourceDisplay } from "../views/FormattedSourceDisplay";
 import {
   simpleBoldRuns,
   linkAndItalicRuns,
   codeInlineRuns,
   lineBreakRuns,
   richRuns,
-} from "../fixtures";
+  mdFormattingRuns,
+} from "./fixtures";
 
-const meta: Meta<typeof SourceCellDisplay> = {
-  title: "Editor/Core/SourceCellDisplay",
-  component: SourceCellDisplay,
+const meta: Meta<typeof FormattedSourceDisplay> = {
+  title: "Editor/Core/FormattedSourceDisplay",
+  component: FormattedSourceDisplay,
   tags: ["autodocs"],
   decorators: [
     (Story) => (
@@ -22,7 +23,7 @@ const meta: Meta<typeof SourceCellDisplay> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof SourceCellDisplay>;
+type Story = StoryObj<typeof FormattedSourceDisplay>;
 
 export const BoldText: Story = {
   args: {
@@ -51,6 +52,12 @@ export const WithLineBreak: Story = {
 export const RichMarkup: Story = {
   args: {
     runs: richRuns,
+  },
+};
+
+export const MarkdownFormatting: Story = {
+  args: {
+    runs: mdFormattingRuns,
   },
 };
 

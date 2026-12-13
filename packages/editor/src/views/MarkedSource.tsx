@@ -5,9 +5,9 @@ import {
   segmentText,
   type ResolvedSpan,
 } from "@neokapi/ui-primitives/preview";
-import type { BlockTermMatch, EntityInfo } from "../../types/api";
+import type { EditorEntity, EditorTermMatch } from "../model";
 import { EntityPopover } from "./EntityPopover";
-import { entityLabel, entityTypeColors } from "@neokapi/editor";
+import { entityLabel, entityTypeColors } from "../entityMarks";
 
 /**
  * Plain source text with its terminology hits and entity annotations marked.
@@ -28,9 +28,9 @@ type MarkKind = "term" | "entity";
 
 interface MarkedSourceProps {
   text: string;
-  termMatches: BlockTermMatch[];
-  entities?: EntityInfo[];
-  onEntityUpdate?: (entity: EntityInfo) => void;
+  termMatches: EditorTermMatch[];
+  entities?: EditorEntity[];
+  onEntityUpdate?: (entity: EditorEntity) => void;
   onEntityDelete?: (entityKey: string) => void;
   onEntityPromote?: (entityKey: string) => void;
 }
@@ -39,12 +39,12 @@ const TERM_CLASS =
   "underline decoration-dotted decoration-orange-600 underline-offset-2 cursor-help";
 
 /** The tooltip for a terminology hit: what it matched and what to say instead. */
-function termTooltip(term: BlockTermMatch): string {
+function termTooltip(term: EditorTermMatch): string {
   return `${term.source_term} → ${term.target_terms?.join(", ") || "?"} (${term.status})`;
 }
 
 /** The tooltip for an entity: its type, and whether it is marked do-not-translate. */
-function entityTooltip(entity: EntityInfo): string {
+function entityTooltip(entity: EditorEntity): string {
   return `${entityLabel(entity.type)}${entity.dnt ? " (DNT)" : ""}`;
 }
 
@@ -54,12 +54,12 @@ function entityTooltip(entity: EntityInfo): string {
  */
 function marksOf(
   text: string,
-  termMatches: BlockTermMatch[],
-  entities: EntityInfo[],
-): { spans: ResolvedSpan[]; entityOf: Map<ResolvedSpan, EntityInfo> } {
+  termMatches: EditorTermMatch[],
+  entities: EditorEntity[],
+): { spans: ResolvedSpan[]; entityOf: Map<ResolvedSpan, EditorEntity> } {
   const runs = [{ text }];
   const spans: ResolvedSpan[] = [];
-  const entityOf = new Map<ResolvedSpan, EntityInfo>();
+  const entityOf = new Map<ResolvedSpan, EditorEntity>();
 
   const add = (kind: MarkKind, from: number, to: number, className: string, tooltip: string) => {
     const start = byteToCharOffset(text, from);

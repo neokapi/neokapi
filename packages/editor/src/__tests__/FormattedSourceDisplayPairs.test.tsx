@@ -1,8 +1,9 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vite-plus/test";
 import { render } from "@testing-library/react";
 import type { Run } from "@neokapi/kapi-format";
 
-import { FormattedSourceDisplay } from "../components/editor/FormattedSourceDisplay";
+import { FormattedSourceDisplay } from "../views/FormattedSourceDisplay";
 
 /** The text spans the display tinted as inside a paired code. */
 function tinted(container: HTMLElement): string[] {

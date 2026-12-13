@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { EntityInfo } from "../../types/api";
-import { entityLabel } from "@neokapi/editor";
+import type { EditorEntity } from "../model";
+import { entityLabel } from "../entityMarks";
 
 const entityTypes = [
   "entity:person",
@@ -12,9 +12,9 @@ const entityTypes = [
 ];
 
 interface EntityPopoverProps {
-  entity: EntityInfo;
+  entity: EditorEntity;
   onClose: () => void;
-  onUpdate?: (entity: EntityInfo) => void;
+  onUpdate?: (entity: EditorEntity) => void;
   onDelete?: (entityKey: string) => void;
   onPromote?: (entityKey: string) => void;
 }

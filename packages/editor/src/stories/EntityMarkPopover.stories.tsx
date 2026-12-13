@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { EntityMarkPopover } from "../../components/editor/EntityMarkPopover";
+import { EntityMarkPopover } from "../views/EntityMarkPopover";
 
 const meta: Meta<typeof EntityMarkPopover> = {
   title: "Editor/Entities/EntityMarkPopover",

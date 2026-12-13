@@ -6,7 +6,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 
 import { type EditionContent, type EditionEdit, setContentOps } from "@neokapi/editor";
 import { EditionEditor } from "./EditionEditor";
-import { EditTextDisplay } from "./EditTextDisplay";
+import { PlaceholderText } from "@neokapi/editor";
 import { GatePrompt } from "./GatePrompt";
 import { StalePrompt } from "./StalePrompt";
 import type { ChangeSender } from "./useChangeSender";
@@ -123,7 +123,7 @@ export function EditionEditPanel({
         </div>
       ) : readOnlyReason ? (
         <div className="space-y-1">
-          <EditTextDisplay text={content.text} codes={content.codes} locale={locale} />
+          <PlaceholderText text={content.text} codes={content.codes} locale={locale} />
           <p className="text-[11px] text-muted-foreground" data-slot="edition-read-only">
             {readOnlyReason}
           </p>

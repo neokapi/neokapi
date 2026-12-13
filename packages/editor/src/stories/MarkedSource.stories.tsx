@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { MarkedSource } from "../../components/editor/MarkedSource";
-import { sampleTermMatches, deprecatedTermMatch } from "../fixtures";
+import { MarkedSource } from "../views/MarkedSource";
+import { sampleTermMatches, deprecatedTermMatch } from "./fixtures";
 
 const sampleText = "localization is key in content memory work and each term matters";
 

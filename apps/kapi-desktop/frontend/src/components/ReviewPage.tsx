@@ -55,7 +55,7 @@ import { SourceUnitPane } from "./review/SourceUnitPane";
 import { ReviewPointSummary } from "./review/ReviewPointSummary";
 import { ChangesCard } from "./edit/ChangesCard";
 import { EditionEditPanel } from "./edit/EditionEditPanel";
-import { EditTextDisplay } from "./edit/EditTextDisplay";
+import { PlaceholderText } from "@neokapi/editor";
 import { StalePrompt } from "./edit/StalePrompt";
 import { useChangeSender } from "./edit/useChangeSender";
 import { useActiveFilter } from "../context/ActiveFilterContext";
@@ -1588,7 +1588,7 @@ export function ReviewPage({
                                 {t("Proposed")}
                               </span>
                               {aiProposal.edit !== undefined ? (
-                                <EditTextDisplay
+                                <PlaceholderText
                                   text={aiProposal.edit}
                                   codes={unitCodes}
                                   locale={unit.locale}

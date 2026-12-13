@@ -1,7 +1,8 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vite-plus/test";
 import { render } from "@testing-library/react";
 
-import { FormattedSourceDisplay } from "../components/editor/FormattedSourceDisplay";
+import { FormattedSourceDisplay } from "../views/FormattedSourceDisplay";
 
 describe("FormattedSourceDisplay — writing direction", () => {
   it("puts dir/lang on its own root element for an RTL locale", () => {

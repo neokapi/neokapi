@@ -7,6 +7,7 @@ import {
   type BlockStatusBucket,
   type EditorBlock,
   type EditorEntity,
+  type EditorTermMatch,
   type PreviewHost,
   type TargetEntry,
   type TargetInfo,
@@ -1232,17 +1233,8 @@ export interface UpdateConceptRequest {
   base_revision?: string;
 }
 
-/** Term match for a block */
-export interface BlockTermMatch {
-  source_term: string;
-  target_terms: string[];
-  domain: string;
-  status: string;
-  start: number;
-  end: number;
-  project_id?: string;
-  stream?: string;
-}
+/** Term match for a block: the editor's `EditorTermMatch`. */
+export type BlockTermMatch = EditorTermMatch;
 
 /** Term enforcement result */
 export interface TermEnforceResult {

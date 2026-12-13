@@ -36,7 +36,7 @@ import type { ChangePort } from "@neokapi/editor";
 import { tabChanges } from "../lib/changes";
 import { qk } from "../lib/queryKeys";
 import type { DocumentRebase, KeptConflict, KeptConflictBlock } from "../types/api";
-import { EditTextDisplay } from "./edit/EditTextDisplay";
+import { PlaceholderText } from "@neokapi/editor";
 
 export interface KeptConflictsProps {
   tabID: string;
@@ -286,7 +286,7 @@ export function KeptConflicts({
                       {b.source && (
                         <>
                           {" · "}
-                          <EditTextDisplay text={b.source} className="inline text-xs" />
+                          <PlaceholderText text={b.source} className="inline text-xs" />
                         </>
                       )}
                     </div>
@@ -486,7 +486,7 @@ function Wording({
       {text === null ? (
         <span className="text-sm text-muted-foreground italic">{t("no wording")}</span>
       ) : (
-        <EditTextDisplay text={text} locale={locale} />
+        <PlaceholderText text={text} locale={locale} />
       )}
       <Button
         variant="outline"

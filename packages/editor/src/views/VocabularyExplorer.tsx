@@ -7,7 +7,7 @@ import {
   type ColorScheme,
   type SpanInfo,
 } from "@neokapi/ui-primitives";
-import { ChevronDown } from "../icons";
+import { ChevronDown } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // Types

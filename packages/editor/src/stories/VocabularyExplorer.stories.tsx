@@ -6,10 +6,10 @@
  * format-independent editing experience across HTML, Markdown, XLIFF, etc.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { VocabularyExplorer } from "../../components/editor/VocabularyExplorer";
+import { VocabularyExplorer } from "../views/VocabularyExplorer";
 import { InlineCodeLegend, TagChipComponent, type SpanInfo } from "@neokapi/ui-primitives";
-import { FormatVocabularyBadge } from "../../components/editor/FormatVocabularyBadge";
-import { codeSpans } from "@neokapi/editor";
+import { FormatVocabularyBadge } from "../views/FormatVocabularyBadge";
+import { codeSpans } from "../editorText";
 import {
   boldOpen,
   boldClose,
@@ -28,7 +28,7 @@ import {
   supOpen,
   supClose,
   richRuns,
-} from "../fixtures";
+} from "./fixtures";
 
 // ---------------------------------------------------------------------------
 // Meta

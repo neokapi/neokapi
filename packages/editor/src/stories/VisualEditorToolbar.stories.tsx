@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { VisualEditorToolbar } from "../../components/editor/VisualEditorToolbar";
+import { VisualEditorToolbar } from "../views/VisualEditorToolbar";
 import {
   boldOpen,
   boldClose,
@@ -16,7 +16,7 @@ import {
   strikeOpen,
   strikeClose,
   richRuns,
-} from "../fixtures";
+} from "./fixtures";
 
 const meta: Meta<typeof VisualEditorToolbar> = {
   title: "Editor/Visual/VisualEditorToolbar",
