@@ -6,11 +6,6 @@ import (
 	"os"
 	"strings"
 
-	// Register bowrain recipe extension decoders so the desktop app can
-	// load and validate *.kapi recipes that include bowrain-specific
-	// blocks (server, hooks, automations, assets, brand_voice).
-	_ "github.com/neokapi/neokapi/host/venue/schema"
-
 	"github.com/neokapi/neokapi/bowrain/apps/bowrain/backend"
 	"github.com/neokapi/neokapi/core/version"
 	"github.com/neokapi/neokapi/host/desktopclose"
@@ -25,10 +20,7 @@ var assets embed.FS
 var appIcon []byte
 
 func main() {
-	// Create the backend without plugins first so the window can appear
-	// immediately. Plugin loading (which may start a JVM subprocess) is
-	// deferred to the background.
-	appService := backend.NewAppWithoutPlugins()
+	appService := backend.NewApp()
 
 	app := application.New(application.Options{
 		Name: "Bowrain",
@@ -60,10 +52,9 @@ func main() {
 	backend.InitUpdater(app)
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:          version.WindowTitle("Bowrain"),
-		Width:          1280,
-		Height:         800,
-		EnableFileDrop: true,
+		Title:  version.WindowTitle("Bowrain"),
+		Width:  1280,
+		Height: 800,
 		Mac: application.MacWindow{
 			Backdrop:                application.MacBackdropTranslucent,
 			TitleBar:                application.MacTitleBarHiddenInsetUnified,
@@ -97,12 +88,6 @@ func main() {
 		return <-answer
 	})
 
-	// Forward dropped files to the frontend via a custom event.
-	win.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
-		files := event.Context().DroppedFiles()
-		app.Event.Emit("files-dropped", files)
-	})
-
 	// Handle bowrain: URLs from the OS protocol handler.
 	// Two formats:
 	//   bowrain://auth/callback?...  → OIDC auth callback (unchanged)
@@ -130,11 +115,6 @@ func main() {
 		default:
 			slog.Info("bowrain: unrecognized URL:", "value", rawURL)
 		}
-	})
-
-	// Load plugins in the background after the window is ready.
-	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(event *application.ApplicationEvent) {
-		go appService.LoadPlugins()
 	})
 
 	// A SIGTERM or SIGINT asks like any quit; a second one while that quit

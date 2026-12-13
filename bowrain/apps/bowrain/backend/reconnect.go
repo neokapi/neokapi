@@ -7,8 +7,6 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"time"
-
-	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 const (
@@ -19,8 +17,7 @@ const (
 	// a minute of the network doing so.
 	reconnectMaxBackoff = 60 * time.Second
 	// reconnectMinInterval is the floor between two attempts, however many
-	// nudges arrive. Every queued edit asks for an attempt, and a user typing
-	// through an outage would otherwise turn each keystroke into a round trip.
+	// nudges arrive, so a burst of them never becomes a burst of round trips.
 	reconnectMinInterval = 2 * time.Second
 )
 
@@ -66,7 +63,7 @@ func (a *App) goOffline() {
 }
 
 // startReconnect launches a background goroutine that periodically attempts to
-// restore the server connection and replay pending changes.
+// restore the server connection.
 func (a *App) startReconnect() {
 	a.stopReconnect()
 
@@ -146,15 +143,11 @@ func (a *App) reconnectLoop(ctx context.Context, nudge <-chan struct{}) {
 		case err == nil:
 			slog.Info("bowrain: reconnected to server")
 			a.emitConnectionState()
-			// Drain the offline queue against the reconnect loop's own context so
-			// a cancellation (Disconnect) stops replay promptly. The REST editor
-			// client threads this ctx through every request.
-			a.replayPendingChanges(ctx)
 			a.resubscribe() //nolint:contextcheck // the restored subscription must outlive this loop, which returns next
 			// Signal the frontend to force a full refresh of every open view.
-			// While offline we may have missed any number of external changes
-			// (other users, kapi push, connector sync, automations); replaying
-			// our own queue is not enough — pull fresh authoritative state.
+			// While the server was unreachable the page may have missed any
+			// number of external changes (other users, kapi push, connector
+			// sync, automations), so it pulls fresh state.
 			a.emit("reconnected", a.GetConnectionState())
 			return
 
@@ -215,8 +208,7 @@ func (a *App) tryReconnect(ctx context.Context) error {
 }
 
 // markDisconnected drops the app to the disconnected state, which the frontend
-// gate reads as "show the sign-in screen". Queued offline changes stay in the
-// queue and replay after the next successful sign-in.
+// gate reads as "show the sign-in screen".
 func (a *App) markDisconnected() {
 	a.mu.Lock()
 	a.connState = StateDisconnected
@@ -245,161 +237,8 @@ func (a *App) resubscribe() {
 	}
 }
 
-// replayPendingChanges drains the offline queue by replaying each change to the server.
-func (a *App) replayPendingChanges(ctx context.Context) {
-	if a.offlineQueue == nil {
-		return
-	}
-
-	// The server's answer to a change is recorded even when the replay is
-	// cancelled after the request went out, so a change the server accepted
-	// is never sent a second time.
-	record := context.WithoutCancel(ctx)
-
-	count := a.offlineQueue.PendingCount(ctx)
-	if count == 0 {
-		return
-	}
-
-	slog.Info("bowrain: replaying pending changes", "count", count)
-
-	moved := revisionMoves{}
-	for {
-		changes, err := a.offlineQueue.PeekPending(ctx, 10)
-		if err != nil || len(changes) == 0 {
-			break
-		}
-
-		// A pass makes progress when at least one change leaves the pending set
-		// (completed or terminally failed). A pass with no progress means every
-		// change failed transiently while the connection stayed up; re-peeking
-		// immediately would spin a tight retry loop against the server, so stop
-		// and leave the rest for the next reconnect (MarkFailed's attempt cap
-		// eventually retires serial offenders).
-		progressed := false
-		for _, change := range changes {
-			if err := a.replayChange(ctx, change, moved); err != nil {
-				if errors.Is(err, errRetired) {
-					// An earlier version queued it without the revision it
-					// was made on. It is dropped rather than failed, and the
-					// failed-changes list says what it was.
-					slog.Warn("bowrain: dropping a change queued by an earlier version", "change_id", change.ID, "operation", change.Operation)
-					_ = a.offlineQueue.MarkDropped(record, change.ID, errRetired.Error())
-					progressed = true
-					continue
-				}
-				var statusErr *apiclient.StatusError
-				if (errors.As(err, &statusErr) && statusErr.Permanent()) || errors.Is(err, errUnreplayable) {
-					// The server refused the change (4xx): an edit to a translation
-					// someone changed while the app was offline (409), a decision on
-					// a block with no translation (422), a deleted block (404). Or
-					// this build cannot replay the entry at all. Retrying can never
-					// succeed, so retire it and keep draining the queue.
-					slog.Warn("bowrain: dropping permanently failed change", "change_id", change.ID, "operation", change.Operation, "error", err)
-					_ = a.offlineQueue.MarkFailedPermanent(record, change.ID, refusalReason(err))
-					progressed = true
-					continue
-				}
-
-				slog.Warn("bowrain: replay failed for change", "change_id", change.ID, "operation", change.Operation, "error", err)
-				_ = a.offlineQueue.MarkFailed(record, change.ID, err.Error())
-
-				// If we lost connection again during replay, go offline. This
-				// spins up a fresh, independent reconnect loop whose lifetime is
-				// deliberately not tied to this replay's context.
-				if !a.isConnected() {
-					a.goOffline() //nolint:contextcheck // starts an independent reconnect loop with its own root context, by design
-					return
-				}
-				continue
-			}
-			_ = a.offlineQueue.MarkCompleted(record, change.ID)
-			progressed = true
-		}
-
-		if !progressed {
-			slog.Warn("bowrain: replay made no progress; leaving remaining changes pending for the next reconnect")
-			break
-		}
-	}
-
-	_ = a.offlineQueue.PurgeCompleted(record)
-	if failed := a.offlineQueue.FailedCount(record); failed > 0 {
-		slog.Warn("bowrain: some offline changes were permanently rejected by the server", "count", failed)
-	}
-	slog.Info("bowrain: pending changes replayed")
-}
-
-// replayChange replays a single pending change to the server. The persisted
-// kind+payload is decoded back into its typed offlineOp, which knows how to
-// replay itself; every op goes through the REST/SSE editor client, which threads
-// ctx so a cancellation (Disconnect) stops replay promptly.
-func (a *App) replayChange(ctx context.Context, change PendingChange, moved revisionMoves) error {
-	client, ws := a.editorRemote()
-	if client == nil {
-		return errNotConnected
-	}
-
-	op, err := decodeOp(opKind(change.Operation), change.Payload)
-	if err != nil {
-		return err
-	}
-	// An edit queued on the revision an earlier edit of the same entry was
-	// made on builds on the revision that edit returned: both are this
-	// person's, and the first must not refuse the second as someone else's.
-	var base string
-	switch edit := op.(type) {
-	case updateMemoryEntryOp:
-		base = edit.BaseRevision
-		if m, ok := moved[edit.EntryID]; ok && m.from == base {
-			edit.BaseRevision = m.to
-			op = edit
-		}
-	case deleteMemoryEntryOp:
-		// A delete made after the person's own queued edit builds on the
-		// revision that edit returned.
-		if m, ok := moved[edit.EntryID]; ok && m.from == edit.BaseRevision {
-			edit.BaseRevision = m.to
-			op = edit
-		}
-	}
-	if revised, ok := op.(revisedOp); ok {
-		id, rev, err := revised.replayRevised(ctx, client, ws)
-		if err != nil {
-			return err
-		}
-		a.recordLocalMemoryRevision(id, rev)
-		if base != "" && moved != nil {
-			moved[id] = revisionMove{from: base, to: rev}
-		}
-		return nil
-	}
-	return op.replay(ctx, client, ws)
-}
-
 // emitConnectionState sends the current connection state to the frontend (Wails
 // runtime and/or the recording event sink).
 func (a *App) emitConnectionState() {
 	a.emit("connection-state-changed", a.GetConnectionState())
 }
-
-// refusalReason is what a person reads for a change the server refused: the
-// server's own sentence, without the request path and status around it.
-func refusalReason(err error) string {
-	if statusErr, ok := errors.AsType[*apiclient.StatusError](err); ok {
-		if statusErr.Message != "" {
-			return statusErr.Message
-		}
-		if statusErr.Code != "" {
-			return statusErr.Code
-		}
-	}
-	return err.Error()
-}
-
-// revisionMove is a queued edit's base revision and the revision its replay
-// returned, by entry.
-type revisionMove struct{ from, to string }
-
-// revisionMoves is the moves one replay pass made.
-type revisionMoves map[string]revisionMove

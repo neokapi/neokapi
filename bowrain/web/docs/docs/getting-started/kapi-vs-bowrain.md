@@ -100,10 +100,9 @@ approves an axis that a [context scan](/server/context-scan) proposed, the next
 `kapi pull` edits `defaults.coordinates` in your working tree, and you review
 and commit the change like any other.
 
-**The Bowrain desktop app caches server data for local use.**
-The Bowrain desktop app is a working copy of the server: a content cache, an
-offline edit queue, and mirrors of the memory and terms. It reads and writes
-server data only. To source content from a filesystem or a git checkout, use a
+**The Bowrain desktop app works against the server.**
+The Bowrain desktop app runs the web app in a native window and keeps no local
+copy of the content. It reads and writes server data only. To source content from a filesystem or a git checkout, use a
 [connector](/server/connectors), which runs *server-side* on the host the
 server runs on.
 

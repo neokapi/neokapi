@@ -53,17 +53,16 @@ tag runs a live Claude session; **shell** marks a scripted shell demo and
 | 24 | `kapi-desktop-config`            | **desktop.** Appearance, plugins, and where a provider key is stored |
 | 25 | `bowrain-cli-getting-started`    | **shell.** Your content stays in your repository: `kapi init` connects it, `push` moves the source up, and `kapi up` runs the loop on the server and pulls the results back |
 | 26 | `bowrain-cli-auth-and-workspaces` | **shell.** Pseudo-translate breaks the layout on your own screen first; `kapi auth` and `kapi workspace` then say where the content would go |
-| 27 | `bowrain-desktop-dashboard`      | **desktop.** The same workspace natively, and the one thing only the app does: edits queue while the network is gone and replay in order when it returns |
-| 28 | `bowrain-desktop-automations`    | **desktop.** A rule fires on push, a run is started on camera, and what needs a person waits in review |
-| 29 | `bowrain-web-editor`             | **desktop.** One block edited over the rendered page, a memory match applied in a click, and the same file in the next language |
-| 30 | `bowrain-web-review`             | **desktop.** Two people, one queue, and the server refusing an approval of its author's own work |
-| 31 | `bowrain-web-governance`         | **desktop.** One concept's record, the memory that answers for its wording, and that wording reaching the editor |
-| 32 | `bowrain-web-collaboration`      | **desktop.** A teammate's avatar arriving live in the file you are already in |
-| 33 | `bowrain-web-correction-loop`    | **desktop.** Corrections that recur become a candidate rule, its blast radius is priced, and it is promoted into a versioned check |
-| 34 | `bowrain-sizzle`                 | **desktop.** A reel of the Bowrain platform: governance, collaboration, and quality |
-| 35 | `e2-communication-is-context`    | **explainer.** One rename becomes a different rule on each surface, and each rule belongs to a place |
-| 36 | `e2-assistant-run`               | The live run behind E2's beat 6: an assistant edits a help article and an API page, and kapi gives each its own rule |
-| 37 | `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Overview, kept, changed and settled in Decide, then the brief for a file, a note arriving live, and Share |
+| 27 | `bowrain-desktop-automations`    | **desktop.** A rule fires on push, a run is started on camera, and what needs a person waits in review |
+| 28 | `bowrain-web-editor`             | **desktop.** One block edited over the rendered page, a memory match applied in a click, and the same file in the next language |
+| 29 | `bowrain-web-review`             | **desktop.** Two people, one queue, and the server refusing an approval of its author's own work |
+| 30 | `bowrain-web-governance`         | **desktop.** One concept's record, the memory that answers for its wording, and that wording reaching the editor |
+| 31 | `bowrain-web-collaboration`      | **desktop.** A teammate's avatar arriving live in the file you are already in |
+| 32 | `bowrain-web-correction-loop`    | **desktop.** Corrections that recur become a candidate rule, its blast radius is priced, and it is promoted into a versioned check |
+| 33 | `bowrain-sizzle`                 | **desktop.** A reel of the Bowrain platform: governance, collaboration, and quality |
+| 34 | `e2-communication-is-context`    | **explainer.** One rename becomes a different rule on each surface, and each rule belongs to a place |
+| 35 | `e2-assistant-run`               | The live run behind E2's beat 6: an assistant edits a help article and an API page, and kapi gives each its own rule |
+| 36 | `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Overview, kept, changed and settled in Decide, then the brief for a file, a note arriving live, and Share |
 
 An **explainer** (`terminal: explainer`) has no capture: every scene is a
 `kind: diagram` beat drawn in React and SVG under `src/remotion/explainer/`,
@@ -439,18 +438,7 @@ the narration outruns the beat, the beat plays at 1x and its last frame holds.
 ## Recording Bowrain Desktop (`target: bowrain-desktop`)
 
 The desktop take hosts the real `backend.App` over its own wbridge and points it
-at a running bowrain-server, exactly as the shipped app does. One thing is
-inserted on the way: a TCP relay the recorder owns sits between the wbridge and
-the server, and the wbridge is given the relay's address rather than the
-server's.
-
-That relay is what makes the offline story recordable. `bowrain-desktop-dashboard`
-cuts it mid-walk, so the backend's next request fails the way a dropped network
-fails: `goOffline` fires, the edits typed after it land in the local outbox, and
-the chrome shows the queue depth. Restoring the relay lets the backend's own
-reconnect loop replay the queue in order. Nothing about the offline state is
-staged in the frontend, and a walk that finds no relay throws rather than
-narrating a queue it cannot produce.
+at a running bowrain-server, exactly as the shipped app does.
 
 ## Recording the real bowrain web app (`target: web`)
 

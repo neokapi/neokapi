@@ -30,27 +30,41 @@ func hangingServer(t *testing.T) string {
 	return srv.URL
 }
 
+// get sends a GET to url the way the app sends every request to the server:
+// through its remote client, under its lifetime.
+func get(a *App, url string) error {
+	req, err := http.NewRequestWithContext(a.requestContext(), http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := a.client().do(a.requestContext(), req)
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
+}
+
 // A request to a server that never answers ends at the client's bound, so a
 // save the page has given up on is not left in flight.
-func TestFlowRequest_EndsAtTheTimeout(t *testing.T) {
+func TestRemoteRequest_EndsAtTheTimeout(t *testing.T) {
 	url := hangingServer(t)
 	a := newTestApp(t)
 	a.remote = newRemoteClient(50 * time.Millisecond)
 
 	start := time.Now()
-	err := a.flowDo(http.MethodPut, url+"/flows/f", "token", map[string]string{"name": "x"}, nil)
+	err := get(a, url+"/api/v1/acme/projects")
 	require.Error(t, err)
 	require.Less(t, time.Since(start), 5*time.Second)
 }
 
 // Shutting the app down cancels a request still in flight.
-func TestFlowRequest_CanceledOnShutdown(t *testing.T) {
+func TestRemoteRequest_CanceledOnShutdown(t *testing.T) {
 	url := hangingServer(t)
 	a := newTestApp(t)
 	a.remote = newRemoteClient(time.Minute)
 
 	done := make(chan error, 1)
-	go func() { done <- a.flowDo(http.MethodGet, url+"/flows", "token", nil, nil) }()
+	go func() { done <- get(a, url+"/api/v1/acme/projects") }()
 	time.Sleep(50 * time.Millisecond)
 	require.NoError(t, a.ServiceShutdown())
 	select {

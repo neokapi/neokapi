@@ -54,9 +54,6 @@ Since then 1.3 changed what several of them show:
   shows "AI" and the score, and the block's checks card shows the score, the
   assistant's name and its reasons. Use match in the review session and the
   document's inspector saves the match with its codes.
-- The Bowrain desktop's offline count reads "N not sent" and opens a list of
-  the changes that did not reach the server, each with its wording, its file and
-  language, and why; an edit an earlier version queued is listed as dropped.
 
 This page is the ordered list of what to record, how, on what infrastructure,
 and what to check in each result. The authored sources (demo scripts,
@@ -142,17 +139,16 @@ answer ends with (#2989).
 | 12 | `bowrain-web-governance` | `bowrain-web-governance` | Bowrain `server/context.mdx`, `server/terminology.mdx`, `server/translation-memory.mdx`, `server/web-overview.mdx` | stack + seed (`BOWRAIN_TERM_BLOCK_TEXT`, `BOWRAIN_TERM_TEXT`) | July take |
 | 13 | `bowrain-web-collaboration` | `bowrain-web-collaboration` | Bowrain `getting-started/introduction.mdx`, `server/collaboration.mdx`, `server/web-overview.mdx` | stack + `seed-collaboration.mjs` (two users) | July take; of two people saving one block, the second now meets the stale prompt (the walk saves none) |
 | 14 | `bowrain-web-correction-loop` | `bowrain-web-correction-loop` | Bowrain `server/context-voice.mdx`, `server/web-overview.mdx` | stack + two runs of `harness/scripts/seed-correction-loop.mjs`: the first run's `workspace`, `profile_id` and `token` as `BOWRAIN_WORKSPACE_SLUG`, `BOWRAIN_DEMO_PROFILE_ID` and `BOWRAIN_SESSION_TOKEN`, the second's `workspace` and `profile_id` as `BOWRAIN_WORKSPACE_SLUG_DARK` and `BOWRAIN_DEMO_PROFILE_ID_DARK`. Each pass promotes a rule, so a dark pass on the light pass's workspace starts one candidate short | the review is a list beside a detail pane: the candidates beat frames the list with the selected rule's facts, Preview impact sits in the pane's toolbar, and the promote beat opens Established on the promoted rule, which reads Promoted and Decided by You. A promotion writes the rule into the workspace's terms, and the narration no longer calls it versioned |
-| 15 | `bowrain-desktop-dashboard` | `bowrain-desktop-dashboard` | Bowrain `server/desktop-app.mdx` | stack + seed; the recorder's relay | July take; the reconnect fix (#2596) makes the offline beat recordable; the outbox queues change sets, and an offline edit someone overtook replays as not sent: the indicator reads "1 not sent" and its list shows the edit's wording and the refusal |
 
 Rows 1 to 4 need nothing but the build. Rows 5 to 7 start their own isolated
-backend. Rows 8 to 15 need the stack only while they capture. Narrate them
+backend. Rows 8 to 14 need the stack only while they capture. Narrate them
 first (the web and desktop walks read each beat's length from the narration),
 capture in one stack session, then quit Docker Desktop before rendering (see
 "Desktop/web render reliability" in
 [regenerating docs assets](regenerating-docs-assets.md)):
 
 ```bash
-WEB="bowrain-web-editor bowrain-web-governance bowrain-web-correction-loop bowrain-desktop-dashboard"
+WEB="bowrain-web-editor bowrain-web-governance bowrain-web-correction-loop"
 TWO="bowrain-web-collaboration bowrain-web-review"
 CLI="bowrain-cli-getting-started bowrain-cli-auth-and-workspaces"
 vpx tsx src/cli/run.ts $WEB $TWO --only=narrate --force          # no stack needed
@@ -175,15 +171,14 @@ the web app, the Bowrain desktop and the seed scripts
 send their writes there, each save and decision naming the revision it was made
 against. A save or a decision on a translation someone changed after the person
 opened it stops at a prompt, "This translation changed since you opened it",
-that shows the translation as it stands. The walks of rows 10, 11, 13 and 15
+that shows the translation as it stands. The walks of rows 10, 11 and 13
 make no concurrent edit, so a take that shows the prompt opened a block before
 the seed finished writing it. A save also passes the project's checks; one they
 refuse stops at a second prompt that lists the findings and offers "Save
 anyway". The seeds write with `gate: "report"`, so they never meet it, but the
 `edit` and `memory` beats of row 11 and a correction in row 10 do whenever the
 wording they save breaks a seeded term rule. Check each take for that prompt,
-and choose wording the terms allow rather than recording the override. The desktop's offline beat in row 15 queues change
-sets, and the queue drains as before when nobody else touched those blocks.
+and choose wording the terms allow rather than recording the override.
 
 ### 2. Placeholders on the page
 
@@ -247,7 +242,7 @@ page, so nothing a reader sees is stale in the meantime.
 | `08-mcp-tools` | (not published) | Claude session, `kapi mcp --tools all` | the assistant records a pre-review; the queue keeps its length and shows the score |
 | `kapi-desktop-content` | `kapi-desktop-content` | desktop recorder | published in July, not embedded |
 | `kapi-desktop-explorer` | `kapi-desktop-explorer` | desktop recorder | the walk searches KapiMart's own Terms and Content Memory, each a list beside a detail pane |
-| `bowrain-sizzle` | `bowrain-sizzle` | renders from the web and desktop clips | render after rows 10 to 15 |
+| `bowrain-sizzle` | `bowrain-sizzle` | renders from the web and desktop clips | render after rows 10 to 14 |
 | `02-nextjs-zero-to-i18n`, `03-translate-docx` | `claude-app-i18n`, `claude-translate-document` | Claude session (billed) | published in July, not embedded |
 | `01`, `04`, `06`, `07` | (not published) | Claude session (billed); AI provider for 01-07 | `04` and `07` render `kapi check --json` and `kapi status --json` artifacts from the take's sandbox, so `--only=artifacts,render` on the machine that holds the take refreshes them without a new session; a term finding with a replacement now carries `fix` in the check artifact |
 
@@ -309,7 +304,7 @@ Per video:
    `make publish-cdn-bowrain-videos` for Bowrain, then compare each object's
    `Content-Length` on the CDN with the local file.
 2. Remove the `outdated` and `outdatedNote` props from every `<ThemedVideo>`
-   whose video was re-recorded (rows 1 to 15), and replace the `<PendingMedia>`
+   whose video was re-recorded (rows 1 to 14), and replace the `<PendingMedia>`
    placeholders filled by rows 5, 16, 17 and 26.
 3. Dispatch the docs builds for `/next/` and production as in
    [regenerating docs assets](regenerating-docs-assets.md).

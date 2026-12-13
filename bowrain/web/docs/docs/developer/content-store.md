@@ -71,9 +71,9 @@ Two backends implement `ContentStore`, with different roles:
 - **PostgreSQL** is the server's only backend. `bowrain-server` fails to
   start without a `postgres://` database URL and builds all of its stores on
   that connection. This is the source of truth for every workspace.
-- **SQLite** (`bowrain/store/sqlitestore`) backs the desktop app's local
-  working copy: a cache for speed and offline edits that mirrors the server
-  and is never a source of truth.
+- **SQLite** (`bowrain/store/sqlitestore`) is an embedded backend for tests
+  that need a store without a database server. It is never a source of truth
+  for a workspace.
 
 ```go
 import "github.com/neokapi/neokapi/bowrain/store/sqlitestore"

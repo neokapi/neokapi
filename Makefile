@@ -1411,7 +1411,8 @@ check-kapi-desktop-bundle: ## Guard: the Kapi Desktop production bundle loads it
 	node scripts/check-desktop-bundle.mjs $(KAPI_DESKTOP_DIR)/frontend/dist ListWorkspaceProjects
 
 check-bowrain-desktop-bundle: ## Guard: the Bowrain Desktop production bundle loads its Wails bindings (build the frontend first)
-	node scripts/check-desktop-bundle.mjs bowrain/apps/bowrain/frontend/dist AbandonChangeset
+	node scripts/check-desktop-bundle.mjs bowrain/apps/bowrain/frontend/dist ProxyRequest \
+		bowrain/apps/bowrain/frontend/bindings/github.com/neokapi/neokapi/bowrain/apps/bowrain/backend/app.js
 
 kapi-desktop-frontend-test: kapi-desktop-frontend-deps ## Run Kapi Desktop frontend tests
 	cd $(KAPI_DESKTOP_DIR)/frontend && vp test

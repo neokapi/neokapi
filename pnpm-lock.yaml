@@ -368,18 +368,9 @@ importers:
 
   bowrain/apps/bowrain/frontend:
     dependencies:
-      '@lexical/react':
-        specifier: ^0.54.0
-        version: 0.54.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2)(yjs@13.6.33)
       '@neokapi/bowrain-app':
         specifier: '*'
         version: link:../../../packages/app
-      '@neokapi/contract-types':
-        specifier: '*'
-        version: link:../../../../packages/contract-types
-      '@neokapi/flow-editor':
-        specifier: '*'
-        version: link:../../../../packages/flow-editor
       '@neokapi/i18n-react':
         specifier: '*'
         version: link:../../../../packages/i18n-react
@@ -401,12 +392,6 @@ importers:
       '@wailsio/runtime':
         specifier: ^3.1.0
         version: 3.1.0
-      '@xyflow/react':
-        specifier: 13.0.3
-        version: 13.0.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.1.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
-      lexical:
-        specifier: ^0.54.0
-        version: 0.54.0(typescript@7.0.2)
       lucide-react:
         specifier: ^1.87.0
         version: 1.88.0(@types/react@19.3.3)(react@19.3.1)

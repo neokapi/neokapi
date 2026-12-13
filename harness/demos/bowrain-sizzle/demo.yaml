@@ -1,6 +1,6 @@
 id: bowrain-sizzle
 title: "Bowrain, shared content guidance and review"
-subtitle: "Six moments from the walkthroughs, in one reel"
+subtitle: "Five moments from the walkthroughs, in one reel"
 tagline: "A reel cut from the bowrain walkthrough takes"
 # Not a captured demo: a montage composition (Sizzle.tsx) that sequences the
 # existing bowrain feature screencasts. terminal:desktop satisfies manifest
@@ -8,8 +8,8 @@ tagline: "A reel cut from the bowrain walkthrough takes"
 # the bowrain-web docs video dir.
 #
 # The clip plan lives in harness/src/remotion/compositions/Sizzle.tsx, which
-# names one beat per demo: bowrain-desktop-dashboard/projects,
-# bowrain-web-editor/split, bowrain-web-collaboration/teammate-joins,
+# names one beat per demo: bowrain-web-editor/split,
+# bowrain-web-collaboration/teammate-joins,
 # bowrain-web-governance/tm-search, bowrain-web-review/focus and
 # bowrain-web-correction-loop/promote. If a demo renames one of those beat ids,
 # its clip falls back to the take's first beat.

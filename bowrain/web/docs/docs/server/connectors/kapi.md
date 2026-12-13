@@ -115,7 +115,7 @@ applied in your working tree, for you to commit. When a person approves an axis 
 `defaults.coordinates` in your working tree, and you review and commit it.
 
 Bowrain's own clients read projects from the server only. The Bowrain desktop
-app is a working copy of the server; see
+app runs the web app against the server and keeps no local copy; see
 [How Bowrain and kapi fit together](/getting-started/kapi-vs-bowrain).
 
 ## Related
