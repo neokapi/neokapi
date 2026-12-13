@@ -11,14 +11,14 @@ import {
   cn,
 } from "@neokapi/ui-primitives";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { StaleChangeDialog } from "../editor/StaleChangeDialog";
-import { CheckFindingsDialog } from "../editor/CheckFindingsDialog";
+import { ChangePrompts } from "../editor/ChangePrompts";
 import {
   savedTranslation,
   withSavedTranslation,
   decideTranslation,
   decisionOutcome,
   renderedRevision,
+  revisionAfter,
   getTargetText,
 } from "@neokapi/editor";
 import { setTranslation } from "../../api/contentChanges";
@@ -490,21 +490,33 @@ export function ReviewSession({
       setPendingTotal((t) => Math.max(0, t - 1));
       // A rejection sends the translation back to draft, so it re-enters the
       // work queue. The decision binds to the wording the reviewer read: a
-      // translation someone changed since is shown before anything is recorded.
+      // translation someone changed since is held for the stale prompt before
+      // anything is recorded.
       const outcome = decisionOutcome(reviewed, reviewed ? rung : "draft");
-      try {
-        const done = await changes.commit(
-          (ifMatch) =>
-            decideTranslation(entry.itemName, entry.block, entry.locale, outcome, ifMatch),
-          renderedRevision(entry.block, entry.locale),
-          { action: outcome, locale: entry.locale },
-        );
-        // Kept: the entry comes back with the translation as it stands.
-        // Nothing was recorded either way.
-        if (done.status === "kept" || done.status === "unsent") void refetch();
-      } catch (e) {
+      const fail = (e: unknown) => {
         setActionError(e);
         void refetch();
+      };
+      try {
+        await changes.sender.send(
+          [
+            decideTranslation(
+              entry.itemName,
+              entry.block,
+              entry.locale,
+              outcome,
+              renderedRevision(entry.block, entry.locale),
+            ),
+          ],
+          {
+            context: { action: outcome, locale: entry.locale },
+            // Kept: the entry comes back with the translation as it stands.
+            onKept: () => void refetch(),
+            onRefused: fail,
+          },
+        );
+      } catch (e) {
+        fail(e);
       } finally {
         setBusy(false);
       }
@@ -566,42 +578,54 @@ export function ReviewSession({
       setBusy(true);
       try {
         const content = savedTranslation(result);
-        const done = await changes.commit(
-          (ifMatch) =>
+        // A held change leaves the editor open on the reviewer's wording until
+        // they answer the prompt.
+        await changes.sender.send(
+          [
             setTranslation(
               entry.itemName,
               entry.block,
               entry.locale,
               { runs: content.runs },
-              ifMatch,
+              renderedRevision(entry.block, entry.locale),
             ),
-          renderedRevision(entry.block, entry.locale),
-          { action: "save", locale: entry.locale, mine: content.mine },
+          ],
+          {
+            context: { action: "save", locale: entry.locale, mine: content.mine },
+            onApplied: async (res) => {
+              setEditing(false);
+              let saved: BlockInfo;
+              try {
+                saved = await api.getBlock(project.id, entry.block.id);
+              } catch {
+                saved = withSavedTranslation(
+                  entry.block,
+                  entry.locale,
+                  content,
+                  revisionAfter(res),
+                );
+              }
+              setEntries((prev) =>
+                prev.map((e) => (e.id === entry.id ? { ...e, block: saved } : e)),
+              );
+              void recheck({ ...entry, block: saved });
+            },
+            // The reviewer kept the translation someone else saved: the entry
+            // shows it as it stands.
+            onKept: async () => {
+              setEditing(false);
+              const fresh = await api.getBlock(project.id, entry.block.id).catch(() => null);
+              if (fresh) {
+                setEntries((prev) =>
+                  prev.map((e) => (e.id === entry.id ? { ...e, block: fresh } : e)),
+                );
+              } else {
+                void refetch();
+              }
+            },
+            onRefused: setActionError,
+          },
         );
-        // The reviewer went back to their wording, or closed the dialog
-        // without choosing: the editor stays open on it.
-        if (done.status === "revise" || done.status === "unsent") return;
-        setEditing(false);
-        if (done.status === "kept") {
-          // The reviewer kept the translation someone else saved: the entry
-          // shows it as it stands.
-          const fresh = await api.getBlock(project.id, entry.block.id).catch(() => null);
-          if (fresh) {
-            setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, block: fresh } : e)));
-          } else {
-            void refetch();
-          }
-          return;
-        }
-
-        let saved: BlockInfo;
-        try {
-          saved = await api.getBlock(project.id, entry.block.id);
-        } catch {
-          saved = withSavedTranslation(entry.block, entry.locale, content, done.after);
-        }
-        setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, block: saved } : e)));
-        void recheck({ ...entry, block: saved });
       } catch (e) {
         setActionError(e);
       } finally {
@@ -951,6 +975,7 @@ export function ReviewSession({
           className="mx-4 mt-2"
         />
       )}
+      <ChangePrompts sender={changes.sender} className="mx-4 mt-2 space-y-2" />
       {message && (
         <Alert className="mx-4 mt-2 border-success/25 text-success">
           <AlertDescription>{message}</AlertDescription>
@@ -1038,9 +1063,6 @@ export function ReviewSession({
           )}
         </div>
       )}
-
-      <StaleChangeDialog state={changes.staleDialog} />
-      <CheckFindingsDialog state={changes.findingsDialog} />
 
       {/* Bulk approve confirmation */}
       <ConfirmDialog

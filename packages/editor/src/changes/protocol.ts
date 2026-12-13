@@ -234,8 +234,15 @@ export function rebaseOps(
   rebase?: (op: ChangeOp) => ChangeOp,
 ): ChangeOp[] {
   const at = stale.op.at;
-  return ops.map((op) => {
-    if (!("at" in op) || !at || !sameEdition(op.at, at)) return op;
+  return ops.map((op, i) => {
+    if (!("at" in op) || !at) return op;
+    // A host may answer with the block under another of its names (a
+    // server names it by its source id), so the refused operation is also
+    // found by its place in the set, on the same document and edition.
+    const same =
+      sameEdition(op.at, at) ||
+      (i === stale.op.i && sameEdition({ ...op.at, block: at.block }, at));
+    if (!same) return op;
     const next = { ...op, if_match: stale.current.rev } as ChangeOp;
     return rebase ? rebase(next) : next;
   });

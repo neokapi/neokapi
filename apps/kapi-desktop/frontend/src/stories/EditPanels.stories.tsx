@@ -4,10 +4,14 @@ import type { EditionHistory } from "@neokapi/contract-types";
 
 import { ChangesCard } from "../components/edit/ChangesCard";
 import { EditionEditPanel } from "../components/edit/EditionEditPanel";
-import { GatePrompt } from "../components/edit/GatePrompt";
-import { StalePrompt } from "../components/edit/StalePrompt";
-import { useChangeSender } from "../components/edit/useChangeSender";
-import { type EditionContent, editionContent, setContentOps } from "@neokapi/editor";
+import {
+  GatePrompt,
+  StalePrompt,
+  useChangeSender,
+  type EditionContent,
+  editionContent,
+  setContentOps,
+} from "@neokapi/editor";
 import { MemoryChanges, type MemoryBlock } from "./memoryChanges";
 
 /**

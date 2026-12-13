@@ -203,7 +203,7 @@ describe("ReviewSession", () => {
 
     await user.click(screen.getByTestId("reviewer-approve"));
 
-    const dialog = await screen.findByTestId("stale-change-dialog");
+    const dialog = await screen.findByTestId("stale-prompt");
     expect(within(dialog).getByTestId("stale-current").textContent).toBe("Salut le monde");
     await user.click(within(dialog).getByTestId("stale-keep"));
 
@@ -299,7 +299,7 @@ describe("ReviewSession", () => {
     await user.click(screen.getByTestId("reviewer-edit"));
     await user.click(screen.getByTestId("unified-save"));
 
-    const dialog = await screen.findByTestId("check-findings-dialog");
+    const dialog = await screen.findByTestId("gate-prompt");
     expect(within(dialog).getByTestId("check-finding").textContent).toContain(finding.message);
     await user.click(within(dialog).getByTestId("findings-override"));
 

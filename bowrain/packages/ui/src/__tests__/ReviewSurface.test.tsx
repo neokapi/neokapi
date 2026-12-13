@@ -254,7 +254,7 @@ describe("ReviewSurface — approve/reject persist as decide operations", () => 
     await user.click(screen.getByTestId("approve-b1"));
 
     // Nothing is recorded: the reviewer sees the wording that stands.
-    const dialog = await screen.findByTestId("stale-change-dialog");
+    const dialog = await screen.findByTestId("stale-prompt");
     expect(within(dialog).getByTestId("stale-current").textContent).toBe("Salut le monde");
     expect(adapter.opsOf("decide")).toHaveLength(1);
 
@@ -281,15 +281,13 @@ describe("ReviewSurface — approve/reject persist as decide operations", () => 
 
     await user.click(screen.getByTestId("inspector-edit"));
     await user.click(await screen.findByTestId("unified-save"));
-    const dialog = await screen.findByTestId("check-findings-dialog");
+    const dialog = await screen.findByTestId("gate-prompt");
     expect(within(dialog).getByTestId("check-finding").textContent).toContain(
       "Use the approved term",
     );
     await user.click(within(dialog).getByTestId("findings-revise"));
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("check-findings-dialog")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("gate-prompt")).not.toBeInTheDocument());
     expect(screen.getByTestId("inspector-editor")).toBeInTheDocument();
     expect(adapter.changeSetCalls).toHaveLength(1);
     expect(screen.queryByText("Couldn't save the translation")).not.toBeInTheDocument();
@@ -306,9 +304,7 @@ describe("ReviewSurface — approve/reject persist as decide operations", () => 
     await user.click(await screen.findByTestId("stale-keep"));
 
     // One refused decision, nothing approved, and the block reads as it stands.
-    await waitFor(() =>
-      expect(screen.queryByTestId("stale-change-dialog")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("stale-prompt")).not.toBeInTheDocument());
     expect(adapter.opsOf("decide")).toHaveLength(1);
     await waitFor(() =>
       expect(screen.getByTestId("review-status-b1").textContent).toBe("Translated"),

@@ -27,6 +27,7 @@ import {
   decideTranslation,
   decisionOutcome,
   renderedRevision,
+  revisionAfter,
   savedTranslation,
   withSavedTranslation,
   captureTargetStatus,
@@ -39,8 +40,7 @@ import {
   type TargetStatusSnapshot,
 } from "@neokapi/editor";
 import { setTranslation } from "../api/contentChanges";
-import { StaleChangeDialog } from "./editor/StaleChangeDialog";
-import { CheckFindingsDialog } from "./editor/CheckFindingsDialog";
+import { ChangePrompts } from "./editor/ChangePrompts";
 import { useLocales } from "../hooks/useLocales";
 import { useCallerPermissions } from "../hooks/useCallerPermissions";
 import { useAnalytics } from "../context/AnalyticsContext";
@@ -335,21 +335,7 @@ export function ReviewSurface({
         }),
       );
       const outcome = decisionOutcome(reviewed, rung);
-      try {
-        // The decision binds to the wording the reviewer read: a translation
-        // someone changed since is shown before anything is recorded.
-        const done = await changes.commit(
-          (ifMatch) => decideTranslation(fileName, block, targetLocale, outcome, ifMatch),
-          renderedRevision(block, targetLocale),
-          { action: outcome, locale: targetLocale },
-        );
-        // Nothing was recorded: the block is read back as it stands.
-        if (done.status === "kept" || done.status === "unsent") {
-          await refreshBlock(block.id);
-          return;
-        }
-        void loadCounts();
-      } catch (e) {
+      const fail = (e: unknown) => {
         setBlocks((prev) =>
           prev.map((b) =>
             b.id === block.id ? rollbackTargetStatus(b, targetLocale, snapshot) : b,
@@ -361,6 +347,30 @@ export function ReviewSurface({
             : "Couldn't update the review status",
           cause: e,
         });
+      };
+      try {
+        // The decision binds to the wording the reviewer read: a translation
+        // someone changed since is held for the stale prompt before anything
+        // is recorded. Keeping it reads the block back as it stands.
+        await changes.sender.send(
+          [
+            decideTranslation(
+              fileName,
+              block,
+              targetLocale,
+              outcome,
+              renderedRevision(block, targetLocale),
+            ),
+          ],
+          {
+            context: { action: outcome, locale: targetLocale },
+            onApplied: () => void loadCounts(),
+            onKept: () => refreshBlock(block.id),
+            onRefused: fail,
+          },
+        );
+      } catch (e) {
+        fail(e);
       }
     },
     [changes, capture, fileName, targetLocale, loadCounts, refreshBlock],
@@ -490,31 +500,44 @@ export function ReviewSurface({
   // change service derives.
   const saveTarget = useCallback(
     async (block: BlockInfo, result: UnifiedSaveResult) => {
+      const fail = (e: unknown) => setError({ title: "Couldn't save the translation", cause: e });
       try {
         const saved = savedTranslation(result);
-        const done = await changes.commit(
-          (ifMatch) => setTranslation(fileName, block, targetLocale, { runs: saved.runs }, ifMatch),
-          renderedRevision(block, targetLocale),
-          { action: "save", locale: targetLocale, mine: saved.mine },
+        // A held change leaves the editor open on the reviewer's wording until
+        // they answer the prompt: keeping the current translation closes it.
+        await changes.sender.send(
+          [
+            setTranslation(
+              fileName,
+              block,
+              targetLocale,
+              { runs: saved.runs },
+              renderedRevision(block, targetLocale),
+            ),
+          ],
+          {
+            context: { action: "save", locale: targetLocale, mine: saved.mine },
+            onApplied: (res) => {
+              setBlocks((prev) =>
+                prev.map((b) =>
+                  b.id === block.id
+                    ? withSavedTranslation(b, targetLocale, saved, revisionAfter(res))
+                    : b,
+                ),
+              );
+              capture(AnalyticsEvents.translationSaved, { locale: targetLocale, method: "editor" });
+              setEditing(false);
+              void loadCounts();
+            },
+            onKept: async () => {
+              setEditing(false);
+              await refreshBlock(block.id);
+            },
+            onRefused: fail,
+          },
         );
-        // The reviewer went back to their wording, or closed the dialog
-        // without choosing: the editor stays open on it.
-        if (done.status === "revise" || done.status === "unsent") return;
-        if (done.status === "kept") {
-          setEditing(false);
-          await refreshBlock(block.id);
-          return;
-        }
-        setBlocks((prev) =>
-          prev.map((b) =>
-            b.id === block.id ? withSavedTranslation(b, targetLocale, saved, done.after) : b,
-          ),
-        );
-        capture(AnalyticsEvents.translationSaved, { locale: targetLocale, method: "editor" });
-        setEditing(false);
-        void loadCounts();
       } catch (e) {
-        setError({ title: "Couldn't save the translation", cause: e });
+        fail(e);
       }
     },
     [changes, capture, fileName, targetLocale, loadCounts, refreshBlock],
@@ -814,6 +837,10 @@ export function ReviewSurface({
           }
         />
       )}
+      {/* The prompt for a change held because its translation moved or a
+          check refused it. With a block open it sits in the inspector, where
+          the decision was made; a click on the page would close it. */}
+      {!selectedBlock && <ChangePrompts sender={changes.sender} className="mb-2 space-y-2" />}
       {message && (
         <Alert className="mb-2 border-success/25 text-success dark:border-success/40 dark:text-success">
           <AlertDescription>{message}</AlertDescription>
@@ -912,6 +939,7 @@ export function ReviewSurface({
         }}
         onCancelEdit={() => setEditing(false)}
         onToggleMark={() => selectedId && toggleMark(selectedId)}
+        prompt={<ChangePrompts sender={changes.sender} className="space-y-2" />}
       />
 
       {/* What a bulk content-memory pass would write, before it writes it. */}
@@ -923,8 +951,6 @@ export function ReviewSurface({
         onCancel={() => setMemoryPreview(null)}
         onConfirm={() => void bulkApplyMemory()}
       />
-      <StaleChangeDialog state={changes.staleDialog} />
-      <CheckFindingsDialog state={changes.findingsDialog} />
 
       {/* Problems panel (reused) */}
       {showProblems && (

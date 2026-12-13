@@ -55,11 +55,10 @@ import { SourceUnitPane } from "./review/SourceUnitPane";
 import { ReviewPointSummary } from "./review/ReviewPointSummary";
 import { ChangesCard } from "./edit/ChangesCard";
 import { EditionEditPanel } from "./edit/EditionEditPanel";
-import { PlaceholderText } from "@neokapi/editor";
-import { StalePrompt } from "./edit/StalePrompt";
-import { useChangeSender } from "./edit/useChangeSender";
-import { useActiveFilter } from "../context/ActiveFilterContext";
 import {
+  PlaceholderText,
+  StalePrompt,
+  useChangeSender,
   type ChangePort,
   decideOp,
   editionContent,
@@ -67,6 +66,7 @@ import {
   refusalMessage,
   setContentOps,
 } from "@neokapi/editor";
+import { useActiveFilter } from "../context/ActiveFilterContext";
 import { tabChanges } from "../lib/changes";
 import type { BlockRead, ChangeResult, EditionHistory } from "@neokapi/contract-types";
 import type {
