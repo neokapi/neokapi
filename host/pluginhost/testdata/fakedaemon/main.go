@@ -31,7 +31,10 @@
 //	                       SourceConnectorService that appends one JSON
 //	                       line per call (the RPC, the project root and
 //	                       the arguments) and answers with an empty
-//	                       response.
+//	                       response, save the stream push and pull acted
+//	                       on: the request's, or "main" when it names none.
+//	FAKE_DAEMON_OLD_CONNECTOR  If "1", push and pull answer with no stream,
+//	                       as a plugin older than the stream field does.
 package main
 
 import (
@@ -182,6 +185,20 @@ type connectorCall struct {
 	// ListsUnwritten is what a pull's caller said about printing the
 	// translations the pull could not write.
 	ListsUnwritten bool `json:"lists_unwritten,omitempty"`
+	// Stream is the stream push or pull was asked to act on.
+	Stream string `json:"stream,omitempty"`
+}
+
+// actedOn is the stream a push or pull answers that it acted on.
+func actedOn(asked string) string {
+	switch {
+	case os.Getenv("FAKE_DAEMON_OLD_CONNECTOR") == "1":
+		return ""
+	case asked == "":
+		return "main"
+	default:
+		return asked
+	}
 }
 
 func (f *fakeConnector) record(c connectorCall) error {
@@ -209,15 +226,16 @@ func (f *fakeConnector) ListFiles(_ context.Context, req *connectorpb.ListFilesR
 }
 
 func (f *fakeConnector) Push(_ context.Context, req *connectorpb.PushRequest) (*connectorpb.PushResponse, error) {
-	return &connectorpb.PushResponse{}, f.record(connectorCall{
+	return &connectorpb.PushResponse{Stream: actedOn(req.GetStream())}, f.record(connectorCall{
 		RPC: "Push", Root: req.GetProject().GetRoot(), Paths: req.GetPaths(), Force: req.GetForce(), DryRun: req.GetDryRun(),
+		Stream: req.GetStream(),
 	})
 }
 
 // Pull answers with the unwritten translations FAKE_DAEMON_UNWRITTEN holds,
 // as a JSON list, and with none when it is not set.
 func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*connectorpb.PullResponse, error) {
-	resp := &connectorpb.PullResponse{}
+	resp := &connectorpb.PullResponse{Stream: actedOn(req.GetStream())}
 	if raw := os.Getenv("FAKE_DAEMON_UNWRITTEN"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &resp.Unwritten); err != nil {
 			return nil, err
@@ -225,7 +243,7 @@ func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*
 	}
 	return resp, f.record(connectorCall{
 		RPC: "Pull", Root: req.GetProject().GetRoot(), Locales: req.GetLocales(), Force: req.GetForce(), DryRun: req.GetDryRun(),
-		ListsUnwritten: req.GetListsUnwritten(),
+		ListsUnwritten: req.GetListsUnwritten(), Stream: req.GetStream(),
 	})
 }
 

@@ -69,9 +69,9 @@ func formatNameOf(spec *coreproj.FormatSpec) string {
 	return spec.Name
 }
 
-// streamFor returns the recipe's configured stream name (bowrain.stream),
-// or "" when the recipe has no bowrain block.
-func streamFor(recipe *Recipe) string {
+// StreamOf returns the recipe's configured stream name (the server block's
+// stream), or "" when the recipe has no server block.
+func StreamOf(recipe *Recipe) string {
 	if recipe == nil || recipe.Server == nil {
 		return ""
 	}
@@ -152,6 +152,16 @@ type itemBlock struct {
 // and a connector that opened its own would be a second connection pool on
 // `work/store.db` in the checkout's state directory.
 func NewSourceConnector(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry) (*BowrainSourceConnector, error) {
+	return NewSourceConnectorOnStream(ctx, app, project, formatReg, "")
+}
+
+// NewSourceConnectorOnStream creates a SourceConnector on the named stream.
+// An empty stream resolves one from the checkout, as NewSourceConnector does.
+//
+// A caller that serves many requests, such as the plugin daemon, names the
+// stream here and sets each request's own with SetStream, so a checkout whose
+// stream cannot be resolved still serves a request that names one.
+func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry, stream string) (*BowrainSourceConnector, error) {
 	recipe := project.Recipe
 	if !recipe.HasServer() {
 		return nil, fmt.Errorf("no server configuration in the kapi recipe (add a `%s:` block)", schema.VenueKey)
@@ -239,11 +249,14 @@ func NewSourceConnector(ctx context.Context, app *host.App, project *Project, fo
 		}
 	}
 
-	// Resolve the active stream and set it on the client.
-	stream, err := ResolveStream(project.Root, "", streamFor(recipe))
-	if err != nil {
-		return nil, err
+	if stream == "" {
+		resolved, err := ResolveStream(project.Root, "", StreamOf(recipe))
+		if err != nil {
+			return nil, err
+		}
+		stream = resolved
 	}
+	stream = schema.NormalizeStreamName(stream)
 	client.SetStream(stream)
 
 	return &BowrainSourceConnector{

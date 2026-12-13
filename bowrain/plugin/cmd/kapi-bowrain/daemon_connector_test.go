@@ -85,10 +85,94 @@ func TestDaemonTakesTheStreamFromTheProjectsCheckout(t *testing.T) {
 	gitCheckout(t, root, "feature-x")
 
 	d := newDaemonService(nil)
-	entry, err := d.projectFor(t.Context(), root)
+	assert.Equal(t, "feature-x", requestStream(t, d, root, ""))
+}
+
+// The daemon outlives a branch switch in the checkout it serves. The next
+// request acts on the branch the checkout is on now, not the one it was on
+// when the daemon loaded the project.
+func TestDaemonFollowsTheCheckoutAcrossABranchSwitch(t *testing.T) {
+	root := streamTestProject(t)
+	gitCheckout(t, root, "feature-x")
+
+	d := newDaemonService(nil)
+	assert.Equal(t, "feature-x", requestStream(t, d, root, ""))
+
+	git(t, root, "checkout", "-q", "-b", "feature-y")
+	assert.Equal(t, "feature-y", requestStream(t, d, root, ""), "the request after the switch acts on the new branch")
+
+	git(t, root, "checkout", "-q", "feature-x")
+	assert.Equal(t, "feature-x", requestStream(t, d, root, ""), "and back")
+}
+
+// --stream names the stream of one request, and the next request without it
+// goes back to the checkout's.
+func TestDaemonTakesTheStreamARequestNames(t *testing.T) {
+	root := streamTestProject(t)
+	gitCheckout(t, root, "feature-x")
+
+	d := newDaemonService(nil)
+	assert.Equal(t, "release", requestStream(t, d, root, "release"))
+	assert.Equal(t, "feature-x", requestStream(t, d, root, ""))
+}
+
+// A detached HEAD names no branch. A request that names its stream is served;
+// one that does not is refused with the reason, and status lists it.
+func TestDaemonServesANamedStreamOnADetachedHEAD(t *testing.T) {
+	root := streamTestProject(t)
+	gitCheckout(t, root, "feature-x")
+	git(t, root, "checkout", "-q", "--detach")
+
+	d := newDaemonService(nil)
+	assert.Equal(t, "release", requestStream(t, d, root, "release"))
+
+	_, err := d.Push(t.Context(), &pb.PushRequest{Project: &pb.ProjectRef{Root: root}})
+	require.ErrorIs(t, err, bproject.ErrDetachedHEAD)
+
+	st, err := d.Status(t.Context(), &pb.StatusRequest{Project: &pb.ProjectRef{Root: root}})
 	require.NoError(t, err)
-	require.NoError(t, entry.connErr)
-	assert.Equal(t, "feature-x", entry.connector.Stream())
+	assert.Contains(t, st.GetErrors(), bproject.ErrDetachedHEAD.Error())
+}
+
+// streamTestProject is a project whose recipe names a server, in an
+// environment that names no stream and no CI.
+func streamTestProject(t *testing.T) string {
+	t.Helper()
+	daemonTestApp(t)
+	for _, key := range []string{"BOWRAIN_STREAM", "BOWRAIN_PROJECT_URL", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TRAVIS", "BUILDKITE"} {
+		t.Setenv(key, "")
+	}
+	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
+	t.Setenv("BOWRAIN_SERVER_URL", "http://127.0.0.1:1")
+	root := t.TempDir()
+	_, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
+		Defaults: coreproj.Defaults{SourceLanguage: "en"},
+		Server:   &bproject.ServerSpec{URL: "http://127.0.0.1:1/ws/prj_test"},
+	})
+	require.NoError(t, err)
+	return root
+}
+
+// requestStream is the stream one request to the daemon acts on, given the
+// stream it names.
+func requestStream(t *testing.T, d *daemonService, root, stream string) string {
+	t.Helper()
+	req, release, err := d.acquire(t.Context(), root, stream)
+	require.NoError(t, err)
+	defer release()
+	conn, err := req.serverConnector()
+	require.NoError(t, err)
+	assert.Equal(t, conn.Stream(), conn.Client().Stream(), "the client sends the stream the connector keeps its refs under")
+	return conn.Stream()
+}
+
+// git runs git in dir.
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	require.NoErrorf(t, err, "git %v: %s", args, out)
 }
 
 // gitCheckout makes dir a git checkout with one commit on branch.

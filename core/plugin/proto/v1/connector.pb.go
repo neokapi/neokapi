@@ -401,11 +401,16 @@ func (x *ListFilesResponse) GetFiles() []*FileEntry {
 }
 
 type PushRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Project       *ProjectRef            `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
-	Paths         []string               `protobuf:"bytes,2,rep,name=paths,proto3" json:"paths,omitempty"`
-	Force         bool                   `protobuf:"varint,3,opt,name=force,proto3" json:"force,omitempty"`
-	DryRun        bool                   `protobuf:"varint,4,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Project *ProjectRef            `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Paths   []string               `protobuf:"bytes,2,rep,name=paths,proto3" json:"paths,omitempty"`
+	Force   bool                   `protobuf:"varint,3,opt,name=force,proto3" json:"force,omitempty"`
+	DryRun  bool                   `protobuf:"varint,4,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	// The stream to push to, as `--stream` names it. Empty asks the daemon to
+	// resolve the stream for this request from the project's checkout. A daemon
+	// older than the field ignores it, and PushResponse.stream then comes back
+	// empty.
+	Stream        string `protobuf:"bytes,5,opt,name=stream,proto3" json:"stream,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -468,6 +473,13 @@ func (x *PushRequest) GetDryRun() bool {
 	return false
 }
 
+func (x *PushRequest) GetStream() string {
+	if x != nil {
+		return x.Stream
+	}
+	return ""
+}
+
 type PushResponse struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	BlocksPushed int32                  `protobuf:"varint,1,opt,name=blocks_pushed,json=blocksPushed,proto3" json:"blocks_pushed,omitempty"`
@@ -513,8 +525,10 @@ type PushResponse struct {
 	// fails stops the push, so nothing was pushed; a post-push one fails after
 	// the content landed. The dispatcher prints the report, then fails.
 	AutomationError string `protobuf:"bytes,18,opt,name=automation_error,json=automationError,proto3" json:"automation_error,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The stream the push went to.
+	Stream        string `protobuf:"bytes,19,opt,name=stream,proto3" json:"stream,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PushResponse) Reset() {
@@ -673,6 +687,13 @@ func (x *PushResponse) GetAutomationError() string {
 	return ""
 }
 
+func (x *PushResponse) GetStream() string {
+	if x != nil {
+		return x.Stream
+	}
+	return ""
+}
+
 type PullRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Project *ProjectRef            `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
@@ -683,8 +704,11 @@ type PullRequest struct {
 	// does not set it writes the list to its own standard error, so a kapi
 	// older than the field still shows which translations were not written.
 	ListsUnwritten bool `protobuf:"varint,5,opt,name=lists_unwritten,json=listsUnwritten,proto3" json:"lists_unwritten,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The stream to pull from, as `--stream` names it. Empty asks the daemon to
+	// resolve the stream for this request from the project's checkout.
+	Stream        string `protobuf:"bytes,6,opt,name=stream,proto3" json:"stream,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PullRequest) Reset() {
@@ -752,6 +776,13 @@ func (x *PullRequest) GetListsUnwritten() bool {
 	return false
 }
 
+func (x *PullRequest) GetStream() string {
+	if x != nil {
+		return x.Stream
+	}
+	return ""
+}
+
 type PullResponse struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	BlocksPulled int32                  `protobuf:"varint,1,opt,name=blocks_pulled,json=blocksPulled,proto3" json:"blocks_pulled,omitempty"`
@@ -789,7 +820,9 @@ type PullResponse struct {
 	// The translations the pull could not write into their files. Every other
 	// translation was written, and the pull keeps each of these and tries it
 	// again on the next pull of its language.
-	Unwritten     []*UnwrittenEdition `protobuf:"bytes,12,rep,name=unwritten,proto3" json:"unwritten,omitempty"`
+	Unwritten []*UnwrittenEdition `protobuf:"bytes,12,rep,name=unwritten,proto3" json:"unwritten,omitempty"`
+	// The stream the pull read from.
+	Stream        string `protobuf:"bytes,13,opt,name=stream,proto3" json:"stream,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -906,6 +939,13 @@ func (x *PullResponse) GetUnwritten() []*UnwrittenEdition {
 		return x.Unwritten
 	}
 	return nil
+}
+
+func (x *PullResponse) GetStream() string {
+	if x != nil {
+		return x.Stream
+	}
+	return ""
 }
 
 // One translation a pull could not write into its file.
@@ -1186,12 +1226,13 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\vdirty_count\x18\x05 \x01(\x05R\n" +
 	"dirtyCount\"G\n" +
 	"\x11ListFilesResponse\x122\n" +
-	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\x8b\x01\n" +
+	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xa3\x01\n" +
 	"\vPushRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x14\n" +
 	"\x05force\x18\x03 \x01(\bR\x05force\x12\x17\n" +
-	"\adry_run\x18\x04 \x01(\bR\x06dryRun\"\xab\x05\n" +
+	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12\x16\n" +
+	"\x06stream\x18\x05 \x01(\tR\x06stream\"\xc3\x05\n" +
 	"\fPushResponse\x12#\n" +
 	"\rblocks_pushed\x18\x01 \x01(\x05R\fblocksPushed\x12#\n" +
 	"\rassets_pushed\x18\x02 \x01(\x05R\fassetsPushed\x12#\n" +
@@ -1213,13 +1254,15 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\fchangeset_id\x18\x0f \x01(\tR\vchangesetId\x12+\n" +
 	"\x11terminology_error\x18\x10 \x01(\tR\x10terminologyError\x12\x16\n" +
 	"\x06report\x18\x11 \x01(\tR\x06report\x12)\n" +
-	"\x10automation_error\x18\x12 \x01(\tR\x0fautomationError\"\xb8\x01\n" +
+	"\x10automation_error\x18\x12 \x01(\tR\x0fautomationError\x12\x16\n" +
+	"\x06stream\x18\x13 \x01(\tR\x06stream\"\xd0\x01\n" +
 	"\vPullRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x18\n" +
 	"\alocales\x18\x02 \x03(\tR\alocales\x12\x14\n" +
 	"\x05force\x18\x03 \x01(\bR\x05force\x12\x17\n" +
 	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12'\n" +
-	"\x0flists_unwritten\x18\x05 \x01(\bR\x0elistsUnwritten\"\xb7\x04\n" +
+	"\x0flists_unwritten\x18\x05 \x01(\bR\x0elistsUnwritten\x12\x16\n" +
+	"\x06stream\x18\x06 \x01(\tR\x06stream\"\xcf\x04\n" +
 	"\fPullResponse\x12#\n" +
 	"\rblocks_pulled\x18\x01 \x01(\x05R\fblocksPulled\x12#\n" +
 	"\rfiles_written\x18\x02 \x01(\x05R\ffilesWritten\x12#\n" +
@@ -1233,7 +1276,8 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x11terminology_error\x18\n" +
 	" \x01(\tR\x10terminologyError\x12)\n" +
 	"\x10terms_projection\x18\v \x01(\tR\x0ftermsProjection\x12A\n" +
-	"\tunwritten\x18\f \x03(\v2#.neokapi.plugin.v1.UnwrittenEditionR\tunwritten\"p\n" +
+	"\tunwritten\x18\f \x03(\v2#.neokapi.plugin.v1.UnwrittenEditionR\tunwritten\x12\x16\n" +
+	"\x06stream\x18\r \x01(\tR\x06stream\"p\n" +
 	"\x10UnwrittenEdition\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x14\n" +
 	"\x05block\x18\x02 \x01(\tR\x05block\x12\x1a\n" +
