@@ -180,8 +180,9 @@ type KapiProject struct {
 	Requires RequiresMap `yaml:"requires,omitempty" json:"requires,omitempty"`
 
 	// Context says where the project's context is shared: on this machine
-	// only (the default), or through a directory, a git ref or an S3 bucket
-	// that every checkout pulls from and pushes to. See contextbackend.go.
+	// only (the default), or through the Bowrain project the recipe connects
+	// to, which every checkout pulls from and pushes to. See
+	// contextbackend.go.
 	Context *ContextBackend `yaml:"context,omitempty" json:"context,omitempty"`
 
 	// Extras captures any top-level YAML keys the framework does not know

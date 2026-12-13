@@ -1,7 +1,6 @@
 package project
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -14,14 +13,6 @@ const (
 	// ContextBackendLocal keeps the project's context on this machine only.
 	// It is the default.
 	ContextBackendLocal = "local"
-	// ContextBackendFile shares it through a directory: a mounted team share
-	// or a network volume.
-	ContextBackendFile = "file"
-	// ContextBackendGit shares it on a ref of the project's own repository,
-	// outside every branch.
-	ContextBackendGit = "git"
-	// ContextBackendS3 shares it in an S3-compatible bucket.
-	ContextBackendS3 = "s3"
 	// ContextBackendBowrain shares it with the Bowrain project that the
 	// recipe's top-level block of the same name connects to. The `context:`
 	// block names no location of its own.
@@ -29,48 +20,36 @@ const (
 )
 
 // ContextBackendKinds lists every backend a recipe can declare.
-var ContextBackendKinds = []string{ContextBackendLocal, ContextBackendFile, ContextBackendGit, ContextBackendS3, ContextBackendBowrain}
+var ContextBackendKinds = []string{ContextBackendLocal, ContextBackendBowrain}
+
+// retiredContextBackends are the backend names a recipe can no longer
+// declare. A recipe that names one fails to load, with the replacement.
+var retiredContextBackends = []string{"file", "git", "s3"}
 
 // ContextBackend is where a project's context is shared: the `context:`
 // block of a recipe.
 //
 //	context:
-//	  backend: git                  # local (default), file, git, s3, bowrain
-//	  ref: refs/kapi/context        # git: a ref in this repository
-//	# file:    path: /Volumes/team/kapi/fernwell
-//	# s3:      bucket: acme-kapi, prefix: fernwell/
-//	# bowrain: no further keys; the project is the one `bowrain: {url: ...}` names
+//	  backend: bowrain   # local (default) or bowrain
 //
-// Credentials never appear here: a git backend uses the repository's own
-// remote access, an S3 backend the standard AWS environment and profile, and
-// a bowrain backend the sign-in that `kapi auth login` stores.
-// `kapi context sync` shares the context through it.
+// A bowrain backend names no location here: the project is the one the
+// recipe's `bowrain: {url: ...}` block connects to, and the sign-in is the
+// one `kapi auth login` stores. `kapi context sync` shares the context
+// through it.
 type ContextBackend struct {
-	// Backend names the kind: local, file, git, s3 or bowrain. Empty means
-	// local.
+	// Backend names the kind: local or bowrain. Empty means local.
 	Backend string `yaml:"backend,omitempty" json:"backend,omitempty"`
-
-	// Ref is the git ref the context is kept on. Default refs/kapi/context.
-	Ref string `yaml:"ref,omitempty" json:"ref,omitempty"`
-	// Remote is the git remote pushed to and fetched from. Default origin.
-	Remote string `yaml:"remote,omitempty" json:"remote,omitempty"`
-
-	// Path is the directory a file backend keeps the context in. A relative
-	// path is read against the recipe's directory.
-	Path string `yaml:"path,omitempty" json:"path,omitempty"`
-
-	// Bucket, Prefix, Region and Endpoint place an S3 backend. Endpoint is
-	// for an S3-compatible service other than AWS.
-	Bucket   string `yaml:"bucket,omitempty" json:"bucket,omitempty"`
-	Prefix   string `yaml:"prefix,omitempty" json:"prefix,omitempty"`
-	Region   string `yaml:"region,omitempty" json:"region,omitempty"`
-	Endpoint string `yaml:"endpoint,omitempty" json:"endpoint,omitempty"`
 
 	// Venue is the project a bowrain backend shares the context with. The
 	// `context:` block never carries it: the host fills it from the recipe's
 	// `bowrain:` block (ReadContextVenue) when it resolves the backend, and
 	// the backend's opener reads it from here.
 	Venue *ContextVenue `yaml:"-" json:"-"`
+
+	// unknown names the first key the block holds other than backend, which
+	// Validate refuses. UnmarshalYAML keeps it rather than failing, so an
+	// edit can still read the recipe and replace the block.
+	unknown string
 }
 
 // Kind returns the backend kind, local when none is named.
@@ -84,59 +63,48 @@ func (c *ContextBackend) Kind() string {
 // Shared reports whether the backend shares the context beyond this machine.
 func (c *ContextBackend) Shared() bool { return c.Kind() != ContextBackendLocal }
 
-// Validate checks that the block names a known backend and carries what that
-// backend needs, and nothing another backend would read.
+// UnmarshalYAML reads the block, and notes a key other than backend, such as
+// a location a retired backend read, for Validate to refuse.
+func (c *ContextBackend) UnmarshalYAML(node *yaml.Node) error {
+	var raw map[string]yaml.Node
+	if err := node.Decode(&raw); err != nil {
+		return err
+	}
+	type plain ContextBackend
+	var p plain
+	if err := node.Decode(&p); err != nil {
+		return err
+	}
+	*c = ContextBackend(p)
+	for _, key := range sortedKeys(raw) {
+		if key != "backend" {
+			c.unknown = key
+			break
+		}
+	}
+	return nil
+}
+
+// Validate checks that the block names a known backend. A retired backend
+// is refused with the two that replace it.
 func (c *ContextBackend) Validate() error {
 	if c == nil {
 		return nil
 	}
-	field := func(name, value string, allowed ...string) error {
-		if value == "" {
-			return nil
-		}
-		for _, kind := range allowed {
-			if c.Kind() == kind {
-				return nil
-			}
-		}
-		return fmt.Errorf("context.%s: applies to the %s backend, and this recipe names %s", name, strings.Join(allowed, " and "), c.Kind())
-	}
-	if err := field("ref", c.Ref, ContextBackendGit); err != nil {
-		return err
-	}
-	if err := field("remote", c.Remote, ContextBackendGit); err != nil {
-		return err
-	}
-	if err := field("path", c.Path, ContextBackendFile); err != nil {
-		return err
-	}
-	for _, f := range [][2]string{{"bucket", c.Bucket}, {"prefix", c.Prefix}, {"region", c.Region}, {"endpoint", c.Endpoint}} {
-		if err := field(f[0], f[1], ContextBackendS3); err != nil {
-			return err
-		}
-	}
 	switch c.Kind() {
-	case ContextBackendLocal:
-	case ContextBackendFile:
-		if c.Path == "" {
-			return errors.New("context.path: a file backend names the directory it keeps the context in")
+	case ContextBackendLocal, ContextBackendBowrain:
+		if c.unknown != "" {
+			return fmt.Errorf("context.%s: is not a key of the context block, which takes backend (local or bowrain) alone", c.unknown)
 		}
-	case ContextBackendGit:
-		if c.Ref != "" && !strings.HasPrefix(c.Ref, "refs/") {
-			return fmt.Errorf("context.ref: %q is not a full ref name; use one under refs/, such as refs/kapi/context", c.Ref)
-		}
-		if strings.HasPrefix(c.Ref, "refs/heads/") || strings.HasPrefix(c.Ref, "refs/tags/") {
-			return fmt.Errorf("context.ref: %q is a branch or a tag; keep the context on a ref outside them, such as refs/kapi/context", c.Ref)
-		}
-	case ContextBackendS3:
-		if c.Bucket == "" {
-			return errors.New("context.bucket: an s3 backend names its bucket")
-		}
-	case ContextBackendBowrain:
-	default:
-		return fmt.Errorf("context.backend: %q is not a backend; use local, file, git, s3 or bowrain", c.Backend)
+		return nil
 	}
-	return nil
+	for _, retired := range retiredContextBackends {
+		if c.Backend == retired {
+			return fmt.Errorf("context.backend: the %s backend is retired. Use local to keep the context on this machine, "+
+				"or bowrain to share it through a Bowrain server (kapi share --via bowrain <server-url>)", retired)
+		}
+	}
+	return fmt.Errorf("context.backend: %q is not a backend; use local or bowrain", c.Backend)
 }
 
 // ContextVenue is the Bowrain project a bowrain backend shares a project's

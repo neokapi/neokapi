@@ -1,7 +1,7 @@
 // Where the Fernwell project's context lives, one fixture per rung of the
-// ladder: this Mac only, shared through git (in step, and with pushes
-// waiting), a place that could not be reached, and connected to Bowrain with
-// and without a team place.
+// ladder: this Mac only, and connected to Bowrain (in step, with pushes
+// waiting, never synced, the server unreachable, and a recipe that keeps the
+// context on this Mac while it connects to Bowrain).
 
 import type {
   ContextSyncResult,
@@ -14,18 +14,19 @@ import type {
 /** The workspace directory, under a home that resolves on no machine. */
 export const WORKSPACE_DIR = "/fakehome/.local/share/kapi/workspaces/default";
 
-/** The last contact with the shared place: 10:03 today, local time. */
+/** The last contact with the server: 10:03 today, local time. */
 export const CONTACTED = (() => {
   const d = new Date();
   d.setHours(10, 3, 0, 0);
   return d.toISOString();
 })();
 
-const GIT_REMOTE = { Kind: "git", Location: "origin refs/kapi/context" };
+const PROJECT_URL = "https://app.bowrain.cloud/acme/help";
+const BOWRAIN_REMOTE = { Kind: "bowrain", Location: PROJECT_URL };
 
 function status(over: Partial<SyncStatus>): SyncStatus {
   return {
-    remote: GIT_REMOTE,
+    remote: BOWRAIN_REMOTE,
     to_push: 0,
     to_push_logged: 0,
     to_pull: 0,
@@ -34,98 +35,57 @@ function status(over: Partial<SyncStatus>): SyncStatus {
   };
 }
 
-/** On this Mac: kapi.yaml names no place. */
+/** On this Mac: kapi.yaml connects the project to no server. */
 export const LOCAL_SHARING: ProjectSharing = {
   kind: "local",
   from: "default",
   workspace: WORKSPACE_DIR,
 };
 
-/** Shared through git, with nothing waiting either way. */
-export const GIT_IN_SYNC: ProjectSharing = {
-  kind: "git",
-  location: "origin refs/kapi/context",
-  from: "recipe",
+/** Connected to Bowrain, which keeps the context, with nothing waiting either way. */
+export const BOWRAIN_IN_SYNC: ProjectSharing = {
+  kind: "bowrain",
+  location: PROJECT_URL,
+  from: "venue",
   status: status({}),
   workspace: WORKSPACE_DIR,
+  venue_host: "app.bowrain.cloud",
+  venue_url: PROJECT_URL,
 };
 
-/** Shared through git, with two operations this Mac has not pushed. */
-export const GIT_PUSHES_WAITING: ProjectSharing = {
-  ...GIT_IN_SYNC,
+/** Connected to Bowrain, with two operations this Mac has not pushed. */
+export const BOWRAIN_PUSHES_WAITING: ProjectSharing = {
+  ...BOWRAIN_IN_SYNC,
   status: status({ to_push: 2, to_push_logged: 2 }),
 };
 
-/** Shared through git, and never synced from this Mac. */
-export const GIT_NEVER_SYNCED: ProjectSharing = {
-  ...GIT_IN_SYNC,
+/** Connected to Bowrain, and never synced from this Mac. */
+export const BOWRAIN_NEVER_SYNCED: ProjectSharing = {
+  ...BOWRAIN_IN_SYNC,
   status: status({ to_push: 4, to_push_logged: 4, contacted: undefined }),
 };
 
-/** Shared through a folder every machine mounts, with nothing waiting. */
-export const FOLDER_IN_SYNC: ProjectSharing = {
-  kind: "file",
-  location: "/Volumes/team/kapi/fernwell",
-  from: "recipe",
-  status: status({ remote: { Kind: "file", Location: "/Volumes/team/kapi/fernwell" } }),
-  workspace: WORKSPACE_DIR,
-};
-
-/** Shared through a folder that could not be reached at the last attempt. */
-export const FOLDER_UNREACHABLE: ProjectSharing = {
-  kind: "file",
-  location: "/Volumes/team/kapi/fernwell",
-  from: "recipe",
+/** Connected to Bowrain, whose server could not be reached at the last attempt. */
+export const BOWRAIN_UNREACHABLE: ProjectSharing = {
+  ...BOWRAIN_IN_SYNC,
   status: status({
-    remote: { Kind: "file", Location: "/Volumes/team/kapi/fernwell" },
     to_push: 2,
     to_push_logged: 2,
-    error: "open /Volumes/team/kapi/fernwell: no such file or directory",
+    error:
+      'Get "https://app.bowrain.cloud/api/v1/projects/help/context": dial tcp: lookup app.bowrain.cloud: no such host',
   }),
-  workspace: WORKSPACE_DIR,
 };
 
-/** Shared through S3. */
-export const S3_IN_SYNC: ProjectSharing = {
-  kind: "s3",
-  location: "s3://acme-kapi/fernwell/",
-  from: "recipe",
-  status: status({ remote: { Kind: "s3", Location: "s3://acme-kapi/fernwell/" } }),
-  workspace: WORKSPACE_DIR,
-};
-
-/** Connected to Bowrain, and shared through git as well. */
-export const BOWRAIN_CONNECTED: ProjectSharing = {
-  ...GIT_IN_SYNC,
-  venue_host: "app.bowrain.cloud",
-  venue_url: "https://app.bowrain.cloud/acme/help",
-};
-
-/** Connected to Bowrain, with no team place named under `context:`. */
-export const BOWRAIN_WITHOUT_TEAM: ProjectSharing = {
+/** Connected to Bowrain, with a recipe that keeps the context on this Mac. */
+export const BOWRAIN_SPLIT: ProjectSharing = {
   ...LOCAL_SHARING,
   venue_host: "app.bowrain.cloud",
-  venue_url: "https://app.bowrain.cloud/acme/help",
-};
-
-/** Connected to Bowrain, with the context kept there under `context: {backend: bowrain}`. */
-export const BOWRAIN_BACKEND: ProjectSharing = {
-  kind: "bowrain",
-  location: "https://app.bowrain.cloud/acme/help",
-  from: "recipe",
-  status: status({ remote: { Kind: "bowrain", Location: "https://app.bowrain.cloud/acme/help" } }),
-  workspace: WORKSPACE_DIR,
-  venue_host: "app.bowrain.cloud",
-  venue_url: "https://app.bowrain.cloud/acme/help",
+  venue_url: PROJECT_URL,
 };
 
 /** The Share page over one of the places above, with twelve rules in force. */
 function view(sharing: ProjectSharing, over: Partial<ShareView> = {}): ShareView {
-  const rung: ShareRungID = sharing.venue_host
-    ? "bowrain"
-    : sharing.kind !== "local"
-      ? "team"
-      : "machine";
+  const rung: ShareRungID = sharing.venue_host ? "bowrain" : "machine";
   return { rung, sharing, rules: 12, bowrain_plugin: false, ...over };
 }
 
@@ -133,30 +93,27 @@ function view(sharing: ProjectSharing, over: Partial<ShareView> = {}): ShareView
 export const LOCAL_VIEW = view(LOCAL_SHARING);
 /** A `context:` block the recipe check refuses, as the backend words it. */
 export const BROKEN_PLACE_ERROR =
-  'context.backend: "dropbox" is not a backend; use local, file, git, s3 or bowrain';
+  "context.backend: the git backend is retired. Use local to keep the context on this machine, or bowrain to share it through a Bowrain server (kapi share --via bowrain <server-url>)";
 /** On this Mac, because the recipe's `context:` block cannot be read. */
 export const BROKEN_PLACE_VIEW = view(LOCAL_SHARING, { error: BROKEN_PLACE_ERROR });
 /** On this Mac, with the kapi-bowrain plugin installed. */
 export const LOCAL_VIEW_WITH_PLUGIN = view(LOCAL_SHARING, { bowrain_plugin: true });
-export const GIT_VIEW = view(GIT_IN_SYNC);
-export const GIT_PUSHES_WAITING_VIEW = view(GIT_PUSHES_WAITING);
-export const GIT_NEVER_SYNCED_VIEW = view(GIT_NEVER_SYNCED);
-export const FOLDER_VIEW = view(FOLDER_IN_SYNC);
-export const FOLDER_UNREACHABLE_VIEW = view(FOLDER_UNREACHABLE);
-export const S3_VIEW = view(S3_IN_SYNC);
-export const BOWRAIN_VIEW = view(BOWRAIN_CONNECTED, { bowrain_plugin: true });
-export const BOWRAIN_WITHOUT_TEAM_VIEW = view(BOWRAIN_WITHOUT_TEAM, { bowrain_plugin: true });
-export const BOWRAIN_BACKEND_VIEW = view(BOWRAIN_BACKEND, { bowrain_plugin: true });
+export const BOWRAIN_VIEW = view(BOWRAIN_IN_SYNC, { bowrain_plugin: true });
+export const BOWRAIN_PUSHES_WAITING_VIEW = view(BOWRAIN_PUSHES_WAITING, { bowrain_plugin: true });
+export const BOWRAIN_NEVER_SYNCED_VIEW = view(BOWRAIN_NEVER_SYNCED, { bowrain_plugin: true });
+export const BOWRAIN_UNREACHABLE_VIEW = view(BOWRAIN_UNREACHABLE, { bowrain_plugin: true });
+/** The error a recipe connected to Bowrain that keeps the context here reports. */
+export const BOWRAIN_SPLIT_ERROR =
+  "kapi.yaml connects the project to Bowrain (https://app.bowrain.cloud/acme/help) and keeps its context on this machine. A project on Bowrain keeps its context there: run `kapi share --via bowrain` to move it.";
+export const BOWRAIN_SPLIT_VIEW = view(BOWRAIN_SPLIT, {
+  bowrain_plugin: true,
+  error: BOWRAIN_SPLIT_ERROR,
+});
 /** Connected to Bowrain, with a sign-in on this Mac for its server. */
-export const BOWRAIN_SIGNED_IN_VIEW = view(BOWRAIN_CONNECTED, {
+export const BOWRAIN_SIGNED_IN_VIEW = view(BOWRAIN_IN_SYNC, {
   bowrain_plugin: true,
   signed_in: true,
   signed_in_as: "Mira Holt",
-});
-/** A project whose path names a long folder, as a network share often does. */
-export const FOLDER_LONG_PATH_VIEW = view({
-  ...FOLDER_IN_SYNC,
-  location: "/Volumes/team-shares/Engineering/Documentation/kapi/projects/fernwell/context",
 });
 
 /** A sync that pulled three operations, pushed two and wrote the rules files. */
@@ -178,6 +135,6 @@ export const SYNC_RESULT: ContextSyncResult = {
   },
 };
 
-/** The error a sync returns when the place cannot be reached, as the backend words it. */
+/** The error a sync returns when the server cannot be reached, as the backend words it. */
 export const SYNC_ERROR =
-  "context sync: fetch origin refs/kapi/context: exit status 128: fatal: could not read from remote repository";
+  "the backend cannot be reached: Bowrain (https://app.bowrain.cloud/acme/help): dial tcp: lookup app.bowrain.cloud: no such host";

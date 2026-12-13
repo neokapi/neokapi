@@ -5,8 +5,7 @@ import (
 
 	"github.com/neokapi/neokapi/cli"
 
-	// The S3 and Bowrain context backends register themselves on import.
-	_ "github.com/neokapi/neokapi/host/s3remote"
+	// The Bowrain context backend registers itself on import.
 	_ "github.com/neokapi/neokapi/host/venue/contextbackend"
 	// The kapi-level MCP porcelain registers itself on import.
 	_ "github.com/neokapi/neokapi/kapi/mcptools"

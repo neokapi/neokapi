@@ -7974,7 +7974,7 @@ export class ProjectFileInfo {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Context marks a context file (host.ContextFileFilter): a voice profile,
+             * Context marks a context file (host.IsContextFile): a voice profile,
              * a terms or content-memory bundle, a decision-record shard. It governs
              * the content and is never a candidate for a collection.
              * @member
@@ -8438,8 +8438,8 @@ export class ProjectServer {
 
 /**
  * ProjectSharing is where a project's context is kept and how far it reaches:
- * this machine's workspace, a place the recipe names under `context:`, and the
- * Bowrain server its `bowrain:` block connects it to.
+ * this machine's workspace, or the Bowrain server the recipe's `bowrain:`
+ * block connects it to.
  */
 export class ProjectSharing {
     /**
@@ -8449,7 +8449,7 @@ export class ProjectSharing {
     constructor($$source = {}) {
         if (!("kind" in $$source)) {
             /**
-             * Kind is local, file, git, s3 or bowrain.
+             * Kind is local or bowrain.
              * @member
              * @type {string}
              */
@@ -8466,8 +8466,9 @@ export class ProjectSharing {
         }
         if (!("from" in $$source)) {
             /**
-             * From is "recipe" when kapi.yaml names the backend and "default" when it
-             * names none.
+             * From is "recipe" when kapi.yaml names the backend, "venue" when it
+             * names none and connects the project to Bowrain, and "default" when it
+             * does neither.
              * @member
              * @type {string}
              */
@@ -10413,8 +10414,8 @@ export class SetTermStatusRequest {
 /**
  * ShareView is the Share page: the rung a project's rules reach, the place
  * they are shared through and how far apart this machine and that place were
- * at the last sync. Rung is host.ShareRungMachine, ShareRungTeam or
- * ShareRungBowrain, read the way `kapi share --status` reads it.
+ * at the last sync. Rung is host.ShareRungMachine or ShareRungBowrain, read
+ * the way `kapi share --status` reads it.
  */
 export class ShareView {
     /**

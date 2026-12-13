@@ -24,7 +24,8 @@ export class RemoteDescriptor {
     constructor($$source = {}) {
         if (!("Kind" in $$source)) {
             /**
-             * Kind names the implementation: "file", "git", "s3", "transfer".
+             * Kind names the implementation: "file", "folder", "transfer" or
+             * "bowrain".
              * @member
              * @type {string}
              */
@@ -33,7 +34,7 @@ export class RemoteDescriptor {
         if (!("Location" in $$source)) {
             /**
              * Location is where the remote is, in the spelling a person would
-             * recognise: a directory, a repository ref, a bucket and prefix. Kind and
+             * recognise: a directory, a file, or a Bowrain project. Kind and
              * Location together identify the remote, which is what the workspace keys
              * what it knows about the remote by.
              * @member

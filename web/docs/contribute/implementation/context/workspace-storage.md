@@ -589,8 +589,11 @@ the withheld values, in kept drafts too.
 
 ## Sharing through a remote
 
-A recipe's `context.backend` (`local`, `file`, `git` or `s3`) names where a
-project's context is shared. `kapi context sync` pulls, settles a merge when
+A recipe's `context.backend` names where a project's context is shared:
+`local`, the default, keeps it in this machine's workspace, and a hosted venue
+the recipe connects to keeps it otherwise. The block takes no other key, and
+`project.ContextBackend.Validate` refuses any other kind with the values it
+takes. `kapi context sync` pulls, settles a merge when
 `--merged` names one, and pushes (`host.App.SyncProjectContext`);
 `kapi context sync --status` reports the backend and the last known distance
 without contacting it. Every shared backend is a `workspace.Remote` holding the
@@ -626,9 +629,8 @@ same bytes is nothing; of other bytes, `ErrObjectExists`).
 
 | Adapter | Create-only write | Access |
 | --- | --- | --- |
-| `FileRemote` | a temporary file linked into place | the filesystem's |
-| `GitRemote` | one commit per push on the ref, pushed without force; a push that loses a race fetches the new tip, lays its files over it and pushes again | the repository's remote |
-| `host/s3remote` | `PutObject` with `If-None-Match: *` | the AWS credential chain |
+| `host/venue/contextremote` | the venue's context object routes, which create an object once and refuse other bytes under a name the venue holds | the sign-in `kapi auth login` keeps, or a token in CI |
+| `FileRemote` | a temporary file linked into place; tests use it, and the browser engine's folder remote keeps its layout | the filesystem's |
 | `MemoryRemote` | a map, packed into a transfer file | none |
 | the browser engine's folder remote (`kapiSyncContext`) | the `FileRemote` layout in a folder the page holds, each file written under a dot-name and moved into place | the folder the person granted the page |
 

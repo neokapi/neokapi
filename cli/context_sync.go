@@ -15,17 +15,20 @@ func newContextSyncCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "sync",
 		Short: "Share the context with the rest of the team",
-		Long: `Share this project's context through the place kapi.yaml names: first
+		Long: `Share this project's context through the Bowrain server kapi.yaml names: first
 read what others shared and merge it here, then share what was recorded on
 this machine. Everything travels with its history: every suggestion, decision,
 term and approved wording, and the rules you applied to every project, which
 hold on every machine that syncs the project. Withheld originals stay on this
 machine. Running it twice changes nothing.
 
-The place is declared in kapi.yaml, where every checkout reads it:
+The place is declared in kapi.yaml, where every checkout reads it. A project
+connected to a Bowrain server keeps its context there:
 
   context:
-    backend: git      # local, file, git or s3
+    backend: bowrain  # local (the default) or bowrain
+
+kapi share --via bowrain <server-url> connects a project and writes the block.
 
 With --merged it also reads the change a range of commits made on the default
 branch and counts it as a person's signal: a suggestion whose preferred wording
