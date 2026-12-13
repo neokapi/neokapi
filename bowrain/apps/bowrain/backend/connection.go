@@ -538,6 +538,10 @@ func (a *App) HandleDeepLink(webURL string) {
 
 	// Reconstruct the server URL (scheme + host).
 	serverURL := parsed.Scheme + "://" + parsed.Host
+	if !deepLinkServerAllowed(parsed, devBuild()) {
+		slog.Info("bowrain: deep link names a server the app does not accept", "server_url", serverURL)
+		return
+	}
 
 	// Parse path: /ws/{workspace}/projects/{projectId}[/files/{fileId}]
 	segments := strings.Split(strings.Trim(parsed.Path, "/"), "/")

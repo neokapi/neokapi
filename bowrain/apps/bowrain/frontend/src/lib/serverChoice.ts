@@ -94,3 +94,44 @@ export function saveServerChoice(
 export function currentServer(stored: string | null, defaultUrl: string): string {
   return stored ?? defaultUrl;
 }
+
+/**
+ * What a deep link may do to the server choice. A link comes from outside the
+ * app, so the server it names is untrusted. `switch` changes the choice at
+ * once, `confirm` asks the person first, `refuse` ignores the server.
+ */
+export type DeepLinkVerdict = "switch" | "confirm" | "refuse";
+
+const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Judge the server a deep link names. A server the app already knows (Bowrain
+ * Cloud, the configured default, the current choice, and the local stack in a
+ * development build) switches at once. Any other https server needs the
+ * person's confirmation. Plain http is refused except on this machine in a
+ * development build, as is anything that is not an http URL with a host. The
+ * backend's HandleDeepLink refuses the same links before they reach here.
+ */
+export function deepLinkVerdict(
+  raw: string,
+  known: { defaultUrl: string; chosen: string; dev: boolean },
+): { verdict: DeepLinkVerdict; url: string | null } {
+  const refuse = { verdict: "refuse" as const, url: null };
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return refuse;
+  }
+  if (parsed.username || parsed.password || parsed.host === "") return refuse;
+  if (parsed.protocol === "http:") {
+    if (!known.dev || !loopbackHosts.has(parsed.hostname)) return refuse;
+  } else if (parsed.protocol !== "https:") {
+    return refuse;
+  }
+  const url = normalizeServerUrl(parsed.origin);
+  if (!url) return refuse;
+  const knownServers = [cloudServerUrl, known.defaultUrl, known.chosen];
+  if (known.dev) knownServers.push(localServerUrl);
+  return { verdict: knownServers.includes(url) ? "switch" : "confirm", url };
+}

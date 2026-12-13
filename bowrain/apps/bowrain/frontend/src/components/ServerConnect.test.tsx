@@ -109,23 +109,65 @@ describe("ServerConnect server choice", () => {
     expect(screen.queryByTestId("server-option-local")).toBeNull();
   });
 
-  it("picks the server a Bowrain web link belongs to", async () => {
-    const { onConnect } = setup();
-    await act(async () => {});
+  // The handler the screen registered for deep links, as the backend calls it.
+  function openLink(server_url: string) {
     const handler = vi
       .mocked(Events.On)
       .mock.calls.findLast(([name]) => name === "deep-link-project")?.[1] as (e: {
       data: unknown;
     }) => void;
+    act(() => handler({ data: { server_url, project_id: "p1", workspace: "acme" } }));
+  }
 
-    act(() =>
-      handler({
-        data: { server_url: "https://bowrain.acme.example", project_id: "p1", workspace: "acme" },
-      }),
-    );
+  it("switches at once to a server the app knows", async () => {
+    const { onConnect } = setup();
+    await act(async () => {});
+
+    openLink("http://localhost:8080");
+
+    expect(screen.queryByTestId("server-confirm")).toBeNull();
+    expect(localStorage.getItem("bowrain.server")).toBe("http://localhost:8080");
     signIn();
+    await waitFor(() => expect(onConnect).toHaveBeenCalledWith("http://localhost:8080"));
+  });
 
+  it("asks before it switches to a server the app does not know", async () => {
+    const { onConnect } = setup();
+    await act(async () => {});
+
+    openLink("https://bowrain.acme.example");
+
+    expect(await screen.findByTestId("server-confirm")).toHaveTextContent("bowrain.acme.example");
+    expect(localStorage.getItem("bowrain.server")).toBeNull();
+    fireEvent.click(screen.getByTestId("server-confirm-accept"));
+
+    expect(localStorage.getItem("bowrain.server")).toBe("https://bowrain.acme.example");
+    signIn();
     await waitFor(() => expect(onConnect).toHaveBeenCalledWith("https://bowrain.acme.example"));
-    expect(screen.getByTestId("server-option-custom")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("leaves the choice unchanged when the person cancels", async () => {
+    const { onConnect } = setup();
+    await act(async () => {});
+
+    openLink("https://bowrain.acme.example");
+    fireEvent.click(await screen.findByTestId("server-confirm-cancel"));
+
+    await waitFor(() => expect(screen.queryByTestId("server-confirm")).toBeNull());
+    expect(localStorage.getItem("bowrain.server")).toBeNull();
+    signIn();
+    await waitFor(() => expect(onConnect).toHaveBeenCalledWith("https://app.bowrain.cloud"));
+  });
+
+  it("refuses a plain http server that is not this machine", async () => {
+    const { onConnect } = setup();
+    await act(async () => {});
+
+    openLink("http://bowrain.acme.example");
+
+    expect(screen.queryByTestId("server-confirm")).toBeNull();
+    expect(localStorage.getItem("bowrain.server")).toBeNull();
+    signIn();
+    await waitFor(() => expect(onConnect).toHaveBeenCalledWith("https://app.bowrain.cloud"));
   });
 });

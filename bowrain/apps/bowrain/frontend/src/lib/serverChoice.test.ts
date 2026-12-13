@@ -2,6 +2,7 @@ import { describe, it, expect } from "vite-plus/test";
 import {
   cloudServerUrl,
   currentServer,
+  deepLinkVerdict,
   defaultServer,
   loadServerChoice,
   localServerUrl,
@@ -101,5 +102,50 @@ describe("the remembered choice", () => {
 
     store.setItem("bowrain.server", "ftp://nope");
     expect(loadServerChoice(store)).toBeNull();
+  });
+});
+
+describe("deepLinkVerdict", () => {
+  const known = {
+    defaultUrl: "https://bowrain.corp.example",
+    chosen: "https://bowrain.chosen.example",
+    dev: false,
+  };
+
+  it.each([
+    ["https://app.bowrain.cloud/ws/a/projects/p1", "https://app.bowrain.cloud"],
+    ["https://bowrain.corp.example", "https://bowrain.corp.example"],
+    ["https://bowrain.chosen.example/x", "https://bowrain.chosen.example"],
+  ])("switches at once to the known server in %j", (raw, url) => {
+    expect(deepLinkVerdict(raw, known)).toEqual({ verdict: "switch", url });
+  });
+
+  it("switches to the local stack only in a development build", () => {
+    expect(deepLinkVerdict("http://localhost:8080", { ...known, dev: true }).verdict).toBe(
+      "switch",
+    );
+    expect(deepLinkVerdict("http://localhost:8080", known).verdict).toBe("refuse");
+  });
+
+  it("asks before an https server the app does not know", () => {
+    expect(deepLinkVerdict("https://evil.example/ws/a/projects/p1", known)).toEqual({
+      verdict: "confirm",
+      url: "https://evil.example",
+    });
+    expect(deepLinkVerdict("http://localhost:3000", { ...known, dev: true }).verdict).toBe(
+      "confirm",
+    );
+  });
+
+  it.each([
+    "http://evil.example",
+    "http://10.0.0.5:8080",
+    "https://user:pw@app.bowrain.cloud",
+    "ftp://app.bowrain.cloud",
+    "javascript:alert(1)",
+    "not a url",
+    "",
+  ])("refuses %j", (raw) => {
+    expect(deepLinkVerdict(raw, { ...known, dev: true })).toEqual({ verdict: "refuse", url: null });
   });
 });

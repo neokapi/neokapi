@@ -8,6 +8,14 @@ import {
   CollapsibleTrigger,
   CollapsibleContent,
 } from "@neokapi/ui-primitives/components/ui/collapsible";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@neokapi/ui-primitives/components/ui/dialog";
 import { Check, Loader2, ChevronRight, ChevronDown } from "lucide-react";
 import type { ConnectionInfo } from "../hooks/useApi";
 
@@ -15,6 +23,7 @@ import { Backend } from "../api/backend";
 import {
   cloudServerUrl,
   currentServer,
+  deepLinkVerdict,
   defaultServer,
   devBuild,
   loadServerChoice,
@@ -105,19 +114,40 @@ export function ServerConnect({
       .catch(() => apply(cloudServerUrl));
   }, [dev]);
 
-  // Opening a Bowrain web link picks the server it belongs to.
+  // A server a deep link names that the app does not know yet, waiting for the
+  // person to accept it. Nothing is saved until they do.
+  const [pendingServer, setPendingServer] = useState<string | null>(null);
+
+  // Opening a Bowrain web link picks the server it belongs to. A link comes
+  // from outside the app, so only a server the app already knows switches at
+  // once; any other asks first, and an unsafe one is ignored.
   useEffect(() => {
     const cancel = Events.On("deep-link-project", (event: { data: unknown }) => {
-      const url = normalizeServerUrl(
-        (event.data as { server_url?: string } | undefined)?.server_url ?? "",
-      );
-      if (!url) return;
+      const raw = (event.data as { server_url?: string } | undefined)?.server_url ?? "";
+      const { verdict, url } = deepLinkVerdict(raw, {
+        defaultUrl: defaultURL,
+        chosen: server,
+        dev,
+      });
+      if (!url || verdict === "refuse") return;
+      if (verdict === "confirm") {
+        setPendingServer(url);
+        return;
+      }
       choose(url);
       setOptionsOpen(true);
     });
     return () => cancel?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultURL, dev]);
+  }, [defaultURL, server, dev]);
+
+  const acceptPendingServer = () => {
+    if (pendingServer) {
+      choose(pendingServer);
+      setOptionsOpen(true);
+    }
+    setPendingServer(null);
+  };
 
   const choose = (url: string) => {
     const option = serverOption(url, dev);
@@ -295,6 +325,43 @@ export function ServerConnect({
           </div>
         )}
       </div>
+
+      <Dialog
+        open={pendingServer !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingServer(null);
+        }}
+      >
+        <DialogContent showCloseButton={false} data-testid="server-confirm">
+          <DialogHeader>
+            <DialogTitle>
+              {t("Sign in at {host}?", { host: serverHost(pendingServer ?? "") })}
+            </DialogTitle>
+            <DialogDescription>
+              {t(
+                "The link you opened belongs to a server this app has not used. Sign in there only if you trust it.",
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              data-testid="server-confirm-cancel"
+              autoFocus
+              onClick={() => setPendingServer(null)}
+            >
+              {t("Cancel")}
+            </Button>
+            <Button
+              data-testid="server-confirm-accept"
+              onClick={acceptPendingServer}
+              className="sm:ml-4"
+            >
+              {t("Use this server")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
