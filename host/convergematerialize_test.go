@@ -422,3 +422,69 @@ func TestConvergeOverlayKey_IsTheStoreBlockHash(t *testing.T) {
 	}
 	assert.Positive(t, seen, "the run must have committed overlays at all")
 }
+
+// TestMaterialize_AValueOutsideTheBlocksFollowsTheSource pins that a
+// materialized translation follows its source's skeleton: a value no block
+// holds, here a number, that changes in the source alone reaches the
+// translation on the next `kapi up` with `materialize: on-converge` and on the
+// next `kapi merge`, though no block changed. A translation that already
+// holds what the source's skeleton renders is not written again.
+func TestMaterialize_AValueOutsideTheBlocksFollowsTheSource(t *testing.T) {
+	a, cmd, recipe, dir := newLoopProject(t, map[string]string{
+		"en.json": `{"greeting":"Hello world","limit":3}`,
+	})
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	proj.Defaults.Materialize = project.MaterializeOnConverge
+	require.NoError(t, project.Save(recipe, proj))
+
+	source := filepath.Join(dir, "src", "en.json")
+	target := func(loc string) string {
+		b, rerr := os.ReadFile(filepath.Join(dir, "out", loc, "en.json"))
+		require.NoError(t, rerr)
+		return string(b)
+	}
+
+	out := converge(t, a, cmd, recipe)
+	require.True(t, out.Converged)
+	for _, loc := range []string{"nb", "de"} {
+		require.Contains(t, target(loc), `"limit":3`)
+		require.NotContains(t, target(loc), "Hello world")
+	}
+
+	// kapi up: only the number changes, so the run drafts nothing.
+	require.NoError(t, os.WriteFile(source, []byte(`{"greeting":"Hello world","limit":4}`), 0o644))
+	converge(t, a, cmd, recipe)
+	for _, loc := range []string{"nb", "de"} {
+		assert.Contains(t, target(loc), `"limit":4`, "%s: kapi up left the old value in the translation", loc)
+		assert.NotContains(t, target(loc), "Hello world", "%s: the translation is kept", loc)
+	}
+
+	// kapi merge.
+	require.NoError(t, os.WriteFile(source, []byte(`{"greeting":"Hello world","limit":5}`), 0o644))
+	written, err := a.materializeFromProjectStore(context.Background(), io.Discard,
+		proj, recipe, []model.LocaleID{"nb", "de"}, true)
+	require.NoError(t, err)
+	assert.Equal(t, 2, written)
+	for _, loc := range []string{"nb", "de"} {
+		assert.Contains(t, target(loc), `"limit":5`, "%s: kapi merge left the old value in the translation", loc)
+	}
+
+	// Nothing changed since: no translation is written again.
+	before := map[string]os.FileInfo{}
+	for _, loc := range []string{"nb", "de"} {
+		fi, serr := os.Stat(filepath.Join(dir, "out", loc, "en.json"))
+		require.NoError(t, serr)
+		before[loc] = fi
+	}
+	written, err = a.materializeFromProjectStore(context.Background(), io.Discard,
+		proj, recipe, []model.LocaleID{"nb", "de"}, true)
+	require.NoError(t, err)
+	assert.Zero(t, written)
+	for _, loc := range []string{"nb", "de"} {
+		fi, serr := os.Stat(filepath.Join(dir, "out", loc, "en.json"))
+		require.NoError(t, serr)
+		assert.True(t, os.SameFile(before[loc], fi), "%s: the file was replaced", loc)
+		assert.Equal(t, before[loc].ModTime(), fi.ModTime(), "%s: the file was rewritten", loc)
+	}
+}

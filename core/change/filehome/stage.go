@@ -232,11 +232,13 @@ func (st *staged) run(ctx context.Context) error {
 				}
 				continue
 			}
-			if !s.h.materialize || je.file.Bilingual || !je.drifted(ix) {
+			if !s.h.materialize || je.file.Bilingual || !je.exists {
 				continue
 			}
-			// The translation no longer holds the document's blocks: it
-			// follows the document again even though no content changed.
+			// The translation follows the document even though no content
+			// changed: its blocks, and every value of the document outside
+			// them, such as a key the recipe does not translate. A write that
+			// gives the bytes the file holds is discarded below.
 		}
 		if err := st.writeEdition(ctx, f, je, ix, changed[i], gone[i]); err != nil {
 			return err

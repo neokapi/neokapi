@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -437,11 +438,12 @@ func TestFileHome_MaterializeWritesAnEditionFileFromTheDocument(t *testing.T) {
 }
 
 // TestFileHome_MaterializeBringsADriftedEditionFileBackToTheDocument pins
-// that under Options.Materialize a change set addressing an edition writes its
-// file whenever the file no longer holds the document's blocks, even when no
-// content changes: the block the document gained lands with the document's
-// own text and the block only the file held is gone. A file that still holds
-// the document's blocks and gains no content is left as it is.
+// that under Options.Materialize a change set addressing an edition renders
+// its file from the document's skeleton even when no content changes, and
+// writes it whenever the bytes differ: the block the document gained lands
+// with the document's own text, the block only the file held is gone, and a
+// value outside the blocks or the layout takes the document's. A file that
+// already holds what the render gives is not written, and keeps its mtime.
 func TestFileHome_MaterializeBringsADriftedEditionFileBackToTheDocument(t *testing.T) {
 	ctx := context.Background()
 	de := mustEdition(t, "de")
@@ -457,13 +459,24 @@ func TestFileHome_MaterializeBringsADriftedEditionFileBackToTheDocument(t *testi
 			doc:     `{"title": "Welcome"}` + "\n",
 			edition: `{"title":"Willkommen","gone":"Weg"}` + "\n",
 			want:    `{"title": "Willkommen"}` + "\n", written: true},
-		{name: "the file holds every block of the document",
+		{name: "a value outside the blocks drifted",
+			doc:     `{"title": "Welcome", "limit": 4}` + "\n",
+			edition: `{"title": "Willkommen", "limit": 3}` + "\n",
+			want:    `{"title": "Willkommen", "limit": 4}` + "\n", written: true},
+		{name: "the layout drifted",
 			doc:     `{"title": "Welcome"}` + "\n",
 			edition: `{"title":"Willkommen"}` + "\n",
-			want:    `{"title":"Willkommen"}` + "\n"},
+			want:    `{"title": "Willkommen"}` + "\n", written: true},
+		{name: "the file holds what the document renders",
+			doc:     `{"title": "Welcome", "limit": 4}` + "\n",
+			edition: `{"title": "Willkommen", "limit": 4}` + "\n",
+			want:    `{"title": "Willkommen", "limit": 4}` + "\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newTargetFixture(t, map[string]string{"guide.json": tc.doc, "de/guide.json": tc.edition}, filehome.Options{Materialize: true})
+			path := filepath.Join(f.dir, "de", "guide.json")
+			old := time.Now().Add(-time.Hour).Truncate(time.Second)
+			require.NoError(t, os.Chtimes(path, old, old))
 			page, err := f.svc.Read(ctx, change.ReadRequest{Doc: "guide.json", Editions: []model.EditionKey{de}})
 			require.NoError(t, err)
 			var title change.BlockRead
@@ -486,6 +499,9 @@ func TestFileHome_MaterializeBringsADriftedEditionFileBackToTheDocument(t *testi
 				}
 			}
 			assert.Equal(t, tc.written, written)
+			fi, err := os.Stat(path)
+			require.NoError(t, err)
+			assert.Equal(t, !tc.written, fi.ModTime().Equal(old), "the file is touched exactly when it is written")
 		})
 	}
 }
