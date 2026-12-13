@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/expand"
@@ -104,7 +106,7 @@ func writeKTB(path string, file *ktb.File) (bool, error) {
 
 // Concepts returns the target's concepts. For a bundle they are the document's
 // own, so changes to them are what Save writes.
-func (t *TermsFormsTarget) Concepts(ctx context.Context) ([]terms.Concept, error) {
+func (t *TermsFormsTarget) Concepts(ctx context.Context) ([]termtypes.Concept, error) {
 	if t.file != nil {
 		return t.file.Concepts, nil
 	}
@@ -118,7 +120,7 @@ func (t *TermsFormsTarget) Concepts(ctx context.Context) ([]terms.Concept, error
 // Save writes back the concepts whose ids are in changed and reports whether
 // anything was written. A bundle is rewritten whole, and only when its
 // serialization moved; a store takes each changed concept.
-func (t *TermsFormsTarget) Save(ctx context.Context, concepts []terms.Concept, changed map[string]bool) (bool, error) {
+func (t *TermsFormsTarget) Save(ctx context.Context, concepts []termtypes.Concept, changed map[string]bool) (bool, error) {
 	if len(changed) == 0 {
 		return false, nil
 	}
@@ -154,18 +156,18 @@ type (
 )
 
 // ExpandableTerms counts the terms ProposeTermForms would ask about.
-func ExpandableTerms(concepts []terms.Concept, opts TermsExpandOptions) int {
+func ExpandableTerms(concepts []termtypes.Concept, opts TermsExpandOptions) int {
 	return expand.Count(concepts, opts)
 }
 
 // ProposeTermForms asks p for the surface forms of each selected term
 // (expand.Propose).
-func ProposeTermForms(ctx context.Context, p aiprovider.LLMProvider, concepts []terms.Concept, opts TermsExpandOptions) ([]FormsProposal, error) {
+func ProposeTermForms(ctx context.Context, p aiprovider.LLMProvider, concepts []termtypes.Concept, opts TermsExpandOptions) ([]FormsProposal, error) {
 	return expand.Propose(ctx, p, concepts, opts)
 }
 
 // ApplyFormsProposals writes each proposal's forms onto its term
 // (expand.Apply).
-func ApplyFormsProposals(concepts []terms.Concept, proposals []FormsProposal, overwrite bool) (map[string]bool, int) {
+func ApplyFormsProposals(concepts []termtypes.Concept, proposals []FormsProposal, overwrite bool) (map[string]bool, int) {
 	return expand.Apply(concepts, proposals, overwrite)
 }

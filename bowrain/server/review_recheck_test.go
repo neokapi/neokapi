@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
@@ -270,10 +272,10 @@ func TestReviewRecheck_ConceptForbiddenTermDemotesAndRequeues(t *testing.T) {
 	tb, err := s.wsStores.getTerms(t.Context(), "rc")
 	require.NoError(t, err)
 	cid := id.New()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:     cid,
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "use", Locale: "en", Status: model.TermApproved},
 			{Text: "utiliser", Locale: "fr", Status: model.TermForbidden},
 			{Text: "employer", Locale: "fr", Status: model.TermPreferred},
@@ -340,10 +342,10 @@ func TestReviewRecheck_ConceptLeavesUngovernedLanguageAlone(t *testing.T) {
 	tb, err := s.wsStores.getTerms(t.Context(), "rc")
 	require.NoError(t, err)
 	cid := id.New()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:     cid,
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "utiliser", Locale: "fr", Status: model.TermForbidden},
 			{Text: "employer", Locale: "fr", Status: model.TermPreferred},
 		},
@@ -393,10 +395,10 @@ func TestReviewRecheck_ConceptMandatedTermAbsenceDemotesAndRequeues(t *testing.T
 	tb, err := s.wsStores.getTerms(t.Context(), "rc")
 	require.NoError(t, err)
 	cid := id.New()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:     cid,
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "app", Locale: "en", Status: model.TermApproved},
 			{Text: "application", Locale: "fr", Status: model.TermPreferred},
 		},
@@ -455,10 +457,10 @@ func TestReviewRecheck_RulePromotionScopedToPromotedTerm(t *testing.T) {
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	tb, err := s.wsStores.getTerms(t.Context(), "rc")
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "c-ancien", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-ancien", Terms: []termtypes.Term{
 		{Text: "ancien", Locale: "fr", Status: model.TermForbidden},
 	}}))
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "c-utiliser", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-utiliser", Terms: []termtypes.Term{
 		{Text: "utiliser", Locale: "fr", Status: model.TermForbidden},
 	}}))
 

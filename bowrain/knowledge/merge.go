@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -76,12 +78,12 @@ type MergeResult struct {
 // conceptSnapshot is the immutable record stored per touched concept at merge:
 // the resulting concept and its relations (or a tombstone for a deleted
 // concept). It is the snapshot half of a knowledge ConceptRevision (the
-// "terms.Concept + relations delta" the data model calls for).
+// "termtypes.Concept + relations delta" the data model calls for).
 type conceptSnapshot struct {
-	ConceptID string                  `json:"concept_id"`
-	Concept   *terms.Concept          `json:"concept,omitempty"`
-	Relations []terms.ConceptRelation `json:"relations,omitempty"`
-	Deleted   bool                    `json:"deleted,omitempty"`
+	ConceptID string                      `json:"concept_id"`
+	Concept   *termtypes.Concept          `json:"concept,omitempty"`
+	Relations []termtypes.ConceptRelation `json:"relations,omitempty"`
+	Deleted   bool                        `json:"deleted,omitempty"`
 }
 
 // MergeChangeSet merges an approved (or ordinary draft) change-set into the

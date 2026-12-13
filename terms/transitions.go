@@ -2,7 +2,8 @@ package terms
 
 import (
 	"fmt"
-	"strings"
+
+	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -77,7 +78,7 @@ func IsGovernedStatus(s model.TermStatus) bool {
 
 // GovernedCreate reports whether creating a concept with these terms is a
 // governed transition: a term created already forbidden or preferred.
-func GovernedCreate(terms []Term) bool {
+func GovernedCreate(terms []termtypes.Term) bool {
 	for _, t := range terms {
 		if IsGovernedStatus(t.Status) {
 			return true
@@ -90,16 +91,16 @@ func GovernedCreate(terms []Term) bool {
 // governed status transition: an added or changed term moving to or from
 // forbidden or preferred, or a forbidden term removed. Terms are matched by
 // locale and lowercased text, the identity a change-set op names a term by.
-func GovernedUpdate(oldTerms, newTerms []Term) bool {
-	oldByKey := make(map[TermKey]Term, len(oldTerms))
+func GovernedUpdate(oldTerms, newTerms []termtypes.Term) bool {
+	oldByKey := make(map[termtypes.TermKey]termtypes.Term, len(oldTerms))
 	for _, t := range oldTerms {
-		oldByKey[TermIdentity(t)] = t
+		oldByKey[termtypes.TermIdentity(t)] = t
 	}
-	newByKey := make(map[TermKey]Term, len(newTerms))
+	newByKey := make(map[termtypes.TermKey]termtypes.Term, len(newTerms))
 	for _, t := range newTerms {
-		newByKey[TermIdentity(t)] = t
+		newByKey[termtypes.TermIdentity(t)] = t
 		from := model.TermStatus("")
-		if prev, ok := oldByKey[TermIdentity(t)]; ok {
+		if prev, ok := oldByKey[termtypes.TermIdentity(t)]; ok {
 			from = prev.Status
 		}
 		if IsGovernedTransition(from, t.Status) {
@@ -112,14 +113,4 @@ func GovernedUpdate(oldTerms, newTerms []Term) bool {
 		}
 	}
 	return false
-}
-
-// TermIdentity keys a term by locale and lowercased text.
-func TermIdentity(t Term) TermKey {
-	return TermKey{Locale: string(t.Locale), Text: strings.ToLower(t.Text)}
-}
-
-// TermKey is the key TermIdentity returns.
-type TermKey struct {
-	Locale, Text string
 }

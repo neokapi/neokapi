@@ -3,6 +3,8 @@ package terms_test
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +16,7 @@ import (
 // When that concept prefers "shopping cart", the word the person kept is
 // still what to say instead of basket.
 func TestReplacementPrefersTheKeptWord(t *testing.T) {
-	concepts := []terms.Concept{{ID: "cart", Terms: []terms.Term{
+	concepts := []termtypes.Concept{{ID: "cart", Terms: []termtypes.Term{
 		{Text: "shopping cart", Locale: "en", Status: model.TermPreferred},
 		{Text: "cart", Locale: "en", Status: model.TermAdmitted},
 	}}}
@@ -37,12 +39,12 @@ func TestReplacementPrefersTheKeptWord(t *testing.T) {
 // A discouraged term that names nothing of its own takes the concept's
 // preferred term; one with neither has no replacement.
 func TestReplacementFallsBackToThePreferredTerm(t *testing.T) {
-	c := terms.Concept{ID: "leverage", Terms: []terms.Term{
+	c := termtypes.Concept{ID: "leverage", Terms: []termtypes.Term{
 		{Text: "leverage", Locale: "en", Status: model.TermForbidden},
 	}}
 	assert.Empty(t, terms.Replacement(c, c.Terms[0]))
 
-	c.Terms = append(c.Terms, terms.Term{Text: "rely on", Locale: "en", Status: model.TermPreferred})
+	c.Terms = append(c.Terms, termtypes.Term{Text: "rely on", Locale: "en", Status: model.TermPreferred})
 	assert.Equal(t, "rely on", terms.Replacement(c, c.Terms[0]))
 
 	c.Terms[0].Note = terms.ReplacementNote("use")

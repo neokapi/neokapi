@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -125,7 +127,7 @@ func ComposeVoice(ctx context.Context, p *coreprofile.VoiceProfile, rc *project.
 // governing it and to its coordinates, read through the project's axes, and in
 // force at the point's instant. The zero point, which names no location,
 // keeps every concept.
-func Holding(concepts []terms.Concept, proj *project.KapiProject, point project.GovernancePoint, rc *project.ResolvedGovernance) []terms.Concept {
+func Holding(concepts []termtypes.Concept, proj *project.KapiProject, point project.GovernancePoint, rc *project.ResolvedGovernance) []termtypes.Concept {
 	if ZeroPoint(point) || rc == nil {
 		return concepts
 	}

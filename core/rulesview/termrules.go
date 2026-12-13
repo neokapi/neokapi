@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -37,7 +39,7 @@ type TermHit struct {
 //
 // The discouraged-first order is the useful one when the list is capped. A
 // rule a writer must not break outranks a word it may reuse.
-func TermsInForce(concepts []terms.Concept, locale model.LocaleID, at time.Time, limit int) ([]TermHit, int) {
+func TermsInForce(concepts []termtypes.Concept, locale model.LocaleID, at time.Time, limit int) ([]TermHit, int) {
 	var all []TermHit
 	for _, c := range concepts {
 		for _, t := range c.Terms {

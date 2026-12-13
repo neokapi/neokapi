@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"testing"
 	"time"
 
@@ -27,7 +29,6 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // anonymousProject creates an unclaimed project through the route kapi uses
@@ -129,7 +130,7 @@ func checkoutSegment(t *testing.T, key workspace.ProjectKey, writer string) (api
 	t.Helper()
 	ctx := t.Context()
 	co := openGateCheckout(t, key)
-	require.NoError(t, co.w.Terms().AddConcept(ctx, terms.Concept{ID: "c-forged", Terms: []terms.Term{{Text: "forged", Locale: "en"}}}))
+	require.NoError(t, co.w.Terms().AddConcept(ctx, termtypes.Concept{ID: "c-forged", Terms: []termtypes.Term{{Text: "forged", Locale: "en"}}}))
 	ops, err := co.ws.Select(ctx, workspace.OpQuery{Project: key, KindPrefix: projector.KindTerms})
 	require.NoError(t, err)
 	require.NotEmpty(t, ops)

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -18,7 +20,7 @@ import (
 // form. The terms slice is copied when any locale changes and shared when none
 // does, so a caller's concept is never rewritten under it. Every backend applies
 // it on the write path.
-func NormalizedConcept(c Concept) Concept {
+func NormalizedConcept(c termtypes.Concept) termtypes.Concept {
 	for i := range c.Terms {
 		if model.NormalizeLocale(c.Terms[i].Locale) == c.Terms[i].Locale &&
 			slices.Equal(NormalizeForms(c.Terms[i].Text, c.Terms[i].Forms), c.Terms[i].Forms) {
@@ -47,12 +49,12 @@ func sameLocale(a, b model.LocaleID) bool {
 // twice would leave the store saying something new. The comparison is over
 // the normalized concept's JSON, so a nil list and an empty one are the same,
 // and a field added to Concept later is compared without anyone listing it.
-func SameConcept(a, b Concept) bool {
-	canonical := func(c Concept) []byte {
+func SameConcept(a, b termtypes.Concept) bool {
+	canonical := func(c termtypes.Concept) []byte {
 		c = NormalizedConcept(c)
 		c.CreatedAt, c.UpdatedAt = time.Time{}, time.Time{}
 		if c.Source == "" {
-			c.Source = TermSourceTerminology // what the write path stores for an empty source
+			c.Source = termtypes.TermSourceTerminology // what the write path stores for an empty source
 		}
 		data, err := json.Marshal(c)
 		if err != nil {

@@ -6,13 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // These exercise the aggregates the Brand dashboard used to assemble
@@ -26,9 +27,9 @@ func seedAggregateConcepts(t *testing.T, h *kgHarness) {
 	t.Helper()
 	tb := h.tb(t)
 	add := func(id string, locales ...model.LocaleID) {
-		cp := terms.Concept{ID: id, Domain: "commerce", UpdatedAt: time.Now().UTC()}
+		cp := termtypes.Concept{ID: id, Domain: "commerce", UpdatedAt: time.Now().UTC()}
 		for _, locale := range locales {
-			cp.Terms = append(cp.Terms, terms.Term{
+			cp.Terms = append(cp.Terms, termtypes.Term{
 				Text: id + "-" + string(locale), Locale: locale, Status: model.TermPreferred,
 			})
 		}
@@ -43,11 +44,11 @@ func seedAggregateConcepts(t *testing.T, h *kgHarness) {
 func TestConceptStatusCountsBucketsInOneCall(t *testing.T) {
 	h := newKGHarness(t)
 	tb := h.tb(t)
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{ID: "a", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "a", Terms: []termtypes.Term{
 		{Text: "sign in", Locale: "en", Status: model.TermPreferred},
 		{Text: "log in", Locale: "en", Status: model.TermForbidden},
 	}}))
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{ID: "b", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "b", Terms: []termtypes.Term{
 		{Text: "cart", Locale: "en", Status: model.TermPreferred},
 	}}))
 
@@ -117,9 +118,9 @@ func TestListConceptsSortsByLastUpdate(t *testing.T) {
 	tb := h.tb(t)
 	now := time.Now().UTC()
 	for i, id := range []string{"oldest", "middle", "newest"} {
-		require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+		require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 			ID:        id,
-			Terms:     []terms.Term{{Text: id, Locale: "en", Status: model.TermApproved}},
+			Terms:     []termtypes.Term{{Text: id, Locale: "en", Status: model.TermApproved}},
 			CreatedAt: now,
 			UpdatedAt: now.Add(time.Duration(i) * time.Hour),
 		}))

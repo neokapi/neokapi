@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/storage"
 	fw "github.com/neokapi/neokapi/terms"
 )
@@ -21,14 +23,14 @@ import (
 // ProjectedConcept is one concept as the logs fold it: the concept, the stream
 // it was last put on, and its revision, which names what it was folded from.
 type ProjectedConcept struct {
-	Concept  fw.Concept
+	Concept  termtypes.Concept
 	Stream   string
 	Revision string
 }
 
 // ProjectedRelation is one relation as the logs fold it.
 type ProjectedRelation struct {
-	Relation fw.ConceptRelation
+	Relation termtypes.ConceptRelation
 	Stream   string
 }
 
@@ -136,7 +138,7 @@ func (tb *PostgresStore) putConceptRow(ctx context.Context, tx storage.Runner, p
 	}
 	source := concept.Source
 	if source == "" {
-		source = fw.TermSourceTerminology
+		source = termtypes.TermSourceTerminology
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO tb_concepts (id, workspace_id, stream, domain, definition, properties, source, do_not_translate, advisory, created_at, updated_at, revision)
@@ -155,7 +157,7 @@ func (tb *PostgresStore) putConceptRow(ctx context.Context, tx storage.Runner, p
 }
 
 // writeTerms replaces a concept's terms rows.
-func (tb *PostgresStore) writeTerms(ctx context.Context, tx storage.Runner, concept fw.Concept) error {
+func (tb *PostgresStore) writeTerms(ctx context.Context, tx storage.Runner, concept termtypes.Concept) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM tb_terms WHERE workspace_id = $1 AND concept_id = $2", tb.workspaceID, concept.ID); err != nil {
 		return fmt.Errorf("delete old terms: %w", err)
 	}
@@ -214,7 +216,7 @@ func (tb *PostgresStore) replaceRelations(ctx context.Context, tx storage.Runner
 	}
 	same := len(held) == len(want)
 	if same {
-		byID := map[string]fw.ConceptRelation{}
+		byID := map[string]termtypes.ConceptRelation{}
 		for _, r := range held {
 			byID[r.ID] = r
 		}
@@ -247,7 +249,7 @@ func (tb *PostgresStore) replaceRelations(ctx context.Context, tx storage.Runner
 }
 
 // sameRelation reports whether two relations say the same thing.
-func sameRelation(a, b fw.ConceptRelation) bool {
+func sameRelation(a, b termtypes.ConceptRelation) bool {
 	ja, _ := json.Marshal(struct {
 		S, T, R, N string
 		V          any

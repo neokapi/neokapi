@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // One answer recorded in two projects' logs stands or falls together: when
@@ -31,7 +32,7 @@ func TestAdmitAnswer_StandsOrFallsTogetherAcrossProjects(t *testing.T) {
 			ada.Elsewhere = map[string]platauth.Permission{other: platauth.PermViewContent | platauth.PermTranslate}
 			put := func(k workspace.ProjectKey, conceptID string) workspace.Op {
 				at = at.Add(time.Second)
-				op, err := projector.TermsWrite(k, at, projector.Origin{By: "test"}, projector.TermsChange{PutConcepts: []terms.Concept{{ID: conceptID}}})
+				op, err := projector.TermsWrite(k, at, projector.Origin{By: "test"}, projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: conceptID}}})
 				require.NoError(t, err)
 				op.ID = workspace.NewOpID(at, "")
 				return op

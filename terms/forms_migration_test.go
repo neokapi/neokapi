@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/storage"
 	"github.com/stretchr/testify/assert"
@@ -64,7 +66,7 @@ func TestSQLiteStore_NormalizedLookupAcrossMigration(t *testing.T) {
 	tb, err := NewSQLiteStore(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, tb.Close()) })
-	require.NoError(t, tb.AddConcept(ctx, Concept{ID: "new", Terms: []Term{{Text: "Café Au Lait", Locale: "en"}}}))
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "new", Terms: []termtypes.Term{{Text: "Café Au Lait", Locale: "en"}}}))
 	var key string
 	require.NoError(t, tb.DB().QueryRowContext(ctx, `SELECT text_normalized FROM tb_terms WHERE concept_id = 'new'`).Scan(&key))
 	require.Equal(t, "café au lait", key)

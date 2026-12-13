@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/state"
@@ -143,14 +145,14 @@ type Terms struct {
 var _ terms.Store = (*Terms)(nil)
 
 // AddConcept puts a concept.
-func (t *Terms) AddConcept(ctx context.Context, c terms.Concept) error {
+func (t *Terms) AddConcept(ctx context.Context, c termtypes.Concept) error {
 	return t.AddConceptWithStream(ctx, c, "")
 }
 
 // AddConceptWithStream puts a concept on a stream. A concept the store
 // already holds with the same content is left as it is, so reading one file
 // twice writes nothing the second time and moves no timestamp.
-func (t *Terms) AddConceptWithStream(ctx context.Context, c terms.Concept, stream string) error {
+func (t *Terms) AddConceptWithStream(ctx context.Context, c termtypes.Concept, stream string) error {
 	if c.ID == "" {
 		return terms.ErrConceptIDRequired
 	}
@@ -163,7 +165,7 @@ func (t *Terms) AddConceptWithStream(ctx context.Context, c terms.Concept, strea
 	if held, ok, err := t.GetConcept(ctx, c.ID); err == nil && ok && terms.SameConcept(held, c) {
 		return nil
 	}
-	return t.to.put(ctx, KindTerms, step{Stream: stream, PutConcepts: []terms.Concept{c}})
+	return t.to.put(ctx, KindTerms, step{Stream: stream, PutConcepts: []termtypes.Concept{c}})
 }
 
 // DeleteConcept removes a concept. Removing one the store does not hold
@@ -176,13 +178,13 @@ func (t *Terms) DeleteConcept(ctx context.Context, id string) error {
 }
 
 // AddRelation puts a relation between two concepts.
-func (t *Terms) AddRelation(ctx context.Context, rel terms.ConceptRelation) error {
+func (t *Terms) AddRelation(ctx context.Context, rel termtypes.ConceptRelation) error {
 	return t.AddRelationWithStream(ctx, rel, "")
 }
 
 // AddRelationWithStream puts a relation on a stream, after the checks the
 // store makes, so a relation the store would refuse is never recorded.
-func (t *Terms) AddRelationWithStream(ctx context.Context, rel terms.ConceptRelation, stream string) error {
+func (t *Terms) AddRelationWithStream(ctx context.Context, rel termtypes.ConceptRelation, stream string) error {
 	if err := terms.ValidateRelation(rel); err != nil {
 		return err
 	}
@@ -202,7 +204,7 @@ func (t *Terms) AddRelationWithStream(ctx context.Context, rel terms.ConceptRela
 			return fmt.Errorf("%s concept not found: %s", role, id)
 		}
 	}
-	return t.to.put(ctx, KindTerms, step{Stream: stream, PutRelations: []terms.ConceptRelation{rel}})
+	return t.to.put(ctx, KindTerms, step{Stream: stream, PutRelations: []termtypes.ConceptRelation{rel}})
 }
 
 // DeleteRelation removes a relation.

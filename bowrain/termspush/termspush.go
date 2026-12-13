@@ -20,6 +20,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
@@ -103,7 +105,7 @@ type Stores struct {
 
 // streamer is a terms store that files a concept under a stream.
 type streamer interface {
-	AddConceptWithStream(ctx context.Context, concept terms.Concept, stream string) error
+	AddConceptWithStream(ctx context.Context, concept termtypes.Concept, stream string) error
 }
 
 // Params name where the edits apply and who made them.
@@ -157,7 +159,7 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 	now := time.Now()
 
 	for _, c := range edits.Creates {
-		concept := terms.Concept{
+		concept := termtypes.Concept{
 			ID:         id.New(),
 			ProjectID:  c.ProjectID,
 			Domain:     c.Domain,
@@ -216,7 +218,7 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 	}
 
 	for _, a := range edits.RelationAdds {
-		rel := terms.ConceptRelation{
+		rel := termtypes.ConceptRelation{
 			ID:           id.New(),
 			SourceID:     a.SourceID,
 			TargetID:     a.Relation.TargetID,

@@ -5,12 +5,13 @@ package server
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,15 +39,15 @@ func TestEditorLookupTermsForBlock_TargetTerms(t *testing.T) {
 
 	tb, err := sqlterms.NewPostgresStoreFromDB(db, "acme")
 	require.NoError(t, err)
-	for _, c := range []terms.Concept{
-		{ID: "c-enc", Domain: "security", Terms: []terms.Term{
+	for _, c := range []termtypes.Concept{
+		{ID: "c-enc", Domain: "security", Terms: []termtypes.Term{
 			{Text: "encryption", Locale: "en", Status: model.TermApproved},
 			{Text: "cryptage", Locale: "fr", Status: model.TermForbidden},
 			{Text: "codage", Locale: "fr", Status: model.TermDeprecated},
 			{Text: "chiffrement", Locale: "fr", Status: model.TermApproved},
 			{Text: "chiffrage", Locale: "fr", Status: model.TermPreferred},
 		}},
-		{ID: "c-dash", Domain: "ui", Terms: []terms.Term{
+		{ID: "c-dash", Domain: "ui", Terms: []termtypes.Term{
 			{Text: "dashboard", Locale: "en", Status: model.TermApproved},
 		}},
 	} {

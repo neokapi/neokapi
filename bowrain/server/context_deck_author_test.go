@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,7 +22,6 @@ import (
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // importedTerm pushes, as p, what `kapi store import` and `kapi push` send
@@ -70,9 +71,9 @@ func pushImport(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind,
 // termsWriteOp is a checkout's terms write putting one concept.
 func termsWriteOp(t *testing.T, f *matrixFixture, id, source, target string, origin projector.Origin) workspace.Op {
 	t.Helper()
-	op, err := projector.TermsWrite(f.KeyA, time.Now(), origin, projector.TermsChange{PutConcepts: []terms.Concept{{
+	op, err := projector.TermsWrite(f.KeyA, time.Now(), origin, projector.TermsChange{PutConcepts: []termtypes.Concept{{
 		ID: id, Definition: "a body of work",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: source, Locale: "en", Status: model.TermApproved},
 			{Text: target, Locale: "nb", Status: model.TermApproved},
 		},
@@ -408,9 +409,9 @@ func TestContextDeck_ScanIdentityIsNotTheScans(t *testing.T) {
 	f := env.fixture(t)
 	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 
-	forged, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "push"}, projector.TermsChange{PutConcepts: []terms.Concept{{
+	forged, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "push"}, projector.TermsChange{PutConcepts: []termtypes.Concept{{
 		ID: "c-forged-candidate", Definition: "a place ships tie up",
-		Terms: []terms.Term{{Text: "wharf", Locale: "en", Status: model.TermProposed}},
+		Terms: []termtypes.Term{{Text: "wharf", Locale: "en", Status: model.TermProposed}},
 		Properties: map[string]string{
 			termcandidate.PropProposedBy: termcandidate.ScanIdentity,
 			termcandidate.PropProject:    f.A,
@@ -485,7 +486,7 @@ func TestContextDeck_ScanFilingIsTheScans(t *testing.T) {
 	// A member's write that puts the second candidate again.
 	cp, _, err := tb.GetConcept(t.Context(), res.Filed[1])
 	require.NoError(t, err)
-	op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "push"}, projector.TermsChange{PutConcepts: []terms.Concept{cp}})
+	op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "push"}, projector.TermsChange{PutConcepts: []termtypes.Concept{cp}})
 	require.NoError(t, err)
 	op.ID = workspace.NewOpID(time.Now(), "")
 	d := newDesktop(t, f.KeyA)

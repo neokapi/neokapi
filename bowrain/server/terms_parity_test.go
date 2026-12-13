@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/devenvtest"
 
 	"github.com/stretchr/testify/assert"
@@ -25,7 +27,6 @@ import (
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/facetest"
 	"github.com/neokapi/neokapi/host/facetest/fixture"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // One edit, made once in the web and once in kapi, is one history.
@@ -39,11 +40,11 @@ import (
 // context reconstructs the web approval as made under the context it names.
 func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	ctx := t.Context()
-	edited := func(c terms.Concept) terms.Concept {
-		c.Terms = append(c.Terms, terms.Term{Text: "kai", Locale: "nb", Status: model.TermApproved})
+	edited := func(c termtypes.Concept) termtypes.Concept {
+		c.Terms = append(c.Terms, termtypes.Term{Text: "kai", Locale: "nb", Status: model.TermApproved})
 		return c
 	}
-	var berth terms.Concept
+	var berth termtypes.Concept
 	for _, c := range fixture.Concepts() {
 		if c.ID == "c-berth" {
 			berth = c
@@ -198,8 +199,8 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 
 // termsByConcept is each concept's terms, by concept id, without the times a
 // store stamps.
-func termsByConcept(cs []terms.Concept) map[string][]terms.Term {
-	out := map[string][]terms.Term{}
+func termsByConcept(cs []termtypes.Concept) map[string][]termtypes.Term {
+	out := map[string][]termtypes.Term{}
 	for _, c := range cs {
 		out[c.ID] = c.Terms
 	}

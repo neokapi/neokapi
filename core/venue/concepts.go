@@ -3,7 +3,7 @@ package venue
 import (
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // TermEdit holds the fields an ordinary term edit can set.
@@ -31,7 +31,7 @@ type TermInfo struct {
 }
 
 // TermInfos projects all term fields onto the read API.
-func TermInfos(ts []terms.Term) []TermInfo {
+func TermInfos(ts []termtypes.Term) []TermInfo {
 	out := make([]TermInfo, len(ts))
 	for i, t := range ts {
 		out[i] = TermInfo{
@@ -44,8 +44,8 @@ func TermInfos(ts []terms.Term) []TermInfo {
 }
 
 // Term reconstructs the stored term with its governance fields.
-func (t TermInfo) Term() terms.Term {
-	return terms.Term{
+func (t TermInfo) Term() termtypes.Term {
+	return termtypes.Term{
 		Text: t.Text, Locale: model.LocaleID(t.Locale), Status: model.TermStatus(t.Status),
 		PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms,
 		CompetitorTerm: t.CompetitorTerm, Validity: t.Validity,
@@ -73,31 +73,31 @@ type ConceptInfo struct {
 	ProjectID string `json:"project_id,omitempty"`
 	// Projects are the projects the concept is limited to, empty for a
 	// concept of the whole workspace.
-	Projects       []string          `json:"projects,omitempty"`
-	Domain         string            `json:"domain"`
-	Definition     string            `json:"definition"`
-	DoNotTranslate bool              `json:"do_not_translate,omitempty"`
-	Source         terms.TermSource  `json:"source,omitempty"`
-	Advisory       bool              `json:"advisory,omitempty"`
-	Terms          []TermInfo        `json:"terms"`
-	Properties     map[string]string `json:"properties,omitempty"`
-	CreatedAt      string            `json:"created_at"`
-	UpdatedAt      string            `json:"updated_at"`
+	Projects       []string             `json:"projects,omitempty"`
+	Domain         string               `json:"domain"`
+	Definition     string               `json:"definition"`
+	DoNotTranslate bool                 `json:"do_not_translate,omitempty"`
+	Source         termtypes.TermSource `json:"source,omitempty"`
+	Advisory       bool                 `json:"advisory,omitempty"`
+	Terms          []TermInfo           `json:"terms"`
+	Properties     map[string]string    `json:"properties,omitempty"`
+	CreatedAt      string               `json:"created_at"`
+	UpdatedAt      string               `json:"updated_at"`
 	// Revision is the stored concept's revision when this was read. An
 	// update names it as its base revision.
 	Revision string `json:"revision,omitempty"`
 }
 
 // EditedTerms applies editable fields and keeps each matching term's validity and competitor flag.
-func EditedTerms(stored []terms.Term, edits []TermEdit) []terms.Term {
-	previous := make(map[terms.TermKey]terms.Term, len(stored))
+func EditedTerms(stored []termtypes.Term, edits []TermEdit) []termtypes.Term {
+	previous := make(map[termtypes.TermKey]termtypes.Term, len(stored))
 	for _, t := range stored {
-		previous[terms.TermIdentity(t)] = t
+		previous[termtypes.TermIdentity(t)] = t
 	}
-	result := make([]terms.Term, len(edits))
+	result := make([]termtypes.Term, len(edits))
 	for i, edit := range edits {
 		locale := model.LocaleID(edit.Locale)
-		key := terms.TermIdentity(terms.Term{Locale: locale, Text: edit.Text})
+		key := termtypes.TermIdentity(termtypes.Term{Locale: locale, Text: edit.Text})
 		t := previous[key]
 		t.Text = edit.Text
 		t.Locale = locale

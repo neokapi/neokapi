@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
@@ -69,7 +71,7 @@ func WordRuleCounts(rules []coreprofile.TermRule) (preferred, forbidden, competi
 
 // termLocales lists the distinct languages the concepts hold terms in, in
 // first-seen order.
-func termLocales(concepts []terms.Concept) []model.LocaleID {
+func termLocales(concepts []termtypes.Concept) []model.LocaleID {
 	var out []model.LocaleID
 	seen := map[model.LocaleID]bool{}
 	for _, c := range concepts {

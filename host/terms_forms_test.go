@@ -6,33 +6,34 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func expansionConcepts() []terms.Concept {
-	return []terms.Concept{
-		{ID: "alert", Terms: []terms.Term{
+func expansionConcepts() []termtypes.Concept {
+	return []termtypes.Concept{
+		{ID: "alert", Terms: []termtypes.Term{
 			{Text: "alert", Locale: "en", Status: model.TermPreferred},
 			{Text: "varsel", Locale: "nb", Status: model.TermPreferred},
 		}},
-		{ID: "berth", Terms: []terms.Term{
+		{ID: "berth", Terms: []termtypes.Term{
 			{Text: "berth", Locale: "en", Status: model.TermPreferred},
 			{Text: "kaiplass", Locale: "nb", Status: model.TermPreferred},
 			{Text: "Liegeplatz", Locale: "de", Status: model.TermPreferred},
 		}},
-		{ID: "vessel", Terms: []terms.Term{
+		{ID: "vessel", Terms: []termtypes.Term{
 			{Text: "vessel", Locale: "en"},
 			{Text: "fartøy", Locale: "nb", Forms: []string{"fartøyet"}},
 		}},
-		{ID: "compass", DoNotTranslate: true, Terms: []terms.Term{
+		{ID: "compass", DoNotTranslate: true, Terms: []termtypes.Term{
 			{Text: "Compass", Locale: "en"},
 			{Text: "Compass", Locale: "nb"},
 		}},
-		{ID: "notification", Terms: []terms.Term{
+		{ID: "notification", Terms: []termtypes.Term{
 			{Text: "notification", Locale: "en"},
 			{Text: "varsling", Locale: "nb"},
 		}},

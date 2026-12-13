@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -17,10 +19,10 @@ func (r singleTermsResolver) GetTB(string) (terms.Store, error) { return r.tb, n
 
 type recordingProposer struct {
 	workspace string
-	concepts  []terms.Concept
+	concepts  []termtypes.Concept
 }
 
-func (p *recordingProposer) ProposeConcept(_ context.Context, workspace, _ string, concept terms.Concept) (string, error) {
+func (p *recordingProposer) ProposeConcept(_ context.Context, workspace, _ string, concept termtypes.Concept) (string, error) {
 	p.workspace = workspace
 	p.concepts = append(p.concepts, concept)
 	return "cs-proposed", nil

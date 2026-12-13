@@ -12,12 +12,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/credentials/providerenv"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // `kapi voice check --ai` and `kapi terms expand` ask a model outside a run of
@@ -128,12 +129,12 @@ func TestTermsExpand_RedactsUnderTheProjectsDefaultPolicy(t *testing.T) {
 	isolateEgress(t)
 	run := func(t *testing.T, extra ...string) string {
 		t.Helper()
-		path := writeTermsBundle(t, []terms.Concept{
-			{ID: "prize", Terms: []terms.Term{
+		path := writeTermsBundle(t, []termtypes.Concept{
+			{ID: "prize", Terms: []termtypes.Term{
 				{Text: "Ada Lovelace Prize", Locale: "en"},
 				{Text: "Ada Lovelace-prisen", Locale: "nb"},
 			}},
-			{ID: "alert", Terms: []terms.Term{{Text: "alert", Locale: "en"}, {Text: "varsel", Locale: "nb"}}},
+			{ID: "alert", Terms: []termtypes.Term{{Text: "alert", Locale: "en"}, {Text: "varsel", Locale: "nb"}}},
 		})
 		sent := egressSent(t)
 		_, err := runTermsCmd(t, &App{}, append([]string{"expand", path, "-s", "en", "--provider", "demo", "--dry-run"}, extra...)...)

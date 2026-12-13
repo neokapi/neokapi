@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/check"
@@ -180,7 +182,7 @@ const (
 )
 
 // Apply writes the reach onto a concept's properties.
-func (r Reach) Apply(cp *terms.Concept) {
+func (r Reach) Apply(cp *termtypes.Concept) {
 	if cp.Properties == nil {
 		cp.Properties = map[string]string{}
 	}
@@ -197,7 +199,7 @@ func (r Reach) Apply(cp *terms.Concept) {
 }
 
 // ReachOf reads the reach a concept carries, and whether it carries one.
-func ReachOf(cp terms.Concept) (Reach, bool) {
+func ReachOf(cp termtypes.Concept) (Reach, bool) {
 	raw, ok := cp.Properties[PropReachBlocks]
 	if !ok {
 		return Reach{}, false

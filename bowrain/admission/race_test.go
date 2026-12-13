@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // Two admissions racing on one concept from two projects of a workspace are
@@ -33,10 +34,10 @@ func TestAdmit_RacingAdmissionsAreJudgedAgainstTheLandingTheyLandIn(t *testing.T
 			other := admission.Project{ID: otherID, Key: otherKey}
 
 			at = at.Add(time.Second)
-			first, err := projector.TermsWrite(otherKey, at, projector.Origin{By: "test"}, projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-race"}}})
+			first, err := projector.TermsWrite(otherKey, at, projector.Origin{By: "test"}, projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-race"}}})
 			require.NoError(t, err)
 			first.ID = workspace.NewOpID(at, "")
-			second := changeOp(t, projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-race"}}})
+			second := changeOp(t, projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-race"}}})
 
 			entered := make(chan struct{})
 			release := make(chan struct{})

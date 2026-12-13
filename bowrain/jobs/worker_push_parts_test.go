@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -31,7 +33,6 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A push carries its content, its terminology edits and its context ledger
@@ -168,7 +169,7 @@ func (e *partsEnv) blocks(t *testing.T) int {
 	return len(got)
 }
 
-func (e *partsEnv) concepts(t *testing.T) []terms.Concept {
+func (e *partsEnv) concepts(t *testing.T) []termtypes.Concept {
 	t.Helper()
 	got, err := e.termsStore(t).Concepts(t.Context())
 	require.NoError(t, err)
@@ -215,9 +216,9 @@ func partsTerms(t *testing.T, proposal bool) *apiclient.TermsEdits {
 		}},
 	}
 	if proposal {
-		payload, err := json.Marshal(knowledge.ConceptCreatePayload{Concept: terms.Concept{
+		payload, err := json.Marshal(knowledge.ConceptCreatePayload{Concept: termtypes.Concept{
 			ID:    "c-banned",
-			Terms: []terms.Term{{Text: "Click here", Locale: "en", Status: model.TermForbidden}},
+			Terms: []termtypes.Term{{Text: "Click here", Locale: "en", Status: model.TermForbidden}},
 		}})
 		require.NoError(t, err)
 		edits.Proposal = &apiclient.TermsProposal{
@@ -266,8 +267,8 @@ func TestPushParts_AllPartsLandTogether(t *testing.T) {
 		for _, op := range ops {
 			var body struct {
 				Steps []struct {
-					PutConcepts []terms.Concept  `json:"put_concepts"`
-					WidenRules  []workspace.Rule `json:"widen_rules"`
+					PutConcepts []termtypes.Concept `json:"put_concepts"`
+					WidenRules  []workspace.Rule    `json:"widen_rules"`
 				} `json:"steps"`
 			}
 			require.NoError(t, json.Unmarshal(op.Payload, &body))
@@ -370,8 +371,8 @@ func TestPushParts_AFailingPartRollsBackTheContent(t *testing.T) {
 		{
 			name: "a proposal computed against terminology that has moved",
 			setup: func(t *testing.T, e *partsEnv) {
-				require.NoError(t, e.termsStore(t).AddConcept(t.Context(), terms.Concept{
-					ID: "c-held", Terms: []terms.Term{{Text: "Held", Locale: "en", Status: model.TermApproved}},
+				require.NoError(t, e.termsStore(t).AddConcept(t.Context(), termtypes.Concept{
+					ID: "c-held", Terms: []termtypes.Term{{Text: "Held", Locale: "en", Status: model.TermApproved}},
 				}))
 			},
 			parts: func(t *testing.T) map[string]any {

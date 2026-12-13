@@ -3,6 +3,8 @@ package voicescope
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -13,12 +15,12 @@ import (
 func TestWordRules_ReadsOneLanguageOrEvery(t *testing.T) {
 	ctx := t.Context()
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "use", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "use", Terms: []termtypes.Term{
 		{Text: "use", Locale: "en", Status: model.TermPreferred},
 		{Text: "utilize", Locale: "en", Status: model.TermForbidden},
 		{Text: "utiliser", Locale: "fr", Status: model.TermForbidden},
 	}}))
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "globex", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "globex", Terms: []termtypes.Term{
 		{Text: "Globex", Locale: "en", Status: model.TermForbidden, CompetitorTerm: true},
 	}}))
 

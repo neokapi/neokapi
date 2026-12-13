@@ -11,11 +11,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -411,9 +412,9 @@ collections:
 	writeFixtureFile(t, beta, "de/app.json", `{"account": "Öffnen Sie Ihr Konto."}`)
 	writeFixtureFile(t, beta, "fr/missing.json", `{"account": "Ouvrez votre profil."}`)
 	writeFixtureFile(t, beta, "fr/kept.json", `{"account": "Ouvrez votre compte."}`)
-	writeConceptsBundle(t, filepath.Join(beta, project.RelStatePath(ktb.ConventionalName)), []terms.Concept{{
+	writeConceptsBundle(t, filepath.Join(beta, project.RelStatePath(ktb.ConventionalName)), []termtypes.Concept{{
 		ID: "konto",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Konto", Locale: model.LocaleGerman, Status: model.TermPreferred},
 			{Text: "compte", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},

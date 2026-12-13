@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -177,10 +178,10 @@ func seedConcept(t *testing.T, app *App, tab *TabInfo) {
 	t.Helper()
 	db, err := app.projectStore(app.getOpenProject(tab.ID))
 	require.NoError(t, err)
-	require.NoError(t, db.Terms().AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, db.Terms().AddConcept(context.Background(), termtypes.Concept{
 		ID:         "c-signin",
 		Definition: "Authenticating into the product.",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "sign in", Locale: "en-US", Status: model.TermPreferred},
 			{Text: "log in", Locale: "en-US", Status: model.TermForbidden},
 		},
@@ -291,10 +292,10 @@ func TestContextGovernsNarrowsTheTermsToOneLanguage(t *testing.T) {
 	seedConcept(t, app, tab)
 	db, err := app.projectStore(app.getOpenProject(tab.ID))
 	require.NoError(t, err)
-	require.NoError(t, db.Terms().AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, db.Terms().AddConcept(context.Background(), termtypes.Concept{
 		ID:         "c-cart",
 		Definition: "A container for items before checkout.",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "cart", Locale: "en-US", Status: model.TermPreferred},
 			{Text: "handlekurv", Locale: "nb-NO", Status: model.TermPreferred},
 			{Text: "Warenkorb", Locale: "de-DE", Status: model.TermPreferred},

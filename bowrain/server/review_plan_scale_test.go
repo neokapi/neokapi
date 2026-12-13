@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,7 +23,6 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The scale test seeds one project at the size of a large documentation
@@ -257,11 +258,11 @@ func seedPlanScaleProject(t *testing.T, s *Server, db *storage.PgDB, wsID string
 	tb, err := s.wsStores.getTerms(ctx, ws.Slug)
 	require.NoError(t, err)
 	for i := range planScaleConcepts {
-		c := terms.Concept{ID: fmt.Sprintf("c-%03d", i), Definition: "A concept of the scale project.",
-			Terms: []terms.Term{{Text: fmt.Sprintf("term%03d", i), Locale: "en", Status: model.TermPreferred}}}
+		c := termtypes.Concept{ID: fmt.Sprintf("c-%03d", i), Definition: "A concept of the scale project.",
+			Terms: []termtypes.Term{{Text: fmt.Sprintf("term%03d", i), Locale: "en", Status: model.TermPreferred}}}
 		for li, loc := range planScaleLocales {
 			if (i+li)%3 != 0 {
-				c.Terms = append(c.Terms, terms.Term{Text: fmt.Sprintf("%s-term%03d", loc, i), Locale: model.LocaleID(loc), Status: model.TermPreferred})
+				c.Terms = append(c.Terms, termtypes.Term{Text: fmt.Sprintf("%s-term%03d", loc, i), Locale: model.LocaleID(loc), Status: model.TermPreferred})
 			}
 		}
 		require.NoError(t, tb.AddConcept(ctx, c))

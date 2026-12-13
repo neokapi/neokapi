@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -13,7 +15,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A verdict pulled after the store applied the write it names makes the
@@ -133,7 +134,7 @@ func TestAVerdictIsMergedOnlyFromAGovernedRemote(t *testing.T) {
 	ctx := t.Context()
 	at := time.Now()
 	put, err := projector.TermsWrite(key, at, projector.Origin{}, projector.TermsChange{
-		PutConcepts: []terms.Concept{concept("c-berth", "berth", model.TermForbidden)},
+		PutConcepts: []termtypes.Concept{concept("c-berth", "berth", model.TermForbidden)},
 	})
 	require.NoError(t, err)
 	put.ID = workspace.NewOpID(at, "")
@@ -264,9 +265,9 @@ func TestAnUngovernedRemotesCheckpointIsNotInstalled(t *testing.T) {
 }
 
 // termsWriteAt is a terms write of one concept with an id minted at at.
-func termsWriteAt(t *testing.T, at time.Time, after string, c terms.Concept) workspace.Op {
+func termsWriteAt(t *testing.T, at time.Time, after string, c termtypes.Concept) workspace.Op {
 	t.Helper()
-	op, err := projector.TermsWrite(key, at, projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{c}})
+	op, err := projector.TermsWrite(key, at, projector.Origin{}, projector.TermsChange{PutConcepts: []termtypes.Concept{c}})
 	require.NoError(t, err)
 	op.ID = workspace.NewOpID(at, after)
 	return op

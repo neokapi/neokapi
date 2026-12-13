@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/model"
 	fw "github.com/neokapi/neokapi/terms"
@@ -288,7 +290,7 @@ func importExportedRow(ctx context.Context, st Store, row fw.ImportRow, fp strin
 
 // withImportRecord is c carrying the properties it is stored with, the
 // file's own over them, and the import's record: its fingerprint and its id.
-func withImportRecord(c fw.Concept, stored map[string]string, fp string, src ImportSource) fw.Concept {
+func withImportRecord(c termtypes.Concept, stored map[string]string, fp string, src ImportSource) termtypes.Concept {
 	props := maps.Clone(stored)
 	if props == nil {
 		props = map[string]string{}
@@ -304,7 +306,7 @@ func withImportRecord(c fw.Concept, stored map[string]string, fp string, src Imp
 // concept's domain, definition, flags and terms, in a fixed order. What a
 // later process adds (forms, properties, the scope a keep sets) is left out,
 // so only a change to what the file states counts as an edit.
-func importFingerprint(c fw.Concept) string {
+func importFingerprint(c termtypes.Concept) string {
 	type term struct {
 		Text, Locale, Status, Note, PartOfSpeech, Gender string
 		Competitor                                       bool
@@ -324,7 +326,7 @@ func importFingerprint(c fw.Concept) string {
 		Domain, Definition, Source string
 		DoNotTranslate, Advisory   bool
 		Terms                      []term
-	}{c.Domain, c.Definition, string(cmp.Or(c.Source, fw.TermSourceTerminology)), c.DoNotTranslate, c.Advisory, terms})
+	}{c.Domain, c.Definition, string(cmp.Or(c.Source, termtypes.TermSourceTerminology)), c.DoNotTranslate, c.Advisory, terms})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:12])
 }
@@ -340,7 +342,7 @@ func termKey(text string, locale model.LocaleID) termIdentity {
 	return termIdentity{model.NormalizeLocale(locale), strings.ToLower(strings.TrimSpace(text))}
 }
 
-func holdsTerm(c fw.Concept, key termIdentity) bool {
+func holdsTerm(c termtypes.Concept, key termIdentity) bool {
 	for _, t := range c.Terms {
 		if termKey(t.Text, t.Locale) == key {
 			return true

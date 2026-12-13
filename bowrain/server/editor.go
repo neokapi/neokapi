@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/billing"
@@ -1788,7 +1790,7 @@ func editorEntryToInfo(e memory.Entry, sourceLocale, targetLocale string) Memory
 	}
 }
 
-func editorConceptToInfo(c terms.Concept) ConceptInfoResponse {
+func editorConceptToInfo(c termtypes.Concept) ConceptInfoResponse {
 	projects := termscope.Projects(c)
 	projectID := c.ProjectID
 	if len(projects) == 1 {

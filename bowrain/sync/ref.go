@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/ref"
@@ -27,8 +29,8 @@ import (
 // reads. terms.Terminology satisfies it; a deployment with no workspace terms
 // store passes nil and publishes no terms component.
 type TermsSource interface {
-	Concepts(ctx context.Context) ([]terms.Concept, error)
-	ListRelations(ctx context.Context, scope *graph.Scope) ([]terms.ConceptRelation, error)
+	Concepts(ctx context.Context) ([]termtypes.Concept, error)
+	ListRelations(ctx context.Context, scope *graph.Scope) ([]termtypes.ConceptRelation, error)
 }
 
 // The real workspace terminology store satisfies the slice this file reads.

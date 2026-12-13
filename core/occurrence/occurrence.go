@@ -29,6 +29,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -177,7 +179,7 @@ func Find(ctx context.Context, src Sources, q Query) (*Result, error) {
 
 	blocks := map[string]bool{}
 	for _, t := range targets {
-		surfaces := terms.Term{Text: t.text, Forms: t.forms}.Surfaces()
+		surfaces := termtypes.Term{Text: t.text, Forms: t.forms}.Surfaces()
 		matcher := newMatcher(surfaces...)
 		err := eachSurfaceHit(ctx, src.Blocks, surfaces, blockstore.TextSearchOptions{
 			Collection: q.Collection,
@@ -286,7 +288,7 @@ func resolveSubject(ctx context.Context, tb terms.Terminology, subject string) (
 	return dedupeTargets(out), ids, nil
 }
 
-func termsOf(c terms.Concept) []target {
+func termsOf(c termtypes.Concept) []target {
 	out := make([]target, 0, len(c.Terms))
 	for _, t := range c.Terms {
 		out = append(out, target{conceptID: c.ID, text: t.Text, forms: t.Forms, locale: string(t.Locale)})
@@ -296,7 +298,7 @@ func termsOf(c terms.Concept) []target {
 
 // spells reports whether a normalized subject is the term's text or one of
 // its declared forms.
-func spells(t terms.Term, want string) bool {
+func spells(t termtypes.Term, want string) bool {
 	for _, s := range t.Surfaces() {
 		if terms.NormalizeTerm(s) == want {
 			return true

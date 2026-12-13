@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/knowledge"
@@ -75,7 +77,7 @@ func (s *Server) HandleWidenConcept(c *echo.Context) error {
 	// derived again from whatever the concept holds when it is written, so
 	// an edit saved in between stays.
 	found := true
-	_, widened, err := sqlterms.Rederive(ctx, tb, cid, "", func(concept terms.Concept, exists bool) (terms.Concept, bool, error) {
+	_, widened, err := sqlterms.Rederive(ctx, tb, cid, "", func(concept termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
 		found = exists
 		if !exists || !termscope.Widen(&concept) {
 			return concept, false, nil

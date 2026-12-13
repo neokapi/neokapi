@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -121,7 +123,7 @@ func validityFromFields(validFrom, validTo string, tags map[string]string) *grap
 }
 
 // relationToDTO converts a framework relation to its frontend DTO.
-func relationToDTO(r terms.ConceptRelation) RelationDTO {
+func relationToDTO(r termtypes.ConceptRelation) RelationDTO {
 	return RelationDTO{
 		ID:       r.ID,
 		SourceID: r.SourceID,
@@ -162,7 +164,7 @@ func (a *App) AddRelation(handle string, req AddRelationRequest) (RelationDTO, e
 	if !ok {
 		return RelationDTO{}, fmt.Errorf("terms handle %q not found", handle)
 	}
-	rel := terms.ConceptRelation{
+	rel := termtypes.ConceptRelation{
 		ID:           id.New(),
 		SourceID:     req.SourceID,
 		TargetID:     req.TargetID,

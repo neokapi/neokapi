@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,7 +22,7 @@ import (
 func TestRewrite_ADeleteNamesTheRevisionItRead(t *testing.T) {
 	ctx := context.Background()
 	st := termstest.Memory()
-	_, err := st.CreateConcept(ctx, fw.Concept{ID: "c1", Terms: []fw.Term{
+	_, err := st.CreateConcept(ctx, termtypes.Concept{ID: "c1", Terms: []termtypes.Term{
 		{Text: "utilize", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 	}}, "")
 	require.NoError(t, err)

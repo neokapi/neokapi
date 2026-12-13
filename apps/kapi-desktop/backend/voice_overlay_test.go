@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
@@ -50,7 +52,7 @@ func TestTermOverlay_CharacterReferences(t *testing.T) {
 	ctx := t.Context()
 	store := terms.NewInMemoryStore(terms.WithMaxConcepts(0))
 	for id, text := range map[string]string{"c1": "utilize", "c2": "next", "c3": "café"} {
-		if err := store.AddConcept(ctx, terms.Concept{ID: id, Terms: []terms.Term{{Text: text, Locale: "en", Status: model.TermApproved}}}); err != nil {
+		if err := store.AddConcept(ctx, termtypes.Concept{ID: id, Terms: []termtypes.Term{{Text: text, Locale: "en", Status: model.TermApproved}}}); err != nil {
 			t.Fatal(err)
 		}
 	}

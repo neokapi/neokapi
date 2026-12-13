@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/host"
@@ -23,11 +25,11 @@ import (
 // tests exercise the projection rather than a store implementation.
 type fakeTerms struct {
 	terms.Terminology
-	concepts []terms.Concept
+	concepts []termtypes.Concept
 	err      error
 }
 
-func (f fakeTerms) Search(context.Context, string, model.LocaleID, model.LocaleID, int, int) ([]terms.Concept, int, error) {
+func (f fakeTerms) Search(context.Context, string, model.LocaleID, model.LocaleID, int, int) ([]termtypes.Concept, int, error) {
 	if f.err != nil {
 		return nil, 0, f.err
 	}
@@ -50,13 +52,13 @@ func (f fakeMemory) SearchEntries(context.Context, memory.SearchParams) ([]memor
 // renameConcept is the case the whole model exists to serve: a term was
 // retired, another is preferred, and the retired one stays recognisable for a
 // while rather than forever.
-func renameConcept() terms.Concept {
+func renameConcept() termtypes.Concept {
 	until := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
-	return terms.Concept{
+	return termtypes.Concept{
 		ID:         "c-widget",
 		Domain:     "product",
 		Definition: "The unit users place on a dashboard.",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "gadget", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{
 				Text:   "widget",
@@ -73,7 +75,7 @@ func renameConcept() terms.Concept {
 
 func TestSearchContextAnswersTheRenameQuestion(t *testing.T) {
 	src := host.ContextSearchSources{
-		Terms: fakeTerms{concepts: []terms.Concept{renameConcept()}},
+		Terms: fakeTerms{concepts: []termtypes.Concept{renameConcept()}},
 		Scope: host.ScopeProject,
 	}
 
@@ -99,7 +101,7 @@ func TestSearchContextAnswersTheRenameQuestion(t *testing.T) {
 
 func TestSearchContextGroupsRatherThanMerges(t *testing.T) {
 	src := host.ContextSearchSources{
-		Terms: fakeTerms{concepts: []terms.Concept{renameConcept()}},
+		Terms: fakeTerms{concepts: []termtypes.Concept{renameConcept()}},
 		Memory: fakeMemory{entries: []memory.Entry{{
 			ID:          "m1",
 			HintSrcLang: model.LocaleEnglish,
@@ -227,7 +229,7 @@ func TestFormatTextNamesTheLocaleBehindEachVerdict(t *testing.T) {
 // it as approved, in one answer.
 func TestSearchContextFlagsPrecedentThatUsesARetiredTerm(t *testing.T) {
 	src := host.ContextSearchSources{
-		Terms: fakeTerms{concepts: []terms.Concept{renameConcept()}},
+		Terms: fakeTerms{concepts: []termtypes.Concept{renameConcept()}},
 		Memory: fakeMemory{entries: []memory.Entry{
 			{
 				ID:          "m-stale",

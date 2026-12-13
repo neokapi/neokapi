@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -49,17 +51,17 @@ type profileTermsFixture struct {
 	brand bool
 }
 
-var brandConcept = terms.Concept{
+var brandConcept = termtypes.Concept{
 	ID: "brand",
-	Terms: []terms.Term{
+	Terms: []termtypes.Term{
 		{Text: "KapiMart", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		{Text: "KapiMart", Locale: model.LocaleFrench, Status: model.TermPreferred},
 	},
 }
 
-var saveConcept = terms.Concept{
+var saveConcept = termtypes.Concept{
 	ID: "save",
-	Terms: []terms.Term{
+	Terms: []termtypes.Term{
 		{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		{Text: "Enregistrer", Locale: model.LocaleFrench, Status: model.TermPreferred},
 	},
@@ -97,7 +99,7 @@ func writeProfileTermsProject(t *testing.T, f profileTermsFixture) string {
 	if f.fixed {
 		pressTarget = "Enregistrer"
 	}
-	concepts := []terms.Concept{saveConcept}
+	concepts := []termtypes.Concept{saveConcept}
 	brandKey, brandTarget := "", ""
 	if f.brand {
 		concepts = append(concepts, brandConcept)
@@ -138,7 +140,7 @@ func writeFixtureFile(t *testing.T, root, rel, content string) {
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 }
 
-func writeConceptsBundle(t *testing.T, path string, concepts []terms.Concept) {
+func writeConceptsBundle(t *testing.T, path string, concepts []termtypes.Concept) {
 	t.Helper()
 	data, err := ktb.Marshal(ktb.FromConcepts(concepts))
 	require.NoError(t, err)

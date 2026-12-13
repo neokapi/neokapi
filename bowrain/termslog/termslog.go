@@ -38,6 +38,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -49,7 +51,6 @@ import (
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // Writer is the writer id the server's segments are named under
@@ -252,7 +253,7 @@ func ReadGated(ctx context.Context, r ObjectReader, g *Gate, projectID string, k
 // candidate is one project's version of a concept.
 type candidate struct {
 	project    string
-	concept    terms.Concept
+	concept    termtypes.Concept
 	stream     string
 	op         string
 	acceptedAt int64

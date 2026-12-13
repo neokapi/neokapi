@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -102,7 +104,7 @@ func TestRuleScope_AProfileFileScopesWhatItCarries(t *testing.T) {
 	require.True(t, found)
 
 	mem := terms.NewInMemoryStore()
-	require.NoError(t, scopedTerms(mem, "relaunch").AddConcept(t.Context(), terms.Concept{ID: "c1"}))
+	require.NoError(t, scopedTerms(mem, "relaunch").AddConcept(t.Context(), termtypes.Concept{ID: "c1"}))
 	held, err := mem.Concepts(t.Context())
 	require.NoError(t, err)
 	require.Len(t, held, 1)

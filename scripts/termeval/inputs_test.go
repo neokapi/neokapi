@@ -3,9 +3,9 @@ package main
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/neokapi/neokapi/terms/termtypes"
 
-	"github.com/neokapi/neokapi/terms"
+	"github.com/stretchr/testify/assert"
 )
 
 // TestWithForms_KeepsStoreForms pins that the reviewed forms add to what the
@@ -37,9 +37,9 @@ func TestWithForms_KeepsStoreForms(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			concepts := []terms.Concept{{
+			concepts := []termtypes.Concept{{
 				ID: "term:extract",
-				Terms: []terms.Term{
+				Terms: []termtypes.Term{
 					{Text: "extract", Locale: "en"},
 					{Text: "trekk ut", Locale: "nb", Forms: tt.store},
 				},

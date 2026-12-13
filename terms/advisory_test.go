@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,11 +17,11 @@ import (
 	"github.com/neokapi/neokapi/core/storage"
 )
 
-func advisoryUtilizeConcept() Concept {
-	return Concept{
+func advisoryUtilizeConcept() termtypes.Concept {
+	return termtypes.Concept{
 		ID:       "utilize",
 		Advisory: true,
-		Terms: []Term{
+		Terms: []termtypes.Term{
 			{Text: "utilize", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 			{Text: "use", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "utiliser", Locale: model.LocaleFrench, Status: model.TermForbidden},
@@ -27,17 +29,17 @@ func advisoryUtilizeConcept() Concept {
 	}
 }
 
-func advisoryLeverageConcept() Concept {
-	return Concept{
+func advisoryLeverageConcept() termtypes.Concept {
+	return termtypes.Concept{
 		ID: "leverage",
-		Terms: []Term{
+		Terms: []termtypes.Term{
 			{Text: "leverage", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 			{Text: "levier", Locale: model.LocaleFrench, Status: model.TermForbidden},
 		},
 	}
 }
 
-func advisoryFlags(concepts []Concept) map[string]bool {
+func advisoryFlags(concepts []termtypes.Concept) map[string]bool {
 	flags := map[string]bool{}
 	for _, c := range concepts {
 		flags[c.ID] = c.Advisory
@@ -220,9 +222,9 @@ func TestExportCSVImportsBack(t *testing.T) {
 	ctx := context.Background()
 	src := NewInMemoryStore()
 	advisory := advisoryUtilizeConcept()
-	advisory.Source = TermSourceBrandVocabulary
+	advisory.Source = termtypes.TermSourceBrandVocabulary
 	require.NoError(t, src.AddConcept(ctx, advisory))
-	require.NoError(t, src.AddConcept(ctx, Concept{ID: "globex", Terms: []Term{
+	require.NoError(t, src.AddConcept(ctx, termtypes.Concept{ID: "globex", Terms: []termtypes.Term{
 		{Text: "Globex", Locale: model.LocaleEnglish, Status: model.TermForbidden, CompetitorTerm: true},
 		{Text: "Globex", Locale: model.LocaleFrench, Status: model.TermForbidden, CompetitorTerm: true},
 	}}))
@@ -240,12 +242,12 @@ func TestExportCSVImportsBack(t *testing.T) {
 	require.Equal(t, 2, n)
 	got, err := dst.Concepts(ctx)
 	require.NoError(t, err)
-	byText := map[string]Concept{}
+	byText := map[string]termtypes.Concept{}
 	for _, c := range got {
 		byText[c.Terms[0].Text] = c
 	}
 	assert.True(t, byText["utilize"].Advisory, "an advisory concept imports back advisory")
-	assert.Equal(t, TermSourceBrandVocabulary, byText["utilize"].Source)
+	assert.Equal(t, termtypes.TermSourceBrandVocabulary, byText["utilize"].Source)
 	assert.False(t, byText["utilize"].Terms[0].CompetitorTerm)
 	assert.False(t, byText["Globex"].Advisory, "a competitor term imports back failing")
 	assert.True(t, byText["Globex"].Terms[0].CompetitorTerm, "a competitor term imports back a competitor")
@@ -277,23 +279,23 @@ func TestMarkingAdvisory(t *testing.T) {
 }
 
 func TestSourceWordRules(t *testing.T) {
-	concepts := []Concept{
-		{ID: "utilize", Terms: []Term{
+	concepts := []termtypes.Concept{
+		{ID: "utilize", Terms: []termtypes.Term{
 			{Text: "utilize", Locale: "en", Status: model.TermForbidden, Forms: []string{"utilizes"}},
 			{Text: "use", Locale: "en", Status: model.TermPreferred},
 			{Text: "utiliser", Locale: "fr", Status: model.TermForbidden},
 		}},
-		{ID: "advisory", Advisory: true, Terms: []Term{
+		{ID: "advisory", Advisory: true, Terms: []termtypes.Term{
 			{Text: "leverage", Locale: "en", Status: model.TermForbidden, Note: ReplacementNote("build on")},
 		}},
-		{ID: "retired", Terms: []Term{
+		{ID: "retired", Terms: []termtypes.Term{
 			{Text: "whitelist", Locale: "en", Status: model.TermDeprecated},
 			{Text: "allowlist", Locale: "en", Status: model.TermPreferred},
 		}},
-		{ID: "globex", Terms: []Term{
+		{ID: "globex", Terms: []termtypes.Term{
 			{Text: "Globex", Locale: "en", Status: model.TermApproved, CompetitorTerm: true, Note: "a rival"},
 		}},
-		{ID: "preferred-only", Terms: []Term{
+		{ID: "preferred-only", Terms: []termtypes.Term{
 			{Text: "sign in", Locale: "en", Status: model.TermPreferred},
 		}},
 	}
@@ -328,7 +330,7 @@ func TestPromoteAndDemoteRule(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, "3", c.Properties[PropPromotedFrom])
 		assert.Equal(t, []profile.TermRule{{Term: "utilize", Replacement: "use", ConceptID: c.ID}},
-			SourceWordRules([]Concept{c}, "en"), "the promoted term is forbidden with the correction as its replacement")
+			SourceWordRules([]termtypes.Concept{c}, "en"), "the promoted term is forbidden with the correction as its replacement")
 
 		changed, err = PromoteRule(ctx, store, "en", profile.SuggestedRule{Term: "utilize", Replacement: "use", CorrectionCount: 3})
 		require.NoError(t, err)
@@ -352,7 +354,7 @@ func TestPromoteAndDemoteRule(t *testing.T) {
 
 	t.Run("a promotion joining an existing concept leaves the concept when demoted", func(t *testing.T) {
 		store := NewInMemoryStore()
-		require.NoError(t, store.AddConcept(ctx, Concept{ID: "use", Terms: []Term{
+		require.NoError(t, store.AddConcept(ctx, termtypes.Concept{ID: "use", Terms: []termtypes.Term{
 			{Text: "use", Locale: "en", Status: model.TermPreferred},
 			{Text: "utiliser", Locale: "fr", Status: model.TermPreferred},
 		}}))

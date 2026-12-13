@@ -8,20 +8,21 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
-func revisionConcept(definition string) terms.Concept {
-	return terms.Concept{
+func revisionConcept(definition string) termtypes.Concept {
+	return termtypes.Concept{
 		ID:         "save",
 		Definition: definition,
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Lagre", Locale: "nb", Status: model.TermPreferred},
 		},

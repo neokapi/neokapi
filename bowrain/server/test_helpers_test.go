@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/jobs"
@@ -350,11 +352,11 @@ func (t *testTermStore) revisioned() sqlterms.Store {
 	return v.(sqlterms.Store)
 }
 
-func (t *testTermStore) AddConcept(ctx context.Context, concept terms.Concept) error {
+func (t *testTermStore) AddConcept(ctx context.Context, concept termtypes.Concept) error {
 	return t.revisioned().AddConcept(ctx, concept)
 }
 
-func (t *testTermStore) AddConceptWithStream(ctx context.Context, concept terms.Concept, stream string) error {
+func (t *testTermStore) AddConceptWithStream(ctx context.Context, concept termtypes.Concept, stream string) error {
 	return t.revisioned().AddConceptWithStream(ctx, concept, stream)
 }
 
@@ -386,15 +388,15 @@ func (t *testTermStore) DeleteConceptsAt(ctx context.Context, revs map[string]st
 	return t.revisioned().DeleteConceptsAt(ctx, revs)
 }
 
-func (t *testTermStore) GetConceptAt(ctx context.Context, id string) (terms.Concept, string, bool, error) {
+func (t *testTermStore) GetConceptAt(ctx context.Context, id string) (termtypes.Concept, string, bool, error) {
 	return t.revisioned().GetConceptAt(ctx, id)
 }
 
-func (t *testTermStore) CreateConcept(ctx context.Context, concept terms.Concept, stream string) (string, error) {
+func (t *testTermStore) CreateConcept(ctx context.Context, concept termtypes.Concept, stream string) (string, error) {
 	return t.revisioned().CreateConcept(ctx, concept, stream)
 }
 
-func (t *testTermStore) UpdateConcept(ctx context.Context, concept terms.Concept, stream, base string) (string, error) {
+func (t *testTermStore) UpdateConcept(ctx context.Context, concept termtypes.Concept, stream, base string) (string, error) {
 	return t.revisioned().UpdateConcept(ctx, concept, stream, base)
 }
 
@@ -402,15 +404,15 @@ func (t *testTermStore) ConceptRevisions(ctx context.Context, ids []string) (map
 	return t.revisioned().ConceptRevisions(ctx, ids)
 }
 
-func (t *testTermStore) SearchForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, _ string, _ []string, offset, limit int) ([]terms.Concept, int, error) {
+func (t *testTermStore) SearchForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, _ string, _ []string, offset, limit int) ([]termtypes.Concept, int, error) {
 	return t.Search(ctx, query, sourceLocale, targetLocale, offset, limit)
 }
 
-func (t *testTermStore) AddRelationWithStream(ctx context.Context, rel terms.ConceptRelation, _ string) error {
+func (t *testTermStore) AddRelationWithStream(ctx context.Context, rel termtypes.ConceptRelation, _ string) error {
 	return t.AddRelation(ctx, rel)
 }
 
-func (t *testTermStore) RelationsForStream(ctx context.Context, conceptID, _ string, _ []string, scope *graph.Scope) ([]terms.ConceptRelation, error) {
+func (t *testTermStore) RelationsForStream(ctx context.Context, conceptID, _ string, _ []string, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	return t.RelationsOf(ctx, conceptID, scope)
 }
 
@@ -418,19 +420,19 @@ func (t *testTermStore) RelationsForStream(ctx context.Context, conceptID, _ str
 // for the revision wrapper testTermStore writes through.
 type memoryStreams struct{ *terms.InMemoryStore }
 
-func (m memoryStreams) AddConceptWithStream(ctx context.Context, concept terms.Concept, _ string) error {
+func (m memoryStreams) AddConceptWithStream(ctx context.Context, concept termtypes.Concept, _ string) error {
 	return m.AddConcept(ctx, concept)
 }
 
-func (m memoryStreams) SearchForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, _ string, _ []string, offset, limit int) ([]terms.Concept, int, error) {
+func (m memoryStreams) SearchForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, _ string, _ []string, offset, limit int) ([]termtypes.Concept, int, error) {
 	return m.Search(ctx, query, sourceLocale, targetLocale, offset, limit)
 }
 
-func (m memoryStreams) AddRelationWithStream(ctx context.Context, rel terms.ConceptRelation, _ string) error {
+func (m memoryStreams) AddRelationWithStream(ctx context.Context, rel termtypes.ConceptRelation, _ string) error {
 	return m.AddRelation(ctx, rel)
 }
 
-func (m memoryStreams) RelationsForStream(ctx context.Context, conceptID, _ string, _ []string, scope *graph.Scope) ([]terms.ConceptRelation, error) {
+func (m memoryStreams) RelationsForStream(ctx context.Context, conceptID, _ string, _ []string, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	return m.RelationsOf(ctx, conceptID, scope)
 }
 
@@ -454,7 +456,7 @@ func withBase(body, rev string) string {
 // rewriteConcept replaces a stored concept at its current revision, as a
 // person who has just read it saves it. A framework store, which keeps no
 // revisions, is written over.
-func rewriteConcept(t *testing.T, store terms.Terminology, concept terms.Concept) {
+func rewriteConcept(t *testing.T, store terms.Terminology, concept termtypes.Concept) {
 	t.Helper()
 	tb, ok := store.(sqlterms.ConceptWriter)
 	if !ok {

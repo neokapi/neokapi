@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -124,7 +126,7 @@ collections:
 func writeTermsBundle(t *testing.T, path, id, preferred, forbidden string) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
-	data, err := ktb.Marshal(ktb.FromConcepts([]terms.Concept{{ID: id, Terms: []terms.Term{
+	data, err := ktb.Marshal(ktb.FromConcepts([]termtypes.Concept{{ID: id, Terms: []termtypes.Term{
 		{Text: preferred, Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		{Text: forbidden, Locale: model.LocaleEnglish, Status: model.TermForbidden},
 	}}}))
@@ -140,7 +142,7 @@ func writeTermsStore(t *testing.T, path, id, preferred, forbidden string) {
 	store, err := terms.NewSQLiteStore(path)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, store.Close()) }()
-	require.NoError(t, store.AddConcept(t.Context(), terms.Concept{ID: id, Terms: []terms.Term{
+	require.NoError(t, store.AddConcept(t.Context(), termtypes.Concept{ID: id, Terms: []termtypes.Term{
 		{Text: preferred, Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		{Text: forbidden, Locale: model.LocaleEnglish, Status: model.TermForbidden},
 	}}))

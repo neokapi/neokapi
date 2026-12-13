@@ -6,13 +6,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 )
 
@@ -221,9 +222,9 @@ func TestStalenessGate_AMobileTermRuleMakesTheBlockAtBothPointsStale(t *testing.
 	before := placedFingerprints(t, recipe, root)
 
 	msg := staleAfter(t, recipe, root, func() {
-		data, err := ktb.Marshal(ktb.FromConcepts([]terms.Concept{{ID: "done",
-			Properties: map[string]string{terms.PropProfile: "mobile"},
-			Terms: []terms.Term{
+		data, err := ktb.Marshal(ktb.FromConcepts([]termtypes.Concept{{ID: "done",
+			Properties: map[string]string{termtypes.PropProfile: "mobile"},
+			Terms: []termtypes.Term{
 				{Text: "Done", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: "OK", Locale: model.LocaleFrench, Status: model.TermPreferred},
 			}}}))

@@ -7,11 +7,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -301,9 +302,9 @@ func TestForgetProjectsUnder_StartsTheProjectsThereAfresh(t *testing.T) {
 			[]byte("version: v1\nname: "+filepath.Base(root)+"\n"), 0o644))
 		p, err := a.Projector(ctx, root)
 		require.NoError(t, err)
-		require.NoError(t, p.Terms().AddConcept(ctx, terms.Concept{
+		require.NoError(t, p.Terms().AddConcept(ctx, termtypes.Concept{
 			ID:    "c-dashboard",
-			Terms: []terms.Term{{Text: "dashboard", Locale: model.LocaleEnglish}},
+			Terms: []termtypes.Term{{Text: "dashboard", Locale: model.LocaleEnglish}},
 		}))
 	}
 	concepts := func(root string) int {
@@ -349,9 +350,9 @@ func TestForgetProjectsUnder_ReachesProjectsNoStoreIsOpenOn(t *testing.T) {
 			[]byte("version: v1\nname: "+filepath.Base(root)+"\n"), 0o644))
 		p, err := a.Projector(ctx, root)
 		require.NoError(t, err)
-		require.NoError(t, p.Terms().AddConcept(ctx, terms.Concept{
+		require.NoError(t, p.Terms().AddConcept(ctx, termtypes.Concept{
 			ID:    "c-dashboard",
-			Terms: []terms.Term{{Text: "dashboard", Locale: model.LocaleEnglish}},
+			Terms: []termtypes.Term{{Text: "dashboard", Locale: model.LocaleEnglish}},
 		}))
 	}
 	first := &App{}
@@ -396,9 +397,9 @@ func TestForgetProjectsUnder_ForgetsAProjectWhole(t *testing.T) {
 	}
 	p, err := a.Projector(ctx, one)
 	require.NoError(t, err)
-	require.NoError(t, p.Terms().AddConcept(ctx, terms.Concept{
+	require.NoError(t, p.Terms().AddConcept(ctx, termtypes.Concept{
 		ID:    "c-dashboard",
-		Terms: []terms.Term{{Text: "dashboard", Locale: model.LocaleEnglish}},
+		Terms: []termtypes.Term{{Text: "dashboard", Locale: model.LocaleEnglish}},
 	}))
 	concepts := func(root string) int {
 		db, err := a.ProjectDB(ctx, root)

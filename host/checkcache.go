@@ -18,6 +18,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextnav"
@@ -26,7 +28,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/core/version"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The check cache keeps each source file's contribution to a whole-project
@@ -710,7 +711,7 @@ func (c *checkCache) hashFile(native string) (string, error) {
 
 // conceptsFingerprint is a digest of the concepts a terms store is built from,
 // in the order it is built.
-func conceptsFingerprint(concepts []terms.Concept) string {
+func conceptsFingerprint(concepts []termtypes.Concept) string {
 	return digestJSON(concepts)
 }
 

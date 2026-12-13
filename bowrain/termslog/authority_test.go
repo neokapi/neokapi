@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,7 +17,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // authorityFixture is the harbour workspace with permissions that differ by
@@ -79,8 +80,8 @@ func storeRaw(t *testing.T, cs *bstore.PostgresStore, projectID, writer string, 
 	}
 }
 
-func putIn(key workspace.ProjectKey, c terms.Concept) (workspace.Op, error) {
-	return projector.TermsWrite(key, time.Now(), projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{c}})
+func putIn(key workspace.ProjectKey, c termtypes.Concept) (workspace.Op, error) {
+	return projector.TermsWrite(key, time.Now(), projector.Origin{}, projector.TermsChange{PutConcepts: []termtypes.Concept{c}})
 }
 
 // A widening lands in every project, so it needs manage_terms on the

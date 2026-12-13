@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/require"
@@ -18,7 +20,7 @@ func mustCount(t *testing.T, tb terms.Terminology) int {
 }
 
 // mustGetConcept returns (concept, ok), failing the test on a query error.
-func mustGetConcept(t *testing.T, tb terms.Terminology, id string) (terms.Concept, bool) {
+func mustGetConcept(t *testing.T, tb terms.Terminology, id string) (termtypes.Concept, bool) {
 	t.Helper()
 	c, ok, err := tb.GetConcept(context.Background(), id)
 	require.NoError(t, err)
@@ -26,7 +28,7 @@ func mustGetConcept(t *testing.T, tb terms.Terminology, id string) (terms.Concep
 }
 
 // mustConcepts returns all concepts, failing the test on error.
-func mustConcepts(t *testing.T, tb terms.Terminology) []terms.Concept {
+func mustConcepts(t *testing.T, tb terms.Terminology) []termtypes.Concept {
 	t.Helper()
 	c, err := tb.Concepts(context.Background())
 	require.NoError(t, err)
@@ -50,7 +52,7 @@ func mustLookupAll(t *testing.T, tb terms.Terminology, src string, opts terms.Lo
 }
 
 // mustSearch returns (concepts, total), failing the test on error.
-func mustSearch(t *testing.T, tb terms.Terminology, query string, src, tgt model.LocaleID, offset, limit int) ([]terms.Concept, int) {
+func mustSearch(t *testing.T, tb terms.Terminology, query string, src, tgt model.LocaleID, offset, limit int) ([]termtypes.Concept, int) {
 	t.Helper()
 	c, total, err := tb.Search(context.Background(), query, src, tgt, offset, limit)
 	require.NoError(t, err)
@@ -58,7 +60,7 @@ func mustSearch(t *testing.T, tb terms.Terminology, query string, src, tgt model
 }
 
 // mustSearchForStream returns (concepts, total), failing the test on error.
-func mustSearchForStream(t *testing.T, tb terms.Store, query string, src, tgt model.LocaleID, stream string, chain []string, offset, limit int) ([]terms.Concept, int) {
+func mustSearchForStream(t *testing.T, tb terms.Store, query string, src, tgt model.LocaleID, stream string, chain []string, offset, limit int) ([]termtypes.Concept, int) {
 	t.Helper()
 	c, total, err := tb.SearchForStream(context.Background(), query, src, tgt, stream, chain, offset, limit)
 	require.NoError(t, err)

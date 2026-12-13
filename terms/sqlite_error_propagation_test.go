@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
@@ -22,11 +24,11 @@ func seedConcepts(t *testing.T, tb *terms.SQLiteStore, n int) {
 	t.Helper()
 	ctx := context.Background()
 	for i := range n {
-		require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+		require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 			ID:         fmt.Sprintf("c%04d", i),
 			Domain:     "software",
 			Definition: fmt.Sprintf("Concept number %d", i),
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: fmt.Sprintf("Term %d", i), Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: fmt.Sprintf("Terme %d", i), Locale: model.LocaleFrench, Status: model.TermPreferred},
 			},

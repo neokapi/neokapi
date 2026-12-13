@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/knowledge"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // proposeGovernedChange opens a change-set holding ops and submits it for review.
@@ -74,7 +75,7 @@ func (s *Server) pinDeleteRevision(ctx context.Context, wsSlug string, op *knowl
 }
 
 // conceptCreateOp is the op that proposes creating concept.
-func conceptCreateOp(concept terms.Concept) (knowledge.ChangeSetOp, error) {
+func conceptCreateOp(concept termtypes.Concept) (knowledge.ChangeSetOp, error) {
 	payload, err := json.Marshal(knowledge.ConceptCreatePayload{Concept: concept})
 	if err != nil {
 		return knowledge.ChangeSetOp{}, fmt.Errorf("encode concept %s: %w", concept.ID, err)

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
@@ -144,9 +146,9 @@ defaults:
 // seedProjectTerms puts one en→fr concept into the PROJECT's own store.
 func seedProjectTerms(t *testing.T, root string) {
 	t.Helper()
-	seedTermsStore(t, root, terms.Concept{
+	seedTermsStore(t, root, termtypes.Concept{
 		ID: "c1",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Enregistrer", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},
@@ -154,7 +156,7 @@ func seedProjectTerms(t *testing.T, root string) {
 }
 
 // seedTermsStore writes concepts into the terms store of the project at root.
-func seedTermsStore(t *testing.T, root string, concepts ...terms.Concept) {
+func seedTermsStore(t *testing.T, root string, concepts ...termtypes.Concept) {
 	t.Helper()
 	withProjectStore(t, root, func(db *projectdb.DB) {
 		for _, c := range concepts {
@@ -199,9 +201,9 @@ defaults:
   source_language: en
   target_languages: [fr]
 `)
-	seedTermsStore(t, root, terms.Concept{
+	seedTermsStore(t, root, termtypes.Concept{
 		ID: "c1",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "ship", Locale: model.LocaleEnglish, Status: model.TermDeprecated},
 			{Text: "vessel", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "navire", Locale: model.LocaleFrench, Status: model.TermPreferred},
@@ -246,9 +248,9 @@ collections:
 	dbPath := namedTermStorePath(t, "brand-terms")
 	tb, err := terms.NewSQLiteStore(dbPath)
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c1",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Cancel", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Annuler", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},
@@ -287,9 +289,9 @@ defaults:
 	named := filepath.Join(t.TempDir(), "named.db")
 	tb, err := terms.NewSQLiteStore(named)
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c1",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Cancel", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Annuler", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},

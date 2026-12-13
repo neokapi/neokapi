@@ -7,8 +7,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
-	fw "github.com/neokapi/neokapi/terms"
 )
 
 // Interleaved returns st with edit run once per concept, right after a writer
@@ -26,7 +27,7 @@ type interleaved struct {
 	done map[string]bool
 }
 
-func (s *interleaved) GetConceptAt(ctx context.Context, id string) (fw.Concept, string, bool, error) {
+func (s *interleaved) GetConceptAt(ctx context.Context, id string) (termtypes.Concept, string, bool, error) {
 	c, rev, ok, err := s.Store.GetConceptAt(ctx, id)
 	if err != nil || !ok {
 		return c, rev, ok, err
@@ -44,7 +45,7 @@ func (s *interleaved) GetConceptAt(ctx context.Context, id string) (fw.Concept, 
 // GetConcept lands the edit once, right after the first read of the
 // concept, as GetConceptAt does: a writer that reads without the revision
 // meets the same race.
-func (s *interleaved) GetConcept(ctx context.Context, id string) (fw.Concept, bool, error) {
+func (s *interleaved) GetConcept(ctx context.Context, id string) (termtypes.Concept, bool, error) {
 	c, ok, err := s.Store.GetConcept(ctx, id)
 	if err != nil || !ok {
 		return c, ok, err

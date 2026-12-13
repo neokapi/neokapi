@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/model"
@@ -160,11 +162,11 @@ func fileTermForms(ctx context.Context, tb terms.Terminology, proposals []expand
 		// a person's edit saved while the job ran stays, with the forms on
 		// top (sqlterms.Rederive).
 		n := 0
-		_, wrote, err := sqlterms.Rederive(ctx, w, cid, "", func(cp terms.Concept, exists bool) (terms.Concept, bool, error) {
+		_, wrote, err := sqlterms.Rederive(ctx, w, cid, "", func(cp termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
 			if !exists {
 				return cp, false, nil
 			}
-			one := []terms.Concept{cp}
+			one := []termtypes.Concept{cp}
 			changed, added := expand.Apply(one, byConcept[cid], false)
 			n = added
 			return one[0], changed[cid], nil

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,9 +66,9 @@ func newScopeFixture(t *testing.T, open func(t *testing.T) terms.Store) scopeFix
 		ContentStore: cs, wsStores: newWorkspaceStores(), KnowledgeStore: newFakeKnowledgeStore(),
 	}
 	srv.wsStores.termsFactory = func() terms.Store { return tb }
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c-legacy", Definition: "The store of source and target pairs.",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "content memory", Locale: "en", Status: model.TermPreferred},
 			{Text: "mémoire de contenu", Locale: "fr", Status: model.TermPreferred},
 		},
@@ -193,7 +195,7 @@ func TestTermScope_KeptTermAppliesInItsProject(t *testing.T) {
 			require.True(t, ok)
 			assert.Equal(t, []string{f.a}, termscope.Projects(cp), "keeping limits the term to its project")
 			// A rendering, so the translate prompt has a rule to carry.
-			cp.Terms = append(cp.Terms, terms.Term{Text: "graphe de flux", Locale: "fr", Status: model.TermPreferred})
+			cp.Terms = append(cp.Terms, termtypes.Term{Text: "graphe de flux", Locale: "fr", Status: model.TermPreferred})
 			rewriteConcept(t, f.tb, cp)
 
 			assert.Equal(t, everywhere, f.governs(t, f.a, cid, "Flowgraph"), "the term governs the project it was kept in")
@@ -224,8 +226,8 @@ func TestTermScope_KeptTermAppliesInItsProject(t *testing.T) {
 func TestTermScope_KeepLimitsUnscopedCandidate(t *testing.T) {
 	f := newScopeFixture(t, scopeBackends[0].open)
 	ctx := t.Context()
-	require.NoError(t, f.tb.AddConcept(ctx, terms.Concept{
-		ID: "c-open", Terms: []terms.Term{{Text: "Dashpanel", Locale: "en", Status: model.TermProposed}},
+	require.NoError(t, f.tb.AddConcept(ctx, termtypes.Concept{
+		ID: "c-open", Terms: []termtypes.Term{{Text: "Dashpanel", Locale: "en", Status: model.TermProposed}},
 		Properties: map[string]string{termcandidate.PropProposedBy: termcandidate.ScanIdentity},
 	}))
 	card := deckCardWhere(t, readContextDeck(t, f.e, f.b, ""), candidateCard("c-open"))
@@ -253,12 +255,12 @@ func TestTermScope_WidenNeedsManageTerms(t *testing.T) {
 // TestTermScope_ProposalsCountOnlyTheProjectsTerms: the automatic proposal
 // job of project B waits for no concept limited to project A.
 func TestTermScope_ProposalsCountOnlyTheProjectsTerms(t *testing.T) {
-	cand := func(cid string, projects ...string) terms.Concept {
-		cp := terms.Concept{ID: cid, Terms: []terms.Term{{Text: cid, Locale: "en", Status: model.TermPreferred}}}
+	cand := func(cid string, projects ...string) termtypes.Concept {
+		cp := termtypes.Concept{ID: cid, Terms: []termtypes.Term{{Text: cid, Locale: "en", Status: model.TermPreferred}}}
 		termscope.Limit(&cp, projects...)
 		return cp
 	}
-	concepts := []terms.Concept{cand("all"), cand("in-a", "a"), cand("in-ab", "a", "b")}
+	concepts := []termtypes.Concept{cand("all"), cand("in-a", "a"), cand("in-ab", "a", "b")}
 	a := &platstore.Project{ID: "a", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}}
 	b := &platstore.Project{ID: "b", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}}
 	assert.Equal(t, 3, termProposalsWaiting(concepts, a))

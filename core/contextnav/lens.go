@@ -8,13 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A lens summarises one kind of node: concepts, voice profiles, the people,
@@ -203,7 +204,7 @@ type TermUseIndex interface {
 // ConceptReader reads one concept from the terms store, for its label and its
 // status.
 type ConceptReader interface {
-	GetConcept(ctx context.Context, id string) (terms.Concept, bool, error)
+	GetConcept(ctx context.Context, id string) (termtypes.Concept, bool, error)
 }
 
 // TallyBy is how a decision tally groups the ledger.
@@ -538,7 +539,7 @@ func termsLens(ctx context.Context, src Sources, scope *lensScope, req LensReque
 			fmt.Sprintf("status: %s does not read its terms store here; each concept is graded by the spellings its uses reached for.", src.venue()))
 	}
 	spelled := map[string]string{}
-	concepts := map[string]terms.Concept{}
+	concepts := map[string]termtypes.Concept{}
 	for i, t := range tallies {
 		if src.Concepts == nil || i >= MaxLensLimit {
 			break
@@ -628,7 +629,7 @@ func termsLens(ctx context.Context, src Sources, scope *lensScope, req LensReque
 // discouraged, suggested when its spellings are only proposed, and approved
 // otherwise. A concept the store does not hold is graded by the spellings its
 // uses reached for: forbidden when every use broke it.
-func conceptGroup(c terms.Concept, known bool, t TermUseTally, source model.LocaleID) string {
+func conceptGroup(c termtypes.Concept, known bool, t TermUseTally, source model.LocaleID) string {
 	if !known {
 		if t.Blocks > 0 && t.Breaks == t.Blocks {
 			return TermGroupForbidden
@@ -638,7 +639,7 @@ func conceptGroup(c terms.Concept, known bool, t TermUseTally, source model.Loca
 	if c.DoNotTranslate {
 		return TermGroupNeverTranslate
 	}
-	var spellings []terms.Term
+	var spellings []termtypes.Term
 	if source != "" {
 		for _, term := range c.Terms {
 			if baseLanguage(term.Locale) == baseLanguage(source) {

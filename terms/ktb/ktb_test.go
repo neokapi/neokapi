@@ -5,9 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,14 +18,14 @@ import (
 // Properties map — alongside the standard definition/domain/status/POS fields.
 // Built in canonical form (concepts id-sorted, terms locale/text-sorted, UTC
 // times) so it equals the deterministic round-trip output directly.
-func richConcepts() []terms.Concept {
+func richConcepts() []termtypes.Concept {
 	t0 := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
-	return []terms.Concept{
+	return []termtypes.Concept{
 		{
 			ID: "c-1", ProjectID: "proj-1", Domain: "software",
 			Definition: "the primary call to action",
-			Source:     terms.TermSourceBrandVocabulary,
-			Terms: []terms.Term{
+			Source:     termtypes.TermSourceBrandVocabulary,
+			Terms: []termtypes.Term{
 				{Text: "Get started", Locale: "en", Status: model.TermStatus("preferred"), PartOfSpeech: "verb", Note: "imperative"},
 				{Text: "Los geht's", Locale: "de", Status: model.TermStatus("approved"), Gender: "neuter", Forms: []string{"Los gehts"}},
 			},
@@ -33,8 +34,8 @@ func richConcepts() []terms.Concept {
 		},
 		{
 			ID: "c-2", Domain: "brand",
-			Source: terms.TermSourceTerminology,
-			Terms: []terms.Term{
+			Source: termtypes.TermSourceTerminology,
+			Terms: []termtypes.Term{
 				{Text: "CompetitorCorp", Locale: "en", Status: model.TermStatus("forbidden"), CompetitorTerm: true},
 			},
 			CreatedAt: t0, UpdatedAt: t0,
@@ -46,11 +47,11 @@ func richConcepts() []terms.Concept {
 // market-tagged validity, and a time-bounded validity authored in a non-UTC
 // zone (so canonicalization has something to normalize). Built id-sorted so
 // the UTC-normalized form equals the deterministic round-trip output.
-func richRelations() []terms.ConceptRelation {
+func richRelations() []termtypes.ConceptRelation {
 	t0 := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
 	oslo := time.FixedZone("Europe/Oslo", 2*60*60)
 	from := time.Date(2026, 7, 1, 12, 0, 0, 0, oslo)
-	return []terms.ConceptRelation{
+	return []termtypes.ConceptRelation{
 		{
 			ID: "r-1", SourceID: "c-2", TargetID: "c-1",
 			RelationType: graph.LabelUseInstead, Note: "renamed at launch",
@@ -94,7 +95,7 @@ func TestMarshalIsDeterministic(t *testing.T) {
 	concepts := richConcepts()
 	a, err := Marshal(FromConcepts(concepts))
 	require.NoError(t, err)
-	reversed := []terms.Concept{concepts[1], concepts[0]}
+	reversed := []termtypes.Concept{concepts[1], concepts[0]}
 	b, err := Marshal(FromConcepts(reversed))
 	require.NoError(t, err)
 	assert.Equal(t, string(a), string(b), "Marshal must be order-independent and deterministic")
@@ -132,7 +133,7 @@ func TestMarshalRelationsDeterministic(t *testing.T) {
 	require.NoError(t, err)
 
 	fileB := FromConcepts(richConcepts())
-	fileB.Relations = []terms.ConceptRelation{rels[1], rels[0]}
+	fileB.Relations = []termtypes.ConceptRelation{rels[1], rels[0]}
 	b, err := Marshal(fileB)
 	require.NoError(t, err)
 	assert.Equal(t, string(a), string(b), "relation order must not affect the bytes")
@@ -142,7 +143,7 @@ func TestMarshalRelationsDeterministic(t *testing.T) {
 	c, err := Marshal(fileNil)
 	require.NoError(t, err)
 	fileEmpty := FromConcepts(richConcepts())
-	fileEmpty.Relations = []terms.ConceptRelation{}
+	fileEmpty.Relations = []termtypes.ConceptRelation{}
 	d, err := Marshal(fileEmpty)
 	require.NoError(t, err)
 	assert.Equal(t, string(c), string(d))

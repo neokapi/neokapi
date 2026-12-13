@@ -5,13 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // JSONStore is the JSON-serializable representation of a terms store.
 type JSONStore struct {
-	Name     string    `json:"name"`
-	Version  string    `json:"version"`
-	Concepts []Concept `json:"concepts"`
+	Name     string              `json:"name"`
+	Version  string              `json:"version"`
+	Concepts []termtypes.Concept `json:"concepts"`
 	// Revisions is the revision each concept had when the file was
 	// exported, by id, from a store that keeps revisions. Importing the file
 	// back applies each concept as an edit at that revision, and a concept

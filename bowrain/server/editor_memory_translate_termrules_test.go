@@ -3,6 +3,8 @@ package server
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -62,9 +64,9 @@ func TestEditorMemoryTranslate_TermRules(t *testing.T) {
 		wsStores.memoryFactory = func(string) memory.Store { return tm }
 		tb := terms.NewInMemoryStore()
 		if governed {
-			require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+			require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 				ID: "c-dashboard",
-				Terms: []terms.Term{
+				Terms: []termtypes.Term{
 					{Text: "dashboard", Locale: "en", Status: model.TermPreferred},
 					{Text: "tableau de bord", Locale: "fr", Status: model.TermPreferred},
 				},

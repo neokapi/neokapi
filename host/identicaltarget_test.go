@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -13,7 +15,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A target identical to its source is a heuristic's guess at "nobody translated
@@ -57,9 +58,9 @@ collections:
 
 	if dnt {
 		seedProjectStore(t, root, func(db *projectdb.DB) {
-			require.NoError(t, db.Terms().AddConcept(t.Context(), terms.Concept{
+			require.NoError(t, db.Terms().AddConcept(t.Context(), termtypes.Concept{
 				ID: "brand",
-				Terms: []terms.Term{
+				Terms: []termtypes.Term{
 					{Text: "Compass", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 					{Text: "Compass", Locale: model.LocaleID("nb"), Status: model.TermPreferred},
 				},

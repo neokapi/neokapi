@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
@@ -359,7 +361,7 @@ func sameValidity(a, b *graph.Validity) bool {
 
 // sameScope reports whether a concept is scoped to exactly this profile and
 // these coordinates.
-func sameScope(c terms.Concept, profile string, coordinates map[string]string) bool {
+func sameScope(c termtypes.Concept, profile string, coordinates map[string]string) bool {
 	return c.Profile() == profile && maps.Equal(c.Coordinates(), coordinates)
 }
 
@@ -368,18 +370,18 @@ func sameScope(c terms.Concept, profile string, coordinates map[string]string) b
 type termDecision = terms.Decision
 
 // upsertTerm lands a term decision in the concept set (terms.UpsertDecision).
-func upsertTerm(concepts []terms.Concept, d termDecision) ([]terms.Concept, int, int, bool) {
+func upsertTerm(concepts []termtypes.Concept, d termDecision) ([]termtypes.Concept, int, int, bool) {
 	return terms.UpsertDecision(concepts, d)
 }
 
 // indexOfTerm returns the index of the concept declaring text in locale, or -1.
-func indexOfTerm(concepts []terms.Concept, text string, locale model.LocaleID) int {
+func indexOfTerm(concepts []termtypes.Concept, text string, locale model.LocaleID) int {
 	return terms.IndexOfTerm(concepts, text, locale)
 }
 
 // termIndex returns the index of the concept's term with this text in this
 // locale, or -1.
-func termIndex(c *terms.Concept, text string, locale model.LocaleID) int {
+func termIndex(c *termtypes.Concept, text string, locale model.LocaleID) int {
 	return terms.TermIndex(c, text, locale)
 }
 

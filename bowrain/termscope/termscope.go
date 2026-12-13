@@ -8,7 +8,7 @@
 // workspace, so a concept written before the property existed keeps applying
 // everywhere.
 //
-// The property sits beside terms.Concept.ProjectID, which the SQLite store
+// The property sits beside termtypes.Concept.ProjectID, which the SQLite store
 // keeps as a column and the PostgreSQL store has no column for. Projects
 // reads both, so a concept means the same thing whichever store holds it.
 //
@@ -22,8 +22,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // PropProjects is the concept property naming the projects a concept is
@@ -33,26 +34,26 @@ const PropProjects = platstore.ProjectsProperty
 
 // Projects are the ids of the projects a concept is limited to, sorted, nil
 // for a concept of the whole workspace.
-func Projects(cp terms.Concept) []string { return platstore.ConceptProjects(cp) }
+func Projects(cp termtypes.Concept) []string { return platstore.ConceptProjects(cp) }
 
 // Workspace reports whether a concept applies in the whole workspace.
-func Workspace(cp terms.Concept) bool { return len(Projects(cp)) == 0 }
+func Workspace(cp termtypes.Concept) bool { return len(Projects(cp)) == 0 }
 
 // AppliesIn reports whether a concept applies in a project: it applies in
 // the whole workspace, or it is limited to projects that include this one.
 // An empty project id names no project to narrow to, and every concept
 // applies.
-func AppliesIn(cp terms.Concept, projectID string) bool {
+func AppliesIn(cp termtypes.Concept, projectID string) bool {
 	ps := Projects(cp)
 	return projectID == "" || len(ps) == 0 || slices.Contains(ps, projectID)
 }
 
 // Limit limits a concept to projects, replacing the limit it carried. No
 // project ids widen it to the whole workspace. A concept limited to one
-// project names it in terms.Concept.ProjectID too, which a SQLite store
+// project names it in termtypes.Concept.ProjectID too, which a SQLite store
 // keeps as a column.
-func Limit(cp *terms.Concept, projectIDs ...string) {
-	ids := Projects(terms.Concept{Properties: map[string]string{PropProjects: strings.Join(projectIDs, ",")}})
+func Limit(cp *termtypes.Concept, projectIDs ...string) {
+	ids := Projects(termtypes.Concept{Properties: map[string]string{PropProjects: strings.Join(projectIDs, ",")}})
 	cp.ProjectID = ""
 	if len(ids) == 1 {
 		cp.ProjectID = ids[0]
@@ -72,7 +73,7 @@ func Limit(cp *terms.Concept, projectIDs ...string) {
 
 // Widen makes a concept apply in the whole workspace, and reports whether it
 // was limited to projects before.
-func Widen(cp *terms.Concept) bool {
+func Widen(cp *termtypes.Concept) bool {
 	if Workspace(*cp) {
 		return false
 	}
@@ -81,11 +82,11 @@ func Widen(cp *terms.Concept) bool {
 }
 
 // Filter keeps the concepts that apply in a project.
-func Filter(concepts []terms.Concept, projectID string) []terms.Concept {
+func Filter(concepts []termtypes.Concept, projectID string) []termtypes.Concept {
 	if projectID == "" {
 		return concepts
 	}
-	out := make([]terms.Concept, 0, len(concepts))
+	out := make([]termtypes.Concept, 0, len(concepts))
 	for _, cp := range concepts {
 		if AppliesIn(cp, projectID) {
 			out = append(out, cp)

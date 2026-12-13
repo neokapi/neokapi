@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // TermsChange is one write to a terms store, in the form a terms.write
@@ -15,9 +16,9 @@ import (
 // ids of those it removed.
 type TermsChange struct {
 	Stream          string
-	PutConcepts     []terms.Concept
+	PutConcepts     []termtypes.Concept
 	DeleteConcepts  []string
-	PutRelations    []terms.ConceptRelation
+	PutRelations    []termtypes.ConceptRelation
 	DeleteRelations []string
 }
 
@@ -41,9 +42,9 @@ func TermsWrite(key workspace.ProjectKey, at time.Time, origin Origin, change Te
 	}
 	s := step{
 		Stream:          change.Stream,
-		PutConcepts:     append([]terms.Concept(nil), change.PutConcepts...),
+		PutConcepts:     append([]termtypes.Concept(nil), change.PutConcepts...),
 		DeleteConcepts:  change.DeleteConcepts,
-		PutRelations:    append([]terms.ConceptRelation(nil), change.PutRelations...),
+		PutRelations:    append([]termtypes.ConceptRelation(nil), change.PutRelations...),
 		DeleteRelations: change.DeleteRelations,
 	}
 	for _, c := range s.PutConcepts {

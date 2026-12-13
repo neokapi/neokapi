@@ -3,11 +3,12 @@ package venue
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/ref"
-	"github.com/neokapi/neokapi/terms"
 )
 
 func decision(unit, variant, status string) UnitDecision {
@@ -103,10 +104,10 @@ func TestDecisionsComponentIgnoresUnkeyedRecords(t *testing.T) {
 		"a record with no unit or variant keys nothing and must not fabricate a component")
 }
 
-func concept(id, definition string, termTexts ...string) terms.Concept {
-	c := terms.Concept{ID: id, Domain: "product", Definition: definition}
+func concept(id, definition string, termTexts ...string) termtypes.Concept {
+	c := termtypes.Concept{ID: id, Domain: "product", Definition: definition}
 	for _, text := range termTexts {
-		c.Terms = append(c.Terms, terms.Term{
+		c.Terms = append(c.Terms, termtypes.Term{
 			Text: text, Locale: model.LocaleEnglish, Status: model.TermPreferred,
 		})
 	}
@@ -114,37 +115,37 @@ func concept(id, definition string, termTexts ...string) terms.Concept {
 }
 
 func TestTermsComponent(t *testing.T) {
-	base := []terms.Concept{concept("c1", "The loop.", "convergence"), concept("c2", "A voice.", "voice")}
-	relations := []terms.ConceptRelation{{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: "RELATED"}}
+	base := []termtypes.Concept{concept("c1", "The loop.", "convergence"), concept("c2", "A voice.", "voice")}
+	relations := []termtypes.ConceptRelation{{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: "RELATED"}}
 	component := TermsComponent(base, relations)
 
 	tests := []struct {
 		name      string
-		concepts  []terms.Concept
-		relations []terms.ConceptRelation
+		concepts  []termtypes.Concept
+		relations []termtypes.ConceptRelation
 		moves     bool
 	}{
 		{name: "the same set again", concepts: base, relations: relations},
 		{
 			name:      "the same set in another order",
-			concepts:  []terms.Concept{base[1], base[0]},
+			concepts:  []termtypes.Concept{base[1], base[0]},
 			relations: relations,
 		},
 		{
 			name:      "a reworded definition",
-			concepts:  []terms.Concept{concept("c1", "The kapi loop.", "convergence"), base[1]},
+			concepts:  []termtypes.Concept{concept("c1", "The kapi loop.", "convergence"), base[1]},
 			relations: relations,
 			moves:     true,
 		},
 		{
 			name:      "an added term",
-			concepts:  []terms.Concept{concept("c1", "The loop.", "convergence", "converge"), base[1]},
+			concepts:  []termtypes.Concept{concept("c1", "The loop.", "convergence", "converge"), base[1]},
 			relations: relations,
 			moves:     true,
 		},
 		{
 			name:      "a deleted concept",
-			concepts:  []terms.Concept{base[0]},
+			concepts:  []termtypes.Concept{base[0]},
 			relations: relations,
 			moves:     true,
 		},
@@ -157,7 +158,7 @@ func TestTermsComponent(t *testing.T) {
 		{
 			name:      "a relabelled relation",
 			concepts:  base,
-			relations: []terms.ConceptRelation{{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: "BROADER"}},
+			relations: []termtypes.ConceptRelation{{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: "BROADER"}},
 			moves:     true,
 		},
 	}
@@ -184,10 +185,10 @@ func TestTermsComponentIsEmptyForAnEmptyVocabulary(t *testing.T) {
 func TestConceptTermOrderIsNotIdentity(t *testing.T) {
 	forward := concept("c1", "The loop.", "convergence", "converge")
 	reversed := concept("c1", "The loop.")
-	reversed.Terms = []terms.Term{forward.Terms[1], forward.Terms[0]}
+	reversed.Terms = []termtypes.Term{forward.Terms[1], forward.Terms[0]}
 	assert.Equal(t,
-		TermsComponent([]terms.Concept{forward}, nil),
-		TermsComponent([]terms.Concept{reversed}, nil))
+		TermsComponent([]termtypes.Concept{forward}, nil),
+		TermsComponent([]termtypes.Concept{reversed}, nil))
 }
 
 // TestDecisionIdentity_GoverningFingerprint: a record that gains a governing

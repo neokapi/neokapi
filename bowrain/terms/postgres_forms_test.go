@@ -6,6 +6,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 
@@ -20,9 +22,9 @@ func TestPostgresTerms_FormsRoundTripAndMatch(t *testing.T) {
 	tb := openTestPostgresTerms(t)
 	ctx := context.Background()
 
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "alert",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "alert", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "varsel", Locale: "nb", Status: model.TermPreferred, Forms: []string{"varsler", " varsler ", "varsel"}},
 		},
@@ -56,9 +58,9 @@ func TestPostgresTerms_LookupFindsDeclaredForms(t *testing.T) {
 	tb := openTestPostgresTerms(t)
 	ctx := context.Background()
 
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "alert",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "alert", Locale: model.LocaleEnglish, Status: model.TermPreferred, Forms: []string{"alerts"}},
 			{Text: "varsel", Locale: "nb", Status: model.TermPreferred, Forms: []string{"varsler", "varslene"}},
 		},

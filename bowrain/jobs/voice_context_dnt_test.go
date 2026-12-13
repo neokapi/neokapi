@@ -3,6 +3,8 @@ package jobs
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,10 +21,10 @@ import (
 // concept.
 func TestTermRulesFromConcepts_KeepsDoNotTranslate(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:             "c-kapi",
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}))
 
 	rules, err := TermRulesFromConcepts(t.Context(), tb, "proj-1", "en", "fr")
@@ -38,10 +40,10 @@ func TestTermRulesFromConcepts_KeepsDoNotTranslate(t *testing.T) {
 // of: the claim is that the term is the same string everywhere.
 func TestTermRulesFromConcepts_DoNotTranslateGovernsEveryLanguage(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:             "c-kapi",
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}))
 
 	for _, target := range []model.LocaleID{"fr", "ja", "qps"} {
@@ -58,14 +60,14 @@ func TestTermRulesFromConcepts_DoNotTranslateGovernsEveryLanguage(t *testing.T) 
 // displace the other in a map keyed by term alone.
 func TestTermRulesFromConcepts_KeepsBothClaimsOnOneTerm(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:             "c-keep",
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "sync", Locale: "en", Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "sync", Locale: "en", Status: model.TermPreferred}},
 	}))
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c-render",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "sync", Locale: "en", Status: model.TermPreferred},
 			{Text: "synchronisation", Locale: "fr", Status: model.TermPreferred},
 		},
@@ -95,21 +97,21 @@ func TestTermRulesFromConcepts_KeepsBothClaimsOnOneTerm(t *testing.T) {
 // enforce.
 func TestTermRulesFromConcepts_DoNotTranslateRespectsProjectScope(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:             "c-other",
 		ProjectID:      "proj-OTHER",
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "Bowrain", Locale: "en", Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "Bowrain", Locale: "en", Status: model.TermPreferred}},
 	}))
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:             "c-mine",
 		ProjectID:      "proj-1",
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}))
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:    "c-bare",
-		Terms: []terms.Term{{Text: "widget", Locale: "en", Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "widget", Locale: "en", Status: model.TermPreferred}},
 	}))
 
 	rules, err := TermRulesFromConcepts(t.Context(), tb, "proj-1", "en", "fr")
@@ -128,10 +130,10 @@ func TestTermRulesFromConcepts_DoNotTranslateRespectsProjectScope(t *testing.T) 
 func TestTermRulesFromConcepts_OrdersDoNotTranslateByTerm(t *testing.T) {
 	tb := terms.NewInMemoryStore()
 	for _, term := range []string{"neokapi", "Bowrain", "kapi"} {
-		require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+		require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 			ID:             "c-" + term,
 			DoNotTranslate: true,
-			Terms:          []terms.Term{{Text: term, Locale: "en", Status: model.TermPreferred}},
+			Terms:          []termtypes.Term{{Text: term, Locale: "en", Status: model.TermPreferred}},
 		}))
 	}
 
@@ -149,14 +151,14 @@ func TestTermRulesFromConcepts_OrdersDoNotTranslateByTerm(t *testing.T) {
 // projection, and the server's rules feed both the way the CLI's do.
 func TestTermRulesFromConcepts_FeedsBothProjections(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:             "c-kapi",
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}))
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c-save",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "save", Locale: "en", Status: model.TermPreferred},
 			{Text: "enregistrer", Locale: "fr", Status: model.TermPreferred},
 		},

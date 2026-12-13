@@ -3,6 +3,8 @@ package terms_test
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
@@ -10,8 +12,8 @@ import (
 )
 
 func TestRulesFromConcepts(t *testing.T) {
-	concepts := []terms.Concept{
-		{ID: "vessel", Terms: []terms.Term{
+	concepts := []termtypes.Concept{
+		{ID: "vessel", Terms: []termtypes.Term{
 			{Text: "ship", Locale: "en-GB", Status: model.TermDeprecated},
 			{Text: "vessel", Locale: "en-GB", Status: model.TermPreferred, Forms: []string{"vessels"}},
 			{Text: "fartøy", Locale: "nb", Status: model.TermPreferred, Forms: []string{"fartøyet", "fartøyer"}},
@@ -20,12 +22,12 @@ func TestRulesFromConcepts(t *testing.T) {
 			{Text: "farkost", Locale: "nb", Status: model.TermDeprecated},
 			{Text: "pram", Locale: "nb", Status: model.TermForbidden},
 		}},
-		{ID: "compass", DoNotTranslate: true, Terms: []terms.Term{{Text: "Compass", Locale: "en-GB"}}},
-		{ID: "berth", Terms: []terms.Term{
+		{ID: "compass", DoNotTranslate: true, Terms: []termtypes.Term{{Text: "Compass", Locale: "en-GB"}}},
+		{ID: "berth", Terms: []termtypes.Term{
 			{Text: "berth", Locale: "en-GB", Status: model.TermPreferred},
 			{Text: "Liegeplatz", Locale: "de", Status: model.TermPreferred},
 		}},
-		{ID: "harbour", Terms: []terms.Term{{Text: "harbour", Locale: "de"}}},
+		{ID: "harbour", Terms: []termtypes.Term{{Text: "harbour", Locale: "de"}}},
 	}
 
 	assert.Equal(t, []profile.TermRule{

@@ -55,6 +55,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/blockstore/sqlitestore"
 	"github.com/neokapi/neokapi/core/kbf"
@@ -682,12 +684,12 @@ func makeEntry(i int) memory.Entry {
 	}
 }
 
-func makeConcept(i int) terms.Concept {
-	return terms.Concept{
+func makeConcept(i int) termtypes.Concept {
+	return termtypes.Concept{
 		ID:         fmt.Sprintf("c%06d", i),
 		Domain:     "software",
 		Definition: fmt.Sprintf("Concept %d of the synthetic terms store.", i),
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: fmt.Sprintf("content memory %d", i), Locale: "en", Status: model.TermPreferred},
 			{Text: fmt.Sprintf("innholdsminne %d", i), Locale: "nb", Status: model.TermApproved},
 			{Text: fmt.Sprintf("legacy term %d", i), Locale: "en", Status: model.TermDeprecated},

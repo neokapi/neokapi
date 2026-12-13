@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/kbf"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
@@ -63,12 +65,12 @@ func sampleMemory() []memory.Entry {
 	}}
 }
 
-func sampleTerms() []terms.Concept {
+func sampleTerms() []termtypes.Concept {
 	t0 := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
-	return []terms.Concept{{
+	return []termtypes.Concept{{
 		ID: "c-1", Domain: "software", Definition: "primary CTA",
-		Source: terms.TermSourceBrandVocabulary,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceBrandVocabulary,
+		Terms: []termtypes.Term{
 			{Text: "Get started", Locale: "en", Status: model.TermStatus("preferred")},
 			{Text: "BadBrand", Locale: "en", Status: model.TermStatus("forbidden"), CompetitorTerm: true},
 		},

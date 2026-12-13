@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	fw "github.com/neokapi/neokapi/terms"
 )
@@ -52,7 +54,7 @@ type ConceptAggregates interface {
 // concept page by last update in the database, so "recently changed" spans the
 // whole workspace rather than one page of it.
 type RecentSearcher interface {
-	SearchRecent(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]fw.Concept, int, error)
+	SearchRecent(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error)
 }
 
 var (
@@ -136,13 +138,13 @@ func (tb *PostgresStore) ConceptLocaleCoverage(ctx context.Context) ([]LocaleCov
 // SearchRecent pages concepts newest-updated first. It is the LIKE path, whose
 // ORDER BY is already the concept's last update; the trigram path ranks by
 // similarity instead and cannot answer a recency page.
-func (tb *PostgresStore) SearchRecent(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]fw.Concept, int, error) {
+func (tb *PostgresStore) SearchRecent(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error) {
 	return tb.pgSearchLike(ctx, query, sourceLocale, targetLocale, offset, limit)
 }
 
 // CountsFromConcepts is the in-Go equivalent of ConceptCounts, for a store
 // without the database capability.
-func CountsFromConcepts(concepts []fw.Concept) ConceptCounts {
+func CountsFromConcepts(concepts []termtypes.Concept) ConceptCounts {
 	out := ConceptCounts{Total: len(concepts), ByStatus: map[model.TermStatus]int{}}
 	for _, cp := range concepts {
 		seen := map[model.TermStatus]bool{}
@@ -159,7 +161,7 @@ func CountsFromConcepts(concepts []fw.Concept) ConceptCounts {
 
 // CoverageFromConcepts is the in-Go equivalent of ConceptLocaleCoverage, for a
 // store without the database capability.
-func CoverageFromConcepts(concepts []fw.Concept) []LocaleCoverage {
+func CoverageFromConcepts(concepts []termtypes.Concept) []LocaleCoverage {
 	total := len(concepts)
 	if total == 0 {
 		return nil

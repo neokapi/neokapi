@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/blockstore/sqlitestore"
 	"github.com/neokapi/neokapi/core/model"
@@ -22,7 +24,7 @@ func formsBackends(t *testing.T) map[string]Sources {
 		block("f2", "alerts.read", "site/en.json", "Read alerts", map[string]string{"nb": "Lese varsler"}),
 		block("f3", "alerts.one", "site/en.json", "One alert", map[string]string{"nb": "Ett varsel"}),
 	}
-	concept := terms.Concept{ID: "c-alert", Terms: []terms.Term{
+	concept := termtypes.Concept{ID: "c-alert", Terms: []termtypes.Term{
 		{Text: "alert", Locale: "en", Status: model.TermPreferred, Forms: []string{"alerts"}},
 		{Text: "varsel", Locale: "nb", Status: model.TermPreferred, Forms: []string{"varsler"}},
 	}}

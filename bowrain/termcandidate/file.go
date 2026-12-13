@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -69,7 +71,7 @@ func File(ctx context.Context, tb terms.Terminology, projectID string, source mo
 	if err != nil {
 		return res, fmt.Errorf("read the terms store: %w", err)
 	}
-	byTerm := map[string]terms.Concept{}
+	byTerm := map[string]termtypes.Concept{}
 	for _, cp := range concepts {
 		if !termscope.AppliesIn(cp, projectID) {
 			continue
@@ -113,7 +115,7 @@ func File(ctx context.Context, tb terms.Terminology, projectID string, source mo
 			// The refresh is derived from the candidate as it stands when
 			// written: one a person kept or edited since the read is no longer
 			// this scan's to change (sqlterms.Rederive).
-			_, refreshed, err := sqlterms.Rederive(ctx, w, found.ID, "", func(cp terms.Concept, exists bool) (terms.Concept, bool, error) {
+			_, refreshed, err := sqlterms.Rederive(ctx, w, found.ID, "", func(cp termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
 				// A candidate holding a term someone kept or added is no
 				// longer only the scan's (platstore.IsScanFiling).
 				if !exists || !IsCandidate(cp, source) || cp.Properties[PropProposedBy] != by || !platstore.AllProposed(cp) {
@@ -139,12 +141,12 @@ func File(ctx context.Context, tb terms.Terminology, projectID string, source mo
 			}
 			continue
 		}
-		cp := terms.Concept{
+		cp := termtypes.Concept{
 			ID:         id.New(),
 			ProjectID:  projectID,
 			Domain:     cand.Domain,
 			Definition: cand.Definition,
-			Terms:      []terms.Term{{Text: text, Locale: source, Status: model.TermProposed}},
+			Terms:      []termtypes.Term{{Text: text, Locale: source, Status: model.TermProposed}},
 			Properties: map[string]string{PropProposedBy: by, PropProject: projectID},
 			CreatedAt:  now,
 			UpdatedAt:  now,
@@ -161,14 +163,14 @@ func File(ctx context.Context, tb terms.Terminology, projectID string, source mo
 }
 
 // scope writes a candidate's coordinates and reach onto its concept.
-func scope(cp *terms.Concept, cand Candidate) {
+func scope(cp *termtypes.Concept, cand Candidate) {
 	cp.ScopeToPoint("", cand.Coordinates)
 	cand.Reach.Apply(cp)
 }
 
 // requested adds the members who requested the scan to a concept's
 // PropRequestedBy, keeping those an earlier scan recorded.
-func requested(cp *terms.Concept, members []string) {
+func requested(cp *termtypes.Concept, members []string) {
 	set := RequestedBy(*cp)
 	for _, m := range members {
 		if m = strings.TrimSpace(m); m != "" && !slices.Contains(set, m) {
@@ -185,7 +187,7 @@ func requested(cp *terms.Concept, members []string) {
 // RequestedBy are the members a concept records as having requested the scan
 // that filed it (PropRequestedBy). Only a concept the scan alone wrote
 // carries a value worth believing (admission.ScanWork).
-func RequestedBy(cp terms.Concept) []string {
+func RequestedBy(cp termtypes.Concept) []string {
 	var out []string
 	for m := range strings.SplitSeq(cp.Properties[PropRequestedBy], ",") {
 		if m = strings.TrimSpace(m); m != "" {
@@ -197,7 +199,7 @@ func RequestedBy(cp terms.Concept) []string {
 
 // IsCandidate reports whether a concept is waiting to be kept: its term in
 // the source language has status proposed.
-func IsCandidate(cp terms.Concept, source model.LocaleID) bool {
+func IsCandidate(cp termtypes.Concept, source model.LocaleID) bool {
 	for _, t := range cp.Terms {
 		if sameLanguage(t.Locale, source) {
 			return t.Status == model.TermProposed
@@ -208,7 +210,7 @@ func IsCandidate(cp terms.Concept, source model.LocaleID) bool {
 
 // Promote sets a candidate's proposed source-language terms to preferred,
 // and reports whether it changed any.
-func Promote(cp *terms.Concept, source model.LocaleID) bool {
+func Promote(cp *termtypes.Concept, source model.LocaleID) bool {
 	changed := false
 	cp.Terms = slices.Clone(cp.Terms)
 	for i, t := range cp.Terms {
@@ -221,7 +223,7 @@ func Promote(cp *terms.Concept, source model.LocaleID) bool {
 }
 
 // SourceText is a concept's term in the source language, or "".
-func SourceText(cp terms.Concept, source model.LocaleID) string {
+func SourceText(cp termtypes.Concept, source model.LocaleID) string {
 	for _, t := range cp.Terms {
 		if sameLanguage(t.Locale, source) {
 			return t.Text

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -56,7 +58,7 @@ func TestPostgresTerms_EveryWriteMovesTheRevision(t *testing.T) {
 	moved(t, "adding another")
 	rewriteConcept(t, tb, termConcept("c-kapi", "Kapi"))
 	moved(t, "rewriting a concept's terms")
-	require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{ID: "r-1", SourceID: "c-kapi", TargetID: "c-shop", RelationType: graph.LabelRelated}))
+	require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{ID: "r-1", SourceID: "c-kapi", TargetID: "c-shop", RelationType: graph.LabelRelated}))
 	moved(t, "adding a relation")
 	require.NoError(t, tb.DeleteRelation(ctx, "r-1"))
 	moved(t, "deleting a relation")
@@ -82,7 +84,7 @@ type countingPostgresTerms struct {
 	reads int
 }
 
-func (c *countingPostgresTerms) Concepts(ctx context.Context) ([]terms.Concept, error) {
+func (c *countingPostgresTerms) Concepts(ctx context.Context) ([]termtypes.Concept, error) {
 	c.reads++
 	return c.PostgresStore.Concepts(ctx)
 }
@@ -97,8 +99,8 @@ func TestTermSnapshotCache_ReadsPostgresTermsOncePerRevision(t *testing.T) {
 	pg, err := sqlterms.NewPostgresStoreFromDB(db, "ws-cache")
 	require.NoError(t, err)
 	for i := range 1000 {
-		require.NoError(t, pg.AddConcept(ctx, terms.Concept{ID: fmt.Sprintf("c-%04d", i), Source: terms.TermSourceTerminology,
-			Terms: []terms.Term{
+		require.NoError(t, pg.AddConcept(ctx, termtypes.Concept{ID: fmt.Sprintf("c-%04d", i), Source: termtypes.TermSourceTerminology,
+			Terms: []termtypes.Term{
 				{Text: fmt.Sprintf("term %d", i), Locale: "en", Status: model.TermPreferred},
 				{Text: fmt.Sprintf("terme %d", i), Locale: "fr", Status: model.TermPreferred},
 				{Text: fmt.Sprintf("old term %d", i), Locale: "en", Status: model.TermForbidden},

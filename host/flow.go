@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	aitools "github.com/neokapi/neokapi/core/ai/tools"
-	"github.com/neokapi/neokapi/core/constraint"
 	"io/fs"
 	"maps"
 	"os"
@@ -18,6 +16,10 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	aitools "github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/constraint"
+	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"io"
 
@@ -2480,17 +2482,17 @@ func (a *App) termRulesFor(cmd Command, sel StoreSelection, source, targetLang s
 //
 // point scopes the resolution to the terms binding governing there, and to the
 // concepts that hold at that point. A concept scoped to one profile
-// (terms.PropProfile) holds only where that profile governs. One scoped to
-// coordinates (terms.PropCoordinates) holds only where the point sits at them,
+// (termtypes.PropProfile) holds only where that profile governs. One scoped to
+// coordinates (termtypes.PropCoordinates) holds only where the point sits at them,
 // so a rule kept from the app's strings says nothing about the docs. The zero
 // point lists every concept.
-func (a *App) projectConcepts(cmd Command, point project.GovernancePoint) ([]sqlterms.Concept, error) {
+func (a *App) projectConcepts(cmd Command, point project.GovernancePoint) ([]termtypes.Concept, error) {
 	concepts, sel, err := a.storeConcepts(cmd, point)
 	if err != nil || zeroPoint(point) {
 		return concepts, err
 	}
-	// A concept scoped to one profile (terms.PropProfile) holds only where that
-	// profile governs. One scoped to coordinates (terms.PropCoordinates) holds
+	// A concept scoped to one profile (termtypes.PropProfile) holds only where that
+	// profile governs. One scoped to coordinates (termtypes.PropCoordinates) holds
 	// only where the point sits at them, so a rule kept from the app's strings
 	// says nothing about the docs.
 	return sel.Holding(concepts), nil
@@ -2504,7 +2506,7 @@ func zeroPoint(point project.GovernancePoint) bool {
 
 // storeConcepts reads every concept in the terms store governing a point, with
 // the selection that names the profile and the coordinates there.
-func (a *App) storeConcepts(cmd Command, point project.GovernancePoint) ([]sqlterms.Concept, StoreSelection, error) {
+func (a *App) storeConcepts(cmd Command, point project.GovernancePoint) ([]termtypes.Concept, StoreSelection, error) {
 	sel, err := a.ResolveTermsStore(cmd, point)
 	if err != nil {
 		return nil, StoreSelection{}, err
@@ -2514,7 +2516,7 @@ func (a *App) storeConcepts(cmd Command, point project.GovernancePoint) ([]sqlte
 
 // selectionConcepts reads every concept in the terms store a selection names,
 // and returns the selection beside them.
-func (a *App) selectionConcepts(cmd Command, sel StoreSelection) ([]sqlterms.Concept, StoreSelection, error) {
+func (a *App) selectionConcepts(cmd Command, sel StoreSelection) ([]termtypes.Concept, StoreSelection, error) {
 	ctx := CmdContext(cmd)
 	memo := conceptMemoOf(ctx)
 	if sel.InProject() {
@@ -2574,7 +2576,7 @@ type conceptMemoKey struct{}
 // shared. The concepts are read-only to every holder.
 type conceptMemo struct {
 	mu      sync.Mutex
-	byStore map[string][]sqlterms.Concept
+	byStore map[string][]termtypes.Concept
 }
 
 // withConceptMemo returns ctx carrying a conceptMemo, keeping one ctx already
@@ -2583,7 +2585,7 @@ func withConceptMemo(ctx context.Context) context.Context {
 	if conceptMemoOf(ctx) != nil {
 		return ctx
 	}
-	return context.WithValue(ctx, conceptMemoKey{}, &conceptMemo{byStore: map[string][]sqlterms.Concept{}})
+	return context.WithValue(ctx, conceptMemoKey{}, &conceptMemo{byStore: map[string][]termtypes.Concept{}})
 }
 
 // conceptMemoOf returns the conceptMemo ctx carries, nil when it carries none.
@@ -2594,7 +2596,7 @@ func conceptMemoOf(ctx context.Context) *conceptMemo {
 
 // get returns the concepts recorded for the store key names. A nil memo
 // records nothing.
-func (m *conceptMemo) get(key string) ([]sqlterms.Concept, bool) {
+func (m *conceptMemo) get(key string) ([]termtypes.Concept, bool) {
 	if m == nil {
 		return nil, false
 	}
@@ -2605,7 +2607,7 @@ func (m *conceptMemo) get(key string) ([]sqlterms.Concept, bool) {
 }
 
 // put records the concepts of the store key names. A nil memo drops them.
-func (m *conceptMemo) put(key string, concepts []sqlterms.Concept) {
+func (m *conceptMemo) put(key string, concepts []termtypes.Concept) {
 	if m == nil {
 		return
 	}

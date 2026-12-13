@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -11,7 +13,6 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/core/model"
-	fwterms "github.com/neokapi/neokapi/terms"
 )
 
 // wrapContentStoreLikeTheServer wraps the server's content store in the event
@@ -32,9 +33,9 @@ func TestContextGraph_APushRebuildsTheGraphThroughTheServersStore(t *testing.T) 
 	h := newContextGraphHarness(t)
 	ctx := t.Context()
 
-	require.NoError(t, h.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, h.terms.AddConcept(ctx, termtypes.Concept{
 		ID: "c-memory", Domain: "product",
-		Terms: []fwterms.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
 	}))
 	proj := h.seedProject(t, ctx, "docs-site", "docs", "The content memory recycles approved wording.")
 	wrapContentStoreLikeTheServer(t, h.srv)

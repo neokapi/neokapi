@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,7 +21,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // lastOpID is the last operation id the tests minted: each next one sorts
@@ -82,8 +83,8 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 	ctx := t.Context()
 	rec := tb.RecorderOf().(*termslog.Log)
 	at := time.Now()
-	put := func(c terms.Concept) (workspace.Op, error) {
-		return projector.TermsWrite(keyA, at, projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{c}})
+	put := func(c termtypes.Concept) (workspace.Op, error) {
+		return projector.TermsWrite(keyA, at, projector.Origin{}, projector.TermsChange{PutConcepts: []termtypes.Concept{c}})
 	}
 	materialize := func() {
 		t.Helper()
@@ -137,7 +138,7 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 	// A concept in two projects' logs applies in both.
 	pushOp(t, cs, "p-a", "ann")(put(concept("c-pier", "pier")))
 	pushOp(t, cs, "p-b", "ann")(func() (workspace.Op, error) {
-		return projector.TermsWrite(keyB, at, projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{concept("c-pier", "pier")}})
+		return projector.TermsWrite(keyB, at, projector.Origin{}, projector.TermsChange{PutConcepts: []termtypes.Concept{concept("c-pier", "pier")}})
 	}())
 	materialize()
 	want := map[string][2]string{"c-berth": {"forbidden", "workspace"}, "c-pier": {"approved", "p-a,p-b"}}

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -69,7 +71,7 @@ func TestReach_BanWithAReplacementIsTransform(t *testing.T) {
 	tb := terms.NewInMemoryStore()
 	require.NoError(t, tb.AddConcept(ctx, concept("old", term("foobar", "en-US", model.TermAdmitted))))
 	require.NoError(t, tb.AddConcept(ctx, concept("new", term("widget", "en-US", model.TermPreferred))))
-	require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+	require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 		ID: "r1", SourceID: "old", TargetID: "new", RelationType: graph.LabelUseInstead,
 	}))
 

@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -109,17 +111,17 @@ func TestCurrentRef_TermsComponentTracksTheWorkspaceVocabulary(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, empty.Terms, "an empty vocabulary makes no claim")
 
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c1", Domain: "product", Definition: "The loop.",
-		Terms: []terms.Term{{Text: "convergence", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "convergence", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 	}))
 	seeded, err := CurrentRef(ctx, src, projectID, "main")
 	require.NoError(t, err)
 	require.NotEmpty(t, seeded.Terms)
 
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c1", Domain: "product", Definition: "The kapi loop.",
-		Terms: []terms.Term{{Text: "convergence", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "convergence", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 	}))
 	edited, err := CurrentRef(ctx, src, projectID, "main")
 	require.NoError(t, err)

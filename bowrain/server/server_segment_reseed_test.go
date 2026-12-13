@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A segment under the server's writer name stored with no pusher before the
@@ -34,7 +35,7 @@ func TestServerSegment_ALegacyUnmarkedSegmentsRowIsDroppedAndAPersonsStays(t *te
 
 	// The owner's own terms, pushed from a checkout: stamped and judged.
 	co := openGateCheckout(t, key)
-	require.NoError(t, co.w.Terms().AddConcept(ctx, terms.Concept{ID: "c-person", Terms: []terms.Term{{Text: "person", Locale: "en", Status: model.TermApproved}}}))
+	require.NoError(t, co.w.Terms().AddConcept(ctx, termtypes.Concept{ID: "c-person", Terms: []termtypes.Term{{Text: "person", Locale: "en", Status: model.TermApproved}}}))
 	co.push(t, hs.URL, p.ID, owner)
 	require.NoError(t, s.materializeProjectTerms(ctx, p.ID))
 
@@ -43,10 +44,10 @@ func TestServerSegment_ALegacyUnmarkedSegmentsRowIsDroppedAndAPersonsStays(t *te
 	// under its writer name, with no pusher.
 	rows, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), "test")
 	require.NoError(t, err)
-	legacy := terms.Concept{ID: "c-legacy", Terms: []terms.Term{{Text: "legacy", Locale: "en", Status: model.TermApproved}}}
+	legacy := termtypes.Concept{ID: "c-legacy", Terms: []termtypes.Term{{Text: "legacy", Locale: "en", Status: model.TermApproved}}}
 	require.NoError(t, rows.AddConcept(ctx, legacy))
 	at := time.Now().UTC()
-	op, err := projector.TermsWrite(key, at, projector.Origin{By: "seed"}, projector.TermsChange{PutConcepts: []terms.Concept{legacy}})
+	op, err := projector.TermsWrite(key, at, projector.Origin{By: "seed"}, projector.TermsChange{PutConcepts: []termtypes.Concept{legacy}})
 	require.NoError(t, err)
 	op.ID = workspace.NewOpID(at, "")
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
@@ -98,16 +99,16 @@ func TestServerSegment_AMarkedSeedIsNoSystemWriteAndItsRowIsDropped(t *testing.T
 	key := workspace.ProjectKey("prj_markedseedmarkedseedmarkeds")
 
 	co := openGateCheckout(t, key)
-	require.NoError(t, co.w.Terms().AddConcept(ctx, terms.Concept{ID: "c-person", Terms: []terms.Term{{Text: "person", Locale: "en", Status: model.TermApproved}}}))
+	require.NoError(t, co.w.Terms().AddConcept(ctx, termtypes.Concept{ID: "c-person", Terms: []termtypes.Term{{Text: "person", Locale: "en", Status: model.TermApproved}}}))
 	co.push(t, hs.URL, p.ID, owner)
 	require.NoError(t, s.materializeProjectTerms(ctx, p.ID))
 
 	rows, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), "test")
 	require.NoError(t, err)
-	seeded := terms.Concept{ID: "c-seeded", Terms: []terms.Term{{Text: "seeded", Locale: "en", Status: model.TermApproved}}}
+	seeded := termtypes.Concept{ID: "c-seeded", Terms: []termtypes.Term{{Text: "seeded", Locale: "en", Status: model.TermApproved}}}
 	require.NoError(t, rows.AddConcept(ctx, seeded))
 	at := time.Now().UTC()
-	op, err := projector.TermsWrite(key, at, projector.Origin{By: "seed"}, projector.TermsChange{PutConcepts: []terms.Concept{seeded}})
+	op, err := projector.TermsWrite(key, at, projector.Origin{By: "seed"}, projector.TermsChange{PutConcepts: []termtypes.Concept{seeded}})
 	require.NoError(t, err)
 	op.ID = workspace.NewOpID(at, "")
 	data, err := workspace.EncodeSegment([]workspace.Op{op})

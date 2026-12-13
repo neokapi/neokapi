@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/memory"
@@ -46,14 +48,16 @@ func VoiceView(db *projectdb.DB) coreprofile.Store {
 
 type termsView struct{ *terms.SQLiteStore }
 
-func (termsView) AddConcept(context.Context, terms.Concept) error { return ErrReadOnlyView }
-func (termsView) AddConceptWithStream(context.Context, terms.Concept, string) error {
+func (termsView) AddConcept(context.Context, termtypes.Concept) error { return ErrReadOnlyView }
+func (termsView) AddConceptWithStream(context.Context, termtypes.Concept, string) error {
 	return ErrReadOnlyView
 }
-func (termsView) DeleteConcept(context.Context, string) error              { return ErrReadOnlyView }
-func (termsView) AddRelation(context.Context, terms.ConceptRelation) error { return ErrReadOnlyView }
-func (termsView) DeleteRelation(context.Context, string) error             { return ErrReadOnlyView }
-func (termsView) AddRelationWithStream(context.Context, terms.ConceptRelation, string) error {
+func (termsView) DeleteConcept(context.Context, string) error { return ErrReadOnlyView }
+func (termsView) AddRelation(context.Context, termtypes.ConceptRelation) error {
+	return ErrReadOnlyView
+}
+func (termsView) DeleteRelation(context.Context, string) error { return ErrReadOnlyView }
+func (termsView) AddRelationWithStream(context.Context, termtypes.ConceptRelation, string) error {
 	return ErrReadOnlyView
 }
 

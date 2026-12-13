@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,11 +23,11 @@ import (
 func TestTermGateDoNotTranslate_AgreesWithTermCheck(t *testing.T) {
 	ctx := context.Background()
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:             "c-kapi",
-		Source:         terms.TermSourceTerminology,
+		Source:         termtypes.TermSourceTerminology,
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}))
 	concepts, err := tb.Concepts(ctx)
 	require.NoError(t, err)

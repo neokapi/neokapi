@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -40,7 +42,7 @@ func loadForms(path string) (map[string][]FormsEntry, error) {
 // declares the forms the store gives it followed by the reviewed forms,
 // normalized as the store normalizes them. The mode then measures term-check
 // with everything the store declares. The concepts passed in are not modified.
-func withForms(concepts []terms.Concept, entries []FormsEntry) []terms.Concept {
+func withForms(concepts []termtypes.Concept, entries []FormsEntry) []termtypes.Concept {
 	type key struct {
 		concept string
 		locale  model.LocaleID
@@ -50,7 +52,7 @@ func withForms(concepts []terms.Concept, entries []FormsEntry) []terms.Concept {
 	for _, e := range entries {
 		want[key{e.ConceptID, model.NormalizeLocale(model.LocaleID(e.Locale)), strings.ToLower(e.Term)}] = e.Forms
 	}
-	out := make([]terms.Concept, len(concepts))
+	out := make([]termtypes.Concept, len(concepts))
 	for i, c := range concepts {
 		c.Terms = slices.Clone(c.Terms)
 		for j := range c.Terms {

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/devenvtest"
 
 	"github.com/neokapi/neokapi/cli"
@@ -16,7 +18,6 @@ import (
 	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -55,7 +56,7 @@ func returnLegServer(t *testing.T) *httptest.Server {
 		_ = json.NewEncoder(w).Encode(apiclient.ConceptSearchResult{Concepts: concepts, TotalCount: len(concepts)})
 	})
 	mux.HandleFunc("GET /api/v1/{ws}/concepts/{cid}/relations", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode([]terms.ConceptRelation{})
+		_ = json.NewEncoder(w).Encode([]termtypes.ConceptRelation{})
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -80,11 +81,11 @@ func newReturnLegProject(t *testing.T, srvURL string) (*bproject.Project, string
 	})
 	require.NoError(t, err)
 
-	authored := ktb.FromConcepts([]terms.Concept{{
+	authored := ktb.FromConcepts([]termtypes.Concept{{
 		ID:         "c-authored",
-		Source:     terms.TermSourceTerminology,
+		Source:     termtypes.TermSourceTerminology,
 		Definition: "Only this checkout knows about it.",
-		Terms:      []terms.Term{{Text: "faithful", Locale: "en", Status: "preferred"}},
+		Terms:      []termtypes.Term{{Text: "faithful", Locale: "en", Status: "preferred"}},
 	}})
 	data, err := ktb.Marshal(authored)
 	require.NoError(t, err)

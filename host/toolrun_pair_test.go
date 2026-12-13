@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/tool"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // termCheckRun is the run `kapi exec term-check` builds for files, holding
@@ -218,7 +219,7 @@ func TestAMissingNamedTermsStoreIsRefused(t *testing.T) {
 
 	// A store that exists is read.
 	held := filepath.Join(dir, "held.db")
-	writeNamedTermsStore(t, held, terms.Concept{ID: "dashboard", Terms: []terms.Term{
+	writeNamedTermsStore(t, held, termtypes.Concept{ID: "dashboard", Terms: []termtypes.Term{
 		{Text: "dashboard", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		{Text: "tableau de bord", Locale: model.LocaleFrench, Status: model.TermPreferred},
 	}})

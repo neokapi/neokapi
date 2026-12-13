@@ -2,12 +2,14 @@ package host
 
 import (
 	"context"
-	"github.com/neokapi/neokapi/core/constraint"
 	"maps"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/neokapi/neokapi/core/constraint"
+	"github.com/neokapi/neokapi/terms/termtypes"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/flow"
@@ -18,7 +20,6 @@ import (
 	"github.com/neokapi/neokapi/core/registry"
 	libtools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -113,10 +114,10 @@ func unitProject(t *testing.T) (a *App, recipe, root, srcFile string) {
 func writeUnitTerms(t *testing.T, root string) {
 	t.Helper()
 	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	concepts := []terms.Concept{{
+	concepts := []termtypes.Concept{{
 		ID:     "term:content-memory",
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "content memory", Locale: "en", Status: model.TermPreferred},
 			{Text: "innholdsminne", Locale: "nb", Status: model.TermPreferred},
 			{Text: "mémoire de contenu", Locale: "fr", Status: model.TermPreferred},

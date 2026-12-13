@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -25,7 +27,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 func TestMain(m *testing.M) {
@@ -82,7 +83,7 @@ func termsOp(t *testing.T, conceptID string) workspace.Op {
 	t.Helper()
 	at = at.Add(time.Second)
 	op, err := projector.TermsWrite(key, at, projector.Origin{By: "test"}, projector.TermsChange{
-		PutConcepts: []terms.Concept{{ID: conceptID}},
+		PutConcepts: []termtypes.Concept{{ID: conceptID}},
 	})
 	require.NoError(t, err)
 	op.ID = workspace.NewOpID(at, "")

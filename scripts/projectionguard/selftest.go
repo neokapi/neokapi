@@ -21,10 +21,10 @@ var fixtures = []struct {
 import (
 	"context"
 	"github.com/neokapi/neokapi/core/projectdb"
-	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 func write(ctx context.Context, db *projectdb.DB) error {
-	return db.Terms().AddConcept(ctx, terms.Concept{ID: "c"})
+	return db.Terms().AddConcept(ctx, termtypes.Concept{ID: "c"})
 }`},
 	{"a store handed to an interface that writes", 2, `package f
 import (
@@ -61,11 +61,11 @@ import (
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 func read(ctx context.Context, db *projectdb.DB) (int, error) { return db.Terms().Count(ctx) }
 func write(ctx context.Context, p *projector.Projector) (memory.Store, error) {
-	return p.Memory(), p.Terms().AddConcept(ctx, terms.Concept{ID: "c"})
+	return p.Memory(), p.Terms().AddConcept(ctx, termtypes.Concept{ID: "c"})
 }`},
 }
 

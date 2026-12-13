@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -234,10 +236,10 @@ func lookupMemoryTarget(t *testing.T, ctx context.Context, tm memory.Store, text
 // answered however clearly it was written — which is what made every replacement
 // handed to `kapi apply` invisible to the gate.
 func TestUpsertTerm_JoinsTheConceptItAnswers(t *testing.T) {
-	berth := func() []terms.Concept {
-		return []terms.Concept{{
+	berth := func() []termtypes.Concept {
+		return []termtypes.Concept{{
 			ID: "c-berth",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "berth", Locale: "en-GB", Status: model.TermPreferred},
 				{Text: "mooring", Locale: "en-GB", Status: model.TermDeprecated, Note: terms.ReplacementNote("berth")},
 			},
@@ -246,7 +248,7 @@ func TestUpsertTerm_JoinsTheConceptItAnswers(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		concepts    []terms.Concept
+		concepts    []termtypes.Concept
 		decision    termDecision
 		wantChanged bool
 		wantConcept string   // the concept the term landed in
@@ -344,9 +346,9 @@ func TestUpsertTerm_JoinsTheConceptItAnswers(t *testing.T) {
 // declares is not copied into a second, which would leave the graph with two
 // concepts for one concept.
 func TestUpsertTerm_ReplacementIsNeverDeclaredTwice(t *testing.T) {
-	concepts := []terms.Concept{
-		{ID: "c-berth", Terms: []terms.Term{{Text: "berth", Locale: "en-GB", Status: model.TermPreferred}}},
-		{ID: "c-dock", Terms: []terms.Term{{Text: "dock", Locale: "en-GB", Status: model.TermProposed}}},
+	concepts := []termtypes.Concept{
+		{ID: "c-berth", Terms: []termtypes.Term{{Text: "berth", Locale: "en-GB", Status: model.TermPreferred}}},
+		{ID: "c-dock", Terms: []termtypes.Term{{Text: "dock", Locale: "en-GB", Status: model.TermProposed}}},
 	}
 
 	got, _, _, changed := upsertTerm(concepts, termDecision{

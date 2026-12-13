@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,11 +20,10 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // addConcept stores a concept in the harness workspace's terms store.
-func addConcept(t *testing.T, s *Server, cp terms.Concept) {
+func addConcept(t *testing.T, s *Server, cp termtypes.Concept) {
 	t.Helper()
 	tb, err := s.wsStores.getTerms(t.Context(), "rc")
 	require.NoError(t, err)
@@ -30,8 +31,8 @@ func addConcept(t *testing.T, s *Server, cp terms.Concept) {
 }
 
 // keptConcept is a concept with an English preferred term and nothing else.
-func keptConcept(cid, term string) terms.Concept {
-	return terms.Concept{ID: cid, Terms: []terms.Term{{Text: term, Locale: "en", Status: model.TermPreferred}}}
+func keptConcept(cid, term string) termtypes.Concept {
+	return termtypes.Concept{ID: cid, Terms: []termtypes.Term{{Text: term, Locale: "en", Status: model.TermPreferred}}}
 }
 
 // queuedJob reads the next job the queue holds, failing after a few seconds.
@@ -120,9 +121,9 @@ func TestAutoPropose_NotWhenNothingWaits(t *testing.T) {
 	s, wsID, _ := newAutoScanHarness(t)
 	projID := emptyProject(t, s, wsID)
 	done := keptConcept("c-done", "server")
-	done.Terms = append(done.Terms, terms.Term{Text: "serveur", Locale: "fr", Status: model.TermPreferred})
+	done.Terms = append(done.Terms, termtypes.Term{Text: "serveur", Locale: "fr", Status: model.TermPreferred})
 	addConcept(t, s, done)
-	addConcept(t, s, terms.Concept{ID: "c-cand", Terms: []terms.Term{{Text: "dashpanel", Locale: "en", Status: model.TermProposed}}})
+	addConcept(t, s, termtypes.Concept{ID: "c-cand", Terms: []termtypes.Term{{Text: "dashpanel", Locale: "en", Status: model.TermProposed}}})
 	other := keptConcept("c-other", "pipeline")
 	other.Properties = map[string]string{termcandidate.PropProject: "another-project"}
 	addConcept(t, s, other)

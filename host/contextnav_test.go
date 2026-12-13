@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,7 +23,6 @@ import (
 	"github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/facetest"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // navFixture is the conformance fixture, extracted, with an App bound to it.
@@ -319,9 +320,9 @@ func TestContextNeighboursOfABlockFollowTheTerms(t *testing.T) {
 
 	w, err := a.Projector(t.Context(), root)
 	require.NoError(t, err)
-	require.NoError(t, w.Terms().AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, w.Terms().AddConcept(t.Context(), termtypes.Concept{
 		ID:    "c-legacy",
-		Terms: []terms.Term{{Text: "Legacy", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "Legacy", Locale: "en", Status: model.TermApproved}},
 	}))
 	assert.Equal(t, []string{"c-legacy"}, termsOf(), "the next read rebuilt the heading's term uses")
 

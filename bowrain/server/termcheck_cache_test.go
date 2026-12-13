@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -30,7 +32,7 @@ func (r *revisionedTestTerms) Revision(context.Context) (string, error) {
 	return r.revision, nil
 }
 
-func (r *revisionedTestTerms) Concepts(ctx context.Context) ([]terms.Concept, error) {
+func (r *revisionedTestTerms) Concepts(ctx context.Context) ([]termtypes.Concept, error) {
 	r.reads++
 	if r.failRead {
 		return nil, errors.New("the terms are unreadable")
@@ -38,9 +40,9 @@ func (r *revisionedTestTerms) Concepts(ctx context.Context) ([]terms.Concept, er
 	return r.testTermStore.Concepts(ctx)
 }
 
-func termConcept(id, text string) terms.Concept {
-	return terms.Concept{ID: id, Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{{Text: text, Locale: "en", Status: model.TermPreferred}}}
+func termConcept(id, text string) termtypes.Concept {
+	return termtypes.Concept{ID: id, Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{{Text: text, Locale: "en", Status: model.TermPreferred}}}
 }
 
 // TestTermSnapshotCache_ReadsTheTermsOncePerRevision pins that the term gate

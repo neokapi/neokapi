@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/model"
@@ -16,7 +18,6 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The context explorer's backend: the three questions the explorer asks at a
@@ -368,8 +369,8 @@ func (a *App) ContextGoverns(tabID, collection, relPath, locale string, limit in
 // termsIn keeps the terms written in the chosen language and in the
 // project's source language, so a narrowed list still names each concept the
 // way the source does beside the chosen language's wording.
-func termsIn(all []terms.Term, locale, source model.LocaleID) []terms.Term {
-	out := make([]terms.Term, 0, len(all))
+func termsIn(all []termtypes.Term, locale, source model.LocaleID) []termtypes.Term {
+	out := make([]termtypes.Term, 0, len(all))
 	for _, t := range all {
 		if l := model.NormalizeLocale(t.Locale); l == locale || (source != "" && l == source) {
 			out = append(out, t)

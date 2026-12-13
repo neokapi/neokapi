@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -18,7 +20,6 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/facetest"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // localEntries are kapi's entry points: context operations (L1), change sets
@@ -204,8 +205,8 @@ func driveL3Projector(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	w, err := a.Projector(ctx, p.Root)
 	require.NoError(t, err)
 	before := heldOps(t, a, p)
-	err = w.Terms().AddConcept(ctx, terms.Concept{ID: "mx-l3", Definition: "edited",
-		Terms: []terms.Term{{Text: "mx-l3", Locale: "en"}}})
+	err = w.Terms().AddConcept(ctx, termtypes.Concept{ID: "mx-l3", Definition: "edited",
+		Terms: []termtypes.Term{{Text: "mx-l3", Locale: "en"}}})
 	if err != nil {
 		return cellResult{Outcome: outRefused}
 	}
@@ -237,7 +238,7 @@ func driveL4Pull(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	id := "mx-l4-" + env.cellSuffix()
 	f.concepts = append(f.concepts, id)
 	op := newOp(t)(projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"},
-		projector.TermsChange{PutConcepts: []terms.Concept{mxConcept(id, "edited")}}))
+		projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "edited")}}))
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
 	require.NoError(t, err)
 	require.NoError(t, env.cs.PutContextObjects(ctx, f.A, env.l4Pusher(c.Principal),

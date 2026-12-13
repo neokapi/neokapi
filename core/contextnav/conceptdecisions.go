@@ -5,19 +5,20 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // ConceptOf returns the concept with the given id from a list, and a concept
 // carrying only the id when the list holds none.
-func ConceptOf(concepts []terms.Concept, id string) terms.Concept {
+func ConceptOf(concepts []termtypes.Concept, id string) termtypes.Concept {
 	for _, c := range concepts {
 		if c.ID == id {
 			return c
 		}
 	}
-	return terms.Concept{ID: id}
+	return termtypes.Concept{ID: id}
 }
 
 // ConceptDecisionReader is the optional capability of a ContextHistory that
@@ -34,7 +35,7 @@ type ConceptDecisionReader interface {
 // when it names the concept, or when it names none and its term or its
 // replacement is one of the concept's terms (case-insensitive). Both venues
 // read their ledger and select through it, so they list one history.
-func OperationsOnConcept(records []contextop.Record, concept terms.Concept, limit int) ([]Operation, int) {
+func OperationsOnConcept(records []contextop.Record, concept termtypes.Concept, limit int) ([]Operation, int) {
 	spelled := map[string]bool{}
 	for _, t := range concept.Terms {
 		spelled[strings.ToLower(strings.TrimSpace(t.Text))] = true

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -29,7 +31,7 @@ func TestStartStopPilot_ConceptsAndRelations(t *testing.T) {
 	cs := &ChangeSet{ID: "cs1", WorkspaceID: ws, Name: "Guide to new", CreatedBy: "alice"}
 	require.NoError(t, store.CreateChangeSet(ctx, cs))
 	appendOp(t, store, ws, cs.ID, 0, OpRelationAdd, RelationAddPayload{
-		Relation: terms.ConceptRelation{ID: "r1", SourceID: "old", TargetID: "new", RelationType: graph.LabelUseInstead},
+		Relation: termtypes.ConceptRelation{ID: "r1", SourceID: "old", TargetID: "new", RelationType: graph.LabelUseInstead},
 	})
 
 	loaded, err := store.GetChangeSet(ctx, ws, cs.ID)
@@ -122,7 +124,7 @@ func TestStopPilot_KeepsAShadowEditedMeanwhile(t *testing.T) {
 	cs := &ChangeSet{ID: "cs1", WorkspaceID: ws, Name: "Guide to new", CreatedBy: "alice"}
 	require.NoError(t, store.CreateChangeSet(ctx, cs))
 	appendOp(t, store, ws, cs.ID, 0, OpRelationAdd, RelationAddPayload{
-		Relation: terms.ConceptRelation{ID: "r1", SourceID: "old", TargetID: "new", RelationType: graph.LabelUseInstead},
+		Relation: termtypes.ConceptRelation{ID: "r1", SourceID: "old", TargetID: "new", RelationType: graph.LabelUseInstead},
 	})
 	loaded, err := store.GetChangeSet(ctx, ws, cs.ID)
 	require.NoError(t, err)
@@ -266,14 +268,14 @@ func testPilotProjectsSharingAStream(t *testing.T, tb terms.Store, store Store) 
 	replacement.Properties = map[string]string{termscope.PropProjects: "project:A,project:B"}
 	restricted := concept("local", term("restricted", "en-US", model.TermApproved))
 	restricted.Properties = map[string]string{termscope.PropProjects: "project:A"}
-	for _, cp := range []terms.Concept{concept("old:term", term("original", "en-US", model.TermDeprecated)), replacement, restricted} {
+	for _, cp := range []termtypes.Concept{concept("old:term", term("original", "en-US", model.TermDeprecated)), replacement, restricted} {
 		require.NoError(t, tb.AddConcept(ctx, cp))
 	}
 	appendOp(t, store, cs.WorkspaceID, cs.ID, 0, OpRelationAdd, RelationAddPayload{
-		Relation: terms.ConceptRelation{ID: "r:1", SourceID: "old:term", TargetID: "new", RelationType: graph.LabelUseInstead},
+		Relation: termtypes.ConceptRelation{ID: "r:1", SourceID: "old:term", TargetID: "new", RelationType: graph.LabelUseInstead},
 	})
 	appendOp(t, store, cs.WorkspaceID, cs.ID, 0, OpRelationAdd, RelationAddPayload{
-		Relation: terms.ConceptRelation{ID: "local", SourceID: "old:term", TargetID: "local", RelationType: graph.LabelUseInstead},
+		Relation: termtypes.ConceptRelation{ID: "local", SourceID: "old:term", TargetID: "local", RelationType: graph.LabelUseInstead},
 	})
 	appendOp(t, store, cs.WorkspaceID, cs.ID, 0, OpConceptUpdate, ConceptUpdatePayload{ConceptID: "local", Properties: map[string]string{}})
 

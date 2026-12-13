@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"gopkg.in/yaml.v3"
 
 	"github.com/neokapi/neokapi/core/axis"
@@ -804,7 +806,7 @@ type StoreSelection struct {
 // Holding keeps the concepts that hold at the selection's point: scoped to its
 // profile and coordinates, read through the project's axis space, with only
 // the terms in force at its instant.
-func (s StoreSelection) Holding(concepts []terms.Concept) []terms.Concept {
+func (s StoreSelection) Holding(concepts []termtypes.Concept) []termtypes.Concept {
 	return terms.InForceAt(terms.AtPointIn(concepts, s.Profile, s.Coordinates, s.Axes), s.At)
 }
 

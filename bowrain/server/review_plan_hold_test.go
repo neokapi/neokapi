@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,7 +17,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/host/reviewdeck"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // heldDeckProject seeds a project whose French deck holds two fast, two
@@ -43,8 +44,8 @@ func openContext(t *testing.T, s *Server) {
 	t.Helper()
 	tb, err := s.wsStores.getTerms(t.Context(), "rc")
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{ID: "c-workspace",
-		Terms: []terms.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}}}))
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-workspace",
+		Terms: []termtypes.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}}}))
 }
 
 func TestReviewDeck_HoldsTranslationsWhileTheContextIsOpen(t *testing.T) {

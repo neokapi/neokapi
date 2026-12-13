@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -18,7 +20,6 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // matrixEntries is the route table: every write entry point into context
@@ -184,8 +185,8 @@ func (env *matrixEnv) result(t *testing.T, f *matrixFixture, out matrixOutcome, 
 }
 
 // mxConcept is a concept a cell writes.
-func mxConcept(id, definition string) terms.Concept {
-	return terms.Concept{ID: id, Definition: definition, Terms: []terms.Term{{Text: id, Locale: "en", Status: model.TermApproved}}}
+func mxConcept(id, definition string) termtypes.Concept {
+	return termtypes.Concept{ID: id, Definition: definition, Terms: []termtypes.Term{{Text: id, Locale: "en", Status: model.TermApproved}}}
 }
 
 // driveS1Terms pushes a terms write as the principal: a new concept in
@@ -204,12 +205,12 @@ func driveS1Terms(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 			key workspace.ProjectKey
 		}{{f.A, f.KeyA}, {f.B, f.KeyB}} {
 			env.pushAsOwner(t, f, at.pid, newOp(t)(projector.TermsWrite(at.key, time.Now(), projector.Origin{By: "apply"},
-				projector.TermsChange{PutConcepts: []terms.Concept{mxConcept(id, "original")}})))
+				projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "original")}})))
 		}
 	}
 	f.concepts = append(f.concepts, id)
 	op := newOp(t)(projector.TermsWrite(key, time.Now(), projector.Origin{By: "apply"},
-		projector.TermsChange{PutConcepts: []terms.Concept{mxConcept(id, "edited")}}))
+		projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "edited")}}))
 	if !env.pushCell(t, c, f, pid, key, op) {
 		return env.result(t, f, outRefused)
 	}
@@ -368,7 +369,7 @@ func driveS8TermsKeep(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	id := "mx-k-" + env.cellSuffix()
 	f.concepts = append(f.concepts, id)
 	op := newOp(t)(projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"},
-		projector.TermsChange{PutConcepts: []terms.Concept{mxConcept(id, "edited")}}))
+		projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "edited")}}))
 	accepted, body := env.pushOps(t, pTranslator, f, f.A, "mxkapi", op)
 	require.True(t, accepted, body)
 	require.True(t, env.listedTermsSuggestion(t, f.A, op.ID), "the translator's write stands as a suggestion")

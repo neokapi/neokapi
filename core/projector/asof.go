@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms"
@@ -78,12 +80,12 @@ func projectOpsDemoted(ctx context.Context, log LogReader, key workspace.Project
 //
 // The concepts come back sorted by id, the order the terms store lists them
 // in, with the shadow namespace left out as the store's listing leaves it out.
-func ConceptsAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time) ([]terms.Concept, error) {
+func ConceptsAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time) ([]termtypes.Concept, error) {
 	fold, err := FoldTerms(ctx, log, key, at, nil)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]terms.Concept, 0, len(fold.Concepts))
+	out := make([]termtypes.Concept, 0, len(fold.Concepts))
 	for _, c := range fold.Concepts {
 		if !terms.IsShadowID(c.ID) {
 			out = append(out, c)

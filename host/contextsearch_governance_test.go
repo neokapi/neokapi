@@ -4,10 +4,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -52,9 +53,9 @@ profiles:
 // It returns the sources a search reads, bound to the given recipe.
 func governedSearchSources(t *testing.T, recipe *project.KapiProject) host.ContextSearchSources {
 	t.Helper()
-	p := newGraphProject(t, recipe, []terms.Concept{{
+	p := newGraphProject(t, recipe, []termtypes.Concept{{
 		ID: "c-widget",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "widget", Locale: model.LocaleEnglish, Status: model.TermDeprecated},
 		},
 	}}, []usesBlock{

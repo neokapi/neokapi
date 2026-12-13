@@ -6,13 +6,14 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // containerProject is a French project with a React component's strings
@@ -182,12 +183,12 @@ func TestReviewContainer_CarriesTheTermChecksSpans(t *testing.T) {
 	ctx := t.Context()
 	tb, err := s.wsStores.getTerms(ctx, "rc") // the slug deckCall reads under
 	require.NoError(t, err)
-	for _, c := range []terms.Concept{
-		{ID: "c-server", Terms: []terms.Term{
+	for _, c := range []termtypes.Concept{
+		{ID: "c-server", Terms: []termtypes.Term{
 			{Text: "server", Locale: "en", Status: model.TermPreferred},
 			{Text: "serveur", Locale: "fr", Status: model.TermPreferred},
 		}},
-		{ID: "c-retry", Terms: []terms.Term{
+		{ID: "c-retry", Terms: []termtypes.Term{
 			{Text: "try again", Locale: "en", Status: model.TermPreferred},
 			{Text: "recommencer", Locale: "fr", Status: model.TermPreferred},
 		}},

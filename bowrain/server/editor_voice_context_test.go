@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -64,9 +66,9 @@ func editorVoiceContextFixture(t *testing.T) (platstore.ContentStore, editorVoic
 	require.NoError(t, cs.StoreBlocksForItem(ctx, "p1", "main", "hello.txt", []*model.Block{b}))
 
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c1",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "software", Locale: "en", Status: model.TermPreferred},
 			{Text: "logiciel", Locale: "fr", Status: model.TermPreferred},
 		},

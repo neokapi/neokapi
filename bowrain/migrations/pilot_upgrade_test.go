@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
-	"github.com/neokapi/neokapi/terms"
 )
 
 func databaseBeforePilotUpgrade(t *testing.T) *storage.PgDB {
@@ -79,7 +80,7 @@ func TestUpgradeExistingPilotTerms(t *testing.T) {
 	require.NoError(t, err)
 	bjork, err := pgterms.NewPostgresStoreFromDB(db, "bjork")
 	require.NoError(t, err)
-	projectConcepts := func(store *pgterms.PostgresStore, project string) []terms.Concept {
+	projectConcepts := func(store *pgterms.PostgresStore, project string) []termtypes.Concept {
 		t.Helper()
 		rows, _, err := termscope.StoreView(store, project).SearchForStream(ctx, "", "", "", "prøve:a", nil, 0, 20)
 		require.NoError(t, err)
@@ -99,8 +100,8 @@ func TestUpgradeExistingPilotTerms(t *testing.T) {
 
 	first := projectConcepts(alm, "p:1")
 	require.Len(t, first, 3)
-	oak := slices.IndexFunc(first, func(c terms.Concept) bool { return c.Domain == "oak" })
-	ash := slices.IndexFunc(first, func(c terms.Concept) bool { return c.Domain == "ash" })
+	oak := slices.IndexFunc(first, func(c termtypes.Concept) bool { return c.Domain == "oak" })
+	ash := slices.IndexFunc(first, func(c termtypes.Concept) bool { return c.Domain == "ash" })
 	require.NotEqual(t, -1, oak)
 	require.NotEqual(t, -1, ash)
 	assert.NotEqual(t, first[oak].ID, common.ID)

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,7 +24,6 @@ import (
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/venue/contextremote"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // markersCheckout is one machine's checkout of a project's context.
@@ -99,8 +100,8 @@ func TestContextMarkersE2E(t *testing.T) {
 	key := serverProjectKey(t, newRemote())
 
 	first := openMarkersCheckout(t, key)
-	require.NoError(t, first.p.Terms().AddConcept(ctx, terms.Concept{
-		ID: "c-berth", Terms: []terms.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}},
+	require.NoError(t, first.p.Terms().AddConcept(ctx, termtypes.Concept{
+		ID: "c-berth", Terms: []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}},
 	}))
 	_, err := first.sync(newRemote(), key).Push(ctx)
 	require.NoError(t, err)

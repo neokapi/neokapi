@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/neokapi/neokapi/core/check"
@@ -44,18 +46,18 @@ func MatchModesEnabled(modes []model.MatchStrategy) map[model.MatchStrategy]bool
 	return m
 }
 
-func matchesSource(c Concept, filter []TermSource) bool {
+func matchesSource(c termtypes.Concept, filter []termtypes.TermSource) bool {
 	if len(filter) == 0 {
 		return true
 	}
 	source := c.Source
 	if source == "" {
-		source = TermSourceTerminology
+		source = termtypes.TermSourceTerminology
 	}
 	return slices.Contains(filter, source)
 }
 
-func matchesDomain(c Concept, domains []string) bool {
+func matchesDomain(c termtypes.Concept, domains []string) bool {
 	if len(domains) == 0 {
 		return true
 	}
@@ -153,7 +155,7 @@ func boundFuzzyCandidates(key string, rows []TermCandidate) []TermCandidate {
 // per-dialect-reconstructed Validity; the shared code fills in Concept.
 type TermCandidate struct {
 	ConceptID string
-	Term      Term
+	Term      termtypes.Term
 }
 
 // TermCandidateSource supplies term rows and their owning concepts to LookupTiered.
@@ -174,7 +176,7 @@ type TermCandidateSource struct {
 	// describes.
 	FuzzyCandidates func(ctx context.Context, normalizedSource string, opts LookupOptions) ([]TermCandidate, error)
 	// Concept hydrates the full owning concept (with all its terms).
-	Concept func(ctx context.Context, conceptID string) (Concept, error)
+	Concept func(ctx context.Context, conceptID string) (termtypes.Concept, error)
 }
 
 // LookupTiered runs the shared exact→normalized→fuzzy tiered term lookup against
@@ -218,7 +220,7 @@ func LookupTiered(ctx context.Context, sourceText string, opts LookupOptions, sr
 
 func lookupTiers(ctx context.Context, text string, opts LookupOptions,
 	candidates func(model.MatchStrategy, string, LookupOptions) ([]TermCandidate, error),
-	hydrate func(context.Context, string) (Concept, error),
+	hydrate func(context.Context, string) (termtypes.Concept, error),
 ) ([]TermMatch, error) {
 	if text == "" {
 		return nil, nil
@@ -291,7 +293,7 @@ func formsNamingQuery(query string, cands []TermCandidate, cased bool) []TermCan
 // check.FindTermFormsIn: whole words, any run of whitespace between them, case
 // folded unless cased. A single-term lookup and a scan of a passage therefore
 // agree about which spellings are a use of the term.
-func declaresFormOf(term Term, query string, cased bool) bool {
+func declaresFormOf(term termtypes.Term, query string, cased bool) bool {
 	query = strings.TrimSpace(query)
 	forms := NormalizeForms(term.Text, term.Forms)
 	if query == "" || len(forms) == 0 {
@@ -309,8 +311,8 @@ func declaresFormOf(term Term, query string, cased bool) bool {
 // scan consumes. Concept carries at least ProjectID (for the project-priority
 // preference); Term carries at least Text and Validity.
 type LocaleTerm struct {
-	Concept Concept
-	Term    Term
+	Concept termtypes.Concept
+	Term    termtypes.Term
 }
 
 // LookupAllTiered locates eligible terms and their declared forms in sourceText.
@@ -430,8 +432,8 @@ func MatchedConceptIDs(matches []TermMatch) []string {
 // wording a caller shows beside the source term. A match whose concept is
 // missing from concepts keeps the one it has. Each match gets its own Terms
 // slice.
-func HydrateMatchConcepts(matches []TermMatch, concepts []Concept) {
-	byID := make(map[string]Concept, len(concepts))
+func HydrateMatchConcepts(matches []TermMatch, concepts []termtypes.Concept) {
+	byID := make(map[string]termtypes.Concept, len(concepts))
 	for _, c := range concepts {
 		byID[c.ID] = c
 	}

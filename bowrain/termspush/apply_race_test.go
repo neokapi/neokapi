@@ -3,13 +3,14 @@ package termspush
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
 	"github.com/neokapi/neokapi/core/model"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A pushed edit is a person's, made against what they pulled. It lands only
@@ -18,7 +19,7 @@ import (
 func TestTermsPush_AnEditLandsOnlyOnTheConceptItRead(t *testing.T) {
 	st := termstest.Memory()
 	ctx := t.Context()
-	_, err := st.CreateConcept(ctx, terms.Concept{ID: "c-save", Domain: "ui", Terms: []terms.Term{
+	_, err := st.CreateConcept(ctx, termtypes.Concept{ID: "c-save", Domain: "ui", Terms: []termtypes.Term{
 		{Text: "Save", Locale: "en", Status: model.TermApproved},
 	}}, "")
 	require.NoError(t, err)

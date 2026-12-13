@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -34,7 +36,7 @@ func TestLocate_TextScope(t *testing.T) {
 	runs, text := codeSpanBlock()
 	inProse := strings.LastIndex(text, "leverage")
 
-	scoped := terms.Concept{ID: "leverage", Terms: []terms.Term{
+	scoped := termtypes.Concept{ID: "leverage", Terms: []termtypes.Term{
 		{Text: "leverage", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 		{Text: "rely on", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 	}}
@@ -77,7 +79,7 @@ func TestLocate_TextScope(t *testing.T) {
 func TestLocate_URLsHoldNoOccurrence(t *testing.T) {
 	ctx := context.Background()
 	store := terms.NewInMemoryStore()
-	require.NoError(t, store.AddConcept(ctx, terms.Concept{ID: "use", Terms: []terms.Term{
+	require.NoError(t, store.AddConcept(ctx, termtypes.Concept{ID: "use", Terms: []termtypes.Term{
 		{Text: "utilize", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 		{Text: "use", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 	}}))
@@ -107,7 +109,7 @@ func TestUpsertDecision_RulesMarkedOtherwiseKeepTheirOwnConcept(t *testing.T) {
 		"advisory first": {leverage, utilize},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var concepts []terms.Concept
+			var concepts []termtypes.Concept
 			for _, d := range order {
 				concepts, _, _, _ = terms.UpsertDecision(concepts, d)
 			}
@@ -130,7 +132,7 @@ func TestUpsertDecision_RulesMarkedOtherwiseKeepTheirOwnConcept(t *testing.T) {
 	}
 
 	t.Run("marked alike", func(t *testing.T) {
-		var concepts []terms.Concept
+		var concepts []termtypes.Concept
 		concepts, _, _, _ = terms.UpsertDecision(concepts, utilize)
 		concepts, _, _, _ = terms.UpsertDecision(concepts, terms.Decision{Text: "employ", Locale: "en", Status: model.TermForbidden, Replacement: "use"})
 		require.Len(t, concepts, 1, "one concept per preferred term")
@@ -138,7 +140,7 @@ func TestUpsertDecision_RulesMarkedOtherwiseKeepTheirOwnConcept(t *testing.T) {
 	})
 
 	t.Run("a different text scope", func(t *testing.T) {
-		var concepts []terms.Concept
+		var concepts []termtypes.Concept
 		concepts, _, _, _ = terms.UpsertDecision(concepts, utilize)
 		concepts, _, _, _ = terms.UpsertDecision(concepts, terms.Decision{Text: "employ", Locale: "en", Status: model.TermForbidden, Replacement: "use", TextScope: profile.ScopeProse})
 		require.Len(t, concepts, 2)
@@ -154,13 +156,13 @@ func TestUpsertDecision_RulesMarkedOtherwiseKeepTheirOwnConcept(t *testing.T) {
 	// term marked otherwise into a concept of its own, which keeps the point
 	// of the one it left; a third landing changes nothing.
 	t.Run("a concept merged earlier splits", func(t *testing.T) {
-		merged := terms.Concept{ID: "term:en:utilize", Domain: "docs", Advisory: true, Terms: []terms.Term{
+		merged := termtypes.Concept{ID: "term:en:utilize", Domain: "docs", Advisory: true, Terms: []termtypes.Term{
 			{Text: "utilize", Locale: "en", Status: model.TermForbidden, Note: terms.ReplacementNote("use")},
 			{Text: "use", Locale: "en", Status: model.TermPreferred},
 			{Text: "leverage", Locale: "en", Status: model.TermForbidden, Note: terms.ReplacementNote("use")},
 		}}
 		merged.ScopeToProfile("docs")
-		concepts := []terms.Concept{merged}
+		concepts := []termtypes.Concept{merged}
 
 		var written []string
 		for _, d := range []terms.Decision{utilize, leverage} {
@@ -200,7 +202,7 @@ func TestUpsertDecision_RulesMarkedOtherwiseKeepTheirOwnConcept(t *testing.T) {
 	})
 
 	t.Run("a concept with only the replacement takes the marking", func(t *testing.T) {
-		concepts := []terms.Concept{{ID: "use", Terms: []terms.Term{{Text: "use", Locale: "en", Status: model.TermPreferred}}}}
+		concepts := []termtypes.Concept{{ID: "use", Terms: []termtypes.Term{{Text: "use", Locale: "en", Status: model.TermPreferred}}}}
 		concepts, target, _, _ := terms.UpsertDecision(concepts, leverage)
 		require.Len(t, concepts, 1)
 		assert.Equal(t, 0, target)

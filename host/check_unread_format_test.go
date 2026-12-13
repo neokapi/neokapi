@@ -9,13 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 )
 
@@ -60,7 +61,7 @@ constraints:
 `
 	require.NoError(t, os.WriteFile(filepath.Join(root, "kapi.yaml"), []byte(recipe), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".kapi", "voice.yaml"), []byte(voice), 0o644))
-	concepts := []terms.Concept{{ID: "service", Terms: []terms.Term{
+	concepts := []termtypes.Concept{{ID: "service", Terms: []termtypes.Term{
 		{Text: "Harbor", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		{Text: "ForbiddenName", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 	}}}

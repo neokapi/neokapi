@@ -3,9 +3,9 @@ package venue
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/neokapi/neokapi/terms/termtypes"
 
-	"github.com/neokapi/neokapi/terms"
+	"github.com/stretchr/testify/assert"
 )
 
 // TestEditionWriteEditionIsStable pins the bytes of EditionWrite.Edition, the
@@ -25,6 +25,6 @@ func TestDecisionsComponentIsStable(t *testing.T) {
 // TestTermsComponentIsStable pins the terms component, which the ref cache
 // and the server compare, over a concept with two terms.
 func TestTermsComponentIsStable(t *testing.T) {
-	c := terms.Concept{ID: "c1", Terms: []terms.Term{{Locale: "en", Text: "save"}, {Locale: "nb", Text: "lagre"}}}
-	assert.Equal(t, "eb3a3f2896ef829103dadbea7f2b5905346c705e615de34e5e9a002c9d55bd7c", TermsComponent([]terms.Concept{c}, nil))
+	c := termtypes.Concept{ID: "c1", Terms: []termtypes.Term{{Locale: "en", Text: "save"}, {Locale: "nb", Text: "lagre"}}}
+	assert.Equal(t, "eb3a3f2896ef829103dadbea7f2b5905346c705e615de34e5e9a002c9d55bd7c", TermsComponent([]termtypes.Concept{c}, nil))
 }

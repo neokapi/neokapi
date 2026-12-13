@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 func TestSpreadOrder(t *testing.T) {
@@ -160,7 +161,7 @@ func TestScope(t *testing.T) {
 
 func TestReachRoundTripsThroughProperties(t *testing.T) {
 	r := Reach{Blocks: 7, Collections: []CollectionCount{{Name: "docs", Blocks: 5}, {Name: "cli", Blocks: 2}}}
-	var cp terms.Concept
+	var cp termtypes.Concept
 	r.Apply(&cp)
 	assert.Equal(t, "7", cp.Properties[PropReachBlocks])
 	assert.Equal(t, "docs=5,cli=2", cp.Properties[PropReachCollections])
@@ -168,7 +169,7 @@ func TestReachRoundTripsThroughProperties(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, r, got)
 
-	_, ok = ReachOf(terms.Concept{})
+	_, ok = ReachOf(termtypes.Concept{})
 	assert.False(t, ok)
 }
 
@@ -176,11 +177,11 @@ func TestFile_DedupesAndRemembersRejections(t *testing.T) {
 	ctx := t.Context()
 	tb := termstest.Memory()
 	now := time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
-		ID: "kept", Terms: []terms.Term{{Text: "Workspace", Locale: "en", Status: model.TermPreferred}},
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
+		ID: "kept", Terms: []termtypes.Term{{Text: "Workspace", Locale: "en", Status: model.TermPreferred}},
 	}))
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
-		ID: "other-project", ProjectID: "p2", Terms: []terms.Term{{Text: "flow", Locale: "en", Status: model.TermPreferred}},
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
+		ID: "other-project", ProjectID: "p2", Terms: []termtypes.Term{{Text: "flow", Locale: "en", Status: model.TermPreferred}},
 	}))
 
 	cands := []Candidate{
@@ -201,7 +202,7 @@ func TestFile_DedupesAndRemembersRejections(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "p1", cp.ProjectID)
 	assert.Equal(t, "a run of tools", cp.Definition)
-	assert.Equal(t, []terms.Term{{Text: "Flow", Locale: "en-US", Status: model.TermProposed}}, cp.Terms)
+	assert.Equal(t, []termtypes.Term{{Text: "Flow", Locale: "en-US", Status: model.TermProposed}}, cp.Terms)
 	assert.Equal(t, map[string]string{"product": "neokapi"}, cp.Coordinates())
 	assert.Equal(t, ScanIdentity, cp.Properties[PropProposedBy])
 	assert.True(t, IsCandidate(cp, "en"))
@@ -252,9 +253,9 @@ func wroteIt(context.Context, string) (bool, error) { return true, nil }
 func TestFile_RefreshesOnlyWhatTheScanWrote(t *testing.T) {
 	ctx := t.Context()
 	tb := termstest.Memory()
-	forged := terms.Concept{
+	forged := termtypes.Concept{
 		ID: "forged", ProjectID: "p1",
-		Terms:      []terms.Term{{Text: "Bollard", Locale: "en", Status: model.TermProposed}},
+		Terms:      []termtypes.Term{{Text: "Bollard", Locale: "en", Status: model.TermProposed}},
 		Properties: map[string]string{PropProposedBy: ScanIdentity, PropProject: "p1", PropReachBlocks: "1"},
 	}
 	require.NoError(t, tb.AddConcept(ctx, forged))

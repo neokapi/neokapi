@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/storage"
@@ -194,12 +196,12 @@ func parseStoredTime(s string) (time.Time, error) {
 }
 
 // AddConcept inserts or updates a concept with all its terms using an empty stream.
-func (tb *SQLiteStore) AddConcept(ctx context.Context, concept Concept) error {
+func (tb *SQLiteStore) AddConcept(ctx context.Context, concept termtypes.Concept) error {
 	return tb.AddConceptWithStream(ctx, concept, "")
 }
 
 // AddConceptWithStream inserts or updates a concept associated with a stream.
-func (tb *SQLiteStore) AddConceptWithStream(ctx context.Context, concept Concept, stream string) error {
+func (tb *SQLiteStore) AddConceptWithStream(ctx context.Context, concept termtypes.Concept, stream string) error {
 	if concept.ID == "" {
 		return ErrConceptIDRequired
 	}
@@ -237,7 +239,7 @@ func (tb *SQLiteStore) AddConceptWithStream(ctx context.Context, concept Concept
 
 	source := concept.Source
 	if source == "" {
-		source = TermSourceTerminology
+		source = termtypes.TermSourceTerminology
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -288,13 +290,13 @@ func (tb *SQLiteStore) AddConceptWithStream(ctx context.Context, concept Concept
 }
 
 // GetConcept retrieves a concept by ID.
-func (tb *SQLiteStore) GetConcept(ctx context.Context, id string) (Concept, bool, error) {
+func (tb *SQLiteStore) GetConcept(ctx context.Context, id string) (termtypes.Concept, bool, error) {
 	concept, err := tb.scanConcept(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Concept{}, false, nil
+		return termtypes.Concept{}, false, nil
 	}
 	if err != nil {
-		return Concept{}, false, err
+		return termtypes.Concept{}, false, err
 	}
 	return concept, true, nil
 }
@@ -328,12 +330,12 @@ func (tb *SQLiteStore) DeleteShadowConcepts(ctx context.Context, namespace strin
 
 // AddRelation inserts or updates (by ID) a relation between two concepts
 // using an empty stream.
-func (tb *SQLiteStore) AddRelation(ctx context.Context, rel ConceptRelation) error {
+func (tb *SQLiteStore) AddRelation(ctx context.Context, rel termtypes.ConceptRelation) error {
 	return tb.AddRelationWithStream(ctx, rel, "")
 }
 
 // AddRelationWithStream inserts or updates a relation associated with a stream.
-func (tb *SQLiteStore) AddRelationWithStream(ctx context.Context, rel ConceptRelation, stream string) error {
+func (tb *SQLiteStore) AddRelationWithStream(ctx context.Context, rel termtypes.ConceptRelation, stream string) error {
 	if err := ValidateRelation(rel); err != nil {
 		return err
 	}
@@ -401,7 +403,7 @@ func (tb *SQLiteStore) DeleteRelation(ctx context.Context, id string) error {
 
 // RelationsOf returns all relations touching the concept, in either direction,
 // filtered by the validity scope when one is given.
-func (tb *SQLiteStore) RelationsOf(ctx context.Context, conceptID string, scope *graph.Scope) ([]ConceptRelation, error) {
+func (tb *SQLiteStore) RelationsOf(ctx context.Context, conceptID string, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	notShadow, arg := NotShadowSQL("id", "?")
 	rows, err := tb.db.QueryContext(ctx, `
 		SELECT id, source_id, target_id, relation, note, valid_from, valid_to, tags, created_at
@@ -416,7 +418,7 @@ func (tb *SQLiteStore) RelationsOf(ctx context.Context, conceptID string, scope 
 
 // ListRelations returns all relations, filtered by the validity scope when one
 // is given.
-func (tb *SQLiteStore) ListRelations(ctx context.Context, scope *graph.Scope) ([]ConceptRelation, error) {
+func (tb *SQLiteStore) ListRelations(ctx context.Context, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	notShadow, arg := NotShadowSQL("id", "?")
 	rows, err := tb.db.QueryContext(ctx, `
 		SELECT id, source_id, target_id, relation, note, valid_from, valid_to, tags, created_at
@@ -434,7 +436,7 @@ func (tb *SQLiteStore) ListRelations(ctx context.Context, scope *graph.Scope) ([
 // the same chain semantics as SearchForStream: relations from earlier streams
 // in the chain sort first. When scope is non-nil, relations whose validity
 // does not match the scope are filtered out.
-func (tb *SQLiteStore) RelationsForStream(ctx context.Context, conceptID string, stream string, streamChain []string, scope *graph.Scope) ([]ConceptRelation, error) {
+func (tb *SQLiteStore) RelationsForStream(ctx context.Context, conceptID string, stream string, streamChain []string, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	streams := []string{stream}
 	streams = append(streams, streamChain...)
 
@@ -469,10 +471,10 @@ func (tb *SQLiteStore) RelationsForStream(ctx context.Context, conceptID string,
 
 // scanRelations reads relation rows, rebuilding validity and applying the
 // optional scope filter.
-func scanRelations(rows *sql.Rows, scope *graph.Scope) ([]ConceptRelation, error) {
-	var out []ConceptRelation
+func scanRelations(rows *sql.Rows, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
+	var out []termtypes.ConceptRelation
 	for rows.Next() {
-		var rel ConceptRelation
+		var rel termtypes.ConceptRelation
 		var tags, createdStr string
 		var validFrom, validTo sql.NullString
 		if err := rows.Scan(&rel.ID, &rel.SourceID, &rel.TargetID, &rel.RelationType, &rel.Note, &validFrom, &validTo, &tags, &createdStr); err != nil {
@@ -520,7 +522,7 @@ func (tb *SQLiteStore) LookupAll(ctx context.Context, sourceText string, opts Lo
 	// whole, by the IDs the scan kept, so a match carries the concept's wording
 	// in the target locale and its properties, as the in-memory store's does.
 	ids := MatchedConceptIDs(matches)
-	concepts := make([]Concept, 0, len(ids))
+	concepts := make([]termtypes.Concept, 0, len(ids))
 	for _, id := range ids {
 		c, ok, err := tb.GetConcept(ctx, id)
 		if err != nil {
@@ -535,7 +537,7 @@ func (tb *SQLiteStore) LookupAll(ctx context.Context, sourceText string, opts Lo
 }
 
 // Search performs a ranked full-text search across concepts and terms.
-func (tb *SQLiteStore) Search(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]Concept, int, error) {
+func (tb *SQLiteStore) Search(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error) {
 	sourceLocale, targetLocale = model.NormalizeLocale(sourceLocale), model.NormalizeLocale(targetLocale)
 	if query != "" {
 		concepts, total, err := tb.searchFTS5(ctx, query, sourceLocale, targetLocale, offset, limit)
@@ -546,7 +548,7 @@ func (tb *SQLiteStore) Search(ctx context.Context, query string, sourceLocale, t
 	return tb.searchLike(ctx, query, sourceLocale, targetLocale, offset, limit)
 }
 
-func (tb *SQLiteStore) searchFTS5(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]Concept, int, error) {
+func (tb *SQLiteStore) searchFTS5(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error) {
 	trigramQuery := `"` + strings.ReplaceAll(query, `"`, `""`) + `"`
 
 	notShadow, arg := NotShadowSQL("c.id", "?")
@@ -597,7 +599,7 @@ func (tb *SQLiteStore) searchFTS5(ctx context.Context, query string, sourceLocal
 	return concepts, total, nil
 }
 
-func (tb *SQLiteStore) searchLike(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]Concept, int, error) {
+func (tb *SQLiteStore) searchLike(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error) {
 	where, arg := NotShadowSQL("c.id", "?")
 	args := []any{arg}
 
@@ -645,7 +647,7 @@ func (tb *SQLiteStore) searchLike(ctx context.Context, query string, sourceLocal
 }
 
 // SearchForStream performs a ranked full-text search with stream inheritance.
-func (tb *SQLiteStore) SearchForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]Concept, int, error) {
+func (tb *SQLiteStore) SearchForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]termtypes.Concept, int, error) {
 	sourceLocale, targetLocale = model.NormalizeLocale(sourceLocale), model.NormalizeLocale(targetLocale)
 	if query != "" {
 		concepts, total, err := tb.searchFTS5ForStream(ctx, query, sourceLocale, targetLocale, stream, streamChain, offset, limit)
@@ -656,7 +658,7 @@ func (tb *SQLiteStore) SearchForStream(ctx context.Context, query string, source
 	return tb.searchLikeForStream(ctx, query, sourceLocale, targetLocale, stream, streamChain, offset, limit)
 }
 
-func (tb *SQLiteStore) searchFTS5ForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]Concept, int, error) {
+func (tb *SQLiteStore) searchFTS5ForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]termtypes.Concept, int, error) {
 	streams := []string{stream}
 	streams = append(streams, streamChain...)
 
@@ -717,7 +719,7 @@ func (tb *SQLiteStore) searchFTS5ForStream(ctx context.Context, query string, so
 	return concepts, total, nil
 }
 
-func (tb *SQLiteStore) searchLikeForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]Concept, int, error) {
+func (tb *SQLiteStore) searchLikeForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]termtypes.Concept, int, error) {
 	streams := []string{stream}
 	streams = append(streams, streamChain...)
 
@@ -807,7 +809,7 @@ func CountConcepts(ctx context.Context, db *storage.DB) (int, error) {
 // "All" excludes the shadow namespace: a stream-scoped shadow is not a concept
 // of the workspace, and every one of those callers writes what it gets
 // somewhere durable.
-func (tb *SQLiteStore) Concepts(ctx context.Context) ([]Concept, error) {
+func (tb *SQLiteStore) Concepts(ctx context.Context) ([]termtypes.Concept, error) {
 	notShadow, arg := NotShadowSQL("id", "?")
 	rows, err := tb.db.QueryContext(ctx,
 		"SELECT id FROM tb_concepts WHERE "+notShadow+" ORDER BY id", arg)
@@ -903,11 +905,11 @@ func ScanConceptIDs(rows *sql.Rows) ([]string, error) {
 // read fails the whole load: the callers turn the result into an export file or
 // a sync payload, where a missing concept is indistinguishable from a deleted
 // one.
-func (tb *SQLiteStore) loadConcepts(ctx context.Context, ids []string) ([]Concept, error) {
+func (tb *SQLiteStore) loadConcepts(ctx context.Context, ids []string) ([]termtypes.Concept, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	concepts := make([]Concept, 0, len(ids))
+	concepts := make([]termtypes.Concept, 0, len(ids))
 	for _, id := range ids {
 		c, err := tb.scanConcept(ctx, id)
 		if err != nil {
@@ -918,8 +920,8 @@ func (tb *SQLiteStore) loadConcepts(ctx context.Context, ids []string) ([]Concep
 	return concepts, nil
 }
 
-func (tb *SQLiteStore) scanConcept(ctx context.Context, id string) (Concept, error) {
-	var c Concept
+func (tb *SQLiteStore) scanConcept(ctx context.Context, id string) (termtypes.Concept, error) {
+	var c termtypes.Concept
 	var propsJSON *string
 	var createdStr, updatedStr, source string
 
@@ -928,20 +930,20 @@ func (tb *SQLiteStore) scanConcept(ctx context.Context, id string) (Concept, err
 		FROM tb_concepts WHERE id = ?
 	`, id).Scan(&c.ID, &c.ProjectID, &c.Domain, &c.Definition, &propsJSON, &source, &c.DoNotTranslate, &c.Advisory, &createdStr, &updatedStr)
 	if err != nil {
-		return Concept{}, fmt.Errorf("concept %s: %w", id, err)
+		return termtypes.Concept{}, fmt.Errorf("concept %s: %w", id, err)
 	}
 
-	c.Source = TermSource(source)
+	c.Source = termtypes.TermSource(source)
 	if c.CreatedAt, err = parseStoredTime(createdStr); err != nil {
-		return Concept{}, fmt.Errorf("concept %s: parse created_at: %w", c.ID, err)
+		return termtypes.Concept{}, fmt.Errorf("concept %s: parse created_at: %w", c.ID, err)
 	}
 	if c.UpdatedAt, err = parseStoredTime(updatedStr); err != nil {
-		return Concept{}, fmt.Errorf("concept %s: parse updated_at: %w", c.ID, err)
+		return termtypes.Concept{}, fmt.Errorf("concept %s: parse updated_at: %w", c.ID, err)
 	}
 
 	if propsJSON != nil && *propsJSON != "" {
 		if err := json.Unmarshal([]byte(*propsJSON), &c.Properties); err != nil {
-			return Concept{}, fmt.Errorf("concept %s: unmarshal properties: %w", c.ID, err)
+			return termtypes.Concept{}, fmt.Errorf("concept %s: unmarshal properties: %w", c.ID, err)
 		}
 	}
 
@@ -955,7 +957,7 @@ func (tb *SQLiteStore) scanConcept(ctx context.Context, id string) (Concept, err
 	defer rows.Close()
 
 	for rows.Next() {
-		var t Term
+		var t termtypes.Term
 		var locale, status, tags, forms string
 		var competitorInt int
 		var validFrom, validTo sql.NullString
@@ -1126,8 +1128,8 @@ func (tb *SQLiteStore) queryTermsByLocale(ctx context.Context, locale model.Loca
 		// both backends honor it identically; this query keeps only the
 		// SQL-expressible filters (locale/domain/status/project/source).
 		results = append(results, LocaleTerm{
-			Concept: Concept{ID: cID, ProjectID: projectID, Domain: domain, Definition: definition, Source: TermSource(source), DoNotTranslate: doNotTranslate, Advisory: advisory},
-			Term: Term{
+			Concept: termtypes.Concept{ID: cID, ProjectID: projectID, Domain: domain, Definition: definition, Source: termtypes.TermSource(source), DoNotTranslate: doNotTranslate, Advisory: advisory},
+			Term: termtypes.Term{
 				Text:           text,
 				Locale:         model.LocaleID(loc),
 				Status:         model.TermStatus(status),
@@ -1178,7 +1180,7 @@ func scanTermCandidates(rows *sql.Rows) ([]TermCandidate, error) {
 		}
 		out = append(out, TermCandidate{
 			ConceptID: r.conceptID,
-			Term: Term{
+			Term: termtypes.Term{
 				Text:           r.text,
 				Locale:         model.LocaleID(r.locale),
 				Status:         model.TermStatus(r.status),
@@ -1196,7 +1198,7 @@ func scanTermCandidates(rows *sql.Rows) ([]TermCandidate, error) {
 
 // sourceFilterSQL appends a WHERE clause for SourceFilter and returns updated args.
 // It requires tb_concepts to be joined as "c".
-func sourceFilterSQL(where string, args []any, filter []TermSource) (string, []any, bool) {
+func sourceFilterSQL(where string, args []any, filter []termtypes.TermSource) (string, []any, bool) {
 	if len(filter) == 0 {
 		return where, args, false
 	}
@@ -1205,7 +1207,7 @@ func sourceFilterSQL(where string, args []any, filter []TermSource) (string, []a
 		placeholders[i] = "?"
 		src := s
 		if src == "" {
-			src = TermSourceTerminology
+			src = termtypes.TermSourceTerminology
 		}
 		args = append(args, string(src))
 	}

@@ -5,7 +5,8 @@ package terms_test
 import (
 	"testing"
 
-	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,7 +26,7 @@ func TestPostgresTerms_ConceptsBatchedHydration(t *testing.T) {
 	got, err := tb.Concepts(ctx)
 	require.NoError(t, err)
 
-	byID := map[string]terms.Concept{}
+	byID := map[string]termtypes.Concept{}
 	for _, c := range got {
 		byID[c.ID] = c
 	}

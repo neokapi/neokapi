@@ -3,10 +3,11 @@ package host
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projectdb"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,9 +33,9 @@ func TestVerify_TerminologyRecordsItsMatchingMode(t *testing.T) {
 	t.Run("containment and declared forms", func(t *testing.T) {
 		root, _ := writeVerifyProject(t)
 		seedProjectStore(t, root, func(db *projectdb.DB) {
-			require.NoError(t, db.Terms().AddConcept(t.Context(), terms.Concept{
+			require.NoError(t, db.Terms().AddConcept(t.Context(), termtypes.Concept{
 				ID: "c1",
-				Terms: []terms.Term{
+				Terms: []termtypes.Term{
 					{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 					{Text: "Enregistrer", Locale: model.LocaleFrench, Status: model.TermPreferred, Forms: []string{"Enregistrez"}},
 				},

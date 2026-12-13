@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/storage"
 	fw "github.com/neokapi/neokapi/terms"
 )
@@ -17,12 +19,12 @@ import (
 type ConceptWriter interface {
 	// GetConceptAt returns the concept with the revision a writer names to
 	// change it.
-	GetConceptAt(ctx context.Context, id string) (fw.Concept, string, bool, error)
+	GetConceptAt(ctx context.Context, id string) (termtypes.Concept, string, bool, error)
 	// CreateConcept stores a new concept. An existing one is ErrConceptExists.
-	CreateConcept(ctx context.Context, concept fw.Concept, stream string) (string, error)
+	CreateConcept(ctx context.Context, concept termtypes.Concept, stream string) (string, error)
 	// UpdateConcept replaces the concept when it is still at base. A concept
 	// that moved is storage.ErrStale; one that is gone is ErrConceptNotFound.
-	UpdateConcept(ctx context.Context, concept fw.Concept, stream, base string) (string, error)
+	UpdateConcept(ctx context.Context, concept termtypes.Concept, stream, base string) (string, error)
 	// ConceptRevisions returns the revision of each listed concept that
 	// exists, for a view that lists concepts a person may change.
 	ConceptRevisions(ctx context.Context, ids []string) (map[string]string, error)
@@ -51,7 +53,7 @@ var _ Store = (*PostgresStore)(nil)
 // It returns write false when there is nothing to change. It is called again
 // with the new state whenever another write lands first, so it must derive
 // from current every time and never return a value it computed before.
-type Derive func(current fw.Concept, exists bool) (next fw.Concept, write bool, err error)
+type Derive func(current termtypes.Concept, exists bool) (next termtypes.Concept, write bool, err error)
 
 // rederiveAttempts bounds Rederive. Each attempt re-reads the concept, so
 // running out means other writers changed it this many times in a row.
@@ -68,18 +70,18 @@ var ErrKeptChanging = errors.New("the concept kept changing while it was being r
 // so a person's edit made in between stays, with the writer's change derived
 // on top of it. It returns the concept it wrote, or the stored one and false
 // when derive found nothing to change.
-func Rederive(ctx context.Context, w ConceptWriter, id, stream string, derive Derive) (fw.Concept, bool, error) {
+func Rederive(ctx context.Context, w ConceptWriter, id, stream string, derive Derive) (termtypes.Concept, bool, error) {
 	if id == "" {
-		return fw.Concept{}, false, errors.New("rederive: concept ID is required")
+		return termtypes.Concept{}, false, errors.New("rederive: concept ID is required")
 	}
 	for range rederiveAttempts {
 		current, rev, exists, err := w.GetConceptAt(ctx, id)
 		if err != nil {
-			return fw.Concept{}, false, err
+			return termtypes.Concept{}, false, err
 		}
 		next, write, err := derive(cloneConcept(current), exists)
 		if err != nil {
-			return fw.Concept{}, false, err
+			return termtypes.Concept{}, false, err
 		}
 		if !write {
 			return current, false, nil
@@ -96,15 +98,15 @@ func Rederive(ctx context.Context, w ConceptWriter, id, stream string, derive De
 		case errors.Is(err, storage.ErrStale), errors.Is(err, ErrConceptExists), errors.Is(err, ErrConceptNotFound):
 			continue
 		default:
-			return fw.Concept{}, false, err
+			return termtypes.Concept{}, false, err
 		}
 	}
-	return fw.Concept{}, false, fmt.Errorf("concept %s: %w", id, ErrKeptChanging)
+	return termtypes.Concept{}, false, fmt.Errorf("concept %s: %w", id, ErrKeptChanging)
 }
 
 // cloneConcept copies c deeply enough that a Derive can change what it is
 // handed without changing what the store returned.
-func cloneConcept(c fw.Concept) fw.Concept {
+func cloneConcept(c termtypes.Concept) termtypes.Concept {
 	c.Properties = maps.Clone(c.Properties)
 	c.Terms = slices.Clone(c.Terms)
 	for i, t := range c.Terms {

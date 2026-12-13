@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // registerTermsTools registers terminology management MCP tools.
@@ -113,7 +114,7 @@ type termAddOutput struct {
 // ChangeSetProposer opens a submitted change-set for a governed change a tool
 // cannot apply directly, such as a term kept verbatim in every language.
 type ChangeSetProposer interface {
-	ProposeConcept(ctx context.Context, workspaceID, actor string, concept terms.Concept) (changeSetID string, err error)
+	ProposeConcept(ctx context.Context, workspaceID, actor string, concept termtypes.Concept) (changeSetID string, err error)
 }
 
 // WithChangeSetProposer lets the terms tools propose governed changes for
@@ -144,10 +145,10 @@ func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest,
 
 	var out termAddOutput
 	for _, t := range input.Terms {
-		concept := terms.Concept{
+		concept := termtypes.Concept{
 			ID:         id.New(),
 			Definition: t.Definition,
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{
 					Text:   t.Term,
 					Locale: model.LocaleID(t.Locale),

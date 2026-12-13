@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -12,7 +14,6 @@ import (
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A write pulled from a remote that does not govern what it holds is judged
@@ -68,7 +69,7 @@ func TestJudgePulledJudgesByTheRecordedActor(t *testing.T) {
 	}
 	put := func(text string) projector.TermsChange {
 		n++
-		return projector.TermsChange{PutConcepts: []terms.Concept{concept("c-"+string(rune('a'+n)), text, model.TermPreferred)}}
+		return projector.TermsChange{PutConcepts: []termtypes.Concept{concept("c-"+string(rune('a'+n)), text, model.TermPreferred)}}
 	}
 	tool := contextop.Actor{Kind: contextop.ActorTool, Name: "settle"}
 	unnamed := contextop.Actor{Kind: contextop.ActorPerson}

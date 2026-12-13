@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -113,11 +115,11 @@ tone:
 	recordTerms, err := terms.NewSQLiteStore(namedTermStorePath(t, "northsea-record"))
 	require.NoError(t, err)
 	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	require.NoError(t, recordTerms.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, recordTerms.AddConcept(t.Context(), termtypes.Concept{
 		ID:         "c-berth-record",
 		Definition: "The place a vessel is secured alongside, as the contract names it.",
 		Domain:     "operations",
-		Terms:      []terms.Term{{Text: "mooring", Locale: "en-GB", Status: model.TermAdmitted}},
+		Terms:      []termtypes.Term{{Text: "mooring", Locale: "en-GB", Status: model.TermAdmitted}},
 		CreatedAt:  stamp,
 		UpdatedAt:  stamp,
 	}))

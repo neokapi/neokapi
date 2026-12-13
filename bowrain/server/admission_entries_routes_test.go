@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 
@@ -16,7 +18,6 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // routeEntries are the remaining routes: rules decide and deck decide (S7),
@@ -326,7 +327,7 @@ func callTool(t *testing.T, session *mcp.ClientSession, name string, args map[st
 }
 
 // conceptWithTerm finds the workspace concept holding a term.
-func (env *matrixEnv) conceptWithTerm(t *testing.T, text string) (terms.Concept, bool) {
+func (env *matrixEnv) conceptWithTerm(t *testing.T, text string) (termtypes.Concept, bool) {
 	t.Helper()
 	tb, err := env.s.wsStores.getTerms(t.Context(), "test")
 	require.NoError(t, err)
@@ -339,7 +340,7 @@ func (env *matrixEnv) conceptWithTerm(t *testing.T, text string) (terms.Concept,
 			}
 		}
 	}
-	return terms.Concept{}, false
+	return termtypes.Concept{}, false
 }
 
 // driveS11TermAdd adds a concept through the MCP term_add tool.

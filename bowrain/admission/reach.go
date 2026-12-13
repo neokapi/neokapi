@@ -6,10 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // txReach works out where a write lands from the logs of the workspace's
@@ -74,7 +75,7 @@ func (r *txReach) load(ctx context.Context) error {
 	return nil
 }
 
-func (r *txReach) addRelation(rel terms.ConceptRelation) {
+func (r *txReach) addRelation(rel termtypes.ConceptRelation) {
 	for _, id := range []string{rel.SourceID, rel.TargetID} {
 		if !slices.Contains(r.relations[rel.ID], id) {
 			r.relations[rel.ID] = append(r.relations[rel.ID], id)

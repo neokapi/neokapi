@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
@@ -20,7 +22,6 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // systemEntries are the server's own writes and what it refuses to write on
@@ -176,7 +177,7 @@ func driveS13TermsSeed(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	if env.logPuts(t, f.A, f.KeyA, func(op workspace.Op) bool {
 		ch, err := projector.TermsChangeOf(t.Context(), nil, op)
-		return err == nil && slices.ContainsFunc(ch.PutConcepts, func(c terms.Concept) bool { return c.ID == id })
+		return err == nil && slices.ContainsFunc(ch.PutConcepts, func(c termtypes.Concept) bool { return c.ID == id })
 	}) {
 		return env.systemResult(t, f, outAdmitted)
 	}
@@ -259,7 +260,7 @@ func driveS14Verdict(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 	id := "mx-verdict-" + env.cellSuffix()
 	f.concepts = append(f.concepts, id)
 	op := newOp(t)(projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"},
-		projector.TermsChange{PutConcepts: []terms.Concept{mxConcept(id, "edited")}}))
+		projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "edited")}}))
 	accepted, body := env.pushOps(t, pTranslator, f, f.A, "mxkapi", op)
 	require.True(t, accepted, body)
 	if !env.judgedByVerdict(t, f, f.A, f.KeyA, op.ID) {

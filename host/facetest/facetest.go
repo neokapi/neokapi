@@ -25,12 +25,13 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/facetest/fixture"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/require"
 )
 
@@ -85,7 +86,7 @@ func ExtractToStore(t *testing.T, p Project) {
 }
 
 // Concepts is the fixture's vocabulary; see fixture.Concepts.
-func Concepts() []terms.Concept { return fixture.Concepts() }
+func Concepts() []termtypes.Concept { return fixture.Concepts() }
 
 func extract(t *testing.T, p Project) {
 	t.Helper()

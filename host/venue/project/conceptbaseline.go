@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // ConceptBaseline is the snapshot a concept pull records into the sync cache:
@@ -58,8 +58,8 @@ type BaselineRelation struct {
 // TermIdentity keys a term within its concept by locale + lowered text, the
 // same identity the server's governed-transition check uses. It is exported so
 // the concept-sync diff and its tests share one definition of term identity.
-func (t BaselineTerm) TermIdentity() terms.TermKey {
-	return terms.TermKey{Locale: t.Locale, Text: strings.ToLower(t.Text)}
+func (t BaselineTerm) TermIdentity() termtypes.TermKey {
+	return termtypes.TermKey{Locale: t.Locale, Text: strings.ToLower(t.Text)}
 }
 
 // SortedConceptIDs returns the baseline's concept IDs in a deterministic order

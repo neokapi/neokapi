@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/ignore"
 	"github.com/neokapi/neokapi/core/model"
@@ -246,7 +248,7 @@ func placePoints(proj *project.KapiProject, places []rulePlace, at time.Time) []
 // governing the point, and the here list is the concepts that hold at it. The
 // store argument names that store (empty for the project's own). A place
 // governed by another store is not compared with this one.
-func rulesElsewhere(proj *project.KapiProject, places []placePoint, store string, all, here []terms.Concept, locale model.LocaleID, at time.Time) []ContextElsewhere {
+func rulesElsewhere(proj *project.KapiProject, places []placePoint, store string, all, here []termtypes.Concept, locale model.LocaleID, at time.Time) []ContextElsewhere {
 	if len(all) == 0 || len(places) == 0 {
 		return nil
 	}
@@ -272,7 +274,7 @@ func rulesElsewhere(proj *project.KapiProject, places []placePoint, store string
 		}
 		var in []string
 		for _, p := range places {
-			if p.store == store && len(terms.AtPointIn([]terms.Concept{c}, p.profile, p.coordinates, proj.AxisSpace())) > 0 {
+			if p.store == store && len(terms.AtPointIn([]termtypes.Concept{c}, p.profile, p.coordinates, proj.AxisSpace())) > 0 {
 				in = append(in, p.place.Label())
 			}
 		}

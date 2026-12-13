@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -47,7 +49,7 @@ constraints:
 `
 	require.NoError(t, os.WriteFile(filepath.Join(root, "kapi.yaml"), []byte(recipe), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".kapi", "voice.yaml"), []byte(voice), 0o644))
-	concepts := []terms.Concept{{ID: "service", Terms: []terms.Term{
+	concepts := []termtypes.Concept{{ID: "service", Terms: []termtypes.Term{
 		{Text: "Harbor", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		{Text: "ForbiddenName", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 	}}}
@@ -226,7 +228,7 @@ collections:`, 1)
 
 	store, err := terms.NewSQLiteStore(namedTermStorePath(t, "help"))
 	require.NoError(t, err)
-	require.NoError(t, store.AddConcept(t.Context(), terms.Concept{ID: "scoped-service", Terms: []terms.Term{
+	require.NoError(t, store.AddConcept(t.Context(), termtypes.Concept{ID: "scoped-service", Terms: []termtypes.Term{
 		{Text: "ForbiddenName", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		{Text: "ScopedName", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 	}}))

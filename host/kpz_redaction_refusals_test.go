@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,7 +18,6 @@ import (
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // Where a redacted .kpz refuses: a value it cannot withhold, a vault that
@@ -151,13 +152,13 @@ func TestExtractKpzLeavesOutAMemoryMatchThatNamesAWithheldValue(t *testing.T) {
 		},
 	}))
 	// A concept that names a withheld person, and one that names none.
-	require.NoError(t, db.Terms().AddConcept(context.Background(), terms.Concept{
-		ID: "concept:dora", Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{{Text: "Dora Dunn", Locale: "en", Status: model.TermPreferred}},
+	require.NoError(t, db.Terms().AddConcept(context.Background(), termtypes.Concept{
+		ID: "concept:dora", Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{{Text: "Dora Dunn", Locale: "en", Status: model.TermPreferred}},
 	}))
-	require.NoError(t, db.Terms().AddConcept(context.Background(), terms.Concept{
-		ID: "concept:workspace", Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}},
+	require.NoError(t, db.Terms().AddConcept(context.Background(), termtypes.Concept{
+		ID: "concept:workspace", Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}},
 	}))
 	out := t.TempDir()
 	cmd := kpzExtractCommand(t, recipe, out)

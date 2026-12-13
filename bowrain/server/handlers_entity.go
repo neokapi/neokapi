@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -17,7 +19,6 @@ import (
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // An entity on a block is an annotation of type entity on the block's own
@@ -132,7 +133,7 @@ func (s *Server) HandlePromoteEntityToConcept(c *echo.Context) error {
 // promoteEntityToConcept creates a terms store concept from a marked entity and fires
 // concept.created (which the RV-E/RV-F re-check reacts to automatically). Split
 // from the HTTP handler so the promotion mapping is testable directly.
-func (s *Server) promoteEntityToConcept(ctx context.Context, wsSlug, wsID, actor, projectID, stream string, entity *model.EntityAnnotation) (terms.Concept, error) {
+func (s *Server) promoteEntityToConcept(ctx context.Context, wsSlug, wsID, actor, projectID, stream string, entity *model.EntityAnnotation) (termtypes.Concept, error) {
 	// The concept's source term lives in the entity's locale, falling back to the
 	// project's source language when the entity carries none.
 	loc := entity.Locale
@@ -145,12 +146,12 @@ func (s *Server) promoteEntityToConcept(ctx context.Context, wsSlug, wsID, actor
 	// Promote to an APPROVED term — ordinary curation, not a governed transition
 	// (forbidden/preferred creation is governed and refused on the direct path).
 	now := time.Now()
-	concept := terms.Concept{
+	concept := termtypes.Concept{
 		ID:        id.New(),
 		ProjectID: projectID,
 		Domain:    string(entity.Type),
-		Source:    terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source:    termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: entity.Text, Locale: loc, Status: model.TermApproved},
 		},
 		CreatedAt: now,

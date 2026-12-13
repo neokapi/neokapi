@@ -8,13 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/venue/contextremote"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A checkout that pulls a log of several segments reads them together
@@ -41,8 +42,8 @@ func TestContextPullReadsSegmentsTogetherE2E(t *testing.T) {
 	first := openMarkersCheckout(t, key)
 	const pushes = 6
 	for i := range pushes {
-		require.NoError(t, first.p.Terms().AddConcept(ctx, terms.Concept{
-			ID: fmt.Sprintf("c-pull-%d", i), Terms: []terms.Term{{Text: fmt.Sprintf("pull%d", i), Locale: "en", Status: model.TermApproved}},
+		require.NoError(t, first.p.Terms().AddConcept(ctx, termtypes.Concept{
+			ID: fmt.Sprintf("c-pull-%d", i), Terms: []termtypes.Term{{Text: fmt.Sprintf("pull%d", i), Locale: "en", Status: model.TermApproved}},
 		}))
 		_, err := first.sync(newRemote(), key).Push(ctx)
 		require.NoError(t, err)

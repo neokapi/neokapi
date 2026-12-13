@@ -7,15 +7,16 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/host/output"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func writeTermsBundle(t *testing.T, concepts []terms.Concept) string {
+func writeTermsBundle(t *testing.T, concepts []termtypes.Concept) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "glossary.terms.json")
 	data, err := ktb.Marshal(ktb.FromConcepts(concepts))
@@ -37,7 +38,7 @@ func runTermsCmd(t *testing.T, a *App, args ...string) (string, error) {
 }
 
 func TestTermsValidate_WarnsAboutTargetTermsWithoutForms(t *testing.T) {
-	path := writeTermsBundle(t, []terms.Concept{{ID: "alert", Terms: []terms.Term{
+	path := writeTermsBundle(t, []termtypes.Concept{{ID: "alert", Terms: []termtypes.Term{
 		{Text: "alert", Locale: "en", Status: model.TermPreferred},
 		{Text: "varsel", Locale: "nb", Status: model.TermPreferred},
 		{Text: "Alarm", Locale: "de", Status: model.TermPreferred, Forms: []string{"Alarme"}},
@@ -59,7 +60,7 @@ func TestTermsValidate_WarnsAboutTargetTermsWithoutForms(t *testing.T) {
 }
 
 func TestTermsValidate_FailsOnErrors(t *testing.T) {
-	path := writeTermsBundle(t, []terms.Concept{{ID: "berth", Terms: []terms.Term{{Text: "berth", Locale: "en", Status: "retired"}}}})
+	path := writeTermsBundle(t, []termtypes.Concept{{ID: "berth", Terms: []termtypes.Term{{Text: "berth", Locale: "en", Status: "retired"}}}})
 	out, err := runTermsCmd(t, &App{}, "validate", path, "-s", "en")
 	require.ErrorIs(t, err, ErrSilentExit)
 	assert.Contains(t, out, "INVALID")
@@ -67,7 +68,7 @@ func TestTermsValidate_FailsOnErrors(t *testing.T) {
 }
 
 func TestTermsExpand_NothingToAskNeedsNoModel(t *testing.T) {
-	path := writeTermsBundle(t, []terms.Concept{{ID: "alert", Terms: []terms.Term{
+	path := writeTermsBundle(t, []termtypes.Concept{{ID: "alert", Terms: []termtypes.Term{
 		{Text: "alert", Locale: "en"},
 		{Text: "varsel", Locale: "nb", Forms: []string{"varsler"}},
 	}}})

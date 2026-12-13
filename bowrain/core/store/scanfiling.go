@@ -4,11 +4,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // ProposedByProperty is the concept property naming the identity that filed
@@ -89,7 +90,7 @@ func IsScanFilingIn(op workspace.Op, projectID string) bool {
 // sorted, nil for a concept of the whole workspace. It reads the concept's
 // ProjectID and ProjectsProperty both, so a concept means the same thing in
 // either store.
-func ConceptProjects(cp terms.Concept) []string {
+func ConceptProjects(cp termtypes.Concept) []string {
 	var out []string
 	if p := strings.TrimSpace(cp.ProjectID); p != "" {
 		out = append(out, p)
@@ -104,7 +105,7 @@ func ConceptProjects(cp terms.Concept) []string {
 }
 
 // AllProposed reports a concept with terms, every one of them proposed.
-func AllProposed(cp terms.Concept) bool {
+func AllProposed(cp termtypes.Concept) bool {
 	if len(cp.Terms) == 0 {
 		return false
 	}

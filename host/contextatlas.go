@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/convergence"
@@ -24,7 +26,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The context atlas (C-11): one read of everything a project's context holds,
@@ -482,7 +483,7 @@ func (b *atlasBuilder) terms(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read the project's terms: %w", err)
 	}
-	slices.SortStableFunc(concepts, func(x, y terms.Concept) int {
+	slices.SortStableFunc(concepts, func(x, y termtypes.Concept) int {
 		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), strings.Compare(x.ID, y.ID))
 	})
 	if room := b.room(); len(concepts) > room {
@@ -510,13 +511,13 @@ func (b *atlasBuilder) terms(ctx context.Context) error {
 
 // conceptRecord renders one concept as a term record: its head term, with the
 // forms it discourages, at the point it is scoped to.
-func (b *atlasBuilder) conceptRecord(c terms.Concept, source model.LocaleID) AtlasRecord {
+func (b *atlasBuilder) conceptRecord(c termtypes.Concept, source model.LocaleID) AtlasRecord {
 	head := c.HeadTerm(source)
 	if head == nil && len(c.Terms) > 0 {
 		head = &c.Terms[0]
 	}
 	label, locale := c.ID, ""
-	var window *terms.Term
+	var window *termtypes.Term
 	if head != nil {
 		label, locale = head.Text, string(head.Locale)
 		var avoided []string

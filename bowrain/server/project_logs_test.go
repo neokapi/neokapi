@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // logKinds reads a project's log as the server holds it: its key and the
@@ -105,8 +106,8 @@ func TestOpenProjectLogs_BindsUnboundProjectsAndResetsTheirTerms(t *testing.T) {
 	ctx := t.Context()
 	tb, err := s.wsStores.getTerms(ctx, "test")
 	require.NoError(t, err)
-	require.NoError(t, tb.(*sqlterms.PostgresStore).WithRecorder(nil).AddConcept(ctx, terms.Concept{ID: "c-berth", Domain: "harbour",
-		Terms: []terms.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}}}))
+	require.NoError(t, tb.(*sqlterms.PostgresStore).WithRecorder(nil).AddConcept(ctx, termtypes.Concept{ID: "c-berth", Domain: "harbour",
+		Terms: []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}}}))
 	key, _ := logKinds(t, s, "p-old")
 	require.Empty(t, key, "an unbound project holds no log")
 

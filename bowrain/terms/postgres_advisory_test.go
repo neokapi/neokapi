@@ -6,6 +6,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,17 +22,17 @@ func TestPostgresTerms_KeepsAdvisory(t *testing.T) {
 	tb := openTestPostgresTerms(t)
 	ctx := context.Background()
 
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:       "use",
 		Advisory: true,
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "use", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "utilize", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 		},
 	}))
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "sign-in",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "sign in", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "login", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 		},

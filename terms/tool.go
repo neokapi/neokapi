@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
@@ -271,7 +273,7 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 		// then the replacement concept's preferred term, not the matched
 		// concept's own translations.
 		expected := match.Concept
-		var replacement *Term
+		var replacement *termtypes.Term
 		if replaceableStatus(match.Term.Status) {
 			repl, ok, err := resolveReplacement(v.Context(), t.tb, match.Concept.ID, scope)
 			if err != nil {
@@ -290,7 +292,7 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 		if len(targetTerms) == 0 {
 			continue // no target terms defined, skip
 		}
-		var acceptable []Term
+		var acceptable []termtypes.Term
 		for _, tt := range targetTerms {
 			if isAcceptableStatus(tt.Status, t.cfg.CheckStatuses) {
 				acceptable = append(acceptable, tt)
@@ -452,10 +454,10 @@ func replaceableStatus(s model.TermStatus) bool {
 // concept. ok is false when the concept has no such relation in scope or the
 // target concept no longer exists. RelationsOf returns relations in ID order,
 // so ties resolve deterministically.
-func resolveReplacement(ctx context.Context, tb Terminology, conceptID string, scope *graph.Scope) (Concept, bool, error) {
+func resolveReplacement(ctx context.Context, tb Terminology, conceptID string, scope *graph.Scope) (termtypes.Concept, bool, error) {
 	rels, err := tb.RelationsOf(ctx, conceptID, scope)
 	if err != nil {
-		return Concept{}, false, err
+		return termtypes.Concept{}, false, err
 	}
 	var useInstead, replacedBy string
 	for _, rel := range rels {
@@ -478,17 +480,17 @@ func resolveReplacement(ctx context.Context, tb Terminology, conceptID string, s
 		targetID = replacedBy
 	}
 	if targetID == "" {
-		return Concept{}, false, nil
+		return termtypes.Concept{}, false, nil
 	}
 	concept, ok, err := tb.GetConcept(ctx, targetID)
 	if err != nil || !ok {
-		return Concept{}, false, err
+		return termtypes.Concept{}, false, err
 	}
 	return concept, true, nil
 }
 
 // termRefs converts a concept's terms for a locale into annotation refs.
-func termRefs(c Concept, locale model.LocaleID) []model.TermRef {
+func termRefs(c termtypes.Concept, locale model.LocaleID) []model.TermRef {
 	var refs []model.TermRef
 	for _, term := range c.TargetTerms(locale) {
 		refs = append(refs, model.TermRef{

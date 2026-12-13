@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -1008,7 +1010,7 @@ func flagRetiredPrecedent(hits []ContextTermHit, precedent []ContextPrecedentHit
 
 // termHits projects concepts into the flat, answer-shaped hits a caller wants:
 // what this is called, whether it is discouraged, and what to say instead.
-func termHits(concepts []terms.Concept, locale model.LocaleID) []ContextTermHit {
+func termHits(concepts []termtypes.Concept, locale model.LocaleID) []ContextTermHit {
 	var out []ContextTermHit
 	for _, c := range concepts {
 		for _, t := range c.Terms {
@@ -1046,7 +1048,7 @@ func termHits(concepts []terms.Concept, locale model.LocaleID) []ContextTermHit 
 // say instead of a discouraged term. Returns "" when the concept records no
 // preference, which is a real state: a term can be banned without an anointed
 // replacement, and inventing one would be worse than saying nothing.
-func preferredTerm(c terms.Concept, locale model.LocaleID) string {
+func preferredTerm(c termtypes.Concept, locale model.LocaleID) string {
 	for _, t := range c.Terms {
 		if t.Locale == locale && t.Status == model.TermPreferred {
 			return t.Text

@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -215,7 +217,7 @@ func (s *Server) mapRuleCount(ctx context.Context, c *echo.Context, st *decideSt
 
 // conceptsOf reads every concept of a terms store; none when no store is
 // bound.
-func conceptsOf(ctx context.Context, tb terms.Terminology) ([]terms.Concept, error) {
+func conceptsOf(ctx context.Context, tb terms.Terminology) ([]termtypes.Concept, error) {
 	if tb == nil {
 		return nil, nil
 	}
@@ -230,7 +232,7 @@ func conceptsOf(ctx context.Context, tb terms.Terminology) ([]terms.Concept, err
 // not already state: every note, and each term rule whose wording no concept
 // holds. A kept term rule is recorded in the ledger and filed as a concept,
 // and the concept is what counts it.
-func notInTerms(records []contextop.Record, concepts []terms.Concept) []contextop.Record {
+func notInTerms(records []contextop.Record, concepts []termtypes.Concept) []contextop.Record {
 	held := map[string]bool{}
 	for _, c := range concepts {
 		for _, t := range c.Terms {

@@ -3,17 +3,18 @@ package terms
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 
 	"github.com/neokapi/neokapi/core/model"
-	fw "github.com/neokapi/neokapi/terms"
 )
 
 // concept builds a concept carrying one preferred term per locale.
-func concept(id string, locales ...model.LocaleID) fw.Concept {
-	cp := fw.Concept{ID: id, Domain: "commerce"}
+func concept(id string, locales ...model.LocaleID) termtypes.Concept {
+	cp := termtypes.Concept{ID: id, Domain: "commerce"}
 	for _, locale := range locales {
-		cp.Terms = append(cp.Terms, fw.Term{
+		cp.Terms = append(cp.Terms, termtypes.Term{
 			Text: id + "-" + string(locale), Locale: locale, Status: model.TermPreferred,
 		})
 	}
@@ -29,7 +30,7 @@ func TestCoverageFromConcepts(t *testing.T) {
 	})
 
 	t.Run("one row per locale, sorted by coverage", func(t *testing.T) {
-		got := CoverageFromConcepts([]fw.Concept{
+		got := CoverageFromConcepts([]termtypes.Concept{
 			concept("a", "en-US", "de-DE"),
 			concept("b", "en-US"),
 			concept("c", "en-US", "fr-FR"),
@@ -42,9 +43,9 @@ func TestCoverageFromConcepts(t *testing.T) {
 	})
 
 	t.Run("a locale counts once per concept", func(t *testing.T) {
-		got := CoverageFromConcepts([]fw.Concept{{
+		got := CoverageFromConcepts([]termtypes.Concept{{
 			ID: "dup",
-			Terms: []fw.Term{
+			Terms: []termtypes.Term{
 				{Text: "a", Locale: "en-US", Status: model.TermPreferred},
 				{Text: "b", Locale: "en-US", Status: model.TermAdmitted},
 			},
@@ -53,26 +54,26 @@ func TestCoverageFromConcepts(t *testing.T) {
 	})
 
 	t.Run("a concept with no terms still counts in the total", func(t *testing.T) {
-		got := CoverageFromConcepts([]fw.Concept{concept("a", "en-US"), {ID: "bare"}})
+		got := CoverageFromConcepts([]termtypes.Concept{concept("a", "en-US"), {ID: "bare"}})
 		assert.Equal(t, []LocaleCoverage{{Locale: "en-US", Present: 1, Total: 2, Pct: 50}}, got)
 	})
 
 	t.Run("a term with no locale is not a locale", func(t *testing.T) {
-		got := CoverageFromConcepts([]fw.Concept{{
+		got := CoverageFromConcepts([]termtypes.Concept{{
 			ID:    "unlocalized",
-			Terms: []fw.Term{{Text: "a", Status: model.TermPreferred}},
+			Terms: []termtypes.Term{{Text: "a", Status: model.TermPreferred}},
 		}})
 		assert.Empty(t, got)
 	})
 }
 
 func TestCountsFromConcepts(t *testing.T) {
-	got := CountsFromConcepts([]fw.Concept{
-		{ID: "a", Terms: []fw.Term{
+	got := CountsFromConcepts([]termtypes.Concept{
+		{ID: "a", Terms: []termtypes.Term{
 			{Text: "sign in", Locale: "en", Status: model.TermPreferred},
 			{Text: "log in", Locale: "en", Status: model.TermForbidden},
 		}},
-		{ID: "b", Terms: []fw.Term{
+		{ID: "b", Terms: []termtypes.Term{
 			// Two preferred terms in one concept count the concept once.
 			{Text: "cart", Locale: "en", Status: model.TermPreferred},
 			{Text: "basket", Locale: "en-GB", Status: model.TermPreferred},

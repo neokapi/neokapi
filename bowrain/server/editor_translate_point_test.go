@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -76,9 +78,9 @@ func translatePointFixture(t *testing.T) (platstore.ContentStore, editorVoiceCon
 	require.NoError(t, cs.StoreBlocksForItem(ctx, proj.ID, "main", "hello.txt", blocks))
 
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c1",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "software", Locale: "en", Status: model.TermPreferred},
 			{Text: "logiciel", Locale: "fr", Status: model.TermPreferred},
 		},

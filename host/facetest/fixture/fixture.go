@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/formats"
@@ -24,7 +26,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/registry"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/require"
 )
 
@@ -243,12 +244,12 @@ const (
 // Concepts is the fixture's vocabulary as its terms store holds it: the same
 // concepts the terms file declares, for a suite that seeds a store of its own
 // (the platform's) with what the local faces were given.
-func Concepts() []terms.Concept {
-	return []terms.Concept{
+func Concepts() []termtypes.Concept {
+	return []termtypes.Concept{
 		{
 			ID:         "c-memory",
 			Definition: "The store of approved prior wording.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "content memory", Locale: "en", Status: model.TermPreferred},
 				{Text: "translation memory", Locale: "en", Status: model.TermDeprecated},
 			},
@@ -256,7 +257,7 @@ func Concepts() []terms.Concept {
 		{
 			ID:         "c-berth",
 			Definition: "The place a vessel ties up.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "berth", Locale: "en", Status: model.TermPreferred},
 			},
 		},

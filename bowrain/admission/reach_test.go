@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 const otherKey workspace.ProjectKey = "k1_other"
@@ -44,10 +45,10 @@ func sharedWorkspace(t *testing.T, s store) (own admission.Project, other string
 			[]platstore.ContextObject{{Name: workspace.SegmentName("w1", op.ID), Data: data}}))
 	}
 	seed(ownID, key, projector.TermsChange{
-		PutConcepts:  []terms.Concept{{ID: "c-own"}, {ID: "c-shared"}},
-		PutRelations: []terms.ConceptRelation{{ID: "r-cross", SourceID: "c-own", TargetID: "c-shared"}},
+		PutConcepts:  []termtypes.Concept{{ID: "c-own"}, {ID: "c-shared"}},
+		PutRelations: []termtypes.ConceptRelation{{ID: "r-cross", SourceID: "c-own", TargetID: "c-shared"}},
 	})
-	seed(otherID, otherKey, projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-shared"}}})
+	seed(otherID, otherKey, projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-shared"}}})
 	return admission.Project{ID: ownID, Key: key}, otherID
 }
 
@@ -70,16 +71,16 @@ func TestAdmit_JudgesWhereTheEffectLands(t *testing.T) {
 				change projector.TermsChange
 				want   contextop.Outcome
 			}{
-				"put of a concept held here":             {projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-own"}}}, contextop.Admitted},
-				"put of a new concept":                   {projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-new"}}}, contextop.Admitted},
+				"put of a concept held here":             {projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-own"}}}, contextop.Admitted},
+				"put of a new concept":                   {projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-new"}}}, contextop.Admitted},
 				"delete of a concept held here":          {projector.TermsChange{DeleteConcepts: []string{"c-own"}}, contextop.Admitted},
-				"put of a shared concept":                {projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-shared"}}}, contextop.Suggested},
+				"put of a shared concept":                {projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-shared"}}}, contextop.Suggested},
 				"delete of a shared concept":             {projector.TermsChange{DeleteConcepts: []string{"c-shared"}}, contextop.Suggested},
-				"relation put onto a shared concept":     {projector.TermsChange{PutRelations: []terms.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-shared"}}}, contextop.Suggested},
-				"put of a relation that crosses":         {projector.TermsChange{PutRelations: []terms.ConceptRelation{{ID: "r-cross", SourceID: "c-own", TargetID: "c-own"}}}, contextop.Suggested},
+				"relation put onto a shared concept":     {projector.TermsChange{PutRelations: []termtypes.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-shared"}}}, contextop.Suggested},
+				"put of a relation that crosses":         {projector.TermsChange{PutRelations: []termtypes.ConceptRelation{{ID: "r-cross", SourceID: "c-own", TargetID: "c-own"}}}, contextop.Suggested},
 				"delete of a relation that crosses":      {projector.TermsChange{DeleteRelations: []string{"r-cross"}}, contextop.Suggested},
-				"relation between concepts held here":    {projector.TermsChange{PutRelations: []terms.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-own"}}}, contextop.Admitted},
-				"relation onto a concept the write puts": {projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-new"}}, PutRelations: []terms.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-new"}}}, contextop.Admitted},
+				"relation between concepts held here":    {projector.TermsChange{PutRelations: []termtypes.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-own"}}}, contextop.Admitted},
+				"relation onto a concept the write puts": {projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-new"}}, PutRelations: []termtypes.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-new"}}}, contextop.Admitted},
 			}
 			for what, tc := range cases {
 				t.Run(what, func(t *testing.T) {
@@ -122,7 +123,7 @@ func TestAdmit_RefusesAWriteWhoseLandingCannotBeRead(t *testing.T) {
 			for what, change := range map[string]projector.TermsChange{
 				"delete of a concept no project holds":     {DeleteConcepts: []string{"c-gone"}},
 				"delete of a relation no project holds":    {DeleteRelations: []string{"r-gone"}},
-				"relation onto a concept no project holds": {PutRelations: []terms.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-gone"}}},
+				"relation onto a concept no project holds": {PutRelations: []termtypes.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-gone"}}},
 			} {
 				t.Run(what, func(t *testing.T) {
 					s := open(t)

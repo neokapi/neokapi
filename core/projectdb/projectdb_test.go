@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -17,7 +19,6 @@ import (
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // ledgerTables are the per-subsystem migration ledgers that must coexist in the
@@ -162,10 +163,10 @@ func TestSubsystems_RoundTripThroughSharedPool(t *testing.T) {
 	})
 
 	t.Run("terms", func(t *testing.T) {
-		require.NoError(t, db.Terms().AddConcept(ctx, terms.Concept{
+		require.NoError(t, db.Terms().AddConcept(ctx, termtypes.Concept{
 			ID:         "c1",
 			Definition: "A saved revision of a document",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "revision", Locale: "en", Status: model.TermPreferred},
 				{Text: "revisjon", Locale: "nb", Status: model.TermPreferred},
 			},
@@ -271,9 +272,9 @@ func TestPresence_FalseOnFreshStoreTrueAfterWrites(t *testing.T) {
 			name: "terms",
 			has:  db.HasTerms,
 			fill: func(t *testing.T) {
-				require.NoError(t, db.Terms().AddConcept(ctx, terms.Concept{
+				require.NoError(t, db.Terms().AddConcept(ctx, termtypes.Concept{
 					ID:    "p-c1",
-					Terms: []terms.Term{{Text: "one", Locale: "en", Status: model.TermPreferred}},
+					Terms: []termtypes.Term{{Text: "one", Locale: "en", Status: model.TermPreferred}},
 				}))
 			},
 		},

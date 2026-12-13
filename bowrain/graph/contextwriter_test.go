@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -102,9 +104,9 @@ func TestWhichProjectsUseThisConcept(t *testing.T) {
 	f := newWriterFixture(t)
 	ctx := t.Context()
 
-	require.NoError(t, f.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, f.terms.AddConcept(ctx, termtypes.Concept{
 		ID: "c-memory", Domain: "product",
-		Terms: []fwterms.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
 	}))
 
 	docs := f.seedProject(t, ctx, "docs-site", "docs", "docs",
@@ -164,9 +166,9 @@ func TestWhichProjectsUseThisConcept(t *testing.T) {
 func TestServerRebuildIsScopedAndIdempotent(t *testing.T) {
 	f := newWriterFixture(t)
 	ctx := t.Context()
-	require.NoError(t, f.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, f.terms.AddConcept(ctx, termtypes.Concept{
 		ID:    "c-memory",
-		Terms: []fwterms.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
 	}))
 	docs := f.seedProject(t, ctx, "docs-site", "docs", "docs", "The content memory recycles wording.")
 	app := f.seedProject(t, ctx, "app", "web", "web", "Content memory again.")
@@ -192,9 +194,9 @@ func TestServerRebuildIsScopedAndIdempotent(t *testing.T) {
 func TestServerRenameIsAPropertyUpdate(t *testing.T) {
 	f := newWriterFixture(t)
 	ctx := t.Context()
-	require.NoError(t, f.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, f.terms.AddConcept(ctx, termtypes.Concept{
 		ID:    "c-memory",
-		Terms: []fwterms.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
 	}))
 	proj := f.seedProject(t, ctx, "docs-site", "docs", "docs", "The content memory recycles wording.")
 	f.materialize(t, ctx, proj)
@@ -258,13 +260,13 @@ func TestServerWritesBlessings(t *testing.T) {
 func TestServerRebuildStreamsAndFailsWhole(t *testing.T) {
 	f := newWriterFixture(t)
 	ctx := t.Context()
-	require.NoError(t, f.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, f.terms.AddConcept(ctx, termtypes.Concept{
 		ID:    "c-memory",
-		Terms: []fwterms.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
 	}))
-	require.NoError(t, f.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, f.terms.AddConcept(ctx, termtypes.Concept{
 		ID:    "c-wording",
-		Terms: []fwterms.Term{{Text: "wording", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "wording", Locale: "en", Status: model.TermApproved}},
 	}))
 	proj := f.seedProject(t, ctx, "docs-site", "docs", "docs", "The content memory recycles wording.")
 

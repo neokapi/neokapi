@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
@@ -16,12 +18,12 @@ import (
 // sits at every coordinate it names. An axis it leaves out is one it holds
 // across.
 func TestAtPoint(t *testing.T) {
-	scoped := func(id, profile string, coordinates map[string]string) Concept {
-		c := Concept{ID: id}
+	scoped := func(id, profile string, coordinates map[string]string) termtypes.Concept {
+		c := termtypes.Concept{ID: id}
 		c.ScopeToPoint(profile, coordinates)
 		return c
 	}
-	concepts := []Concept{
+	concepts := []termtypes.Concept{
 		{ID: "everywhere"},
 		scoped("quickcast", "quickcast", nil),
 		scoped("app", "quickcast", map[string]string{"product": "quickcast", "channel": "app"}),
@@ -72,10 +74,10 @@ func TestAtPoint(t *testing.T) {
 // TestScopeToPointRoundTrips: the coordinates read back as written, and
 // unscoping clears both the profile and the coordinates.
 func TestScopeToPointRoundTrips(t *testing.T) {
-	var c Concept
+	var c termtypes.Concept
 	c.ScopeToPoint("quickcast", map[string]string{"channel": "app", "product": "quickcast"})
 	assert.Equal(t, "quickcast", c.Profile())
-	assert.Equal(t, "channel=app,product=quickcast", c.Properties[PropCoordinates], "written in axis order")
+	assert.Equal(t, "channel=app,product=quickcast", c.Properties[termtypes.PropCoordinates], "written in axis order")
 	assert.Equal(t, map[string]string{"channel": "app", "product": "quickcast"}, c.Coordinates())
 
 	c.ScopeToPoint("quickcast", map[string]string{"product": "quickcast"})
@@ -98,18 +100,18 @@ func TestAtPointIn(t *testing.T) {
 		"market": {Kind: axis.KindGeo},
 		"age":    {Kind: axis.KindRange},
 	}, places)
-	nordic := Concept{ID: "nordic"}
+	nordic := termtypes.Concept{ID: "nordic"}
 	nordic.ScopeToPoint("", map[string]string{"market": "nordics"})
-	teens := Concept{ID: "teens"}
+	teens := termtypes.Concept{ID: "teens"}
 	teens.ScopeToPoint("", map[string]string{"age": "13-17"})
-	ids := func(cs []Concept) []string {
+	ids := func(cs []termtypes.Concept) []string {
 		out := []string{}
 		for _, c := range cs {
 			out = append(out, c.ID)
 		}
 		return out
 	}
-	all := []Concept{nordic, teens}
+	all := []termtypes.Concept{nordic, teens}
 	assert.Equal(t, []string{"nordic"}, ids(AtPointIn(all, "", map[string]string{"market": "no"}, space)))
 	assert.Equal(t, []string{"nordic"}, ids(AtPointIn(all, "", map[string]string{"market": "oslo"}, space)), "a declared city sits within the Nordics")
 	assert.Empty(t, ids(AtPointIn(all, "", map[string]string{"market": "de"}, space)))
@@ -122,13 +124,13 @@ func TestAtPointIn(t *testing.T) {
 // whose terms answer is dropped.
 func TestInForceAt(t *testing.T) {
 	end := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	concepts := []Concept{
-		{ID: "sale", Terms: []Term{
+	concepts := []termtypes.Concept{
+		{ID: "sale", Terms: []termtypes.Term{
 			{Text: "Spring sale", Status: model.TermForbidden, Validity: &graph.Validity{ValidTo: &end}},
 			{Text: "Summer sale", Status: model.TermPreferred},
 		}},
-		{ID: "gone", Terms: []Term{{Text: "Old", Validity: &graph.Validity{ValidTo: &end}}}},
-		{ID: "always", Terms: []Term{{Text: "kapi"}}},
+		{ID: "gone", Terms: []termtypes.Term{{Text: "Old", Validity: &graph.Validity{ValidTo: &end}}}},
+		{ID: "always", Terms: []termtypes.Term{{Text: "kapi"}}},
 	}
 	before := InForceAt(concepts, end.Add(-time.Hour))
 	assert.Len(t, before, 3)

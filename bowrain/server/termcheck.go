@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/jobs"
@@ -198,7 +200,7 @@ type termGate struct {
 	profileSet map[model.LocaleID]bool
 	// concepts is what tb indexes, read once, and governs caches per target
 	// locale whether any of them answers for it.
-	concepts     []terms.Concept
+	concepts     []termtypes.Concept
 	conceptsRead bool
 	governs      map[model.LocaleID]bool
 	// declared is the term rules the project's recipe declares, as the last

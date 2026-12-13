@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,7 +17,6 @@ import (
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // TestContextDigest_SectionsFromTheLog drives the digest through the host API:
@@ -318,9 +319,9 @@ func TestContextStandings_CountTheTermsStore(t *testing.T) {
 		p, err := app.Projector(ctx, root)
 		require.NoError(t, err)
 		for _, id := range ids {
-			require.NoError(t, p.Terms().AddConcept(ctx, terms.Concept{
+			require.NoError(t, p.Terms().AddConcept(ctx, termtypes.Concept{
 				ID:    id,
-				Terms: []terms.Term{{Text: id, Locale: "en", Status: model.TermPreferred}},
+				Terms: []termtypes.Term{{Text: id, Locale: "en", Status: model.TermPreferred}},
 			}))
 		}
 		return p.Terms()

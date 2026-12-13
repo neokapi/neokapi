@@ -7,11 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -86,9 +87,9 @@ collections:
 	// Bound now means "the store holds a concept", not "a terms file exists" —
 	// every project store has the tables from its first open.
 	seedProjectStore(t, root, func(db *projectdb.DB) {
-		require.NoError(t, db.Terms().AddConcept(t.Context(), terms.Concept{
+		require.NoError(t, db.Terms().AddConcept(t.Context(), termtypes.Concept{
 			ID: "c1",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: "Enregistrer", Locale: model.LocaleFrench, Status: model.TermPreferred},
 			},
@@ -321,17 +322,17 @@ collections:
 `
 	require.NoError(t, os.WriteFile(filepath.Join(root, "locales", "fr", "app.json"), []byte(target), 0o644))
 
-	file := ktb.FromConcepts([]terms.Concept{
+	file := ktb.FromConcepts([]termtypes.Concept{
 		{
 			ID: "brand",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "KapiMart", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: "KapiMart", Locale: model.LocaleFrench, Status: model.TermPreferred},
 			},
 		},
 		{
 			ID: "save",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: "Enregistrer", Locale: model.LocaleFrench, Status: model.TermPreferred},
 			},
@@ -444,9 +445,9 @@ collections:
 	require.NoError(t, os.WriteFile(filepath.Join(root, "locales", "fr", "app.json"),
 		[]byte("{\n  \"save\": \"Sauvegarder\"\n}\n"), 0o644))
 
-	file := ktb.FromConcepts([]terms.Concept{{
+	file := ktb.FromConcepts([]termtypes.Concept{{
 		ID: "save",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Enregistrer", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},
@@ -499,9 +500,9 @@ func TestVerify_TermsAtTheRootLeaveTheLayoutsBundleInForce(t *testing.T) {
 
 	// A root terms file that would PASS the gate, so a run that read it would
 	// come back clean and this test would fail.
-	stray := ktb.FromConcepts([]terms.Concept{{
+	stray := ktb.FromConcepts([]termtypes.Concept{{
 		ID: "save",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Sauvegarder", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},
