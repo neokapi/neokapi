@@ -64,8 +64,11 @@ export function VisualEditorToolbar({
 
   return (
     <div className="flex items-center gap-px">
+      {/* Each button names a code type as its format vocabulary spells it:
+          registry data, not interface copy. */}
       {entries.map((entry) => (
         <Button
+          translate="no"
           key={entry.typeName}
           variant="ghost"
           size="sm"

@@ -8,6 +8,7 @@ import {
   type SpanInfo,
 } from "@neokapi/ui-primitives";
 import { ChevronDown } from "lucide-react";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -15,7 +16,6 @@ import { ChevronDown } from "lucide-react";
 
 interface CategoryGroup {
   category: string;
-  label: string;
   types: Array<{ name: string; info: SpanTypeInfo }>;
 }
 
@@ -32,54 +32,90 @@ interface VocabularyExplorerProps {
 // Category display labels
 // ---------------------------------------------------------------------------
 
-const categoryLabels: Record<string, string> = {
-  formatting: "Text Formatting",
-  linking: "Links & References",
-  media: "Images & Media",
-  structure: "Document Structure",
-  code: "Code & Variables",
-  generic: "Other",
-};
+/** A vocabulary category's name, in the reader's language. */
+function categoryLabel(category: string): string {
+  switch (category) {
+    case "formatting":
+      return t("Text Formatting");
+    case "linking":
+      return t("Links & References");
+    case "media":
+      return t("Images & Media");
+    case "structure":
+      return t("Document Structure");
+    case "code":
+      return t("Code & Variables");
+    case "generic":
+      return t("Other");
+    default:
+      return category;
+  }
+}
 
-const categoryDescriptions: Record<string, string> = {
-  formatting:
-    "Visual text styles like bold, italic, and underline that should be preserved in translations.",
-  linking:
-    "Hyperlinks and cross-references: the linked text is translated but the URL is preserved.",
-  media: "Embedded images, videos, and other media that appear inline within text.",
-  structure: "Structural elements like line breaks and footnotes that control document layout.",
-  code: "Variables, placeholders, and function calls that must not be modified during translation.",
-};
+/** What a vocabulary category holds, or null when it has no description. */
+function categoryDescription(category: string): string | null {
+  switch (category) {
+    case "formatting":
+      return t(
+        "Visual text styles like bold, italic, and underline that should be preserved in translations.",
+      );
+    case "linking":
+      return t(
+        "Hyperlinks and cross-references: the linked text is translated but the URL is preserved.",
+      );
+    case "media":
+      return t("Embedded images, videos, and other media that appear inline within text.");
+    case "structure":
+      return t("Structural elements like line breaks and footnotes that control document layout.");
+    case "code":
+      return t(
+        "Variables, placeholders, and function calls that must not be modified during translation.",
+      );
+    default:
+      return null;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function constraintBadges(
-  info: SpanTypeInfo,
-): Array<{ label: string; color: string; description: string }> {
-  const badges: Array<{ label: string; color: string; description: string }> = [];
-  if (!info.constraints.deletable) {
-    badges.push({
-      label: "Required",
-      color: "text-destructive bg-destructive/10 border-destructive/25",
-      description: "Must be present in the translation",
-    });
+/** A constraint a code type carries, shown as a badge beside it. */
+type ConstraintBadge = "required" | "unique" | "fixed";
+
+const BADGE_COLOR: Record<ConstraintBadge, string> = {
+  required: "text-destructive bg-destructive/10 border-destructive/25",
+  unique: "text-warning-ink bg-warning/10 border-warning/25",
+  fixed: "text-purple-500 bg-purple-500/10 border-purple-500/25",
+};
+
+function badgeLabel(badge: ConstraintBadge): string {
+  switch (badge) {
+    case "required":
+      return t("Required");
+    case "unique":
+      return t("No duplicates");
+    case "fixed":
+      return t("Fixed position");
   }
-  if (!info.constraints.cloneable) {
-    badges.push({
-      label: "No duplicates",
-      color: "text-warning-ink bg-warning/10 border-warning/25",
-      description: "Cannot be duplicated in the translation",
-    });
+}
+
+function badgeDescription(badge: ConstraintBadge): string {
+  switch (badge) {
+    case "required":
+      return t("Must be present in the translation");
+    case "unique":
+      return t("Cannot be duplicated in the translation");
+    case "fixed":
+      return t("Must stay in the same relative position");
   }
-  if (!info.constraints.reorderable) {
-    badges.push({
-      label: "Fixed position",
-      color: "text-purple-500 bg-purple-500/10 border-purple-500/25",
-      description: "Must stay in the same relative position",
-    });
-  }
+}
+
+function constraintBadges(info: SpanTypeInfo): ConstraintBadge[] {
+  const badges: ConstraintBadge[] = [];
+  if (!info.constraints.deletable) badges.push("required");
+  if (!info.constraints.cloneable) badges.push("unique");
+  if (!info.constraints.reorderable) badges.push("fixed");
   return badges;
 }
 
@@ -109,7 +145,6 @@ export function VocabularyExplorer({
       const typeNames = registry.typesInCategory(cat);
       return {
         category: cat,
-        label: categoryLabels[cat] || cat,
         types: typeNames.map((name) => ({
           name,
           info: registry.lookupOrFallback(name),
@@ -127,7 +162,7 @@ export function VocabularyExplorer({
       {groups.map((group) => {
         const isExpanded = expandedCategory === group.category;
         const hasActiveTypes = activeTypes
-          ? group.types.some((t) => activeTypes.includes(t.name))
+          ? group.types.some((entry) => activeTypes.includes(entry.name))
           : true;
 
         return (
@@ -146,7 +181,9 @@ export function VocabularyExplorer({
             >
               <CategoryIcon color={group.types[0]?.info.color} />
               <div className="flex-1 min-w-0">
-                <div className="text-xs font-semibold text-foreground">{group.label}</div>
+                <div className="text-xs font-semibold text-foreground">
+                  {categoryLabel(group.category)}
+                </div>
                 {!compact && (
                   <div className="text-[10px] text-muted-foreground leading-tight">
                     {group.types.length} type{group.types.length !== 1 ? "s" : ""}
@@ -156,15 +193,15 @@ export function VocabularyExplorer({
               {/* Preview chips for collapsed state */}
               {!isExpanded && (
                 <div className="flex items-center gap-0.5 mr-2">
-                  {group.types.slice(0, 4).map((t) => (
+                  {group.types.slice(0, 4).map((entry) => (
                     <TagChipComponent
-                      key={t.name}
+                      key={entry.name}
                       spanInfo={makeSpanInfo(
-                        t.name,
-                        t.info.chipLabel.placeholder ? "placeholder" : "opening",
+                        entry.name,
+                        entry.info.chipLabel.placeholder ? "placeholder" : "opening",
                         "p",
                       )}
-                      dimmed={activeTypes ? !activeTypes.includes(t.name) : false}
+                      dimmed={activeTypes ? !activeTypes.includes(entry.name) : false}
                     />
                   ))}
                   {group.types.length > 4 && (
@@ -185,45 +222,49 @@ export function VocabularyExplorer({
             {/* Expanded type list */}
             {isExpanded && (
               <div className="border-t border-border/30">
-                {!compact && categoryDescriptions[group.category] && (
+                {!compact && categoryDescription(group.category) && (
                   <div className="px-3 py-1.5 text-[11px] text-muted-foreground bg-muted/20 border-b border-border/20">
-                    {categoryDescriptions[group.category]}
+                    {categoryDescription(group.category)}
                   </div>
                 )}
-                {group.types.map((t) => {
-                  const isActive = !activeTypes || activeTypes.includes(t.name);
-                  const badges = constraintBadges(t.info);
+                {group.types.map((entry) => {
+                  const isActive = !activeTypes || activeTypes.includes(entry.name);
+                  const badges = constraintBadges(entry.info);
                   return (
                     <div
-                      key={t.name}
+                      key={entry.name}
                       className={cn(
                         "flex items-start gap-3 px-3 py-2 border-b border-border/20 last:border-b-0",
                         "hover:bg-muted/30 transition-colors",
                         onTypeSelect && "cursor-pointer",
                         !isActive && "opacity-40",
                       )}
-                      onClick={() => onTypeSelect?.(t.name)}
+                      onClick={() => onTypeSelect?.(entry.name)}
                     >
                       {/* Chip previews */}
                       <div className="flex items-center gap-1 pt-0.5 shrink-0">
-                        {t.info.chipLabel.open && (
-                          <TagChipComponent spanInfo={makeSpanInfo(t.name, "opening", "x")} />
+                        {entry.info.chipLabel.open && (
+                          <TagChipComponent spanInfo={makeSpanInfo(entry.name, "opening", "x")} />
                         )}
-                        {t.info.chipLabel.close && (
-                          <TagChipComponent spanInfo={makeSpanInfo(t.name, "closing", "x")} />
+                        {entry.info.chipLabel.close && (
+                          <TagChipComponent spanInfo={makeSpanInfo(entry.name, "closing", "x")} />
                         )}
-                        {t.info.chipLabel.placeholder && !t.info.chipLabel.open && (
-                          <TagChipComponent spanInfo={makeSpanInfo(t.name, "placeholder", "x")} />
+                        {entry.info.chipLabel.placeholder && !entry.info.chipLabel.open && (
+                          <TagChipComponent
+                            spanInfo={makeSpanInfo(entry.name, "placeholder", "x")}
+                          />
                         )}
                       </div>
                       {/* Type info */}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-medium text-foreground">
-                            {t.info.label}
+                          {/* The code type's name as its format vocabulary
+                              spells it: registry data, not interface copy. */}
+                          <span className="text-xs font-medium text-foreground" translate="no">
+                            {entry.info.label}
                           </span>
                           <span className="text-[10px] text-muted-foreground font-mono">
-                            {t.name}
+                            {entry.name}
                           </span>
                         </div>
                         {/* Constraint badges */}
@@ -231,14 +272,14 @@ export function VocabularyExplorer({
                           <div className="flex items-center gap-1 mt-1">
                             {badges.map((b) => (
                               <span
-                                key={b.label}
+                                key={b}
                                 className={cn(
                                   "text-[9px] px-1.5 py-0.5 rounded border font-medium",
-                                  b.color,
+                                  BADGE_COLOR[b],
                                 )}
-                                title={b.description}
+                                title={badgeDescription(b)}
                               >
-                                {b.label}
+                                {badgeLabel(b)}
                               </span>
                             ))}
                           </div>
@@ -247,9 +288,9 @@ export function VocabularyExplorer({
                       {/* Formatted preview (how it looks) */}
                       {!compact && (
                         <div className="text-xs text-muted-foreground shrink-0 pt-0.5 font-mono">
-                          {t.info.html.open && t.info.html.close
-                            ? `${t.info.html.open}…${t.info.html.close}`
-                            : t.info.html.placeholder || ""}
+                          {entry.info.html.open && entry.info.html.close
+                            ? `${entry.info.html.open}…${entry.info.html.close}`
+                            : entry.info.html.placeholder || ""}
                         </div>
                       )}
                     </div>
