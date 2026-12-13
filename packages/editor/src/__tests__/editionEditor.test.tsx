@@ -159,6 +159,67 @@ describe("EditionEditor: the first translation of a select", () => {
   });
 });
 
+describe("EditionEditor: a plural inside a select case", () => {
+  const nested = () =>
+    edition({
+      text: "Gjestevisning",
+      structures: [
+        {
+          path: [0],
+          kind: "select",
+          pivot: "role",
+          branches: { admin: '<x id="1/"/> filer', other: "Gjestevisning" },
+        },
+        {
+          path: [0, { select: "admin" }, 0],
+          kind: "plural",
+          pivot: "count",
+          branches: { one: "Én fil", other: '<x id="1/"/> filer' },
+        },
+      ],
+    });
+
+  it("shows the case that holds the plural as it reads, and edits the plural's forms", async () => {
+    const onChange = vi.fn();
+    const ref = createRef<EditionEditorHandle>();
+    render(<EditionEditor content={nested()} locale="nb" onChange={onChange} handleRef={ref} />);
+
+    const admin = document.querySelector(
+      '[data-slot="edition-editor-select-case"][data-form="admin"]',
+    );
+    expect(admin?.hasAttribute("data-held")).toBe(true);
+    expect(admin?.querySelector('[contenteditable="true"]')).toBeNull();
+    expect(shownForms()).toEqual(["one", "other"]);
+
+    const one = document.querySelector<HTMLElement>(
+      '[data-slot="edition-editor-plural-form"][data-form="one"]',
+    )!;
+    fireEvent.focus(one.querySelector('[contenteditable="true"]')!);
+    act(() => ref.current!.insertText("!"));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith([
+        { path: [0, { select: "admin" }, 0, { plural: "one" }], text: "Én fil!" },
+      ]),
+    );
+  });
+
+  it("still edits a case that holds no structure", async () => {
+    const onChange = vi.fn();
+    const ref = createRef<EditionEditorHandle>();
+    render(<EditionEditor content={nested()} locale="nb" onChange={onChange} handleRef={ref} />);
+    const other = document.querySelector<HTMLElement>(
+      '[data-slot="edition-editor-select"] label [contenteditable="true"]',
+    )!;
+    fireEvent.focus(other);
+    act(() => ref.current!.insertText("!"));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith([
+        { path: [0, { select: "other" }], text: "Gjestevisning!" },
+      ]),
+    );
+  });
+});
+
 describe("EditionEditor: a translation of a flat message", () => {
   const flat = () => edition({ text: 'Du har <x id="1/"/> filer' });
 
