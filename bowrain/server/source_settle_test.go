@@ -108,7 +108,7 @@ func TestSettleSource_StampsAndCounts(t *testing.T) {
 		srcBlk{"clean", "A well-formed sentence.", model.SourceStatusNew},
 		srcBlk{"empty", "   ", model.SourceStatusNew})
 
-	res, err := s.convergence.settleSource(t.Context(), "p")
+	res, err := s.convergence.settleSource(t.Context(), "p", "main")
 	require.NoError(t, err)
 	assert.Equal(t, model.TranslateAfterWritten, res.Level)
 	assert.Equal(t, 2, res.Total)
@@ -127,7 +127,7 @@ func TestSettleSource_TranslateAfterNone_NoOp(t *testing.T) {
 	mkProject(t, cs, "p", map[string]string{"translate_after": "none"})
 	storeSourceBlock(t, cs, "p", "a.json", "empty", "   ", model.SourceStatusNew)
 
-	res, err := s.convergence.settleSource(t.Context(), "p")
+	res, err := s.convergence.settleSource(t.Context(), "p", "main")
 	require.NoError(t, err)
 	assert.Equal(t, model.TranslateAfterNone, res.Level)
 	assert.Equal(t, 0, res.BlockedOnSource)
@@ -142,7 +142,7 @@ func TestGateItemsBySource(t *testing.T) {
 	storeSourceBlock(t, cs, "p", "ready.json", "r1", "ok", model.SourceStatusWritten)
 	storeSourceBlock(t, cs, "p", "held.json", "h1", "nope", model.SourceStatusNew)
 
-	prod, blocked, err := s.convergence.gateItemsBySource(t.Context(), "p", []string{"ready.json", "held.json"})
+	prod, blocked, err := s.convergence.gateItemsBySource(t.Context(), "p", "main", []string{"ready.json", "held.json"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ready.json"}, prod, "only the ready item is producible")
 	assert.Equal(t, 1, blocked, "the held item is counted")
@@ -154,7 +154,7 @@ func TestGateItemsBySource_None(t *testing.T) {
 	mkProject(t, cs, "p", map[string]string{"translate_after": "none"})
 	storeSourceBlock(t, cs, "p", "held.json", "h1", "nope", model.SourceStatusWritten)
 
-	prod, blocked, err := s.convergence.gateItemsBySource(t.Context(), "p", []string{"held.json"})
+	prod, blocked, err := s.convergence.gateItemsBySource(t.Context(), "p", "main", []string{"held.json"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"held.json"}, prod)
 	assert.Equal(t, 0, blocked)
@@ -171,7 +171,7 @@ func TestReGateOnSourceChange(t *testing.T) {
 		srcBlk{"edit", "Original text.", model.SourceStatusNew})
 
 	// First settle: both clean → written, both admitted.
-	res1, err := s.convergence.settleSource(t.Context(), "p")
+	res1, err := s.convergence.settleSource(t.Context(), "p", "main")
 	require.NoError(t, err)
 	assert.Equal(t, 0, res1.BlockedOnSource)
 
@@ -185,7 +185,7 @@ func TestReGateOnSourceChange(t *testing.T) {
 
 	// Second settle: the edited block resets (its approval is stale) and is
 	// re-settled to `written`; the untouched block keeps its approval.
-	res2, err := s.convergence.settleSource(t.Context(), "p")
+	res2, err := s.convergence.settleSource(t.Context(), "p", "main")
 	require.NoError(t, err)
 
 	byID := settledStatusByID(t, cs, "p")
