@@ -10,7 +10,7 @@ import type { Run } from "@neokapi/kapi-format";
 import { FormattedSourceDisplay } from "../../components/editor/FormattedSourceDisplay";
 import { SourceCellDisplay } from "../../components/editor/SourceCellDisplay";
 import { FormatVocabularyBadge } from "../../components/editor/FormatVocabularyBadge";
-import { codeSpans } from "../../components/editor/editorText";
+import { codeSpans } from "@neokapi/editor";
 import { InlineCodeLegend } from "@neokapi/ui-primitives";
 import {
   simpleBoldRuns,

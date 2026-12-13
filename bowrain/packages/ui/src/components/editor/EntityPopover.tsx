@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { EntityInfo } from "../../types/api";
-import { entityLabel } from "./entityMarks";
+import { entityLabel } from "@neokapi/editor";
 
 const entityTypes = [
   "entity:person",

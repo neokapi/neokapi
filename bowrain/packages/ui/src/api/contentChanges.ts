@@ -36,7 +36,7 @@ import {
   type ModelRunSpec,
   type Run,
 } from "@neokapi/kapi-format";
-import { targetRuns } from "../components/editor/blockContent";
+import { targetRuns } from "@neokapi/editor";
 import type { BlockInfo, ReviewRung } from "../types/api";
 
 /** A change set of content operations (kapi.change/v1). */

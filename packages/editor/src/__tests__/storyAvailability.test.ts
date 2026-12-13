@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from "vite-plus/test";
 
-import { hasStoryFor, storyComponents, type StoryIndex } from "../components/editor/storyIndex";
+import { hasStoryFor, storyComponents, type StoryIndex } from "../storyIndex";
 
 const index: StoryIndex = {
   entries: {

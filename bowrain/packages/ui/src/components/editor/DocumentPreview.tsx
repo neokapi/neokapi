@@ -17,9 +17,14 @@ import {
   type ModelRunSpec,
   type Run,
 } from "@neokapi/kapi-format";
-import { sourceRuns, targetRuns } from "./blockContent";
-import { getTargetText } from "./blockStatus";
-import { pseudoAccent, pseudoTranslate, pseudoWrap } from "./pseudoTranslate";
+import {
+  sourceRuns,
+  targetRuns,
+  getTargetText,
+  pseudoAccent,
+  pseudoTranslate,
+  pseudoWrap,
+} from "@neokapi/editor";
 import { blocksToContentTree } from "../../preview/toContentTree";
 import { cn } from "@neokapi/ui-primitives";
 import { Languages } from "../icons";

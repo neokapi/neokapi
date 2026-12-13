@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { InlineCodeEditor as TargetCellEditor } from "@neokapi/ui-primitives";
 import { simpleBoldRuns, linkAndItalicRuns, richRuns } from "../fixtures";
-import { codeSpans, toEditorText } from "../../components/editor/editorText";
+import { codeSpans, toEditorText } from "@neokapi/editor";
 
 const meta: Meta<typeof TargetCellEditor> = {
   title: "Editor/Core/TargetCellEditor",

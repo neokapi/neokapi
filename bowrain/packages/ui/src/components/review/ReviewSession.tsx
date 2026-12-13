@@ -36,7 +36,7 @@ import { useLocales } from "../../hooks/useLocales";
 import { useCallerPermissions } from "../../hooks/useCallerPermissions";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { ErrorNotice } from "../../errors";
-import { getTargetText } from "../editor/blockStatus";
+import { getTargetText } from "@neokapi/editor";
 import { type UnifiedSaveResult } from "../UnifiedTargetEditor";
 import { ArrowLeft, Rocket, CircleCheck, Sparkles, RefreshCw } from "../icons";
 import { ReviewQueueList } from "./ReviewQueueList";

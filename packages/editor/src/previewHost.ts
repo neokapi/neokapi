@@ -1,4 +1,4 @@
-import { PREVIEW_KIND_STORYBOOK, type CollectionPreview } from "../../types/api";
+import { PREVIEW_KIND_STORYBOOK, type PreviewHost } from "./model";
 
 /**
  * Resolving a collection's declared preview host into something this client can
@@ -13,7 +13,7 @@ import { PREVIEW_KIND_STORYBOOK, type CollectionPreview } from "../../types/api"
  */
 
 /** The Storybook root for this collection, or undefined if it has no readable one. */
-export function storybookHost(preview: CollectionPreview | undefined): string | undefined {
+export function storybookHost(preview: PreviewHost | undefined): string | undefined {
   if (!preview || preview.kind !== PREVIEW_KIND_STORYBOOK) return undefined;
   const url = preview.url?.trim();
   return url ? url : undefined;
@@ -24,7 +24,7 @@ export function storybookHost(preview: CollectionPreview | undefined): string | 
  *
  * A build-time constant rather than something the server answers, because it is
  * the twin of the application's own content policy: the policy names this origin
- * in frame-src (bowrain-infra, modules/spa-site's csp_frame_src) and the two
+ * in frame-src (in the deployment's infrastructure) and the two
  * have to agree, or the frame is refused and there is nothing in the interface
  * to read that from. Set VITE_EMBED_ORIGIN where the app is built.
  *
@@ -41,6 +41,6 @@ export function embedOrigin(): string {
  * both a host it knows how to resolve a view within and an origin it is allowed
  * to frame that view through.
  */
-export function canReadInContext(preview: CollectionPreview | undefined): boolean {
+export function canReadInContext(preview: PreviewHost | undefined): boolean {
   return storybookHost(preview) !== undefined && embedOrigin() !== "";
 }

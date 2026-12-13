@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { RUN_KINDS, type Run } from "@neokapi/kapi-format";
 
-import { codeSpans, fromEditorText, toEditorText } from "../components/editor/editorText";
+import { codeSpans, fromEditorText, toEditorText } from "../editorText";
 
 // The private-use markers the inline-code editor's text carries, one per chip.
 const OPEN = "";

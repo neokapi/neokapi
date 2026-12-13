@@ -1,5 +1,5 @@
 import { statusMeta, type StatusTone } from "@neokapi/ui-primitives";
-import type { BlockInfo, BlockStatusBucket, TargetEntry, TargetStatus } from "../../types/api";
+import type { BlockStatusBucket, EditorBlock, TargetEntry, TargetStatus } from "./model";
 
 /**
  * Single source of truth for per-block translation status, the row paint it
@@ -22,7 +22,7 @@ import type { BlockInfo, BlockStatusBucket, TargetEntry, TargetStatus } from "..
 export type BlockStatus = BlockStatusBucket;
 
 /** Plain target text for a locale, whatever shape the entry has. */
-export function getTargetText(block: BlockInfo, locale: string): string {
+export function getTargetText(block: EditorBlock, locale: string): string {
   const entry = block.targets?.[locale];
   if (entry == null) return "";
   if (typeof entry === "string") return entry;
@@ -35,7 +35,7 @@ export function getTargetText(block: BlockInfo, locale: string): string {
  * `properties["translation-status"]` is only consulted by `getBlockStatus` as
  * a read fallback for blocks written before per-locale status existed.
  */
-export function getTargetStatus(block: BlockInfo, locale: string): TargetStatus {
+export function getTargetStatus(block: EditorBlock, locale: string): TargetStatus {
   const entry = block.targets?.[locale];
   if (entry != null && typeof entry === "object" && entry.status) return entry.status;
   return "";
@@ -47,10 +47,10 @@ export function getTargetStatus(block: BlockInfo, locale: string): TargetStatus 
  * review update when the server call fails).
  */
 export function withTargetEntry(
-  block: BlockInfo,
+  block: EditorBlock,
   locale: string,
   entry: TargetEntry | undefined,
-): BlockInfo {
+): EditorBlock {
   const targets = { ...block.targets };
   if (entry === undefined) delete targets[locale];
   else targets[locale] = entry;
@@ -64,10 +64,10 @@ export function withTargetEntry(
  * block-global property anymore.
  */
 export function withTargetStatus(
-  block: BlockInfo,
+  block: EditorBlock,
   locale: string,
   status: TargetStatus,
-): BlockInfo {
+): EditorBlock {
   return withTargetEntry(block, locale, { text: getTargetText(block, locale), status });
 }
 
@@ -83,7 +83,7 @@ export interface TargetStatusSnapshot {
 }
 
 /** Capture the review-status snapshot for a locale (see TargetStatusSnapshot). */
-export function captureTargetStatus(block: BlockInfo, locale: string): TargetStatusSnapshot {
+export function captureTargetStatus(block: EditorBlock, locale: string): TargetStatusSnapshot {
   return { existed: block.targets?.[locale] != null, status: getTargetStatus(block, locale) };
 }
 
@@ -95,10 +95,10 @@ export function captureTargetStatus(block: BlockInfo, locale: string): TargetSta
  * text has appeared since, the entry is removed instead.
  */
 export function rollbackTargetStatus(
-  block: BlockInfo,
+  block: EditorBlock,
   locale: string,
   snapshot: TargetStatusSnapshot,
-): BlockInfo {
+): EditorBlock {
   if (!snapshot.existed && !getTargetText(block, locale)) {
     return withTargetEntry(block, locale, undefined);
   }
@@ -111,16 +111,16 @@ export function rollbackTargetStatus(
  * An undefined `rev` (a result that did not say) leaves the block as it is.
  */
 export function withTargetRevision(
-  block: BlockInfo,
+  block: EditorBlock,
   locale: string,
   rev: string | undefined,
-): BlockInfo {
+): EditorBlock {
   if (!rev) return block;
   return { ...block, target_revisions: { ...block.target_revisions, [locale]: rev } };
 }
 
 /** Derive a block's translation status for a given target locale. */
-export function getBlockStatus(block: BlockInfo, locale: string): BlockStatus {
+export function getBlockStatus(block: EditorBlock, locale: string): BlockStatus {
   // Canonical: per-locale Edition.Status on the block's target for this locale.
   // Established is trusted as-is: the server refuses to approve an empty
   // translation, so an established entry always carries text.

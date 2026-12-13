@@ -33,7 +33,7 @@ import type {
   TargetMeta,
 } from "@neokapi/ui-primitives/preview";
 import { rangeAnchorForBytes, textForBytes } from "@neokapi/ui-primitives/preview";
-import { getTargetStatus, getTargetText } from "../components/editor/blockStatus";
+import { getTargetStatus, getTargetText } from "@neokapi/editor";
 import type { BlockInfo, BlockTermMatch, EntityInfo, CheckIssue } from "../types/api";
 
 /**

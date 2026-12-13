@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { byteToCharOffset } from "@neokapi/ui-primitives";
-import type { EntityInfo } from "../../types/api";
+import type { EditorEntity } from "./model";
 
 /**
  * Entity underlines over a block's plain source text, shared by every read-only
@@ -18,7 +18,7 @@ import type { EntityInfo } from "../../types/api";
 export interface EntityMark {
   start: number;
   end: number;
-  entity: EntityInfo;
+  entity: EditorEntity;
 }
 
 /** Color per entity type, from the app theme's entity tokens. */
@@ -51,7 +51,7 @@ export function entityTypeColors(entityType: string): { bg: string; border: stri
  * the ones that do not locate. Sorted by position and non-overlapping — the
  * first mark to claim a range wins, so a renderer can walk them in one pass.
  */
-export function entityMarks(text: string, entities: EntityInfo[] | undefined): EntityMark[] {
+export function entityMarks(text: string, entities: EditorEntity[] | undefined): EntityMark[] {
   if (!entities || entities.length === 0) return [];
   const marks: EntityMark[] = [];
   for (const entity of entities) {

@@ -6,7 +6,7 @@
 // found, not in how it renders.
 import { describe, it, expect } from "vite-plus/test";
 
-import { canReadInContext, storybookHost } from "../components/editor/previewHost";
+import { canReadInContext, storybookHost } from "../previewHost";
 
 describe("storybookHost", () => {
   it("resolves a declared Storybook", () => {

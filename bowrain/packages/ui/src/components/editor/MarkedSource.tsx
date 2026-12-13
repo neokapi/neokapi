@@ -7,7 +7,7 @@ import {
 } from "@neokapi/ui-primitives/preview";
 import type { BlockTermMatch, EntityInfo } from "../../types/api";
 import { EntityPopover } from "./EntityPopover";
-import { entityLabel, entityTypeColors } from "./entityMarks";
+import { entityLabel, entityTypeColors } from "@neokapi/editor";
 
 /**
  * Plain source text with its terminology hits and entity annotations marked.

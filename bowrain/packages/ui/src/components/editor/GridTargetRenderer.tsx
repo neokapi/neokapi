@@ -2,9 +2,15 @@ import { DirectionalText, cn, validateTags } from "@neokapi/ui-primitives";
 import { useMemo } from "react";
 import type { PluralForm, Run } from "@neokapi/kapi-format";
 import type { BlockInfo } from "../../types/api";
-import { blockHasInlineCodes, pluralForms, pluralOf, sourceRuns, targetRuns } from "./blockContent";
-import { codeSpans } from "./editorText";
-import { getTargetText } from "./blockStatus";
+import {
+  blockHasInlineCodes,
+  pluralForms,
+  pluralOf,
+  sourceRuns,
+  targetRuns,
+  codeSpans,
+  getTargetText,
+} from "@neokapi/editor";
 import { FormattedSourceDisplay } from "./FormattedSourceDisplay";
 import { AlertTriangle } from "../icons";
 

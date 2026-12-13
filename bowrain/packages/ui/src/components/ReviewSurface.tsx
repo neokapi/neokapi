@@ -50,7 +50,7 @@ import {
   withTargetStatus,
   type BlockStatus,
   type TargetStatusSnapshot,
-} from "./editor/blockStatus";
+} from "@neokapi/editor";
 import { Check, AlertTriangle } from "./icons";
 
 interface ReviewSurfaceProps {

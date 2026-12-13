@@ -12,19 +12,18 @@ import {
   rollbackTargetStatus,
   withTargetEntry,
   withTargetStatus,
-} from "../components/editor/blockStatus";
-import type { BlockInfo, TargetEntry } from "../types/api";
+} from "../blockStatus";
+import type { EditorBlock, TargetEntry } from "../model";
 
 function makeBlock(
   targets: Record<string, TargetEntry>,
   properties: Record<string, string> = {},
-): BlockInfo {
+): EditorBlock {
   return {
     id: "b1",
     source: "Hello",
     targets,
     translatable: true,
-    has_spans: false,
     properties,
   };
 }

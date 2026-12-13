@@ -178,7 +178,8 @@ const GO = {
 const TS = {
   api: "bowrain/packages/ui/src/types/api.ts",
   voiceGraph: "bowrain/packages/ui/src/types/brand-graph.ts",
-  blockStatus: "bowrain/packages/ui/src/components/editor/blockStatus.ts",
+  editorModel: "packages/editor/src/model.ts",
+  blockStatus: "packages/editor/src/blockStatus.ts",
   chip: "bowrain/packages/ui/src/components/ComplianceRateChip.tsx",
   atoms: "bowrain/packages/ui/src/context-hub/shell/atoms.tsx",
   restAdapter: "bowrain/packages/ui/src/api/rest-adapter.ts",
@@ -202,6 +203,7 @@ const src = {
   handlersConcepts: readRepoFile(GO.handlersConcepts),
   api: readRepoFile(TS.api),
   voiceGraph: readRepoFile(TS.voiceGraph),
+  editorModel: readRepoFile(TS.editorModel),
   blockStatus: readRepoFile(TS.blockStatus),
   chip: readRepoFile(TS.chip),
   atoms: readRepoFile(TS.atoms),
@@ -220,7 +222,7 @@ describe("TargetStatus mirrors model.TargetStatus", () => {
     expectSameMembers(
       "TargetStatus",
       { path: GO.target, members },
-      { path: TS.api, members: tsUnionMembers(src.api, "TargetStatus") },
+      { path: TS.editorModel, members: tsUnionMembers(src.editorModel, "TargetStatus") },
     );
   });
 });

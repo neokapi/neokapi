@@ -9,9 +9,8 @@ import {
   soloPlural,
   sourceRuns,
   targetRuns,
-} from "../components/editor/blockContent";
-import { toKapiBlock } from "../components/blockAdapter";
-import type { BlockInfo } from "../types/api";
+} from "../blockContent";
+import type { EditorBlock } from "../model";
 
 const count: Run = { ph: { id: "0", type: "jsx:var", data: "{count}", equiv: "count" } };
 const open: Run = { pcOpen: { id: "1", type: "fmt:bold", data: "<b>", equiv: "b" } };
@@ -23,7 +22,7 @@ const plural: Run = {
   },
 };
 
-function block(overrides: Partial<BlockInfo> = {}): BlockInfo {
+function block(overrides: Partial<EditorBlock> = {}): EditorBlock {
   return {
     id: "b1",
     source: "You have {count} messages",
@@ -37,13 +36,13 @@ function block(overrides: Partial<BlockInfo> = {}): BlockInfo {
 describe("a block's content as runs", () => {
   it("reads the served runs, else the text as one run", () => {
     const runs: Run[] = [{ text: "You have " }, count, { text: " messages" }];
-    expect(sourceRuns(block({ source_runs: runs as BlockInfo["source_runs"] }))).toEqual(runs);
+    expect(sourceRuns(block({ source_runs: runs as EditorBlock["source_runs"] }))).toEqual(runs);
     expect(sourceRuns(block())).toEqual([{ text: "You have {count} messages" }]);
     expect(sourceRuns(block({ source: "" }))).toEqual([]);
 
     expect(
       targetRuns(
-        block({ targets: { de: "x" }, targets_runs: { de: runs } as BlockInfo["targets_runs"] }),
+        block({ targets: { de: "x" }, targets_runs: { de: runs } as EditorBlock["targets_runs"] }),
         "de",
       ),
     ).toEqual(runs);
@@ -77,7 +76,7 @@ describe("a block's content as runs", () => {
     expect(blockHasInlineCodes(block({ has_inline_codes: true }))).toBe(true);
     expect(
       blockHasInlineCodes(
-        block({ source_runs: [{ text: "a" }, count] as BlockInfo["source_runs"] }),
+        block({ source_runs: [{ text: "a" }, count] as EditorBlock["source_runs"] }),
       ),
     ).toBe(true);
     expect(blockHasInlineCodes(block())).toBe(false);
@@ -87,24 +86,5 @@ describe("a block's content as runs", () => {
     expect(plainText([open, { text: "Bonjour" }, close, { text: " monde" }])).toBe("Bonjour monde");
     expect(plainText([plural])).toBe(" messages");
     expect(plainText(undefined)).toBe("");
-  });
-});
-
-describe("toKapiBlock — the placeholder table the plural editor reads", () => {
-  it("names a variable once, an element by its opening half, and a plural's pivot", () => {
-    const b = block({
-      source_runs: [{ text: "a" }, open, count, close, count] as BlockInfo["source_runs"],
-    });
-    expect(toKapiBlock(b).placeholders).toEqual([
-      { name: "b", kind: "element", sourceExpr: "<b>" },
-      { name: "count", kind: "variable", sourceExpr: "{count}" },
-    ]);
-    const p = toKapiBlock(block({ source_runs: [plural] as BlockInfo["source_runs"] }));
-    expect(p.placeholders[0]).toMatchObject({ name: "count", kind: "icu-pivot" });
-    expect(p.placeholders).toHaveLength(1);
-  });
-
-  it("carries the source runs as the source edition", () => {
-    expect(toKapiBlock(block()).editions[""].runs).toEqual([{ text: "You have {count} messages" }]);
   });
 });

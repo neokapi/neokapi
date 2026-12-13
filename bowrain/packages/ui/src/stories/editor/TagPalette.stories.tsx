@@ -13,7 +13,7 @@ import {
   lineBreak,
   richRuns,
 } from "../fixtures";
-import { codeSpans, toEditorText } from "../../components/editor/editorText";
+import { codeSpans, toEditorText } from "@neokapi/editor";
 
 const meta: Meta<typeof TagPalette> = {
   title: "Editor/Tags/TagPalette",
