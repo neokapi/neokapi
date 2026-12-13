@@ -56,16 +56,13 @@ func runPull(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("pre-pull automation: %w", err)
 	}
 
-	// Create connector and apply --stream override.
-	conn, err := bconn.NewSourceConnector(cmd.Context(), app, proj, app.FormatReg)
+	// The connector is on the --stream stream, or the checkout's when none is
+	// named.
+	conn, err := bconn.NewSourceConnectorOnStream(cmd.Context(), app, proj, app.FormatReg, pullStream)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-
-	if pullStream != "" {
-		conn.SetStream(pullStream)
-	}
 
 	// --concepts: terminology-only transport. Snapshot the workspace's
 	// governed concepts into the bound terms and record the baseline,

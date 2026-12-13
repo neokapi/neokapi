@@ -49,6 +49,7 @@ import (
 	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
 	cliconfig "github.com/neokapi/neokapi/host/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
+	"github.com/neokapi/neokapi/host/venue/schema"
 	"github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc"
@@ -192,6 +193,18 @@ type projectEntry struct {
 	// then local-only, which serves ListFiles and Status; a route that needs
 	// the server returns connErr (serverConnector) and Status lists it.
 	connErr error
+
+	// mu gives the connector to one request at a time. Each request sets the
+	// stream it acts on before it reads or writes anything kept per stream.
+	mu sync.Mutex
+}
+
+// projectRequest is one request's hold on a project: the entry, with its
+// connector on the stream this request resolved, or the reason no stream
+// resolved.
+type projectRequest struct {
+	*projectEntry
+	streamErr error
 }
 
 func newDaemonService(_ *grpc.Server) *daemonService {
@@ -272,8 +285,10 @@ func (d *daemonService) projectFor(ctx context.Context, root string) (*projectEn
 		return nil, fmt.Errorf("load project: %w", err)
 	}
 
+	// The connector is built on the default stream. acquire sets each
+	// request's own stream before the request uses it.
 	formatReg := d.formatReg
-	conn, connErr := source.NewSourceConnector(ctx, app, proj, formatReg)
+	conn, connErr := source.NewSourceConnectorOnStream(ctx, app, proj, formatReg, schema.StreamMain)
 	if connErr != nil {
 		// ListFiles and Status don't need the server, so they read through
 		// a local-only connector. The reason is kept for the routes that do.
@@ -303,6 +318,40 @@ func (d *daemonService) projectFor(ctx context.Context, root string) (*projectEn
 	return entry, nil
 }
 
+// acquire loads the project at root and holds its connector for one request,
+// on the stream that request acts on: the one it names (--stream), or else the
+// one the project's checkout resolves to now. The daemon outlives a branch
+// switch in the checkout, so the stream is resolved on every request rather
+// than once when the project loads. release returns the connector.
+func (d *daemonService) acquire(ctx context.Context, root, stream string) (req *projectRequest, release func(), err error) {
+	entry, err := d.projectFor(ctx, root)
+	if err != nil {
+		return nil, nil, err
+	}
+	entry.mu.Lock()
+	req = &projectRequest{projectEntry: entry}
+	resolved, err := source.ResolveStream(entry.project.Root, stream, source.StreamOf(entry.project.Recipe))
+	if err != nil {
+		req.streamErr = err
+	} else {
+		entry.connector.SetStream(resolved)
+	}
+	return req, entry.mu.Unlock, nil
+}
+
+// serverConnector is the request's connector for a route that needs the
+// server, or why it has none: no connection, or no stream to act on.
+func (r *projectRequest) serverConnector() (*source.BowrainSourceConnector, error) {
+	conn, err := r.projectEntry.serverConnector()
+	if err != nil {
+		return nil, err
+	}
+	if r.streamErr != nil {
+		return nil, r.streamErr
+	}
+	return conn, nil
+}
+
 // serverConnector is the entry's connector for a route that needs the server:
 // the reason it could not be built, rather than a local-only connector that
 // fails later with a message about a connection the recipe does name.
@@ -322,10 +371,11 @@ func (d *daemonService) Status(ctx context.Context, req *pb.StatusRequest) (*pb.
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
 	}
-	entry, err := d.projectFor(ctx, req.GetProject().GetRoot())
+	entry, release, err := d.acquire(ctx, req.GetProject().GetRoot(), "")
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	st, err := entry.connector.Status(ctx)
 	if err != nil {
 		return nil, err
@@ -342,6 +392,9 @@ func (d *daemonService) Status(ctx context.Context, req *pb.StatusRequest) (*pb.
 	if entry.connErr != nil {
 		resp.Errors = append(resp.Errors, "not connected to the server: "+entry.connErr.Error())
 	}
+	if entry.streamErr != nil {
+		resp.Errors = append(resp.Errors, entry.streamErr.Error())
+	}
 	if !st.LastSync.IsZero() {
 		resp.LastSync = st.LastSync.Format(time.RFC3339)
 	}
@@ -353,10 +406,11 @@ func (d *daemonService) ListFiles(ctx context.Context, req *pb.ListFilesRequest)
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
 	}
-	entry, err := d.projectFor(ctx, req.GetProject().GetRoot())
+	entry, release, err := d.acquire(ctx, req.GetProject().GetRoot(), "")
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	files, err := entry.connector.ListFiles(ctx, req.GetPaths())
 	if err != nil {
 		return nil, err
@@ -379,10 +433,11 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
 	}
-	entry, err := d.projectFor(ctx, req.GetProject().GetRoot())
+	entry, release, err := d.acquire(ctx, req.GetProject().GetRoot(), req.GetStream())
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	conn, err := entry.serverConnector()
 	if err != nil {
 		return nil, err
@@ -411,7 +466,7 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	// A failure after content landed rides on the response, so the content
 	// result is not lost to an RPC error. Terminology travels in the push's
 	// transaction, so it fails with the content or not at all.
-	resp := &pb.PushResponse{Report: printed.String()}
+	resp := &pb.PushResponse{Report: printed.String(), Stream: conn.Stream()}
 	var autoErr *commands.PushAutomationError
 	switch {
 	case errors.As(err, &autoErr):
@@ -444,10 +499,11 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
 	}
-	entry, err := d.projectFor(ctx, req.GetProject().GetRoot())
+	entry, release, err := d.acquire(ctx, req.GetProject().GetRoot(), req.GetStream())
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	conn, err := entry.serverConnector()
 	if err != nil {
 		return nil, err
@@ -472,6 +528,7 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		DecisionsSkipped:    int32(res.DecisionsSkipped),
 		CollectionsObserved: int32(res.CollectionsObserved),
 		GovernanceDiverged:  res.GovernanceDiverged,
+		Stream:              conn.Stream(),
 	}
 	for _, u := range res.Unwritten {
 		resp.Unwritten = append(resp.Unwritten, &pb.UnwrittenEdition{File: u.File, Block: u.Block, Language: u.Language, Reason: u.Reason})
