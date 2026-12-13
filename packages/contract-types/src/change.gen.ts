@@ -1139,6 +1139,11 @@ export interface CurrentEdition {
   rev: string;
   /** Text is the edition in the placeholder form a read shows. */
   text?: string;
+  /**
+   * Structures lists the edition's plurals and selects with every branch, as a
+   * read lists them: Text shows one branch of each.
+   */
+  structures?: StructureRead[];
 }
 
 /**

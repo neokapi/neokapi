@@ -202,7 +202,7 @@ func (p *docPlan) Edit(b *model.Block) ([]model.EditionKey, error) {
 				ed, _ := b.Edition(op.At.Edition)
 				cur := &Current{Rev: rev}
 				if rev != model.AbsentRevision {
-					cur.Text = model.RunsEditText(ed.Runs)
+					cur = currentOf(rev, ed.Runs)
 				}
 				p.refuse(i, &Error{Code: CodeStale, Field: "if_match",
 					Message: fmt.Sprintf("edition %s of block %s is at %s, not %s", editionLabel(b, op.At.Edition), key, rev, op.IfMatch)})
@@ -219,7 +219,7 @@ func (p *docPlan) Edit(b *model.Block) ([]model.EditionKey, error) {
 				ed, _ := b.Edition(auth)
 				p.refuse(i, &Error{Code: CodeStale, Field: "basis",
 					Message: fmt.Sprintf("the authoritative edition %s of block %s is at %s, not %s", editionLabel(b, auth), key, rev, op.Basis)})
-				p.results[i].Current = &Current{Rev: rev, Text: model.RunsEditText(ed.Runs)}
+				p.results[i].Current = currentOf(rev, ed.Runs)
 			}
 		}
 	}

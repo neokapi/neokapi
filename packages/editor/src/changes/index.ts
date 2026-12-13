@@ -52,3 +52,4 @@ export { savedRuns, savedTranslation, statusAfterEdit, withSavedTranslation } fr
 export type { SavedTranslation } from "./saved";
 
 export { placeholderTextRuns, pluralEdit, selectEdit } from "./structure";
+export { structuresOf } from "./structures";

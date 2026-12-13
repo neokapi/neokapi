@@ -394,7 +394,7 @@ func (p *docPlan) deletePrecondition(b *model.Block, body *DeleteBlock) (*Error,
 		}
 		if rev := model.EditionRevision(b, k); want != rev {
 			return &Error{Code: CodeStale, Field: "if_match/" + keyTextOf(b, k),
-				Message: fmt.Sprintf("edition %s of block %s is at %s, not %s", editionLabel(b, k), key, rev, want)}, &Current{Rev: rev, Text: model.RunsEditText(ed.Runs)}
+				Message: fmt.Sprintf("edition %s of block %s is at %s, not %s", editionLabel(b, k), key, rev, want)}, currentOf(rev, ed.Runs)
 		}
 	}
 	return nil, nil
@@ -414,7 +414,7 @@ func (p *docPlan) structureInsert(i int, body *InsertBlock) (StructuralEdit, boo
 			ed, _ := b.Edition(model.EditionKey{})
 			p.refuse(i, &Error{Code: CodeStale, Field: "name",
 				Message: fmt.Sprintf("%s already holds a block keyed %s; change it with set_content", p.info.Doc, name)})
-			p.results[i].Current = &Current{Rev: model.EditionRevision(b, model.EditionKey{}), Text: model.RunsEditText(ed.Runs)}
+			p.results[i].Current = currentOf(model.EditionRevision(b, model.EditionKey{}), ed.Runs)
 			return StructuralEdit{}, false
 		}
 	}

@@ -11,20 +11,15 @@
  * block already carries.
  */
 
-import type {
-  ChangeRun,
-  CodeRead,
-  PathStep,
-  RunPath,
-  StructureRead,
-} from "@neokapi/contract-types";
-import type { PluralForm, Run } from "@neokapi/kapi-format";
+import type { ChangeRun, CodeRead, PathStep, RunPath } from "@neokapi/contract-types";
+import type { Run } from "@neokapi/kapi-format";
 import { projectRuns, type ModelRunSpec } from "@neokapi/kapi-format";
 
 import {
   placeholderText,
   renderedRevision,
   sourceRuns,
+  structuresOf,
   translationRuns,
   type EditionContent,
   type EditionEdit,
@@ -79,51 +74,6 @@ function readCodes(runs: readonly Run[]): Record<string, CodeRead> {
   }
   return out;
 }
-
-/** The plurals and selects of runs, each with its path; one inside a branch follows it. */
-function structuresOf(runs: readonly Run[], prefix: RunPath = []): StructureRead[] {
-  return projectRuns(runs, STRUCTURES).flatMap((at, i) => at([...prefix, i]));
-}
-
-type AtPath = (path: RunPath) => StructureRead[];
-const none: AtPath = () => [];
-
-const STRUCTURES: ModelRunSpec<AtPath> = {
-  text: () => none,
-  ph: () => none,
-  pcOpen: () => none,
-  pcClose: () => none,
-  sub: () => none,
-  plural:
-    ({ plural }) =>
-    (path) => {
-      const forms = Object.entries(plural.forms) as [PluralForm, Run[] | undefined][];
-      return [
-        {
-          path,
-          kind: "plural",
-          pivot: plural.pivot,
-          branches: Object.fromEntries(forms.map(([f, rs]) => [f, placeholderText(rs ?? [])])),
-        },
-        ...forms.flatMap(([f, rs]) => structuresOf(rs ?? [], [...path, { plural: f }])),
-      ];
-    },
-  select:
-    ({ select }) =>
-    (path) => {
-      const cases = Object.entries(select.cases);
-      return [
-        {
-          path,
-          kind: "select",
-          pivot: select.pivot,
-          branches: Object.fromEntries(cases.map(([c, rs]) => [c, placeholderText(rs)])),
-        },
-        ...cases.flatMap(([c, rs]) => structuresOf(rs, [...path, { select: c }])),
-      ];
-    },
-  fallback: () => none,
-};
 
 /** The revision a block's translation was served at, or none when it was served without one. */
 function revisionOf(block: BlockInfo, locale: string): string {

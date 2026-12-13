@@ -198,4 +198,12 @@ type Current struct {
 	Rev string `json:"rev"`
 	// Text is the edition in the placeholder form a read shows.
 	Text string `json:"text,omitempty"`
+	// Structures lists the edition's plurals and selects with every branch,
+	// as a read lists them: Text shows one branch of each.
+	Structures []StructureRead `json:"structures,omitempty"`
+}
+
+// currentOf is an edition that stands at rev and holds runs.
+func currentOf(rev string, runs []model.Run) *Current {
+	return &Current{Rev: rev, Text: model.RunsEditText(runs), Structures: structuresOf(runs)}
 }

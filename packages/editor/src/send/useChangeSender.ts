@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 import type {
   ChangeFinding,
+  CodeRead,
   ChangeOp,
   ChangeResult,
   CurrentEdition,
   OpResult,
+  StructureRead,
 } from "@neokapi/contract-types";
 
 import { type ChangePort, gateFindings, rebaseOps, refusalMessage, staleRefusal } from "../changes";
@@ -23,6 +25,10 @@ export interface ChangeContext {
   locale: string;
   /** For a save: the wording the person meant to apply, in placeholder form. */
   mine?: string;
+  /** The plurals and selects of `mine`, each with every branch. */
+  mineStructures?: StructureRead[];
+  /** The codes the translation's placeholder text names, which type and label each chip. */
+  codes?: Readonly<Record<string, CodeRead>>;
 }
 
 /** What one change set asks of the sender beyond its operations. */

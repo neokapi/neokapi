@@ -425,7 +425,7 @@ func (st *edState) startCurrent() *Current {
 	if !st.startPresent {
 		return &Current{Rev: model.AbsentRevision}
 	}
-	return &Current{Rev: st.startRevision(), Text: model.RunsEditText(st.startRuns)}
+	return currentOf(st.startRevision(), st.startRuns)
 }
 
 func (st *edState) revision() string {

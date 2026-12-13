@@ -26,11 +26,13 @@ export function ChangePrompts({ sender, className }: ChangePromptsProps) {
       {stale && (
         <StalePrompt
           current={stale.current}
+          codes={stale.context?.codes}
           locale={locale}
           translation={{
             action: stale.context?.action ?? "save",
             language,
             mine: stale.context?.mine,
+            mineStructures: stale.context?.mineStructures,
           }}
           busy={busy}
           onReapply={() => void sender.reapply()}
