@@ -887,13 +887,13 @@ describe("TopBar", () => {
     expect(screen.getByTestId("left")).toBeInTheDocument();
   });
 
-  it("shows offline pending changes indicator", () => {
+  it("shows the offline indicator", () => {
     render(
       <ThemeProvider>
-        <TopBar user={null} connectionState="offline" pendingChanges={3} />
+        <TopBar user={null} connectionState="offline" />
       </ThemeProvider>,
     );
-    expect(screen.getByText("3 pending")).toBeInTheDocument();
+    expect(screen.getByTestId("connection-offline")).toHaveTextContent("Offline");
   });
 
   it("renders notification center when notification props are provided", () => {
