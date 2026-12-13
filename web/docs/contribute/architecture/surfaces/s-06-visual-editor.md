@@ -229,6 +229,15 @@ inspected again once the change lands. A block that changed since it was read is
 refused with the text it holds now, which the editor shows before asking to
 apply the edit over it ([S-02](s-02-kapi-desktop.md)).
 
+The editing layer above the kit is a package of its own, `@neokapi/editor`
+(`packages/editor`). It holds the editor's model types and block views, and the
+edit loop: the edition editor, and the sender that commits a change set and
+answers a stale or gate refusal. A host supplies the data through a port of
+required reads and optional actions, the pattern `@neokapi/project-screens`
+uses, so every surface that edits a document draws one editor over its own
+transport. The review queue builds on it in `@neokapi/review`
+([S-07](s-07-context-centric-review.md)).
+
 ### Edit path and round-trip
 
 The editor-side `BlockIndex` carries a flattened, string-valued view; its

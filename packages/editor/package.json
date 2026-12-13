@@ -1,0 +1,45 @@
+{
+  "name": "@neokapi/editor",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "vp check --no-fmt --no-lint",
+    "check": "vp check",
+    "lint": "vp lint",
+    "fmt": "vp fmt"
+  },
+  "dependencies": {
+    "@neokapi/contract-types": "*",
+    "@neokapi/editor-grid": "*",
+    "@neokapi/i18n-react": "*",
+    "@neokapi/kapi-format": "*",
+    "@neokapi/ui-primitives": "*",
+    "lucide-react": "^1.87.0"
+  },
+  "devDependencies": {
+    "@storybook/react-vite": "^10.6.10",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.1",
+    "storybook": "^10.6.10",
+    "typescript": "^7.0.2",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.108.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

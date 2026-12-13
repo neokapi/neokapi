@@ -200,6 +200,12 @@ draws the card's own empty case, so the same block reads the same way on either
 surface. The origin kinds, the decision states, the tone a finding takes and
 the neutral chip a term rule takes are all named once, in the cards.
 
+The queue around the cards is `@neokapi/review` (`packages/review`), built on
+the editor package `@neokapi/editor` ([S-06](s-06-visual-editor.md)). Its rules
+for verdicts, blockers, grouping and navigation sit under the
+`@neokapi/review/model` entry, which imports no React, so a client without a
+DOM applies the same rules to the same model.
+
 ### Review follows reach
 
 A project of any size produces more blocks than a person reads. Review is
