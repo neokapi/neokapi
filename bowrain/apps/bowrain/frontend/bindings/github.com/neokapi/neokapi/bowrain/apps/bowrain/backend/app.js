@@ -118,9 +118,9 @@ export function GetConnectionState() {
 }
 
 /**
- * GetDefaultServerURL returns the default server URL for the desktop app.
- * It checks the BOWRAIN_SERVER_URL environment variable first, falling back
- * to the Bowrain SaaS instance URL.
+ * GetDefaultServerURL returns the default server URL for the desktop app: the
+ * preset an organisation made (a managed preference, BOWRAIN_SERVER_URL, or
+ * the config file; see serverpreset.go), else Bowrain Cloud.
  * @returns {$CancellablePromise<string>}
  */
 export function GetDefaultServerURL() {

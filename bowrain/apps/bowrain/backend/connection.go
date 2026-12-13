@@ -149,12 +149,12 @@ func (a *App) connectWithToken(serverURL, token string) error {
 	return nil
 }
 
-// GetDefaultServerURL returns the default server URL for the desktop app.
-// It checks the BOWRAIN_SERVER_URL environment variable first, falling back
-// to the Bowrain SaaS instance URL.
+// GetDefaultServerURL returns the default server URL for the desktop app: the
+// preset an organisation made (a managed preference, BOWRAIN_SERVER_URL, or
+// the config file; see serverpreset.go), else Bowrain Cloud.
 func (a *App) GetDefaultServerURL() string {
-	if envURL := os.Getenv("BOWRAIN_SERVER_URL"); envURL != "" {
-		return config.NormalizeServerURL(envURL)
+	if preset := presetServerURL(); preset != "" {
+		return preset
 	}
 	return DefaultServerURL
 }

@@ -131,6 +131,22 @@ describe("ServerConnect server choice", () => {
     await waitFor(() => expect(onConnect).toHaveBeenCalledWith("http://localhost:8080"));
   });
 
+  it("switches at once to the server an organisation preset", async () => {
+    // A managed preference, BOWRAIN_SERVER_URL or the config file: the
+    // backend answers with whichever names a server first.
+    backend.GetDefaultServerURL.mockResolvedValue("https://bowrain.acme.example");
+    localStorage.setItem("bowrain.server", "https://bowrain.other.example");
+    const { onConnect } = setup(false);
+    await act(async () => {});
+
+    openLink("https://bowrain.acme.example/ws/acme/projects/p1");
+
+    expect(screen.queryByTestId("server-confirm")).toBeNull();
+    expect(localStorage.getItem("bowrain.server")).toBeNull();
+    signIn();
+    await waitFor(() => expect(onConnect).toHaveBeenCalledWith("https://bowrain.acme.example"));
+  });
+
   it("asks before it switches to a server the app does not know", async () => {
     const { onConnect } = setup();
     await act(async () => {});

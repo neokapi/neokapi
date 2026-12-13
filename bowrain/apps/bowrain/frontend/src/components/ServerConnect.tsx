@@ -98,7 +98,8 @@ export function ServerConnect({
   const [loading, setLoading] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(() => loadServerChoice() !== null);
 
-  // The default is the backend's: BOWRAIN_SERVER_URL when set, else Bowrain
+  // The default is the backend's: the server an organisation preset (a
+  // managed preference, BOWRAIN_SERVER_URL or the config file), else Bowrain
   // Cloud. A person who never chose a server follows it.
   useEffect(() => {
     const apply = (url: string) => {
