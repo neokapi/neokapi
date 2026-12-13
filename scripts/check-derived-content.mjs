@@ -283,8 +283,12 @@ function splitFlow(inner) {
  *
  * The same expression `scripts/l10n-loop-report.mjs` reports on, so the gate and
  * the report cannot disagree about what a placeholder is.
+ *
+ * A printf verb whose flags hold a space (`% d`) is a verb only when no letter
+ * or digit follows it: "15% eller" and "50% of" are prose, where `% e` and
+ * `% o` would otherwise read as verbs the translation dropped or invented.
  */
-const TOKEN = /\{\/?=?[A-Za-z_][A-Za-z0-9_.-]*\}|%[-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]/g;
+const TOKEN = /\{\/?=?[A-Za-z_][A-Za-z0-9_.-]*\}|%(?:[-+#0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]|[-+#0]* [-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%](?![\p{L}\p{N}]))/gu;
 
 function tokens(text) {
   return (text.match(TOKEN) ?? []).sort();
@@ -319,7 +323,7 @@ function hasPicker(text) {
  */
 const PICKER_HEAD = /\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*,\s*(?:plural|select|selectordinal)\b/g;
 const MARKER = /\{\/?=m\d+\}/g;
-const PRINTF = /%[-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]/g;
+const PRINTF = /%(?:[-+#0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%]|[-+#0]* [-+ #0]*[0-9.*]*[sdvqxXofFeEgGtTcpbU%](?![\p{L}\p{N}]))/gu;
 
 function matchSet(re, text) {
   return [...new Set([...text.matchAll(re)].map((m) => m[0]))].sort();
@@ -976,6 +980,24 @@ function selfTest() {
       source: "read %s: %v",
       target: "kunne ikke lese: %v",
       want: { missing: ["%s"], extra: [] },
+    },
+    {
+      label: "a percentage followed by a word is prose, not a printf verb",
+      source: "15% or more of the blocks",
+      target: "15% eller mer av blokkene",
+      want: null,
+    },
+    {
+      label: "a printf %e dropped from a translation is refused",
+      source: "ratio %e of %d",
+      target: "forhold av %d",
+      want: { missing: ["%e"], extra: [] },
+    },
+    {
+      label: "a printf verb with the space flag dropped from a translation is refused",
+      source: "% d items, % e ratio",
+      target: "% d elementer",
+      want: { missing: ["% e"], extra: [] },
     },
   ];
   for (const c of cases) check(c.label, placeholderDelta(c.source, c.target), c.want);

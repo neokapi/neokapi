@@ -72,7 +72,7 @@
 #     ./scripts/check-loop-output.sh --decisions N   # decisions the run brought home
 #     ./scripts/check-loop-output.sh --self-test     # prove the gate both ways
 #
-# Wired into .github/workflows/dogfood-sync.yml between `kapi up` and the
+# Wired into .github/workflows/converge-content.yml between `kapi up` and the
 # delivery step, and self-tested in the repo-guards job of ci.yml.
 set -euo pipefail
 
