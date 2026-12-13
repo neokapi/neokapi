@@ -830,7 +830,7 @@ content-addressed blobs and the log (codex-design §3).
   "kind": "content.edit",
   "address": "sha256:…",              // over the transitions and the actor: one edit recorded twice is one operation
   "payload": {
-    "doc": {"key": "d_7f3c…", "path": "docs/guide.html"},
+    "doc": {"key": "d-83ca68be6227af2f", "path": "docs/guide.html"},
     "home": "file",                   // file | workspace | stream:<id>
     "actor": {"kind": "agent", "name": "claude", "session": "s_01J9Q4"},
     "origin": {"by": "apply"},        // apply | ksed | mcp | browser | desktop | flow:<name> | merge | pull | observed
@@ -838,7 +838,7 @@ content-addressed blobs and the log (codex-design §3).
     "note": "Point the guide link at the handbook",
     "doc_before": "sha256:5e1c…", "doc_after": "sha256:a07d…",
     "transitions": [
-      {"block": "p", "key": "k1_7Hq2", "edition": "en",
+      {"block": "p", "key": "u-9c27e1d40b5a83f6", "edition": "en",
        "before": "r:3f9a1c0e7b2d4a55", "after": "r:c41e92d07a8b1f30", "basis": "",
        "content_hash": "…", "context_hash": "…",
        "runs_before": "blob:sha256:…", "runs_after": "blob:sha256:…"}

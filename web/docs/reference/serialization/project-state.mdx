@@ -56,12 +56,12 @@ scope, each line a single block:
 
 ```
 .kapi/state/
-├── d-app-messages.jsonl
-└── d-guide-intro.jsonl
+├── d-19351f7d7a6a04c6.jsonl
+└── d-83ca68be6227af2f.jsonl
 ```
 
 ```json title="one line of a shard"
-{"unit":"k1_…","scope":"d-app-messages","variant":{"locale":"nb"},"status":"established","targetHash":"…","revision":"r:…","basis":"r:…","contentHash":"…","contextHash":"…","decision":{"reviewState":"approved","at":"2026-08-04T09:12:44Z"},"updated":"2026-08-04T09:12:44Z"}
+{"unit":"u-9c27e1d40b5a83f6","scope":"d-83ca68be6227af2f","variant":"nb","status":"established","targetHash":"…","revision":"r:…","basis":"r:…","contentHash":"…","contextHash":"…","decision":{"reviewState":"approved","at":"2026-08-04T09:12:44Z"},"updated":"2026-08-04T09:12:44Z"}
 ```
 
 **JSON Lines**, because the record is appended to and
@@ -103,8 +103,8 @@ the version rides the single-document serialization of the same records.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `scope` | string | The document the block belongs to, and the shard it is written into. Part of the record's identity: a block id is unique inside its document and nowhere wider. |
-| `unit` | string | Block identity: the block's content hash, the same key the block tables and overlays address it by. |
-| `variant` | object | The locale, and optional tone/channel, this state applies to. |
+| `unit` | string | Block identity: the block's key. A keyed format gives each block its own key, such as `alerts.acknowledge`. Any other block gets a key that kapi mints, `u-` and 16 hexadecimal digits. |
+| `variant` | string | The locale this state applies to, such as `nb`. A tone or channel follows it, as in `nb;tone=formal`. |
 | `status` | string | Target ladder position: draft → translated → established (approved). |
 | `sourceStatus` | string | Source ladder position: written → established (approved). |
 | `origin` | object | Provenance of the current target (engine/tool/reference). |

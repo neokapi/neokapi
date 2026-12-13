@@ -74,8 +74,8 @@ func newContextSimilarCmd(a *App) *cobra.Command {
 
 A wording match is approximate. It is for a person to read; kapi never acts on
 it in a run.`,
-		Example: "  kapi context similar block:k1_3f2a --mode terms\n" +
-			"  kapi context similar block:k1_3f2a --mode wording --json",
+		Example: "  kapi context similar block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --mode terms\n" +
+			"  kapi context similar block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --mode wording --json",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			modeName, _ := cmd.Flags().GetString("mode")
@@ -300,7 +300,7 @@ A block resolves through its file. kapi context <path> --explain reports the
 point and the binding; this verb lists every layer behind them. The text
 output is a summary; --json gives every layer.`,
 		Example: "  kapi context explain docs/guide.md\n" +
-			"  kapi context explain block:k1_3f2a --json",
+			"  kapi context explain block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --json",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := contextnav.ExplainRequest{Path: args[0]}

@@ -29,8 +29,8 @@ Name the block by a decision, as kapi context neighbours lists it, which
 names the language too, or by its content key with --locale. --file picks
 the file when two files hold the same content key.`,
 		Example: "  kapi context redraft 'decision:app/en.json|berth|nb'\n" +
-			"  kapi context redraft block:k1_4f2a9c --locale nb\n" +
-			"  kapi context redraft block:k1_4f2a9c --locale nb --provider ollama",
+			"  kapi context redraft block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --locale nb\n" +
+			"  kapi context redraft block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --locale nb --provider ollama",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			projectPath, err := RequireProjectPath(cmd)
