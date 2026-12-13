@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -296,7 +298,7 @@ func TestMergeChangeSet_RelationOpBaseRevDoesNotConflict(t *testing.T) {
 		// relation.add (RELATED is ordinary) pinned to base revision 1. It carries
 		// no concept ID, so the stale base pin must not produce a conflict.
 		appendOp(t, store, ws, cs.ID, 1, OpRelationAdd, RelationAddPayload{
-			Relation: terms.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelRelated},
+			Relation: termtypes.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelRelated},
 		})
 
 		loaded, err := store.GetChangeSet(ctx, ws, cs.ID)

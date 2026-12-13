@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -26,7 +28,6 @@ import (
 	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The kinds of card the context deck holds.
@@ -926,7 +927,7 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 		if cp.DoNotTranslate {
 			card.Flags = append(card.Flags, "do_not_translate")
 		}
-		if slices.ContainsFunc(cp.Terms, func(t terms.Term) bool { return t.CompetitorTerm }) {
+		if slices.ContainsFunc(cp.Terms, func(t termtypes.Term) bool { return t.CompetitorTerm }) {
 			card.Flags = append(card.Flags, "competitor")
 		}
 		if merged := latest[cp.ID]; merged != nil {
@@ -953,9 +954,9 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 }
 
 // conceptTerms lists a concept's terms with the source language first.
-func conceptTerms(cp terms.Concept, source model.LocaleID) []contextDeckConceptTerm {
+func conceptTerms(cp termtypes.Concept, source model.LocaleID) []contextDeckConceptTerm {
 	ts := slices.Clone(cp.Terms)
-	slices.SortStableFunc(ts, func(a, b terms.Term) int {
+	slices.SortStableFunc(ts, func(a, b termtypes.Term) int {
 		as, bs := sameLanguage(a.Locale, source), sameLanguage(b.Locale, source)
 		switch {
 		case as && !bs:

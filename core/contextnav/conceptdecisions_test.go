@@ -3,12 +3,13 @@ package contextnav
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/profile"
-	"github.com/neokapi/neokapi/terms"
 )
 
 func TestOperationsOnConceptByIDOrSpelling(t *testing.T) {
@@ -22,7 +23,7 @@ func TestOperationsOnConceptByIDOrSpelling(t *testing.T) {
 		{ID: "1", Kind: contextop.KindObserve, Subject: rule("translation memory", "", "c-other")},
 		{ID: "0", Kind: contextop.KindObserve, Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "content memory"}},
 	}
-	concept := terms.Concept{ID: "c-memory", Terms: []terms.Term{{Text: "content memory"}, {Text: "translation memory"}}}
+	concept := termtypes.Concept{ID: "c-memory", Terms: []termtypes.Term{{Text: "content memory"}, {Text: "translation memory"}}}
 	ops, total := OperationsOnConcept(records, concept, 1)
 	assert.Equal(t, 2, total, "the spelled rule and the one naming the concept; not another concept's, nor a note")
 	require.Len(t, ops, 1)

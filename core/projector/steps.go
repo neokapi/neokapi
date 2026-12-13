@@ -8,13 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/memory/kmb"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/voice"
 )
 
@@ -25,10 +26,10 @@ type step struct {
 	Stream string `json:"stream,omitempty"`
 
 	// terms.write
-	PutConcepts     []terms.Concept         `json:"put_concepts,omitempty"`
-	DeleteConcepts  []string                `json:"delete_concepts,omitempty"`
-	PutRelations    []terms.ConceptRelation `json:"put_relations,omitempty"`
-	DeleteRelations []string                `json:"delete_relations,omitempty"`
+	PutConcepts     []termtypes.Concept         `json:"put_concepts,omitempty"`
+	DeleteConcepts  []string                    `json:"delete_concepts,omitempty"`
+	PutRelations    []termtypes.ConceptRelation `json:"put_relations,omitempty"`
+	DeleteRelations []string                    `json:"delete_relations,omitempty"`
 
 	// memory.write. Bulk says the entries were written in one transaction,
 	// with the search indexes rebuilt afterwards, which is how they are

@@ -3,6 +3,8 @@ package jobs
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -79,9 +81,9 @@ func TestWorkerRecycle_TermRulesDecideWhatIsRecycled(t *testing.T) {
 		if governed {
 			pgTerms, err := sqlterms.NewPostgresStoreFromDB(db, wsSlug)
 			require.NoError(t, err)
-			require.NoError(t, pgTerms.AddConcept(ctx, fwterms.Concept{
+			require.NoError(t, pgTerms.AddConcept(ctx, termtypes.Concept{
 				ID: "c-dashboard",
-				Terms: []fwterms.Term{
+				Terms: []termtypes.Term{
 					{Text: "dashboard", Locale: "en", Status: model.TermPreferred},
 					{Text: "tableau de bord", Locale: "fr", Status: model.TermPreferred},
 				},

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,9 +22,9 @@ import (
 func aggregateFixture(t *testing.T, tb *pgterms.PostgresStore) {
 	t.Helper()
 	add := func(id string, locales ...model.LocaleID) {
-		cp := terms.Concept{ID: id, Domain: "commerce"}
+		cp := termtypes.Concept{ID: id, Domain: "commerce"}
 		for _, locale := range locales {
-			cp.Terms = append(cp.Terms, terms.Term{
+			cp.Terms = append(cp.Terms, termtypes.Term{
 				Text: id + "-" + string(locale), Locale: locale, Status: model.TermPreferred,
 			})
 		}
@@ -32,9 +34,9 @@ func aggregateFixture(t *testing.T, tb *pgterms.PostgresStore) {
 	add("b", "en-US")
 	add("c", "en-US", "fr-FR")
 	add("d")
-	require.NoError(t, tb.AddConceptWithStream(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConceptWithStream(t.Context(), termtypes.Concept{
 		ID: terms.ShadowIDPrefix + "a",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "pilot", Locale: "en-US", Status: model.TermPreferred},
 			{Text: "förslag", Locale: "sv-SE", Status: model.TermProposed},
 		},
@@ -82,9 +84,9 @@ func TestPgSearchRecentOrdersByLastUpdate(t *testing.T) {
 	tb := openTestPostgresTerms(t)
 	now := time.Now().UTC()
 	for i, id := range []string{"oldest", "middle", "newest"} {
-		require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+		require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 			ID:        id,
-			Terms:     []terms.Term{{Text: id, Locale: "en", Status: model.TermApproved}},
+			Terms:     []termtypes.Term{{Text: id, Locale: "en", Status: model.TermApproved}},
 			CreatedAt: now,
 			UpdatedAt: now.Add(time.Duration(i) * time.Hour),
 		}))

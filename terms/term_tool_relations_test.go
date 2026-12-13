@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -19,22 +21,22 @@ import (
 func renameTB(t *testing.T, withRelation bool) terms.Terminology {
 	t.Helper()
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID: "c-old", Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Webinar", Locale: model.LocaleEnglish, Status: model.TermDeprecated},
 			{Text: "Webinaire", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},
 	}))
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID: "c-new", Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Live session", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Session en direct", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},
 	}))
 	if withRelation {
-		require.NoError(t, tb.AddRelation(context.Background(), terms.ConceptRelation{
+		require.NoError(t, tb.AddRelation(context.Background(), termtypes.ConceptRelation{
 			ID: "r-use", SourceID: "c-old", TargetID: "c-new",
 			RelationType: graph.LabelUseInstead,
 		}))
@@ -63,9 +65,9 @@ func termAnnotations(b *model.Block, prefix string) []*model.TermAnnotation {
 
 func TestTermLookupTool_MarketScope(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID: "c-hello", Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Hello", Locale: model.LocaleEnglish, Status: model.TermPreferred,
 				Validity: &graph.Validity{Tags: map[string]string{"market": "us"}}},
 			{Text: "Bonjour", Locale: model.LocaleFrench, Status: model.TermPreferred},
@@ -97,9 +99,9 @@ func TestTermLookupTool_MarketScope(t *testing.T) {
 func TestTermLookupTool_AsOfScope(t *testing.T) {
 	retired := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID: "c-howdy", Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Howdy", Locale: model.LocaleEnglish, Status: model.TermApproved,
 				Validity: &graph.Validity{ValidTo: &retired}},
 		},
@@ -123,9 +125,9 @@ func TestTermLookupTool_AsOfScope(t *testing.T) {
 
 func TestTermEnforceTool_MarketScope(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID: "c-save", Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred,
 				Validity: &graph.Validity{Tags: map[string]string{"market": "dach"}}},
 			{Text: "Sauvegarder", Locale: model.LocaleFrench, Status: model.TermPreferred},
@@ -214,21 +216,21 @@ func TestTermLookupTool_NoRelationFallsBack(t *testing.T) {
 
 func TestTermLookupTool_ReplacedByForbiddenTerm(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID: "c-comp", Domain: "brand",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "QuickBoard", Locale: model.LocaleEnglish, Status: model.TermForbidden, CompetitorTerm: true},
 			{Text: "QuickBoard", Locale: model.LocaleFrench, Status: model.TermForbidden},
 		},
 	}))
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID: "c-ours", Domain: "brand",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "FlowBoard", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "FlowBoard", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},
 	}))
-	require.NoError(t, tb.AddRelation(context.Background(), terms.ConceptRelation{
+	require.NoError(t, tb.AddRelation(context.Background(), termtypes.ConceptRelation{
 		ID: "r-rep", SourceID: "c-comp", TargetID: "c-ours",
 		RelationType: graph.LabelReplacedBy,
 	}))
@@ -248,18 +250,18 @@ func TestTermLookupTool_ReplacedByForbiddenTerm(t *testing.T) {
 
 func TestTermLookupTool_UseInsteadWinsOverReplacedBy(t *testing.T) {
 	tb := renameTB(t, false)
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID: "c-other", Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Atelier", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},
 	}))
 	// The REPLACED_BY relation sorts first by ID; USE_INSTEAD must still win.
-	require.NoError(t, tb.AddRelation(context.Background(), terms.ConceptRelation{
+	require.NoError(t, tb.AddRelation(context.Background(), termtypes.ConceptRelation{
 		ID: "r-a", SourceID: "c-old", TargetID: "c-other",
 		RelationType: graph.LabelReplacedBy,
 	}))
-	require.NoError(t, tb.AddRelation(context.Background(), terms.ConceptRelation{
+	require.NoError(t, tb.AddRelation(context.Background(), termtypes.ConceptRelation{
 		ID: "r-b", SourceID: "c-old", TargetID: "c-new",
 		RelationType: graph.LabelUseInstead,
 	}))
@@ -278,13 +280,13 @@ func TestTermLookupTool_UseInsteadWinsOverReplacedBy(t *testing.T) {
 
 func TestTermLookupTool_ReplacementWithoutTargetLocaleFallsBack(t *testing.T) {
 	tb := renameTB(t, false)
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID: "c-en-only", Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Live session", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	}))
-	require.NoError(t, tb.AddRelation(context.Background(), terms.ConceptRelation{
+	require.NoError(t, tb.AddRelation(context.Background(), termtypes.ConceptRelation{
 		ID: "r-use", SourceID: "c-old", TargetID: "c-en-only",
 		RelationType: graph.LabelUseInstead,
 	}))
@@ -378,7 +380,7 @@ func TestTermEnforceTool_NoRelationFallsBack(t *testing.T) {
 func TestTermEnforceTool_ScopedRelation(t *testing.T) {
 	tb := renameTB(t, false)
 	// The rebrand only holds in the dach market.
-	require.NoError(t, tb.AddRelation(context.Background(), terms.ConceptRelation{
+	require.NoError(t, tb.AddRelation(context.Background(), termtypes.ConceptRelation{
 		ID: "r-dach", SourceID: "c-old", TargetID: "c-new",
 		RelationType: graph.LabelUseInstead,
 		Validity:     &graph.Validity{Tags: map[string]string{"market": "dach"}},

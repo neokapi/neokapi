@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,7 +17,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 func readPlan(t *testing.T, s *Server, wsID, projID string) reviewPlanResponse {
@@ -66,13 +67,13 @@ func TestReviewPlan_CountsTheTermsEachLanguageLacks(t *testing.T) {
 	ctx := t.Context()
 	tb, err := s.wsStores.getTerms(ctx, "rc")
 	require.NoError(t, err)
-	for _, c := range []terms.Concept{
-		{ID: "c-server", Terms: []terms.Term{
+	for _, c := range []termtypes.Concept{
+		{ID: "c-server", Terms: []termtypes.Term{
 			{Text: "server", Locale: "en", Status: model.TermPreferred},
 			{Text: "serveur", Locale: "fr", Status: model.TermPreferred},
 		}},
-		{ID: "c-workspace", Terms: []terms.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}}},
-		{ID: "c-bowrain", DoNotTranslate: true, Terms: []terms.Term{{Text: "Bowrain", Locale: "en"}}},
+		{ID: "c-workspace", Terms: []termtypes.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}}},
+		{ID: "c-bowrain", DoNotTranslate: true, Terms: []termtypes.Term{{Text: "Bowrain", Locale: "en"}}},
 	} {
 		require.NoError(t, tb.AddConcept(ctx, c))
 	}
@@ -136,8 +137,8 @@ func TestReviewPlan_SettleTakesOneFirstPassThenWaitsForTheContext(t *testing.T) 
 	ctx := t.Context()
 	tb, err := s.wsStores.getTerms(ctx, "rc")
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "c-workspace",
-		Terms: []terms.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}}}))
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-workspace",
+		Terms: []termtypes.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}}}))
 
 	plan := readPlan(t, s, wsID, projID)
 	assert.Equal(t, settleFirstPass, plan.Policy.Settle, "the context is open and no pass has run")
@@ -153,7 +154,7 @@ func TestReviewPlan_SettleTakesOneFirstPassThenWaitsForTheContext(t *testing.T) 
 	rec = planWrite(t, s, s.HandleSettleReviewPlan, wsID, projID, `{}`, platauth.PermAll)
 	assert.Equal(t, http.StatusConflict, rec.Code, "a second pass waits for the context")
 
-	rewriteConcept(t, tb, terms.Concept{ID: "c-workspace", Terms: []terms.Term{
+	rewriteConcept(t, tb, termtypes.Concept{ID: "c-workspace", Terms: []termtypes.Term{
 		{Text: "workspace", Locale: "en", Status: model.TermPreferred},
 		{Text: "espace de travail", Locale: "fr", Status: model.TermPreferred},
 	}})
@@ -189,7 +190,7 @@ func TestReviewPlan_ExceptionsByRule(t *testing.T) {
 	})
 	tb, err := s.wsStores.getTerms(ctx, "rc")
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "c-ws", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-ws", Terms: []termtypes.Term{
 		{Text: "workspace", Locale: "en", Status: model.TermPreferred},
 		{Text: "espace de travail", Locale: "fr", Status: model.TermPreferred},
 		{Text: "atelier", Locale: "fr", Status: model.TermForbidden},

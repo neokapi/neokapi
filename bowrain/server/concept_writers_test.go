@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -39,7 +41,7 @@ func interleaveTerms(t *testing.T, srv *Server, slug string) sqlterms.Store {
 	return base
 }
 
-func storedConcept(t *testing.T, tb terms.Terminology, id string) terms.Concept {
+func storedConcept(t *testing.T, tb terms.Terminology, id string) termtypes.Concept {
 	t.Helper()
 	c, ok, err := tb.GetConcept(t.Context(), id)
 	require.NoError(t, err)
@@ -55,11 +57,11 @@ func memoryScopeBackend(t *testing.T) terms.Store { return termstest.Memory() }
 func TestConceptWriters_APersonsUpdateNamesTheRevisionItRead(t *testing.T) {
 	h := newKGHarness(t)
 	ctx := t.Context()
-	require.NoError(t, h.tb(t).AddConcept(ctx, terms.Concept{ID: "c-save", Domain: "ui",
-		Terms: []terms.Term{{Text: "Save", Locale: "en", Status: model.TermApproved}}}))
+	require.NoError(t, h.tb(t).AddConcept(ctx, termtypes.Concept{ID: "c-save", Domain: "ui",
+		Terms: []termtypes.Term{{Text: "Save", Locale: "en", Status: model.TermApproved}}}))
 	read := conceptRevision(t, h.tb(t), "c-save")
-	rewriteConcept(t, h.tb(t), terms.Concept{ID: "c-save", Domain: "ui", Definition: personsEdit,
-		Terms: []terms.Term{{Text: "Save", Locale: "en", Status: model.TermApproved}}})
+	rewriteConcept(t, h.tb(t), termtypes.Concept{ID: "c-save", Domain: "ui", Definition: personsEdit,
+		Terms: []termtypes.Term{{Text: "Save", Locale: "en", Status: model.TermApproved}}})
 
 	body := `{"domain":"ui","definition":"mine","terms":[{"text":"Save","locale":"en","status":"approved"}]}`
 	c, rec := h.req(http.MethodPut, "/", withBase(body, read), platauth.PermManageTerms, "cid", "c-save")
@@ -196,7 +198,7 @@ func TestConceptWriters_PromotingARuleKeepsAnEditMadeMeanwhile(t *testing.T) {
 	const wsSlug, wsID = "acme", "ws-acme"
 	tb, err := srv.wsStores.getTerms(ctx, wsSlug)
 	require.NoError(t, err)
-	_, err = tb.CreateConcept(ctx, terms.Concept{ID: "c-use", Terms: []terms.Term{
+	_, err = tb.CreateConcept(ctx, termtypes.Concept{ID: "c-use", Terms: []termtypes.Term{
 		{Text: "use", Locale: "en", Status: model.TermPreferred},
 	}}, "")
 	require.NoError(t, err)
@@ -210,7 +212,7 @@ func TestConceptWriters_PromotingARuleKeepsAnEditMadeMeanwhile(t *testing.T) {
 	assert.Equal(t, personsEdit, got.Definition, "the person's edit stays")
 	assert.Len(t, got.Terms, 2, "and the promoted term joins the concept")
 
-	rewriteConcept(t, base, terms.Concept{ID: "c-use", Definition: "edited again", Terms: got.Terms})
+	rewriteConcept(t, base, termtypes.Concept{ID: "c-use", Definition: "edited again", Terms: got.Terms})
 	demoted, err := srv.demoteRuleFromTerms(ctx, wsSlug, wsID, "utilize")
 	require.NoError(t, err)
 	assert.True(t, demoted)
@@ -226,7 +228,7 @@ func TestConceptWriters_LandingWordRulesKeepsAnEditMadeMeanwhile(t *testing.T) {
 	const wsSlug, wsID = "acme", "ws-acme"
 	tb, err := srv.wsStores.getTerms(ctx, wsSlug)
 	require.NoError(t, err)
-	_, err = tb.CreateConcept(ctx, terms.Concept{ID: "c-use", Terms: []terms.Term{
+	_, err = tb.CreateConcept(ctx, termtypes.Concept{ID: "c-use", Terms: []termtypes.Term{
 		{Text: "use", Locale: "en", Status: model.TermPreferred},
 	}}, "")
 	require.NoError(t, err)

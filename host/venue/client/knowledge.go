@@ -15,7 +15,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/venue"
-	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // This file holds the read-only REST client for the brand knowledge graph
@@ -427,10 +427,10 @@ func (c *BowrainClient) GetConceptStory(ctx context.Context, conceptID string) (
 
 // ListConceptRelations returns the relations touching a concept in either
 // direction (GET /api/v1/:ws/concepts/:cid/relations), optionally scoped by
-// asOf (RFC3339) and market. It returns the framework's terms.ConceptRelation
+// asOf (RFC3339) and market. It returns the framework's termtypes.ConceptRelation
 // directly so a `terms pull` caller can feed each value straight into
-// terms.AddRelation.
-func (c *BowrainClient) ListConceptRelations(ctx context.Context, conceptID, asOf, market string) ([]terms.ConceptRelation, error) {
+// terms.Terminology.AddRelation.
+func (c *BowrainClient) ListConceptRelations(ctx context.Context, conceptID, asOf, market string) ([]termtypes.ConceptRelation, error) {
 	q := url.Values{}
 	if asOf != "" {
 		q.Set("as_of", asOf)
@@ -438,7 +438,7 @@ func (c *BowrainClient) ListConceptRelations(ctx context.Context, conceptID, asO
 	if market != "" {
 		q.Set("market", market)
 	}
-	var out []terms.ConceptRelation
+	var out []termtypes.ConceptRelation
 	if err := c.getWorkspaceJSON(ctx, "/concepts/"+url.PathEscape(conceptID)+"/relations", q, &out); err != nil {
 		return nil, err
 	}
@@ -690,8 +690,8 @@ func (c *BowrainClient) DeleteConcept(ctx context.Context, conceptID string) err
 
 // AddRelation adds an ordinary typed relation from sourceID to params.TargetID
 // and returns the stored relation (POST /api/v1/:ws/concepts/:cid/relations).
-func (c *BowrainClient) AddRelation(ctx context.Context, sourceID string, params AddRelationParams) (*terms.ConceptRelation, error) {
-	var out terms.ConceptRelation
+func (c *BowrainClient) AddRelation(ctx context.Context, sourceID string, params AddRelationParams) (*termtypes.ConceptRelation, error) {
+	var out termtypes.ConceptRelation
 	if err := c.knowledgeWrite(ctx, http.MethodPost, "/concepts/"+url.PathEscape(sourceID)+"/relations", params, &out); err != nil {
 		return nil, err
 	}

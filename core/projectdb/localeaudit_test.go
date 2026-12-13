@@ -4,10 +4,11 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,9 +23,9 @@ func TestNonCanonicalLocales(t *testing.T) {
 
 	// Rows written through the stores are canonical whatever they were handed,
 	// so a fresh store audits clean.
-	require.NoError(t, db.Terms().AddConcept(ctx, terms.Concept{
+	require.NoError(t, db.Terms().AddConcept(ctx, termtypes.Concept{
 		ID:    "c1",
-		Terms: []terms.Term{{Text: "berth", Locale: "en_US", Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "berth", Locale: "en_US", Status: model.TermPreferred}},
 	}))
 	sess, err := db.BlocksAutocommit().Begin(ctx)
 	require.NoError(t, err)

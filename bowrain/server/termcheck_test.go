@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
@@ -35,18 +37,18 @@ func mkFrBlock(source, frTarget string) *model.Block {
 func TestBlockTermCompliance_Directions(t *testing.T) {
 	ctx := context.Background()
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:     "c-use",
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "utiliser", Locale: "fr", Status: model.TermForbidden},
 			{Text: "employer", Locale: "fr", Status: model.TermPreferred},
 		},
 	}))
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:     "c-app",
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "app", Locale: "en", Status: model.TermApproved},
 			{Text: "application", Locale: "fr", Status: model.TermPreferred},
 		},
@@ -95,18 +97,18 @@ func seedTermUnificationConcepts(t *testing.T, tb terms.Store) (useID, appID str
 	t.Helper()
 	ctx := context.Background()
 	useID, appID = id.New(), id.New()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:     useID,
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "utiliser", Locale: "fr", Status: model.TermForbidden},
 			{Text: "employer", Locale: "fr", Status: model.TermPreferred},
 		},
 	}))
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:     appID,
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "app", Locale: "en", Status: model.TermApproved},
 			{Text: "application", Locale: "fr", Status: model.TermPreferred},
 		},
@@ -268,18 +270,18 @@ func TestResolveTermGateNoTerms_NotGoverned(t *testing.T) {
 func TestTermGate_GovernsPerLocale(t *testing.T) {
 	ctx := context.Background()
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:     "c-use",
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "use", Locale: "en", Status: model.TermApproved},
 			{Text: "utiliser", Locale: "ja", Status: model.TermForbidden},
 		},
 	}))
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:     "c-app",
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "app", Locale: "en", Status: model.TermApproved},
 			{Text: "application", Locale: "fr", Status: model.TermPreferred},
 		},
@@ -298,11 +300,11 @@ func TestTermGate_GovernsPerLocale(t *testing.T) {
 		gate.compliance(ctx, jaBlock, "ja"),
 		"a language no concept answers for is not governed, even over a term marked forbidden in it")
 
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:             "c-kapi",
-		Source:         terms.TermSourceTerminology,
+		Source:         termtypes.TermSourceTerminology,
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}))
 	gate = newTermGate("en", tb, "per-locale-dnt", nil)
 	assert.True(t, gate.termsGoverned(ctx, "ja"), "a do-not-translate concept governs every language")
@@ -348,11 +350,11 @@ func useInMemoryTerms(s *Server) {
 
 // governingConcept governs fr and de and no other language, with renderings no
 // fixture's source uses, so a target it governs is checked and found compliant.
-func governingConcept() terms.Concept {
-	return terms.Concept{
+func governingConcept() termtypes.Concept {
+	return termtypes.Concept{
 		ID:     "c-synergy",
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "synergy", Locale: "en", Status: model.TermApproved},
 			{Text: "synergie", Locale: "fr", Status: model.TermPreferred},
 			{Text: "Synergie", Locale: "de", Status: model.TermPreferred},

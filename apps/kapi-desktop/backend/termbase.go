@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
@@ -77,7 +79,7 @@ type UpdateConceptRequest struct {
 
 // --- Conversion helpers ---
 
-func conceptToDTO(c terms.Concept) ConceptDTO {
+func conceptToDTO(c termtypes.Concept) ConceptDTO {
 	terms := make([]TermDTO, 0, len(c.Terms))
 	for _, t := range c.Terms {
 		terms = append(terms, TermDTO{
@@ -106,14 +108,14 @@ func conceptToDTO(c terms.Concept) ConceptDTO {
 	}
 }
 
-func dtoToTerms(dtos []TermDTO) ([]terms.Term, error) {
-	ts := make([]terms.Term, 0, len(dtos))
+func dtoToTerms(dtos []TermDTO) ([]termtypes.Term, error) {
+	ts := make([]termtypes.Term, 0, len(dtos))
 	for _, d := range dtos {
 		loc, err := canonicalLocale(d.Locale)
 		if err != nil {
 			return nil, err
 		}
-		ts = append(ts, terms.Term{
+		ts = append(ts, termtypes.Term{
 			Text:           d.Text,
 			Locale:         loc,
 			Status:         model.TermStatus(d.Status),
@@ -274,12 +276,12 @@ func (a *App) AddConcept(handle string, req AddConceptRequest) error {
 	if err != nil {
 		return err
 	}
-	concept := terms.Concept{
+	concept := termtypes.Concept{
 		ID:             id.New(),
 		ProjectID:      req.ProjectID,
 		Domain:         req.Domain,
 		Definition:     req.Definition,
-		Source:         terms.TermSourceTerminology,
+		Source:         termtypes.TermSourceTerminology,
 		DoNotTranslate: req.DoNotTranslate,
 		Terms:          terms_,
 		CreatedAt:      time.Now(),

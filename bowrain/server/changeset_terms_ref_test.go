@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 
 	"github.com/stretchr/testify/assert"
@@ -29,9 +31,9 @@ import (
 // seedConcept writes one concept into the harness's workspace terminology.
 func seedConcept(t *testing.T, tb terms.Store, id, text, definition string) {
 	t.Helper()
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: id, Domain: "product", Definition: definition,
-		Terms: []terms.Term{{Text: text, Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: text, Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 	}))
 }
 

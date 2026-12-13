@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,7 +19,6 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 const judgedKey = workspace.ProjectKey("prj_judgedjudgedjudgedjudgedjud")
@@ -48,7 +49,7 @@ func TestContextLog_WritesThroughAdmission(t *testing.T) {
 		Project: platauth.PermViewContent | platauth.PermManageTerms, Workspace: platauth.PermViewContent | platauth.PermManageTerms}
 
 	write, err := projector.TermsWrite(judgedKey, time.Now(), projector.Origin{}, projector.TermsChange{
-		PutConcepts: []terms.Concept{{ID: "c-pier", Terms: []terms.Term{{Text: "pier", Locale: "en"}}}},
+		PutConcepts: []termtypes.Concept{{ID: "c-pier", Terms: []termtypes.Term{{Text: "pier", Locale: "en"}}}},
 	})
 	require.NoError(t, err)
 	before := segments()

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +27,6 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // blockQueryCounter is a SQLite content store that counts the queries it
@@ -65,9 +66,9 @@ func TestContextSessions_StartCountsMissingReachInOneQuery(t *testing.T) {
 			e, _, tb, _ := deckServerOn(t, caller, cs)
 			pid := seedDecideParity(t, e, cs)
 			for i := range cards {
-				require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+				require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 					ID: fmt.Sprintf("c-pushed-%02d", i), Definition: "a pushed term",
-					Terms: []terms.Term{{Text: fmt.Sprintf("Pushed%02d", i), Locale: "en", Status: model.TermPreferred}},
+					Terms: []termtypes.Term{{Text: fmt.Sprintf("Pushed%02d", i), Locale: "en", Status: model.TermPreferred}},
 				}))
 			}
 
@@ -131,9 +132,9 @@ func reachProject(t *testing.T, cards int) (*blockQueryCounter, *Server, string,
 	e, _, tb, srv := deckServerOn(t, caller, cs)
 	pid := seedDecideParity(t, e, cs)
 	for i := range cards {
-		require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+		require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 			ID: fmt.Sprintf("c-pushed-%02d", i), Definition: "a pushed term",
-			Terms: []terms.Term{{Text: fmt.Sprintf("Pushed%02d", i), Locale: "en", Status: model.TermPreferred}},
+			Terms: []termtypes.Term{{Text: fmt.Sprintf("Pushed%02d", i), Locale: "en", Status: model.TermPreferred}},
 		}))
 	}
 	start := func() contextSessionResponse {
@@ -195,9 +196,9 @@ func TestContextSessions_ACardWhoseWordsChangedIsCountedAgain(t *testing.T) {
 // A push's recount moves a card's reach when the content it counts changed.
 func TestRecountContextReach_FollowsTheContent(t *testing.T) {
 	cs, srv, pid, _, tb := reachProject(t, 0)
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c-berth", Definition: "where a vessel lies",
-		Terms: []terms.Term{{Text: "berthing", Locale: "en", Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "berthing", Locale: "en", Status: model.TermPreferred}},
 	}))
 	reachOf := func() int {
 		t.Helper()

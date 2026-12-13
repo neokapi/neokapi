@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -24,7 +26,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 const (
@@ -153,8 +154,8 @@ func folded(t *testing.T, cs *bstore.PostgresStore, pid string, key workspace.Pr
 	return out
 }
 
-func concept(id, text string) terms.Concept {
-	return terms.Concept{ID: id, Terms: []terms.Term{{Text: text, Locale: "en", Status: model.TermApproved}}}
+func concept(id, text string) termtypes.Concept {
+	return termtypes.Concept{ID: id, Terms: []termtypes.Term{{Text: text, Locale: "en", Status: model.TermApproved}}}
 }
 
 // Deletes, single and batched, and relations are recorded as a checkout's
@@ -173,8 +174,8 @@ func TestRecordTerms_DeletesAndRelations(t *testing.T) {
 	assert.Equal(t, map[string]string{"c-berth": "berth", "c-quay": "quay", "c-pier": "pier"}, folded(t, cs, "p-a", keyA))
 	assert.Equal(t, map[string]string{"c-berth": "berth", "c-quay": "quay"}, folded(t, cs, "p-b", keyB))
 
-	require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{ID: "r-1", SourceID: "c-berth", TargetID: "c-quay", RelationType: graph.LabelRelated}))
-	require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{ID: "r-2", SourceID: "c-berth", TargetID: "c-pier", RelationType: graph.LabelRelated}))
+	require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{ID: "r-1", SourceID: "c-berth", TargetID: "c-quay", RelationType: graph.LabelRelated}))
+	require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{ID: "r-2", SourceID: "c-berth", TargetID: "c-pier", RelationType: graph.LabelRelated}))
 	relations := func(pid string, key workspace.ProjectKey) []string {
 		t.Helper()
 		ops, err := logOf{cs, pid, key}.Select(ctx, workspace.OpQuery{KindPrefix: projector.KindTerms})
@@ -183,8 +184,8 @@ func TestRecordTerms_DeletesAndRelations(t *testing.T) {
 		for _, op := range ops {
 			var body struct {
 				Steps []struct {
-					Put []terms.ConceptRelation `json:"put_relations"`
-					Del []string                `json:"delete_relations"`
+					Put []termtypes.ConceptRelation `json:"put_relations"`
+					Del []string                    `json:"delete_relations"`
 				} `json:"steps"`
 			}
 			require.NoError(t, json.Unmarshal(op.Payload, &body))

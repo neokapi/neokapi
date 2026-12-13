@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
@@ -53,8 +55,8 @@ type Recorder interface {
 // the projects a relation reaches.
 type Write struct {
 	projector.TermsChange
-	Prior     []fw.Concept
-	Endpoints []fw.Concept
+	Prior     []termtypes.Concept
+	Endpoints []termtypes.Concept
 }
 
 // WithRecorder returns this store with its writes recorded through r: it then
@@ -321,13 +323,13 @@ func pgValidityFromColumns(validFrom, validTo sql.NullTime, tags string) *graph.
 // A concept already stored under the id is ErrConceptExists and is left as
 // it was: a stored concept changes only through UpdateConcept, at the
 // revision the writer read.
-func (tb *PostgresStore) AddConcept(ctx context.Context, concept fw.Concept) error {
+func (tb *PostgresStore) AddConcept(ctx context.Context, concept termtypes.Concept) error {
 	return tb.AddConceptWithStream(ctx, concept, "")
 }
 
 // AddConceptWithStream stores a new concept on a stream, under the rules of
 // AddConcept.
-func (tb *PostgresStore) AddConceptWithStream(ctx context.Context, concept fw.Concept, stream string) error {
+func (tb *PostgresStore) AddConceptWithStream(ctx context.Context, concept termtypes.Concept, stream string) error {
 	concept, err := preparedConcept(concept)
 	if err != nil {
 		return err
@@ -338,7 +340,7 @@ func (tb *PostgresStore) AddConceptWithStream(ctx context.Context, concept fw.Co
 
 // preparedConcept checks concept and fills what a write needs: normalized
 // text and the creation and update times.
-func preparedConcept(concept fw.Concept) (fw.Concept, error) {
+func preparedConcept(concept termtypes.Concept) (termtypes.Concept, error) {
 	if concept.ID == "" {
 		return concept, errors.New("concept ID is required")
 	}
@@ -370,7 +372,7 @@ var ErrConceptExists = errors.New("concept already exists")
 
 // CreateConcept stores a new concept and returns its revision. A concept
 // already stored under the id is ErrConceptExists, and is left as it was.
-func (tb *PostgresStore) CreateConcept(ctx context.Context, concept fw.Concept, stream string) (string, error) {
+func (tb *PostgresStore) CreateConcept(ctx context.Context, concept termtypes.Concept, stream string) (string, error) {
 	concept, err := preparedConcept(concept)
 	if err != nil {
 		return "", err
@@ -382,7 +384,7 @@ func (tb *PostgresStore) CreateConcept(ctx context.Context, concept fw.Concept, 
 // revision the writer read, and returns the new revision. A concept that
 // has moved on since is storage.ErrStale; a concept that is gone is
 // ErrConceptNotFound. Either way nothing is written.
-func (tb *PostgresStore) UpdateConcept(ctx context.Context, concept fw.Concept, stream, base string) (string, error) {
+func (tb *PostgresStore) UpdateConcept(ctx context.Context, concept termtypes.Concept, stream, base string) (string, error) {
 	if base == "" {
 		return "", errors.New("update concept: a base revision is required")
 	}
@@ -398,7 +400,7 @@ func (tb *PostgresStore) UpdateConcept(ctx context.Context, concept fw.Concept, 
 // revision, read in the transaction that refused the write. errors.Is
 // matches it against storage.ErrStale.
 type StaleConceptError struct {
-	Current  fw.Concept
+	Current  termtypes.Concept
 	Revision string
 }
 
@@ -410,13 +412,13 @@ func (e *StaleConceptError) Unwrap() error { return storage.ErrStale }
 
 // GetConceptAt returns a concept with its revision, read from one row: the
 // revision a writer names as its base to change this concept.
-func (tb *PostgresStore) GetConceptAt(ctx context.Context, id string) (fw.Concept, string, bool, error) {
+func (tb *PostgresStore) GetConceptAt(ctx context.Context, id string) (termtypes.Concept, string, bool, error) {
 	concept, rev, err := tb.scanConceptAt(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fw.Concept{}, "", false, nil
+		return termtypes.Concept{}, "", false, nil
 	}
 	if err != nil {
-		return fw.Concept{}, "", false, err
+		return termtypes.Concept{}, "", false, err
 	}
 	return concept, rev, true, nil
 }
@@ -456,7 +458,7 @@ const (
 // writeConcept writes concept's row the way mode says, then its terms, and
 // moves the workspace's terms revision, in one transaction. It returns the
 // concept's new revision.
-func (tb *PostgresStore) writeConcept(ctx context.Context, concept fw.Concept, stream string, mode conceptWrite, base string) (string, error) {
+func (tb *PostgresStore) writeConcept(ctx context.Context, concept termtypes.Concept, stream string, mode conceptWrite, base string) (string, error) {
 	if projected, err := tb.projected(ctx); err != nil {
 		return "", err
 	} else if projected {
@@ -475,7 +477,7 @@ func (tb *PostgresStore) writeConcept(ctx context.Context, concept fw.Concept, s
 
 	source := concept.Source
 	if source == "" {
-		source = fw.TermSourceTerminology
+		source = termtypes.TermSourceTerminology
 	}
 	next := storage.NewRevision()
 
@@ -566,13 +568,13 @@ func (tb *PostgresStore) writeConcept(ctx context.Context, concept fw.Concept, s
 }
 
 // GetConcept retrieves a concept by ID.
-func (tb *PostgresStore) GetConcept(ctx context.Context, id string) (fw.Concept, bool, error) {
+func (tb *PostgresStore) GetConcept(ctx context.Context, id string) (termtypes.Concept, bool, error) {
 	concept, err := tb.scanConcept(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fw.Concept{}, false, nil
+		return termtypes.Concept{}, false, nil
 	}
 	if err != nil {
-		return fw.Concept{}, false, err
+		return termtypes.Concept{}, false, err
 	}
 	return concept, true, nil
 }
@@ -686,12 +688,12 @@ func (tb *PostgresStore) DeleteConceptsAt(ctx context.Context, revs map[string]s
 
 // AddRelation inserts or updates (by ID) a relation between two concepts
 // using an empty stream.
-func (tb *PostgresStore) AddRelation(ctx context.Context, rel fw.ConceptRelation) error {
+func (tb *PostgresStore) AddRelation(ctx context.Context, rel termtypes.ConceptRelation) error {
 	return tb.AddRelationWithStream(ctx, rel, "")
 }
 
 // AddRelationWithStream inserts or updates a relation associated with a stream.
-func (tb *PostgresStore) AddRelationWithStream(ctx context.Context, rel fw.ConceptRelation, stream string) error {
+func (tb *PostgresStore) AddRelationWithStream(ctx context.Context, rel termtypes.ConceptRelation, stream string) error {
 	if err := fw.ValidateRelation(rel); err != nil {
 		return err
 	}
@@ -773,7 +775,7 @@ func (tb *PostgresStore) DeleteRelation(ctx context.Context, id string) error {
 
 // RelationsOf returns all relations touching the concept, in either direction,
 // filtered by the validity scope when one is given.
-func (tb *PostgresStore) RelationsOf(ctx context.Context, conceptID string, scope *graph.Scope) ([]fw.ConceptRelation, error) {
+func (tb *PostgresStore) RelationsOf(ctx context.Context, conceptID string, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	notShadow, arg := fw.NotShadowSQL("id", "$3")
 	rows, err := tb.run().QueryContext(ctx, `
 		SELECT id, source_id, target_id, relation, note, valid_from, valid_to, tags, created_at
@@ -788,7 +790,7 @@ func (tb *PostgresStore) RelationsOf(ctx context.Context, conceptID string, scop
 
 // ListRelations returns all relations, filtered by the validity scope when one
 // is given.
-func (tb *PostgresStore) ListRelations(ctx context.Context, scope *graph.Scope) ([]fw.ConceptRelation, error) {
+func (tb *PostgresStore) ListRelations(ctx context.Context, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	notShadow, shadowArg := fw.NotShadowSQL("id", "$2")
 	rows, err := tb.run().QueryContext(ctx, `
 		SELECT id, source_id, target_id, relation, note, valid_from, valid_to, tags, created_at
@@ -806,7 +808,7 @@ func (tb *PostgresStore) ListRelations(ctx context.Context, scope *graph.Scope) 
 // the same chain semantics as SearchForStream: relations from earlier streams
 // in the chain sort first. When scope is non-nil, relations whose validity
 // does not match the scope are filtered out.
-func (tb *PostgresStore) RelationsForStream(ctx context.Context, conceptID string, stream string, streamChain []string, scope *graph.Scope) ([]fw.ConceptRelation, error) {
+func (tb *PostgresStore) RelationsForStream(ctx context.Context, conceptID string, stream string, streamChain []string, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	streams := []string{stream}
 	streams = append(streams, streamChain...)
 
@@ -845,10 +847,10 @@ func (tb *PostgresStore) RelationsForStream(ctx context.Context, conceptID strin
 
 // pgScanRelations reads relation rows, rebuilding validity and applying the
 // optional scope filter.
-func pgScanRelations(rows *sql.Rows, scope *graph.Scope) ([]fw.ConceptRelation, error) {
-	var out []fw.ConceptRelation
+func pgScanRelations(rows *sql.Rows, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
+	var out []termtypes.ConceptRelation
 	for rows.Next() {
-		var rel fw.ConceptRelation
+		var rel termtypes.ConceptRelation
 		var tags string
 		var validFrom, validTo sql.NullTime
 		if err := rows.Scan(&rel.ID, &rel.SourceID, &rel.TargetID, &rel.RelationType, &rel.Note, &validFrom, &validTo, &tags, &rel.CreatedAt); err != nil {
@@ -907,7 +909,7 @@ func (tb *PostgresStore) LookupAll(ctx context.Context, sourceText string, opts 
 
 // Search performs a ranked full-text search across concepts and terms.
 // Uses pg_trgm for term matching when a query is provided, falls back to LIKE.
-func (tb *PostgresStore) Search(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]fw.Concept, int, error) {
+func (tb *PostgresStore) Search(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error) {
 	sourceLocale, targetLocale = model.NormalizeLocale(sourceLocale), model.NormalizeLocale(targetLocale)
 	if query != "" {
 		concepts, total, err := tb.pgSearchTrgm(ctx, query, sourceLocale, targetLocale, offset, limit)
@@ -918,7 +920,7 @@ func (tb *PostgresStore) Search(ctx context.Context, query string, sourceLocale,
 	return tb.pgSearchLike(ctx, query, sourceLocale, targetLocale, offset, limit)
 }
 
-func (tb *PostgresStore) pgSearchTrgm(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]fw.Concept, int, error) {
+func (tb *PostgresStore) pgSearchTrgm(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error) {
 	notShadow, arg := fw.NotShadowSQL("t.concept_id", "$3")
 	where := "t.workspace_id = $1 AND t.text_lower % $2 AND " + notShadow
 	args := []any{tb.workspaceID, strings.ToLower(query), arg}
@@ -974,7 +976,7 @@ func (tb *PostgresStore) pgSearchTrgm(ctx context.Context, query string, sourceL
 	return concepts, total, nil
 }
 
-func (tb *PostgresStore) pgSearchLike(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]fw.Concept, int, error) {
+func (tb *PostgresStore) pgSearchLike(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error) {
 	notShadow, arg := fw.NotShadowSQL("c.id", "$2")
 	where := "workspace_id = $1 AND " + notShadow
 	args := []any{tb.workspaceID, arg}
@@ -1032,7 +1034,7 @@ func (tb *PostgresStore) pgSearchLike(ctx context.Context, query string, sourceL
 // Uses pg_trgm when a query is provided, falls back to LIKE.
 // The streamChain is an ordered list of ancestor streams to search.
 // Concepts from earlier streams take priority.
-func (tb *PostgresStore) SearchForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]fw.Concept, int, error) {
+func (tb *PostgresStore) SearchForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]termtypes.Concept, int, error) {
 	sourceLocale, targetLocale = model.NormalizeLocale(sourceLocale), model.NormalizeLocale(targetLocale)
 	if query != "" {
 		concepts, total, err := tb.pgSearchTrgmForStream(ctx, query, sourceLocale, targetLocale, stream, streamChain, offset, limit)
@@ -1043,7 +1045,7 @@ func (tb *PostgresStore) SearchForStream(ctx context.Context, query string, sour
 	return tb.pgSearchLikeForStream(ctx, query, sourceLocale, targetLocale, stream, streamChain, offset, limit)
 }
 
-func (tb *PostgresStore) pgSearchTrgmForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]fw.Concept, int, error) {
+func (tb *PostgresStore) pgSearchTrgmForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]termtypes.Concept, int, error) {
 	streams := []string{stream}
 	streams = append(streams, streamChain...)
 
@@ -1115,7 +1117,7 @@ func (tb *PostgresStore) pgSearchTrgmForStream(ctx context.Context, query string
 	return concepts, total, nil
 }
 
-func (tb *PostgresStore) pgSearchLikeForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]fw.Concept, int, error) {
+func (tb *PostgresStore) pgSearchLikeForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]termtypes.Concept, int, error) {
 	streams := []string{stream}
 	streams = append(streams, streamChain...)
 
@@ -1203,7 +1205,7 @@ func (tb *PostgresStore) Count(ctx context.Context) (int, error) {
 // Concepts returns the workspace's concepts. The shadow namespace is not among
 // them: a stream-scoped shadow belongs to the branch it was written for, and
 // this list is what the sync carries into a project's own terms.
-func (tb *PostgresStore) Concepts(ctx context.Context) ([]fw.Concept, error) {
+func (tb *PostgresStore) Concepts(ctx context.Context) ([]termtypes.Concept, error) {
 	notShadow, shadowArg := fw.NotShadowSQL("id", "$2")
 	rows, err := tb.run().QueryContext(ctx,
 		"SELECT id FROM tb_concepts WHERE workspace_id = $1 AND "+notShadow+" ORDER BY id",
@@ -1237,7 +1239,7 @@ func (tb *PostgresStore) Close() error {
 // check hydrates the whole store on every request. The result preserves the
 // caller's id order and drops ids with no concept row. A concept whose
 // properties JSON is corrupt is an error, not a silently dropped row.
-func (tb *PostgresStore) scanConcepts(ctx context.Context, ids []string) ([]fw.Concept, error) {
+func (tb *PostgresStore) scanConcepts(ctx context.Context, ids []string) ([]termtypes.Concept, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -1260,15 +1262,15 @@ func (tb *PostgresStore) scanConcepts(ctx context.Context, ids []string) ([]fw.C
 	}
 	defer conceptRows.Close()
 
-	byID := make(map[string]*fw.Concept, len(ids))
+	byID := make(map[string]*termtypes.Concept, len(ids))
 	for conceptRows.Next() {
-		var c fw.Concept
+		var c termtypes.Concept
 		var propsJSON *string
 		var source string
 		if err := conceptRows.Scan(&c.ID, &c.Domain, &c.Definition, &propsJSON, &source, &c.DoNotTranslate, &c.Advisory, &c.CreatedAt, &c.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan concept: %w", err)
 		}
-		c.Source = fw.TermSource(source)
+		c.Source = termtypes.TermSource(source)
 		if propsJSON != nil && *propsJSON != "" {
 			if err := json.Unmarshal([]byte(*propsJSON), &c.Properties); err != nil {
 				return nil, fmt.Errorf("concept %s: unmarshal properties: %w", c.ID, err)
@@ -1291,7 +1293,7 @@ func (tb *PostgresStore) scanConcepts(ctx context.Context, ids []string) ([]fw.C
 
 	for termRows.Next() {
 		var conceptID string
-		var t fw.Term
+		var t termtypes.Term
 		var locale, status, tags, forms string
 		var validFrom, validTo sql.NullTime
 		if err := termRows.Scan(&conceptID, &t.Text, &locale, &status, &t.PartOfSpeech, &t.Gender, &t.Note, &t.CompetitorTerm, &validFrom, &validTo, &tags, &forms); err != nil {
@@ -1315,7 +1317,7 @@ func (tb *PostgresStore) scanConcepts(ctx context.Context, ids []string) ([]fw.C
 		return nil, fmt.Errorf("iterate terms: %w", err)
 	}
 
-	concepts := make([]fw.Concept, 0, len(ids))
+	concepts := make([]termtypes.Concept, 0, len(ids))
 	for _, id := range ids {
 		if c, ok := byID[id]; ok {
 			concepts = append(concepts, *c)
@@ -1324,7 +1326,7 @@ func (tb *PostgresStore) scanConcepts(ctx context.Context, ids []string) ([]fw.C
 	return concepts, nil
 }
 
-func (tb *PostgresStore) scanConcept(ctx context.Context, id string) (fw.Concept, error) {
+func (tb *PostgresStore) scanConcept(ctx context.Context, id string) (termtypes.Concept, error) {
 	c, _, err := tb.scanConceptAt(ctx, id)
 	return c, err
 }
@@ -1333,8 +1335,8 @@ func (tb *PostgresStore) scanConcept(ctx context.Context, id string) (fw.Concept
 // terms are a second statement: outside a transaction they can belong to a
 // later write than the revision, which only makes a base that names the
 // revision stale, never a write over unseen content.
-func (tb *PostgresStore) scanConceptAt(ctx context.Context, id string) (fw.Concept, string, error) {
-	var c fw.Concept
+func (tb *PostgresStore) scanConceptAt(ctx context.Context, id string) (termtypes.Concept, string, error) {
+	var c termtypes.Concept
 	var propsJSON *string
 	var source, rev string
 
@@ -1343,10 +1345,10 @@ func (tb *PostgresStore) scanConceptAt(ctx context.Context, id string) (fw.Conce
 		FROM tb_concepts WHERE workspace_id = $1 AND id = $2
 	`, tb.workspaceID, id).Scan(&c.ID, &c.Domain, &c.Definition, &propsJSON, &source, &c.DoNotTranslate, &c.Advisory, &c.CreatedAt, &c.UpdatedAt, &rev)
 	if err != nil {
-		return fw.Concept{}, "", err
+		return termtypes.Concept{}, "", err
 	}
 
-	c.Source = fw.TermSource(source)
+	c.Source = termtypes.TermSource(source)
 
 	// tb_concepts.properties is plain TEXT with no NOT NULL, so a row that
 	// never had properties reads as nil, not as a corrupt one.
@@ -1366,7 +1368,7 @@ func (tb *PostgresStore) scanConceptAt(ctx context.Context, id string) (fw.Conce
 	defer rows.Close()
 
 	for rows.Next() {
-		var t fw.Term
+		var t termtypes.Term
 		var locale, status, tags, forms string
 		var validFrom, validTo sql.NullTime
 		if err := rows.Scan(&t.Text, &locale, &status, &t.PartOfSpeech, &t.Gender, &t.Note, &t.CompetitorTerm, &validFrom, &validTo, &tags, &forms); err != nil {
@@ -1527,8 +1529,8 @@ func (tb *PostgresStore) queryTermsByLocale(ctx context.Context, locale model.Lo
 		// would hide a forbidden term from every check that reads it.
 		formList, _ := fw.FormsFromColumn(forms)
 		results = append(results, fw.LocaleTerm{
-			Concept: fw.Concept{ID: cID, Domain: domain, Definition: definition, Source: fw.TermSource(source), DoNotTranslate: doNotTranslate, Advisory: advisory},
-			Term: fw.Term{
+			Concept: termtypes.Concept{ID: cID, Domain: domain, Definition: definition, Source: termtypes.TermSource(source), DoNotTranslate: doNotTranslate, Advisory: advisory},
+			Term: termtypes.Term{
 				Text:           text,
 				Locale:         model.LocaleID(loc),
 				Status:         model.TermStatus(status),
@@ -1587,7 +1589,7 @@ func pgScanTermCandidates(rows interface {
 		}
 		out = append(out, fw.TermCandidate{
 			ConceptID: r.conceptID,
-			Term: fw.Term{
+			Term: termtypes.Term{
 				Text:           r.text,
 				Locale:         model.LocaleID(r.locale),
 				Status:         model.TermStatus(r.status),

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,9 +21,9 @@ import (
 func TestLocate_CodeSpansHoldOccurrences(t *testing.T) {
 	ctx := context.Background()
 	store := terms.NewInMemoryStore()
-	require.NoError(t, store.AddConcept(ctx, terms.Concept{
+	require.NoError(t, store.AddConcept(ctx, termtypes.Concept{
 		ID: "check",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "check", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "kontroll", Locale: "nb", Status: model.TermPreferred},
 		},

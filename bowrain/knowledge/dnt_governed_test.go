@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -50,11 +52,11 @@ func TestDoNotTranslateIsAGovernedChange(t *testing.T) {
 func TestConceptUpdateAppliesDoNotTranslate(t *testing.T) {
 	ctx := context.Background()
 	base := terms.NewInMemoryStore()
-	require.NoError(t, base.AddConcept(ctx, terms.Concept{
+	require.NoError(t, base.AddConcept(ctx, termtypes.Concept{
 		ID: "c-kapi", Definition: "The CLI.",
-		Terms: []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermApproved}},
 	}))
-	flag := func(tb *terms.InMemoryStore) terms.Concept {
+	flag := func(tb *terms.InMemoryStore) termtypes.Concept {
 		t.Helper()
 		c, ok, err := tb.GetConcept(ctx, "c-kapi")
 		require.NoError(t, err)

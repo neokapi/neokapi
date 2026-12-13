@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/neokapi/neokapi/core/constraint"
 	"io"
 	"io/fs"
 	"maps"
@@ -19,6 +18,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/core/constraint"
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -28,7 +30,6 @@ import (
 	"github.com/neokapi/neokapi/core/review"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/rulesview"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // Context retrieval, by location. See AD-037.
@@ -363,7 +364,7 @@ type ContextPointSources struct {
 	// Concepts are the terms bound at the point, read through the same
 	// resolution `kapi check` enforces with, so the terms reported here are the
 	// terms a check at this location holds content to.
-	Concepts []terms.Concept
+	Concepts []termtypes.Concept
 	// ConceptsErr is set when that resolution failed.
 	ConceptsErr error
 	// Elsewhere are the rules the same terms store holds at the project's
@@ -1072,7 +1073,7 @@ func suggestionKey(term string) string { return strings.ToLower(strings.TrimSpac
 // termsInForce projects the concepts bound at a point into the answer's hits
 // (rulesview.TermsInForce): the terms whose own window covers the instant,
 // discouraged ones first, capped at limit, with the total in force.
-func termsInForce(concepts []terms.Concept, locale model.LocaleID, at time.Time, limit int) ([]ContextTermHit, int) {
+func termsInForce(concepts []termtypes.Concept, locale model.LocaleID, at time.Time, limit int) ([]ContextTermHit, int) {
 	found, total := rulesview.TermsInForce(concepts, locale, at, limit)
 	out := make([]ContextTermHit, 0, len(found))
 	for _, h := range found {

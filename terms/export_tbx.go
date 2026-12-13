@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -117,7 +119,7 @@ func ExportTBX(ctx context.Context, tb Terminology, writer io.Writer, opts TBXEx
 
 		// Group terms by locale, preserving first-seen locale order.
 		var localeOrder []model.LocaleID
-		byLocale := make(map[model.LocaleID][]Term)
+		byLocale := make(map[model.LocaleID][]termtypes.Term)
 		for _, t := range concept.Terms {
 			if _, seen := byLocale[t.Locale]; !seen {
 				localeOrder = append(localeOrder, t.Locale)

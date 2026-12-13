@@ -3,6 +3,8 @@ package jobs
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/model"
@@ -29,7 +31,7 @@ func TestPersistDraftVoiceScores(t *testing.T) {
 	require.NoError(t, bs.CreateProfile(ctx, profile))
 
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "teamwork", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "teamwork", Terms: []termtypes.Term{
 		{Text: "travail d'équipe", Locale: "fr", Status: model.TermPreferred},
 		{Text: "synergy", Locale: "fr", Status: model.TermForbidden},
 	}}))

@@ -7,9 +7,10 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/graph"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The context graph's first materialized relationship: which blocks use which
@@ -174,7 +175,7 @@ func (g *graphAggregator) concept(id, termHint string) {
 // standingsOf indexes a concept's terms by the (text, locale) pair an
 // occurrence names them with, so the edge for a use carries the ruling on the
 // exact spelling that was used rather than the concept's first one.
-func standingsOf(c terms.Concept) map[termKey]Standing {
+func standingsOf(c termtypes.Concept) map[termKey]Standing {
 	out := make(map[termKey]Standing, len(c.Terms))
 	for _, t := range c.Terms {
 		out[termKey{t.Text, string(t.Locale)}] = Standing{

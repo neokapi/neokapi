@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,10 +30,10 @@ func TestStore_NormalizesLocaleOnWriteAndLookup(t *testing.T) {
 	ctx := context.Background()
 	for name, tb := range localeStores(t) {
 		t.Run(name, func(t *testing.T) {
-			require.NoError(t, tb.AddConcept(ctx, Concept{
+			require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 				ID:         "c-berth",
 				Definition: "The place a vessel ties up.",
-				Terms: []Term{
+				Terms: []termtypes.Term{
 					{Text: "berth", Locale: "en_US", Status: model.TermPreferred},
 					{Text: "kai", Locale: "NB-no", Status: model.TermPreferred},
 				},
@@ -69,7 +71,7 @@ func TestStore_NormalizesLocaleOnWriteAndLookup(t *testing.T) {
 }
 
 func TestConcept_AccessorsMatchLocaleLeniently(t *testing.T) {
-	c := Concept{Terms: []Term{
+	c := termtypes.Concept{Terms: []termtypes.Term{
 		{Text: "berth", Locale: "en-US", Status: model.TermPreferred},
 		{Text: "kai", Locale: "nb-NO", Status: model.TermPreferred},
 		{Text: "kaiplass", Locale: "nb-NO", Status: model.TermAdmitted},
@@ -83,12 +85,12 @@ func TestConcept_AccessorsMatchLocaleLeniently(t *testing.T) {
 }
 
 func TestNormalizedConcept(t *testing.T) {
-	in := Concept{Terms: []Term{{Text: "a", Locale: "en_US"}, {Text: "b", Locale: "nb-NO"}}}
+	in := termtypes.Concept{Terms: []termtypes.Term{{Text: "a", Locale: "en_US"}, {Text: "b", Locale: "nb-NO"}}}
 	out := NormalizedConcept(in)
 	assert.Equal(t, model.LocaleID("en-US"), out.Terms[0].Locale)
 	assert.Equal(t, model.LocaleID("en_US"), in.Terms[0].Locale, "the caller's terms are not rewritten under it")
 
-	clean := Concept{Terms: []Term{{Text: "a", Locale: "en-US"}}}
+	clean := termtypes.Concept{Terms: []termtypes.Term{{Text: "a", Locale: "en-US"}}}
 	same := NormalizedConcept(clean)
 	assert.Equal(t, &clean.Terms[0], &same.Terms[0], "canonical terms are shared, not copied")
 }

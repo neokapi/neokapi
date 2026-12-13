@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,7 +20,6 @@ import (
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // memLog is a log in memory that contextop records into, for building the
@@ -177,20 +178,20 @@ func TestSystemWrite_IsTheClosedSet(t *testing.T) {
 // term proposed and the scan named as proposer.
 func scanFilingOp(t *testing.T, projectID, conceptID string, status model.TermStatus) workspace.Op {
 	t.Helper()
-	return conceptOp(t, terms.Concept{
+	return conceptOp(t, termtypes.Concept{
 		ID:         conceptID,
 		ProjectID:  projectID,
-		Terms:      []terms.Term{{Text: "slipway", Locale: "en", Status: status}},
+		Terms:      []termtypes.Term{{Text: "slipway", Locale: "en", Status: status}},
 		Properties: map[string]string{termcandidate.PropProposedBy: termcandidate.ScanIdentity},
 	})
 }
 
 // conceptOp is a terms write putting one concept.
-func conceptOp(t *testing.T, cp terms.Concept) workspace.Op {
+func conceptOp(t *testing.T, cp termtypes.Concept) workspace.Op {
 	t.Helper()
 	at = at.Add(time.Second)
 	op, err := projector.TermsWrite(key, at, projector.Origin{By: "scan"}, projector.TermsChange{
-		PutConcepts: []terms.Concept{cp},
+		PutConcepts: []termtypes.Concept{cp},
 	})
 	require.NoError(t, err)
 	op.ID = workspace.NewOpID(at, "")
@@ -249,18 +250,18 @@ func TestAdmit_TheSystemFilesOnlyItsOwnCandidatesInItsProject(t *testing.T) {
 				"the principal of another project writes nothing here")
 			refused(system, scanFilingOp(t, "another-project", "c-b", model.TermProposed),
 				"a candidate limited to another project is not this project's filing")
-			wide := conceptOp(t, terms.Concept{
+			wide := conceptOp(t, termtypes.Concept{
 				ID: "c-c", ProjectID: proj.ID,
-				Terms: []terms.Term{{Text: "slipway", Locale: "en", Status: model.TermProposed}},
+				Terms: []termtypes.Term{{Text: "slipway", Locale: "en", Status: model.TermProposed}},
 				Properties: map[string]string{
 					termcandidate.PropProposedBy: termcandidate.ScanIdentity,
 					termcandidate.PropProject:    proj.ID + ",another-project",
 				},
 			})
 			refused(system, wide, "a candidate reaching two projects is no scan filing")
-			refused(system, conceptOp(t, terms.Concept{
+			refused(system, conceptOp(t, termtypes.Concept{
 				ID:         "c-d",
-				Terms:      []terms.Term{{Text: "slipway", Locale: "en", Status: model.TermProposed}},
+				Terms:      []termtypes.Term{{Text: "slipway", Locale: "en", Status: model.TermProposed}},
 				Properties: map[string]string{termcandidate.PropProposedBy: termcandidate.ScanIdentity},
 			}), "a candidate of the whole workspace is no scan filing")
 

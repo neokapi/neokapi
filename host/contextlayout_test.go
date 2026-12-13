@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/memory/kmb"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,13 +53,13 @@ func writeTermsSource(t *testing.T, root string, pairs map[string]string) {
 // writeTermsBundleAt writes a terms bundle at path.
 func writeTermsBundleAt(t *testing.T, path string, pairs map[string]string) {
 	t.Helper()
-	var concepts []terms.Concept
+	var concepts []termtypes.Concept
 	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for en, nb := range pairs {
-		concepts = append(concepts, terms.Concept{
+		concepts = append(concepts, termtypes.Concept{
 			ID:     "term:" + en,
-			Source: terms.TermSourceTerminology,
-			Terms: []terms.Term{
+			Source: termtypes.TermSourceTerminology,
+			Terms: []termtypes.Term{
 				{Text: en, Locale: "en", Status: model.TermPreferred},
 				{Text: nb, Locale: "nb", Status: model.TermPreferred},
 			},
@@ -281,10 +282,10 @@ func TestImportProjectContext_KeepsServerVocabulary(t *testing.T) {
 
 	db, err := a.ProjectDB(ctx, root)
 	require.NoError(t, err)
-	require.NoError(t, db.Terms().AddConcept(ctx, terms.Concept{
+	require.NoError(t, db.Terms().AddConcept(ctx, termtypes.Concept{
 		ID:     "concept:from-the-server",
-		Source: terms.TermSourceTerminology,
-		Terms:  []terms.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}},
+		Source: termtypes.TermSourceTerminology,
+		Terms:  []termtypes.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}},
 	}))
 
 	_, err = a.ImportProjectContext(ctx, recipe, ContextImportRequest{})
@@ -304,11 +305,11 @@ func TestImportProjectContext_RelationsRoundTrip(t *testing.T) {
 	ctx := context.Background()
 
 	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	file := ktb.FromConcepts([]terms.Concept{
-		{ID: "term:old", Terms: []terms.Term{{Text: "termbase", Locale: "en", Status: model.TermForbidden}}, CreatedAt: stamp, UpdatedAt: stamp},
-		{ID: "term:new", Terms: []terms.Term{{Text: "terms", Locale: "en", Status: model.TermPreferred}}, CreatedAt: stamp, UpdatedAt: stamp},
+	file := ktb.FromConcepts([]termtypes.Concept{
+		{ID: "term:old", Terms: []termtypes.Term{{Text: "termbase", Locale: "en", Status: model.TermForbidden}}, CreatedAt: stamp, UpdatedAt: stamp},
+		{ID: "term:new", Terms: []termtypes.Term{{Text: "terms", Locale: "en", Status: model.TermPreferred}}, CreatedAt: stamp, UpdatedAt: stamp},
 	})
-	file.Relations = []terms.ConceptRelation{{
+	file.Relations = []termtypes.ConceptRelation{{
 		ID:           "rel:old-new",
 		SourceID:     "term:old",
 		TargetID:     "term:new",

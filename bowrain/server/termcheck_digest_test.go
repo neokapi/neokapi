@@ -3,6 +3,8 @@ package server
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -12,7 +14,7 @@ import (
 
 // digestOf snapshots concepts the way a ship pass does and returns the digest
 // the gate fingerprint carries.
-func digestOf(t *testing.T, concepts ...terms.Concept) string {
+func digestOf(t *testing.T, concepts ...termtypes.Concept) string {
 	t.Helper()
 	tb := &testTermStore{terms.NewInMemoryStore()}
 	for _, c := range concepts {
@@ -24,12 +26,12 @@ func digestOf(t *testing.T, concepts ...terms.Concept) string {
 }
 
 // kapiConcept is one product name, with the do-not-translate flag under test.
-func kapiConcept(doNotTranslate bool) terms.Concept {
-	return terms.Concept{
+func kapiConcept(doNotTranslate bool) termtypes.Concept {
+	return termtypes.Concept{
 		ID:             "c-kapi",
-		Source:         terms.TermSourceTerminology,
+		Source:         termtypes.TermSourceTerminology,
 		DoNotTranslate: doNotTranslate,
-		Terms:          []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}
 }
 
@@ -45,18 +47,18 @@ func TestSnapshotDigestMovesWithDoNotTranslate(t *testing.T) {
 // Declared forms widen what satisfies a rule, so a synced forms edit changes
 // the gate's answer for content nobody touched.
 func TestSnapshotDigestMovesWithForms(t *testing.T) {
-	bare := terms.Concept{
+	bare := termtypes.Concept{
 		ID:     "c-alert",
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "alert", Locale: "en", Status: model.TermPreferred},
 			{Text: "varsel", Locale: "nb", Status: model.TermPreferred},
 		},
 	}
-	withForms := terms.Concept{
+	withForms := termtypes.Concept{
 		ID:     "c-alert",
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "alert", Locale: "en", Status: model.TermPreferred},
 			{Text: "varsel", Locale: "nb", Status: model.TermPreferred, Forms: []string{"varsler"}},
 		},

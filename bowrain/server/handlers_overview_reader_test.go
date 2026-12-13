@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,7 +52,7 @@ type overviewParityPushed struct {
 			Runs         []model.Run `json:"runs"`
 		} `json:"blocks"`
 	} `json:"items"`
-	Concepts []terms.Concept `json:"concepts"`
+	Concepts []termtypes.Concept `json:"concepts"`
 }
 
 // readGolden decodes one of the fixture's files into out.
@@ -401,7 +403,7 @@ func TestReaderFix_FilesASourceProposal(t *testing.T) {
 	require.NoError(t, srv.ContentStore.CreateProject(ctx, p))
 	tb, err := srv.wsStores.getTerms(ctx, "ws")
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "c-affordable", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-affordable", Terms: []termtypes.Term{
 		{Text: "affordable", Locale: "en", Status: model.TermPreferred},
 		{Text: "cheap", Locale: "en", Status: model.TermForbidden},
 	}}))
@@ -511,7 +513,7 @@ func TestReaderFix_KeepsInlineCodesThroughApproval(t *testing.T) {
 	require.NoError(t, s.ContentStore.CreateProject(ctx, p))
 	tb, err := s.wsStores.getTerms(ctx, "ws")
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "c-affordable", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-affordable", Terms: []termtypes.Term{
 		{Text: "affordable", Locale: "en", Status: model.TermPreferred},
 		{Text: "cheap", Locale: "en", Status: model.TermForbidden},
 	}}))

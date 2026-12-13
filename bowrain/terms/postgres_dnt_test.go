@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,14 +30,14 @@ func TestPostgresTerms_KeepsDoNotTranslate(t *testing.T) {
 	tb := openTestPostgresTerms(t)
 	ctx := context.Background()
 
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:             "kapi",
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "kapi", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "kapi", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 	}))
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "save",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Enregistrer", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},
@@ -113,7 +115,7 @@ func TestPostgresTerms_NormalizedLookupAcrossMigration(t *testing.T) {
 
 	tb, err := pgterms.NewPostgresStoreFromDB(db, "ws")
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "new", Terms: []terms.Term{{Text: "Café Au Lait", Locale: "en"}}}))
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "new", Terms: []termtypes.Term{{Text: "Café Au Lait", Locale: "en"}}}))
 	var key string
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT text_normalized FROM tb_terms WHERE workspace_id = 'ws' AND concept_id = 'new'`).Scan(&key))
 	require.Equal(t, "café au lait", key)

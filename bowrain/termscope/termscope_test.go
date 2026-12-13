@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,7 +20,7 @@ import (
 )
 
 func TestLimitAndWiden(t *testing.T) {
-	cp := terms.Concept{ID: "c", Properties: map[string]string{"keep": "me"}}
+	cp := termtypes.Concept{ID: "c", Properties: map[string]string{"keep": "me"}}
 	assert.True(t, termscope.Workspace(cp))
 	assert.True(t, termscope.AppliesIn(cp, "a"))
 
@@ -42,7 +44,7 @@ func TestLimitAndWiden(t *testing.T) {
 	assert.False(t, termscope.Widen(&cp))
 
 	// The SQLite store's project column limits a concept too.
-	col := terms.Concept{ProjectID: "a"}
+	col := termtypes.Concept{ProjectID: "a"}
 	assert.Equal(t, []string{"a"}, termscope.Projects(col))
 	assert.True(t, termscope.Widen(&col))
 	assert.Empty(t, col.ProjectID)
@@ -73,7 +75,7 @@ func TestStoreView(t *testing.T) {
 			ctx := t.Context()
 			tb := backend.open(t)
 			add := func(cid, text string, projects ...string) {
-				cp := terms.Concept{ID: cid, Terms: []terms.Term{{Text: text, Locale: "en", Status: model.TermPreferred}}}
+				cp := termtypes.Concept{ID: cid, Terms: []termtypes.Term{{Text: text, Locale: "en", Status: model.TermPreferred}}}
 				termscope.Limit(&cp, projects...)
 				require.NoError(t, tb.AddConcept(ctx, cp))
 			}
@@ -81,8 +83,8 @@ func TestStoreView(t *testing.T) {
 			add("c-a", "flowgraph", "proj-a")
 			add("c-b", "workbench", "proj-b")
 			add("c-ab", "pipeline", "proj-a", "proj-b")
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{ID: "r-ab", SourceID: "c-a", TargetID: "c-b", RelationType: graph.LabelRelated}))
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{ID: "r-a", SourceID: "c-a", TargetID: "c-all", RelationType: graph.LabelRelated}))
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{ID: "r-ab", SourceID: "c-a", TargetID: "c-b", RelationType: graph.LabelRelated}))
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{ID: "r-a", SourceID: "c-a", TargetID: "c-all", RelationType: graph.LabelRelated}))
 
 			stored, ok, err := tb.GetConcept(ctx, "c-ab")
 			require.NoError(t, err)
@@ -90,7 +92,7 @@ func TestStoreView(t *testing.T) {
 			assert.Equal(t, []string{"proj-a", "proj-b"}, termscope.Projects(stored), "the limit survives the store")
 
 			v := termscope.StoreView(tb, "proj-a")
-			ids := func(cs []terms.Concept) []string {
+			ids := func(cs []termtypes.Concept) []string {
 				out := []string{}
 				for _, c := range cs {
 					out = append(out, c.ID)
@@ -147,7 +149,7 @@ func TestProjectEligibilityPrecedesTermRanking(t *testing.T) {
 				{"plural", "dashboards", "b"},
 				{"phrase", "dashboard settings", "b"},
 			} {
-				cp := terms.Concept{ID: c.id, Terms: []terms.Term{{Text: c.term, Locale: "en", Status: model.TermPreferred}}}
+				cp := termtypes.Concept{ID: c.id, Terms: []termtypes.Term{{Text: c.term, Locale: "en", Status: model.TermPreferred}}}
 				termscope.Limit(&cp, c.project)
 				require.NoError(t, tb.AddConcept(ctx, cp))
 			}
@@ -176,17 +178,17 @@ func TestProjectLookupPreservesTermGovernance(t *testing.T) {
 		t.Run(backend.name, func(t *testing.T) {
 			ctx := t.Context()
 			tb := backend.open(t)
-			for _, c := range []terms.Concept{
-				{ID: "eligible", Domain: "Santé", Source: terms.TermSourceBrandVocabulary, Terms: []terms.Term{{Text: "Acme", Locale: "en", Status: model.TermForbidden, CompetitorTerm: true}}},
-				{ID: "ordinary", Domain: "Santé", Terms: []terms.Term{{Text: "Acme", Locale: "en", Status: model.TermAdmitted}}},
-				{ID: "other-domain", Domain: "Other", Source: terms.TermSourceBrandVocabulary, Terms: []terms.Term{{Text: "Acme", Locale: "en", Status: model.TermPreferred}}},
+			for _, c := range []termtypes.Concept{
+				{ID: "eligible", Domain: "Santé", Source: termtypes.TermSourceBrandVocabulary, Terms: []termtypes.Term{{Text: "Acme", Locale: "en", Status: model.TermForbidden, CompetitorTerm: true}}},
+				{ID: "ordinary", Domain: "Santé", Terms: []termtypes.Term{{Text: "Acme", Locale: "en", Status: model.TermAdmitted}}},
+				{ID: "other-domain", Domain: "Other", Source: termtypes.TermSourceBrandVocabulary, Terms: []termtypes.Term{{Text: "Acme", Locale: "en", Status: model.TermPreferred}}},
 			} {
 				require.NoError(t, tb.AddConcept(ctx, c))
 			}
 			project := termscope.StoreView(tb, "a")
 			opts := terms.LookupOptions{
 				SourceLocale: "en", Domains: []string{"SANTÉ"},
-				SourceFilter: []terms.TermSource{terms.TermSourceBrandVocabulary},
+				SourceFilter: []termtypes.TermSource{termtypes.TermSourceBrandVocabulary},
 			}
 			for _, lookup := range []func(context.Context, string, terms.LookupOptions) ([]terms.TermMatch, error){project.Lookup, project.LookupAll} {
 				hits, err := lookup(ctx, "Acme", opts)
@@ -204,12 +206,12 @@ func TestWorkspaceSearchExcludesProposalCopies(t *testing.T) {
 		t.Run(backend.name, func(t *testing.T) {
 			ctx := t.Context()
 			tb := backend.open(t)
-			live := terms.Concept{ID: "live", Terms: []terms.Term{{Text: "workbench", Locale: "en", Status: model.TermAdmitted}}}
+			live := termtypes.Concept{ID: "live", Terms: []termtypes.Term{{Text: "workbench", Locale: "en", Status: model.TermAdmitted}}}
 			shadow := live
 			shadow.ID = terms.ShadowIDPrefix + ":proposal:live"
 			require.NoError(t, tb.AddConcept(ctx, live))
 			require.NoError(t, tb.AddConceptWithStream(ctx, shadow, "proposal"))
-			r := terms.ConceptRelation{ID: terms.ShadowIDPrefix + ":relation", SourceID: live.ID, TargetID: shadow.ID, RelationType: graph.LabelRelated}
+			r := termtypes.ConceptRelation{ID: terms.ShadowIDPrefix + ":relation", SourceID: live.ID, TargetID: shadow.ID, RelationType: graph.LabelRelated}
 			require.NoError(t, tb.AddRelationWithStream(ctx, r, "proposal"))
 			count, err := tb.Count(ctx)
 			require.NoError(t, err)
@@ -239,7 +241,7 @@ func TestStoreViewRelationsFollowStreamAndProject(t *testing.T) {
 			tb := backend.open(t)
 			const pilot = "pilot/rebrand"
 			add := func(name, stream string, projects ...string) string {
-				cp := terms.Concept{ID: terms.ShadowIDPrefix + ":" + name, Terms: []terms.Term{{Text: name, Locale: "en", Status: model.TermAdmitted}}}
+				cp := termtypes.Concept{ID: terms.ShadowIDPrefix + ":" + name, Terms: []termtypes.Term{{Text: name, Locale: "en", Status: model.TermAdmitted}}}
 				termscope.Limit(&cp, projects...)
 				require.NoError(t, tb.AddConceptWithStream(ctx, cp, stream))
 				return cp.ID
@@ -249,7 +251,7 @@ func TestStoreViewRelationsFollowStreamAndProject(t *testing.T) {
 			hidden := add("private", pilot, "project-b")
 			unrelated := add("unrelated", "other")
 			for _, target := range []string{right, hidden, unrelated} {
-				require.NoError(t, tb.AddRelationWithStream(ctx, terms.ConceptRelation{
+				require.NoError(t, tb.AddRelationWithStream(ctx, termtypes.ConceptRelation{
 					ID: terms.ShadowIDPrefix + ":relation:" + target, SourceID: left, TargetID: target, RelationType: graph.LabelRelated,
 				}, pilot))
 			}

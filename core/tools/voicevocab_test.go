@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -35,22 +37,22 @@ func (f *fakeTerminology) LookupAll(context.Context, string, terms.LookupOptions
 func (f *fakeTerminology) Lookup(context.Context, string, terms.LookupOptions) ([]terms.TermMatch, error) {
 	return f.matches, nil
 }
-func (f *fakeTerminology) AddConcept(context.Context, terms.Concept) error { return nil }
-func (f *fakeTerminology) GetConcept(context.Context, string) (terms.Concept, bool, error) {
-	return terms.Concept{}, false, nil
+func (f *fakeTerminology) AddConcept(context.Context, termtypes.Concept) error { return nil }
+func (f *fakeTerminology) GetConcept(context.Context, string) (termtypes.Concept, bool, error) {
+	return termtypes.Concept{}, false, nil
 }
 func (f *fakeTerminology) DeleteConcept(context.Context, string) error { return nil }
-func (f *fakeTerminology) Search(context.Context, string, model.LocaleID, model.LocaleID, int, int) ([]terms.Concept, int, error) {
+func (f *fakeTerminology) Search(context.Context, string, model.LocaleID, model.LocaleID, int, int) ([]termtypes.Concept, int, error) {
 	return nil, 0, nil
 }
-func (f *fakeTerminology) Count(context.Context) (int, error)                       { return 0, nil }
-func (f *fakeTerminology) Concepts(context.Context) ([]terms.Concept, error)        { return nil, nil }
-func (f *fakeTerminology) AddRelation(context.Context, terms.ConceptRelation) error { return nil }
-func (f *fakeTerminology) DeleteRelation(context.Context, string) error             { return nil }
-func (f *fakeTerminology) RelationsOf(context.Context, string, *graph.Scope) ([]terms.ConceptRelation, error) {
+func (f *fakeTerminology) Count(context.Context) (int, error)                           { return 0, nil }
+func (f *fakeTerminology) Concepts(context.Context) ([]termtypes.Concept, error)        { return nil, nil }
+func (f *fakeTerminology) AddRelation(context.Context, termtypes.ConceptRelation) error { return nil }
+func (f *fakeTerminology) DeleteRelation(context.Context, string) error                 { return nil }
+func (f *fakeTerminology) RelationsOf(context.Context, string, *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	return nil, nil
 }
-func (f *fakeTerminology) ListRelations(context.Context, *graph.Scope) ([]terms.ConceptRelation, error) {
+func (f *fakeTerminology) ListRelations(context.Context, *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	return nil, nil
 }
 func (f *fakeTerminology) Close() error { return nil }
@@ -214,15 +216,15 @@ func TestVoiceVocabCheckTermsConceptID(t *testing.T) {
 	// source locale, that surfaces as the structured replacement — symmetric with
 	// the profile path.
 	tb := &fakeTerminology{matches: []terms.TermMatch{{
-		Concept: terms.Concept{
+		Concept: termtypes.Concept{
 			ID:     "concept-cheap",
-			Source: terms.TermSourceBrandVocabulary,
-			Terms: []terms.Term{
+			Source: termtypes.TermSourceBrandVocabulary,
+			Terms: []termtypes.Term{
 				{Text: "cheap", Locale: "en", Status: model.TermForbidden},
 				{Text: "affordable", Locale: "en", Status: model.TermPreferred},
 			},
 		},
-		Term:     terms.Term{Text: "cheap", Status: model.TermForbidden},
+		Term:     termtypes.Term{Text: "cheap", Status: model.TermForbidden},
 		Position: model.TextRange{Start: 10, End: 15},
 	}}}
 
@@ -256,8 +258,8 @@ func TestVoiceVocabCheckTermsStandaloneConcept(t *testing.T) {
 	// A terms store match whose concept carries no ID (a degenerate / store that does
 	// not populate it) yields a finding without a concept_id key.
 	tb := &fakeTerminology{matches: []terms.TermMatch{{
-		Concept:  terms.Concept{Source: terms.TermSourceBrandVocabulary},
-		Term:     terms.Term{Text: "cheap", Status: model.TermForbidden},
+		Concept:  termtypes.Concept{Source: termtypes.TermSourceBrandVocabulary},
+		Term:     termtypes.Term{Text: "cheap", Status: model.TermForbidden},
 		Position: model.TextRange{Start: 10, End: 15},
 	}}}
 
@@ -451,7 +453,7 @@ func TestVoiceVocabCheckTermsStatuses(t *testing.T) {
 	tests := []struct {
 		name        string
 		status      model.TermStatus
-		source      terms.TermSource
+		source      termtypes.TermSource
 		competitor  bool
 		wantFinding bool
 		wantFails   bool
@@ -459,27 +461,27 @@ func TestVoiceVocabCheckTermsStatuses(t *testing.T) {
 	}{
 		{
 			name: "forbidden voice term", status: model.TermForbidden,
-			source:      terms.TermSourceBrandVocabulary,
+			source:      termtypes.TermSourceBrandVocabulary,
 			wantFinding: true, wantFails: true, wantMessage: "Forbidden term",
 		},
 		{
 			name: "retired terminology term", status: model.TermDeprecated,
-			source:      terms.TermSourceTerminology,
+			source:      termtypes.TermSourceTerminology,
 			wantFinding: true, wantFails: false, wantMessage: "Retired term",
 		},
 		{
 			name: "competitor term", status: model.TermAdmitted,
-			source:      terms.TermSourceTerminology,
+			source:      termtypes.TermSourceTerminology,
 			competitor:  true,
 			wantFinding: true, wantFails: true, wantMessage: "Competitor term",
 		},
 		{
 			name: "admitted term is not a finding", status: model.TermAdmitted,
-			source: terms.TermSourceTerminology,
+			source: termtypes.TermSourceTerminology,
 		},
 		{
 			name: "preferred term is not a finding", status: model.TermPreferred,
-			source: terms.TermSourceTerminology,
+			source: termtypes.TermSourceTerminology,
 		},
 	}
 
@@ -487,15 +489,15 @@ func TestVoiceVocabCheckTermsStatuses(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			tb := &fakeTerminology{matches: []terms.TermMatch{{
-				Concept: terms.Concept{
+				Concept: termtypes.Concept{
 					ID:     "c-mooring",
 					Source: tt.source,
-					Terms: []terms.Term{
+					Terms: []termtypes.Term{
 						{Text: "mooring", Locale: "en", Status: tt.status},
 						{Text: "berth", Locale: "en", Status: model.TermPreferred},
 					},
 				},
-				Term:     terms.Term{Text: "mooring", Locale: "en", Status: tt.status, CompetitorTerm: tt.competitor},
+				Term:     termtypes.Term{Text: "mooring", Locale: "en", Status: tt.status, CompetitorTerm: tt.competitor},
 				Position: model.TextRange{Start: 6, End: 13},
 			}}}
 
@@ -601,8 +603,8 @@ func TestVoiceVocabCheckNamesWhereTheDecisionLives(t *testing.T) {
 	t.Run("a terms store concept names no other source", func(t *testing.T) {
 		t.Parallel()
 		tb := &fakeTerminology{matches: []terms.TermMatch{{
-			Concept:  terms.Concept{ID: "c1", Source: terms.TermSourceBrandVocabulary},
-			Term:     terms.Term{Text: "cheap", Status: model.TermForbidden},
+			Concept:  termtypes.Concept{ID: "c1", Source: termtypes.TermSourceBrandVocabulary},
+			Term:     termtypes.Term{Text: "cheap", Status: model.TermForbidden},
 			Position: model.TextRange{Start: 10, End: 15},
 		}}}
 		f := findingFor(t, tools.NewVoiceVocabCheckTool(nil, tb).InSourceLocale("en"), "This is a cheap product")
@@ -614,8 +616,8 @@ func TestVoiceVocabCheckNamesWhereTheDecisionLives(t *testing.T) {
 	t.Run("a retired term reads as the softer complaint and reports", func(t *testing.T) {
 		t.Parallel()
 		tb := &fakeTerminology{matches: []terms.TermMatch{{
-			Concept:  terms.Concept{ID: "c2", Source: terms.TermSourceBrandVocabulary},
-			Term:     terms.Term{Text: "cheap", Status: model.TermDeprecated},
+			Concept:  termtypes.Concept{ID: "c2", Source: termtypes.TermSourceBrandVocabulary},
+			Term:     termtypes.Term{Text: "cheap", Status: model.TermDeprecated},
 			Position: model.TextRange{Start: 10, End: 15},
 		}}}
 		f := findingFor(t, tools.NewVoiceVocabCheckTool(nil, tb).InSourceLocale("en"), "This is a cheap product")
@@ -626,8 +628,8 @@ func TestVoiceVocabCheckNamesWhereTheDecisionLives(t *testing.T) {
 	t.Run("an advisory concept reports without failing", func(t *testing.T) {
 		t.Parallel()
 		tb := &fakeTerminology{matches: []terms.TermMatch{{
-			Concept:  terms.Concept{ID: "c3", Source: terms.TermSourceBrandVocabulary, Advisory: true},
-			Term:     terms.Term{Text: "cheap", Status: model.TermForbidden},
+			Concept:  termtypes.Concept{ID: "c3", Source: termtypes.TermSourceBrandVocabulary, Advisory: true},
+			Term:     termtypes.Term{Text: "cheap", Status: model.TermForbidden},
 			Position: model.TextRange{Start: 10, End: 15},
 		}}}
 		f := findingFor(t, tools.NewVoiceVocabCheckTool(nil, tb).InSourceLocale("en"), "This is a cheap product")

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -26,7 +28,6 @@ import (
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // deckKindTermTranslation is a card proposing the term a kept concept takes
@@ -70,7 +71,7 @@ func parseTermProposalItem(item contextop.ItemRef) (string, model.LocaleID, bool
 // one per locale, each placed where the concept card stands: the same
 // reach, where and time. Its revision is a digest of the proposed text, so
 // a proposal replaced by another is a new card.
-func (s *Server) translationCards(ctx context.Context, cp terms.Concept, concept contextDeckCard, source model.LocaleID, names map[string]string) []contextDeckCard {
+func (s *Server) translationCards(ctx context.Context, cp termtypes.Concept, concept contextDeckCard, source model.LocaleID, names map[string]string) []contextDeckCard {
 	var out []contextDeckCard
 	for _, tr := range termcandidate.Translations(cp) {
 		sum := sha256.Sum256([]byte(partjoin.NUL(string(tr.Locale), tr.Text)))
@@ -184,7 +185,7 @@ func (s *Server) decideTermTranslation(c *echo.Context, src deckSource, rv deckR
 		}
 		sod = mode
 	}
-	concept, _, err := sqlterms.Rederive(ctx, tb, cid, "", func(concept terms.Concept, exists bool) (terms.Concept, bool, error) {
+	concept, _, err := sqlterms.Rederive(ctx, tb, cid, "", func(concept termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
 		if !exists || card.Translation == nil || termcandidate.TranslationFor(concept, loc) != card.Translation.Proposed {
 			return concept, false, errProposalGone
 		}

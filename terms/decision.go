@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -52,7 +54,7 @@ type Decision struct {
 //
 // It is idempotent: a decision already recorded returns changed=false. The
 // caller writes back target, and left when it is not -1.
-func UpsertDecision(concepts []Concept, d Decision) (out []Concept, target, left int, changed bool) {
+func UpsertDecision(concepts []termtypes.Concept, d Decision) (out []termtypes.Concept, target, left int, changed bool) {
 	// Canonical before it reaches the store or the concept id, so a decision
 	// written as "en_US" joins the concept "en-US" already holds.
 	d.Locale = model.NormalizeLocale(d.Locale)
@@ -60,7 +62,7 @@ func UpsertDecision(concepts []Concept, d Decision) (out []Concept, target, left
 	noteWant := ReplacementNote(d.Replacement)
 
 	left = -1
-	var moving *Term
+	var moving *termtypes.Term
 	target = IndexOfTerm(concepts, d.Text, d.Locale)
 	if target >= 0 && !sameRuleFlags(concepts[target], d) {
 		// The term moves to a concept of its own, which keeps the point, the
@@ -84,9 +86,9 @@ func UpsertDecision(concepts []Concept, d Decision) (out []Concept, target, left
 	}
 
 	if target < 0 {
-		fresh := Concept{
+		fresh := termtypes.Concept{
 			ID:        freeConceptID(concepts, d),
-			Source:    TermSourceTerminology,
+			Source:    termtypes.TermSourceTerminology,
 			CreatedAt: now,
 			UpdatedAt: now,
 		}
@@ -122,7 +124,7 @@ func UpsertDecision(concepts []Concept, d Decision) (out []Concept, target, left
 			changed = true
 		}
 	} else {
-		c.Terms = append(c.Terms, Term{
+		c.Terms = append(c.Terms, termtypes.Term{
 			Text:           d.Text,
 			Locale:         d.Locale,
 			Status:         d.Status,
@@ -147,7 +149,7 @@ func UpsertDecision(concepts []Concept, d Decision) (out []Concept, target, left
 	// preferred is not retired in favour of anything, so its replacement, if it
 	// named one, stays in the note rather than contradicting it.
 	if d.Replacement != "" && d.Status.Discouraged() && IndexOfTerm(concepts, d.Replacement, d.Locale) < 0 {
-		c.Terms = append(c.Terms, Term{
+		c.Terms = append(c.Terms, termtypes.Term{
 			Text:   d.Replacement,
 			Locale: d.Locale,
 			Status: model.TermPreferred,
@@ -169,9 +171,9 @@ func UpsertDecision(concepts []Concept, d Decision) (out []Concept, target, left
 // freeConceptID is the id of the concept a decision opens: the stable id of
 // its term (DecisionConceptID), or, when a concept already carries that id,
 // that id with the term's marking appended.
-func freeConceptID(concepts []Concept, d Decision) string {
+func freeConceptID(concepts []termtypes.Concept, d Decision) string {
 	id := DecisionConceptID(d.Text, d.Locale)
-	if !slices.ContainsFunc(concepts, func(c Concept) bool { return c.ID == id }) {
+	if !slices.ContainsFunc(concepts, func(c termtypes.Concept) bool { return c.ID == id }) {
 		return id
 	}
 	mark := "fails"
@@ -192,18 +194,18 @@ func freeConceptID(concepts []Concept, d Decision) string {
 // of its own and names the replacement in its note (ReplacementNote), where
 // PreferredTerm reads it. A concept holding no rule in that language takes the
 // term's marking, and a term that is not discouraged carries none.
-func sameRuleFlags(c Concept, d Decision) bool {
+func sameRuleFlags(c termtypes.Concept, d Decision) bool {
 	if !d.Status.Discouraged() {
 		return true
 	}
-	holdsRule := slices.ContainsFunc(c.Terms, func(t Term) bool {
+	holdsRule := slices.ContainsFunc(c.Terms, func(t termtypes.Term) bool {
 		return t.Locale == d.Locale && (t.Status.Discouraged() || t.CompetitorTerm) && !strings.EqualFold(t.Text, d.Text)
 	})
 	return !holdsRule || (c.Advisory == d.Advisory && c.TextScope() == d.TextScope)
 }
 
 // IndexOfTerm returns the index of the concept declaring text in locale, or -1.
-func IndexOfTerm(concepts []Concept, text string, locale model.LocaleID) int {
+func IndexOfTerm(concepts []termtypes.Concept, text string, locale model.LocaleID) int {
 	for ci := range concepts {
 		if TermIndex(&concepts[ci], text, locale) >= 0 {
 			return ci
@@ -214,7 +216,7 @@ func IndexOfTerm(concepts []Concept, text string, locale model.LocaleID) int {
 
 // IndexOfConcept resolves a join key — a concept id, or the text of a term the
 // concept declares in locale — to a concept index, or -1.
-func IndexOfConcept(concepts []Concept, key string, locale model.LocaleID) int {
+func IndexOfConcept(concepts []termtypes.Concept, key string, locale model.LocaleID) int {
 	for ci := range concepts {
 		if concepts[ci].ID == key {
 			return ci
@@ -225,7 +227,7 @@ func IndexOfConcept(concepts []Concept, key string, locale model.LocaleID) int {
 
 // TermIndex returns the index of the concept's term with this text in this
 // locale, or -1.
-func TermIndex(c *Concept, text string, locale model.LocaleID) int {
+func TermIndex(c *termtypes.Concept, text string, locale model.LocaleID) int {
 	for ti := range c.Terms {
 		if c.Terms[ti].Locale == locale && strings.EqualFold(c.Terms[ti].Text, text) {
 			return ti

@@ -38,6 +38,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
@@ -164,7 +166,7 @@ func run(root, formsPath, labelsPath string) (*Report, error) {
 		return nil, err
 	}
 
-	conceptsFor := map[string][]terms.Concept{"dogfood": dogfood, "compass": samples, "tidewatch": samples}
+	conceptsFor := map[string][]termtypes.Concept{"dogfood": dogfood, "compass": samples, "tidewatch": samples}
 	formsFor := map[string]string{"dogfood": "dogfood", "compass": "samples", "tidewatch": "samples"}
 
 	rep := &Report{Note: "Labels are agent-made and pending a person's review.", Unlabelled: []Unlabeled{}}
@@ -289,7 +291,7 @@ func note(pending map[string]*Unlabeled, row Unlabeled, mode string) {
 }
 
 // rulesFor derives the rules a mode checks with from the same concepts.
-func rulesFor(mode string, concepts []terms.Concept, src, tgt model.LocaleID) []profile.TermRule {
+func rulesFor(mode string, concepts []termtypes.Concept, src, tgt model.LocaleID) []profile.TermRule {
 	rules := terms.RulesFromConcepts(concepts, src, tgt)
 	out := rules[:0]
 	for _, r := range rules {
@@ -399,7 +401,7 @@ func modeIndex(m string) int {
 	return len(modes)
 }
 
-func readBundle(path string) ([]terms.Concept, error) {
+func readBundle(path string) ([]termtypes.Concept, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err

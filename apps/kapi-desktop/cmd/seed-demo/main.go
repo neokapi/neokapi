@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
@@ -84,10 +86,10 @@ func seedTerms(path string) {
 	must(err)
 	// Display order (newest updated_at first). "seat" leads so the concept
 	// spotlight lands on a card showing both approved and deprecated terms.
-	concepts := []terms.Concept{
+	concepts := []termtypes.Concept{
 		{
 			Domain: "Billing", Definition: "A paid licence assigned to one member of a workspace.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "seat", Locale: "en", Status: model.TermPreferred},
 				{Text: "siège", Locale: "fr", Status: model.TermApproved},
 				{Text: "licence", Locale: "fr", Status: model.TermDeprecated, Note: "Use 'siège'."},
@@ -96,7 +98,7 @@ func seedTerms(path string) {
 		},
 		{
 			Domain: "Product", Definition: "The landing screen summarising a workspace's key metrics.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "dashboard", Locale: "en", Status: model.TermPreferred, PartOfSpeech: "noun"},
 				{Text: "tableau de bord", Locale: "fr", Status: model.TermApproved},
 				{Text: "Dashboard", Locale: "de", Status: model.TermApproved},
@@ -105,7 +107,7 @@ func seedTerms(path string) {
 		},
 		{
 			Domain: "Product", Definition: "A container that groups projects, members and billing.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "workspace", Locale: "en", Status: model.TermPreferred},
 				{Text: "espace de travail", Locale: "fr", Status: model.TermApproved},
 				{Text: "Arbeitsbereich", Locale: "de", Status: model.TermApproved},
@@ -113,7 +115,7 @@ func seedTerms(path string) {
 		},
 		{
 			Domain: "Marketing", Definition: "The guided first-run experience for new members.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "onboarding", Locale: "en", Status: model.TermPreferred},
 				{Text: "intégration", Locale: "fr", Status: model.TermApproved},
 				{Text: "Einarbeitung", Locale: "de", Status: model.TermProposed},
@@ -121,7 +123,7 @@ func seedTerms(path string) {
 		},
 		{
 			Domain: "Engineering", Definition: "An HTTP callback fired when an event occurs.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "webhook", Locale: "en", Status: model.TermPreferred},
 				{Text: "webhook", Locale: "fr", Status: model.TermApproved, Note: "Keep in English."},
 				{Text: "Webhook", Locale: "de", Status: model.TermApproved},
@@ -129,7 +131,7 @@ func seedTerms(path string) {
 		},
 		{
 			Domain: "Analytics", Definition: "The share of users who return over a period.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "retention", Locale: "en", Status: model.TermPreferred},
 				{Text: "rétention", Locale: "fr", Status: model.TermApproved},
 				{Text: "Bindung", Locale: "de", Status: model.TermApproved},
@@ -137,7 +139,7 @@ func seedTerms(path string) {
 		},
 		{
 			Domain: "Billing", Definition: "A document itemising charges for a billing period.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "invoice", Locale: "en", Status: model.TermPreferred},
 				{Text: "facture", Locale: "fr", Status: model.TermApproved},
 				{Text: "Rechnung", Locale: "de", Status: model.TermApproved},
@@ -145,7 +147,7 @@ func seedTerms(path string) {
 		},
 		{
 			Domain: "Product", Definition: "Downloading data out of the app in a portable format.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "export", Locale: "en", Status: model.TermPreferred},
 				{Text: "exporter", Locale: "fr", Status: model.TermApproved, PartOfSpeech: "verb"},
 				{Text: "Export", Locale: "de", Status: model.TermApproved},
@@ -154,7 +156,7 @@ func seedTerms(path string) {
 	}
 	for i, c := range concepts {
 		c.ID = fmt.Sprintf("c-%02d", i+1)
-		c.Source = terms.TermSourceTerminology
+		c.Source = termtypes.TermSourceTerminology
 		// Spread created_at across ~2 weeks so the Activity chart has points;
 		// updated_at stays near-now (small offsets) to drive display order.
 		c.CreatedAt = hoursAgo(i*42 + 18)
@@ -167,18 +169,18 @@ func seedSecondaryTerms(path string) {
 	_ = os.Remove(path)
 	tb, err := terms.NewSQLiteStore(path)
 	must(err)
-	concepts := []terms.Concept{
-		{Domain: "Brand", Definition: "The product name, never translated.", Terms: []terms.Term{
+	concepts := []termtypes.Concept{
+		{Domain: "Brand", Definition: "The product name, never translated.", Terms: []termtypes.Term{
 			{Text: "Acme", Locale: "en", Status: model.TermPreferred},
 			{Text: "Acme", Locale: "fr", Status: model.TermForbidden, Note: "Do not translate."},
 		}},
-		{Domain: "Brand", Definition: "The tone we use with customers.", Terms: []terms.Term{
+		{Domain: "Brand", Definition: "The tone we use with customers.", Terms: []termtypes.Term{
 			{Text: "friendly", Locale: "en", Status: model.TermPreferred},
 		}},
 	}
 	for i, c := range concepts {
 		c.ID = fmt.Sprintf("b-%02d", i+1)
-		c.Source = terms.TermSourceTerminology
+		c.Source = termtypes.TermSourceTerminology
 		c.CreatedAt = hoursAgo(72)
 		c.UpdatedAt = hoursAgo(48)
 		must(tb.AddConcept(context.Background(), c))

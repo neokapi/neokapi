@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -11,7 +13,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // recorder records an operation in the workspace log and returns it as held.
@@ -33,14 +34,14 @@ func TestFoldTermsThroughAGate(t *testing.T) {
 	ctx := t.Context()
 	at := time.Now()
 	record := recorder(t, ws)
-	put := func(c terms.Concept) (workspace.Op, error) {
-		return projector.TermsWrite(key, at, projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{c}})
+	put := func(c termtypes.Concept) (workspace.Op, error) {
+		return projector.TermsWrite(key, at, projector.Origin{}, projector.TermsChange{PutConcepts: []termtypes.Concept{c}})
 	}
 
 	berth := record(put(concept("c-berth", "berth", model.TermApproved)))
 	quay := record(put(concept("c-quay", "quay", model.TermApproved)))
 	banned := record(put(concept("c-berth", "berth", model.TermForbidden)))
-	rel := record(projector.TermsWrite(key, at, projector.Origin{}, projector.TermsChange{PutRelations: []terms.ConceptRelation{{
+	rel := record(projector.TermsWrite(key, at, projector.Origin{}, projector.TermsChange{PutRelations: []termtypes.ConceptRelation{{
 		ID: "r-1", SourceID: "c-berth", TargetID: "c-quay", RelationType: graph.LabelRelated,
 	}}}))
 	widen := record(projector.WidenConcept(key, at, projector.Origin{}, "c-quay"))

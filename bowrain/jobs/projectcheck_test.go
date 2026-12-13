@@ -3,6 +3,8 @@ package jobs
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -54,9 +56,9 @@ func TestProjectCheck_EndToEnd(t *testing.T) {
 
 	tb, err := sqlterms.NewPostgresStoreFromDB(db, wsSlug)
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c-affordable",
-		Terms: []fwterms.Term{
+		Terms: []termtypes.Term{
 			{Text: "affordable", Locale: "en", Status: model.TermPreferred},
 			{Text: "cheap", Locale: "en", Status: model.TermForbidden},
 		},

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
-	"github.com/neokapi/neokapi/terms"
 )
 
 func TestLatestOrigin(t *testing.T) {
@@ -124,9 +125,9 @@ func TestContextDeck_BulkOperationsDealTheirItems(t *testing.T) {
 
 	tb, err := s.wsStores.getTerms(ctx, "ws") // the slug the routes are read under
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c-kapi", Definition: "The command line.", DoNotTranslate: true,
-		Terms: []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}))
 
 	cos, ok := platstore.ContextObjects(s.ContentStore)

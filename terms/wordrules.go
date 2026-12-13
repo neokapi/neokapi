@@ -6,32 +6,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 )
-
-// PropTextScope is the concept property naming where in a text the concept's
-// rules apply, as a word rule's scope names it (profile.ScopeProse,
-// profile.ScopeCode, profile.ScopeHeading). A concept without it applies
-// everywhere, code included.
-const PropTextScope = "text_scope"
-
-// TextScope is where in a text the concept's rules apply, empty for
-// everywhere.
-func (c Concept) TextScope() string { return c.Properties[PropTextScope] }
-
-// SetTextScope records where in a text the concept's rules apply. An empty
-// scope removes the property, so the rules apply everywhere.
-func (c *Concept) SetTextScope(scope string) {
-	if scope == "" {
-		delete(c.Properties, PropTextScope)
-		return
-	}
-	if c.Properties == nil {
-		c.Properties = map[string]string{}
-	}
-	c.Properties[PropTextScope] = scope
-}
 
 // SourceWordRules are the word rules a set of concepts imposes on content
 // written in loc: one rule for each forbidden, retired or competitor term the
@@ -43,7 +22,7 @@ func (c *Concept) SetTextScope(scope string) {
 // It is the terms store's reading as a list of rules, for a surface that shows
 // or counts them, or rewrites text by them. A check locates store terms with
 // Locate instead, which also matches fuzzily.
-func SourceWordRules(concepts []Concept, loc model.LocaleID) []profile.TermRule {
+func SourceWordRules(concepts []termtypes.Concept, loc model.LocaleID) []profile.TermRule {
 	langs := LookupLocales(loc)
 	var out []profile.TermRule
 	for _, c := range concepts {
@@ -125,7 +104,7 @@ func PromoteRule(ctx context.Context, store Terminology, loc model.LocaleID, r p
 
 // onlyPreferredIn reports whether terms hold at most one term, preferred and
 // in loc: what a promotion leaves once its term is gone.
-func onlyPreferredIn(terms []Term, loc model.LocaleID) bool {
+func onlyPreferredIn(terms []termtypes.Term, loc model.LocaleID) bool {
 	switch len(terms) {
 	case 0:
 		return true

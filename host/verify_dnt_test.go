@@ -4,20 +4,21 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 )
 
-var kapiDoNotTranslate = terms.Concept{
+var kapiDoNotTranslate = termtypes.Concept{
 	ID:             "c-kapi",
 	DoNotTranslate: true,
-	Terms:          []terms.Term{{Text: "kapi", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+	Terms:          []termtypes.Term{{Text: "kapi", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 }
 
 // writeDoNotTranslateProject writes a project whose committed terms hold the
@@ -30,7 +31,7 @@ func writeDoNotTranslateProject(t *testing.T, source, target string) string {
 		"collections:\n  - name: app\n    path: en/app.json\n    target: \"{lang}/app.json\"\n")
 	writeFixtureFile(t, root, "en/app.json", source)
 	writeFixtureFile(t, root, "fr/app.json", target)
-	writeConceptsBundle(t, filepath.Join(root, project.RelStatePath(ktb.ConventionalName)), []terms.Concept{kapiDoNotTranslate})
+	writeConceptsBundle(t, filepath.Join(root, project.RelStatePath(ktb.ConventionalName)), []termtypes.Concept{kapiDoNotTranslate})
 	readProjectContext(t, root)
 	return root
 }

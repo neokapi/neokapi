@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
@@ -81,9 +83,9 @@ func TestFaceParity_StoresKeyCanonicalLocales(t *testing.T) {
 	require.NoError(t, err)
 
 	// Terms: written as the recipe spells its source, found as every face asks.
-	require.NoError(t, db.Terms().AddConcept(ctx, terms.Concept{
+	require.NoError(t, db.Terms().AddConcept(ctx, termtypes.Concept{
 		ID:    "c-berth",
-		Terms: []terms.Term{{Text: "berth", Locale: "en_US", Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "berth", Locale: "en_US", Status: model.TermPreferred}},
 	}))
 	hits, err := db.Terms().Lookup(ctx, "berth", terms.LookupOptions{SourceLocale: facetest.PosixSourceLocale})
 	require.NoError(t, err)

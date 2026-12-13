@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -48,16 +50,16 @@ func TestTermProposals_FilesATermPerTargetLanguage(t *testing.T) {
 	tb, err := sqlterms.NewPostgresStoreFromDB(f.db, "acme")
 	require.NoError(t, err)
 	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	concept := func(id string, ts []fwterms.Term, dnt bool) {
-		require.NoError(t, tb.AddConcept(ctx, fwterms.Concept{
+	concept := func(id string, ts []termtypes.Term, dnt bool) {
+		require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 			ID: id, Terms: ts, DoNotTranslate: dnt, CreatedAt: at, UpdatedAt: at,
 			Properties: map[string]string{termcandidate.PropProject: projectID},
 		}))
 	}
-	concept("kept", []fwterms.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}}, false)
-	concept("candidate", []fwterms.Term{{Text: "dashpanel", Locale: "en", Status: model.TermProposed}}, false)
-	concept("dnt", []fwterms.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}}, true)
-	concept("done", []fwterms.Term{
+	concept("kept", []termtypes.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}}, false)
+	concept("candidate", []termtypes.Term{{Text: "dashpanel", Locale: "en", Status: model.TermProposed}}, false)
+	concept("dnt", []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}}, true)
+	concept("done", []termtypes.Term{
 		{Text: "flow", Locale: "en", Status: model.TermPreferred},
 		{Text: "flyt", Locale: "nb", Status: model.TermPreferred},
 		{Text: "Fluss", Locale: "de", Status: model.TermPreferred},
@@ -108,12 +110,12 @@ func TestTermProposals_FilesATermPerTargetLanguage(t *testing.T) {
 // concepts named.
 func TestTermProposalTargets(t *testing.T) {
 	p := &store.Project{ID: "p", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb"}}
-	mk := func(id, term string, reach string) fwterms.Concept {
-		return fwterms.Concept{ID: id, Terms: []fwterms.Term{{Text: term, Locale: "en", Status: model.TermPreferred}},
+	mk := func(id, term string, reach string) termtypes.Concept {
+		return termtypes.Concept{ID: id, Terms: []termtypes.Term{{Text: term, Locale: "en", Status: model.TermPreferred}},
 			Properties: map[string]string{termcandidate.PropReachBlocks: reach}}
 	}
-	concepts := []fwterms.Concept{mk("a", "alpha", "2"), mk("b", "beta", "9"), mk("c", "gamma", "5")}
-	concepts = append(concepts, fwterms.Concept{ID: "x", Terms: []fwterms.Term{{Text: "other", Locale: "en"}},
+	concepts := []termtypes.Concept{mk("a", "alpha", "2"), mk("b", "beta", "9"), mk("c", "gamma", "5")}
+	concepts = append(concepts, termtypes.Concept{ID: "x", Terms: []termtypes.Term{{Text: "other", Locale: "en"}},
 		Properties: map[string]string{termcandidate.PropProject: "another"}})
 	ids := func(ts []termProposalTarget) []string {
 		out := []string{}

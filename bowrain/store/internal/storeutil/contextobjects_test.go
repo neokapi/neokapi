@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -12,7 +14,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // Every put names who made it, and only the server's own put carries the
@@ -32,9 +33,9 @@ func TestCheckPusher(t *testing.T) {
 	}
 	verdict := segment(workspace.OpGateVerdict)
 	filing := func(status model.TermStatus, projects ...string) []byte {
-		op, err := projector.TermsWrite("k", time.Unix(0, 0), projector.Origin{By: "scan"}, projector.TermsChange{PutConcepts: []terms.Concept{{
+		op, err := projector.TermsWrite("k", time.Unix(0, 0), projector.Origin{By: "scan"}, projector.TermsChange{PutConcepts: []termtypes.Concept{{
 			ID:    "c1",
-			Terms: []terms.Term{{Text: "slipway", Locale: "en", Status: status}},
+			Terms: []termtypes.Term{{Text: "slipway", Locale: "en", Status: status}},
 			Properties: map[string]string{
 				platstore.ProposedByProperty: platstore.ScanIdentity,
 				platstore.ProjectsProperty:   strings.Join(projects, ","),

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/storage"
 	fw "github.com/neokapi/neokapi/terms"
 )
@@ -37,12 +39,12 @@ func (r *revisioned) revLocked(id string) string {
 	return rev
 }
 
-func (r *revisioned) GetConceptAt(ctx context.Context, id string) (fw.Concept, string, bool, error) {
+func (r *revisioned) GetConceptAt(ctx context.Context, id string) (termtypes.Concept, string, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c, ok, err := r.Store.GetConcept(ctx, id)
 	if err != nil || !ok {
-		return fw.Concept{}, "", false, err
+		return termtypes.Concept{}, "", false, err
 	}
 	return c, r.revLocked(id), true, nil
 }
@@ -63,7 +65,7 @@ func (r *revisioned) ConceptRevisions(ctx context.Context, ids []string) (map[st
 	return out, nil
 }
 
-func (r *revisioned) createLocked(ctx context.Context, concept fw.Concept, stream string) (string, error) {
+func (r *revisioned) createLocked(ctx context.Context, concept termtypes.Concept, stream string) (string, error) {
 	_, ok, err := r.Store.GetConcept(ctx, concept.ID)
 	if err != nil {
 		return "", err
@@ -79,13 +81,13 @@ func (r *revisioned) createLocked(ctx context.Context, concept fw.Concept, strea
 	return rev, nil
 }
 
-func (r *revisioned) CreateConcept(ctx context.Context, concept fw.Concept, stream string) (string, error) {
+func (r *revisioned) CreateConcept(ctx context.Context, concept termtypes.Concept, stream string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.createLocked(ctx, concept, stream)
 }
 
-func (r *revisioned) UpdateConcept(ctx context.Context, concept fw.Concept, stream, base string) (string, error) {
+func (r *revisioned) UpdateConcept(ctx context.Context, concept termtypes.Concept, stream, base string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	current, ok, err := r.Store.GetConcept(ctx, concept.ID)
@@ -106,11 +108,11 @@ func (r *revisioned) UpdateConcept(ctx context.Context, concept fw.Concept, stre
 	return rev, nil
 }
 
-func (r *revisioned) AddConcept(ctx context.Context, concept fw.Concept) error {
+func (r *revisioned) AddConcept(ctx context.Context, concept termtypes.Concept) error {
 	return r.AddConceptWithStream(ctx, concept, "")
 }
 
-func (r *revisioned) AddConceptWithStream(ctx context.Context, concept fw.Concept, stream string) error {
+func (r *revisioned) AddConceptWithStream(ctx context.Context, concept termtypes.Concept, stream string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	_, err := r.createLocked(ctx, concept, stream)

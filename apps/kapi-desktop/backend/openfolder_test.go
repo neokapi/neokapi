@@ -7,11 +7,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -275,9 +276,9 @@ func TestAFolderStaysUntouchedUntilItsRecipeIsWritten(t *testing.T) {
 	// Context written while the recipe is not on disk.
 	before, err := app.hostEngine().Projector(ctx, dir)
 	require.NoError(t, err)
-	require.NoError(t, before.Terms().AddConcept(ctx, terms.Concept{
+	require.NoError(t, before.Terms().AddConcept(ctx, termtypes.Concept{
 		ID:    "c-before",
-		Terms: []terms.Term{{Text: "sign in", Locale: "en", Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "sign in", Locale: "en", Status: model.TermPreferred}},
 	}))
 	key := app.getOpenProject(tab.ID).workspaceKey
 	app.CloseProject(tab.ID)

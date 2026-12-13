@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -159,7 +161,7 @@ func TestEvaluateChangeSet_RelationGuidanceChangeAffectsWithoutViolation(t *test
 
 	e := NewEngine(bs, tb, nil)
 	ops := []ChangeSetOp{
-		mustOp(t, 0, OpRelationAdd, RelationAddPayload{Relation: terms.ConceptRelation{
+		mustOp(t, 0, OpRelationAdd, RelationAddPayload{Relation: termtypes.ConceptRelation{
 			ID: "r1", SourceID: "old", TargetID: "new", RelationType: graph.LabelUseInstead,
 		}}),
 	}

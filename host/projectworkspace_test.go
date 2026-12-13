@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -13,7 +15,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // seedProjectStore opens a project's store the way a command does, through an
@@ -68,9 +69,9 @@ func TestWorkspace_TwoCheckoutsOfOneProjectShareTheirContext(t *testing.T) {
 	assert.Equal(t, dbA.ContextPath(), dbB.ContextPath(), "one project, one context store")
 	assert.NotEqual(t, dbA.Path(), dbB.Path(), "each checkout keeps its own projection")
 
-	require.NoError(t, dbA.Terms().AddConcept(ctx, terms.Concept{
+	require.NoError(t, dbA.Terms().AddConcept(ctx, termtypes.Concept{
 		ID:    "c1",
-		Terms: []terms.Term{{Text: "content memory", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "content memory", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 	}))
 	has, err := dbB.HasTerms(ctx)
 	require.NoError(t, err)

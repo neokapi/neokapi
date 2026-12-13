@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -13,19 +15,19 @@ import (
 	"github.com/neokapi/neokapi/core/storage"
 )
 
-func dntKapiConcept() Concept {
-	return Concept{
+func dntKapiConcept() termtypes.Concept {
+	return termtypes.Concept{
 		ID:             "kapi",
 		Definition:     "The command-line tool.",
 		DoNotTranslate: true,
-		Terms:          []Term{{Text: "kapi", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "kapi", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 	}
 }
 
-func dntSaveConcept() Concept {
-	return Concept{
+func dntSaveConcept() termtypes.Concept {
+	return termtypes.Concept{
 		ID: "save",
-		Terms: []Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Enregistrer", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},
@@ -40,7 +42,7 @@ func dntStore(t *testing.T) *SQLiteStore {
 	return tb
 }
 
-func dntFlags(concepts []Concept) map[string]bool {
+func dntFlags(concepts []termtypes.Concept) map[string]bool {
 	flags := map[string]bool{}
 	for _, c := range concepts {
 		flags[c.ID] = c.DoNotTranslate

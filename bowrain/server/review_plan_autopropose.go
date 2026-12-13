@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/expand"
 )
 
@@ -127,7 +128,7 @@ func (s *Server) subscribeTermProposals() {
 // termProposalsWaiting counts the concept and language pairs of the project
 // waiting for a proposed term (termcandidate.NeedsTranslation), over the
 // concepts that apply in the project (termscope.AppliesIn).
-func termProposalsWaiting(concepts []terms.Concept, proj *platstore.Project) int {
+func termProposalsWaiting(concepts []termtypes.Concept, proj *platstore.Project) int {
 	n := 0
 	for i := range concepts {
 		if !termscope.AppliesIn(concepts[i], proj.ID) {
@@ -230,7 +231,7 @@ func (s *Server) planProposals(ctx context.Context, wsID, wsSlug string, proj *p
 // does. It starts none when the term declares forms already, or when the
 // workspace cannot pay for the call. A failure is logged and costs only the
 // forms: the keep stands.
-func (s *Server) expandFormsAfterKeep(c *echo.Context, src deckSource, concept terms.Concept, locale model.LocaleID) string {
+func (s *Server) expandFormsAfterKeep(c *echo.Context, src deckSource, concept termtypes.Concept, locale model.LocaleID) string {
 	ctx := c.Request().Context()
 	if s.ContextScanStore == nil || s.ContextScanQueue == nil {
 		return ""
@@ -240,7 +241,7 @@ func (s *Server) expandFormsAfterKeep(c *echo.Context, src deckSource, concept t
 		Locales:      []model.LocaleID{locale},
 		Concepts:     []string{concept.ID},
 	}
-	if expand.Count([]terms.Concept{concept}, opts) == 0 {
+	if expand.Count([]termtypes.Concept{concept}, opts) == 0 {
 		return ""
 	}
 	if reason, _ := s.termScanBlocked(ctx, src.wsID, src.wsSlug); reason != "" {

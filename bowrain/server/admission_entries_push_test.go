@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
@@ -21,7 +23,6 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // pushCommitEntries are the push commit: its ledger part (S2), terms part
@@ -132,7 +133,7 @@ func driveS2Ledger(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	}
 	f.concepts = append(f.concepts, id)
 	op := newOp(t)(projector.TermsWrite(key, time.Now(), projector.Origin{By: "apply"},
-		projector.TermsChange{PutConcepts: []terms.Concept{mxConcept(id, "edited")}}))
+		projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "edited")}}))
 	ops := []workspace.Op{op}
 	if c.Principal == pForgedVerdict {
 		ops = append(ops, newOp(t)(workspace.GateVerdict(key, time.Now(), []string{op.ID})))
@@ -149,7 +150,7 @@ func driveS2ServerSegment(t *testing.T, env *matrixEnv, c matrixCell) cellResult
 	id := "mx-s2s-" + env.cellSuffix()
 	f.concepts = append(f.concepts, id)
 	op := newOp(t)(projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"},
-		projector.TermsChange{PutConcepts: []terms.Concept{mxConcept(id, "edited")}}))
+		projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "edited")}}))
 	if routeOutcome(env.commitOps(t, c.Principal, f, f.A, termslog.Writer, op)) == outRefused {
 		return env.result(t, f, outRefused)
 	}

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -40,15 +42,15 @@ func TestSQLiteStore_StreamBlindReadsExcludeShadows(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = tb.Close() })
 
-	live := Concept{ID: "live", Terms: []Term{{Text: "widget", Locale: "en-US", Status: model.TermAdmitted}}}
+	live := termtypes.Concept{ID: "live", Terms: []termtypes.Term{{Text: "widget", Locale: "en-US", Status: model.TermAdmitted}}}
 	require.NoError(t, tb.AddConcept(ctx, live))
 
-	shadow := Concept{
+	shadow := termtypes.Concept{
 		ID:    ShadowIDPrefix + ":c:cs1:branch:live",
-		Terms: []Term{{Text: "widget", Locale: "en-US", Status: model.TermForbidden}},
+		Terms: []termtypes.Term{{Text: "widget", Locale: "en-US", Status: model.TermForbidden}},
 	}
 	require.NoError(t, tb.AddConceptWithStream(ctx, shadow, "branch"))
-	require.NoError(t, tb.AddRelationWithStream(ctx, ConceptRelation{
+	require.NoError(t, tb.AddRelationWithStream(ctx, termtypes.ConceptRelation{
 		ID: ShadowIDPrefix + ":r:cs1:branch:r1", SourceID: shadow.ID, TargetID: shadow.ID,
 		RelationType: graph.LabelUseInstead,
 	}, "branch"))

@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +32,7 @@ func TestHandleCheckVoice_WholeWordAndConceptID(t *testing.T) {
 	require.NoError(t, srv.VoiceStore.CreateProfile(ctx, profile))
 	tb, err := srv.wsStores.getTerms(t.Context(), "check")
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "c-use", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-use", Terms: []termtypes.Term{
 		{Text: "adopt", Locale: "en", Status: model.TermPreferred},
 		{Text: "use", Locale: "en", Status: model.TermForbidden},
 	}}))

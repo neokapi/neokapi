@@ -5,16 +5,17 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // conceptInfoAt is a concept on the read API with the revision it was read
 // at, which an editor sends back as its base revision.
-func conceptInfoAt(concept terms.Concept, revision string) ConceptInfoResponse {
+func conceptInfoAt(concept termtypes.Concept, revision string) ConceptInfoResponse {
 	info := editorConceptToInfo(concept)
 	info.Revision = revision
 	return info

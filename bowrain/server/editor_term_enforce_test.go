@@ -3,6 +3,8 @@ package server
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/core/model"
@@ -38,10 +40,10 @@ func TestEditorTermEnforce(t *testing.T) {
 
 	// In-memory terms seeded with software → logiciel (approved).
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:     "c1",
 		Domain: "IT",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "software", Locale: "en", Status: model.TermApproved},
 			{Text: "logiciel", Locale: "fr", Status: model.TermApproved},
 		},
@@ -84,9 +86,9 @@ func TestEditorTermEnforcePasses(t *testing.T) {
 	require.NoError(t, cs.StoreBlocksForItem(ctx, "p1", "main", "hello.txt", []*model.Block{b}))
 
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c1", Domain: "IT",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "software", Locale: "en", Status: model.TermApproved},
 			{Text: "logiciel", Locale: "fr", Status: model.TermApproved},
 		},

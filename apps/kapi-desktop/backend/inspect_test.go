@@ -7,11 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -51,10 +52,10 @@ vocabulary:
 	seedApp := &host.App{}
 	seedDB, err := seedApp.ProjectDB(context.Background(), dir)
 	require.NoError(t, err)
-	require.NoError(t, seedDB.Terms().AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, seedDB.Terms().AddConcept(context.Background(), termtypes.Concept{
 		ID:     "c1",
 		Domain: "ui",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "dashboard", Locale: model.LocaleID("en"), Status: model.TermPreferred},
 			{Text: "tableau de bord", Locale: model.LocaleID("fr"), Status: model.TermPreferred},
 		},

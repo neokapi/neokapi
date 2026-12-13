@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/memory"
@@ -189,10 +191,10 @@ func TestMemory_AnnotateEntities_ResolvesConceptID(t *testing.T) {
 	tbPath := filepath.Join(t.TempDir(), "tb.db")
 	tb, err := terms.NewSQLiteStore(tbPath)
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:     "concept-acme",
 		Domain: "brand",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Acme", Locale: "en-US", Status: model.TermApproved},
 			{Text: "Acme", Locale: "fr-FR", Status: model.TermApproved},
 		},
@@ -243,9 +245,9 @@ func TestMemory_ResolveEntityConcepts(t *testing.T) {
 	tbPath := filepath.Join(t.TempDir(), "tb.db")
 	tb, err := terms.NewSQLiteStore(tbPath)
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "concept-widget",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Widget", Locale: "en-US", Status: model.TermApproved},
 		},
 	}))

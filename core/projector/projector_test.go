@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,7 +24,6 @@ import (
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 )
 
 const key = workspace.ProjectKey("prj_docs")
@@ -72,8 +73,8 @@ func (l personLog) RecordIf(ctx context.Context, expect []workspace.Expect, ops 
 	return l.Workspace.RecordIf(ctx, expect, out...)
 }
 
-func concept(id, text string, status model.TermStatus) terms.Concept {
-	return terms.Concept{ID: id, Terms: []terms.Term{{Text: text, Locale: "en", Status: status}}}
+func concept(id, text string, status model.TermStatus) termtypes.Concept {
+	return termtypes.Concept{ID: id, Terms: []termtypes.Term{{Text: text, Locale: "en", Status: status}}}
 }
 
 func entry(id, source, target string) memory.Entry {
@@ -100,7 +101,7 @@ func writeMixedLog(t *testing.T, p *projector.Projector, n int) {
 
 	require.NoError(t, tb.AddConcept(ctx, concept("c-quickcast", "Quickcast", model.TermPreferred)))
 	require.NoError(t, tb.AddConcept(ctx, concept("c-quick-cast", "Quick cast", model.TermForbidden)))
-	require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+	require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 		ID: "r1", SourceID: "c-quick-cast", TargetID: "c-quickcast", RelationType: graph.LabelBroader,
 	}))
 	edited := concept("c-quickcast", "Quickcast", model.TermPreferred)

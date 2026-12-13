@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/graph"
@@ -125,7 +127,7 @@ func conceptSyncServer(t *testing.T) (*httptest.Server, *conceptSyncRecorder) {
 			ID:         "c-cta",
 			Domain:     "ui",
 			Definition: "Call to action.",
-			Source:     terms.TermSourceBrandVocabulary,
+			Source:     termtypes.TermSourceBrandVocabulary,
 			Advisory:   true,
 			Terms: []apiclient.TermInfo{
 				{Text: "Get started", Locale: "en", Status: "approved", CompetitorTerm: true, Validity: &graph.Validity{Tags: map[string]string{"market": "UK"}}},
@@ -134,7 +136,7 @@ func conceptSyncServer(t *testing.T) (*httptest.Server, *conceptSyncRecorder) {
 			UpdatedAt: "2026-01-02T10:00:00Z",
 		},
 	}
-	relation := terms.ConceptRelation{
+	relation := termtypes.ConceptRelation{
 		ID:           "r-1",
 		SourceID:     "c-greeting",
 		TargetID:     "c-cta",
@@ -149,10 +151,10 @@ func conceptSyncServer(t *testing.T) (*httptest.Server, *conceptSyncRecorder) {
 	mux.HandleFunc("GET /api/v1/{ws}/concepts/{cid}/relations", func(w http.ResponseWriter, r *http.Request) {
 		cid := r.PathValue("cid")
 		if cid == relation.SourceID || cid == relation.TargetID {
-			_ = json.NewEncoder(w).Encode([]terms.ConceptRelation{relation})
+			_ = json.NewEncoder(w).Encode([]termtypes.ConceptRelation{relation})
 			return
 		}
-		_ = json.NewEncoder(w).Encode([]terms.ConceptRelation{})
+		_ = json.NewEncoder(w).Encode([]termtypes.ConceptRelation{})
 	})
 
 	// Writes — recorded, not applied.
@@ -244,7 +246,7 @@ func pullInto(t *testing.T, srv *httptest.Server) (*terms.SQLiteStore, *bproject
 
 // editConcept applies mutate to the named concept and upserts it, simulating a
 // local edit between pull and push.
-func editConcept(t *testing.T, tb terms.Store, conceptID string, mutate func(*terms.Concept)) {
+func editConcept(t *testing.T, tb terms.Store, conceptID string, mutate func(*termtypes.Concept)) {
 	t.Helper()
 	c, ok, err := tb.GetConcept(context.Background(), conceptID)
 	require.NoError(t, err)
@@ -279,7 +281,7 @@ func TestPullConceptsWritesTermsAndBaseline(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	assert.True(t, stored.Advisory)
-	assert.Equal(t, terms.TermSourceBrandVocabulary, stored.Source)
+	assert.Equal(t, termtypes.TermSourceBrandVocabulary, stored.Source)
 	require.Len(t, stored.Terms, 1)
 	assert.True(t, stored.Terms[0].CompetitorTerm)
 	assert.Equal(t, &graph.Validity{Tags: map[string]string{"market": "UK"}}, stored.Terms[0].Validity)
@@ -323,7 +325,7 @@ func TestPlanConceptsOrdinaryEditAppliesDirectly(t *testing.T) {
 	tb, baseline := pullInto(t, srv)
 
 	// Ordinary edit: change a definition.
-	editConcept(t, tb, "c-cta", func(c *terms.Concept) {
+	editConcept(t, tb, "c-cta", func(c *termtypes.Concept) {
 		c.Definition = "Primary call to action."
 	})
 
@@ -355,7 +357,7 @@ func TestPlanConceptsGovernedEditProposesChangeSet(t *testing.T) {
 	tb, baseline := pullInto(t, srv)
 
 	// Governed edit: ban a term (approved → forbidden).
-	editConcept(t, tb, "c-greeting", func(c *terms.Concept) {
+	editConcept(t, tb, "c-greeting", func(c *termtypes.Concept) {
 		for i := range c.Terms {
 			if c.Terms[i].Text == "Hi" {
 				c.Terms[i].Status = model.TermForbidden
@@ -407,11 +409,11 @@ func TestPlanConceptsNewConceptCreatesDirectly(t *testing.T) {
 	tb, baseline := pullInto(t, srv)
 
 	// A brand-new local concept with only proposed terms → ordinary create.
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:         "c-new",
 		Domain:     "ui",
 		Definition: "A freshly minted concept.",
-		Terms:      []terms.Term{{Text: "Widget", Locale: "en", Status: model.TermProposed}},
+		Terms:      []termtypes.Term{{Text: "Widget", Locale: "en", Status: model.TermProposed}},
 	}))
 
 	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
@@ -499,7 +501,7 @@ func TestConceptPull_BaselineSurvivesConnectorCloseThenPushReadsIt(t *testing.T)
 	// concept push is not inert after a pull.
 	projTerms, err := projectTerms(t.Context(), proj)
 	require.NoError(t, err)
-	editConcept(t, projTerms, "c-cta", func(c *terms.Concept) {
+	editConcept(t, projTerms, "c-cta", func(c *termtypes.Concept) {
 		c.Definition = "Primary call to action."
 	})
 

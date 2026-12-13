@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,7 +23,6 @@ import (
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // These cases pin what the endpoint hands a surface, layer by layer, and what
@@ -84,7 +85,7 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	require.NoError(t, terr)
 	seedTermUnificationConcepts(t, tb)
 	// A word rule on the source language: the workspace forbids "leverage".
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "c-leverage", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-leverage", Terms: []termtypes.Term{
 		{Text: "use", Locale: "en", Status: model.TermPreferred},
 		{Text: "leverage", Locale: "en", Status: model.TermForbidden},
 	}}))

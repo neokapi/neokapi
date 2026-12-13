@@ -5,12 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // xliff2Fixture is an XLIFF 2 document with one unit per check family, in
@@ -74,11 +75,11 @@ func TestCheckXLIFF2ChecksEachFamily(t *testing.T) {
 	src := writeCheckInput(t, dir, "app.xlf", xliff2Fixture)
 	store := filepath.Join(dir, "terms.db")
 	writeNamedTermsStore(t, store,
-		terms.Concept{ID: "dashboard", Terms: []terms.Term{
+		termtypes.Concept{ID: "dashboard", Terms: []termtypes.Term{
 			{Text: "dashboard", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "tableau de bord", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		}},
-		terms.Concept{ID: "sign-in", Terms: []terms.Term{
+		termtypes.Concept{ID: "sign-in", Terms: []termtypes.Term{
 			{Text: "sign in", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "log in", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 		}},

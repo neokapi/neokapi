@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -59,7 +61,7 @@ func TestVoiceVocabCanaries(t *testing.T) {
 	forbidden.Style.ProhibitedPatterns = []coreprofile.Pattern{{Regex: `(?i)\bsimply\b`}}
 
 	store := terms.NewInMemoryStore(terms.WithMaxConcepts(0))
-	require.NoError(t, store.AddConcept(ctx, terms.Concept{ID: "c1", Terms: []terms.Term{
+	require.NoError(t, store.AddConcept(ctx, termtypes.Concept{ID: "c1", Terms: []termtypes.Term{
 		{Text: "whitelist", Locale: "en", Status: model.TermForbidden},
 		{Text: "allowlist", Locale: "en", Status: model.TermPreferred},
 	}}))
@@ -119,9 +121,9 @@ func TestVoiceVocabCanaries_NothingToCatch(t *testing.T) {
 	toneOnly := &coreprofile.VoiceProfile{ID: "tone"}
 	toneOnly.Tone.Personality = []string{"plain"}
 	onlyPreferred := terms.NewInMemoryStore(terms.WithMaxConcepts(0))
-	require.NoError(t, onlyPreferred.AddConcept(ctx, terms.Concept{ID: "c", Terms: []terms.Term{{Text: "allowlist", Locale: "en", Status: model.TermPreferred}}}))
+	require.NoError(t, onlyPreferred.AddConcept(ctx, termtypes.Concept{ID: "c", Terms: []termtypes.Term{{Text: "allowlist", Locale: "en", Status: model.TermPreferred}}}))
 	otherLanguage := terms.NewInMemoryStore(terms.WithMaxConcepts(0))
-	require.NoError(t, otherLanguage.AddConcept(ctx, terms.Concept{ID: "c", Terms: []terms.Term{{Text: "svarteliste", Locale: "nb", Status: model.TermForbidden}}}))
+	require.NoError(t, otherLanguage.AddConcept(ctx, termtypes.Concept{ID: "c", Terms: []termtypes.Term{{Text: "svarteliste", Locale: "nb", Status: model.TermForbidden}}}))
 
 	for name, tool := range map[string]*VoiceVocabCheckTool{
 		"a tone-only profile":           NewVoiceVocabCheckTool(toneOnly, nil),

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextgraph"
 	coreg "github.com/neokapi/neokapi/core/graph"
@@ -15,7 +17,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
 	graphstore "github.com/neokapi/neokapi/host/storage/graph"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -51,9 +52,9 @@ func graphFixture(t *testing.T, a *App, root string, blocks []graphFixtureBlock)
 	}
 	require.NoError(t, sess.Commit())
 
-	require.NoError(t, db.Terms().AddConcept(ctx, terms.Concept{
+	require.NoError(t, db.Terms().AddConcept(ctx, termtypes.Concept{
 		ID: "c-memory", Domain: "product",
-		Terms: []terms.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
 	}))
 }
 

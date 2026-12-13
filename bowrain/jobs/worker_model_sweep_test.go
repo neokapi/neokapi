@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -79,9 +81,9 @@ func TestModelSweep_EndToEnd(t *testing.T) {
 	// plumbing without depending on prompt adherence a stub cannot offer.
 	tb, err := sqlterms.NewPostgresStoreFromDB(db, wsSlug)
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c-save",
-		Terms: []fwterms.Term{
+		Terms: []termtypes.Term{
 			{Text: "save", Locale: "en", Status: model.TermPreferred},
 			{Text: "enregistrer", Locale: "fr", Status: model.TermPreferred},
 		},

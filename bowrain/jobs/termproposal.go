@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -55,7 +57,7 @@ type TermProposalSummary struct {
 
 // termProposalTarget is one concept waiting for a term in one language.
 type termProposalTarget struct {
-	concept terms.Concept
+	concept termtypes.Concept
 	locale  model.LocaleID
 	reach   int
 }
@@ -63,7 +65,7 @@ type termProposalTarget struct {
 // termProposalTargets lists the concept and language pairs of the project
 // that wait for a proposal (termcandidate.NeedsTranslation), widest reach
 // first. only, when non-empty, narrows it to those concept ids.
-func termProposalTargets(concepts []terms.Concept, project *platstore.Project, only []string) []termProposalTarget {
+func termProposalTargets(concepts []termtypes.Concept, project *platstore.Project, only []string) []termProposalTarget {
 	source := sourceLocale(project)
 	var out []termProposalTarget
 	for _, cp := range concepts {
@@ -254,7 +256,7 @@ func fileTermProposals(ctx context.Context, tb terms.Terminology, source, target
 	for _, a := range answers {
 		// Filed on the concept as it stands when written, so a person's edit
 		// saved while the job ran stays (sqlterms.Rederive).
-		_, wrote, err := sqlterms.Rederive(ctx, w, a.ID, "", func(cp terms.Concept, exists bool) (terms.Concept, bool, error) {
+		_, wrote, err := sqlterms.Rederive(ctx, w, a.ID, "", func(cp termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
 			if !exists {
 				return cp, false, nil
 			}

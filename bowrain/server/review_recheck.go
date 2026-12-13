@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -148,7 +150,7 @@ func (s *Server) recheckConceptViolations(ctx context.Context, wsID string, conc
 	// neither, such as one whose definition changed, cannot be violated. Nor can
 	// a concept deleted between the event and this read.
 	type checked struct {
-		concept terms.Concept
+		concept termtypes.Concept
 		// A terms store holding only this concept, as ConceptUsage uses
 		// behind GET /concepts/:cid/blast-radius, so a target that trips only
 		// an older, unrelated term is not swept up.
@@ -428,7 +430,7 @@ func (s *Server) workspaceTermsByID(ctx context.Context, wsID string) (terms.Sto
 
 // conceptHasForbiddenTerm reports whether a concept carries a forbidden or
 // competitor term, the only kind a target violates by containing it.
-func conceptHasForbiddenTerm(c terms.Concept) bool {
+func conceptHasForbiddenTerm(c termtypes.Concept) bool {
 	for _, term := range c.Terms {
 		if term.Status == model.TermForbidden || term.CompetitorTerm {
 			return true
@@ -442,7 +444,7 @@ func conceptHasForbiddenTerm(c terms.Concept) bool {
 // it by absence. It lets the re-check skip the workspace for a concept nothing
 // can violate. The per-block check (blockTermCompliance) narrows the mandate
 // to the target locale.
-func conceptHasMandatedTerm(c terms.Concept) bool {
+func conceptHasMandatedTerm(c termtypes.Concept) bool {
 	for _, term := range c.Terms {
 		if term.Status == model.TermPreferred || term.Status == model.TermApproved {
 			return true

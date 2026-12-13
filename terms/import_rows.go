@@ -9,6 +9,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -19,7 +21,7 @@ type ImportRow struct {
 	// a JSON or TBX file.
 	Row int
 	// Concept is the concept as the file states it.
-	Concept Concept
+	Concept termtypes.Concept
 	// IDGiven reports that the file names the concept's id: a concept_id
 	// column, a JSON id, or a TBX entry id. Otherwise the id is ImportID of
 	// SourceTerm, so the same file imported twice names the same concepts.
@@ -97,7 +99,7 @@ func ParseCSV(reader io.Reader, opts CSVImportOptions) ([]ImportRow, error) {
 		}
 
 		var (
-			concept Concept
+			concept termtypes.Concept
 			ok      bool
 		)
 		if opts.Monolingual {
@@ -141,7 +143,7 @@ func ParseJSON(reader io.Reader) ([]ImportRow, error) {
 
 // rowOf is the import row of a concept read from a file whose entries name
 // their id or not, known by its first term.
-func rowOf(position int, concept Concept) ImportRow {
+func rowOf(position int, concept termtypes.Concept) ImportRow {
 	row := ImportRow{Row: position, IDGiven: concept.ID != ""}
 	if len(concept.Terms) > 0 {
 		row.SourceTerm = strings.TrimSpace(concept.Terms[0].Text)

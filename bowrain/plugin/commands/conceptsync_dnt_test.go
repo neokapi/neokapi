@@ -7,12 +7,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/model"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // TestConceptSync_DoNotTranslateTravelsGoverned pulls a do-not-translate
@@ -45,11 +46,11 @@ func TestConceptSync_DoNotTranslateTravelsGoverned(t *testing.T) {
 	require.True(t, ok)
 	assert.True(t, pulled.DoNotTranslate, "a pull keeps the flag")
 
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:             "c-new",
 		Domain:         "product",
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "Bowrain", Locale: "en", Status: model.TermProposed}},
+		Terms:          []termtypes.Term{{Text: "Bowrain", Locale: "en", Status: model.TermProposed}},
 	}))
 	pulled.DoNotTranslate = false
 	require.NoError(t, tb.AddConcept(ctx, pulled))

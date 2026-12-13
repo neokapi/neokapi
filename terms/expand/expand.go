@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
@@ -57,7 +59,7 @@ type expansionAsk struct {
 
 // Count counts the terms Propose would ask about, so a caller
 // can skip building a provider when there are none.
-func Count(concepts []terms.Concept, opts Options) int {
+func Count(concepts []termtypes.Concept, opts Options) int {
 	_, asks := expansionAsks(concepts, opts)
 	n := 0
 	for _, a := range asks {
@@ -69,7 +71,7 @@ func Count(concepts []terms.Concept, opts Options) int {
 // expansionAsks selects the terms to ask about, grouped by locale in first-seen
 // order. A do-not-translate concept's terms are names that stay as written, so
 // they are never selected.
-func expansionAsks(concepts []terms.Concept, opts Options) ([]model.LocaleID, map[model.LocaleID][]expansionAsk) {
+func expansionAsks(concepts []termtypes.Concept, opts Options) ([]model.LocaleID, map[model.LocaleID][]expansionAsk) {
 	var order []model.LocaleID
 	byLocale := map[model.LocaleID][]expansionAsk{}
 	for _, c := range concepts {
@@ -116,7 +118,7 @@ func selectedForExpansion(loc model.LocaleID, opts Options) bool {
 // asked about). One more filter applies here: a form spelled the same as another
 // term in the same language is dropped, because that word would then be a use of
 // two entries.
-func Propose(ctx context.Context, p aiprovider.LLMProvider, concepts []terms.Concept, opts Options) ([]Proposal, error) {
+func Propose(ctx context.Context, p aiprovider.LLMProvider, concepts []termtypes.Concept, opts Options) ([]Proposal, error) {
 	spellings := map[string]map[string]string{}
 	for _, c := range concepts {
 		for _, t := range c.Terms {
@@ -178,7 +180,7 @@ func Propose(ctx context.Context, p aiprovider.LLMProvider, concepts []terms.Con
 // Apply writes each proposal's forms onto its term, and returns
 // the ids of the concepts that changed and how many terms did. A term that
 // already declares forms keeps them unless overwrite is set.
-func Apply(concepts []terms.Concept, proposals []Proposal, overwrite bool) (map[string]bool, int) {
+func Apply(concepts []termtypes.Concept, proposals []Proposal, overwrite bool) (map[string]bool, int) {
 	type key struct {
 		conceptID string
 		locale    model.LocaleID

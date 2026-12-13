@@ -5,6 +5,8 @@ import (
 	"math"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
@@ -79,8 +81,8 @@ func TestLookupUsesFirstEligibleTierAndProjectScope(t *testing.T) {
 			for _, row := range []struct{ id, project, text string }{
 				{"shared", "", "alert"}, {"local", "here", "alert"}, {"other", "there", "alerts"},
 			} {
-				require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
-					ID: row.id, ProjectID: row.project, Terms: []terms.Term{{Text: row.text, Locale: "en"}},
+				require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
+					ID: row.id, ProjectID: row.project, Terms: []termtypes.Term{{Text: row.text, Locale: "en"}},
 				}))
 			}
 			for _, tc := range []struct {
@@ -113,8 +115,8 @@ func TestLookupPropagatesUnreadableCandidateConcept(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, tb.Close()) })
 	for _, id := range []string{"healthy", "unreadable"} {
-		require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
-			ID: id, Terms: []terms.Term{{Text: "alert", Locale: "en"}},
+		require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
+			ID: id, Terms: []termtypes.Term{{Text: "alert", Locale: "en"}},
 		}))
 	}
 	corruptProperties(t, tb, "unreadable")
@@ -137,17 +139,17 @@ func TestFuzzyCandidateLimitAgreesAcrossStores(t *testing.T) {
 	t.Cleanup(func() { _ = sqlite.Close() })
 	inmem := terms.NewInMemoryStore()
 
-	var concepts []terms.Concept
+	var concepts []termtypes.Concept
 	// More rows than the limit, one character longer than the query, and too
 	// far from it to score.
 	for i := range terms.FuzzyCandidateLimit + 50 {
-		concepts = append(concepts, terms.Concept{ID: fmt.Sprintf("n-%04d", i), Terms: []terms.Term{{Text: fmt.Sprintf("zz%04dqqq", i), Locale: "en"}}})
+		concepts = append(concepts, termtypes.Concept{ID: fmt.Sprintf("n-%04d", i), Terms: []termtypes.Term{{Text: fmt.Sprintf("zz%04dqqq", i), Locale: "en"}}})
 	}
 	// A match of the query's length, which the order keeps.
-	concepts = append(concepts, terms.Concept{ID: "z-same", Terms: []terms.Term{{Text: "notifyer", Locale: "en"}}})
+	concepts = append(concepts, termtypes.Concept{ID: "z-same", Terms: []termtypes.Term{{Text: "notifyer", Locale: "en"}}})
 	// A match one character longer, ordered after the rows above and so past
 	// the limit.
-	concepts = append(concepts, terms.Concept{ID: "z-longer", Terms: []terms.Term{{Text: "notifiers", Locale: "en"}}})
+	concepts = append(concepts, termtypes.Concept{ID: "z-longer", Terms: []termtypes.Term{{Text: "notifiers", Locale: "en"}}})
 	for _, c := range concepts {
 		require.NoError(t, sqlite.AddConcept(ctx, c))
 		require.NoError(t, inmem.AddConcept(ctx, c))

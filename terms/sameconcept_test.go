@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,14 +16,14 @@ import (
 // leaves its updated_at where it was; a changed concept moves it.
 func TestAddConcept_UnchangedKeepsItsTimestamp(t *testing.T) {
 	type conceptStore interface {
-		AddConcept(context.Context, Concept) error
-		GetConcept(context.Context, string) (Concept, bool, error)
+		AddConcept(context.Context, termtypes.Concept) error
+		GetConcept(context.Context, string) (termtypes.Concept, bool, error)
 	}
 	stores := map[string]conceptStore{"memory": NewInMemoryStore(), "sqlite": dntStore(t)}
 	for name, store := range stores {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
-			c := Concept{ID: "c1", Definition: "The product", Terms: []Term{{Text: "Fernwell Ledger", Locale: "en", Status: model.TermPreferred}}}
+			c := termtypes.Concept{ID: "c1", Definition: "The product", Terms: []termtypes.Term{{Text: "Fernwell Ledger", Locale: "en", Status: model.TermPreferred}}}
 			require.NoError(t, store.AddConcept(ctx, c))
 			first, _, err := store.GetConcept(ctx, "c1")
 			require.NoError(t, err)

@@ -7,12 +7,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/kbf"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/output"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,17 +34,17 @@ func occurrencesApp(t *testing.T) *App {
 	writer, err := a.Projector(t.Context(), root)
 	require.NoError(t, err)
 	tb := writer.Terms()
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:     "c-widget",
 		Domain: "product",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "widget", Locale: model.LocaleEnglish, Status: model.TermDeprecated},
 			{Text: "dings", Locale: "nb", Status: model.TermApproved},
 		},
 	}))
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:    "c-unused",
-		Terms: []terms.Term{{Text: "flywheel", Locale: model.LocaleEnglish}},
+		Terms: []termtypes.Term{{Text: "flywheel", Locale: model.LocaleEnglish}},
 	}))
 
 	db, err := a.ProjectDB(t.Context(), root)

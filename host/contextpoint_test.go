@@ -6,12 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -51,21 +52,21 @@ profiles:
 
 // pointConcepts is a small vocabulary with one preferred word, one retired word
 // with a replacement, and one whose retirement has already lapsed.
-func pointConcepts() []terms.Concept {
+func pointConcepts() []termtypes.Concept {
 	lapsed := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-	return []terms.Concept{
+	return []termtypes.Concept{
 		{
 			ID:         "c-memory",
 			Domain:     "product",
 			Definition: "The store of source/target pairs the loop reuses.",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "content memory", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: "translation memory", Locale: model.LocaleEnglish, Status: model.TermDeprecated},
 			},
 		},
 		{
 			ID: "c-widget",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "widget", Locale: model.LocaleEnglish, Status: model.TermForbidden,
 					Validity: &graph.Validity{ValidTo: &lapsed}},
 				{Text: "dings", Locale: model.LocaleID("nb"), Status: model.TermPreferred},

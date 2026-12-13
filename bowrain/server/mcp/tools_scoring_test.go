@@ -4,10 +4,11 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -130,13 +131,13 @@ func findingForTerm(findings []coreprofile.VoiceFinding, term string) bool {
 func wordRulesServer(t *testing.T) *MCPServer {
 	t.Helper()
 	tb := newTestTermsStore(t)
-	for _, c := range []terms.Concept{
-		{ID: "use", Terms: []terms.Term{
+	for _, c := range []termtypes.Concept{
+		{ID: "use", Terms: []termtypes.Term{
 			{Text: "use", Locale: "en", Status: model.TermPreferred},
 			{Text: "utilize", Locale: "en", Status: model.TermForbidden},
 		}},
-		{ID: "leverage", Terms: []terms.Term{{Text: "leverage", Locale: "en", Status: model.TermForbidden}}},
-		{ID: "globex", Terms: []terms.Term{{Text: "Globex", Locale: "en", Status: model.TermForbidden, CompetitorTerm: true}}},
+		{ID: "leverage", Terms: []termtypes.Term{{Text: "leverage", Locale: "en", Status: model.TermForbidden}}},
+		{ID: "globex", Terms: []termtypes.Term{{Text: "Globex", Locale: "en", Status: model.TermForbidden, CompetitorTerm: true}}},
 	} {
 		require.NoError(t, tb.AddConcept(t.Context(), c))
 	}

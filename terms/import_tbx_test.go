@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -81,7 +83,7 @@ const martifDoc = `<?xml version="1.0" encoding="UTF-8"?>
   </text>
 </martif>`
 
-func conceptByID(t *testing.T, tb Terminology, id string) Concept {
+func conceptByID(t *testing.T, tb Terminology, id string) termtypes.Concept {
 	t.Helper()
 	c, ok, err := tb.GetConcept(context.Background(), id)
 	require.NoError(t, err)
@@ -167,13 +169,13 @@ func TestImportTBX(t *testing.T) {
 		{
 			name:    "fallback domain and id prefix",
 			doc:     tbxBasicWellFormed,
-			opts:    TBXImportOptions{Domain: "fallback-domain", Source: TermSourceBrandVocabulary},
+			opts:    TBXImportOptions{Domain: "fallback-domain", Source: termtypes.TermSourceBrandVocabulary},
 			wantNum: 2,
 			check: func(t *testing.T, tb Terminology) {
 				// c2 has no subjectField, so the fallback domain applies.
 				c2 := conceptByID(t, tb, "c2")
 				assert.Equal(t, "fallback-domain", c2.Domain)
-				assert.Equal(t, TermSourceBrandVocabulary, c2.Source)
+				assert.Equal(t, termtypes.TermSourceBrandVocabulary, c2.Source)
 				// c1 declares its own subjectField, which wins over the fallback.
 				c1 := conceptByID(t, tb, "c1")
 				assert.Equal(t, "software", c1.Domain)
@@ -260,19 +262,19 @@ func TestImportTBXMalformed(t *testing.T) {
 
 func TestExportTBXRoundTrip(t *testing.T) {
 	src := NewInMemoryStore()
-	require.NoError(t, src.AddConcept(context.Background(), Concept{
+	require.NoError(t, src.AddConcept(context.Background(), termtypes.Concept{
 		ID:         "rt1",
 		Domain:     "software",
 		Definition: "A piece of software for editing text.",
-		Terms: []Term{
+		Terms: []termtypes.Term{
 			{Text: "text editor", Locale: "en", Status: model.TermPreferred, PartOfSpeech: "noun"},
 			{Text: "editor", Locale: "en", Status: model.TermAdmitted},
 			{Text: "éditeur de texte", Locale: "fr", Status: model.TermApproved, Gender: "masculine", Note: "common usage", Forms: []string{"éditeurs de texte"}},
 		},
 	}))
-	require.NoError(t, src.AddConcept(context.Background(), Concept{
+	require.NoError(t, src.AddConcept(context.Background(), termtypes.Concept{
 		ID: "rt2",
-		Terms: []Term{
+		Terms: []termtypes.Term{
 			{Text: "obsolete", Locale: "en", Status: model.TermDeprecated},
 			{Text: "banned", Locale: "en", Status: model.TermForbidden},
 			{Text: "draft", Locale: "en", Status: model.TermProposed},
@@ -315,18 +317,18 @@ func assertConceptsEquivalent(t *testing.T, a, b Terminology) {
 	}
 }
 
-func assertTermsEquivalent(t *testing.T, conceptID string, want, got []Term) {
+func assertTermsEquivalent(t *testing.T, conceptID string, want, got []termtypes.Term) {
 	t.Helper()
 	require.Len(t, got, len(want), "term count for %s", conceptID)
 
-	key := func(tm Term) string {
+	key := func(tm termtypes.Term) string {
 		return string(tm.Locale) + "|" + tm.Text
 	}
-	sortTerms := func(ts []Term) {
+	sortTerms := func(ts []termtypes.Term) {
 		sort.Slice(ts, func(i, j int) bool { return key(ts[i]) < key(ts[j]) })
 	}
-	w := append([]Term{}, want...)
-	g := append([]Term{}, got...)
+	w := append([]termtypes.Term{}, want...)
+	g := append([]termtypes.Term{}, got...)
 	sortTerms(w)
 	sortTerms(g)
 
@@ -343,9 +345,9 @@ func assertTermsEquivalent(t *testing.T, conceptID string, want, got []Term) {
 
 func TestExportTBXWritesFormsAsPrivateNotes(t *testing.T) {
 	tb := NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(context.Background(), Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:    "berth",
-		Terms: []Term{{Text: "Liegeplatz", Locale: "de", Status: model.TermPreferred, Forms: []string{"Liegeplätze", "Liegeplatzes"}}},
+		Terms: []termtypes.Term{{Text: "Liegeplatz", Locale: "de", Status: model.TermPreferred, Forms: []string{"Liegeplätze", "Liegeplatzes"}}},
 	}))
 	var buf bytes.Buffer
 	require.NoError(t, ExportTBX(context.Background(), tb, &buf, TBXExportOptions{}))
@@ -355,13 +357,13 @@ func TestExportTBXWritesFormsAsPrivateNotes(t *testing.T) {
 
 func TestExportTBXSourceLocaleFilter(t *testing.T) {
 	tb := NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(context.Background(), Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:    "has-en",
-		Terms: []Term{{Text: "hello", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "hello", Locale: "en", Status: model.TermApproved}},
 	}))
-	require.NoError(t, tb.AddConcept(context.Background(), Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:    "no-en",
-		Terms: []Term{{Text: "bonjour", Locale: "fr", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "bonjour", Locale: "fr", Status: model.TermApproved}},
 	}))
 
 	var buf bytes.Buffer

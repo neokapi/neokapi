@@ -3,6 +3,8 @@ package termcandidate
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -10,10 +12,10 @@ import (
 	"github.com/neokapi/neokapi/terms"
 )
 
-func keptConcept() terms.Concept {
-	return terms.Concept{
+func keptConcept() termtypes.Concept {
+	return termtypes.Concept{
 		ID:    "c1",
-		Terms: []terms.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}},
 	}
 }
 
@@ -26,7 +28,7 @@ func TestNeedsTranslation(t *testing.T) {
 	assert.False(t, NeedsTranslation(cp, "en", "en-GB"), "the source language is not a target")
 
 	cand := cp
-	cand.Terms = []terms.Term{{Text: "workspace", Locale: "en", Status: model.TermProposed}}
+	cand.Terms = []termtypes.Term{{Text: "workspace", Locale: "en", Status: model.TermProposed}}
 	assert.False(t, NeedsTranslation(cand, "en", "nb"), "a candidate is not a term yet")
 
 	dnt := cp
@@ -34,7 +36,7 @@ func TestNeedsTranslation(t *testing.T) {
 	assert.False(t, NeedsTranslation(dnt, "en", "nb"))
 
 	translated := cp
-	translated.Terms = append(translated.Terms, terms.Term{Text: "arbeidsområde", Locale: "nb", Status: model.TermPreferred})
+	translated.Terms = append(translated.Terms, termtypes.Term{Text: "arbeidsområde", Locale: "nb", Status: model.TermPreferred})
 	assert.False(t, NeedsTranslation(translated, "en", "nb"))
 
 	require.True(t, SetTranslation(&cp, "en", "nb", " arbeidsområde "))
@@ -58,7 +60,7 @@ func TestKeepTranslation(t *testing.T) {
 
 	// Keeping a text the locale already holds promotes it, and the
 	// earlier preferred term steps down.
-	cp.Terms = append(cp.Terms, terms.Term{Text: "Arbeidsområde", Locale: "nb", Status: model.TermAdmitted})
+	cp.Terms = append(cp.Terms, termtypes.Term{Text: "Arbeidsområde", Locale: "nb", Status: model.TermAdmitted})
 	KeepTranslation(&cp, "nb", "arbeidsområde")
 	require.Len(t, cp.Terms, 3)
 	assert.Equal(t, model.TermAdmitted, cp.Terms[1].Status)

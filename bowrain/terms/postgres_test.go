@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 
@@ -85,11 +87,11 @@ func TestPostgresTerms_IntegrationUpdate(t *testing.T) {
 
 	populatePgTB(t, tb)
 
-	updated := terms.Concept{
+	updated := termtypes.Concept{
 		ID:         "c1",
 		Domain:     "software-ui",
 		Definition: "Updated",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	}
@@ -189,30 +191,30 @@ func TestPostgresTerms_IntegrationInterfaceCompliance(t *testing.T) {
 func TestPostgresTerms_IntegrationAddConceptWithStream(t *testing.T) {
 	tb := openTestPostgresTerms(t)
 
-	mainConcept := terms.Concept{
+	mainConcept := termtypes.Concept{
 		ID:     "c-main",
 		Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "File", Locale: "en-US", Status: model.TermApproved},
 			{Text: "Datei", Locale: "de-DE", Status: model.TermApproved},
 		},
 	}
 	require.NoError(t, tb.AddConceptWithStream(t.Context(), mainConcept, "main"))
 
-	featureConcept := terms.Concept{
+	featureConcept := termtypes.Concept{
 		ID:     "c-feat",
 		Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Document", Locale: "en-US", Status: model.TermApproved},
 			{Text: "Dokument", Locale: "de-DE", Status: model.TermApproved},
 		},
 	}
 	require.NoError(t, tb.AddConceptWithStream(t.Context(), featureConcept, "feature/rebrand"))
 
-	wsConcept := terms.Concept{
+	wsConcept := termtypes.Concept{
 		ID:     "c-ws",
 		Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: "en-US", Status: model.TermApproved},
 			{Text: "Speichern", Locale: "de-DE", Status: model.TermApproved},
 		},
@@ -246,24 +248,24 @@ func TestPostgresTerms_IntegrationAddConceptWithStream(t *testing.T) {
 // its own.
 func seedTargetTermsFixture(t *testing.T, tb terms.Terminology) {
 	t.Helper()
-	for _, c := range []terms.Concept{
-		{ID: "c-enc", Domain: "security", Terms: []terms.Term{
+	for _, c := range []termtypes.Concept{
+		{ID: "c-enc", Domain: "security", Terms: []termtypes.Term{
 			{Text: "encryption", Locale: "en", Status: model.TermApproved},
 			{Text: "chiffrement", Locale: "fr", Status: model.TermApproved},
 			{Text: "cryptage", Locale: "fr", Status: model.TermForbidden},
 			{Text: "Verschlüsselung", Locale: "de", Status: model.TermApproved},
 		}},
-		{ID: "c-dash", Domain: "ui", Terms: []terms.Term{
+		{ID: "c-dash", Domain: "ui", Terms: []termtypes.Term{
 			{Text: "dashboard", Locale: "en", Status: model.TermApproved},
 		}},
-		{ID: "c-rival", Domain: "market", Terms: []terms.Term{
+		{ID: "c-rival", Domain: "market", Terms: []termtypes.Term{
 			{Text: "RivalCrypt", Locale: "en", Status: model.TermForbidden, CompetitorTerm: true},
 		}},
-		{ID: "c-crypto", Domain: "security", Terms: []terms.Term{
+		{ID: "c-crypto", Domain: "security", Terms: []termtypes.Term{
 			{Text: "crypto", Locale: "en", Status: model.TermForbidden},
 			{Text: "crypto", Locale: "fr", Status: model.TermForbidden},
 		}},
-		{ID: terms.ShadowIDPrefix + "c-enc", Domain: "security", Terms: []terms.Term{
+		{ID: terms.ShadowIDPrefix + "c-enc", Domain: "security", Terms: []termtypes.Term{
 			{Text: "encryption", Locale: "en", Status: model.TermApproved},
 			{Text: "codage", Locale: "fr", Status: model.TermApproved},
 		}},
@@ -273,7 +275,7 @@ func seedTargetTermsFixture(t *testing.T, tb terms.Terminology) {
 }
 
 // termsIn returns the texts of a concept's terms in one locale, sorted.
-func termsIn(c terms.Concept, loc model.LocaleID) []string {
+func termsIn(c termtypes.Concept, loc model.LocaleID) []string {
 	var out []string
 	for _, tm := range c.Terms {
 		if tm.Locale == loc {

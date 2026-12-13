@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,7 +17,7 @@ import (
 )
 
 // writeNamedTermsStore writes a standalone terms store holding concepts.
-func writeNamedTermsStore(t *testing.T, path string, concepts ...terms.Concept) {
+func writeNamedTermsStore(t *testing.T, path string, concepts ...termtypes.Concept) {
 	t.Helper()
 	store, err := terms.NewSQLiteStore(path)
 	require.NoError(t, err)
@@ -34,11 +36,11 @@ func TestCheckReadsANamedTermsStoreOutsideAProject(t *testing.T) {
 	dir := t.TempDir()
 	store := filepath.Join(dir, "terms.db")
 	writeNamedTermsStore(t, store,
-		terms.Concept{ID: "dashboard", Terms: []terms.Term{
+		termtypes.Concept{ID: "dashboard", Terms: []termtypes.Term{
 			{Text: "dashboard", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "tableau de bord", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		}},
-		terms.Concept{ID: "sign-in", Terms: []terms.Term{
+		termtypes.Concept{ID: "sign-in", Terms: []termtypes.Term{
 			{Text: "sign in", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "log in", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 		}},

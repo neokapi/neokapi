@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -18,7 +20,6 @@ import (
 	"github.com/neokapi/neokapi/core/contextgraph"
 	coreg "github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The read surface over the workspace context graph.
@@ -467,13 +468,13 @@ func conceptTermUses(in []contextgraph.TermUse) []ConceptTermUseResponse {
 // terminology. The graph says how the concept STANDS in a project; the terms
 // store is what says what to reach for instead, so the two are read together
 // rather than one being asked to hold the other's job.
-func (s *Server) conceptFor(ctx context.Context, wsSlug, conceptID string) (terms.Concept, bool, error) {
+func (s *Server) conceptFor(ctx context.Context, wsSlug, conceptID string) (termtypes.Concept, bool, error) {
 	if s.wsStores == nil {
-		return terms.Concept{}, false, nil
+		return termtypes.Concept{}, false, nil
 	}
 	tb, err := s.wsStores.getTerms(ctx, wsSlug)
 	if err != nil {
-		return terms.Concept{}, false, err
+		return termtypes.Concept{}, false, err
 	}
 	return tb.GetConcept(ctx, conceptID)
 }
@@ -481,7 +482,7 @@ func (s *Server) conceptFor(ctx context.Context, wsSlug, conceptID string) (term
 // replacementFor answers "then what should it say" for a project that reached
 // for a discouraged spelling: the concept's preferred term in the language the
 // discouraged one was recorded in, resolved at the same instant.
-func replacementFor(c terms.Concept, p contextgraph.ProjectUse, at coreg.Scope) string {
+func replacementFor(c termtypes.Concept, p contextgraph.ProjectUse, at coreg.Scope) string {
 	if !p.Discouraged {
 		return ""
 	}
@@ -500,7 +501,7 @@ func replacementFor(c terms.Concept, p contextgraph.ProjectUse, at coreg.Scope) 
 // It resolves the window as well as the status, because a preferred term whose
 // own window has not opened is not yet the answer to "say this instead", and
 // offering it would tell a writer to make a change that is itself out of force.
-func preferredTermAt(c terms.Concept, locale model.LocaleID, at coreg.Scope) string {
+func preferredTermAt(c termtypes.Concept, locale model.LocaleID, at coreg.Scope) string {
 	fallback := ""
 	for _, t := range c.Terms {
 		if locale != "" && t.Locale != locale {

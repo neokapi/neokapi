@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -20,7 +22,7 @@ type TBXImportOptions struct {
 	Domain string
 	// Source sets the TermSource for imported concepts ("terminology" or
 	// "brand_vocabulary"). Empty leaves it unset.
-	Source TermSource
+	Source termtypes.TermSource
 }
 
 // --- Permissive XML structures covering both TBX dialects ---------------------
@@ -134,7 +136,7 @@ func ParseTBX(reader io.Reader, opts TBXImportOptions) ([]ImportRow, error) {
 
 	var rows []ImportRow
 	for position, entry := range entries {
-		concept := Concept{
+		concept := termtypes.Concept{
 			ID:     strings.TrimSpace(entry.ID),
 			Domain: opts.Domain,
 			Source: opts.Source,
@@ -236,7 +238,7 @@ func collectTermSecs(lang tbxLangSec) []tbxTermSec {
 }
 
 // buildTerm converts a parsed term section into a terms store Term.
-func buildTerm(ts tbxTermSec, locale model.LocaleID, defaultStatus model.TermStatus) Term {
+func buildTerm(ts tbxTermSec, locale model.LocaleID, defaultStatus model.TermStatus) termtypes.Term {
 	text := strings.TrimSpace(ts.Term)
 	notes := ts.TermNotes
 	// MARTIF ntig nests the term and notes within a termGrp.
@@ -247,7 +249,7 @@ func buildTerm(ts tbxTermSec, locale model.LocaleID, defaultStatus model.TermSta
 		notes = append(notes, ts.TermGrp.TermNotes...)
 	}
 
-	term := Term{
+	term := termtypes.Term{
 		Text:   text,
 		Locale: locale,
 		Status: defaultStatus,

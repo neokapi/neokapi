@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -55,15 +57,15 @@ func writeRows(ctx context.Context, tb Terminology, rows []ImportRow) (int, erro
 // bilingualConcept builds a concept from a source/target CSV row. Layout:
 // source_term, target_term[, domain][, definition][, status][, term_source][, competitor][, advisory].
 // Returns ok=false when the row lacks a source or target term.
-func bilingualConcept(row []string, conceptID string, opts CSVImportOptions) (Concept, bool) {
+func bilingualConcept(row []string, conceptID string, opts CSVImportOptions) (termtypes.Concept, bool) {
 	if len(row) < 2 {
-		return Concept{}, false
+		return termtypes.Concept{}, false
 	}
 
 	sourceTerm := strings.TrimSpace(row[0])
 	targetTerm := strings.TrimSpace(row[1])
 	if sourceTerm == "" || targetTerm == "" {
-		return Concept{}, false
+		return termtypes.Concept{}, false
 	}
 
 	domain := opts.Domain
@@ -83,10 +85,10 @@ func bilingualConcept(row []string, conceptID string, opts CSVImportOptions) (Co
 		}
 	}
 
-	var termSource TermSource
+	var termSource termtypes.TermSource
 	if len(row) > 5 {
-		if s := strings.TrimSpace(row[5]); s == string(TermSourceBrandVocabulary) {
-			termSource = TermSourceBrandVocabulary
+		if s := strings.TrimSpace(row[5]); s == string(termtypes.TermSourceBrandVocabulary) {
+			termSource = termtypes.TermSourceBrandVocabulary
 		}
 	}
 
@@ -95,13 +97,13 @@ func bilingualConcept(row []string, conceptID string, opts CSVImportOptions) (Co
 		competitorTerm = strings.EqualFold(strings.TrimSpace(row[6]), "true")
 	}
 
-	return Concept{
+	return termtypes.Concept{
 		ID:         conceptID,
 		Domain:     domain,
 		Definition: definition,
 		Source:     termSource,
 		Advisory:   len(row) > 7 && strings.EqualFold(strings.TrimSpace(row[7]), "true"),
-		Terms: []Term{
+		Terms: []termtypes.Term{
 			{
 				Text:           sourceTerm,
 				Locale:         opts.SourceLocale,
@@ -123,14 +125,14 @@ func bilingualConcept(row []string, conceptID string, opts CSVImportOptions) (Co
 // is placed in opts.SourceLocale; opts.TargetLocale is ignored. This lets a
 // concept or voice-vocabulary list import without a translation pair.
 // Returns ok=false when the row lacks a term.
-func monolingualConcept(row []string, conceptID string, opts CSVImportOptions) (Concept, bool) {
+func monolingualConcept(row []string, conceptID string, opts CSVImportOptions) (termtypes.Concept, bool) {
 	if len(row) < 1 {
-		return Concept{}, false
+		return termtypes.Concept{}, false
 	}
 
 	term := strings.TrimSpace(row[0])
 	if term == "" {
-		return Concept{}, false
+		return termtypes.Concept{}, false
 	}
 
 	definition := ""
@@ -150,10 +152,10 @@ func monolingualConcept(row []string, conceptID string, opts CSVImportOptions) (
 		}
 	}
 
-	var termSource TermSource
+	var termSource termtypes.TermSource
 	if len(row) > 4 {
-		if s := strings.TrimSpace(row[4]); s == string(TermSourceBrandVocabulary) {
-			termSource = TermSourceBrandVocabulary
+		if s := strings.TrimSpace(row[4]); s == string(termtypes.TermSourceBrandVocabulary) {
+			termSource = termtypes.TermSourceBrandVocabulary
 		}
 	}
 
@@ -162,13 +164,13 @@ func monolingualConcept(row []string, conceptID string, opts CSVImportOptions) (
 		competitorTerm = strings.EqualFold(strings.TrimSpace(row[5]), "true")
 	}
 
-	return Concept{
+	return termtypes.Concept{
 		ID:         conceptID,
 		Domain:     domain,
 		Definition: definition,
 		Source:     termSource,
 		Advisory:   len(row) > 6 && strings.EqualFold(strings.TrimSpace(row[6]), "true"),
-		Terms: []Term{
+		Terms: []termtypes.Term{
 			{
 				Text:           term,
 				Locale:         opts.SourceLocale,

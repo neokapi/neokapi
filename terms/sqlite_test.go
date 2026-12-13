@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -14,13 +16,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func sqliteSoftwareConcepts() []terms.Concept {
-	return []terms.Concept{
+func sqliteSoftwareConcepts() []termtypes.Concept {
+	return []termtypes.Concept{
 		{
 			ID:         "c1",
 			Domain:     "software",
 			Definition: "To store data persistently",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: "Sauvegarder", Locale: model.LocaleFrench, Status: model.TermPreferred},
 				{Text: "Speichern", Locale: model.LocaleGerman, Status: model.TermPreferred},
@@ -30,7 +32,7 @@ func sqliteSoftwareConcepts() []terms.Concept {
 			ID:         "c2",
 			Domain:     "software",
 			Definition: "To abort the current operation",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "Cancel", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: "Annuler", Locale: model.LocaleFrench, Status: model.TermPreferred},
 				{Text: "Abbrechen", Locale: model.LocaleGerman, Status: model.TermPreferred},
@@ -40,7 +42,7 @@ func sqliteSoftwareConcepts() []terms.Concept {
 			ID:         "c3",
 			Domain:     "software",
 			Definition: "A storage location for code",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "Repository", Locale: model.LocaleEnglish, Status: model.TermApproved},
 				{Text: "Depot", Locale: model.LocaleFrench, Status: model.TermApproved},
 			},
@@ -91,11 +93,11 @@ func TestSQLiteTerms_Update(t *testing.T) {
 
 	sqlitePopulateTB(t, tb)
 
-	err = tb.AddConcept(context.Background(), terms.Concept{
+	err = tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:         "c1",
 		Domain:     "software-ui",
 		Definition: "Updated",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	})
@@ -194,30 +196,30 @@ func TestSQLiteTerms_AddConceptWithStream(t *testing.T) {
 	require.NoError(t, err)
 	defer tb.Close()
 
-	mainConcept := terms.Concept{
+	mainConcept := termtypes.Concept{
 		ID:     "c-main",
 		Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "File", Locale: "en-US", Status: model.TermApproved},
 			{Text: "Datei", Locale: "de-DE", Status: model.TermApproved},
 		},
 	}
 	require.NoError(t, tb.AddConceptWithStream(context.Background(), mainConcept, "main"))
 
-	featureConcept := terms.Concept{
+	featureConcept := termtypes.Concept{
 		ID:     "c-feat",
 		Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Document", Locale: "en-US", Status: model.TermApproved},
 			{Text: "Dokument", Locale: "de-DE", Status: model.TermApproved},
 		},
 	}
 	require.NoError(t, tb.AddConceptWithStream(context.Background(), featureConcept, "feature/rebrand"))
 
-	wsConcept := terms.Concept{
+	wsConcept := termtypes.Concept{
 		ID:     "c-ws",
 		Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: "en-US", Status: model.TermApproved},
 			{Text: "Speichern", Locale: "de-DE", Status: model.TermApproved},
 		},
@@ -247,12 +249,12 @@ func TestSQLiteTerms_FuzzyLookup(t *testing.T) {
 	require.NoError(t, err)
 	defer tb.Close()
 
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{ID: "c1", Domain: "IT",
-		Terms: []terms.Term{{Text: "computer", Locale: "en-US", Status: "approved"}}}))
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{ID: "c2", Domain: "IT",
-		Terms: []terms.Term{{Text: "computing", Locale: "en-US", Status: "approved"}}}))
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{ID: "c3", Domain: "IT",
-		Terms: []terms.Term{{Text: "unrelated", Locale: "en-US", Status: "approved"}}}))
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{ID: "c1", Domain: "IT",
+		Terms: []termtypes.Term{{Text: "computer", Locale: "en-US", Status: "approved"}}}))
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{ID: "c2", Domain: "IT",
+		Terms: []termtypes.Term{{Text: "computing", Locale: "en-US", Status: "approved"}}}))
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{ID: "c3", Domain: "IT",
+		Terms: []termtypes.Term{{Text: "unrelated", Locale: "en-US", Status: "approved"}}}))
 
 	matches := mustLookup(t, tb, "computers", terms.LookupOptions{
 		SourceLocale: "en-US",
@@ -275,10 +277,10 @@ func TestSQLiteTerms_ScaleTest(t *testing.T) {
 	defer tb.Close()
 
 	for i := range 500 {
-		require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+		require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 			ID:     fmt.Sprintf("c%d", i),
 			Domain: "domain",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: fmt.Sprintf("terminology entry number %d", i), Locale: "en-US", Status: "approved"},
 				{Text: fmt.Sprintf("entrée terminologique numéro %d", i), Locale: "fr-FR", Status: "approved"},
 			},
@@ -304,20 +306,20 @@ func TestSQLiteTerms_TermSourceField(t *testing.T) {
 	defer tb.Close()
 
 	// Add a terminology concept (default source).
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:     "term-1",
 		Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	}))
 
 	// Add a voice vocabulary concept.
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:     "brand-1",
 		Domain: "brand",
-		Source: terms.TermSourceBrandVocabulary,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceBrandVocabulary,
+		Terms: []termtypes.Term{
 			{Text: "Acme Cloud", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	}))
@@ -325,11 +327,11 @@ func TestSQLiteTerms_TermSourceField(t *testing.T) {
 	// Verify source is persisted.
 	c, ok := mustGetConcept(t, tb, "term-1")
 	assert.True(t, ok)
-	assert.Equal(t, terms.TermSourceTerminology, c.Source)
+	assert.Equal(t, termtypes.TermSourceTerminology, c.Source)
 
 	c, ok = mustGetConcept(t, tb, "brand-1")
 	assert.True(t, ok)
-	assert.Equal(t, terms.TermSourceBrandVocabulary, c.Source)
+	assert.Equal(t, termtypes.TermSourceBrandVocabulary, c.Source)
 }
 
 func TestSQLiteTerms_SourceFilterLookup(t *testing.T) {
@@ -337,19 +339,19 @@ func TestSQLiteTerms_SourceFilterLookup(t *testing.T) {
 	require.NoError(t, err)
 	defer tb.Close()
 
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:     "term-1",
 		Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Deploy", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	}))
 
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:     "brand-1",
 		Domain: "brand",
-		Source: terms.TermSourceBrandVocabulary,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceBrandVocabulary,
+		Terms: []termtypes.Term{
 			{Text: "Deploy", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	}))
@@ -363,7 +365,7 @@ func TestSQLiteTerms_SourceFilterLookup(t *testing.T) {
 	// Filter brand_vocabulary only.
 	matches = mustLookup(t, tb, "Deploy", terms.LookupOptions{
 		SourceLocale: model.LocaleEnglish,
-		SourceFilter: []terms.TermSource{terms.TermSourceBrandVocabulary},
+		SourceFilter: []termtypes.TermSource{termtypes.TermSourceBrandVocabulary},
 	})
 	require.Len(t, matches, 1)
 	assert.Equal(t, "brand-1", matches[0].Concept.ID)
@@ -371,7 +373,7 @@ func TestSQLiteTerms_SourceFilterLookup(t *testing.T) {
 	// Filter terminology only.
 	matches = mustLookup(t, tb, "Deploy", terms.LookupOptions{
 		SourceLocale: model.LocaleEnglish,
-		SourceFilter: []terms.TermSource{terms.TermSourceTerminology},
+		SourceFilter: []termtypes.TermSource{termtypes.TermSourceTerminology},
 	})
 	require.Len(t, matches, 1)
 	assert.Equal(t, "term-1", matches[0].Concept.ID)
@@ -382,25 +384,25 @@ func TestSQLiteTerms_SourceFilterLookupAll(t *testing.T) {
 	require.NoError(t, err)
 	defer tb.Close()
 
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:     "term-1",
 		Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	}))
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:     "brand-1",
 		Domain: "brand",
-		Source: terms.TermSourceBrandVocabulary,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceBrandVocabulary,
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	}))
 
 	matches := mustLookupAll(t, tb, "Click Save", terms.LookupOptions{
 		SourceLocale: model.LocaleEnglish,
-		SourceFilter: []terms.TermSource{terms.TermSourceBrandVocabulary},
+		SourceFilter: []termtypes.TermSource{termtypes.TermSourceBrandVocabulary},
 	})
 	require.Len(t, matches, 1)
 	assert.Equal(t, "brand-1", matches[0].Concept.ID)
@@ -411,11 +413,11 @@ func TestSQLiteTerms_CompetitorTermField(t *testing.T) {
 	require.NoError(t, err)
 	defer tb.Close()
 
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:     "brand-1",
 		Domain: "brand",
-		Source: terms.TermSourceBrandVocabulary,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceBrandVocabulary,
+		Terms: []termtypes.Term{
 			{Text: "Acme Cloud", Locale: model.LocaleEnglish, Status: model.TermPreferred, CompetitorTerm: false},
 			{Text: "CompetitorX Cloud", Locale: model.LocaleEnglish, Status: model.TermForbidden, CompetitorTerm: true},
 		},
@@ -430,7 +432,7 @@ func TestSQLiteTerms_CompetitorTermField(t *testing.T) {
 
 func TestConceptRelation_JSON(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
-	rel := terms.ConceptRelation{
+	rel := termtypes.ConceptRelation{
 		ID:           "rel-1",
 		SourceID:     "concept-1",
 		TargetID:     "concept-2",
@@ -445,7 +447,7 @@ func TestConceptRelation_JSON(t *testing.T) {
 	data, err := json.Marshal(rel)
 	require.NoError(t, err)
 
-	var decoded terms.ConceptRelation
+	var decoded termtypes.ConceptRelation
 	require.NoError(t, json.Unmarshal(data, &decoded))
 	assert.Equal(t, rel.ID, decoded.ID)
 	assert.Equal(t, rel.SourceID, decoded.SourceID)
@@ -463,7 +465,7 @@ func TestTermDesignation_WithValidity(t *testing.T) {
 	later := now.Add(24 * time.Hour)
 
 	td := terms.TermDesignation{
-		Term: terms.Term{
+		Term: termtypes.Term{
 			Text:   "Acme Cloud",
 			Locale: model.LocaleEnglish,
 			Status: model.TermPreferred,
@@ -494,9 +496,9 @@ func TestSQLiteTerms_LookupAllTargetTerms(t *testing.T) {
 	require.NoError(t, err)
 	defer tb.Close()
 
-	enc := terms.Concept{
+	enc := termtypes.Concept{
 		ID: "c-enc", Domain: "security",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "encryption", Locale: "en", Status: model.TermApproved},
 			{Text: "chiffrement", Locale: "fr", Status: model.TermApproved},
 			{Text: "Verschlüsselung", Locale: "de", Status: model.TermApproved},

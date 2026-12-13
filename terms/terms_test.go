@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -15,13 +17,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func softwareConcepts() []terms.Concept {
-	return []terms.Concept{
+func softwareConcepts() []termtypes.Concept {
+	return []termtypes.Concept{
 		{
 			ID:         "c1",
 			Domain:     "software",
 			Definition: "To store data persistently",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: "Sauvegarder", Locale: model.LocaleFrench, Status: model.TermPreferred},
 				{Text: "Speichern", Locale: model.LocaleGerman, Status: model.TermPreferred},
@@ -31,7 +33,7 @@ func softwareConcepts() []terms.Concept {
 			ID:         "c2",
 			Domain:     "software",
 			Definition: "To abort the current operation",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "Cancel", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: "Annuler", Locale: model.LocaleFrench, Status: model.TermPreferred},
 				{Text: "Abbrechen", Locale: model.LocaleGerman, Status: model.TermPreferred},
@@ -41,7 +43,7 @@ func softwareConcepts() []terms.Concept {
 			ID:         "c3",
 			Domain:     "software",
 			Definition: "A repository for source code",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "Repository", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 				{Text: "Repo", Locale: model.LocaleEnglish, Status: model.TermAdmitted},
 				{Text: "Depot", Locale: model.LocaleFrench, Status: model.TermPreferred, Note: "Use depot, not repository"},
@@ -93,11 +95,11 @@ func TestInMemoryTerms_Update(t *testing.T) {
 	populateTB(t, tb)
 
 	// Update concept c1.
-	err := tb.AddConcept(context.Background(), terms.Concept{
+	err := tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:         "c1",
 		Domain:     "software-ui",
 		Definition: "Updated definition",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	})
@@ -127,18 +129,18 @@ func changeValidity(v *graph.Validity) {
 
 func TestInMemoryTerms_ConceptOwnership(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	concept := func() terms.Concept {
-		return terms.Concept{
+	concept := func() termtypes.Concept {
+		return termtypes.Concept{
 			ID: "alert", Properties: map[string]string{"source": "review"},
-			Terms: []terms.Term{{Text: "alert", Locale: "en", Forms: []string{"alerts"}, Validity: sampleValidity()}},
+			Terms: []termtypes.Term{{Text: "alert", Locale: "en", Forms: []string{"alerts"}, Validity: sampleValidity()}},
 		}
 	}
-	mutateTerm := func(term *terms.Term) {
+	mutateTerm := func(term *termtypes.Term) {
 		term.Forms[0] = "changed"
 		changeValidity(term.Validity)
 		term.Text = "changed"
 	}
-	mutate := func(c terms.Concept) {
+	mutate := func(c termtypes.Concept) {
 		c.Properties["source"] = "changed"
 		mutateTerm(&c.Terms[0])
 	}
@@ -187,7 +189,7 @@ func TestInMemoryTerms_RelationOwnership(t *testing.T) {
 	tb := terms.NewInMemoryStore()
 	seedRelationConcepts(t, tb)
 	for _, target := range []string{"c2", "c3"} {
-		rel := terms.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: target, RelationType: graph.LabelRelated, Validity: sampleValidity()}
+		rel := termtypes.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: target, RelationType: graph.LabelRelated, Validity: sampleValidity()}
 		require.NoError(t, tb.AddRelation(t.Context(), rel))
 		changeValidity(rel.Validity)
 		listed := mustListRelations(t, tb, nil)
@@ -205,12 +207,12 @@ func TestInMemoryTerms_RelationOwnership(t *testing.T) {
 func TestInMemoryTerms_EvictsOldestSurvivorAfterDeletion(t *testing.T) {
 	tb := terms.NewInMemoryStore(terms.WithMaxConcepts(3))
 	seedRelationConcepts(t, tb)
-	require.NoError(t, tb.AddRelation(t.Context(), terms.ConceptRelation{
+	require.NoError(t, tb.AddRelation(t.Context(), termtypes.ConceptRelation{
 		ID: "r", SourceID: "c2", TargetID: "c3", RelationType: graph.LabelRelated,
 	}))
 	require.NoError(t, tb.DeleteConcept(t.Context(), "c1"))
 	for _, id := range []string{"c4", "c5"} {
-		require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{ID: id}))
+		require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: id}))
 	}
 	var ids []string
 	for _, c := range mustConcepts(t, tb) {
@@ -307,10 +309,10 @@ func TestInMemoryTerms_LookupAll(t *testing.T) {
 func TestInMemoryTerms_LookupWithDomainFilter(t *testing.T) {
 	tb := terms.NewInMemoryStore()
 	populateTB(t, tb)
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:     "med-1",
 		Domain: "medical",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	}))
@@ -420,12 +422,12 @@ func TestInMemoryTerms_ConceptHelpers(t *testing.T) {
 func TestConcept_HeadTerm(t *testing.T) {
 	tests := []struct {
 		name  string
-		terms []terms.Term
+		terms []termtypes.Term
 		want  string
 	}{
 		{
 			name: "preferred term after a deprecated synonym",
-			terms: []terms.Term{
+			terms: []termtypes.Term{
 				{Text: "ship", Locale: "en-GB", Status: model.TermDeprecated},
 				{Text: "vessel", Locale: "en-GB", Status: model.TermPreferred},
 			},
@@ -433,7 +435,7 @@ func TestConcept_HeadTerm(t *testing.T) {
 		},
 		{
 			name: "approved term when none is preferred",
-			terms: []terms.Term{
+			terms: []termtypes.Term{
 				{Text: "mooring", Locale: "en-GB", Status: model.TermForbidden},
 				{Text: "quay", Locale: "en-GB", Status: model.TermApproved},
 			},
@@ -441,7 +443,7 @@ func TestConcept_HeadTerm(t *testing.T) {
 		},
 		{
 			name: "first term when every term is retired",
-			terms: []terms.Term{
+			terms: []termtypes.Term{
 				{Text: "mooring", Locale: "en-GB", Status: model.TermDeprecated},
 				{Text: "quay", Locale: "en-GB", Status: model.TermForbidden},
 			},
@@ -450,14 +452,14 @@ func TestConcept_HeadTerm(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := terms.Concept{ID: "c", Terms: tt.terms}
+			c := termtypes.Concept{ID: "c", Terms: tt.terms}
 			got := c.HeadTerm("en-GB")
 			require.NotNil(t, got)
 			assert.Equal(t, tt.want, got.Text)
 		})
 	}
 
-	c := terms.Concept{ID: "c", Terms: []terms.Term{{Text: "vessel", Locale: "en-GB", Status: model.TermPreferred}}}
+	c := termtypes.Concept{ID: "c", Terms: []termtypes.Term{{Text: "vessel", Locale: "en-GB", Status: model.TermPreferred}}}
 	assert.Nil(t, c.HeadTerm("nb"), "a locale the concept has no term in has no head term")
 }
 
@@ -484,29 +486,29 @@ func termMatchStrings(matches []terms.TermMatch) []string {
 func TestInMemoryTerms_MatchRule(t *testing.T) {
 	tests := []struct {
 		name     string
-		declared []terms.Concept
+		declared []termtypes.Concept
 		text     string
 		want     []string
 	}{
 		{
 			name: "a term is not found inside a longer word",
-			declared: []terms.Concept{{
+			declared: []termtypes.Concept{{
 				ID:    "src",
-				Terms: []terms.Term{{Text: "src", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+				Terms: []termtypes.Term{{Text: "src", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 			}},
 			text: "WithinWordsrcWord has src at a word boundary",
 			want: []string{"src@22-25"},
 		},
 		{
 			name: "an underscore continues a word, so an identifier is one token",
-			declared: []terms.Concept{
+			declared: []termtypes.Concept{
 				{
 					ID:    "berth",
-					Terms: []terms.Term{{Text: "mooring", Locale: model.LocaleEnglish, Status: model.TermDeprecated}},
+					Terms: []termtypes.Term{{Text: "mooring", Locale: model.LocaleEnglish, Status: model.TermDeprecated}},
 				},
 				{
 					ID:    "mooring-id",
-					Terms: []terms.Term{{Text: "mooring_id", Locale: model.LocaleEnglish, Status: model.TermAdmitted}},
+					Terms: []termtypes.Term{{Text: "mooring_id", Locale: model.LocaleEnglish, Status: model.TermAdmitted}},
 				},
 			},
 			text: "The mooring_id field names the mooring.",
@@ -514,23 +516,23 @@ func TestInMemoryTerms_MatchRule(t *testing.T) {
 		},
 		{
 			name: "a suffixed inflection is not the term",
-			declared: []terms.Concept{{
+			declared: []termtypes.Concept{{
 				ID:    "berth",
-				Terms: []terms.Term{{Text: "mooring", Locale: model.LocaleEnglish, Status: model.TermDeprecated}},
+				Terms: []termtypes.Term{{Text: "mooring", Locale: model.LocaleEnglish, Status: model.TermDeprecated}},
 			}},
 			text: "hides moorings whose draught is too great",
 			want: nil,
 		},
 		{
 			name: "the longer declared term wins where two cover the same words",
-			declared: []terms.Concept{
+			declared: []termtypes.Concept{
 				{
 					ID:    "sc",
-					Terms: []terms.Term{{Text: "source code", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+					Terms: []termtypes.Term{{Text: "source code", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 				},
 				{
 					ID:    "c",
-					Terms: []terms.Term{{Text: "code", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+					Terms: []termtypes.Term{{Text: "code", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 				},
 			},
 			text: "Review the source code carefully",
@@ -538,14 +540,14 @@ func TestInMemoryTerms_MatchRule(t *testing.T) {
 		},
 		{
 			name: "the shorter term still reports where it stands alone",
-			declared: []terms.Concept{
+			declared: []termtypes.Concept{
 				{
 					ID:    "sc",
-					Terms: []terms.Term{{Text: "source code", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+					Terms: []termtypes.Term{{Text: "source code", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 				},
 				{
 					ID:    "c",
-					Terms: []terms.Term{{Text: "code", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+					Terms: []termtypes.Term{{Text: "code", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 				},
 			},
 			text: "Review the source code, then the code",
@@ -553,14 +555,14 @@ func TestInMemoryTerms_MatchRule(t *testing.T) {
 		},
 		{
 			name: "terms that merely overlap are both reported",
-			declared: []terms.Concept{
+			declared: []termtypes.Concept{
 				{
 					ID:    "bp",
-					Terms: []terms.Term{{Text: "berth plan", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+					Terms: []termtypes.Term{{Text: "berth plan", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 				},
 				{
 					ID:    "pv",
-					Terms: []terms.Term{{Text: "plan view", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+					Terms: []termtypes.Term{{Text: "plan view", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 				},
 			},
 			text: "the berth plan view",
@@ -568,27 +570,27 @@ func TestInMemoryTerms_MatchRule(t *testing.T) {
 		},
 		{
 			name: "matches of one term never overlap",
-			declared: []terms.Concept{{
+			declared: []termtypes.Concept{{
 				ID:    "ab",
-				Terms: []terms.Term{{Text: "ab", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+				Terms: []termtypes.Term{{Text: "ab", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 			}},
 			text: "ab ab ab",
 			want: []string{"ab@0-2", "ab@3-5", "ab@6-8"},
 		},
 		{
 			name: "a multi-word term matches across any run of whitespace",
-			declared: []terms.Concept{{
+			declared: []termtypes.Concept{{
 				ID:    "sc",
-				Terms: []terms.Term{{Text: "source code", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+				Terms: []termtypes.Term{{Text: "source code", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 			}},
 			text: "the source\ncode there",
 			want: []string{"source code@4-15"},
 		},
 		{
 			name: "matching folds case",
-			declared: []terms.Concept{{
+			declared: []termtypes.Concept{{
 				ID:    "sc",
-				Terms: []terms.Term{{Text: "Src1 src2", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+				Terms: []termtypes.Term{{Text: "Src1 src2", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 			}},
 			text: "Here is src1 SRC2 in context",
 			want: []string{"Src1 src2@8-17"},
@@ -844,10 +846,10 @@ func TestTermLookupTool_NonTranslatable(t *testing.T) {
 func TestTermLookupTool_DomainFilter(t *testing.T) {
 	tb := terms.NewInMemoryStore()
 	populateTB(t, tb)
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID:     "med-1",
 		Domain: "medical",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 		},
 	}))
@@ -930,14 +932,14 @@ func TestTermEnforceTool_NoTarget(t *testing.T) {
 }
 
 func TestConcept_UsableTerms(t *testing.T) {
-	c := terms.Concept{Terms: []terms.Term{
+	c := termtypes.Concept{Terms: []termtypes.Term{
 		{Text: "cryptage", Locale: "fr", Status: model.TermForbidden},
 		{Text: "codage", Locale: "fr", Status: model.TermDeprecated},
 		{Text: "chiffrement", Locale: "fr", Status: model.TermApproved},
 		{Text: "chiffrage", Locale: "fr", Status: model.TermPreferred},
 		{Text: "encryption", Locale: "en", Status: model.TermPreferred},
 	}}
-	texts := func(ts []terms.Term) []string {
+	texts := func(ts []termtypes.Term) []string {
 		var out []string
 		for _, tm := range ts {
 			out = append(out, tm.Text)
@@ -953,9 +955,9 @@ func TestConcept_UsableTerms(t *testing.T) {
 // translation to expect, so the block is not reported.
 func TestTermEnforceTool_NoAcceptableTargetTerm(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+	require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 		ID: "c-enc",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "encryption", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "cryptage", Locale: model.LocaleFrench, Status: model.TermForbidden},
 			{Text: "codage", Locale: model.LocaleFrench, Status: model.TermDeprecated},

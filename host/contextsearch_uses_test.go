@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/kbf"
 	"github.com/neokapi/neokapi/core/model"
@@ -18,12 +20,12 @@ import (
 
 // usesConcepts is the vocabulary the usage tests count: one concept with a
 // preferred and a deprecated English spelling and a Norwegian one.
-func usesConcepts() []terms.Concept {
-	return []terms.Concept{{
+func usesConcepts() []termtypes.Concept {
+	return []termtypes.Concept{{
 		ID:         "c-widget",
 		Domain:     "product",
 		Definition: "The unit users place on a dashboard.",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "gadget", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "widget", Locale: model.LocaleEnglish, Status: model.TermDeprecated},
 			{Text: "dings", Locale: "nb", Status: model.TermApproved},
@@ -56,7 +58,7 @@ type graphProject struct {
 	src  host.ContextSearchSources
 }
 
-func newGraphProject(t *testing.T, proj *project.KapiProject, concepts []terms.Concept, blocks []usesBlock) *graphProject {
+func newGraphProject(t *testing.T, proj *project.KapiProject, concepts []termtypes.Concept, blocks []usesBlock) *graphProject {
 	t.Helper()
 	ctx := t.Context()
 	a := &host.App{}
@@ -281,7 +283,7 @@ func TestContextSearchResultRendersUsesAsOfTheLastExtraction(t *testing.T) {
 	assert.Contains(t, out, "docs/guide.md guide.a")
 }
 
-func inMemoryTerms(t *testing.T, concepts []terms.Concept) terms.Terminology {
+func inMemoryTerms(t *testing.T, concepts []termtypes.Concept) terms.Terminology {
 	t.Helper()
 	tb := terms.NewInMemoryStore()
 	for _, c := range concepts {

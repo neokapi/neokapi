@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -112,7 +114,7 @@ func TestContextScanWorker_ProjectCandidates(t *testing.T) {
 	require.NoError(t, err)
 	concepts, err := tb.Concepts(ctx)
 	require.NoError(t, err)
-	filed := map[string]fwterms.Concept{}
+	filed := map[string]termtypes.Concept{}
 	for _, cp := range concepts {
 		filed[termcandidate.SourceText(cp, "en")] = cp
 	}

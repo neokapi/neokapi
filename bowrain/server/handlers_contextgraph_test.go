@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -134,9 +136,9 @@ func TestConceptProjectsAnswersFromTheGraph(t *testing.T) {
 	h := newContextGraphHarness(t)
 	ctx := t.Context()
 
-	require.NoError(t, h.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, h.terms.AddConcept(ctx, termtypes.Concept{
 		ID: "c-memory", Domain: "product",
-		Terms: []fwterms.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
 	}))
 
 	docs := h.seedProject(t, ctx, "docs-site", "docs", "The content memory recycles approved wording.")
@@ -186,13 +188,13 @@ func TestConceptProjectsTellsNoUseFromNoGraph(t *testing.T) {
 	h := newContextGraphHarness(t)
 	ctx := t.Context()
 
-	require.NoError(t, h.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, h.terms.AddConcept(ctx, termtypes.Concept{
 		ID:    "c-memory",
-		Terms: []fwterms.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
 	}))
-	require.NoError(t, h.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, h.terms.AddConcept(ctx, termtypes.Concept{
 		ID:    "c-unused",
-		Terms: []fwterms.Term{{Text: "cold storage", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "cold storage", Locale: "en", Status: model.TermApproved}},
 	}))
 	proj := h.seedProject(t, ctx, "docs-site", "docs", "The content memory recycles wording.")
 	h.materialize(t, ctx, proj)
@@ -213,9 +215,9 @@ func TestConceptProjectsTellsNoUseFromNoGraph(t *testing.T) {
 	// same question, so it answers it at the same narrowing: a reader who pinned
 	// a project does not get the workspace back when the source changes.
 	h.seedProject(t, ctx, "app", "web", "A warm cache is not the content memory.")
-	require.NoError(t, h.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, h.terms.AddConcept(ctx, termtypes.Concept{
 		ID:    "c-late",
-		Terms: []fwterms.Term{{Text: "warm cache", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "warm cache", Locale: "en", Status: model.TermApproved}},
 	}))
 
 	wide := h.ask(t, "/", "c-late")
@@ -236,9 +238,9 @@ func TestConceptProjectsDegradesToAPartial(t *testing.T) {
 	ctx := t.Context()
 	h.srv.conceptScanBudget = time.Nanosecond
 
-	require.NoError(t, h.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, h.terms.AddConcept(ctx, termtypes.Concept{
 		ID:    "c-memory",
-		Terms: []fwterms.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
 	}))
 	h.seedProject(t, ctx, "docs-site", "docs", "The content memory recycles wording.")
 	// Deliberately not materialized: the concept is not in the graph, so the
@@ -268,9 +270,9 @@ func TestConceptProjectsSaysHowTheConceptStandsHere(t *testing.T) {
 	ctx := t.Context()
 
 	deprecatedFrom := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	require.NoError(t, h.terms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, h.terms.AddConcept(ctx, termtypes.Concept{
 		ID: "c-signin", Domain: "product",
-		Terms: []fwterms.Term{
+		Terms: []termtypes.Term{
 			{Text: "sign in", Locale: "en", Status: model.TermPreferred},
 			{
 				Text: "log in", Locale: "en", Status: model.TermDeprecated,
@@ -325,9 +327,9 @@ func TestListConceptsResolvesTheWindowAtAnInstant(t *testing.T) {
 	h := newKGHarness(t)
 	ctx := t.Context()
 	deprecatedFrom := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	require.NoError(t, h.tb(t).AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, h.tb(t).AddConcept(ctx, termtypes.Concept{
 		ID: "c-signin",
-		Terms: []fwterms.Term{
+		Terms: []termtypes.Term{
 			{Text: "sign in", Locale: "en", Status: model.TermPreferred},
 			{
 				Text: "log in", Locale: "en", Status: model.TermDeprecated,

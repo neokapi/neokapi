@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -12,7 +14,6 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // candidateRules is one proposal the project has accumulated and nobody has
@@ -158,14 +159,14 @@ func TestContextSearchCoverageCountsWhatItFound(t *testing.T) {
 		{
 			name: "terms alone is thin",
 			src: host.ContextSearchSources{
-				Terms: fakeTerms{concepts: []terms.Concept{renameConcept()}},
+				Terms: fakeTerms{concepts: []termtypes.Concept{renameConcept()}},
 			},
 			want: host.CoverageThin,
 		},
 		{
 			name: "terms and prior wording is covered",
 			src: host.ContextSearchSources{
-				Terms: fakeTerms{concepts: []terms.Concept{renameConcept()}},
+				Terms: fakeTerms{concepts: []termtypes.Concept{renameConcept()}},
 				Memory: fakeMemory{entries: []memory.Entry{{
 					ID:          "m1",
 					HintSrcLang: model.LocaleEnglish,

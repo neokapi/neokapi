@@ -3,6 +3,8 @@ package terms_test
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -26,7 +28,7 @@ func TestSQLiteTerms_Fingerprint(t *testing.T) {
 	}
 	empty := sum()
 
-	concept := terms.Concept{ID: "c1", Definition: "a store", Terms: []terms.Term{
+	concept := termtypes.Concept{ID: "c1", Definition: "a store", Terms: []termtypes.Term{
 		{Text: "content memory", Locale: "en", Status: model.TermApproved},
 	}}
 	require.NoError(t, tb.AddConcept(ctx, concept))

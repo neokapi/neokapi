@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,7 +17,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // failCompletionOnce is the job store with the first completion write failing,
@@ -50,7 +51,7 @@ func TestPushParts_ARedeliveredJobAppliesOnce(t *testing.T) {
 	manager := principal.Principal{Kind: principal.Person, UserID: "user-1", ProjectID: partsProject, Project: platauth.PermAll, Workspace: platauth.PermAll}
 	tb := e.termsStore(t).WithRecorder(&termslog.Log{WorkspaceID: partsWorkspace, Content: e.cs})
 	for _, id := range []string{"c-a", "c-b"} {
-		require.NoError(t, tb.AddConcept(termslog.WithWriter(principal.WithContext(ctx, manager), manager.Pusher()), terms.Concept{ID: id, Terms: []terms.Term{{Text: id, Locale: "en", Status: model.TermApproved}}}))
+		require.NoError(t, tb.AddConcept(termslog.WithWriter(principal.WithContext(ctx, manager), manager.Pusher()), termtypes.Concept{ID: id, Terms: []termtypes.Term{{Text: id, Locale: "en", Status: model.TermApproved}}}))
 	}
 	edits := partsTerms(t, true)
 	edits.RelationAdds = []apiclient.RelationEdit{{SourceID: "c-a", Relation: apiclient.AddRelationParams{TargetID: "c-b", RelationType: "RELATED"}}}

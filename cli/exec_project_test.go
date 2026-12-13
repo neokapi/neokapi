@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // kapi exec over a file of the project the command resolves records what it
@@ -104,9 +105,9 @@ func TestExec_ProjectFlagGovernsWithoutChangingTheReader(t *testing.T) {
 		Collections: []project.Collection{{Name: "docs", Path: "docs/*.xlf"}},
 	}))
 	// The project's terms store is what governs a term-check run in it.
-	seedTermsStore(t, root, terms.Concept{
+	seedTermsStore(t, root, termtypes.Concept{
 		ID: "c1",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "content memory", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "innholdsminnet", Locale: model.LocaleID("nb"), Status: model.TermPreferred},
 		},

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,7 +23,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // roles is a set of project permissions a test changes as it goes: a role
@@ -100,9 +101,9 @@ func TestGate_AWriteIsJudgedOnceWhenAccepted(t *testing.T) {
 	rec := &termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Principals: principalsFor(r.project, workspacePermissions)}
 	tb = tb.WithRecorder(rec)
 	g := admitRoles{Project: r.project, Workspace: workspacePermissions}
-	accepted := func(projectID string, key workspace.ProjectKey, user string, c terms.Concept) {
+	accepted := func(projectID string, key workspace.ProjectKey, user string, c termtypes.Concept) {
 		t.Helper()
-		op, err := projector.TermsWrite(key, time.Now(), projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{c}})
+		op, err := projector.TermsWrite(key, time.Now(), projector.Origin{}, projector.TermsChange{PutConcepts: []termtypes.Concept{c}})
 		require.NoError(t, err)
 		op.ID = nextOpID()
 		data, err := workspace.EncodeSegment([]workspace.Op{op})
@@ -163,7 +164,7 @@ func TestGate_AnUnjudgedOperationIsASuggestion(t *testing.T) {
 	cs, tb := fixture(t)
 	ctx := managerCtx(t)
 	rec := tb.RecorderOf().(*termslog.Log)
-	planted := func(user, id string, c terms.Concept) {
+	planted := func(user, id string, c termtypes.Concept) {
 		t.Helper()
 		op, err := putIn(keyA, c)
 		require.NoError(t, err)

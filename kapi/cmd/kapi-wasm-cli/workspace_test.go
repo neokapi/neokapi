@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/neokapi/neokapi/terms/termtypes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -190,9 +191,9 @@ func TestWorkspace_ExportCarriesATermStoreOutsideProjects(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(store), 0o755))
 	tb, err := terms.NewSQLiteStore(store)
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:    "berth",
-		Terms: []terms.Term{{Text: "berth", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "berth", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 	}))
 	require.NoError(t, tb.Close())
 

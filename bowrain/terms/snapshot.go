@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/storage"
 	fw "github.com/neokapi/neokapi/terms"
 )
@@ -24,7 +26,7 @@ type atRevisions struct {
 // landing between the two reads leaves a revision older than the content
 // read: a later write naming it is refused, and nothing passes over content
 // the routine did not see.
-func (s *atRevisions) Concepts(ctx context.Context) ([]fw.Concept, error) {
+func (s *atRevisions) Concepts(ctx context.Context) ([]termtypes.Concept, error) {
 	all, err := s.Store.Concepts(ctx)
 	if err != nil {
 		return nil, err
@@ -45,7 +47,7 @@ func (s *atRevisions) Concepts(ctx context.Context) ([]fw.Concept, error) {
 	return concepts, nil
 }
 
-func (s *atRevisions) GetConcept(ctx context.Context, id string) (fw.Concept, bool, error) {
+func (s *atRevisions) GetConcept(ctx context.Context, id string) (termtypes.Concept, bool, error) {
 	c, rev, ok, err := s.GetConceptAt(ctx, id)
 	if err == nil && ok {
 		s.revs[id] = rev
@@ -53,11 +55,11 @@ func (s *atRevisions) GetConcept(ctx context.Context, id string) (fw.Concept, bo
 	return c, ok, err
 }
 
-func (s *atRevisions) AddConcept(ctx context.Context, c fw.Concept) error {
+func (s *atRevisions) AddConcept(ctx context.Context, c termtypes.Concept) error {
 	return s.AddConceptWithStream(ctx, c, "")
 }
 
-func (s *atRevisions) AddConceptWithStream(ctx context.Context, c fw.Concept, stream string) error {
+func (s *atRevisions) AddConceptWithStream(ctx context.Context, c termtypes.Concept, stream string) error {
 	var rev string
 	var err error
 	if base, ok := s.revs[c.ID]; ok {

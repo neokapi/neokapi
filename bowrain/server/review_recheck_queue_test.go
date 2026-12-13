@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,7 +18,6 @@ import (
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
-	"github.com/neokapi/neokapi/terms"
 )
 
 func conceptChanged(ws, concept string) platev.Event {
@@ -126,10 +127,10 @@ func TestReviewRecheck_BurstOfConceptsReadsTheProjectOnce(t *testing.T) {
 	require.NoError(t, err)
 	forbid := func(en, fr, instead string) string {
 		cid := id.New()
-		require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+		require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 			ID:     cid,
-			Source: terms.TermSourceTerminology,
-			Terms: []terms.Term{
+			Source: termtypes.TermSourceTerminology,
+			Terms: []termtypes.Term{
 				{Text: en, Locale: "en", Status: model.TermApproved},
 				{Text: fr, Locale: "fr", Status: model.TermForbidden},
 				{Text: instead, Locale: "fr", Status: model.TermPreferred},

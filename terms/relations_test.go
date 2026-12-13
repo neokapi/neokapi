@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -29,10 +31,10 @@ func relationBackends(t *testing.T) map[string]terms.Terminology {
 func seedRelationConcepts(t *testing.T, tb terms.Terminology) {
 	t.Helper()
 	for _, id := range []string{"c1", "c2", "c3"} {
-		require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+		require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 			ID:     id,
 			Domain: "software",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "term-" + id, Locale: model.LocaleEnglish, Status: model.TermApproved},
 			},
 		}))
@@ -40,7 +42,7 @@ func seedRelationConcepts(t *testing.T, tb terms.Terminology) {
 }
 
 // mustRelationsOf returns the relations of a concept, failing the test on error.
-func mustRelationsOf(t *testing.T, tb terms.Terminology, conceptID string, scope *graph.Scope) []terms.ConceptRelation {
+func mustRelationsOf(t *testing.T, tb terms.Terminology, conceptID string, scope *graph.Scope) []termtypes.ConceptRelation {
 	t.Helper()
 	rels, err := tb.RelationsOf(context.Background(), conceptID, scope)
 	require.NoError(t, err)
@@ -48,14 +50,14 @@ func mustRelationsOf(t *testing.T, tb terms.Terminology, conceptID string, scope
 }
 
 // mustListRelations returns all relations, failing the test on error.
-func mustListRelations(t *testing.T, tb terms.Terminology, scope *graph.Scope) []terms.ConceptRelation {
+func mustListRelations(t *testing.T, tb terms.Terminology, scope *graph.Scope) []termtypes.ConceptRelation {
 	t.Helper()
 	rels, err := tb.ListRelations(context.Background(), scope)
 	require.NoError(t, err)
 	return rels
 }
 
-func relationIDs(rels []terms.ConceptRelation) []string {
+func relationIDs(rels []termtypes.ConceptRelation) []string {
 	ids := make([]string, len(rels))
 	for i, r := range rels {
 		ids[i] = r.ID
@@ -70,11 +72,11 @@ func TestTerms_RelationsCRUD(t *testing.T) {
 			ctx := context.Background()
 
 			created := time.Now().UTC().Truncate(time.Second)
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 				ID: "r1", SourceID: "c1", TargetID: "c2",
 				RelationType: graph.LabelBroader, CreatedAt: created,
 			}))
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 				ID: "r2", SourceID: "c2", TargetID: "c3",
 				RelationType: graph.LabelReplacedBy, Note: "renamed at launch",
 			}))
@@ -93,7 +95,7 @@ func TestTerms_RelationsCRUD(t *testing.T) {
 
 			// Upsert by ID: the relation is updated in place and the original
 			// creation time is preserved.
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 				ID: "r1", SourceID: "c1", TargetID: "c3",
 				RelationType: graph.LabelRelated, Note: "retyped",
 			}))
@@ -120,15 +122,15 @@ func TestTerms_AddRelationValidation(t *testing.T) {
 
 			tests := []struct {
 				name string
-				rel  terms.ConceptRelation
+				rel  termtypes.ConceptRelation
 			}{
-				{"missing ID", terms.ConceptRelation{SourceID: "c1", TargetID: "c2", RelationType: graph.LabelRelated}},
-				{"missing source", terms.ConceptRelation{ID: "r1", TargetID: "c2", RelationType: graph.LabelRelated}},
-				{"missing target", terms.ConceptRelation{ID: "r1", SourceID: "c1", RelationType: graph.LabelRelated}},
-				{"unknown relation type", terms.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: "FRIENDS_WITH"}},
-				{"concept-to-term label rejected", terms.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelHasTerm}},
-				{"source concept not found", terms.ConceptRelation{ID: "r1", SourceID: "ghost", TargetID: "c2", RelationType: graph.LabelRelated}},
-				{"target concept not found", terms.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "ghost", RelationType: graph.LabelRelated}},
+				{"missing ID", termtypes.ConceptRelation{SourceID: "c1", TargetID: "c2", RelationType: graph.LabelRelated}},
+				{"missing source", termtypes.ConceptRelation{ID: "r1", TargetID: "c2", RelationType: graph.LabelRelated}},
+				{"missing target", termtypes.ConceptRelation{ID: "r1", SourceID: "c1", RelationType: graph.LabelRelated}},
+				{"unknown relation type", termtypes.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: "FRIENDS_WITH"}},
+				{"concept-to-term label rejected", termtypes.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelHasTerm}},
+				{"source concept not found", termtypes.ConceptRelation{ID: "r1", SourceID: "ghost", TargetID: "c2", RelationType: graph.LabelRelated}},
+				{"target concept not found", termtypes.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "ghost", RelationType: graph.LabelRelated}},
 			}
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
@@ -150,18 +152,18 @@ func TestTerms_RelationValidityScoping(t *testing.T) {
 			seedRelationConcepts(t, tb)
 			ctx := context.Background()
 
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 				ID: "r-always", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelRelated,
 			}))
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 				ID: "r-dach", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelUseInstead,
 				Validity: &graph.Validity{Tags: map[string]string{"market": "dach"}},
 			}))
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 				ID: "r-future", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelReplacedBy,
 				Validity: &graph.Validity{ValidFrom: &future},
 			}))
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 				ID: "r-retired", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelCloseMatch,
 				Validity: &graph.Validity{ValidTo: &past},
 			}))
@@ -189,7 +191,7 @@ func TestTerms_RelationValidityScoping(t *testing.T) {
 
 			// The validity itself round-trips through the backend.
 			rels := mustListRelations(t, tb, nil)
-			byID := make(map[string]terms.ConceptRelation, len(rels))
+			byID := make(map[string]termtypes.ConceptRelation, len(rels))
 			for _, r := range rels {
 				byID[r.ID] = r
 			}
@@ -209,13 +211,13 @@ func TestTerms_DeleteConceptCascadesRelations(t *testing.T) {
 			seedRelationConcepts(t, tb)
 			ctx := context.Background()
 
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 				ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelRelated,
 			}))
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 				ID: "r2", SourceID: "c2", TargetID: "c3", RelationType: graph.LabelBroader,
 			}))
-			require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 				ID: "r3", SourceID: "c3", TargetID: "c1", RelationType: graph.LabelPartOf,
 			}))
 
@@ -233,10 +235,10 @@ func TestTerms_TermValidityLookup(t *testing.T) {
 
 	for name, tb := range relationBackends(t) {
 		t.Run(name, func(t *testing.T) {
-			require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+			require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 				ID:     "greeting",
 				Domain: "software",
-				Terms: []terms.Term{
+				Terms: []termtypes.Term{
 					{Text: "Hello", Locale: model.LocaleEnglish, Status: model.TermPreferred,
 						Validity: &graph.Validity{Tags: map[string]string{"market": "us"}}},
 					{Text: "Howdy", Locale: model.LocaleEnglish, Status: model.TermApproved,
@@ -303,9 +305,9 @@ func TestTerms_TermValidityLookup(t *testing.T) {
 func TestTerms_AddConceptRejectsUnknownTermStatus(t *testing.T) {
 	for name, tb := range relationBackends(t) {
 		t.Run(name, func(t *testing.T) {
-			err := tb.AddConcept(context.Background(), terms.Concept{
+			err := tb.AddConcept(context.Background(), termtypes.Concept{
 				ID: "c-bad",
-				Terms: []terms.Term{
+				Terms: []termtypes.Term{
 					{Text: "Save", Locale: model.LocaleEnglish, Status: "bogus"},
 				},
 			})
@@ -313,9 +315,9 @@ func TestTerms_AddConceptRejectsUnknownTermStatus(t *testing.T) {
 			assert.Contains(t, err.Error(), "unknown status")
 
 			// An empty status is allowed (unset).
-			require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+			require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 				ID: "c-ok",
-				Terms: []terms.Term{
+				Terms: []termtypes.Term{
 					{Text: "Save", Locale: model.LocaleEnglish},
 				},
 			}))
@@ -329,24 +331,24 @@ func TestSQLiteTerms_RelationsForStream(t *testing.T) {
 	defer tb.Close()
 
 	ctx := context.Background()
-	require.NoError(t, tb.AddConceptWithStream(ctx, terms.Concept{
+	require.NoError(t, tb.AddConceptWithStream(ctx, termtypes.Concept{
 		ID: "c1", Domain: "software",
-		Terms: []terms.Term{{Text: "File", Locale: "en-US", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "File", Locale: "en-US", Status: model.TermApproved}},
 	}, "main"))
-	require.NoError(t, tb.AddConceptWithStream(ctx, terms.Concept{
+	require.NoError(t, tb.AddConceptWithStream(ctx, termtypes.Concept{
 		ID: "c2", Domain: "software",
-		Terms: []terms.Term{{Text: "Document", Locale: "en-US", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "Document", Locale: "en-US", Status: model.TermApproved}},
 	}, "main"))
 
 	// One relation per stream level, mirroring the concept stream test:
 	// workspace ("") → main → feature/rebrand.
-	require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{
+	require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{
 		ID: "r-ws", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelExactMatch,
 	}))
-	require.NoError(t, tb.AddRelationWithStream(ctx, terms.ConceptRelation{
+	require.NoError(t, tb.AddRelationWithStream(ctx, termtypes.ConceptRelation{
 		ID: "r-main", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelRelated,
 	}, "main"))
-	require.NoError(t, tb.AddRelationWithStream(ctx, terms.ConceptRelation{
+	require.NoError(t, tb.AddRelationWithStream(ctx, termtypes.ConceptRelation{
 		ID: "r-feat", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelReplacedBy,
 		Validity: &graph.Validity{Tags: map[string]string{"market": "dach"}},
 	}, "feature/rebrand"))

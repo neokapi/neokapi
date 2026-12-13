@@ -6,13 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 )
 
@@ -41,9 +42,9 @@ func writeTermsAgreementProject(t *testing.T) string {
 	writeFixtureFile(t, root, "en/placeholder.json", `{"ready": "{kapi} is ready to save."}`)
 	writeFixtureFile(t, root, "fr/placeholder.json", `{"ready": "{kapi} est prêt à Enregistrer."}`)
 
-	writeConceptsBundle(t, filepath.Join(root, project.RelStatePath(ktb.ConventionalName)), []terms.Concept{
+	writeConceptsBundle(t, filepath.Join(root, project.RelStatePath(ktb.ConventionalName)), []termtypes.Concept{
 		kapiDoNotTranslate,
-		{ID: "c-save", Terms: []terms.Term{
+		{ID: "c-save", Terms: []termtypes.Term{
 			{Text: "save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Enregistrer", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		}},

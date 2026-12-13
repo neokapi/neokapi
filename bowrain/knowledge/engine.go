@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -55,10 +57,10 @@ type CollectionResolver interface {
 // SQLite Store) satisfies it.
 type ConceptStore interface {
 	// GetConcept returns a concept by ID; ok is false when it is absent.
-	GetConcept(ctx context.Context, id string) (terms.Concept, bool, error)
+	GetConcept(ctx context.Context, id string) (termtypes.Concept, bool, error)
 	// RelationsOf returns every relation touching the concept (either
 	// direction); a nil scope means no validity filtering.
-	RelationsOf(ctx context.Context, conceptID string, scope *graph.Scope) ([]terms.ConceptRelation, error)
+	RelationsOf(ctx context.Context, conceptID string, scope *graph.Scope) ([]termtypes.ConceptRelation, error)
 }
 
 // Compile-time proof that the production stores satisfy the engine's interfaces,
@@ -142,7 +144,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
-		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *terms.Concept) error {
+		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
 			if p.Domain != nil {
 				c.Domain = *p.Domain
 			}
@@ -193,7 +195,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
-		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *terms.Concept) error {
+		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
 			c.Terms = append(copyTerms(c.Terms), p.Term)
 			return nil
 		})
@@ -203,7 +205,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
-		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *terms.Concept) error {
+		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
 			list := copyTerms(c.Terms)
 			idx := findTerm(list, p.Locale, p.Text)
 			if idx < 0 {
@@ -219,7 +221,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
-		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *terms.Concept) error {
+		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
 			list := copyTerms(c.Terms)
 			idx := findTerm(list, p.Locale, p.Text)
 			if idx < 0 {
@@ -234,7 +236,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
-		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *terms.Concept) error {
+		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
 			list := copyTerms(c.Terms)
 			idx := findTerm(list, p.Locale, p.Text)
 			if idx < 0 {
@@ -281,9 +283,9 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 // concept holds whenever another write lands first, and an edit saved in
 // between stays. On an in-memory candidate snapshot it is read and written
 // once.
-func editConcept(ctx context.Context, tb terms.Terminology, op OpType, conceptID string, edit func(*terms.Concept) error) error {
+func editConcept(ctx context.Context, tb terms.Terminology, op OpType, conceptID string, edit func(*termtypes.Concept) error) error {
 	if w, ok := tb.(sqlterms.ConceptWriter); ok {
-		_, _, err := sqlterms.Rederive(ctx, w, conceptID, "", func(c terms.Concept, exists bool) (terms.Concept, bool, error) {
+		_, _, err := sqlterms.Rederive(ctx, w, conceptID, "", func(c termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
 			if !exists {
 				return c, false, fmt.Errorf("%s: concept %q not found", op, conceptID)
 			}
@@ -304,20 +306,20 @@ func editConcept(ctx context.Context, tb terms.Terminology, op OpType, conceptID
 	return tb.AddConcept(ctx, c)
 }
 
-func getConceptForEdit(ctx context.Context, tb terms.Terminology, op OpType, conceptID string) (terms.Concept, error) {
+func getConceptForEdit(ctx context.Context, tb terms.Terminology, op OpType, conceptID string) (termtypes.Concept, error) {
 	c, ok, err := tb.GetConcept(ctx, conceptID)
 	if err != nil {
-		return terms.Concept{}, err
+		return termtypes.Concept{}, err
 	}
 	if !ok {
-		return terms.Concept{}, fmt.Errorf("%s: concept %q not found", op, conceptID)
+		return termtypes.Concept{}, fmt.Errorf("%s: concept %q not found", op, conceptID)
 	}
 	return c, nil
 }
 
 // findTerm returns the index of the term identified by (locale, text) in list,
 // matched case-insensitively on text, or -1 when absent.
-func findTerm(list []terms.Term, locale model.LocaleID, text string) int {
+func findTerm(list []termtypes.Term, locale model.LocaleID, text string) int {
 	for i := range list {
 		if list[i].Locale == locale && strings.EqualFold(list[i].Text, text) {
 			return i
@@ -328,8 +330,8 @@ func findTerm(list []terms.Term, locale model.LocaleID, text string) int {
 
 // copyTerms returns an independent copy of a term slice so an "after" concept
 // can be mutated without touching the "before" snapshot's backing array.
-func copyTerms(list []terms.Term) []terms.Term {
-	return append([]terms.Term(nil), list...)
+func copyTerms(list []termtypes.Term) []termtypes.Term {
+	return append([]termtypes.Term(nil), list...)
 }
 
 // isNotFound reports whether err looks like a "not found" error from the
@@ -374,7 +376,7 @@ func cloneInMemoryTerms(ctx context.Context, src *terms.InMemoryStore) (*terms.I
 
 // deepCopyConcept copies a concept's mutable collection fields (terms,
 // properties) so it can be edited independently of any shared backing array.
-func deepCopyConcept(c terms.Concept) terms.Concept {
+func deepCopyConcept(c termtypes.Concept) termtypes.Concept {
 	c.Terms = copyTerms(c.Terms)
 	if c.Properties != nil {
 		props := make(map[string]string, len(c.Properties))

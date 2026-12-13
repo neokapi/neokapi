@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,7 +20,6 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/screens"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The Overview and Reader parity fixture: the sample samples/audience-context as
@@ -88,7 +89,7 @@ type OverviewParityPushed struct {
 	SourceLanguage string                `json:"source_language"`
 	Collections    []OverviewParityPoint `json:"collections"`
 	Items          []OverviewParityItem  `json:"items"`
-	Concepts       []terms.Concept       `json:"concepts"`
+	Concepts       []termtypes.Concept   `json:"concepts"`
 }
 
 // OverviewParityPoint is one collection with the voice at its point.
@@ -197,7 +198,7 @@ func TestOverviewReaderParity(t *testing.T) {
 	op := app.getOpenProject(tab.ID)
 	points := app.newPointResolver(op, false)
 	pushed := OverviewParityPushed{SourceLanguage: string(op.Project.Defaults.SourceLanguage)}
-	var concepts []terms.Concept
+	var concepts []termtypes.Concept
 	for _, row := range summary.FileRows {
 		profile := points.at(t.Context(), row.Collection, row.Relative)
 		require.NoError(t, points.err)

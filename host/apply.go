@@ -62,7 +62,7 @@ type changeEntry struct {
 	// sets it.
 	AllProfiles bool
 	// Coordinates scope a new term's concept to the point a rule's evidence
-	// was seen at (terms.PropCoordinates), beside its profile. Only a kept or
+	// was seen at (termtypes.PropCoordinates), beside its profile. Only a kept or
 	// settled rule sets them.
 	Coordinates map[string]string
 	// Rescope moves the concept a term joins to Profile and Coordinates, for a

@@ -8,11 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/storage"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -217,7 +218,7 @@ func TestOrdinaryChangeSetOps(t *testing.T) {
 			Op:          OpTermAdd,
 			Payload: mustJSON(t, TermAddPayload{
 				ConceptID: "c1",
-				Term:      terms.Term{Text: text, Locale: "en-US", Status: model.TermApproved},
+				Term:      termtypes.Term{Text: text, Locale: "en-US", Status: model.TermApproved},
 			}),
 			CreatedBy: "alice",
 		}

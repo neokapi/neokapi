@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,7 +15,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	mcpserver "github.com/neokapi/neokapi/bowrain/server/mcp"
 	"github.com/neokapi/neokapi/bowrain/service"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The MCP write tools hold the caller to what the HTTP routes hold them to:
@@ -64,7 +65,7 @@ func TestMCPTermAdd_TokenScopesNarrowTheWrite(t *testing.T) {
 		concepts, _, err := tb.Search(ctx, text, "", "", 0, 10)
 		require.NoError(t, err)
 		for _, c := range concepts {
-			if holdsTerm([]terms.Concept{c}, text) {
+			if holdsTerm([]termtypes.Concept{c}, text) {
 				return true
 			}
 		}

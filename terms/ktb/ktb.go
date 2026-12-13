@@ -8,9 +8,10 @@ import (
 	"io"
 	"sort"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/schemaversion"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // SchemaVersion is the ktb wire format version. Same MAJOR.MINOR
@@ -26,12 +27,12 @@ const Kind = "kapi-terms"
 // relations reuse the terms store types directly (they already carry JSON tags),
 // so the wire form cannot drift from the model.
 type File struct {
-	SchemaVersion string                  `json:"schemaVersion"`
-	Kind          string                  `json:"kind"`
-	Created       string                  `json:"created,omitempty"`
-	Generator     *GeneratorInfo          `json:"generator,omitempty"`
-	Concepts      []terms.Concept         `json:"concepts"`
-	Relations     []terms.ConceptRelation `json:"relations,omitempty"`
+	SchemaVersion string                      `json:"schemaVersion"`
+	Kind          string                      `json:"kind"`
+	Created       string                      `json:"created,omitempty"`
+	Generator     *GeneratorInfo              `json:"generator,omitempty"`
+	Concepts      []termtypes.Concept         `json:"concepts"`
+	Relations     []termtypes.ConceptRelation `json:"relations,omitempty"`
 }
 
 // GeneratorInfo identifies the tool that produced the file.
@@ -42,7 +43,7 @@ type GeneratorInfo struct {
 
 // FromConcepts builds a ktb File from a set of concepts (e.g. the output of
 // Terminology.Concepts()).
-func FromConcepts(concepts []terms.Concept) *File {
+func FromConcepts(concepts []termtypes.Concept) *File {
 	return &File{SchemaVersion: SchemaVersion, Kind: Kind, Concepts: concepts}
 }
 
@@ -74,13 +75,13 @@ func Marshal(f *File) ([]byte, error) {
 
 // canonicalConcepts returns a deterministically ordered, UTC-normalized copy of
 // the concepts so Marshal is byte-stable for hashing.
-func canonicalConcepts(in []terms.Concept) []terms.Concept {
-	out := make([]terms.Concept, len(in))
+func canonicalConcepts(in []termtypes.Concept) []termtypes.Concept {
+	out := make([]termtypes.Concept, len(in))
 	copy(out, in)
 	for i := range out {
 		out[i].CreatedAt = out[i].CreatedAt.UTC()
 		out[i].UpdatedAt = out[i].UpdatedAt.UTC()
-		terms := make([]terms.Term, len(out[i].Terms))
+		terms := make([]termtypes.Term, len(out[i].Terms))
 		copy(terms, out[i].Terms)
 		for j := range terms {
 			terms[j].Validity = canonicalValidity(terms[j].Validity)
@@ -100,11 +101,11 @@ func canonicalConcepts(in []terms.Concept) []terms.Concept {
 // canonicalRelations returns a deterministically ordered, UTC-normalized copy
 // of the relations, mirroring canonicalConcepts. An empty set normalizes to
 // nil so the relations key is omitted rather than emitted as [].
-func canonicalRelations(in []terms.ConceptRelation) []terms.ConceptRelation {
+func canonicalRelations(in []termtypes.ConceptRelation) []termtypes.ConceptRelation {
 	if len(in) == 0 {
 		return nil
 	}
-	out := make([]terms.ConceptRelation, len(in))
+	out := make([]termtypes.ConceptRelation, len(in))
 	copy(out, in)
 	for i := range out {
 		out[i].CreatedAt = out[i].CreatedAt.UTC()

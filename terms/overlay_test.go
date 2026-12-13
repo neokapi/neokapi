@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
@@ -13,10 +15,10 @@ import (
 func TestLocateOverlay_MarksEachOccurrenceByAnchor(t *testing.T) {
 	ctx := context.Background()
 	store := terms.NewInMemoryStore()
-	require.NoError(t, store.AddConcept(ctx, terms.Concept{
+	require.NoError(t, store.AddConcept(ctx, termtypes.Concept{
 		ID:     "vessel",
 		Domain: "shipping",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "vessel", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "fartøy", Locale: "nb", Status: model.TermPreferred},
 		},

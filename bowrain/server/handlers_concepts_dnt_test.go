@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // TestConceptAPI_DoNotTranslateIsGoverned: setting or clearing the flag through
@@ -24,12 +25,12 @@ func TestConceptAPI_DoNotTranslateIsGoverned(t *testing.T) {
 	ctx := context.Background()
 	tb := h.tb(t)
 	now := time.Now()
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c-kapi", Domain: "product", Definition: "The CLI.", DoNotTranslate: true,
-		Terms:     []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermApproved}},
+		Terms:     []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermApproved}},
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	stored := func() terms.Concept {
+	stored := func() termtypes.Concept {
 		t.Helper()
 		c, ok, err := tb.GetConcept(ctx, "c-kapi")
 		require.NoError(t, err)

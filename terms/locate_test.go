@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
@@ -17,9 +19,9 @@ import (
 func TestLocate_PlaceholderNamesAreNotOccurrences(t *testing.T) {
 	ctx := context.Background()
 	store := terms.NewInMemoryStore()
-	require.NoError(t, store.AddConcept(ctx, terms.Concept{
+	require.NoError(t, store.AddConcept(ctx, termtypes.Concept{
 		ID: "vessel",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "vessel", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "fartøy", Locale: "nb", Status: model.TermPreferred},
 		},
@@ -54,9 +56,9 @@ func TestLocate_PlaceholderNamesAreNotOccurrences(t *testing.T) {
 func TestLocate_ReplacementNoteReadsOnce(t *testing.T) {
 	ctx := context.Background()
 	store := terms.NewInMemoryStore()
-	require.NoError(t, store.AddConcept(ctx, terms.Concept{
+	require.NoError(t, store.AddConcept(ctx, termtypes.Concept{
 		ID: "utilise",
-		Terms: []terms.Term{{
+		Terms: []termtypes.Term{{
 			Text: "utilise", Locale: model.LocaleEnglish, Status: model.TermForbidden,
 			Note: terms.ReplacementNote("use"),
 		}},
@@ -83,9 +85,9 @@ func TestLocate_ReplacementNoteReadsOnce(t *testing.T) {
 func TestLocate_CharacterReferencesEndAWord(t *testing.T) {
 	ctx := context.Background()
 	store := terms.NewInMemoryStore()
-	require.NoError(t, store.AddConcept(ctx, terms.Concept{
+	require.NoError(t, store.AddConcept(ctx, termtypes.Concept{
 		ID:    "vessel",
-		Terms: []terms.Term{{Text: "vessel", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "vessel", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 	}))
 	rules := []profile.TermRuleSet{{Rules: []profile.TermRule{{Term: "vessel", Replacement: "ship"}}}}
 	ref := func(id, data string) model.Run {
@@ -120,9 +122,9 @@ func TestLocate_CharacterReferencesEndAWord(t *testing.T) {
 func TestLocate_AReferenceAtAnEdgeIsSpelledWithNoAnchor(t *testing.T) {
 	ctx := context.Background()
 	store := terms.NewInMemoryStore()
-	require.NoError(t, store.AddConcept(ctx, terms.Concept{
+	require.NoError(t, store.AddConcept(ctx, termtypes.Concept{
 		ID:    "cafe",
-		Terms: []terms.Term{{Text: "café", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "café", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 	}))
 	rules := []profile.TermRuleSet{{Rules: []profile.TermRule{{Term: "café", Replacement: "coffee shop"}}}}
 	runs := []model.Run{model.TextR("the caf"), model.PhR(model.PlaceholderRun{ID: "1", Type: "code:entity", Data: "&eacute;"}), model.TextR(" menu")}

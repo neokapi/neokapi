@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -20,7 +22,7 @@ type Resolver struct {
 	// Voices holds the project's voice profiles.
 	Voices ProfileReader
 	// Concepts are the concepts of the project's own terms store.
-	Concepts []terms.Concept
+	Concepts []termtypes.Concept
 	// Source is the project's source language.
 	Source model.LocaleID
 	// Past marks a resolver over the log as it stood at an earlier instant.

@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -24,9 +26,9 @@ const DefaultMaxConcepts = 0
 // with normalized and fuzzy term matching.
 type InMemoryStore struct {
 	mu          sync.RWMutex
-	concepts    []Concept
+	concepts    []termtypes.Concept
 	byID        map[string]int // concept ID → index
-	relations   []ConceptRelation
+	relations   []termtypes.ConceptRelation
 	relByID     map[string]int // relation ID → index
 	maxConcepts int            // 0 = unlimited
 
@@ -64,7 +66,7 @@ func NewInMemoryStore(opts ...InMemoryStoreOption) *InMemoryStore {
 }
 
 // AddConcept inserts or updates a concept.
-func (tb *InMemoryStore) AddConcept(_ context.Context, concept Concept) error {
+func (tb *InMemoryStore) AddConcept(_ context.Context, concept termtypes.Concept) error {
 	tb.mu.Lock()
 	defer tb.mu.Unlock()
 	tb.candidates = nil
@@ -141,13 +143,13 @@ func (tb *InMemoryStore) MaxConcepts() int {
 }
 
 // GetConcept retrieves a concept by ID.
-func (tb *InMemoryStore) GetConcept(_ context.Context, id string) (Concept, bool, error) {
+func (tb *InMemoryStore) GetConcept(_ context.Context, id string) (termtypes.Concept, bool, error) {
 	tb.mu.RLock()
 	defer tb.mu.RUnlock()
 
 	idx, exists := tb.byID[id]
 	if !exists {
-		return Concept{}, false, nil
+		return termtypes.Concept{}, false, nil
 	}
 	return cloneConcept(tb.concepts[idx]), true, nil
 }
@@ -168,7 +170,7 @@ func (tb *InMemoryStore) DeleteConcept(_ context.Context, id string) error {
 }
 
 // AddRelation inserts or updates (by ID) a relation between two concepts.
-func (tb *InMemoryStore) AddRelation(_ context.Context, rel ConceptRelation) error {
+func (tb *InMemoryStore) AddRelation(_ context.Context, rel termtypes.ConceptRelation) error {
 	if err := ValidateRelation(rel); err != nil {
 		return err
 	}
@@ -222,11 +224,11 @@ func (tb *InMemoryStore) DeleteRelation(_ context.Context, id string) error {
 
 // RelationsOf returns all relations touching the concept, in either direction,
 // filtered by the validity scope when one is given.
-func (tb *InMemoryStore) RelationsOf(_ context.Context, conceptID string, scope *graph.Scope) ([]ConceptRelation, error) {
+func (tb *InMemoryStore) RelationsOf(_ context.Context, conceptID string, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	tb.mu.RLock()
 	defer tb.mu.RUnlock()
 
-	var out []ConceptRelation
+	var out []termtypes.ConceptRelation
 	for _, rel := range tb.relations {
 		if rel.SourceID != conceptID && rel.TargetID != conceptID {
 			continue
@@ -243,11 +245,11 @@ func (tb *InMemoryStore) RelationsOf(_ context.Context, conceptID string, scope 
 
 // ListRelations returns all relations, filtered by the validity scope when one
 // is given.
-func (tb *InMemoryStore) ListRelations(_ context.Context, scope *graph.Scope) ([]ConceptRelation, error) {
+func (tb *InMemoryStore) ListRelations(_ context.Context, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	tb.mu.RLock()
 	defer tb.mu.RUnlock()
 
-	var out []ConceptRelation
+	var out []termtypes.ConceptRelation
 	for _, rel := range tb.relations {
 		if IsShadowID(rel.ID) || !MatchesScope(rel.Validity, scope) {
 			continue
@@ -260,8 +262,8 @@ func (tb *InMemoryStore) ListRelations(_ context.Context, scope *graph.Scope) ([
 }
 
 // sortRelations orders relations deterministically by ID.
-func sortRelations(rels []ConceptRelation) {
-	slices.SortFunc(rels, func(a, b ConceptRelation) int {
+func sortRelations(rels []termtypes.ConceptRelation) {
+	slices.SortFunc(rels, func(a, b termtypes.ConceptRelation) int {
 		return cmp.Compare(a.ID, b.ID)
 	})
 }
@@ -287,7 +289,7 @@ func (tb *InMemoryStore) Lookup(ctx context.Context, sourceText string, opts Loo
 			rows = append(rows, TermCandidate{ConceptID: c.ID, Term: t})
 		}
 		return rows, nil
-	}, func(_ context.Context, id string) (Concept, error) {
+	}, func(_ context.Context, id string) (termtypes.Concept, error) {
 		return tb.concepts[tb.byID[id]], nil
 	})
 	return cloneMatches(matches), err
@@ -350,8 +352,8 @@ func candidatesKey(opts LookupOptions) (string, bool) {
 	return b.String(), true
 }
 
-func (tb *InMemoryStore) lookupTerms(opts LookupOptions) iter.Seq2[Concept, Term] {
-	return func(yield func(Concept, Term) bool) {
+func (tb *InMemoryStore) lookupTerms(opts LookupOptions) iter.Seq2[termtypes.Concept, termtypes.Term] {
+	return func(yield func(termtypes.Concept, termtypes.Term) bool) {
 		for _, c := range tb.concepts {
 			if !opts.includesConcept(c.ID) || !matchesDomain(c, opts.Domains) || !matchesSource(c, opts.SourceFilter) {
 				continue
@@ -377,7 +379,7 @@ func cloneMatches(matches []TermMatch) []TermMatch {
 	return matches
 }
 
-func cloneConcept(c Concept) Concept {
+func cloneConcept(c termtypes.Concept) termtypes.Concept {
 	c.Properties = maps.Clone(c.Properties)
 	c.Terms = slices.Clone(c.Terms)
 	for i, t := range c.Terms {
@@ -386,7 +388,7 @@ func cloneConcept(c Concept) Concept {
 	return c
 }
 
-func cloneTerm(t Term) Term {
+func cloneTerm(t termtypes.Term) termtypes.Term {
 	t.Forms = slices.Clone(t.Forms)
 	t.Validity = cloneValidity(t.Validity)
 	return t
@@ -408,13 +410,13 @@ func cloneValidity(v *graph.Validity) *graph.Validity {
 }
 
 // Search performs a case-insensitive text search across terms and definitions.
-func (tb *InMemoryStore) Search(_ context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]Concept, int, error) {
+func (tb *InMemoryStore) Search(_ context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error) {
 	tb.mu.RLock()
 	defer tb.mu.RUnlock()
 
 	sourceLocale, targetLocale = model.NormalizeLocale(sourceLocale), model.NormalizeLocale(targetLocale)
 	lowerQuery := strings.ToLower(query)
-	var matched []Concept
+	var matched []termtypes.Concept
 
 	for _, concept := range tb.concepts {
 		if !IsShadowID(concept.ID) && matchesConcept(concept, lowerQuery, sourceLocale, targetLocale) {
@@ -450,10 +452,10 @@ func (tb *InMemoryStore) Count(_ context.Context) (int, error) {
 }
 
 // Concepts returns a copy of all concepts.
-func (tb *InMemoryStore) Concepts(_ context.Context) ([]Concept, error) {
+func (tb *InMemoryStore) Concepts(_ context.Context) ([]termtypes.Concept, error) {
 	tb.mu.RLock()
 	defer tb.mu.RUnlock()
-	out := make([]Concept, 0, len(tb.concepts))
+	out := make([]termtypes.Concept, 0, len(tb.concepts))
 	for _, concept := range tb.concepts {
 		if !IsShadowID(concept.ID) {
 			out = append(out, cloneConcept(concept))
@@ -467,7 +469,7 @@ func (tb *InMemoryStore) Close() error {
 	return nil
 }
 
-func matchesConcept(c Concept, lowerQuery string, sourceLocale, targetLocale model.LocaleID) bool {
+func matchesConcept(c termtypes.Concept, lowerQuery string, sourceLocale, targetLocale model.LocaleID) bool {
 	if lowerQuery == "" && sourceLocale == "" && targetLocale == "" {
 		return true
 	}

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -17,7 +19,6 @@ import (
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The operation log a checkout pushes is the log the server reads: folded as
@@ -50,7 +51,7 @@ func TestProjectLog_FoldsAsTheCheckoutDoes(t *testing.T) {
 	w, err := projector.ForProject(ws, key, db)
 	require.NoError(t, err)
 
-	berth := terms.Concept{ID: "c-berth", Terms: []terms.Term{{Text: "berth", Locale: "en", Status: model.TermPreferred}}}
+	berth := termtypes.Concept{ID: "c-berth", Terms: []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermPreferred}}}
 	require.NoError(t, w.Terms().AddConcept(ctx, berth))
 	require.NoError(t, w.Voice().CreateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Plain."}))
 	berth.Terms[0].Text = "mooring"

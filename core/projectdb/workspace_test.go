@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,7 +18,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // openWorkspaceProject opens a checkout's store against a workspace, the way
@@ -71,10 +72,10 @@ func TestTwoCheckoutsShareTheContextStoreAndKeepTheirOwnProjection(t *testing.T)
 	assert.NotSame(t, first.Projection(), first.Raw(), "the two pools are two handles")
 
 	// Authored context written in one checkout is in force in the other.
-	require.NoError(t, first.Terms().AddConcept(ctx, terms.Concept{
+	require.NoError(t, first.Terms().AddConcept(ctx, termtypes.Concept{
 		ID:         "c1",
 		Definition: "the project's own record of what it has said before",
-		Terms:      []terms.Term{{Text: "content memory", Locale: "en", Status: model.TermPreferred}},
+		Terms:      []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermPreferred}},
 	}))
 	has, err := second.HasTerms(ctx)
 	require.NoError(t, err)
@@ -101,8 +102,8 @@ func TestTwoProjectsGetTheirOwnContextStore(t *testing.T) {
 	app := openWorkspaceProject(t, ws, checkout(t, base, "app"), "prj_app")
 	assert.NotEqual(t, docs.ContextPath(), app.ContextPath())
 
-	require.NoError(t, docs.Terms().AddConcept(ctx, terms.Concept{
-		ID: "c1", Terms: []terms.Term{{Text: "voice profile", Locale: "en", Status: model.TermPreferred}},
+	require.NoError(t, docs.Terms().AddConcept(ctx, termtypes.Concept{
+		ID: "c1", Terms: []termtypes.Term{{Text: "voice profile", Locale: "en", Status: model.TermPreferred}},
 	}))
 	has, err := app.HasTerms(ctx)
 	require.NoError(t, err)
@@ -117,10 +118,10 @@ func TestJoinAnswersTermToBlocksAcrossTheTwoFiles(t *testing.T) {
 	t.Cleanup(func() { _ = ws.Close() })
 
 	db := openWorkspaceProject(t, ws, checkout(t, base, "docs"), "prj_join")
-	require.NoError(t, db.Terms().AddConcept(ctx, terms.Concept{
+	require.NoError(t, db.Terms().AddConcept(ctx, termtypes.Concept{
 		ID:         "c-memory",
 		Definition: "the store of wording a project has approved",
-		Terms:      []terms.Term{{Text: "content memory", Locale: "en", Status: model.TermPreferred}},
+		Terms:      []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermPreferred}},
 	}))
 	writeBlock(t, db, "docs", "k1_uses", "Every run reads the content memory first.")
 	writeBlock(t, db, "docs", "k1_other", "The recipe names the collections a project holds.")

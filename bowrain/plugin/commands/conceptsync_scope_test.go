@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // TestPullConceptsAsksForTheProjectsTerms: a pull asks the server for the
@@ -40,7 +41,7 @@ func TestPullConceptsAsksForTheProjectsTerms(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(apiclient.ConceptSearchResult{Concepts: page, TotalCount: len(page)})
 	})
 	mux.HandleFunc("GET /api/v1/{ws}/concepts/{cid}/relations", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode([]terms.ConceptRelation{})
+		_ = json.NewEncoder(w).Encode([]termtypes.ConceptRelation{})
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -49,7 +50,7 @@ func TestPullConceptsAsksForTheProjectsTerms(t *testing.T) {
 	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
 	tb := newProjectTerms(t)
 	// A concept of the checkout's own, which no pull brought.
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "c-local", Terms: []terms.Term{{Text: "workbench", Locale: "en", Status: model.TermApproved}}}))
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-local", Terms: []termtypes.Term{{Text: "workbench", Locale: "en", Status: model.TermApproved}}}))
 
 	_, before, err := PullConcepts(ctx, client, tb, false)
 	require.NoError(t, err)
@@ -77,9 +78,9 @@ func TestPullRemovesWithdrawnRelationsBetweenRetainedConcepts(t *testing.T) {
 	ctx := t.Context()
 	tb := newProjectTerms(t)
 	for _, id := range []string{"a", "b", "c"} {
-		require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: id}))
+		require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: id}))
 	}
-	for _, rel := range []terms.ConceptRelation{
+	for _, rel := range []termtypes.ConceptRelation{
 		{ID: "withdrawn", SourceID: "a", TargetID: "b", RelationType: graph.LabelRelated},
 		{ID: "retained", SourceID: "b", TargetID: "c", RelationType: graph.LabelRelated},
 		{ID: "local", SourceID: "a", TargetID: "c", RelationType: graph.LabelRelated},

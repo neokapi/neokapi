@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
@@ -12,7 +14,7 @@ import (
 )
 
 func TestTermSurfaces(t *testing.T) {
-	term := terms.Term{Text: "varsel", Forms: []string{" varsler ", "", "Varsel", "varslene", "varsler"}}
+	term := termtypes.Term{Text: "varsel", Forms: []string{" varsler ", "", "Varsel", "varslene", "varsler"}}
 	assert.Equal(t, []string{"varsel", "varsler", "varslene"}, term.Surfaces())
 	assert.Equal(t, []string{"varsler", "varslene"}, terms.NormalizeForms(term.Text, term.Forms))
 	assert.Nil(t, terms.NormalizeForms("varsel", []string{"Varsel", " "}))
@@ -37,18 +39,18 @@ func TestFormsColumnRoundTrip(t *testing.T) {
 // alertConcepts is a Norwegian rendering whose plural drops a vowel, so no
 // spelling of the term contains the form, and an English source term whose
 // declared plural is the only way "Alerts" is a use of it.
-func alertConcepts() []terms.Concept {
-	return []terms.Concept{
+func alertConcepts() []termtypes.Concept {
+	return []termtypes.Concept{
 		{
 			ID: "alert",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "alert", Locale: model.LocaleEnglish, Status: model.TermPreferred, Forms: []string{"alerts"}},
 				{Text: "varsel", Locale: "nb", Status: model.TermPreferred, Forms: []string{"varsler", "varselet", "varslene"}},
 			},
 		},
 		{
 			ID: "alert-rule",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "alert rule", Locale: model.LocaleEnglish, Status: model.TermPreferred, Forms: []string{"alert rules"}},
 			},
 		},
@@ -97,9 +99,9 @@ func TestLookupAll_MatchesDeclaredForms(t *testing.T) {
 
 func TestLookupAll_FormsKeepWordBoundaries(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, tb terms.Terminology) {
-		require.NoError(t, tb.AddConcept(context.Background(), terms.Concept{
+		require.NoError(t, tb.AddConcept(context.Background(), termtypes.Concept{
 			ID:    "use",
-			Terms: []terms.Term{{Text: "use", Locale: model.LocaleEnglish, Forms: []string{"uses", "used"}}},
+			Terms: []termtypes.Term{{Text: "use", Locale: model.LocaleEnglish, Forms: []string{"uses", "used"}}},
 		}))
 		assert.Empty(t, mustLookupAll(t, tb, "Every user is unused.", terms.LookupOptions{SourceLocale: model.LocaleEnglish}))
 		assert.Len(t, mustLookupAll(t, tb, "It uses what it used.", terms.LookupOptions{SourceLocale: model.LocaleEnglish}), 2)
@@ -109,9 +111,9 @@ func TestLookupAll_FormsKeepWordBoundaries(t *testing.T) {
 func TestConceptForms_PersistAndNormalize(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, tb terms.Terminology) {
 		ctx := context.Background()
-		require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+		require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 			ID: "berth",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "Liegeplatz", Locale: "de", Status: model.TermPreferred, Forms: []string{"Liegeplätze", " liegeplatz ", "", "Liegeplätze"}},
 				{Text: "berth", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			},
@@ -135,7 +137,7 @@ func TestConceptForms_PersistAndNormalize(t *testing.T) {
 
 func TestConceptForms_CallerSliceUntouched(t *testing.T) {
 	forms := []string{"varsler", " varsler "}
-	in := terms.Concept{ID: "c", Terms: []terms.Term{{Text: "varsel", Locale: "nb", Forms: forms}}}
+	in := termtypes.Concept{ID: "c", Terms: []termtypes.Term{{Text: "varsel", Locale: "nb", Forms: forms}}}
 	out := terms.NormalizedConcept(in)
 	assert.Equal(t, []string{"varsler"}, out.Terms[0].Forms)
 	assert.Equal(t, []string{"varsler", " varsler "}, in.Terms[0].Forms, "the caller's forms are not rewritten under it")
@@ -171,13 +173,13 @@ func lookupConcepts(t *testing.T, tb terms.Terminology) {
 	for _, c := range alertConcepts() {
 		require.NoError(t, tb.AddConcept(ctx, c))
 	}
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:    "use",
-		Terms: []terms.Term{{Text: "use", Locale: model.LocaleEnglish, Forms: []string{"uses", "used"}}},
+		Terms: []termtypes.Term{{Text: "use", Locale: model.LocaleEnglish, Forms: []string{"uses", "used"}}},
 	}))
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:    "save",
-		Terms: []terms.Term{{Text: "save", Locale: model.LocaleEnglish}},
+		Terms: []termtypes.Term{{Text: "save", Locale: model.LocaleEnglish}},
 	}))
 }
 

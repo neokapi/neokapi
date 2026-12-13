@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
@@ -15,7 +17,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/tool"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -100,10 +101,10 @@ func newGovernedReviewProject(t *testing.T, app *App) (*TabInfo, string) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, project.RelStatePath("voice.yaml")), []byte(reviewVoiceYAML), 0o644))
 
 	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	data, err := ktb.Marshal(ktb.FromConcepts([]terms.Concept{{
+	data, err := ktb.Marshal(ktb.FromConcepts([]termtypes.Concept{{
 		ID:     "term:greeting",
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "Hello", Locale: "en-US", Status: model.TermPreferred},
 			{Text: "Bonjour", Locale: "fr-FR", Status: model.TermPreferred},
 		},

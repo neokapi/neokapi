@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -46,13 +48,13 @@ const (
 // TermsFold is a project's terms as its log folds them, through a gate.
 type TermsFold struct {
 	// Concepts are sorted by id, the shadow namespace included.
-	Concepts []terms.Concept
+	Concepts []termtypes.Concept
 	// Streams names the stream each concept was last put on.
 	Streams map[string]string
 	// Revisions names, per concept, the operation that last put it.
 	Revisions map[string]string
 	// Relations are sorted by id, and RelationStreams names each one's stream.
-	Relations       []terms.ConceptRelation
+	Relations       []termtypes.ConceptRelation
 	RelationStreams map[string]string
 	// Widened holds the concepts a person put in force across the workspace.
 	Widened map[string]bool
@@ -163,13 +165,13 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 	if err != nil {
 		return nil, err
 	}
-	held := map[string]terms.Concept{}
+	held := map[string]termtypes.Concept{}
 	out := &TermsFold{
 		Streams: map[string]string{}, Revisions: map[string]string{},
 		RelationStreams: map[string]string{}, Widened: map[string]bool{},
 		Touched: map[string]bool{}, TouchedRelations: map[string]bool{}, ScopeTouched: map[string]bool{},
 	}
-	rels := map[string]terms.ConceptRelation{}
+	rels := map[string]termtypes.ConceptRelation{}
 	pending := map[string]workspace.Op{}
 	var order []string
 	for _, op := range ops {

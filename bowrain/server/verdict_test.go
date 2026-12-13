@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/devenvtest"
 
 	"github.com/stretchr/testify/assert"
@@ -19,11 +21,10 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/facetest"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // holdsTerm reports whether any concept holds a term with the text.
-func holdsTerm(concepts []terms.Concept, text string) bool {
+func holdsTerm(concepts []termtypes.Concept, text string) bool {
 	for _, c := range concepts {
 		for _, term := range c.Terms {
 			if term.Text == text {
@@ -149,7 +150,7 @@ func TestVerdict_AClientCannotForgeAVerdict(t *testing.T) {
 	translator := gateMember(t, s, "tr", platauth.RoleMember)
 
 	co := openGateCheckout(t, "prj_verdictforgedverdictforgedv")
-	require.NoError(t, co.w.Terms().AddConcept(ctx, terms.Concept{ID: "c-berth", Terms: []terms.Term{{Text: "berth", Locale: "en"}}}))
+	require.NoError(t, co.w.Terms().AddConcept(ctx, termtypes.Concept{ID: "c-berth", Terms: []termtypes.Term{{Text: "berth", Locale: "en"}}}))
 	co.push(t, hs.URL, p.ID, owner)
 	writes, err := co.ws.Select(ctx, workspace.OpQuery{Project: co.key, KindPrefix: projector.KindTerms})
 	require.NoError(t, err)

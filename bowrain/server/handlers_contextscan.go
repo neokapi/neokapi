@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/contextscan"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -368,7 +370,7 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 	if defaultLocale == "" {
 		defaultLocale = "en"
 	}
-	approved := make([]terms.Term, 0, len(req.Terms))
+	approved := make([]termtypes.Term, 0, len(req.Terms))
 	for i, t := range req.Terms {
 		text := strings.TrimSpace(t.Term)
 		if text == "" {
@@ -380,7 +382,7 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 		if locale == "" {
 			locale = defaultLocale
 		}
-		approved = append(approved, terms.Term{Text: text, Locale: locale, Status: model.TermProposed})
+		approved = append(approved, termtypes.Term{Text: text, Locale: locale, Status: model.TermProposed})
 	}
 
 	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
@@ -416,11 +418,11 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 			continue
 		}
 		now := time.Now().UTC()
-		concept := terms.Concept{
+		concept := termtypes.Concept{
 			ID:         id.New(),
 			Domain:     req.Terms[i].Domain,
 			Definition: req.Terms[i].Definition,
-			Terms:      []terms.Term{term},
+			Terms:      []termtypes.Term{term},
 			CreatedAt:  now,
 			UpdatedAt:  now,
 		}
@@ -509,7 +511,7 @@ func (s *Server) partialApproval(c *echo.Context, resp ContextScanApproveRespons
 // findConceptByTerm returns the id of a concept already carrying term in its
 // locale, or the empty string. Identity is the locale plus the lowered text,
 // matching the change-set ops' term identity.
-func findConceptByTerm(ctx context.Context, tb terms.Store, term terms.Term) (string, error) {
+func findConceptByTerm(ctx context.Context, tb terms.Store, term termtypes.Term) (string, error) {
 	concepts, _, err := tb.Search(ctx, term.Text, term.Locale, "", 0, conceptTermProbeLimit)
 	if err != nil {
 		return "", err

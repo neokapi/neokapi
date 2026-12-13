@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -108,7 +110,7 @@ func revisionsOf(t *testing.T, st sqlterms.Store) map[string]string {
 	return revs
 }
 
-func concept(t *testing.T, st sqlterms.Store, id string) fw.Concept {
+func concept(t *testing.T, st sqlterms.Store, id string) termtypes.Concept {
 	t.Helper()
 	c, _, ok, err := st.GetConceptAt(t.Context(), id)
 	require.NoError(t, err)
@@ -128,7 +130,7 @@ func editDefinition(t *testing.T, st sqlterms.Store, id, definition string) {
 
 func handMade(t *testing.T, st sqlterms.Store, id, source, target string) {
 	t.Helper()
-	_, err := st.CreateConcept(t.Context(), fw.Concept{ID: id, Definition: "made in Bowrain", Terms: []fw.Term{
+	_, err := st.CreateConcept(t.Context(), termtypes.Concept{ID: id, Definition: "made in Bowrain", Terms: []termtypes.Term{
 		{Text: source, Locale: "en", Status: model.TermApproved},
 		{Text: target, Locale: "nb", Status: model.TermApproved},
 	}}, "")

@@ -6,6 +6,8 @@ import (
 	"maps"
 	"sync"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -68,15 +70,15 @@ func (v *view) visibleIDs(ctx context.Context) (map[string]bool, error) {
 	return v.visible, v.err
 }
 
-func (v *view) GetConcept(ctx context.Context, id string) (terms.Concept, bool, error) {
+func (v *view) GetConcept(ctx context.Context, id string) (termtypes.Concept, bool, error) {
 	cp, ok, err := v.Terminology.GetConcept(ctx, id)
 	if err != nil || !ok || AppliesIn(cp, v.project) {
 		return cp, ok, err
 	}
-	return terms.Concept{}, false, nil
+	return termtypes.Concept{}, false, nil
 }
 
-func (v *view) Concepts(ctx context.Context) ([]terms.Concept, error) {
+func (v *view) Concepts(ctx context.Context) ([]termtypes.Concept, error) {
 	concepts, err := v.Terminology.Concepts(ctx)
 	if err != nil {
 		return nil, err
@@ -128,20 +130,20 @@ func (v *view) matches(ctx context.Context, lookup func(context.Context, string,
 	return out, nil
 }
 
-func (v *view) Search(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]terms.Concept, int, error) {
-	return v.search(func(off, lim int) ([]terms.Concept, int, error) {
+func (v *view) Search(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error) {
+	return v.search(func(off, lim int) ([]termtypes.Concept, int, error) {
 		return v.Terminology.Search(ctx, query, sourceLocale, targetLocale, off, lim)
 	}, offset, limit)
 }
 
-type conceptPage func(offset, limit int) ([]terms.Concept, int, error)
+type conceptPage func(offset, limit int) ([]termtypes.Concept, int, error)
 
-func (v *view) projectConcepts(page conceptPage) iter.Seq2[terms.Concept, error] {
-	return func(yield func(terms.Concept, error) bool) {
+func (v *view) projectConcepts(page conceptPage) iter.Seq2[termtypes.Concept, error] {
+	return func(yield func(termtypes.Concept, error) bool) {
 		for offset := 0; ; {
 			got, total, err := page(offset, searchPage)
 			if err != nil {
-				yield(terms.Concept{}, err)
+				yield(termtypes.Concept{}, err)
 				return
 			}
 			for _, cp := range got {
@@ -157,8 +159,8 @@ func (v *view) projectConcepts(page conceptPage) iter.Seq2[terms.Concept, error]
 	}
 }
 
-func (v *view) search(page conceptPage, offset, limit int) ([]terms.Concept, int, error) {
-	kept := []terms.Concept{}
+func (v *view) search(page conceptPage, offset, limit int) ([]termtypes.Concept, int, error) {
+	kept := []termtypes.Concept{}
 	total := 0
 	for cp, err := range v.projectConcepts(page) {
 		if err != nil {
@@ -172,7 +174,7 @@ func (v *view) search(page conceptPage, offset, limit int) ([]terms.Concept, int
 	return kept, total, nil
 }
 
-func (v *view) RelationsOf(ctx context.Context, conceptID string, scope *graph.Scope) ([]terms.ConceptRelation, error) {
+func (v *view) RelationsOf(ctx context.Context, conceptID string, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	rels, err := v.Terminology.RelationsOf(ctx, conceptID, scope)
 	if err != nil {
 		return nil, err
@@ -180,7 +182,7 @@ func (v *view) RelationsOf(ctx context.Context, conceptID string, scope *graph.S
 	return v.relations(ctx, rels)
 }
 
-func (v *view) ListRelations(ctx context.Context, scope *graph.Scope) ([]terms.ConceptRelation, error) {
+func (v *view) ListRelations(ctx context.Context, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	rels, err := v.Terminology.ListRelations(ctx, scope)
 	if err != nil {
 		return nil, err
@@ -189,7 +191,7 @@ func (v *view) ListRelations(ctx context.Context, scope *graph.Scope) ([]terms.C
 }
 
 // relations drops the relations that touch a hidden concept.
-func (v *view) relations(ctx context.Context, rels []terms.ConceptRelation) ([]terms.ConceptRelation, error) {
+func (v *view) relations(ctx context.Context, rels []termtypes.ConceptRelation) ([]termtypes.ConceptRelation, error) {
 	if len(rels) == 0 {
 		return rels, nil
 	}
@@ -200,8 +202,8 @@ func (v *view) relations(ctx context.Context, rels []terms.ConceptRelation) ([]t
 	return relationsWithin(rels, visible), nil
 }
 
-func relationsWithin(rels []terms.ConceptRelation, visible map[string]bool) []terms.ConceptRelation {
-	out := make([]terms.ConceptRelation, 0, len(rels))
+func relationsWithin(rels []termtypes.ConceptRelation, visible map[string]bool) []termtypes.ConceptRelation {
+	out := make([]termtypes.ConceptRelation, 0, len(rels))
 	for _, r := range rels {
 		if visible[r.SourceID] && visible[r.TargetID] {
 			out = append(out, r)
@@ -215,25 +217,25 @@ type storeView struct {
 	store terms.Store
 }
 
-func (v *storeView) AddConceptWithStream(ctx context.Context, concept terms.Concept, stream string) error {
+func (v *storeView) AddConceptWithStream(ctx context.Context, concept termtypes.Concept, stream string) error {
 	return v.store.AddConceptWithStream(ctx, concept, stream)
 }
 
-func (v *storeView) AddRelationWithStream(ctx context.Context, rel terms.ConceptRelation, stream string) error {
+func (v *storeView) AddRelationWithStream(ctx context.Context, rel termtypes.ConceptRelation, stream string) error {
 	return v.store.AddRelationWithStream(ctx, rel, stream)
 }
 
 func (v *storeView) streamPage(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string) conceptPage {
-	return func(offset, limit int) ([]terms.Concept, int, error) {
+	return func(offset, limit int) ([]termtypes.Concept, int, error) {
 		return v.store.SearchForStream(ctx, query, sourceLocale, targetLocale, stream, streamChain, offset, limit)
 	}
 }
 
-func (v *storeView) SearchForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]terms.Concept, int, error) {
+func (v *storeView) SearchForStream(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, stream string, streamChain []string, offset, limit int) ([]termtypes.Concept, int, error) {
 	return v.search(v.streamPage(ctx, query, sourceLocale, targetLocale, stream, streamChain), offset, limit)
 }
 
-func (v *storeView) RelationsForStream(ctx context.Context, conceptID string, stream string, streamChain []string, scope *graph.Scope) ([]terms.ConceptRelation, error) {
+func (v *storeView) RelationsForStream(ctx context.Context, conceptID string, stream string, streamChain []string, scope *graph.Scope) ([]termtypes.ConceptRelation, error) {
 	rels, err := v.store.RelationsForStream(ctx, conceptID, stream, streamChain, scope)
 	if err != nil {
 		return nil, err

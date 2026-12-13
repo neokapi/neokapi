@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,7 +18,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 )
 
@@ -45,10 +46,10 @@ tone:
 func writeStalenessTerms(t *testing.T, root, frTerm string) {
 	t.Helper()
 	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	concepts := []terms.Concept{{
+	concepts := []termtypes.Concept{{
 		ID:     "term:content-memory",
-		Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+		Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "content memory", Locale: "en", Status: model.TermPreferred},
 			{Text: frTerm, Locale: "fr", Status: model.TermPreferred},
 		},

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +24,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // These tests run the review deck and the fix candidates against the real
@@ -235,7 +236,7 @@ func TestFixCandidates_TermMemoryAndAI(t *testing.T) {
 
 	tb, err := s.wsStores.getTerms(ctx, "rc")
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: "c-ws", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-ws", Terms: []termtypes.Term{
 		{Text: "workspace", Locale: "en", Status: model.TermPreferred},
 		{Text: "espace de travail", Locale: "fr", Status: model.TermPreferred},
 		{Text: "atelier", Locale: "fr", Status: model.TermForbidden},

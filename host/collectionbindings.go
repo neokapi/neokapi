@@ -201,7 +201,7 @@ func groupKey(k [5]string, places []project.BlockPlacement) [6]string {
 //
 // A run that fans out over locales resolves at (point, locale) rather than once
 // for the whole run, because a term rule pairs a source term with the wording
-// approved for THIS target (terms.Concept.PreferredTerm). Resolved before the
+// approved for THIS target (termtypes.Concept.PreferredTerm). Resolved before the
 // fan-out, with no locale to ask about, a set would hold only the
 // do-not-translate concepts. The staleness gate resolves per locale
 // (host/verify_staleness.go), so resolving the same way here lets the gate

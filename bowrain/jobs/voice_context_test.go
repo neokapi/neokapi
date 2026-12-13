@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -39,13 +41,13 @@ func (f fakeWorkspaceDefault) WorkspaceVoiceProfileID(context.Context, string) (
 // the in-memory terms store. projectID "" is workspace-scoped.
 func seedConcept(t *testing.T, tb terms.Terminology, id, projectID, source, target string, targetStatus model.TermStatus) {
 	t.Helper()
-	ts := []terms.Term{
+	ts := []termtypes.Term{
 		{Text: source, Locale: "en", Status: model.TermPreferred},
 	}
 	if target != "" {
-		ts = append(ts, terms.Term{Text: target, Locale: "fr", Status: targetStatus})
+		ts = append(ts, termtypes.Term{Text: target, Locale: "fr", Status: targetStatus})
 	}
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID:        id,
 		ProjectID: projectID,
 		Terms:     ts,
@@ -100,9 +102,9 @@ func TestResolveJobTermRules_BuildsFromConcepts(t *testing.T) {
 // candidates and forbidden/deprecated renderings are never mandated.
 func TestResolveJobTermRules_PrefersApprovedTargetTerm(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c1",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "sync", Locale: "en", Status: model.TermPreferred},
 			{Text: "synchronisation interdite", Locale: "fr", Status: model.TermForbidden},
 			{Text: "rapprochement des données", Locale: "fr", Status: model.TermPreferred},
@@ -120,9 +122,9 @@ func TestResolveJobTermRules_PrefersApprovedTargetTerm(t *testing.T) {
 // concept must not become the term the rule looks for.
 func TestResolveJobTermRules_KeysOnPreferredSourceTerm(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c1",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "ship", Locale: "en", Status: model.TermDeprecated},
 			{Text: "vessel", Locale: "en", Status: model.TermPreferred},
 			{Text: "navire", Locale: "fr", Status: model.TermPreferred},
@@ -141,9 +143,9 @@ func TestResolveJobTermRules_KeysOnPreferredSourceTerm(t *testing.T) {
 // and an admitted term with its own forms.
 func TestResolveJobTermRules_CarriesFormsAndAcceptedRenderings(t *testing.T) {
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c-alert",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "alert", Locale: "en", Status: model.TermPreferred, Forms: []string{"alerts"}},
 			{Text: "varsel", Locale: "nb", Status: model.TermPreferred, Forms: []string{"varsler"}},
 			{Text: "alarm", Locale: "nb", Status: model.TermAdmitted, Forms: []string{"alarmer"}},

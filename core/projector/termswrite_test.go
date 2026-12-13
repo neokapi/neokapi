@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -33,15 +35,15 @@ func TestTermsWriteAppliesAndSurvivesRebuild(t *testing.T) {
 
 	berth := concept("c-berth", "berth", model.TermPreferred)
 	quay := concept("c-quay", "quay", model.TermPreferred)
-	recordTermsWrite(t, p, ws, projector.TermsChange{PutConcepts: []terms.Concept{berth, quay}})
-	recordTermsWrite(t, p, ws, projector.TermsChange{PutRelations: []terms.ConceptRelation{{
+	recordTermsWrite(t, p, ws, projector.TermsChange{PutConcepts: []termtypes.Concept{berth, quay}})
+	recordTermsWrite(t, p, ws, projector.TermsChange{PutRelations: []termtypes.ConceptRelation{{
 		ID: "r-1", SourceID: "c-berth", TargetID: "c-quay", RelationType: graph.LabelRelated,
 	}}})
 	rels, err := p.Terms().ListRelations(ctx, nil)
 	require.NoError(t, err)
 	require.Len(t, rels, 1, "the relation was applied")
 	recordTermsWrite(t, p, ws, projector.TermsChange{
-		PutConcepts:     []terms.Concept{concept("c-berth", "mooring", model.TermPreferred)},
+		PutConcepts:     []termtypes.Concept{concept("c-berth", "mooring", model.TermPreferred)},
 		DeleteRelations: []string{"r-1"},
 		DeleteConcepts:  []string{"c-quay", "never-held"},
 	})
@@ -81,7 +83,7 @@ func TestTermsWriteCarriesWhatACheckoutRecords(t *testing.T) {
 	require.Len(t, ops, 1)
 
 	op, err := projector.TermsWrite(key, ops[0].At, projector.Origin{}, projector.TermsChange{
-		PutConcepts: []terms.Concept{terms.NormalizedConcept(c)},
+		PutConcepts: []termtypes.Concept{terms.NormalizedConcept(c)},
 	})
 	require.NoError(t, err)
 	// The checkout's log records who appended it beside what it writes.
@@ -94,7 +96,7 @@ func TestTermsWriteRefusesAnEmptyChangeAndAConceptWithoutID(t *testing.T) {
 	_, err := projector.TermsWrite(key, time.Now(), projector.Origin{}, projector.TermsChange{})
 	require.Error(t, err)
 	_, err = projector.TermsWrite(key, time.Now(), projector.Origin{}, projector.TermsChange{
-		PutConcepts: []terms.Concept{{Domain: "x"}},
+		PutConcepts: []termtypes.Concept{{Domain: "x"}},
 	})
 	require.Error(t, err)
 }

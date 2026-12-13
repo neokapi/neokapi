@@ -25,6 +25,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
@@ -87,7 +89,7 @@ type Occurrence struct {
 	// Concept is the store concept the occurrence denotes, for a consumer that
 	// needs more of it than the id — its sibling terms in another language,
 	// say. Nil for a rule hit, which denotes no concept of its own.
-	Concept *Concept
+	Concept *termtypes.Concept
 	// Score and MatchType record how the store matched: 1.0 and exact for a
 	// literal hit, lower for a fuzzy one. Zero for a rule hit, which matches
 	// through the shared matcher rather than the store's scoring.
@@ -291,13 +293,13 @@ func storeOccurrences(ctx context.Context, req LocateRequest) ([]Occurrence, err
 // wholeConcept is the concept a match denotes with its terms and properties.
 // A match concept with no terms is read from the store; one the store no
 // longer holds stays as the match has it.
-func wholeConcept(ctx context.Context, store Terminology, c Concept) (Concept, error) {
+func wholeConcept(ctx context.Context, store Terminology, c termtypes.Concept) (termtypes.Concept, error) {
 	if c.ID == "" || len(c.Terms) > 0 {
 		return c, nil
 	}
 	full, found, err := store.GetConcept(ctx, c.ID)
 	if err != nil {
-		return Concept{}, fmt.Errorf("read concept %s: %w", c.ID, err)
+		return termtypes.Concept{}, fmt.Errorf("read concept %s: %w", c.ID, err)
 	}
 	if !found {
 		return c, nil

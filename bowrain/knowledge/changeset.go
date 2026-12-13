@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
@@ -24,7 +26,7 @@ import (
 // ConceptCreatePayload is the payload for OpConceptCreate: a full concept to
 // insert into the workspace graph.
 type ConceptCreatePayload struct {
-	Concept terms.Concept `json:"concept"`
+	Concept termtypes.Concept `json:"concept"`
 }
 
 // ConceptUpdatePayload is the payload for OpConceptUpdate: a partial edit to a
@@ -88,8 +90,8 @@ func PinDeleteRevision(ctx context.Context, concepts any, op *ChangeSetOp) error
 
 // TermAddPayload is the payload for OpTermAdd: a new term on an existing concept.
 type TermAddPayload struct {
-	ConceptID string     `json:"concept_id"`
-	Term      terms.Term `json:"term"`
+	ConceptID string         `json:"concept_id"`
+	Term      termtypes.Term `json:"term"`
 }
 
 // TermUpdatePayload is the payload for OpTermUpdate: locale+text identify the
@@ -98,7 +100,7 @@ type TermUpdatePayload struct {
 	ConceptID string         `json:"concept_id"`
 	Locale    model.LocaleID `json:"locale"`
 	Text      string         `json:"text"`
-	Term      terms.Term     `json:"term"`
+	Term      termtypes.Term `json:"term"`
 }
 
 // TermRemovePayload is the payload for OpTermRemove: locale+text identify the
@@ -124,7 +126,7 @@ type TermStatusPayload struct {
 // RelationAddPayload is the payload for OpRelationAdd: a full relation, governed
 // when its RelationType is graph.LabelReplacedBy.
 type RelationAddPayload struct {
-	Relation terms.ConceptRelation `json:"relation"`
+	Relation termtypes.ConceptRelation `json:"relation"`
 }
 
 // RelationRemovePayload is the payload for OpRelationRemove.
@@ -494,7 +496,7 @@ type OpConflict struct {
 	// Current is the concept as it stands, when the conflict is a deletion
 	// of a concept that changed after it was proposed: what the reviewer
 	// would delete unseen.
-	Current *terms.Concept `json:"current,omitempty"`
+	Current *termtypes.Concept `json:"current,omitempty"`
 }
 
 // CheckBaseRev compares an op's BaseRev against the concept's current revision.

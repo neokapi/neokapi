@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -262,10 +264,10 @@ func TestConceptGovernedConflicts(t *testing.T) {
 
 	t.Run("transitioning a term to forbidden is governed", func(t *testing.T) {
 		// Seed a concept whose term is an acceptable alternative (ordinary).
-		seed := terms.Concept{
+		seed := termtypes.Concept{
 			ID:     "c-gov",
 			Domain: "d",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "utilize", Locale: "en", Status: model.TermAdmitted},
 			},
 			CreatedAt: time.Now(), UpdatedAt: time.Now(),
@@ -279,10 +281,10 @@ func TestConceptGovernedConflicts(t *testing.T) {
 	})
 
 	t.Run("ordinary update lands directly", func(t *testing.T) {
-		seed := terms.Concept{
+		seed := termtypes.Concept{
 			ID:     "c-ord",
 			Domain: "d",
-			Terms: []terms.Term{
+			Terms: []termtypes.Term{
 				{Text: "dashboard", Locale: "en", Status: model.TermAdmitted},
 			},
 			CreatedAt: time.Now(), UpdatedAt: time.Now(),
@@ -311,9 +313,9 @@ func TestConceptGovernedConflicts(t *testing.T) {
 	t.Run("ordinary relation lands directly", func(t *testing.T) {
 		// A relation needs both endpoint concepts to exist.
 		for _, cid := range []string{"c1", "c2"} {
-			require.NoError(t, h.tb(t).AddConcept(ctx, terms.Concept{
+			require.NoError(t, h.tb(t).AddConcept(ctx, termtypes.Concept{
 				ID: cid, Domain: "d",
-				Terms:     []terms.Term{{Text: cid, Locale: "en", Status: model.TermAdmitted}},
+				Terms:     []termtypes.Term{{Text: cid, Locale: "en", Status: model.TermAdmitted}},
 				CreatedAt: time.Now(), UpdatedAt: time.Now(),
 			}))
 		}

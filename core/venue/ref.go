@@ -9,7 +9,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/ref"
-	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // The freshness ref's component definitions.
@@ -282,7 +282,7 @@ func CarryReasons(stored, next UnitDecision) UnitDecision {
 // metadata. Volatile bookkeeping (timestamps, server-minted properties) is
 // excluded: a component that moved on a touch nobody made would send every
 // project back to a full re-fetch for nothing.
-func TermsComponent(concepts []terms.Concept, relations []terms.ConceptRelation) string {
+func TermsComponent(concepts []termtypes.Concept, relations []termtypes.ConceptRelation) string {
 	if len(concepts) == 0 && len(relations) == 0 {
 		return ""
 	}
@@ -297,7 +297,7 @@ func TermsComponent(concepts []terms.Concept, relations []terms.ConceptRelation)
 }
 
 // conceptIdentity hashes one concept over its governed surface.
-func conceptIdentity(c terms.Concept) string {
+func conceptIdentity(c termtypes.Concept) string {
 	// A store returns a concept's terms in insertion order, which is not an
 	// identity: the same concept re-read after an unrelated edit must hash the
 	// same, so the term list is folded rather than concatenated in place.
@@ -311,6 +311,6 @@ func conceptIdentity(c terms.Concept) string {
 
 // relationIdentity hashes one typed relation over its endpoints, its label and
 // its note.
-func relationIdentity(r terms.ConceptRelation) string {
+func relationIdentity(r termtypes.ConceptRelation) string {
 	return ref.Identity(r.SourceID, r.TargetID, r.RelationType, r.Note)
 }

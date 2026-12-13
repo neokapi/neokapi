@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
@@ -293,7 +295,7 @@ type profileTerms struct {
 	profile string
 }
 
-func (p profileTerms) AddConcept(ctx context.Context, c terms.Concept) error {
+func (p profileTerms) AddConcept(ctx context.Context, c termtypes.Concept) error {
 	c.ScopeToProfile(p.profile)
 	return p.Terminology.AddConcept(ctx, c)
 }

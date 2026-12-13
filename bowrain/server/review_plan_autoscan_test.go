@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -17,7 +19,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
 )
 
 func TestTermScanDue(t *testing.T) {
@@ -166,7 +167,7 @@ func TestAutoScan_NotWhenTheWorkspaceHasConcepts(t *testing.T) {
 	projID, _ := containerProject(t, s, wsID)
 	tb, err := s.wsStores.getTerms(t.Context(), "rc")
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{ID: "c-server", Terms: []terms.Term{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-server", Terms: []termtypes.Term{
 		{Text: "server", Locale: "en", Status: model.TermPreferred},
 	}}))
 	assert.Nil(t, s.maybeStartTermScan(t.Context(), projID, "main", "rc"))

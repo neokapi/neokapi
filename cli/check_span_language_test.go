@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -65,9 +67,9 @@ func TestCheck_WordsInAnotherLanguageMeetThatLanguagesTerms(t *testing.T) {
 	store := filepath.Join(dir, "terms.db")
 	tb, err := terms.NewSQLiteStore(store)
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c1",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "courriel", Locale: model.LocaleFrench, Status: model.TermForbidden},
 			{Text: "e-mail", Locale: model.LocaleFrench, Status: model.TermPreferred},
 		},

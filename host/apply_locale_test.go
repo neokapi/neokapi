@@ -3,6 +3,8 @@ package host
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
@@ -51,9 +53,9 @@ func TestUpsertMemoryPair_WritesCanonicalLocales(t *testing.T) {
 }
 
 func TestUpsertTerm_CanonicalLocaleJoinsTheConcept(t *testing.T) {
-	existing := []terms.Concept{{
+	existing := []termtypes.Concept{{
 		ID:    "c-berth",
-		Terms: []terms.Term{{Text: "berth", Locale: "en-GB", Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "berth", Locale: "en-GB", Status: model.TermPreferred}},
 	}}
 	// A decision spelled en_GB about the same term is the same term.
 	got, _, _, changed := upsertTerm(existing, termDecision{Text: "berth", Locale: "en_GB", Status: model.TermPreferred})

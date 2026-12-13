@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -29,9 +31,9 @@ func TestDoNotTranslateChangeMergesOnlyAfterReview(t *testing.T) {
 	h.srv.AuthStore = newFakeGovAuthStore().add(kgTestWS, owner, platauth.RoleOwner)
 
 	tb := h.tb(t)
-	require.NoError(t, tb.AddConcept(ctx, terms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:    "c-kapi",
-		Terms: []terms.Term{{Text: "kapi", Locale: "en", Status: model.TermApproved}},
+		Terms: []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermApproved}},
 	}))
 	require.NoError(t, h.fake.CreateChangeSet(ctx, &knowledge.ChangeSet{
 		ID: "cs-dnt", WorkspaceID: kgTestWS, Name: "Keep kapi as written",

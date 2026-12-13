@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	fw "github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // The writes of a store whose writes are recorded. Each runs in one
@@ -21,7 +21,7 @@ import (
 
 // recordConcept is writeConcept for a recorded store. It returns the concept's
 // revision after the write, empty when the write stands as a suggestion.
-func (tb *PostgresStore) recordConcept(ctx context.Context, concept fw.Concept, stream string, mode conceptWrite, base string) (string, error) {
+func (tb *PostgresStore) recordConcept(ctx context.Context, concept termtypes.Concept, stream string, mode conceptWrite, base string) (string, error) {
 	tx, err := tb.begin(ctx)
 	if err != nil {
 		return "", fmt.Errorf("begin transaction: %w", err)
@@ -49,9 +49,9 @@ func (tb *PostgresStore) recordConcept(ctx context.Context, concept fw.Concept, 
 			return "", ErrConceptExists
 		}
 	}
-	w := Write{Stream: stream, PutConcepts: []fw.Concept{concept}}
+	w := Write{Stream: stream, PutConcepts: []termtypes.Concept{concept}}
 	if exists {
-		w.Prior = []fw.Concept{current}
+		w.Prior = []termtypes.Concept{current}
 	}
 	if err := tb.recorder.RecordTerms(ctx, tx, bound, w); err != nil {
 		return "", fmt.Errorf("record the terms write: %w", err)
@@ -107,7 +107,7 @@ func (tb *PostgresStore) recordDeletes(ctx context.Context, revs map[string]stri
 }
 
 // recordRelation is AddRelationWithStream for a recorded store.
-func (tb *PostgresStore) recordRelation(ctx context.Context, rel fw.ConceptRelation, stream string) error {
+func (tb *PostgresStore) recordRelation(ctx context.Context, rel termtypes.ConceptRelation, stream string) error {
 	tx, err := tb.begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
@@ -131,7 +131,7 @@ func (tb *PostgresStore) recordRelation(ctx context.Context, rel fw.ConceptRelat
 	if rel.CreatedAt.IsZero() {
 		rel.CreatedAt = time.Now()
 	}
-	w.PutRelations = []fw.ConceptRelation{rel}
+	w.PutRelations = []termtypes.ConceptRelation{rel}
 	if err := tb.recorder.RecordTerms(ctx, tx, bound, w); err != nil {
 		return fmt.Errorf("record the terms write: %w", err)
 	}

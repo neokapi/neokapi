@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -190,7 +192,7 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 	statusFilter := model.TermStatus(c.QueryParam("status"))
 	domainFilter := c.QueryParam("domain")
 	marketFilter := c.QueryParam("market")
-	sourceFilter := terms.TermSource(c.QueryParam("source"))
+	sourceFilter := termtypes.TermSource(c.QueryParam("source"))
 	offset, _ := strconv.Atoi(c.QueryParam("offset"))
 	limit, _ := strconv.Atoi(c.QueryParam("limit"))
 	if limit <= 0 {
@@ -210,7 +212,7 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	stream := c.QueryParam("stream")
-	var concepts []terms.Concept
+	var concepts []termtypes.Concept
 	var total int
 	switch {
 	case stream != "" && stream != "main" && s.ContentStore != nil:
@@ -238,7 +240,7 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 	// would collapse a workspace of hundreds to a single digit whenever a facet
 	// is active.
 	if statusFilter != "" || domainFilter != "" || marketFilter != "" || sourceFilter != "" {
-		filtered := make([]terms.Concept, 0, len(concepts))
+		filtered := make([]termtypes.Concept, 0, len(concepts))
 		for _, cp := range concepts {
 			if conceptMatchesFacets(cp, statusFilter, domainFilter, marketFilter, sourceFilter) {
 				filtered = append(filtered, cp)
@@ -328,7 +330,7 @@ func (s *Server) HandleGetConceptStatusCounts(c *echo.Context) error {
 	if agg, ok := tb.(sqlterms.ConceptAggregates); ok {
 		counts, err = agg.ConceptCounts(ctx)
 	} else {
-		var all []terms.Concept
+		var all []termtypes.Concept
 		all, err = tb.Concepts(ctx)
 		counts = sqlterms.CountsFromConcepts(all)
 	}
@@ -363,7 +365,7 @@ func (s *Server) HandleGetConceptLocaleCoverage(c *echo.Context) error {
 	if agg, ok := tb.(sqlterms.ConceptAggregates); ok {
 		coverage, err = agg.ConceptLocaleCoverage(ctx)
 	} else {
-		var all []terms.Concept
+		var all []termtypes.Concept
 		all, err = tb.Concepts(ctx)
 		coverage = sqlterms.CoverageFromConcepts(all)
 	}
@@ -385,7 +387,7 @@ func (s *Server) HandleGetConceptLocaleCoverage(c *echo.Context) error {
 
 // searchConceptsByRecency pages concepts newest-updated first, in the database
 // when the store can order there and over the requested page otherwise.
-func searchConceptsByRecency(ctx context.Context, tb terms.Store, query string, locale model.LocaleID, offset, limit int) ([]terms.Concept, int, error) {
+func searchConceptsByRecency(ctx context.Context, tb terms.Store, query string, locale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error) {
 	if rs, ok := tb.(sqlterms.RecentSearcher); ok {
 		return rs.SearchRecent(ctx, query, locale, "", offset, limit)
 	}
@@ -427,7 +429,7 @@ func (s *Server) HandleCreateConcept(c *echo.Context) error {
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
-	concept := terms.Concept{
+	concept := termtypes.Concept{
 		ID:         id.New(),
 		Domain:     req.Domain,
 		Definition: req.Definition,
@@ -679,7 +681,7 @@ func (s *Server) HandleListConceptRelations(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	if rels == nil {
-		rels = []terms.ConceptRelation{}
+		rels = []termtypes.ConceptRelation{}
 	}
 	return c.JSON(http.StatusOK, rels)
 }
@@ -714,7 +716,7 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
-	rel := terms.ConceptRelation{
+	rel := termtypes.ConceptRelation{
 		ID:           id.New(),
 		SourceID:     cid,
 		TargetID:     req.TargetID,
@@ -1318,7 +1320,7 @@ func conceptGovernedConflict(c *echo.Context, detail string) error {
 
 // conceptMatchesFacets reports whether a concept passes the optional list facets
 // (status, domain, market, source). Empty facets always pass.
-func conceptMatchesFacets(cp terms.Concept, status model.TermStatus, domain, market string, source terms.TermSource) bool {
+func conceptMatchesFacets(cp termtypes.Concept, status model.TermStatus, domain, market string, source termtypes.TermSource) bool {
 	if domain != "" && cp.Domain != domain {
 		return false
 	}
@@ -1340,10 +1342,10 @@ func conceptMatchesFacets(cp terms.Concept, status model.TermStatus, domain, mar
 // It is the workspace's spelling of what a project resolves locally. A term is
 // bound at a coordinate, not at a workspace, so a list has to apply the window
 // to say whether a word is discouraged here.
-func conceptsInForce(in []terms.Concept, at graph.Scope) []terms.Concept {
-	out := make([]terms.Concept, 0, len(in))
+func conceptsInForce(in []termtypes.Concept, at graph.Scope) []termtypes.Concept {
+	out := make([]termtypes.Concept, 0, len(in))
 	for _, cp := range in {
-		kept := make([]terms.Term, 0, len(cp.Terms))
+		kept := make([]termtypes.Term, 0, len(cp.Terms))
 		for _, t := range cp.Terms {
 			if t.Validity.Matches(at) {
 				kept = append(kept, t)
@@ -1359,7 +1361,7 @@ func conceptsInForce(in []terms.Concept, at graph.Scope) []terms.Concept {
 }
 
 // conceptHasStatus reports whether any of a concept's terms carries the status.
-func conceptHasStatus(cp terms.Concept, status model.TermStatus) bool {
+func conceptHasStatus(cp termtypes.Concept, status model.TermStatus) bool {
 	for _, t := range cp.Terms {
 		if t.Status == status {
 			return true
@@ -1370,7 +1372,7 @@ func conceptHasStatus(cp terms.Concept, status model.TermStatus) bool {
 
 // conceptHasMarket reports whether any of a concept's terms is validity-scoped to
 // the named market.
-func conceptHasMarket(cp terms.Concept, market string) bool {
+func conceptHasMarket(cp termtypes.Concept, market string) bool {
 	for _, t := range cp.Terms {
 		if t.Validity != nil && t.Validity.Tags[validityMarketTag] == market {
 			return true
@@ -1381,9 +1383,9 @@ func conceptHasMarket(cp terms.Concept, market string) bool {
 
 // conceptSource returns a concept's source, defaulting an unset source to
 // terminology (matching the terms store's own default).
-func conceptSource(cp terms.Concept) terms.TermSource {
+func conceptSource(cp termtypes.Concept) termtypes.TermSource {
 	if cp.Source == "" {
-		return terms.TermSourceTerminology
+		return termtypes.TermSourceTerminology
 	}
 	return cp.Source
 }

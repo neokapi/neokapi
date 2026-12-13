@@ -3,6 +3,8 @@ package terms
 import (
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 )
@@ -11,7 +13,7 @@ import (
 // written in source and translated into target, in concept order. It is the one
 // derivation every surface uses, so the CLI gate, the platform's jobs and the
 // evaluation hold content to the same renderings.
-func RulesFromConcepts(concepts []Concept, source, target model.LocaleID) []profile.TermRule {
+func RulesFromConcepts(concepts []termtypes.Concept, source, target model.LocaleID) []profile.TermRule {
 	var rules []profile.TermRule
 	for _, c := range concepts {
 		if rule, ok := RuleForConcept(c, source, target); ok {
@@ -32,7 +34,7 @@ func RulesFromConcepts(concepts []Concept, source, target model.LocaleID) []prof
 // Every other admitted, approved or unmarked term there becomes an accepted
 // rendering, because a reviewer who chose an admitted term chose a term the
 // concept allows. Proposed, deprecated and forbidden terms are never renderings.
-func RuleForConcept(c Concept, source, target model.LocaleID) (profile.TermRule, bool) {
+func RuleForConcept(c termtypes.Concept, source, target model.LocaleID) (profile.TermRule, bool) {
 	src := c.HeadTerm(source)
 	if src == nil || strings.TrimSpace(src.Text) == "" {
 		return profile.TermRule{}, false

@@ -7,11 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -383,9 +384,9 @@ func TestShipManifestWireShape(t *testing.T) {
 // is named as not governed by terms. Neither changes a gate.
 func TestStatus_ShipManifestNamesUngovernedTerminology(t *testing.T) {
 	root := writeVerifiedGateProject(t)
-	addStatusConcept(t, root, terms.Concept{
+	addStatusConcept(t, root, termtypes.Concept{
 		ID: "c-apple",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Apple", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Eple", Locale: "nb", Status: model.TermPreferred},
 		},
@@ -456,9 +457,9 @@ ship_gate: { translated: 0 }
 	for _, loc := range []string{"nb", "de"} {
 		require.NoError(t, os.WriteFile(filepath.Join(root, loc+".bin"), []byte("\x00compiled catalog"), 0o644))
 	}
-	addStatusConcept(t, root, terms.Concept{
+	addStatusConcept(t, root, termtypes.Concept{
 		ID: "c-apple",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "Apple", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "Eple", Locale: "nb", Status: model.TermPreferred},
 		},
@@ -478,7 +479,7 @@ ship_gate: { translated: 0 }
 }
 
 // addStatusConcept adds a concept to the project's own terms store.
-func addStatusConcept(t *testing.T, root string, c terms.Concept) {
+func addStatusConcept(t *testing.T, root string, c termtypes.Concept) {
 	t.Helper()
 	seedProjectStore(t, root, func(db *projectdb.DB) {
 		require.NoError(t, db.Terms().AddConcept(t.Context(), c))
@@ -608,10 +609,10 @@ func TestStatus_NoVenueWithoutServer(t *testing.T) {
 // fails the check.
 func TestStatus_DoNotTranslateInTheProjectStoreGovernsAndIsChecked(t *testing.T) {
 	root := writeVerifiedGateProject(t)
-	addStatusConcept(t, root, terms.Concept{
+	addStatusConcept(t, root, termtypes.Concept{
 		ID:             "c-banana",
 		DoNotTranslate: true,
-		Terms:          []terms.Term{{Text: "Banana", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "Banana", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
 	})
 	t.Chdir(root)
 

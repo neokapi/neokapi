@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -17,7 +19,6 @@ import (
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/output"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // `kapi rules`: the rules a project keeps, in a person's words.
@@ -529,7 +530,7 @@ func (st *rulesState) suggestionLines() []RuleLine {
 
 // rulesAnswer reads the answer `kapi context` gives at the project's own
 // point, and the voice profile in force there.
-func (a *App) rulesAnswer(st *rulesState) (*ContextAnswer, *coreprofile.VoiceProfile, []terms.Concept, error) {
+func (a *App) rulesAnswer(st *rulesState) (*ContextAnswer, *coreprofile.VoiceProfile, []termtypes.Concept, error) {
 	req := ContextPointRequest{Path: filepath.Join(st.root, rulesRootSample), Limit: 1 << 16, rulesOnly: true}
 	src, release := a.ContextSourcesAt(st.cmd, req)
 	defer release()
@@ -544,7 +545,7 @@ func (a *App) rulesAnswer(st *rulesState) (*ContextAnswer, *coreprofile.VoicePro
 // a rule that avoids a wording fails unless the concept or the voice file
 // holding it marks it advisory. A rule that only names the wording to use
 // avoids nothing, so nothing fails on it.
-func answerRuleFails(r ContextRule, concepts []terms.Concept, voice *coreprofile.VoiceProfile) bool {
+func answerRuleFails(r ContextRule, concepts []termtypes.Concept, voice *coreprofile.VoiceProfile) bool {
 	if len(r.Not) == 0 {
 		return false
 	}

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -96,11 +98,11 @@ func maybePostgresTB(t *testing.T) (terms.Terminology, bool) {
 }
 
 // enTerm builds a single-English-term concept, optionally with a validity.
-func enTerm(id, text string, validity *graph.Validity) terms.Concept {
-	return terms.Concept{
+func enTerm(id, text string, validity *graph.Validity) termtypes.Concept {
+	return termtypes.Concept{
 		ID:     id,
 		Domain: "software",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: text, Locale: "en", Status: model.TermApproved, Validity: validity},
 		},
 	}
@@ -117,7 +119,7 @@ func paritySeed(t *testing.T, tb terms.Terminology) {
 	expired := &graph.Validity{ValidTo: &past}    // no longer valid at "now"
 	notYet := &graph.Validity{ValidFrom: &future} // not yet valid at "now"
 
-	concepts := []terms.Concept{
+	concepts := []termtypes.Concept{
 		// Exact-tier validity: same text, one always-valid, one expired.
 		enTerm("c-install-valid", "Install", nil),
 		enTerm("c-install-expired", "Install", expired),

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -87,18 +89,18 @@ func TestTermForms_WritesFormsOntoTheKeptTerm(t *testing.T) {
 	tb, err := sqlterms.NewPostgresStoreFromDB(f.db, "acme")
 	require.NoError(t, err)
 	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	add := func(id string, ts ...fwterms.Term) {
-		require.NoError(t, tb.AddConcept(ctx, fwterms.Concept{
+	add := func(id string, ts ...termtypes.Term) {
+		require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 			ID: id, Terms: ts, CreatedAt: at, UpdatedAt: at,
 			Properties: map[string]string{termcandidate.PropProject: projectID},
 		}))
 	}
 	add("alert",
-		fwterms.Term{Text: "alert", Locale: "en", Status: model.TermPreferred},
-		fwterms.Term{Text: "varsel", Locale: "nb", Status: model.TermPreferred})
+		termtypes.Term{Text: "alert", Locale: "en", Status: model.TermPreferred},
+		termtypes.Term{Text: "varsel", Locale: "nb", Status: model.TermPreferred})
 	add("other",
-		fwterms.Term{Text: "notice", Locale: "en", Status: model.TermPreferred},
-		fwterms.Term{Text: "varsel", Locale: "nb", Status: model.TermPreferred})
+		termtypes.Term{Text: "notice", Locale: "en", Status: model.TermPreferred},
+		termtypes.Term{Text: "varsel", Locale: "nb", Status: model.TermPreferred})
 
 	job := f.seedJob(t, wsID, ContextScanRequest{Project: projectID, TermForms: &TermFormsRequest{
 		Concepts: []string{"alert"}, Locales: []model.LocaleID{"nb"},

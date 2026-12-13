@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -443,7 +445,7 @@ func termSignatures(ctx context.Context, tb *terms.InMemoryStore, locale model.L
 // resolveReplacement returns the preferred term (in locale) of the concept that
 // c's USE_INSTEAD relation points to, the recommended substitute a steward
 // would see, or "" when c has no such guidance.
-func resolveReplacement(ctx context.Context, tb *terms.InMemoryStore, c terms.Concept, locale model.LocaleID) string {
+func resolveReplacement(ctx context.Context, tb *terms.InMemoryStore, c termtypes.Concept, locale model.LocaleID) string {
 	rels, err := tb.RelationsOf(ctx, c.ID, nil)
 	if err != nil {
 		return ""

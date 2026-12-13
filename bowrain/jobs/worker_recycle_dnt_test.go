@@ -3,6 +3,8 @@ package jobs
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -72,10 +74,10 @@ func TestWorkerRecycle_DoNotTranslateDecidesWhatIsRecycled(t *testing.T) {
 
 	pgTerms, err := sqlterms.NewPostgresStoreFromDB(db, wsSlug)
 	require.NoError(t, err)
-	require.NoError(t, pgTerms.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, pgTerms.AddConcept(ctx, termtypes.Concept{
 		ID:             "c-kapi",
 		DoNotTranslate: true,
-		Terms:          []fwterms.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
+		Terms:          []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}))
 
 	deps := &WorkerDeps{

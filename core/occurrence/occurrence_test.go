@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/blockstore/sqlitestore"
 	"github.com/neokapi/neokapi/core/kbf"
@@ -29,17 +31,17 @@ func block(hash, id, file, source string, targets map[string]string) *blockstore
 	return b
 }
 
-func concept(id, domain string, ts ...terms.Term) terms.Concept {
-	return terms.Concept{ID: id, Domain: domain, Terms: ts}
+func concept(id, domain string, ts ...termtypes.Term) termtypes.Concept {
+	return termtypes.Concept{ID: id, Domain: domain, Terms: ts}
 }
 
-func term(text, locale string) terms.Term {
-	return terms.Term{Text: text, Locale: model.LocaleID(locale), Status: model.TermApproved}
+func term(text, locale string) termtypes.Term {
+	return termtypes.Term{Text: text, Locale: model.LocaleID(locale), Status: model.TermApproved}
 }
 
 // corpus is the shared fixture: two concepts, six blocks across two
 // collections, one of them translated.
-func corpus() (map[string][]*blockstore.Block, []terms.Concept) {
+func corpus() (map[string][]*blockstore.Block, []termtypes.Concept) {
 	blocks := map[string][]*blockstore.Block{
 		"docs": {
 			block("h1", "guide.intro", "docs/guide.md",
@@ -60,7 +62,7 @@ func corpus() (map[string][]*blockstore.Block, []terms.Concept) {
 				"A memory of something else.", nil),
 		},
 	}
-	concepts := []terms.Concept{
+	concepts := []termtypes.Concept{
 		concept("c-memory", "product",
 			term("content memory", "en"),
 			term("innholdsminne", "nb"),

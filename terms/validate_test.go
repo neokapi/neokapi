@@ -3,31 +3,33 @@ package terms_test
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestValidateConcepts(t *testing.T) {
-	concepts := []terms.Concept{
-		{ID: "alert", Terms: []terms.Term{
+	concepts := []termtypes.Concept{
+		{ID: "alert", Terms: []termtypes.Term{
 			{Text: "alert", Locale: "en", Status: model.TermPreferred},
 			{Text: "varsel", Locale: "nb-NO", Status: model.TermPreferred},
 			{Text: "Alarm", Locale: "de", Status: model.TermPreferred, Forms: []string{"Alarme"}},
 			{Text: "警报", Locale: "zh-Hans", Status: model.TermPreferred},
 			{Text: "alarm", Locale: "nb", Status: model.TermDeprecated},
 		}},
-		{ID: "kapi", DoNotTranslate: true, Terms: []terms.Term{
+		{ID: "kapi", DoNotTranslate: true, Terms: []termtypes.Term{
 			{Text: "kapi", Locale: "en"},
 			{Text: "kapi", Locale: "nb"},
 		}},
-		{ID: "berth", Terms: []terms.Term{
+		{ID: "berth", Terms: []termtypes.Term{
 			{Text: "berth", Locale: "en", Status: "retired"},
 			{Text: "kaiplass", Locale: "nb", Forms: []string{"kaiplasser", "Varsel"}},
 		}},
-		{ID: "berth", Terms: []terms.Term{{Text: "quay", Locale: "en"}}},
-		{Terms: []terms.Term{{Text: "orphan", Locale: "en"}}},
-		{ID: "broken", Terms: []terms.Term{
+		{ID: "berth", Terms: []termtypes.Term{{Text: "quay", Locale: "en"}}},
+		{Terms: []termtypes.Term{{Text: "orphan", Locale: "en"}}},
+		{ID: "broken", Terms: []termtypes.Term{
 			{Text: " ", Locale: "nb"},
 			{Text: "nowhere"},
 		}},
@@ -62,7 +64,7 @@ func TestValidateConcepts(t *testing.T) {
 }
 
 func TestValidateConcepts_SourceTermsNeedNoForms(t *testing.T) {
-	concepts := []terms.Concept{{ID: "varsel", Terms: []terms.Term{{Text: "varsel", Locale: "nb"}}}}
+	concepts := []termtypes.Concept{{ID: "varsel", Terms: []termtypes.Term{{Text: "varsel", Locale: "nb"}}}}
 	assert.Empty(t, terms.ValidateConcepts(concepts, "nb"), "a term in the source language is not a target rendering")
 	assert.Len(t, terms.ValidateConcepts(concepts, "en"), 1)
 }

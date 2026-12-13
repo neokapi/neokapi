@@ -8,13 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/storage"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // The check cache is an optimization, so its whole contract is equivalence: a
@@ -149,9 +150,9 @@ func TestCheckCacheNoticesATermRuleInTheTermsStore(t *testing.T) {
 	// nothing else the check reads moves.
 	db, err := app.ProjectDB(t.Context(), root)
 	require.NoError(t, err)
-	require.NoError(t, db.Terms().AddConcept(t.Context(), terms.Concept{
-		ID: "concept:close", Source: terms.TermSourceTerminology,
-		Terms: []terms.Term{
+	require.NoError(t, db.Terms().AddConcept(t.Context(), termtypes.Concept{
+		ID: "concept:close", Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
 			{Text: "close", Locale: model.LocaleEnglish, Status: model.TermPreferred},
 			{Text: "archive", Locale: model.LocaleEnglish, Status: model.TermForbidden},
 		},

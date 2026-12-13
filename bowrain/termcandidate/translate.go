@@ -1,10 +1,12 @@
 package termcandidate
 
 import (
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"maps"
 	"slices"
 	"strings"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
@@ -23,7 +25,7 @@ const ProposerIdentity = platauth.ToolIdentityPrefix + platauth.ProposalToolName
 // followed by the locale.
 //
 // It is a property because a concept's terms govern text.
-// terms.Concept.PreferredTerm falls back to any term in the locale that is
+// termtypes.Concept.PreferredTerm falls back to any term in the locale that is
 // not deprecated or forbidden. A proposed target term would therefore become
 // the replacement that terms.RuleForConcept hands the translate tools before
 // anyone reviewed it. A property governs nothing; keeping the proposal adds
@@ -41,7 +43,7 @@ type Translation struct {
 }
 
 // Translations lists the proposals a concept carries, by locale.
-func Translations(cp terms.Concept) []Translation {
+func Translations(cp termtypes.Concept) []Translation {
 	var out []Translation
 	for _, k := range slices.Sorted(maps.Keys(cp.Properties)) {
 		loc, ok := strings.CutPrefix(k, PropTranslationPrefix)
@@ -55,13 +57,13 @@ func Translations(cp terms.Concept) []Translation {
 }
 
 // TranslationFor is the proposal a concept carries for target, or "".
-func TranslationFor(cp terms.Concept, target model.LocaleID) string {
+func TranslationFor(cp termtypes.Concept, target model.LocaleID) string {
 	return strings.TrimSpace(cp.Properties[PropTranslationPrefix+string(target)])
 }
 
 // RejectedTranslations are the target terms a reviewer turned down for the
 // concept in target, lower case.
-func RejectedTranslations(cp terms.Concept, target model.LocaleID) []string {
+func RejectedTranslations(cp termtypes.Concept, target model.LocaleID) []string {
 	var out []string
 	for line := range strings.SplitSeq(cp.Properties[PropTranslationRejectedPrefix+string(target)], "\n") {
 		if line = strings.TrimSpace(line); line != "" {
@@ -75,7 +77,7 @@ func RejectedTranslations(cp terms.Concept, target model.LocaleID) []string {
 // in target: it is a term of the project (not a candidate) with a source
 // term, it may be translated, no term in target satisfies it
 // (terms.RuleForConcept), and it carries no proposal for target yet.
-func NeedsTranslation(cp terms.Concept, source, target model.LocaleID) bool {
+func NeedsTranslation(cp termtypes.Concept, source, target model.LocaleID) bool {
 	if cp.DoNotTranslate || sameLanguage(source, target) || IsCandidate(cp, source) {
 		return false
 	}
@@ -91,7 +93,7 @@ func NeedsTranslation(cp terms.Concept, source, target model.LocaleID) bool {
 // SetTranslation files text as the proposal for target, and reports whether
 // it did. A blank text, a text a reviewer turned down, and a concept that no
 // longer needs one (NeedsTranslation) are left alone.
-func SetTranslation(cp *terms.Concept, source, target model.LocaleID, text string) bool {
+func SetTranslation(cp *termtypes.Concept, source, target model.LocaleID, text string) bool {
 	text = strings.TrimSpace(text)
 	if text == "" || !NeedsTranslation(*cp, source, target) {
 		return false
@@ -112,7 +114,7 @@ func SetTranslation(cp *terms.Concept, source, target model.LocaleID, text strin
 // wording. A term already in target with the same text (case-insensitively)
 // becomes preferred rather than added twice, and any other preferred term in
 // target becomes admitted, so the locale keeps one preferred term.
-func KeepTranslation(cp *terms.Concept, target model.LocaleID, text string) {
+func KeepTranslation(cp *termtypes.Concept, target model.LocaleID, text string) {
 	text = strings.TrimSpace(text)
 	cp.Properties = maps.Clone(cp.Properties)
 	delete(cp.Properties, PropTranslationPrefix+string(target))
@@ -134,13 +136,13 @@ func KeepTranslation(cp *terms.Concept, target model.LocaleID, text string) {
 		}
 	}
 	if !found {
-		cp.Terms = append(cp.Terms, terms.Term{Text: text, Locale: target, Status: model.TermPreferred})
+		cp.Terms = append(cp.Terms, termtypes.Term{Text: text, Locale: target, Status: model.TermPreferred})
 	}
 }
 
 // RejectTranslation clears the proposal for target and records its text as
 // turned down, so it is not proposed for the concept again.
-func RejectTranslation(cp *terms.Concept, target model.LocaleID) {
+func RejectTranslation(cp *termtypes.Concept, target model.LocaleID) {
 	text := strings.ToLower(TranslationFor(*cp, target))
 	cp.Properties = maps.Clone(cp.Properties)
 	delete(cp.Properties, PropTranslationPrefix+string(target))

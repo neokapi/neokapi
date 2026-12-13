@@ -3,6 +3,8 @@ package jobs
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -62,9 +64,9 @@ func TestWorkerVoiceContext_EndToEnd(t *testing.T) {
 	// preferred fr rendering.
 	tb, err := sqlterms.NewPostgresStoreFromDB(db, wsSlug)
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, fwterms.Concept{
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c-dashboard",
-		Terms: []fwterms.Term{
+		Terms: []termtypes.Term{
 			{Text: "dashboard", Locale: "en", Status: model.TermPreferred},
 			{Text: "tableau de bord", Locale: "fr", Status: model.TermPreferred},
 		},

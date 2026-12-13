@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -12,13 +14,13 @@ import (
 	"github.com/neokapi/neokapi/terms"
 )
 
-// term is a small constructor for a terms.Term.
-func term(text string, locale model.LocaleID, status model.TermStatus) terms.Term {
-	return terms.Term{Text: text, Locale: locale, Status: status}
+// term is a small constructor for a termtypes.Term.
+func term(text string, locale model.LocaleID, status model.TermStatus) termtypes.Term {
+	return termtypes.Term{Text: text, Locale: locale, Status: status}
 }
 
-func concept(id string, ts ...terms.Term) terms.Concept {
-	return terms.Concept{ID: id, Terms: ts}
+func concept(id string, ts ...termtypes.Term) termtypes.Concept {
+	return termtypes.Concept{ID: id, Terms: ts}
 }
 
 // ---------------------------------------------------------------------------
@@ -88,7 +90,7 @@ func TestApplyOpsToTerms(t *testing.T) {
 		require.NoError(t, base.AddConcept(ctx, concept("c1", term("old", "en-US", model.TermDeprecated))))
 		require.NoError(t, base.AddConcept(ctx, concept("c2", term("new", "en-US", model.TermPreferred))))
 
-		rel := terms.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelUseInstead}
+		rel := termtypes.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelUseInstead}
 		after, err := ApplyOpsToTerms(ctx, base, []ChangeSetOp{
 			mustOp(t, 0, OpRelationAdd, RelationAddPayload{Relation: rel}),
 		})

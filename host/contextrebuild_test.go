@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,7 +17,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/state"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 )
 
@@ -123,9 +124,9 @@ func TestRebuildFromAMixedLogEqualsTheIncrementalState(t *testing.T) {
 	}
 	seedVoiceProfile(t, app, cmd)
 
-	bundle := ktb.FromConcepts([]terms.Concept{
-		{ID: "c-widget", Terms: []terms.Term{{Text: "widget", Locale: "en", Status: model.TermPreferred}}},
-		{ID: "c-gadget", Terms: []terms.Term{{Text: "gadget", Locale: "en", Status: model.TermPreferred}}},
+	bundle := ktb.FromConcepts([]termtypes.Concept{
+		{ID: "c-widget", Terms: []termtypes.Term{{Text: "widget", Locale: "en", Status: model.TermPreferred}}},
+		{ID: "c-gadget", Terms: []termtypes.Term{{Text: "gadget", Locale: "en", Status: model.TermPreferred}}},
 	})
 	data, err := ktb.Marshal(bundle)
 	require.NoError(t, err)

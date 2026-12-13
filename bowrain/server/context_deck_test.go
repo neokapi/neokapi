@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -73,9 +75,9 @@ func deckServerOn(t *testing.T, caller *decideCaller, cs platstore.ContentStore)
 	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores(), KnowledgeStore: ks}
 	tb := &testTermStore{terms.NewInMemoryStore()}
 	srv.wsStores.termsFactory = func() terms.Store { return tb }
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
 		ID: "c-memory", Definition: "The store of source and target pairs.",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "innhaldsminne", Locale: "nb", Status: model.TermPreferred},
 			{Text: "content memory", Locale: "en", Status: model.TermPreferred},
 			{Text: "translation memory", Locale: "en", Status: model.TermForbidden},

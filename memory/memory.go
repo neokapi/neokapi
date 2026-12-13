@@ -75,7 +75,7 @@ type EntityMapping struct {
 	PlaceholderID string                         // "e1", "e2"
 	Type          model.EntityType               // person, product, organization, date, etc.
 	Values        map[model.LocaleID]EntityValue // per-locale value + position
-	ConceptID     string                         // optional: terms.Concept.ID
+	ConceptID     string                         // optional: termtypes.Concept.ID
 }
 
 // Pair returns the source and target entity values for a given language pair.

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -124,8 +126,8 @@ func TestContextDeck_TranslationFollowsItsConcept(t *testing.T) {
 	e, cs, _, tb := deckSQLiteServerWithTerms(t, caller)
 	pid := seedDecideParity(t, e, cs)
 	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	require.NoError(t, tb.AddConcept(t.Context(), terms.Concept{
-		ID: "c-workspace", Terms: []terms.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}},
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
+		ID: "c-workspace", Terms: []termtypes.Term{{Text: "workspace", Locale: "en", Status: model.TermPreferred}},
 		Properties: map[string]string{termcandidate.PropProject: pid}, CreatedAt: at, UpdatedAt: at,
 	}))
 	fileCandidate(t, tb, pid, "Flowgraph", termcandidate.Reach{Blocks: 9}, nil)

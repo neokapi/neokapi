@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -56,26 +57,26 @@ func formsModel(t *testing.T, answers map[string]map[string][]string) (*aiprovid
 	return mock, &asked
 }
 
-func expansionConcepts() []terms.Concept {
-	return []terms.Concept{
-		{ID: "alert", Terms: []terms.Term{
+func expansionConcepts() []termtypes.Concept {
+	return []termtypes.Concept{
+		{ID: "alert", Terms: []termtypes.Term{
 			{Text: "alert", Locale: "en", Status: model.TermPreferred},
 			{Text: "varsel", Locale: "nb", Status: model.TermPreferred},
 		}},
-		{ID: "berth", Terms: []terms.Term{
+		{ID: "berth", Terms: []termtypes.Term{
 			{Text: "berth", Locale: "en", Status: model.TermPreferred},
 			{Text: "kaiplass", Locale: "nb", Status: model.TermPreferred},
 			{Text: "Liegeplatz", Locale: "de", Status: model.TermPreferred},
 		}},
-		{ID: "vessel", Terms: []terms.Term{
+		{ID: "vessel", Terms: []termtypes.Term{
 			{Text: "vessel", Locale: "en"},
 			{Text: "fartøy", Locale: "nb", Forms: []string{"fartøyet"}},
 		}},
-		{ID: "compass", DoNotTranslate: true, Terms: []terms.Term{
+		{ID: "compass", DoNotTranslate: true, Terms: []termtypes.Term{
 			{Text: "Compass", Locale: "en"},
 			{Text: "Compass", Locale: "nb"},
 		}},
-		{ID: "notification", Terms: []terms.Term{
+		{ID: "notification", Terms: []termtypes.Term{
 			{Text: "notification", Locale: "en"},
 			{Text: "varsling", Locale: "nb"},
 		}},
@@ -145,12 +146,12 @@ func TestProposeTermForms_NarrowsToConcepts(t *testing.T) {
 }
 
 func TestProposeTermForms_BatchesALargeLanguage(t *testing.T) {
-	var concepts []terms.Concept
+	var concepts []termtypes.Concept
 	answers := map[string][]string{}
 	for i := range batchSize + 5 {
 		text := fmt.Sprintf("begrep%02d", i)
 		answers[text] = []string{text + "et"}
-		concepts = append(concepts, terms.Concept{ID: text, Terms: []terms.Term{{Text: text, Locale: "nb"}}})
+		concepts = append(concepts, termtypes.Concept{ID: text, Terms: []termtypes.Term{{Text: text, Locale: "nb"}}})
 	}
 	mock, _ := formsModel(t, map[string]map[string][]string{"nb": answers})
 	proposals, err := Propose(context.Background(), mock, concepts, Options{SourceLocale: "en"})

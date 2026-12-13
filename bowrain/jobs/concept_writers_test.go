@@ -3,6 +3,8 @@ package jobs
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,10 +20,10 @@ import (
 func savedConcept(t *testing.T) sqlterms.Store {
 	t.Helper()
 	st := termstest.Memory()
-	_, err := st.CreateConcept(t.Context(), fw.Concept{
+	_, err := st.CreateConcept(t.Context(), termtypes.Concept{
 		ID:         "save",
 		Definition: "as read",
-		Terms: []fw.Term{
+		Terms: []termtypes.Term{
 			{Text: "Save", Locale: "en", Status: model.TermPreferred},
 			{Text: "lagre", Locale: "nb", Status: model.TermPreferred},
 		},
@@ -30,7 +32,7 @@ func savedConcept(t *testing.T) sqlterms.Store {
 	return st
 }
 
-func definitionOf(t *testing.T, st sqlterms.Store, id string) (fw.Concept, string) {
+func definitionOf(t *testing.T, st sqlterms.Store, id string) (termtypes.Concept, string) {
 	t.Helper()
 	c, _, ok, err := st.GetConceptAt(t.Context(), id)
 	require.NoError(t, err)
@@ -60,9 +62,9 @@ func TestFileTermForms_KeepsAnEditMadeWhileItRan(t *testing.T) {
 // stands when written, so an edit saved while the model answered stays.
 func TestFileTermProposals_KeepsAnEditMadeWhileItRan(t *testing.T) {
 	st := termstest.Memory()
-	_, err := st.CreateConcept(t.Context(), fw.Concept{
+	_, err := st.CreateConcept(t.Context(), termtypes.Concept{
 		ID: "save", Definition: "as read",
-		Terms: []fw.Term{{Text: "Save", Locale: "en", Status: model.TermPreferred}},
+		Terms: []termtypes.Term{{Text: "Save", Locale: "en", Status: model.TermPreferred}},
 	}, "")
 	require.NoError(t, err)
 	raced := termstest.Interleaved(st, termstest.SetDefinition(t, "a person's edit"))

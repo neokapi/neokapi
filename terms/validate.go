@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -32,7 +34,7 @@ type Problem struct {
 // Terms of a do-not-translate concept, and deprecated or forbidden terms, need
 // no forms: the first stay as written, and the others are never a required
 // rendering.
-func ValidateConcepts(concepts []Concept, sourceLocale model.LocaleID) []Problem {
+func ValidateConcepts(concepts []termtypes.Concept, sourceLocale model.LocaleID) []Problem {
 	type spelling struct{ conceptID, text string }
 	spellings := map[string]map[string]spelling{}
 	for _, c := range concepts {

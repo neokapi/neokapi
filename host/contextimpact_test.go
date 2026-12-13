@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,7 +22,6 @@ import (
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/facetest"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // impactFixture is the navigation fixture with a governed nb context: a
@@ -32,16 +33,16 @@ func impactFixture(t *testing.T) (*host.App, facetest.Project, host.Command) {
 	a, p, cmd := navFixture(t)
 	db, err := a.ProjectDB(t.Context(), filepath.Dir(p.Recipe))
 	require.NoError(t, err)
-	require.NoError(t, db.Terms().AddConcept(t.Context(), terms.Concept{
+	require.NoError(t, db.Terms().AddConcept(t.Context(), termtypes.Concept{
 		ID: "c-quay",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "quay", Locale: "en", Status: model.TermPreferred},
 			{Text: "kai", Locale: "nb", Status: model.TermPreferred},
 		},
 	}))
-	scoped := terms.Concept{
+	scoped := termtypes.Concept{
 		ID: "c-ticket",
-		Terms: []terms.Term{
+		Terms: []termtypes.Term{
 			{Text: "ticket", Locale: "en", Status: model.TermPreferred},
 			{Text: "billett", Locale: "nb", Status: model.TermPreferred},
 		},

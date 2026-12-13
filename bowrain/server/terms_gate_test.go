@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,7 +22,6 @@ import (
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // gateCheckout is a checkout of a project as kapi opens it.
@@ -132,7 +133,7 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	translator := gateMember(t, s, "tr", platauth.RoleMember)
 
 	co := openGateCheckout(t, "prj_termsgatetermsgatetermsgate")
-	berth := terms.Concept{ID: "c-berth", Terms: []terms.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}}}
+	berth := termtypes.Concept{ID: "c-berth", Terms: []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}}}
 	require.NoError(t, co.w.Terms().AddConcept(ctx, berth))
 	co.push(t, hs.URL, p.ID, owner)
 	assert.Equal(t, model.TermApproved, termStatus(t, s, "c-berth"), "the owner's push took effect")
@@ -140,7 +141,7 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	// The translator bans the term in their checkout. A viewer may not push
 	// it at all; the translator pushes it.
 	banned := berth
-	banned.Terms = []terms.Term{{Text: "berth", Locale: "en", Status: model.TermForbidden}}
+	banned.Terms = []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermForbidden}}
 	require.NoError(t, co.w.Terms().AddConcept(ctx, banned))
 	require.Error(t, co.tryPush(t, hs.URL, p.ID, viewer), "a viewer pushes nothing")
 	co.push(t, hs.URL, p.ID, translator)
@@ -170,7 +171,7 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 
 	// The manager's own pushed edit takes effect at once.
 	preferred := berth
-	preferred.Terms = []terms.Term{{Text: "berth", Locale: "en", Status: model.TermPreferred}}
+	preferred.Terms = []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermPreferred}}
 	require.NoError(t, co.w.Terms().AddConcept(ctx, preferred))
 	co.push(t, hs.URL, p.ID, owner)
 	assert.Equal(t, model.TermPreferred, termStatus(t, s, "c-berth"))
@@ -234,14 +235,14 @@ func TestTermsGate_AForgedCopyOfAHeldTermsWriteIsRefused(t *testing.T) {
 	translator := gateMember(t, s, "tr", platauth.RoleMember)
 
 	co := openGateCheckout(t, "prj_termsgateforgedforgedforgedf")
-	require.NoError(t, co.w.Terms().AddConcept(ctx, terms.Concept{ID: "c-berth", Terms: []terms.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}}}))
+	require.NoError(t, co.w.Terms().AddConcept(ctx, termtypes.Concept{ID: "c-berth", Terms: []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}}}))
 	co.push(t, hs.URL, p.ID, owner)
 	ops, err := co.ws.Select(ctx, workspace.OpQuery{Project: co.key, KindPrefix: projector.KindTerms})
 	require.NoError(t, err)
 	require.NotEmpty(t, ops)
 
-	forged, err := projector.TermsWrite(co.key, ops[0].At, projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{
-		{ID: "c-berth", Terms: []terms.Term{{Text: "berth", Locale: "en", Status: model.TermForbidden}}},
+	forged, err := projector.TermsWrite(co.key, ops[0].At, projector.Origin{}, projector.TermsChange{PutConcepts: []termtypes.Concept{
+		{ID: "c-berth", Terms: []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermForbidden}}},
 	}})
 	require.NoError(t, err)
 	forged.ID = ops[0].ID

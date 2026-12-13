@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,12 +24,12 @@ import (
 
 // gtConcept builds an in-memory concept with one term per status (each term's
 // text derived from the id + status), for the handler tests above.
-func gtConcept(id, domain string, statuses ...model.TermStatus) terms.Concept {
-	ts := make([]terms.Term, len(statuses))
+func gtConcept(id, domain string, statuses ...model.TermStatus) termtypes.Concept {
+	ts := make([]termtypes.Term, len(statuses))
 	for i, st := range statuses {
-		ts[i] = terms.Term{Text: id + "-" + string(st), Locale: "en", Status: st}
+		ts[i] = termtypes.Term{Text: id + "-" + string(st), Locale: "en", Status: st}
 	}
-	return terms.Concept{ID: id, Domain: domain, Terms: ts, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	return termtypes.Concept{ID: id, Domain: domain, Terms: ts, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 }
 
 // TestListConceptsTotalKeepsDBWideCount proves the page-facet post-filter
@@ -144,7 +146,7 @@ func TestOrdinaryConceptEditKeepsGovernanceOnRead(t *testing.T) {
 	h := newKGHarness(t)
 	old := gtConcept("scoped", "product", model.TermApproved)
 	old.Advisory = true
-	old.Source = terms.TermSourceBrandVocabulary
+	old.Source = termtypes.TermSourceBrandVocabulary
 	old.Terms[0].CompetitorTerm = true
 	old.Terms[0].Validity = &graph.Validity{Tags: map[string]string{"market": "UK"}}
 	require.NoError(t, h.tb(t).AddConcept(t.Context(), old))

@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/projector"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A sequence of writes through several entry points keeps the admission
@@ -21,11 +22,11 @@ func TestAdmission_ASequenceOfWritesKeepsTheInvariant(t *testing.T) {
 	id := "mx-seq"
 	f.concepts = append(f.concepts, id)
 	env.pushAsOwner(t, f, f.A, newOp(t)(projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"},
-		projector.TermsChange{PutConcepts: []terms.Concept{mxConcept(id, "original")}})))
+		projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "original")}})))
 	requireAdmission(t, env, f)
 
 	edit := newOp(t)(projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"},
-		projector.TermsChange{PutConcepts: []terms.Concept{mxConcept(id, "edited")}}))
+		projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "edited")}}))
 	accepted, body := env.pushOps(t, pTranslator, f, f.A, "mxkapi", edit)
 	require.True(t, accepted, body)
 	require.True(t, env.listedTermsSuggestion(t, f.A, edit.ID))
