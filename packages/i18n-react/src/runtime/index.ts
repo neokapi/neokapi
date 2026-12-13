@@ -337,7 +337,7 @@ function lookupText(
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       warnOnElementParam(hash, key, value);
-      text = text.replaceAll(`{${key}}`, paramText(value));
+      text = text.replaceAll(`{${key}}`, paramText(value, currentLocale));
     }
   }
 
@@ -473,7 +473,7 @@ function renderTx(
 
   // Substitute text params first (not element markers, not node params)
   for (const [key, value] of Object.entries(textParams)) {
-    text = text.replaceAll(`{${key}}`, paramText(value));
+    text = text.replaceAll(`{${key}}`, paramText(value, currentLocale));
   }
 
   // Tokens come in three shapes:
@@ -726,7 +726,7 @@ export function t(
   // own source template in one of them is a plural nobody trusts.
   let out = hasICUSyntax(text) ? resolveICU(text, actualParams, currentLocale) : text;
   for (const [k, v] of Object.entries(actualParams)) {
-    out = out.replaceAll(`{${k}}`, paramText(v));
+    out = out.replaceAll(`{${k}}`, paramText(v, currentLocale));
   }
   return out;
 }

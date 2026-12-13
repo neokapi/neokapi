@@ -42,6 +42,29 @@ describe("__t() — hash-based string lookup", () => {
   });
 });
 
+describe("a number in a placeholder", () => {
+  it("is written as the language writes it", () => {
+    setTranslations("nb", {
+      flat: "{count} filer",
+      plural: "{count, plural, one {{count} fil} other {{count} filer}}",
+    });
+    expect(__t("flat", "{count} files", { count: 1.5 })).toBe("1,5 filer");
+    expect(__t("plural", "{count} files", { count: 1.5 })).toBe("1,5 filer");
+    expect(flattenText(__tx("flat", "{count} files", {}, { count: 1.5 }))).toBe("1,5 filer");
+    expect(t("{count} files", { count: 1.5 })).toBe("1,5 files");
+  });
+
+  it("keeps every digit and adds no grouping", () => {
+    setTranslations("en", { year: "Since {year}", ratio: "{r} of it" });
+    expect(__t("year", "Since {year}", { year: 2026 })).toBe("Since 2026");
+    expect(__t("ratio", "{r} of it", { r: 0.123456 })).toBe("0.123456 of it");
+  });
+
+  it("is left as JavaScript writes it while the source shows", () => {
+    expect(__t("none", "{count} files", { count: 1.5 })).toBe("1.5 files");
+  });
+});
+
 describe("__tx() — hash-based JSX lookup", () => {
   it("returns string when no element tokens", () => {
     const result = __tx("hash1", "Hello", {});
