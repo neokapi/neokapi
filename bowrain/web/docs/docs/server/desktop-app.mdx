@@ -21,8 +21,8 @@ adds: installation, sign-in, the connection to the server, and updates.
 - A native window and menus.
 - Sign-in through your browser, once. The app keeps the session in the
   operating system's keychain.
-- A choice of server. You enter the server URL when you sign in, and you can
-  switch to a different server later.
+- A choice of server: Bowrain Cloud, or a server your organisation runs. The
+  app signs in to the server you last chose.
 - `bowrain:` links, such as the **Open in Bowrain Desktop** banner on a project
   in the web app, open the project in the desktop app.
 - Updates that install from inside the app.
@@ -41,10 +41,20 @@ terminal with kapi installed, `kapi ui` opens the app.
 ## First sign-in
 
 1. Launch Bowrain.
-2. Enter your server URL, for example `https://app.bowrain.cloud`.
-3. Click **Connect**. Your browser opens the server's sign-in page. After you
+2. Click **Sign in**. Your browser opens the server's sign-in page. After you
    sign in, the app shows your workspaces.
-4. Pick a workspace, then open a project from its project list.
+3. Pick a workspace, then open a project from its project list.
+
+The app signs in to Bowrain Cloud unless you choose another server. To choose
+one, open **Server** under **Sign in** and pick **Use Bowrain Cloud** or
+**Specify a different server**, then enter its address, for example
+`https://bowrain.example.com`. The choice applies to the next sign-in and the
+app remembers it. A session you are signed in to stays on its own server until
+you sign out. Opening a Bowrain link from a server selects that server.
+
+An organisation that runs its own server can preset it: set the
+`BOWRAIN_SERVER_URL` environment variable for the app, and the app signs in
+there unless the person chooses another server.
 
 The workspaces, projects and resources you see are the server's, the same ones
 your team works on in the browser. See [Workspaces & members](/server/workspaces)

@@ -259,7 +259,6 @@ function AppInner() {
           <div className="flex-1 min-h-0 overflow-y-auto">
             <UnsavedEditsNotice />
             <ServerConnect
-              info={connection.info}
               onConnect={handleServerConnect}
               onStartLogin={connection.startLogin}
               onWaitForLogin={connection.waitForLogin}
