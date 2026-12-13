@@ -293,6 +293,7 @@ jobs:
   kapi-desktop-backend:
     name: Kapi Desktop (backend)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
     if: needs.changes.outputs.kapi_desktop == 'true'
     permissions:
@@ -399,6 +400,7 @@ jobs:
   bowrain-desktop-backend:
     name: Bowrain Desktop (backend)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: changes
     if: needs.changes.outputs.bowrain_desktop == 'true'
     steps:
@@ -471,6 +473,7 @@ jobs:
   test-framework:
     name: Test (framework, Go ${{ matrix.go-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
     if: needs.changes.outputs.framework == 'true'
     strategy:
@@ -555,6 +558,7 @@ jobs:
   test-wasm-stores:
     name: Test (store suites, js/wasm and one connection)
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     needs: changes
     if: needs.changes.outputs.wasm_stores == 'true'
     steps:
@@ -572,6 +576,7 @@ jobs:
   test-platform:
     name: Test (platform)
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     needs: changes
     if: needs.changes.outputs.framework == 'true' || needs.changes.outputs.platform == 'true'
     steps:
@@ -628,6 +633,7 @@ jobs:
   test-cli:
     name: Test (cli${{ matrix.shard != 'all' && format(', {0}', matrix.shard) || '' }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: changes
     if: needs.changes.outputs.framework == 'true' || needs.changes.outputs.cli == 'true'
     strategy:
@@ -687,6 +693,7 @@ jobs:
   face-parity:
     name: Face parity (CLI/MCP/desktop)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: changes
     # One job for three legs. They live in three modules (the desktop's links
     # Wails and cannot be linked beside the others), so a per-module job would
@@ -709,6 +716,7 @@ jobs:
   test-kapi:
     name: Test (kapi)
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     needs: changes
     if: needs.changes.outputs.framework == 'true' || needs.changes.outputs.cli == 'true' || needs.changes.outputs.kapi == 'true'
     steps:
@@ -768,6 +776,7 @@ jobs:
   test-bowrain-plugin:
     name: Test (Bowrain Plugin)
     runs-on: ubuntu-latest
+    timeout-minutes: 13
     needs: changes
     if: needs.changes.outputs.framework == 'true' || needs.changes.outputs.cli == 'true' || needs.changes.outputs.platform == 'true' || needs.changes.outputs.bowrain_plugin == 'true'
     steps:
@@ -836,6 +845,7 @@ jobs:
   test-bowrain:
     name: Test (bowrain${{ matrix.shard != 'all' && format(', {0}', matrix.shard == 'rest' && 'rest' || format('server {0}', matrix.shard)) || '' }})
     runs-on: ubuntu-latest
+    timeout-minutes: 70
     needs: changes
     if: needs.changes.outputs.framework == 'true' || needs.changes.outputs.platform == 'true' || needs.changes.outputs.bowrain == 'true'
     strategy:
@@ -1152,6 +1162,7 @@ jobs:
   coverage:
     name: Coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: [test-framework, test-cli, test-platform, test-kapi, test-bowrain-plugin, test-bowrain]
     # Coverage is collected and pushed to Codecov on the full gate only. PR fast
     # runs skip -coverprofile (it disables Go's test cache), so there is nothing
@@ -1428,6 +1439,7 @@ jobs:
   test-isolation:
     name: Test isolation guard
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
     if: needs.changes.outputs.go_files == 'true'
     steps:
