@@ -633,7 +633,7 @@ jobs:
   test-cli:
     name: Test (cli${{ matrix.shard != 'all' && format(', {0}', matrix.shard) || '' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: changes
     if: needs.changes.outputs.framework == 'true' || needs.changes.outputs.cli == 'true'
     strategy:
