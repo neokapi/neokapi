@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ChangeResult } from "@neokapi/contract-types";
 
 import { KeptConflicts } from "../components/KeptConflicts";
-import type { ChangeClient } from "../lib/changes";
+import type { ChangePort } from "@neokapi/editor";
 import {
   documentConflict,
   editConflict,
@@ -11,7 +11,7 @@ import {
 } from "./fixtures/keptConflicts";
 
 /** A change service that applies every change set. */
-const applies: ChangeClient = {
+const applies: ChangePort = {
   read: async () => null,
   apply: async (set) =>
     ({
@@ -25,7 +25,7 @@ const applies: ChangeClient = {
 };
 
 /** A change service that finds the held wording moved since the read. */
-const stale: ChangeClient = {
+const stale: ChangePort = {
   ...applies,
   apply: async (set) =>
     ({

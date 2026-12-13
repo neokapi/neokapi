@@ -92,7 +92,7 @@ includes each served translation's revision in `target_revisions`, and the
 
 The web editor, the review surfaces and the desktop app send every save and
 decision with the revision they rendered from `target_revisions`
-(`bowrain/packages/ui/src/api/contentChanges.ts`). On a `stale` rejection the
+(`packages/editor/src/changes/`). On a `stale` rejection the
 surface shows the person the current translation and sends the operation
 again on the rejection's revision only when they choose to. On a `gate_failed`
 rejection of a save it lists the operation's failing findings and, when the

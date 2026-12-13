@@ -31,7 +31,8 @@ import { useError } from "./ErrorBanner";
 import { FilePreview } from "./FilePreview";
 import { useActiveFilter } from "../context/ActiveFilterContext";
 import { findingHighlights, findingSide } from "../lib/findingHighlights";
-import { type ChangeClient, tabChanges, wordsInPlainText } from "../lib/changes";
+import { type ChangePort, wordsInPlainText } from "@neokapi/editor";
+import { tabChanges } from "../lib/changes";
 import { StalePrompt } from "./edit/StalePrompt";
 import { useChangeSender } from "./edit/useChangeSender";
 import type { ChangeOp, CurrentEdition } from "@neokapi/contract-types";
@@ -72,7 +73,7 @@ export interface ChecksPanelProps {
    * The change service a finding's fix is sent to, as the change set it
    * carries (Storybook/tests pass an in-memory one); defaults to the tab's.
    */
-  changes?: ChangeClient;
+  changes?: ChangePort;
   /**
    * Open the Context explorer standing at a finding's point, with the rule that
    * fired named. Absent renders the findings without the click-through.

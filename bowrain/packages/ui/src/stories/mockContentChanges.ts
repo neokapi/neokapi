@@ -19,8 +19,9 @@ import {
   placeholderText,
   type ChangeResult,
   type ContentChangeSet,
-} from "../api/contentChanges";
-import { getTargetStatus, getTargetText } from "@neokapi/editor";
+  getTargetStatus,
+  getTargetText,
+} from "@neokapi/editor";
 import type { BlockInfo, BlockNote, TargetStatus } from "../types/api";
 
 /** FNV-1a over a string, as 16 hex digits: a stand-in for a content revision. */

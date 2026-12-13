@@ -13,14 +13,16 @@ import {
 import { ConfirmDialog } from "../ConfirmDialog";
 import { StaleChangeDialog } from "../editor/StaleChangeDialog";
 import { CheckFindingsDialog } from "../editor/CheckFindingsDialog";
-import { savedTranslation, withSavedTranslation } from "../editor/savedTranslation";
-import { useContentChanges } from "../../hooks/useContentChanges";
 import {
+  savedTranslation,
+  withSavedTranslation,
   decideTranslation,
   decisionOutcome,
   renderedRevision,
-  setTranslation,
-} from "../../api/contentChanges";
+  getTargetText,
+} from "@neokapi/editor";
+import { setTranslation } from "../../api/contentChanges";
+import { useContentChanges } from "../../hooks/useContentChanges";
 import type {
   ApprovePassingResult,
   ProjectInfo,
@@ -36,7 +38,6 @@ import { useLocales } from "../../hooks/useLocales";
 import { useCallerPermissions } from "../../hooks/useCallerPermissions";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { ErrorNotice } from "../../errors";
-import { getTargetText } from "@neokapi/editor";
 import { type UnifiedSaveResult } from "../UnifiedTargetEditor";
 import { ArrowLeft, Rocket, CircleCheck, Sparkles, RefreshCw } from "../icons";
 import { ReviewQueueList } from "./ReviewQueueList";

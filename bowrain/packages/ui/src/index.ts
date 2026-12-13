@@ -570,19 +570,18 @@ export {
   readOutcome,
   removeNote,
   renderedRevision,
-  setTranslation,
   textRangeAnchor,
-  toChangeRuns,
   translationRuns,
-} from "./api/contentChanges";
+} from "@neokapi/editor";
 export type {
   ChangeOutcome,
-  ChangeResult,
   ChangeSetOptions,
   ContentChangeSet,
-  EntityMark,
-  TranslationContent,
-} from "./api/contentChanges";
+  MarkedEntity,
+} from "@neokapi/editor";
+export { setTranslation, toChangeRuns } from "./api/contentChanges";
+export type { TranslationContent } from "./api/contentChanges";
+export type { ChangeResult } from "@neokapi/contract-types";
 export { useContentChanges } from "./hooks/useContentChanges";
 export type {
   CommitOutcome,

@@ -17,7 +17,7 @@ import {
 } from "@neokapi/kapi-format";
 import { t } from "@neokapi/i18n-react/runtime";
 
-import type { EditionContent, EditionEdit } from "../../lib/changes";
+import type { EditionContent, EditionEdit } from "@neokapi/editor";
 
 /** The order a person reads plural forms in. */
 const FORM_ORDER: readonly PluralForm[] = ["zero", "one", "two", "few", "many", "other"];

@@ -7,7 +7,7 @@ import { EditionEditPanel } from "../components/edit/EditionEditPanel";
 import { GatePrompt } from "../components/edit/GatePrompt";
 import { StalePrompt } from "../components/edit/StalePrompt";
 import { useChangeSender } from "../components/edit/useChangeSender";
-import { type EditionContent, editionContent, setContentOps } from "../lib/changes";
+import { type EditionContent, editionContent, setContentOps } from "@neokapi/editor";
 import { MemoryChanges, type MemoryBlock } from "./memoryChanges";
 
 /**

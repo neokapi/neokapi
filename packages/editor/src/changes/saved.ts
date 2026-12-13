@@ -1,13 +1,13 @@
 import { flattenRuns, projectRuns, type ModelRunSpec, type Run } from "@neokapi/kapi-format";
-import { placeholderText } from "../../api/contentChanges";
-import type { BlockInfo, TargetStatus } from "../../types/api";
-import type { UnifiedSaveResult } from "../UnifiedTargetEditor";
+import { placeholderText } from "./content";
+import type { EditorBlock, TargetStatus } from "../model";
+
 import {
   getTargetStatus,
   getTargetText,
   withTargetEntry,
   withTargetRevision,
-} from "@neokapi/editor";
+} from "../blockStatus";
 
 /**
  * A translation a person saves, in each shape a surface needs: the runs the
@@ -37,7 +37,7 @@ const SHOWN_TEXT: ModelRunSpec<string> = {
 };
 
 /** What the target editor's result saves. */
-export function savedTranslation(result: UnifiedSaveResult): SavedTranslation {
+export function savedTranslation(result: { runs: Run[] }): SavedTranslation {
   return savedRuns(result.runs);
 }
 
@@ -62,7 +62,7 @@ export function savedRuns(runs: Run[]): SavedTranslation {
  * each code by its id, in order. An edit that only moves or retypes a code is
  * seen as the change it is; a block served without runs compares its text.
  */
-export function statusAfterEdit(block: BlockInfo, locale: string, saved: SavedTranslation) {
+export function statusAfterEdit(block: EditorBlock, locale: string, saved: SavedTranslation) {
   const prev = getTargetStatus(block, locale);
   const prevRuns = block.targets_runs?.[locale];
   const changed =
@@ -78,11 +78,11 @@ export function statusAfterEdit(block: BlockInfo, locale: string, saved: SavedTr
  * gives a person's edit (see `statusAfterEdit`).
  */
 export function withSavedTranslation(
-  block: BlockInfo,
+  block: EditorBlock,
   locale: string,
   saved: SavedTranslation,
   after: string | undefined,
-): BlockInfo {
+): EditorBlock {
   const next = withTargetRevision(
     withTargetEntry(block, locale, {
       text: saved.text,
@@ -95,7 +95,7 @@ export function withSavedTranslation(
     ...next,
     targets_runs: {
       ...block.targets_runs,
-      [locale]: saved.runs as NonNullable<BlockInfo["targets_runs"]>[string],
+      [locale]: saved.runs as NonNullable<EditorBlock["targets_runs"]>[string],
     },
   };
 }

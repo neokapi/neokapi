@@ -16,8 +16,13 @@ import {
   READER_WITH_FIXES,
 } from "@neokapi/project-screens/fixtures";
 import type { ApiAdapter } from "../api/adapter";
-import type { ContentChangeSet } from "../api/contentChanges";
-import { blockHasInlineCodes, sourceRuns, getBlockStatus, getTargetText } from "@neokapi/editor";
+import {
+  type ContentChangeSet,
+  blockHasInlineCodes,
+  sourceRuns,
+  getBlockStatus,
+  getTargetText,
+} from "@neokapi/editor";
 import { applyMockChanges, servedBlock, writeTranslation } from "./mockContentChanges";
 import type {
   ApprovePassingRequest,

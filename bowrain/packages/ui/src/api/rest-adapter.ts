@@ -14,7 +14,7 @@ import { ApiError, apiErrorFromResponse } from "../errors/ApiError";
 import { asFlowChanged } from "../errors/FlowChangedError";
 import { asNetworkError } from "../errors/NetworkError";
 import type { ApiAdapter } from "./adapter";
-import type { ChangeResult, ContentChangeSet } from "./contentChanges";
+import type { ChangeResult, ContentChangeSet } from "@neokapi/editor";
 import type {
   User,
   Workspace,
