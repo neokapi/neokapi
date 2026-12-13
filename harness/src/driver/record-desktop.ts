@@ -441,7 +441,7 @@ async function startBowrainStack(): Promise<{ url: string; teardown: () => Promi
 
   console.log("  · building + starting bowrain wbridge (real backend over HTTP)");
   const bridgeBin = path.join(os.tmpdir(), "bowrain-wbridge-rec");
-  await runToCompletion("go", ["build", "-tags", "fts5", "-o", bridgeBin, "./cmd/wbridge"], {
+  await runToCompletion("go", ["build", "-o", bridgeBin, "./cmd/wbridge"], {
     cwd: BOWRAIN_DESKTOP_DIR,
     env: goEnv(),
   });
