@@ -273,7 +273,7 @@ func TestApprovePassing_ExcludesFailingBlocks(t *testing.T) {
 	// The approved block is now deliverable; the failing one is withheld.
 	proj, err := s.ContentStore.GetProject(ctx, projID)
 	require.NoError(t, err)
-	items, err := s.materializeDelivery(ctx, proj)
+	items, err := s.materializeDelivery(ctx, proj, "main")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	require.Len(t, items[0].Blocks, 1, "only the approved block is deliverable")

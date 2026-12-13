@@ -386,10 +386,20 @@ func (s *Server) handleForgeDelivery(ev platev.Event) error {
 	return nil
 }
 
-// deliverToForges materializes the project's translated content and hands it
-// to each bound forge connector as per-locale target files. It answers the
-// failures, one per connector that did not take the delivery.
+// forgeStream is the stream a forge connector feeds and delivers: its tracked
+// branch is fetched into the project's main stream (service.ConnectorService
+// Fetch), so main's content is what its pull request carries.
+const forgeStream = "main"
+
+// deliverToForges materializes the translated content of the stream the run
+// converged and hands it to each bound forge connector as per-locale target
+// files. A run on another stream delivers nothing: the forge's pull request
+// is against the branch main is fetched from. It answers the failures, one per
+// connector that did not take the delivery.
 func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
+	if runStream(ev.Data["stream"]) != forgeStream {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 
@@ -413,7 +423,7 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 		slog.Warn("forge delivery: project lookup failed", "project", ev.ProjectID, "error", err)
 		return fmt.Errorf("read project: %w", err)
 	}
-	items, err := s.materializeDelivery(ctx, proj)
+	items, err := s.materializeDelivery(ctx, proj, forgeStream)
 	if err != nil {
 		slog.Warn("forge delivery: materialize failed", "project", ev.ProjectID, "error", err)
 		return fmt.Errorf("materialize: %w", err)
@@ -449,8 +459,8 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 	return errors.Join(failed...)
 }
 
-// materializeDelivery turns the project's stored blocks into per-locale target
-// files: for every source item and every target language, a copy of the item's
+// materializeDelivery turns the blocks stored on one stream of the project
+// into per-locale target files: for every source item and every target language, a copy of the item's
 // blocks with that locale's translation promoted to the source position (what
 // a format writer emits), at the conventional target path. Items where a
 // locale has no deliverable translations are skipped rather than delivered
@@ -462,8 +472,8 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 // until approved. A non-governed project keeps the kapi-drafts-ship semantics,
 // any committed target delivers, so this path stays byte-for-byte identical
 // for it.
-func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Project) ([]*platconn.ContentItem, error) {
-	storeItems, err := s.ContentStore.ListItems(ctx, proj.ID, "main")
+func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Project, stream string) ([]*platconn.ContentItem, error) {
+	storeItems, err := s.ContentStore.ListItems(ctx, proj.ID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)
 	}
@@ -473,7 +483,7 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 	var out []*platconn.ContentItem
 	for _, item := range storeItems {
 		blocks, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
-			ProjectID: proj.ID, Stream: "main", ItemName: item.Name,
+			ProjectID: proj.ID, Stream: stream, ItemName: item.Name,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("get blocks for %s: %w", item.Name, err)
