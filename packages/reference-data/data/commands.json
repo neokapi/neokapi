@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T16:05:06Z",
+  "generatedAt": "2026-12-13T23:21:57Z",
   "commands": [
     {
       "id": "add",
@@ -767,7 +767,7 @@
       ],
       "examples": [
         "kapi context explain docs/guide.md",
-        "kapi context explain block:k1_3f2a --json"
+        "kapi context explain block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --json"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,
@@ -1208,8 +1208,8 @@
       ],
       "examples": [
         "kapi context redraft 'decision:app/en.json|berth|nb'",
-        "kapi context redraft block:k1_4f2a9c --locale nb",
-        "kapi context redraft block:k1_4f2a9c --locale nb --provider ollama"
+        "kapi context redraft block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --locale nb",
+        "kapi context redraft block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --locale nb --provider ollama"
       ],
       "offlineCapable": false,
       "runnableInBrowser": true,
@@ -1441,8 +1441,8 @@
         }
       ],
       "examples": [
-        "kapi context similar block:k1_3f2a --mode terms",
-        "kapi context similar block:k1_3f2a --mode wording --json"
+        "kapi context similar block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --mode terms",
+        "kapi context similar block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --mode wording --json"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,
