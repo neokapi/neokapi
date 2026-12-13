@@ -2,6 +2,7 @@ package source
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"io"
 	"maps"
@@ -345,22 +346,29 @@ func normalTag(tok string) (string, bool) {
 	if z.Next() != html.ErrorToken || !errors.Is(z.Err(), io.EOF) {
 		return "", false
 	}
-	attrs := make([]string, 0, len(t.Attr))
+	// The tag is spelled as JSON, so no attribute's value can be read as the
+	// boundary between two attributes.
+	type tagAttr struct {
+		Namespace, Key, Val string
+	}
+	attrs := make([]tagAttr, 0, len(t.Attr))
 	for _, a := range t.Attr {
-		key := a.Key
-		if a.Namespace != "" {
-			key = a.Namespace + ":" + key
+		val := a.Val
+		if a.Namespace == "" && translatableAttrs[a.Key] {
+			val = ""
 		}
-		if translatableAttrs[key] {
-			attrs = append(attrs, key)
-			continue
-		}
-		attrs = append(attrs, key+"="+a.Val)
+		attrs = append(attrs, tagAttr{Namespace: a.Namespace, Key: a.Key, Val: val})
 	}
-	slices.Sort(attrs)
-	kind := "<"
-	if tt == html.EndTagToken {
-		kind = "</"
+	slices.SortFunc(attrs, func(x, y tagAttr) int {
+		return cmp.Or(cmp.Compare(x.Namespace, y.Namespace), cmp.Compare(x.Key, y.Key), cmp.Compare(x.Val, y.Val))
+	})
+	key, err := json.Marshal(struct {
+		End   bool
+		Name  string
+		Attrs []tagAttr
+	}{End: tt == html.EndTagToken, Name: t.Data, Attrs: attrs})
+	if err != nil {
+		return "", false
 	}
-	return kind + t.Data + "\x00" + strings.Join(attrs, "\x00") + ">", true
+	return string(key), true
 }
