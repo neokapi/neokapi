@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@neokapi/bowrain-app": "*",
+    "@neokapi/bowrain-client": "*",
     "@neokapi/i18n-react": "*",
     "@neokapi/ui": "*",
     "@neokapi/ui-primitives": "*",

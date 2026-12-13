@@ -371,6 +371,9 @@ importers:
       '@neokapi/bowrain-app':
         specifier: '*'
         version: link:../../../packages/app
+      '@neokapi/bowrain-client':
+        specifier: '*'
+        version: link:../../../../packages/bowrain-client
       '@neokapi/i18n-react':
         specifier: '*'
         version: link:../../../../packages/i18n-react

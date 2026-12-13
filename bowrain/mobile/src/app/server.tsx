@@ -6,6 +6,15 @@
 // address field and its confirm button. The sheet's content scrolls, so every
 // option and the field stay reachable at the largest text sizes.
 import Ionicons from "@expo/vector-icons/Ionicons";
+import {
+  cloudServerUrl,
+  localServerUrl,
+  normalizeServerUrl,
+  optionServer,
+  serverHost,
+  serverOption,
+  type ServerOption,
+} from "@neokapi/bowrain-client";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -13,16 +22,7 @@ import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
 import { useAuth } from "../lib/auth";
-import { cloudServerUrl, localServerUrl } from "../lib/config";
-import {
-  normalizeServerUrl,
-  optionServer,
-  serverHost,
-  serverOption,
-  setServerChoice,
-  useServerChoice,
-  type ServerOption,
-} from "../lib/serverChoice";
+import { setServerChoice, useServerChoice } from "../lib/serverChoice";
 
 function OptionRow({
   option,
