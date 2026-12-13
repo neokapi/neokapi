@@ -136,3 +136,44 @@ func (s *PostgresStore) GetBlockHistory(ctx context.Context, projectID, stream, 
 	}
 	return entries, nil
 }
+
+// MaxEditionHistoryRows bounds a read of one edition's content history.
+const MaxEditionHistoryRows = 1000
+
+var _ platstore.EditionHistoryStore = (*PostgresStore)(nil)
+
+// EditionHistory returns the rows that changed the content of one translation
+// of a block, most recent first and at most limit of them
+// (platstore.EditionHistoryStore). A limit outside 1..MaxEditionHistoryRows
+// reads MaxEditionHistoryRows.
+func (s *PostgresStore) EditionHistory(ctx context.Context, projectID, stream, blockID, variant string, limit int) ([]platstore.BlockHistoryEntry, error) {
+	stream = storeutil.DefaultStream(stream)
+	if limit <= 0 || limit > MaxEditionHistoryRows {
+		limit = MaxEditionHistoryRows
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, change_type, text, coded_text, origin, author, actor_role, edit_reason, correlation_id, basis, basis_from, created_at
+		 FROM block_history
+		 WHERE project_id = $1 AND stream = $2 AND block_id = $3 AND locale = $4
+		   AND change_type IN `+contentHistoryTypes+`
+		 ORDER BY id DESC
+		 LIMIT $5`,
+		projectID, stream, blockID, variant, limit)
+	if err != nil {
+		return nil, fmt.Errorf("query edition history: %w", err)
+	}
+	defer rows.Close()
+	entries := []platstore.BlockHistoryEntry{}
+	for rows.Next() {
+		var e platstore.BlockHistoryEntry
+		if err := rows.Scan(&e.Seq, &e.ChangeType, &e.Text, &e.Coded, &e.Origin, &e.Author,
+			&e.ActorRole, &e.EditReason, &e.CorrelationID, &e.Basis, &e.BasisFrom, &e.Timestamp); err != nil {
+			return nil, fmt.Errorf("scan edition history entry: %w", err)
+		}
+		entries = append(entries, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate edition history: %w", err)
+	}
+	return entries, nil
+}

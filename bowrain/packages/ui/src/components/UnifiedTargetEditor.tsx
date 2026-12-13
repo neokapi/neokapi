@@ -40,8 +40,16 @@ import type { PluralForm, Run } from "@neokapi/kapi-format";
 import { pluralPivotCandidates } from "@neokapi/kapi-format";
 
 import { toKapiBlock } from "./blockAdapter";
-import { pluralForms, pluralOf, soloPlural, sourceRuns, targetRuns } from "./editor/blockContent";
-import { codeSpans, fromEditorText, toEditorText } from "./editor/editorText";
+import {
+  pluralForms,
+  pluralOf,
+  soloPlural,
+  sourceRuns,
+  targetRuns,
+  codeSpans,
+  fromEditorText,
+  toEditorText,
+} from "@neokapi/editor";
 import type { BlockInfo } from "../types/api";
 
 /** CLDR plural-form display order. */

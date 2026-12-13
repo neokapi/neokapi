@@ -14,7 +14,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { UnifiedSaveResult } from "../components/UnifiedTargetEditor";
-import { savedTranslation } from "../components/editor/savedTranslation";
+import { savedTranslation } from "@neokapi/editor";
 import { FocusedReviewer } from "../components/review/FocusedReviewer";
 import { ReviewInspector } from "../components/review/ReviewInspector";
 import type { ReviewEntry } from "../components/review/reviewQueue";

@@ -275,7 +275,7 @@ export {
   pluralOf,
   sourceRuns,
   targetRuns,
-} from "./components/editor/blockContent";
+} from "@neokapi/editor";
 export { blockToContentNode, blocksToContentTree } from "./preview/toContentTree";
 export type {
   BlockEvidence,
@@ -470,13 +470,17 @@ export {
   TaskBoardSkeleton,
 } from "./components/skeletons";
 
-// Editor components
-export { MarkedSource } from "./components/editor/MarkedSource";
-export { entityLabel } from "./components/editor/entityMarks";
-export { EntityPopover } from "./components/editor/EntityPopover";
-export { EntityMarkPopover } from "./components/editor/EntityMarkPopover";
-export { SourceCellDisplay } from "./components/editor/SourceCellDisplay";
-export { FormattedSourceDisplay } from "./components/editor/FormattedSourceDisplay";
+// Editor components: the read-only block views are in @neokapi/editor.
+export {
+  CollapsedTargetCell,
+  EntityMarkPopover,
+  EntityPopover,
+  FormattedSourceDisplay,
+  MarkedSource,
+  RowTagWarning,
+  SourceCellDisplay,
+  entityLabel,
+} from "@neokapi/editor";
 // Editor components — re-exported from shared @neokapi/ui-primitives
 export { InlineCodeEditor as TargetCellEditor } from "@neokapi/ui-primitives";
 export { TagChipNode, $createTagChipNode, $isTagChipNode } from "@neokapi/ui-primitives";
@@ -491,7 +495,6 @@ export { ContextPanel } from "./components/editor/ContextPanel";
 export { EditorSurfaceTabs } from "./components/editor/EditorSurfaceTabs";
 export type { EditorSurface } from "./components/editor/EditorSurfaceTabs";
 export { TableView } from "./components/editor/TableView";
-export { CollapsedTargetCell, RowTagWarning } from "./components/editor/GridTargetRenderer";
 export {
   getBlockStatus,
   getTargetStatus,
@@ -504,8 +507,8 @@ export {
   statusRuleClass,
   memoryScoreClass,
   termStatusClass,
-} from "./components/editor/blockStatus";
-export type { BlockStatus } from "./components/editor/blockStatus";
+} from "@neokapi/editor";
+export type { BlockStatus } from "@neokapi/editor";
 
 // Editor utilities — re-exported from shared @neokapi/ui-primitives
 export {
@@ -570,19 +573,18 @@ export {
   readOutcome,
   removeNote,
   renderedRevision,
-  setTranslation,
   textRangeAnchor,
-  toChangeRuns,
   translationRuns,
-} from "./api/contentChanges";
+} from "@neokapi/editor";
 export type {
   ChangeOutcome,
-  ChangeResult,
   ChangeSetOptions,
   ContentChangeSet,
-  EntityMark,
-  TranslationContent,
-} from "./api/contentChanges";
+  MarkedEntity,
+} from "@neokapi/editor";
+export { setTranslation, toChangeRuns } from "./api/contentChanges";
+export type { TranslationContent } from "./api/contentChanges";
+export type { ChangeResult } from "@neokapi/contract-types";
 export { useContentChanges } from "./hooks/useContentChanges";
 export type {
   CommitOutcome,

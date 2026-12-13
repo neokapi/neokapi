@@ -40,19 +40,24 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
 ## What the desktop shell adds
 
 The desktop shell is `bowrain/apps/bowrain`. A Wails app hosts the same route
-tree in a webview over hash history, with a Go backend that manages the server
-connection, a content cache and an offline edit queue.
+tree in a webview over hash history, with a Go backend that holds the server
+connection. The backend keeps no local store: every request goes to the chosen
+server through the same REST API the web app uses, by way of a proxy that adds
+the Bearer token from the OS keychain. Uploads and exports behave as in the
+browser.
 
 - A connection gate before the app mounts: the **ServerConnect** screen signs
-  in with PKCE against the server you enter, and the **OfflineLaunch** screen
-  pauses and retries when that server cannot be reached.
-- Connectivity in the shared chrome: the connection indicator, the count of
-  pending changes, and the list of changes that were not sent to the server.
-- Working-copy reads served from the backend, so a project stays readable
-  offline. Connectors are served the same way; the desktop registers the
-  remote connectors only.
-- Deep links from the OS, native file drops, opening an exported file in the
-  system file manager, and a telemetry notice with an opt-out.
+  in with PKCE against the server you enter, through the browser and a
+  `bowrain://auth/callback` redirect, and the **OfflineLaunch** screen retries
+  when that server cannot be reached and offers to switch servers.
+- Workspace selection, and a watcher that relays the server's change events
+  and presence to the page.
+- A connection indicator with a retry when the server drops mid-session. The
+  backend reconnects on its own.
+- A close guard: closing the window or quitting waits while the page still has
+  saves on their way to the server.
+- Native menus, the in-app updater, deep links from the OS, and a telemetry
+  notice with an opt-out in Settings.
 - A flow that needs a browser origin, such as registering a passkey, opens the
   same page of the web app in the browser.
 

@@ -43,28 +43,24 @@ import {
   markEntity,
   removeNote,
   renderedRevision,
-  setTranslation,
   translationRuns,
-} from "../api/contentChanges";
-import { EntityMarkPopover } from "./editor/EntityMarkPopover";
-import { VisualEditorLayout } from "./editor/VisualEditorLayout";
-import { TableView } from "./editor/TableView";
-import { StaleChangeDialog } from "./editor/StaleChangeDialog";
-import { CheckFindingsDialog } from "./editor/CheckFindingsDialog";
-import {
   captureTargetStatus,
   getTargetText,
   rollbackTargetStatus,
   withTargetStatus,
   type TargetStatusSnapshot,
-} from "./editor/blockStatus";
-import { blockHasInlineCodes } from "./editor/blockContent";
-import {
+  blockHasInlineCodes,
   savedRuns,
   savedTranslation,
   withSavedTranslation,
   type SavedTranslation,
-} from "./editor/savedTranslation";
+  EntityMarkPopover,
+} from "@neokapi/editor";
+import { setTranslation } from "../api/contentChanges";
+import { VisualEditorLayout } from "./editor/VisualEditorLayout";
+import { TableView } from "./editor/TableView";
+import { StaleChangeDialog } from "./editor/StaleChangeDialog";
+import { CheckFindingsDialog } from "./editor/CheckFindingsDialog";
 import { ArrowUp, ArrowDown } from "./icons";
 import { type UnifiedSaveResult, type UnifiedTargetEditorHandle } from "./UnifiedTargetEditor";
 

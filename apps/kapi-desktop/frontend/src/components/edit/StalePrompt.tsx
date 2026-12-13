@@ -3,7 +3,7 @@ import { Alert, AlertDescription, AlertTitle, Button } from "@neokapi/ui-primiti
 import type { CodeRead, CurrentEdition } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 
-import { EditTextDisplay } from "./EditTextDisplay";
+import { PlaceholderText } from "@neokapi/editor";
 
 export interface StalePromptProps {
   /** The edition as it stands now, from the change service's stale refusal. */
@@ -49,7 +49,7 @@ export function StalePrompt({
       <AlertDescription>
         <p>{t("Nothing was saved. This is the text as it stands now:")}</p>
         <div className="my-2 w-full rounded-md border bg-muted/40 px-2 py-1.5 text-foreground">
-          <EditTextDisplay
+          <PlaceholderText
             text={current.text ?? ""}
             codes={codes}
             locale={locale}

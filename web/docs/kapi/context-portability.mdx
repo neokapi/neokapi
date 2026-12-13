@@ -1,8 +1,8 @@
 ---
 sidebar_position: 4
 title: Sharing context
-description: "Share a project's context with the team through a git ref, a directory or an S3 bucket with kapi context sync, store it in one file, and read context files in."
-keywords: [kapi, context, sync, share, backend, git, s3, store import, store export, backup, migration, terms, voice profile, content memory, kpz]
+description: "Share a project's context with the team through a server with kapi context sync, store it in one file, and read context files in."
+keywords: [kapi, context, sync, share, backend, server, store import, store export, backup, migration, terms, voice profile, content memory, kpz]
 ---
 
 import { RoundTripDiagram } from "@neokapi/docs-shared";
@@ -13,36 +13,35 @@ A project's context is its rules and suggestions, its terms, voice profiles
 and content memory, and the record of who approved what. It is stored in your
 [workspace](/kapi/project-store) on this machine, shared by every clone and
 worktree of the project. Once you share it, a rule one person keeps applies on
-every machine that syncs the project. In Kapi Desktop, the **Share** tab of the
-project's Project Settings sets the place and runs the sync. On the command line,
-`kapi context sync` shares the context with the rest of the team. `kapi share`
-runs the same sync for a person, and `kapi share --via git` or
-`kapi share --via folder <path>` writes the `context:` block below before its
-first sync.
+every machine that syncs the project. The context is shared through a server
+the project connects to. In Kapi Desktop, the **Share** tab of the project's
+Project Settings shows where the context is kept and runs the sync. On the
+command line, `kapi context sync` shares the context with the rest of the
+team, and `kapi share` runs the same sync for a person.
 
 | Command | Use it to |
 | --- | --- |
 | `kapi context sync` | read in what the rest of the team recorded, and share what you recorded |
 | `kapi context sync --no-push` | read in what the rest of the team recorded and share nothing, as a check or a fresh checkout does |
-| `kapi context sync --status` | show where the context is shared and whether there is anything to sync |
+| `kapi context sync --status` | show where the context is kept and whether there is anything to sync |
 | `kapi context sync --merged <range>` | in CI after a merge: read in what others shared, count what the merge wrote as confirmation from a person, and share the result |
 | `kapi context sync --files-only` | rewrite the project's rules files (`.kapi/rules.md`, `.claude/rules/`) from the context on this machine, add the line that loads them to `AGENTS.md` and `CLAUDE.md`, and nothing else |
-| `kapi store export -o <file>.kpz` | back the context up, or copy it to a machine that cannot connect to the shared copy |
+| `kapi store export -o <file>.kpz` | back the context up, or copy it to a machine that cannot connect to the server |
 | `kapi store import <file>.kpz` | merge such a file, the way a sync does |
 | `kapi store import [dir]` | read terms, voice profiles and approvals stored as files into the project |
 
 <RoundTripDiagram
-  ariaLabel="Context shared between two machines' workspaces through the place set in kapi.yaml, or through one file"
-  caption="kapi context sync shares the context through the place set in kapi.yaml. Export and import copy the same context in one file."
+  ariaLabel="Context shared between two machines' workspaces through a server, or through one file"
+  caption="kapi context sync shares the context through the server kapi.yaml connects to. Export and import copy the same context in one file."
   forward={[
     { label: "your workspace", sub: "rules · terms · voice · memory", role: "annotate" },
     { label: "kapi context sync" },
-    { label: "shared copy", sub: "git ref · directory · S3 bucket", role: "io" },
+    { label: "server", sub: "the project's shared copy", role: "io" },
   ]}
   back={[
     { label: "a teammate's workspace", sub: "the same context", role: "annotate" },
     { label: "kapi context sync" },
-    { label: "shared copy", sub: "what every machine shared", role: "io" },
+    { label: "server", sub: "what every machine shared", role: "io" },
   ]}
   forwardIndex={2}
   backIndex={2}
@@ -85,114 +84,79 @@ widened them. A machine that pulls the project, or reads its export, stores
 them in its own workspace and applies them to every project there. The derived stores and
 caches under the checkout's `work/` are rebuilt from your content files.
 
-## Sharing context through a backend {#sharing-context-through-a-backend}
+## Sharing context through a server {#sharing-context-through-a-backend}
 
-Set the place the context is shared in `kapi.yaml`, where every checkout
-reads it:
+The `context:` block of `kapi.yaml` sets where the project's context is kept,
+and every checkout reads it:
 
 ```yaml title="kapi.yaml"
 context:
-  backend: git                  # local (the default), file, git or s3
-  ref: refs/kapi/context        # git: a ref in this repository, outside every branch
+  backend: local                # the default
 ```
 
-| Backend | Stores the context in | Recipe fields | Access |
-| --- | --- | --- | --- |
-| `local` | this machine only | | |
-| `git` | a ref of the project's own repository | `ref` (default `refs/kapi/context`), `remote` (default `origin`) | the repository's own: whoever can push a branch can push the ref |
-| `file` | a directory, such as a mounted team share | `path` | the filesystem's |
-| `s3` | an S3-compatible bucket | `bucket`, `prefix`, `region`, `endpoint` | the standard AWS environment, shared configuration and profile |
+| Backend | Keeps the context | Access |
+| --- | --- | --- |
+| `local` | in your workspace on this machine | yours |
+| a server's | in the project on a server the recipe connects to | whoever the server lets into that project |
 
-With a `file` backend, kapi writes the project's decisions, terms and voice
-there, and merges in what other machines put there. Anyone who can write to
-that folder can add to this project's context. An entry in the folder can
-list any person as its author, and kapi does not check who wrote it.
-
-kapi uses a `file` backend only after you allow it. The first sync through a
-folder shows the folder, with every link on the way resolved, and prompts for
-confirmation. When the folder does not exist yet, the prompt shows the folder
-it will be created under, and the first sync after your answer creates it.
-Your answer is stored for you, for this project and that folder. A sync that
-finds a link or another entry it does not read in the folder lists it under
-the pull. kapi resolves the folder again on every sync, so a recipe that sets
-another folder, or a path that resolves somewhere else, prompts again. A folder
-inside the project that is a link, or is reached through one, is rejected. So
-is a `path:` that starts with `~` or contains an environment variable, since
-kapi expands neither; write the full path. Setting the folder yourself with
-`kapi share --via folder <path>`, or in the desktop's setup dialog, counts as
-the answer. Without a terminal, as in CI, the sync stops before it reads or
-writes the folder and prints the command that allows it:
-
-```bash
-kapi trust allow --context-store -p kapi.yaml --yes
-```
-
-A recipe cannot give the answer, and neither can a tool call through kapi's
-MCP server. kapi rejects the answer from an assistant that identifies itself
-as one. An assistant that runs commands in your shell acts with your
-permissions: it can run that command or edit kapi's record of your answers,
-and this prompt does not stop it.
-
-Credentials never go in the recipe. Then sync before you work and when you are
-done:
+`backend` is the only key of the block. A project keeps its context on this
+machine until the recipe connects it to a server that keeps context. The
+command that connects it writes the server's block and the `backend` value,
+and moves the context this machine holds to the server. The server's
+documentation gives both. Credentials never go in the recipe: each person
+signs in with their own account. Commit the recipe, so every checkout
+connects to the same project. Then sync before you work and when you are done:
 
 ```bash
 kapi context sync
 ```
 
-```
-Pulled 3 operations from git origin refs/kapi/context in 0.1s.
-Context: 2 to push, 0 to pull (as of 2026-09-26 10:03).
-Pushed 2 operations to git origin refs/kapi/context in 0.2s.
-Context: 0 to push, 0 to pull (as of 2026-09-26 10:03).
-```
-
 A sync first reads what others shared and merges it here, then shares what
 this machine recorded, and then rewrites the project's
 [rules files](/kapi/context#rules-files) so the next agent session reads the
-team's decisions. Running it twice changes nothing. Each machine only
-adds files of its own to the shared copy, so two people syncing at once both
-succeed.
-
-`kapi context sync --status` shows where the context is shared and how far
-apart this machine and the shared copy were at the last sync, without
-connecting to it:
+team's decisions. The pull and the push each report the operations they
+moved, and end with how far apart this machine and the server are:
 
 ```
-Context backend: git (origin refs/kapi/context), declared in the recipe.
 Context: 2 to push, 0 to pull (as of 2026-09-26 10:03).
 ```
 
-`kapi status`, `kapi context <path>` and the context an assistant reads end
-with the same `Context:` line, so you can see when there is something to sync.
+Running it twice changes nothing, and two people who sync at once both
+succeed. In a project that keeps its context on this machine,
+`kapi context sync` has nothing to sync with: it stops and prints the command
+that connects the project to a server.
+
+`kapi context sync --status` shows where the context is kept and how far
+apart this machine and the server were at the last sync, without connecting
+to it. `kapi status`, `kapi context <path>` and the context an assistant reads
+end with the same `Context:` line, so you can see when there is something to
+sync.
 
 Keeping a rule, or importing a voice or terms, also writes to the project's
 stores, and those writes are shared with the context. When the count includes
 them, the line shows how many of the operations `kapi context log` lists, as in
 `Context: 9 to push (2 in kapi context log, 7 store writes)`. Before the first
-sync nothing has been read from the shared copy, so the line reports the
-number to pull as unknown.
+sync nothing has been read from the server, so the line reports the number to
+pull as unknown.
 
-A clone fetches branches and tags and leaves the context ref alone;
-`kapi context sync` fetches it. A pull request from a fork can read the shared
-context and cannot share back to it.
-
-When kapi cannot connect to the shared copy, nothing changes here and the command
+When kapi cannot connect to the server, nothing changes here and the command
 exits with status 5:
 
 ```
-Error: workspace: the context backend could not be reached: git fetch origin refs/kapi/context: ...
+Error: workspace: the context backend could not be reached: ...
 Nothing changed here at the pull. 1 operation waits to be shared; run `kapi context sync` again when the backend is reachable
 ```
 
+A recipe that names a backend kapi does not have, or another key under
+`context:`, fails to load, and the message names the values the block takes.
+
 ### From the browser {#from-the-browser}
 
-The playground and the labs share a project's context through a folder on your
+The playground and the labs can keep a project's context in a folder on your
 computer. In a browser that can open one (Chrome and Edge),
 **Sync context with a folder** in the files panel reads from the folder you
-choose and writes what the page recorded. The folder has the same layout as a
-`file` backend, so kapi on the same computer shares the context with the page
-when the project's `context:` sets that folder as its `path`.
+choose and writes what the page recorded. A page that syncs with the same
+folder later reads the same context.
 
 ## Reading context in {#reading-context-in}
 
@@ -275,22 +239,22 @@ Wrote 3 context operations to context.kpz (8.2 KiB).
 
 The file contains the project's whole context with its history, and a
 checkpoint so reading it back is fast. Use it as a backup, and to copy a
-project's context to a machine that cannot connect to the shared copy.
+project's context to a machine that cannot connect to the server.
 
 ```bash
 kapi store import context.kpz
 ```
 
-Import merges the file the way a sync merges the shared copy: everything in
+Import merges the file the way a sync merges the server's copy: everything in
 it that this project lacks is added, and reading the same file twice changes
 nothing more. A file contains one project's context. Importing it into a
 checkout of another project fails, and the error shows both project names.
 
 ## Which one to use
 
-- Working with other people, or on more than one machine: set a backend in
-  `kapi.yaml` and run `kapi context sync`.
-- A backup before a risky change, or a machine that cannot connect to the shared copy:
+- Working with other people, or on more than one machine: connect the project
+  to a server that keeps its context, and run `kapi context sync`.
+- A backup before a risky change, or a machine that cannot connect to the server:
   `kapi store export`, then `kapi store import` the file.
 - Bringing an old project in, or a clone that contains context files:
   `kapi store import` the directory.

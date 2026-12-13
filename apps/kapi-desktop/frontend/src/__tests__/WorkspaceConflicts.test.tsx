@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from "vite-plus/test";
 import type { ChangeResult, ChangeSet } from "@neokapi/contract-types";
 
 import { WorkspaceConflicts } from "../components/WorkspaceConflicts";
-import type { ChangeClient } from "../lib/changes";
+import type { ChangePort } from "@neokapi/editor";
 import { documentConflict, rebasedDocumentConflict } from "../stories/fixtures/keptConflicts";
 
 const loose = { ...documentConflict, doc: "/home/me/handoff/loose.kpz!messages.json" };
@@ -26,7 +26,7 @@ describe("WorkspaceConflicts", () => {
 
   it("decides a block a rebase left through the change service it is given", async () => {
     const sent: ChangeSet[] = [];
-    const client: ChangeClient = {
+    const client: ChangePort = {
       read: async () => null,
       apply: async (set) => {
         sent.push(set);

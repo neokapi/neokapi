@@ -39,6 +39,9 @@ GET    /api/v1/:ws/:id/blocks/:ref/:bid  # One block
 
 ```
 POST /api/v1/:ws/projects/:id/streams/:stream/changes  # Apply a change set to a stream
+POST /api/v1/:ws/projects/:id/streams/:stream/changes/read      # A page of an item's blocks
+POST /api/v1/:ws/projects/:id/streams/:stream/changes/describe  # What the stream accepts for a format
+POST /api/v1/:ws/projects/:id/streams/:stream/changes/history   # A translation's recorded changes
 PUT  /api/v1/:ws/:id/blocks/:ref/:bid/access            # Move a block along the access ladder
 POST /api/v1/:ws/:id/blocks/:ref/:bid/rollback          # Restore a translation to an entry of its history
 POST /api/v1/:ws/:id/revert                             # Revert the changes recorded under one correlation id
@@ -69,6 +72,17 @@ its first rejection's code maps to:
 | `guard`, `gate_failed`, `unsupported` | 422 |
 | `unreachable` | 503 |
 
+The read routes answer what a change set needs before it is sent, and each
+needs permission to view the project's content. `read` takes `{doc, blocks,
+editions, cursor, limit}` and returns one page of the item `doc` names: each
+block's reference, the revision to send as `if_match`, its text and its
+translations. A page holds 100 blocks when `limit` is absent and never more
+than 1000, `next` continues the read, and a cursor from an item that has
+changed since is rejected `stale`. `describe` takes `{format}` or `{doc}`.
+`history` takes `{ref, limit}` and lists a translation's saves, most recent
+first, with who made each and the revisions around it. A rejected read returns
+`error`, `code` and the whole `refusal`, with the status the table above gives.
+
 A `stale` rejection includes the edition's current revision and text, so the
 sender can decide again on the current wording. A revision covers an
 edition's content, inline codes included; a source edit or a review decision
@@ -78,7 +92,7 @@ includes each served translation's revision in `target_revisions`, and the
 
 The web editor, the review surfaces and the desktop app send every save and
 decision with the revision they rendered from `target_revisions`
-(`bowrain/packages/ui/src/api/contentChanges.ts`). On a `stale` rejection the
+(`packages/editor/src/changes/`). On a `stale` rejection the
 surface shows the person the current translation and sends the operation
 again on the rejection's revision only when they choose to. On a `gate_failed`
 rejection of a save it lists the operation's failing findings and, when the
@@ -91,10 +105,8 @@ so inline codes and plural structure are sent with the edit. Notes and entity
 marks are `annotate` and `unannotate` operations on the source edition, anchored
 at run positions in `source_runs`, which the blocks route serves for any source
 that is more than one run. The
-desktop sends its change sets through `editorclient.ApplyChanges`; with the
-server out of reach it applies one to its local cache and queues it unchanged in
-its offline outbox, so the server checks each `if_match` on replay, and a queued
-edit to a translation that changed meanwhile is rejected and marked failed.
+server checks each operation's `if_match`, so an edit to a translation that
+changed since the sender read it is rejected.
 
 The server checks each operation against what the sender may do on the project:
 

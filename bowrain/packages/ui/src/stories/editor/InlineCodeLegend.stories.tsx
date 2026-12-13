@@ -17,7 +17,7 @@ import {
   unknownOpen,
   unknownClose,
 } from "../fixtures";
-import { codeSpans } from "../../components/editor/editorText";
+import { codeSpans } from "@neokapi/editor";
 
 const meta: Meta<typeof InlineCodeLegend> = {
   title: "Editor/Tags/InlineCodeLegend",

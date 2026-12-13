@@ -12,16 +12,29 @@
 //   2. The chunk that holds the bindings evaluates outside a Wails window and
 //      exposes the backend method named on the command line.
 //
-// Usage: check-desktop-bundle.mjs <dist dir> <backend method name>
+// Usage: check-desktop-bundle.mjs <dist dir> <backend method name> [<bindings file>]
+//
+// The bindings file is the generated module that defines the method. It gives
+// the method's call ID, which is how the entry chunk refers to a binding that
+// the frontend imports statically.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [distDir, method] = process.argv.slice(2);
+const [distDir, method, bindingsFile] = process.argv.slice(2);
 if (!distDir || !method) {
-  console.error("usage: check-desktop-bundle.mjs <dist dir> <backend method name>");
+  console.error("usage: check-desktop-bundle.mjs <dist dir> <backend method name> [<bindings file>]");
   process.exit(2);
+}
+
+// The ID the generated bindings pass to `$Call.ByID` for one backend method.
+function bindingID(file, name) {
+  const source = readFileSync(file, "utf8");
+  const match = source.match(
+    new RegExp(`export function ${name}\\([^)]*\\)\\s*\\{\\s*return \\$Call\\.ByID\\((\\d+)`),
+  );
+  return match ? Number(match[1]) : undefined;
 }
 
 const assets = resolve(distDir, "assets");
@@ -82,10 +95,6 @@ if (cycle) {
 // string. The former is the one to load.
 const defines = new RegExp(`\\bas ${method}\\b|\\b${method}\\s*:`);
 const holder = chunks.find((chunk) => defines.test(readFileSync(join(assets, chunk), "utf8")));
-if (!holder) {
-  console.error(`check-desktop-bundle: no chunk defines ${method}; the bindings are missing from the bundle`);
-  process.exit(1);
-}
 
 // The entry chunk renders the app and needs a document, so it cannot be
 // evaluated here. When the bindings sit in it, a failed load takes the whole
@@ -93,6 +102,26 @@ if (!holder) {
 // above already covers; only a lazily imported bindings chunk fails silently.
 const html = readFileSync(join(resolve(distDir), "index.html"), "utf8");
 const entries = [...html.matchAll(/<script[^>]+src="[^"]*\/assets\/([A-Za-z0-9_.-]+\.js)"/g)].map((m) => m[1]);
+
+if (!holder) {
+  // A frontend that imports the bindings statically gets them inlined into the
+  // entry chunk under minified names, with no namespace left to name them.
+  // There the binding is known by the call ID that the generated bindings file
+  // passes to `$Call.ByID`, and the entry chunk must call it.
+  const id = bindingsFile ? bindingID(bindingsFile, method) : undefined;
+  const callsID =
+    id === undefined ? null : new RegExp(`\\(\\s*(?:${id}|0x${id.toString(16)})\\b`, "i");
+  const inEntry =
+    callsID && entries.find((chunk) => callsID.test(readFileSync(join(assets, chunk), "utf8")));
+  if (inEntry) {
+    console.log(
+      `check-desktop-bundle: ${chunks.length} chunks, no import cycle; ${method}() (binding ${id}) is called from the entry chunk ${inEntry}`,
+    );
+    process.exit(0);
+  }
+  console.error(`check-desktop-bundle: no chunk defines ${method}; the bindings are missing from the bundle`);
+  process.exit(1);
+}
 if (entries.includes(holder)) {
   console.log(`check-desktop-bundle: ${chunks.length} chunks, no import cycle; ${method}() is in the entry chunk ${holder}`);
   process.exit(0);

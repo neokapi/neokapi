@@ -10,16 +10,16 @@ import {
 import type { BlockInfo } from "../../types/api";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useDocumentBlocks } from "./DocumentPreview";
-import { embedOrigin } from "./previewHost";
 import {
   componentsOf,
-  storiesForComponents,
+  embedOrigin,
   embeddedStoryURL,
-  storyIndexURL,
+  storiesForComponents,
   translationsFor,
   type StoryEntry,
   type StoryIndex,
-} from "./storyIndex";
+} from "@neokapi/editor";
+import { storyIndexURL } from "./storyIndex";
 
 /** The message the story posts once it can accept a dictionary. */
 const READY_MESSAGE = "neokapi-i18n-ready";

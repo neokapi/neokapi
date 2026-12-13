@@ -6,7 +6,7 @@ import { type CollectionPreview } from "../types/api";
 import { useLocales } from "../hooks/useLocales";
 import { DocumentPreview } from "./editor/DocumentPreview";
 import { ItemStoryPreview, type ReadingMode } from "./editor/StoryPreview";
-import { embedOrigin, storybookHost } from "./editor/previewHost";
+import { embedOrigin, storybookHost } from "@neokapi/editor";
 import { LocaleSelect } from "./LocaleSelect";
 
 /**

@@ -9,7 +9,7 @@ import {
 } from "@neokapi/ui-primitives";
 import type { FindingsDialogState } from "../../hooks/useContentChanges";
 import { useLocales } from "../../hooks/useLocales";
-import { PlaceholderText } from "./PlaceholderText";
+import { PlaceholderText } from "@neokapi/editor";
 
 export interface CheckFindingsDialogProps {
   /** The open prompt (`useContentChanges().findingsDialog`), or null when none is open. */

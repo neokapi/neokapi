@@ -31,8 +31,8 @@ in a browser and sign in.
 
 ## Bowrain Desktop
 
-A native cross-platform client that connects to the same server, with offline
-support.
+A native cross-platform app that opens the same workspace as the web app, in a
+window of its own.
 
 ### Homebrew (macOS)
 

@@ -2058,6 +2058,12 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// person changes a stream's content, decides on a translation and
 	// annotates a block. Each operation addresses an item by its path.
 	g.POST("/projects/:id/streams/:stream/changes", s.HandleApplyChanges)
+	// The contract's reads beside it: a page of an item's blocks as an
+	// operation addresses them, what the stream accepts for a format, and an
+	// edition's recorded changes.
+	g.POST("/projects/:id/streams/:stream/changes/read", s.HandleReadChanges)
+	g.POST("/projects/:id/streams/:stream/changes/describe", s.HandleDescribeChanges)
+	g.POST("/projects/:id/streams/:stream/changes/history", s.HandleChangeHistory)
 
 	// Tags, Bowrain AD-011: /:ws/:id/tags (peer to streams)
 	g.GET("/:id/tags", s.HandleListProjectTags)

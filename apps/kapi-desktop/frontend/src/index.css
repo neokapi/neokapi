@@ -12,6 +12,8 @@
 @import "@neokapi/context-explorer/styles/sources.css";
 @import "@neokapi/context-atlas/styles/sources.css";
 @import "@neokapi/project-screens/styles/sources.css";
+@import "@neokapi/editor/styles/sources.css";
+@import "@neokapi/review/styles/sources.css";
 
 /*
  * Tailwind v4 removed automatic cursor:pointer from interactive elements.

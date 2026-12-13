@@ -38,15 +38,6 @@ started in reaches the command as KAPI_INVOKE_DIR. A comment edit's project
 formatter is decided the same way and kept in the same record, keyed by the
 configuration file that selects it.
 
-A recipe whose context block names a folder (backend: file) makes kapi write
-the project's decisions, terms and voice there and merge in what the folder
-holds. The first sync through it shows the folder, with links resolved, and
-asks. The answer is kept in the same record, bound to the project and that
-folder, and a path that leads to another folder asks again. kapi share --via
-folder records the allow for the folder it names. With no terminal attached,
-kapi trust allow --context-store --yes records it. A tool call through kapi
-mcp cannot record one, and an assistant that identifies itself is refused.
-
 These commands read and change that record, which is kept in the kapi config
 directory, not in the project. Plugin installs and package adoption are
 confirmed at the time and keep no record.
@@ -98,32 +89,23 @@ without starting a run. Inside a project no flag is needed; -p names one.`,
 
 	allowCmd := &cobra.Command{
 		Use:   "allow",
-		Short: "Record that a project may run its commands or use its folder",
+		Short: "Record that a project may run its commands",
 		Long: `Record an allow for what the recipe runs now, without starting a run. The
 commands are shown first and confirmed at the terminal. With no terminal
 attached nothing is recorded unless --yes is given.
-
-With --context-store the allow is for the folder the recipe keeps its context
-in instead: the folder is shown, confirmed the same way, and kept against its
-resolved path.
 
 An allow is keyed to the commands shown: a recipe edit that changes them asks
 again. To grant one process trust without recording anything, set
 KAPI_TRUST_EXEC=1 instead.`,
 		Example: `  kapi trust allow -p ./app
-  kapi trust allow -p ./app --yes
-  kapi trust allow --context-store -p ./app`,
+  kapi trust allow -p ./app --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			recipePath, err := RequireProjectPath(cmd)
 			if err != nil {
 				return err
 			}
-			allow := a.ExecTrustAllow
-			if BoolFlag(cmd, "context-store") {
-				allow = a.ContextStoreAllow
-			}
-			out, err := allow(cmd, recipePath)
+			out, err := a.ExecTrustAllow(cmd, recipePath)
 			if err != nil {
 				return err
 			}
@@ -131,7 +113,6 @@ KAPI_TRUST_EXEC=1 instead.`,
 		},
 	}
 	AddProjectFlag(allowCmd)
-	allowCmd.Flags().Bool("context-store", false, "allow the folder the recipe keeps its context in, instead of the commands it runs")
 
 	revokeCmd := &cobra.Command{
 		Use:   "revoke [path]",
@@ -157,11 +138,7 @@ a decision nobody recorded reports that and succeeds.`,
 				}
 				path = resolved
 			}
-			revoke := a.ExecTrustRevoke
-			if BoolFlag(cmd, "context-store") {
-				revoke = a.ContextStoreRevoke
-			}
-			out, err := revoke(path)
+			out, err := a.ExecTrustRevoke(path)
 			if err != nil {
 				return err
 			}
@@ -169,7 +146,6 @@ a decision nobody recorded reports that and succeeds.`,
 		},
 	}
 	AddProjectFlag(revokeCmd)
-	revokeCmd.Flags().Bool("context-store", false, "withdraw the folder approval for the project's context, instead of its commands decision")
 
 	trustCmd.AddCommand(listCmd, showCmd, allowCmd, revokeCmd)
 	return trustCmd

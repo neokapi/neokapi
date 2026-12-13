@@ -14,29 +14,17 @@ import (
 
 	"github.com/neokapi/neokapi/core/dataroot"
 
-	"github.com/neokapi/neokapi/bowrain/connector"
-	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
-	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/editorclient"
-	"github.com/neokapi/neokapi/bowrain/event"
-	bstore "github.com/neokapi/neokapi/bowrain/store/sqlitestore"
-	aitools "github.com/neokapi/neokapi/core/ai/tools"
-	"github.com/neokapi/neokapi/core/formats"
-	"github.com/neokapi/neokapi/core/locale"
-	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/plugin/manifest"
-	"github.com/neokapi/neokapi/core/registry"
-	"github.com/neokapi/neokapi/core/schema"
-	libtools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/core/version"
 	"github.com/neokapi/neokapi/host/venue/config"
-	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// App is the Bowrain UI backend. It exposes methods that can be
-// bound to a Wails frontend or called from tests.
+// App is the Bowrain Desktop backend: a shell around the web app. It holds
+// the connection to the server the user chose (sign-in, keychain token,
+// workspace), forwards the web app's API calls to that server, relays its
+// change events, and guards closing the window while saves are waiting. It
+// keeps no content of its own.
 type App struct {
 	app *application.App
 	// lifetime is cancelled by ServiceShutdown; every request to the server
@@ -44,21 +32,11 @@ type App struct {
 	lifetime     context.Context
 	stopLifetime context.CancelFunc
 	// remote sends requests to the connected server (client).
-	remote       *remoteClient
-	formatReg    *registry.FormatRegistry
-	toolReg      *registry.ToolRegistry
-	store        store.ContentStore  // persistent SQLite
-	tm           *memory.SQLiteStore // lazily initialized
-	tb           *terms.SQLiteStore  // lazily initialized
-	pluginMu     sync.Mutex
-	pluginDir    string             // resolved plugin directory
-	plugins      []manifestedPlugin // discovered manifest plugins (lazy)
-	connectorReg *platconn.Registry
-	eventBus     *event.ChannelEventBus
+	remote *remoteClient
 
-	// Server connection (online mode).
+	// Server connection.
 	mu              sync.RWMutex
-	remoteHTTP      *editorclient.EditorClient // REST/SSE editor client: the single server client; nil when disconnected
+	remoteHTTP      *editorclient.EditorClient // REST/SSE client for the connected server; nil when disconnected
 	connState       ConnectionState            // current connection state
 	serverURL       string                     // e.g. "http://localhost:8080"
 	activeWS        string                     // selected workspace slug
@@ -69,13 +47,12 @@ type App struct {
 	watcher         *ProjectWatcher            // active change-event (SSE) subscription
 	watchedProject  string                     // project the watcher subscribes to, kept across an outage so reconnect can restore it
 	presence        presenceFocus              // this user's last reported editing focus, re-reported after a reconnect
-	offlineQueue    *OfflineQueue              // pending mutations when offline
 	reconnectCancel context.CancelFunc         // stops the reconnection goroutine
 	// background counts the goroutines the app starts and owns (the
 	// reconnect loop, the project watcher), so ServiceShutdown waits for
-	// them. They act on sign-in state and the offline queue, which another
-	// App in the same process must not see them touch. bgMu guards bgClosed,
-	// set when shutdown begins, and bgRunning, each running goroutine's name.
+	// them. They act on sign-in state, which another App in the same process
+	// must not see them touch. bgMu guards bgClosed, set when shutdown
+	// begins, and bgRunning, each running goroutine's name.
 	background sync.WaitGroup
 	bgMu       sync.Mutex
 	bgClosed   bool
@@ -84,14 +61,11 @@ type App struct {
 	// defaultShutdownWait.
 	shutdownWait   time.Duration
 	reconnectNudge chan struct{} // asks a running reconnect loop to attempt now; nil when no loop runs
-	reconnecting   bool          // an attempt to leave the offline state is under way
+	reconnecting   bool          // an attempt to reach the server again is under way
 	// reconnectAttempt replaces tryReconnect when set, so a test can hold an
 	// attempt open and decide how it ends. Set before the app goes offline.
 	reconnectAttempt func(ctx context.Context) error
 	autoConnectDone  bool // true after BOWRAIN_TOKEN auto-connect attempted
-
-	// memoryPath overrides the default content-memory database path (for testing).
-	memoryPath string
 
 	// eventSink, when set, receives every backend event in addition to the
 	// Wails runtime. The recording wbridge (cmd/wbridge) uses it to stream
@@ -103,149 +77,15 @@ type App struct {
 	closing closeState
 }
 
-// NewApp creates a new Bowrain backend with all formats and plugins registered.
-// This blocks until plugin loading completes (which may start a JVM subprocess).
-// For GUI use, prefer NewAppWithoutPlugins followed by LoadPlugins in a goroutine.
+// NewApp creates the desktop backend, disconnected.
 func NewApp() *App {
-	a := NewAppWithoutPlugins()
-	a.LoadPlugins()
-	return a
-}
-
-// NewAppWithoutPlugins creates a Bowrain backend with built-in formats and tools
-// registered but without loading plugins. Call LoadPlugins separately (possibly
-// in a background goroutine) to discover and register plugins.
-func NewAppWithoutPlugins() *App {
-	// Initialize persistent store.
-	storePath := defaultStorePath()
-	cs, err := bstore.NewSQLiteStore(storePath)
-	if err != nil {
-		slog.Info("bowrain: failed to open store at", "id", storePath, "error", err)
-	}
-	return newAppWithStore(cs)
-}
-
-// newAppWithStore creates a Bowrain backend with the given ContentStore.
-// This is used by NewAppWithoutPlugins (production) and tests (in-memory store).
-func newAppWithStore(cs store.ContentStore) *App {
-	reg := registry.NewFormatRegistry()
-	formats.RegisterAll(reg)
-
-	toolReg := registry.NewToolRegistry()
-	// libtools first: it registers the deterministic `qa`; aitools then overlays
-	// the unified `translate`/`qa` and the rest of the model-backed tools, the
-	// same order host/app.go and the server register them in, so the desktop's
-	// flow editor offers the tool list the web editor offers.
-	libtools.RegisterAll(toolReg)
-	aitools.RegisterAll(toolReg)
-
-	// The desktop app only offers remote/CMS connectors. The local-filesystem
-	// connectors (file, git) are server-side only: under the product boundary
-	// kapi owns local files + project configuration, and the desktop's local
-	// footprint is a working copy / cache of the server, never a source of
-	// truth. (The Bowrain server registers every connector via RegisterAll.)
-	connReg := platconn.NewRegistry()
-	connector.RegisterRemote(connReg)
-
 	lifetime, stopLifetime := context.WithCancel(context.Background())
-	a := &App{
+	return &App{
 		lifetime:     lifetime,
 		stopLifetime: stopLifetime,
 		remote:       newRemoteClient(remoteRequestTimeout),
-		formatReg:    reg,
-		toolReg:      toolReg,
-		store:        cs,
-		connectorReg: connReg,
-		eventBus:     event.NewChannelEventBus(),
 		connState:    StateDisconnected,
 	}
-
-	// Initialize the offline queue for queuing mutations when disconnected.
-	queuePath := defaultQueuePath()
-	if q, err := NewOfflineQueue(queuePath); err != nil {
-		slog.Info("bowrain: failed to open offline queue at", "id", queuePath, "error", err)
-	} else {
-		a.offlineQueue = q
-	}
-
-	return a
-}
-
-// manifestedPlugin pairs a discovered manifest with its install dir so
-// the desktop UI can list installed plugins without needing the full
-// pluginhost machinery (which lives in the cli/ module that bowrain
-// must not import).
-type manifestedPlugin struct {
-	Dir      string
-	Manifest *manifest.Manifest
-}
-
-// LoadPlugins discovers manifest-driven plugins from the configured
-// plugin directory and caches the result. Safe to call from a goroutine.
-// Errors are logged and otherwise ignored: a missing or empty plugin
-// dir is a normal state for a fresh install.
-func (a *App) LoadPlugins() {
-	dir := os.Getenv("KAPI_PLUGIN_DIR")
-	if dir == "" {
-		dir = defaultPluginDir()
-	}
-
-	plugins := discoverManifestPlugins(dir)
-
-	a.pluginMu.Lock()
-	a.pluginDir = dir
-	a.plugins = plugins
-	a.pluginMu.Unlock()
-}
-
-// discoverManifestPlugins walks dir/<plugin>/<version>/manifest.json
-// entries (the layout `kapi plugin install` writes) and returns a flat
-// list of valid manifests. Invalid manifests are skipped silently;
-// other tooling surfaces those errors.
-func discoverManifestPlugins(dir string) []manifestedPlugin {
-	if dir == "" {
-		return nil
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	var out []manifestedPlugin
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		pluginName := e.Name()
-		versionsDir := filepath.Join(dir, pluginName)
-		versions, err := os.ReadDir(versionsDir)
-		if err != nil {
-			continue
-		}
-		for _, v := range versions {
-			if !v.IsDir() {
-				continue
-			}
-			pluginDir := filepath.Join(versionsDir, v.Name())
-			data, err := os.ReadFile(filepath.Join(pluginDir, "manifest.json"))
-			if err != nil {
-				continue
-			}
-			m, err := manifest.Parse(data)
-			if err != nil || m == nil {
-				continue
-			}
-			out = append(out, manifestedPlugin{Dir: pluginDir, Manifest: m})
-		}
-	}
-	return out
-}
-
-// defaultPluginDir returns the default plugin directory.
-func defaultPluginDir() string {
-	if dir := dataroot.UserConfigDir(); dir != "" {
-		return filepath.Join(dir, "kapi", "plugins")
-	}
-	return "./plugins"
 }
 
 // SetApplication stores the Wails v3 application reference for dialog and event access.
@@ -294,194 +134,6 @@ func (a *App) GetVersion() VersionInfo {
 	}
 }
 
-// FormatInfo describes a registered data format.
-type FormatInfo struct {
-	Name        string   `json:"name"`
-	DisplayName string   `json:"display_name,omitempty"`
-	MimeTypes   []string `json:"mime_types,omitempty"`
-	Extensions  []string `json:"extensions,omitempty"`
-	HasReader   bool     `json:"has_reader"`
-	HasWriter   bool     `json:"has_writer"`
-	Source      string   `json:"source"`
-}
-
-// IOPort is one entry of a tool's IO contract (mirrors core/schema.IOPort).
-type IOPort struct {
-	Type     string `json:"type"`
-	Side     string `json:"side,omitempty"`
-	Optional bool   `json:"optional,omitempty"`
-	Layer    string `json:"layer,omitempty"`
-}
-
-// ToolInfo describes an available tool.
-type ToolInfo struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Category    string `json:"category"`
-	// Cardinality / DefaultLocale / Requires / SideEffects are the rest of the
-	// tool's metadata (AD-006), surfaced to the flow editor for its badges.
-	Cardinality   string   `json:"cardinality,omitempty"`
-	DefaultLocale string   `json:"default_locale,omitempty"`
-	Requires      []string `json:"requires,omitempty"`
-	SideEffects   []string `json:"side_effects,omitempty"`
-	// Consumes / Produces are the tool's IO contract (AD-006), surfaced
-	// to the flow editor so it can type ports and validate connections.
-	Consumes []IOPort `json:"consumes,omitempty"`
-	Produces []IOPort `json:"produces,omitempty"`
-	// IsSourceTransform reports whether this tool is a transformer: it may
-	// rewrite source (AD-006); the placement pass validates its position.
-	IsSourceTransform bool `json:"is_source_transform,omitempty"`
-	// Recoverable marks a transformer that vaults originals for later restore
-	// (redaction); the placement pass holds it to the remote-egress rule.
-	Recoverable bool `json:"recoverable,omitempty"`
-}
-
-// ioPorts converts a schema IO contract to the wire form.
-func ioPorts(fs []schema.IOPort) []IOPort {
-	if len(fs) == 0 {
-		return nil
-	}
-	out := make([]IOPort, len(fs))
-	for i, f := range fs {
-		out[i] = IOPort{Type: f.Type, Side: f.Side.String(), Optional: f.Optional, Layer: f.Layer}
-	}
-	return out
-}
-
-// PluginInfo describes a loaded plugin.
-type PluginInfo struct {
-	Name    string   `json:"name"`
-	Type    string   `json:"type"`
-	Source  string   `json:"source"`
-	Formats []string `json:"formats"`
-}
-
-// GetKnownLocales returns a curated list of well-known BCP-47 locales with display names.
-func (a *App) GetKnownLocales() []locale.LocaleInfo {
-	return locale.WellKnownLocales()
-}
-
-// GetLocaleDisplayName returns the English display name for a BCP-47 locale code.
-func (a *App) GetLocaleDisplayName(code string) string {
-	return locale.DisplayName(model.LocaleID(code))
-}
-
-// ListFormats returns all registered formats with metadata.
-func (a *App) ListFormats() []FormatInfo {
-	regInfos := a.formatReg.FormatInfos()
-	result := make([]FormatInfo, len(regInfos))
-	for i, ri := range regInfos {
-		result[i] = FormatInfo{
-			Name:        string(ri.Name),
-			DisplayName: ri.DisplayName,
-			MimeTypes:   ri.MimeTypes,
-			Extensions:  ri.Extensions,
-			HasReader:   ri.HasReader,
-			HasWriter:   ri.HasWriter,
-			Source:      ri.Source,
-		}
-	}
-	return result
-}
-
-// sideEffectStrings stringifies a tool's side-effect enum values for the wire.
-func sideEffectStrings(fs []schema.SideEffect) []string {
-	if len(fs) == 0 {
-		return nil
-	}
-	out := make([]string, len(fs))
-	for i, f := range fs {
-		out[i] = string(f)
-	}
-	return out
-}
-
-// ListTools returns all available tools.
-func (a *App) ListTools() []ToolInfo {
-	var result []ToolInfo
-
-	// Add tools from the registry. All metadata (canonical category, IO
-	// contract, cardinality, requirements, side-effects, source-transform
-	// capability) comes from the framework registry (AD-006), so the desktop
-	// flow editor renders the same badges as kapi-desktop and the web app.
-	if a.toolReg != nil {
-		for _, name := range a.toolReg.Names() {
-			t, err := a.toolReg.NewTool(name)
-			if err != nil {
-				continue
-			}
-			ti := ToolInfo{
-				Name:        string(name),
-				Description: t.Description(),
-				Category:    schema.CategoryPipeline,
-			}
-			if info := a.toolReg.ToolInfo(name); info != nil {
-				ti.Category = schema.NormalizeCategory(info.Category)
-				ti.Cardinality = string(info.Cardinality)
-				ti.DefaultLocale = string(info.DefaultLocale)
-				ti.Requires = info.Requires
-				ti.SideEffects = sideEffectStrings(info.SideEffects)
-				ti.Consumes = ioPorts(info.Consumes)
-				ti.Produces = ioPorts(info.Produces)
-				ti.IsSourceTransform = info.IsSourceTransform
-				ti.Recoverable = info.Recoverable
-			}
-			result = append(result, ti)
-		}
-	}
-
-	return result
-}
-
-// ListPlugins returns the manifest-driven plugins discovered in the
-// configured plugin directory.
-func (a *App) ListPlugins() []PluginInfo {
-	a.pluginMu.Lock()
-	plugins := a.plugins
-	a.pluginMu.Unlock()
-	out := make([]PluginInfo, len(plugins))
-	for i, p := range plugins {
-		var formats []string
-		for _, f := range p.Manifest.Capabilities.Formats {
-			formats = append(formats, f.Name)
-		}
-		out[i] = PluginInfo{
-			Name:    p.Manifest.Plugin,
-			Type:    pluginTypeFromManifest(p.Manifest),
-			Source:  p.Dir,
-			Formats: formats,
-		}
-	}
-	return out
-}
-
-// pluginTypeFromManifest classifies a manifest plugin by its dominant
-// capability so the desktop UI can group entries (matches the legacy
-// "format" / "tool" / "bundle" labels for visual continuity).
-func pluginTypeFromManifest(m *manifest.Manifest) string {
-	if m == nil {
-		return ""
-	}
-	hasFmt := len(m.Capabilities.Formats) > 0
-	hasCmd := len(m.Capabilities.Commands) > 0 || len(m.Capabilities.MCPTools) > 0
-	switch {
-	case hasFmt && hasCmd:
-		return "bundle"
-	case hasFmt:
-		return "format"
-	case hasCmd:
-		return "tool"
-	}
-	return ""
-}
-
-// PluginDir returns the configured plugin directory path.
-func (a *App) PluginDir() string {
-	a.pluginMu.Lock()
-	defer a.pluginMu.Unlock()
-	return a.pluginDir
-}
-
 // defaultShutdownWait is how long ServiceShutdown waits for the app's
 // background goroutines before it quits without them.
 const defaultShutdownWait = 5 * time.Second
@@ -500,8 +152,8 @@ func (a *App) ServiceShutdown() error {
 	a.stopReconnect()
 	// Stop project watcher and close server connection.
 	a.StopWatching()
-	// Wait for both to return: a reconnect attempt or a replay under way
-	// stops at the cancelled lifetime.
+	// Wait for both to return: a reconnect attempt under way stops at the
+	// cancelled lifetime.
 	if running := a.waitForBackground(); len(running) > 0 {
 		slog.Warn("bowrain: quitting while background work has not returned", "running", running)
 	}
@@ -509,18 +161,6 @@ func (a *App) ServiceShutdown() error {
 	// keep-alive connections each hold two goroutines until closed.
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {
 		t.CloseIdleConnections()
-	}
-	if a.offlineQueue != nil {
-		a.offlineQueue.Close()
-	}
-	if a.tm != nil {
-		a.tm.Close()
-	}
-	if a.tb != nil {
-		a.tb.Close()
-	}
-	if a.store != nil {
-		a.store.Close()
 	}
 	return nil
 }
@@ -567,20 +207,4 @@ func desktopConfigDir() string {
 	}
 	configDir := dataroot.UserConfigDir()
 	return filepath.Join(configDir, "bowrain-desktop")
-}
-
-// defaultStorePath returns the path for the persistent SQLite store.
-func defaultStorePath() string {
-	dir := desktopConfigDir()
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		slog.Info("bowrain: failed to create config dir at", "id", dir, "error", err)
-	}
-	return filepath.Join(dir, "bowrain.db")
-}
-
-// DetectFormat detects the format of a file through the registry's resolver:
-// by its extension, and by its head when several formats claim the extension.
-func (a *App) DetectFormat(filePath string) (string, error) {
-	id, err := a.formatReg.Detect(filePath, registry.DetectOptions{})
-	return string(id), err
 }
