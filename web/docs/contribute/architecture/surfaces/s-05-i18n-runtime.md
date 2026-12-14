@@ -232,6 +232,16 @@ has no `Intl.PluralRules`. Because the format is in the *string*, a
 translator can add one to a target (German uses a grouped number where English
 did not) without a source change.
 
+A translator can also turn a flat target into a plural when the target language
+needs categories the source did not. The target becomes a `plural` run on a
+placeholder the source already holds, and the source stays flat.
+`upgradeTargetToPlural` and `downgradePluralTarget` in `@neokapi/kapi-format`
+are the data-model operations an editor calls to make that change for one
+locale and to undo it. `PluralTargetEditor` in `@neokapi/ui-primitives`, which
+kapi-desktop uses, calls them.
+`neokapi-i18n compile` accepts the plural over a flat source and emits it as an
+ICU plural on that placeholder.
+
 **Inline mode** bakes the translation into the JSX at build time. For rich text
 that means *rebuilding* the element: the translated template's pairs are matched
 last-in-first-out and each range is re-wrapped in the original child's opening
