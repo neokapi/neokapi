@@ -228,9 +228,10 @@ func TestConvergenceRunStore_SweepSparesLiveOwners(t *testing.T) {
 			require.NoError(t, rs.CreateRun(ctx, mine))
 			theirs := &store.ConvergenceRun{ProjectID: "dead", Trigger: "push", Owner: "task-c"}
 			require.NoError(t, rs.CreateRun(ctx, theirs))
-			n, err := rs.FailOwnedRuns(ctx, "task-a", "interrupted by server shutdown")
+			failed, err := rs.FailOwnedRuns(ctx, "task-a", "interrupted by server shutdown")
 			require.NoError(t, err)
-			assert.Equal(t, int64(1), n)
+			require.Len(t, failed, 1)
+			assert.Equal(t, mine.ID, failed[0].ID)
 			got, err = rs.GetRun(ctx, theirs.ID)
 			require.NoError(t, err)
 			assert.Equal(t, store.ConvergenceRunRunning, got.State)
@@ -377,6 +378,78 @@ func TestConvergenceRunStore_LatestRunForProjects(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, got)
 			assert.Equal(t, older.ID, got.ID)
+		})
+	}
+}
+
+// A run that read a push and then lost its process was failed with its derive
+// unfinished. Failing it, by the sweep or at shutdown, counts the pushes it
+// read as unread again, so a follow-up run derives them. A run that ended on
+// its own keeps its reads.
+func TestConvergenceRunStore_FailingARunReleasesItsReads(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			for _, p := range []string{"swept", "shut-down", "completed", "legacy-stream"} {
+				be.newProject(t, p)
+			}
+			rs := store.NewConvergenceRunStore(be.db)
+			stale := time.Now().Add(-5 * time.Minute)
+
+			// readByRun starts the run, records a push to its project's main
+			// stream, and has the run read it.
+			readByRun := func(run *store.ConvergenceRun) {
+				t.Helper()
+				require.NoError(t, rs.CreateRunGuarded(ctx, run))
+				require.NoError(t, rs.RecordPush(ctx, run.ProjectID, "main"))
+				require.NoError(t, rs.MarkPushesDerived(ctx, run.ProjectID, "main"))
+				streams, err := rs.StreamsWithUnderivedPushes(ctx, run.ProjectID)
+				require.NoError(t, err)
+				require.Empty(t, streams, "the run has read the push")
+			}
+
+			swept := &store.ConvergenceRun{ProjectID: "swept", Stream: "main", Trigger: "push", Owner: "task-that-died", HeartbeatAt: &stale}
+			readByRun(swept)
+			// A run written before runs had streams derives "main".
+			legacy := &store.ConvergenceRun{ProjectID: "legacy-stream", Trigger: "push", Owner: "task-that-died", HeartbeatAt: &stale}
+			readByRun(legacy)
+			shutDown := &store.ConvergenceRun{ProjectID: "shut-down", Stream: "main", Trigger: "push", Owner: "task-stopping"}
+			readByRun(shutDown)
+			completed := &store.ConvergenceRun{ProjectID: "completed", Stream: "main", Trigger: "push", Owner: "task-that-died", HeartbeatAt: &stale}
+			readByRun(completed)
+			completed.State = store.ConvergenceRunConverged
+			require.NoError(t, rs.UpdateRun(ctx, completed))
+
+			sweptRuns, err := rs.FailExpiredRuns(ctx, "interrupted", time.Now().Add(-time.Minute))
+			require.NoError(t, err)
+			require.Len(t, sweptRuns, 2)
+			failed, err := rs.FailOwnedRuns(ctx, "task-stopping", "interrupted by server shutdown")
+			require.NoError(t, err)
+			require.Len(t, failed, 1)
+			assert.Equal(t, shutDown.ID, failed[0].ID)
+
+			for project, want := range map[string][]string{
+				"swept":         {"main"},
+				"legacy-stream": {"main"},
+				"shut-down":     {"main"},
+				"completed":     nil,
+			} {
+				streams, err := rs.StreamsWithUnderivedPushes(ctx, project)
+				require.NoError(t, err)
+				assert.Equal(t, want, streams, "project %s", project)
+			}
+			awaiting, err := rs.ProjectsAwaitingAFollowUp(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"legacy-stream", "shut-down", "swept"}, awaiting)
+
+			// The follow-up's derive reads them, and nothing awaits any more.
+			for _, p := range awaiting {
+				require.NoError(t, rs.MarkPushesDerived(ctx, p, "main"))
+			}
+			awaiting, err = rs.ProjectsAwaitingAFollowUp(ctx)
+			require.NoError(t, err)
+			assert.Empty(t, awaiting)
 		})
 	}
 }

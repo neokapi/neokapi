@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 )
 
@@ -14,6 +15,11 @@ import (
 // ended, a stream whose pushes are ahead of what was derived received a push
 // that no run read (StreamsWithUnderivedPushes), and a follow-up run starts
 // for it.
+//
+// A run failed because no process drives it any more (FailExpiredRuns,
+// FailOwnedRuns) died between reading pushes and finishing what it derived
+// from them. Its stream's pushes count as unread again (releasePushReads), so
+// a follow-up run derives them.
 //
 // The counters are compared with each other only, so no clock is involved.
 
@@ -37,6 +43,36 @@ func (s *ConvergenceRunStore) MarkPushesDerived(ctx context.Context, projectID, 
 		projectID, stream)
 	if err != nil {
 		return fmt.Errorf("mark pushes derived: %w", err)
+	}
+	return nil
+}
+
+// releasePushReads counts every push to each failed run's stream as unread.
+// The run read them and died before it finished deriving, and the derived mark
+// cannot tell how far it got, so the follow-up derives the stream again. That
+// is safe to repeat: a derive reads coverage from the block store, so what
+// the failed run finished counts as done and only the rest is produced, and
+// the jobs the failed run queued are skipped by the worker once it has ended.
+//
+// A failed run that had read nothing gets the same follow-up. Its own work
+// was not done either, and that run finds what is still pending.
+func releasePushReads(ctx context.Context, tx *sql.Tx, failed []*ConvergenceRun) error {
+	released := map[[2]string]bool{}
+	for _, run := range failed {
+		stream := run.Stream
+		if stream == "" {
+			stream = "main" // pre-stream rows; a push records the normalized stream
+		}
+		key := [2]string{run.ProjectID, stream}
+		if released[key] {
+			continue
+		}
+		released[key] = true
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE convergence_pushes SET derived = 0 WHERE project_id = $1 AND stream = $2`,
+			run.ProjectID, stream); err != nil {
+			return fmt.Errorf("release pushes read by run %s: %w", run.ID, err)
+		}
 	}
 	return nil
 }

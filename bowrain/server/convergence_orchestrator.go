@@ -277,7 +277,8 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 // A swept run's loop died with its process, so the follow-up a run starts when
 // it ends never ran. The sweep starts it instead, for each project it freed: a
 // push that joined the run after its last derive is converged now rather than
-// at the next push.
+// at the next push. The sweep also releases the pushes the swept run had read,
+// so the follow-up derives what the dead run left unfinished.
 func (o *convergenceOrchestrator) SweepInterruptedRuns(ctx context.Context) {
 	if o.server.ConvergenceRunStore == nil {
 		return
@@ -389,13 +390,13 @@ func (o *convergenceOrchestrator) Close(ctx context.Context) {
 	if o.server.ConvergenceRunStore == nil {
 		return
 	}
-	n, err := o.server.ConvergenceRunStore.FailOwnedRuns(ctx, o.instanceID, "interrupted by server shutdown")
+	failed, err := o.server.ConvergenceRunStore.FailOwnedRuns(ctx, o.instanceID, "interrupted by server shutdown")
 	if err != nil {
 		slog.Warn("convergence: failing this server's runs at shutdown failed", "error", err)
 		return
 	}
-	if n > 0 {
-		slog.Info("convergence: failed this server's runs at shutdown", "count", n)
+	if len(failed) > 0 {
+		slog.Info("convergence: failed this server's runs at shutdown", "count", len(failed))
 	}
 }
 
