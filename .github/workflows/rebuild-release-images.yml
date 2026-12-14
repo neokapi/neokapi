@@ -468,7 +468,7 @@ jobs:
             digest="$(docker buildx imagetools inspect "ghcr.io/neokapi/$image:$TAG" --format '{{json .Manifest}}' | jq -r .digest)"
             echo "ghcr.io/neokapi/$image:$TAG $digest" | tee -a records/digests.txt
           done
-          cp -r "$A"/record-* records/
+          cp -R "$A"/record-* records/
 
       - uses: actions/upload-artifact@v7
         with:

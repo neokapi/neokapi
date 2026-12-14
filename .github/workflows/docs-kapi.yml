@@ -106,7 +106,7 @@ jobs:
           # The dispatch input reaches actions/checkout's `ref`, so hold it to a
           # git-ref charset before anything else sees it.
           ref="${INPUT_REF:-}"
-          if [ -n "$ref" ] && printf '%s' "$ref" | grep -qE '[^A-Za-z0-9._/-]'; then
+          if [ -n "$ref" ] && grep -qE '[^A-Za-z0-9._/-]' <<< "$ref"; then
             echo "::error::refusing suspicious ref '$ref'"; exit 1
           fi
 
