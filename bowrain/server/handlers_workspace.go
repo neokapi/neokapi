@@ -273,11 +273,18 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 		}
 		w.PreferredModel = pref
 	}
+	defaultVoiceChanged := false
 	if req.VoiceProfileID != nil {
+		defaultVoiceChanged = w.VoiceProfileID != *req.VoiceProfileID
 		w.VoiceProfileID = *req.VoiceProfileID
 	}
 	if err := s.AuthStore.UpdateWorkspace(c.Request().Context(), w); err != nil {
 		return serverErr(c, fmt.Errorf("update workspace: %w", err))
+	}
+	// The workspace's default voice governs every point that binds none of
+	// its own, so every stream of its on-push projects is rechecked.
+	if defaultVoiceChanged && s.convergence != nil && s.ContentStore != nil && s.ConvergenceRunStore != nil {
+		s.convergence.markWorkspaceStreams(context.WithoutCancel(c.Request().Context()), w.ID, "workspace default voice")
 	}
 	// Reserve the old slug for the configured grace period so it cannot be
 	// reused for impersonation. Reservation failure does not undo the rename
