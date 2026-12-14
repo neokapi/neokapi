@@ -48,6 +48,11 @@ carry: kapi reads both, so translations already produced keep compiling.
 
 ### 1. Add the plugin to your build tool
 
+Each adapter rewrites the JSX of `.jsx` and `.tsx` files, and the `t()` calls
+of a `.ts` or `.js` file that imports `t` from `@neokapi/i18n-react/runtime`.
+Files in `node_modules` are left as they are. Pass the `.ts` files to `extract`
+as well (`--src "src/**/*.{ts,tsx}"`), so the catalog holds their strings.
+
 <details open>
 <summary><strong>Vite</strong></summary>
 
