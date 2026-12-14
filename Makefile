@@ -496,6 +496,7 @@ endif
 		--go-grpc_out=. --go-grpc_opt=paths=source_relative \
 		core/proto/content/v1/*.proto \
 		core/proto/sync/v1/*.proto \
+		core/proto/function/v1/*.proto \
 		core/plugin/proto/v1/*.proto core/plugin/proto/v2/*.proto
 
 _fw-deps:
