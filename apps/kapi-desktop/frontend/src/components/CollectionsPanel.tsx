@@ -139,8 +139,12 @@ export function rungFor(lc?: LocaleCoverage): Rung {
     const established = lc.ship_state === "established";
     return {
       key: "shippable",
-      label: established ? "Approved" : "Ships translated",
-      short: established ? "Appr." : "Ship",
+      label: established
+        ? t("Approved", "ship gate rung")
+        : t("Ships translated", "ship gate rung"),
+      short: established
+        ? t("Appr.", "ship gate rung, short for Approved")
+        : t("Ship", "ship gate rung, short for Ships translated"),
       color: "oklch(0.62 0.17 150)",
       pct: translated,
     };
@@ -148,13 +152,19 @@ export function rungFor(lc?: LocaleCoverage): Rung {
   if ((lc.pct?.established ?? 0) > 0) {
     return {
       key: "review",
-      label: "In review",
-      short: "Review",
+      label: t("In review", "ship gate rung"),
+      short: t("Review", "ship gate rung, short for In review"),
       color: "oklch(0.72 0.15 80)",
       pct: translated,
     };
   }
-  return { key: "draft", label: "Draft", short: "Draft", color: "var(--primary)", pct: translated };
+  return {
+    key: "draft",
+    label: t("Draft", "ship gate rung"),
+    short: t("Draft", "ship gate rung"),
+    color: "var(--primary)",
+    pct: translated,
+  };
 }
 
 // Coverage standing is keyed by (collection, locale). The separator is a
@@ -359,10 +369,10 @@ function LanguageTimeline({
   const color = (s: string) => STAGE_COLOR[s] ?? STAGE_COLOR.none;
   const stageLabel = (s: string) =>
     ({
-      shippable: "Ships",
-      review: "In review",
-      translated: "Translated",
-      none: "Not started",
+      shippable: t("Ships", "ship gate stage"),
+      review: t("In review", "ship gate rung"),
+      translated: t("Translated", "ship gate stage"),
+      none: t("Not started", "ship gate stage"),
     })[s] ?? s;
   const xOf = (pct: number) => PAD + (pct / 100) * usable;
 
@@ -464,8 +474,11 @@ function LanguageTimeline({
                 <SimpleTooltip
                   content={
                     onSelect
-                      ? `${it.lang}: ${it.pct}% translated · ${t("click to review")}`
-                      : `${it.lang}: ${it.pct}% translated`
+                      ? t("{lang}: {pct}% translated · click to review", {
+                          lang: it.lang,
+                          pct: it.pct,
+                        })
+                      : t("{lang}: {pct}% translated", { lang: it.lang, pct: it.pct })
                   }
                 >
                   <span
@@ -1770,8 +1783,16 @@ export function CollectionsPanel({
         );
       }
       const cellTitle = onOpenReview
-        ? `${localeLabel(lang)}: ${r.label} · ${r.pct}% translated · ${t("click to review")}`
-        : `${localeLabel(lang)}: ${r.label} · ${r.pct}% translated`;
+        ? t("{language}: {stage} · {pct}% translated · click to review", {
+            language: localeLabel(lang),
+            stage: r.label,
+            pct: r.pct,
+          })
+        : t("{language}: {stage} · {pct}% translated", {
+            language: localeLabel(lang),
+            stage: r.label,
+            pct: r.pct,
+          });
       const openReview = onOpenReview
         ? () =>
             onOpenReview({

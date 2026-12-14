@@ -1,5 +1,6 @@
 import { cn, ScrollArea, PanelHeader } from "@neokapi/ui-primitives";
 import type { PartSnapshotSet, PartSnapshot } from "./traceTypes";
+import { t } from "@neokapi/i18n-react/runtime";
 
 interface PartInspectorProps {
   nodeId: string;
@@ -72,7 +73,8 @@ export function PartInspector({ nodeId, nodeName, parts }: PartInspectorProps) {
       <PanelHeader className="py-2.5 flex-col items-start gap-0.5">
         <div className="text-[11px] font-semibold text-foreground">Part Inspector</div>
         <div className="text-[10px] text-muted-foreground">
-          {nodeName} &middot; {relevantParts.length} block{relevantParts.length !== 1 ? "s" : ""}
+          {nodeName} &middot;{" "}
+          {t("{count, plural, one {# block} other {# blocks}}", { count: relevantParts.length })}
         </div>
       </PanelHeader>
 

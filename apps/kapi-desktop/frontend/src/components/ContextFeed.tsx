@@ -69,6 +69,7 @@ import {
   When,
   cn,
   digestKind,
+  formatList,
   useListNavigation,
 } from "@neokapi/ui-primitives";
 import type {
@@ -496,7 +497,7 @@ function SessionCounts({ group }: { group: ContextFeedGroup }) {
   const checks = checkCounts(group);
   const counts =
     parts.length > 0
-      ? parts.join(", ")
+      ? formatList(parts, { type: "unit" })
       : group.entries.length > 0 || checks.length === 0
         ? t("{count, plural, one {# operation} other {# operations}}", {
             count: group.entries.length,
@@ -727,7 +728,7 @@ function CheckRunRow({ run }: { run: ContextCheckRun }) {
             {runResult(run)}
             {run.reached && !run.clean && run.rules.length > 0 && (
               <span className="ml-1.5 font-mono text-xs text-muted-foreground" translate="no">
-                {run.rules.join(", ")}
+                {formatList(run.rules, { type: "unit" })}
               </span>
             )}
           </div>
@@ -800,13 +801,13 @@ function RunFiles({ run }: { run: ContextCheckRun }) {
         <SimpleTooltip
           content={
             <span className="font-mono" translate="no">
-              {run.files.join(", ")}
+              {formatList(run.files, { type: "unit" })}
             </span>
           }
         >
           <span data-slot="check-run-files" className="min-w-0 truncate">
             <span className="font-mono" translate="no">
-              {shown.map(lastSegment).join(", ")}
+              {formatList(shown.map(lastSegment), { type: "unit" })}
             </span>
             {rest > 0 && <span className="ml-1">{t("{count} more", { count: rest })}</span>}
           </span>
@@ -1339,7 +1340,7 @@ function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
     return (
       <>
         <span className="font-mono" translate="no">
-          {[subject.term, ...(subject.forms ?? [])].join(", ")}
+          {formatList([subject.term, ...(subject.forms ?? [])], { type: "unit" })}
         </span>
         {subject.replacement && (
           <span className="ml-2 text-muted-foreground">
@@ -1405,7 +1406,7 @@ function StatusWord({
   let word: React.ReactNode;
   let variant: "secondary" | "outline" = "outline";
   if (status === "contested") {
-    const others = (contestedBy ?? []).map((id) => `#${id}`).join(", ");
+    const others = formatList((contestedBy ?? []).map((id) => `#${id}`));
     word = others ? <>Contested by {others}</> : <>Contested</>;
     variant = "secondary";
   } else if (status === "suggested") {

@@ -17,6 +17,7 @@ import { ALL_PERMISSIONS, PERMISSION_LABELS } from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { Shield, Pencil, Trash2, Plus } from "./icons";
+import { t } from "@neokapi/i18n-react/runtime";
 
 interface RoleTemplateManagerProps {
   workspace: Workspace;
@@ -210,8 +211,9 @@ export function RoleTemplateManager({ workspace }: RoleTemplateManagerProps) {
                     </td>
                     <td className="px-4 py-2.5">
                       <Badge variant="secondary" className="text-xs">
-                        {role.permission_names.length} permission
-                        {role.permission_names.length !== 1 ? "s" : ""}
+                        {t("{count, plural, one {# permission} other {# permissions}}", {
+                          count: role.permission_names.length,
+                        })}
                       </Badge>
                     </td>
                     <td className="px-4 py-2.5">

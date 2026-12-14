@@ -5,6 +5,7 @@ import { boxPercent, extentOf, flattenGeometry, topUnits, type PlacedBlock } fro
 import { blockSideText } from "./renderDoc";
 import { roleStyle } from "./roleStyle";
 import type { ContentTree } from "./types";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // LayoutView — the editor's spatial layout view (WS5). For layout-aware sources
 // (PDF, Docling/DocLang, slide/sheet coordinates) it places each block's
@@ -57,7 +58,10 @@ function PageCanvas({
   return (
     <figure className="m-0 flex flex-col gap-1">
       <figcaption className="text-xs text-muted-foreground">
-        Page {page.page} · {page.blocks.length} block{page.blocks.length === 1 ? "" : "s"}
+        {t("Page {page} · {count, plural, one {# block} other {# blocks}}", {
+          page: page.page,
+          count: page.blocks.length,
+        })}
       </figcaption>
       <div
         className="relative w-full max-w-sm overflow-hidden rounded-md border bg-muted/20 shadow-sm"
@@ -156,8 +160,10 @@ export default function LayoutView({
       </div>
       {unplaced.length > 0 && (
         <p className="text-xs text-muted-foreground">
-          {unplaced.length} block{unplaced.length === 1 ? "" : "s"} without geometry (not shown on a
-          page).
+          {t(
+            "{count, plural, one {# block without geometry (not shown on a page).} other {# blocks without geometry (not shown on a page).}}",
+            { count: unplaced.length },
+          )}
         </p>
       )}
     </div>

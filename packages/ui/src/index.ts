@@ -207,6 +207,8 @@ export {
   type FormattedWhen,
   type WhenFieldStyle,
 } from "./lib/when";
+// Lists joined the way the UI language joins them: "A, B and C".
+export { formatList, type FormatListOptions, type ListKind } from "./lib/list";
 // How hard a finding bites, and the one tone that says so, shared by both
 // review surfaces. See packages/ui/docs/judgement-colours.md.
 export {

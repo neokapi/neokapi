@@ -5,6 +5,7 @@ import { useApi } from "../context/ApiContext";
 import type { AutomationRule, AutomationCondition, AutomationAction } from "../types/api";
 import { AutomationRuleEditor } from "./AutomationRuleEditor";
 import { AutomationHistory } from "./AutomationHistory";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // ---------------------------------------------------------------------------
 // Component
@@ -176,7 +177,10 @@ export function AutomationsPage({ workspaceSlug, projectId }: AutomationsPagePro
                     Trigger: {rule.trigger}
                     {rule.actions.length > 0 && (
                       <span className="ml-2">
-                        &middot; {rule.actions.length} action{rule.actions.length !== 1 ? "s" : ""}
+                        &middot;{" "}
+                        {t("{count, plural, one {# action} other {# actions}}", {
+                          count: rule.actions.length,
+                        })}
                       </span>
                     )}
                   </div>

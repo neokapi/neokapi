@@ -3,6 +3,7 @@
 // rules, and nothing is built from a server sentence.
 import { t, tx, type TxParamValue } from "@neokapi/i18n-react/runtime";
 import type { ReactNode } from "react";
+import { formatList } from "@neokapi/ui-primitives";
 import type {
   FeedActor,
   FeedActorKind,
@@ -259,22 +260,7 @@ export function actorName(e: FeedEntry): string {
 
 /** Items joined the way the UI language lists them: "A, B and C". */
 export function listOf(items: string[], locale: string): string {
-  if (items.length <= 1) return items[0] ?? "";
-  // The package's lib predates Intl.ListFormat; every supported browser has it.
-  const ListFormat = (
-    Intl as unknown as {
-      ListFormat?: new (
-        locale: string,
-        opts: { type: "conjunction" },
-      ) => { format: (items: string[]) => string };
-    }
-  ).ListFormat;
-  try {
-    if (ListFormat) return new ListFormat(locale || "en", { type: "conjunction" }).format(items);
-  } catch {
-    // fall through
-  }
-  return items.join(", ");
+  return formatList(items, { uiLocale: locale });
 }
 
 /** The compact time of an entry: now, 5m, 2h, yesterday, or the date. */
