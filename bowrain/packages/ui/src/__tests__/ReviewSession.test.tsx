@@ -684,8 +684,8 @@ describe("ReviewSession", () => {
     // "Skipped for failing checks, terminology, or the brand bar" named all
     // three every time and so told a reviewer nothing about what to fix.
     const message = await screen.findByText(/skipped/);
-    expect(message.textContent).toContain("1 failing checks");
-    expect(message.textContent).toContain("2 terminology");
+    expect(message.textContent).toContain("1 with failing checks");
+    expect(message.textContent).toContain("2 with terminology breaks");
     expect(message.textContent).toContain("1 with terminology not checked");
     expect(message.textContent).toContain("1 below the voice bar");
     expect(message.textContent).toContain("1 with voice not checked");

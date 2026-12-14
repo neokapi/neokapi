@@ -16,6 +16,11 @@ function makeActivity(overrides: Partial<ActivityInfo> = {}): ActivityInfo {
   };
 }
 
+/** The row's sentence: the actor and what they did, as one line. */
+function sentence(): HTMLElement {
+  return document.querySelector("p.text-sm") as HTMLElement;
+}
+
 describe("ActivityFeed — Agent events", () => {
   it("renders agent.conversation.created with custom summary", () => {
     const activity = makeActivity({
@@ -25,7 +30,7 @@ describe("ActivityFeed — Agent events", () => {
     });
     render(<ActivityFeed activities={[activity]} />);
 
-    expect(screen.getByText(/started a conversation: "Translate French"/)).toBeDefined();
+    expect(sentence().textContent).toBe('Alice started a conversation: "Translate French"');
   });
 
   it("renders agent.message.sent with block count", () => {
@@ -36,7 +41,7 @@ describe("ActivityFeed — Agent events", () => {
     });
     render(<ActivityFeed activities={[activity]} />);
 
-    expect(screen.getByText(/asked @bravo to process 45 blocks/)).toBeDefined();
+    expect(sentence().textContent).toBe("Alice asked @bravo to process 45 blocks");
   });
 
   it("renders agent.tool.executed with tool name", () => {
@@ -47,8 +52,8 @@ describe("ActivityFeed — Agent events", () => {
     });
     render(<ActivityFeed activities={[activity]} />);
 
-    expect(screen.getByText(/@bravo ran run_flow/)).toBeDefined();
-    expect(screen.getByText(/1\.2s/)).toBeDefined();
+    // The agent is the actor, named once.
+    expect(sentence().textContent).toBe("@bravo ran run_flow (1.2s)");
   });
 
   it("renders agent.tool.approved", () => {
@@ -59,7 +64,7 @@ describe("ActivityFeed — Agent events", () => {
     });
     render(<ActivityFeed activities={[activity]} />);
 
-    expect(screen.getByText(/approved @bravo to run connector_push/)).toBeDefined();
+    expect(sentence().textContent).toBe("Alice approved @bravo to run connector_push");
   });
 
   it("renders agent.tool.denied", () => {
@@ -70,7 +75,7 @@ describe("ActivityFeed — Agent events", () => {
     });
     render(<ActivityFeed activities={[activity]} />);
 
-    expect(screen.getByText(/denied @bravo from running connector_push/)).toBeDefined();
+    expect(sentence().textContent).toBe("Alice denied @bravo from running connector_push");
   });
 
   it("renders agent.code.executed with language", () => {
@@ -81,7 +86,7 @@ describe("ActivityFeed — Agent events", () => {
     });
     render(<ActivityFeed activities={[activity]} />);
 
-    expect(screen.getByText(/@bravo ran a python script/)).toBeDefined();
+    expect(sentence().textContent).toBe("@bravo ran a python script");
   });
 
   it("renders agent.code.executed failure", () => {
@@ -92,7 +97,7 @@ describe("ActivityFeed — Agent events", () => {
     });
     render(<ActivityFeed activities={[activity]} />);
 
-    expect(screen.getByText(/@bravo ran a bash script \(failed\)/)).toBeDefined();
+    expect(sentence().textContent).toBe("@bravo ran a bash script, which failed");
   });
 
   it("shows @bravo badge for agent activities", () => {

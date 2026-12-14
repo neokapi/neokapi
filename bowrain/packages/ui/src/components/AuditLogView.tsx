@@ -1,5 +1,6 @@
 import { Badge, Button, Card, Skeleton } from "@neokapi/ui-primitives";
 import { useState, useMemo, useCallback } from "react";
+import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import type { AuditEntry, AuditChainVerification, ProjectInfo } from "../types/api";
 import type { FilterToken, FilterField, FilterPreset } from "./FilterBar";
 import { FilterBar } from "./FilterBar";
@@ -130,7 +131,8 @@ function getEventIcon(eventType: string) {
   return EVENT_CATEGORIES[category]?.icon ?? Package;
 }
 
-function relativeTime(dateStr: string): string {
+/** How long ago an entry was recorded, worded by the UI language. */
+function relativeTime(dateStr: string, locale: string): string {
   const date = new Date(dateStr);
   const now = new Date();
   const diffMs = now.getTime() - date.getTime();
@@ -139,12 +141,17 @@ function relativeTime(dateStr: string): string {
   const diffHr = Math.floor(diffMin / 60);
   const diffDay = Math.floor(diffHr / 24);
 
-  if (diffSec < 60) return "just now";
-  if (diffMin < 60) return diffMin + "m ago";
-  if (diffHr < 24) return diffHr + "h ago";
-  if (diffDay === 1) return "yesterday";
-  if (diffDay < 30) return diffDay + "d ago";
-  return date.toLocaleDateString(undefined, {
+  if (diffSec < 60) return t("just now");
+  let rtf: Intl.RelativeTimeFormat;
+  try {
+    rtf = new Intl.RelativeTimeFormat(locale || "en", { numeric: "auto", style: "narrow" });
+  } catch {
+    rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto", style: "narrow" });
+  }
+  if (diffMin < 60) return rtf.format(-diffMin, "minute");
+  if (diffHr < 24) return rtf.format(-diffHr, "hour");
+  if (diffDay < 30) return rtf.format(-diffDay, "day");
+  return date.toLocaleDateString(locale || undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -163,21 +170,30 @@ function buildDetails(_eventType: string, data: Record<string, string>): string 
   const parts: string[] = [];
   if (data.name) parts.push(data.name);
   if (data.item_name) parts.push(data.item_name);
-  if (data.stream && data.stream !== "main") parts.push("on stream " + data.stream);
-  if (data.parent) parts.push("from " + data.parent);
+  if (data.stream && data.stream !== "main") {
+    parts.push(t("on stream {stream}", { stream: data.stream }));
+  }
+  if (data.parent) parts.push(t("from {parent}", { parent: data.parent }));
   if (data.format) parts.push("(" + data.format + ")");
   if (data.kind) parts.push("[" + data.kind + "]");
   if (data.items) {
-    const itemList = data.items.split(",");
-    parts.push(itemList.length + " item" + (itemList.length !== 1 ? "s" : ""));
+    const count = data.items.split(",").length;
+    parts.push(t("{count, plural, one {# item} other {# items}}", { count }));
   }
-  if (data.block_id) parts.push("block " + data.block_id.slice(0, 8));
+  if (data.block_id) parts.push(t("block {id}", { id: data.block_id.slice(0, 8) }));
   // A push that proposes or lapses many source approvals records them in one
   // entry per batch, listed in proposals.
-  if (data.proposal_count && data.proposal_count !== "1") {
-    parts.push(data.proposal_count + " source approvals");
+  const proposals = Number(data.proposal_count);
+  if (Number.isFinite(proposals) && proposals > 1) {
+    parts.push(
+      t("{count, plural, one {# source approval} other {# source approvals}}", {
+        count: proposals,
+      }),
+    );
   }
-  if (data.collection_id) parts.push("collection " + data.collection_id.slice(0, 8));
+  if (data.collection_id) {
+    parts.push(t("collection {id}", { id: data.collection_id.slice(0, 8) }));
+  }
   return parts.join(" · ");
 }
 
@@ -218,6 +234,7 @@ export function AuditLogView({
   verifying,
   verifyError,
 }: AuditLogViewProps) {
+  const { locale } = useNeokapi();
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
 
   const toggleExpanded = useCallback((id: number) => {
@@ -288,11 +305,11 @@ export function AuditLogView({
 
       let label: string;
       if (date.toDateString() === today.toDateString()) {
-        label = "Today";
+        label = t("Today", "day heading");
       } else if (date.toDateString() === yesterday.toDateString()) {
-        label = "Yesterday";
+        label = t("Yesterday", "day heading");
       } else {
-        label = date.toLocaleDateString(undefined, {
+        label = date.toLocaleDateString(locale || undefined, {
           weekday: "long",
           month: "long",
           day: "numeric",
@@ -307,7 +324,7 @@ export function AuditLogView({
       groups[groups.length - 1].entries.push(entry);
     }
     return groups;
-  }, [entries]);
+  }, [entries, locale]);
 
   const projectNames = useMemo(() => {
     const map: Record<string, string> = {};
@@ -479,7 +496,7 @@ export function AuditLogView({
                       <div className="flex items-center gap-3 mt-1 text-[12px] text-muted-foreground/60">
                         <span>{projectName}</span>
                         <span>·</span>
-                        <span>{relativeTime(entry.created_at)}</span>
+                        <span>{relativeTime(entry.created_at, locale)}</span>
                         {entry.ip && (
                           <>
                             <span>·</span>

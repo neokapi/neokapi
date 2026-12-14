@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   Dialog,
   DialogContent,
@@ -21,18 +22,38 @@ import { ErrorNotice } from "../../errors";
 import { AlertTriangle } from "../icons";
 import type { SourceProposalKind } from "../../types/api";
 
-const KIND_OPTIONS: { value: SourceProposalKind; label: string; hint: string }[] = [
-  {
-    value: "text-fix",
-    label: "Fix the source text",
-    hint: "A typo or wording fix. The new source replaces the old one and every locale is re-drafted from it.",
-  },
-  {
-    value: "mark-dnt",
-    label: "Mark do-not-translate",
-    hint: "This string should not be translated. The new source is applied and recorded do-not-translate.",
-  },
-];
+/** The kinds of source change a reviewer can propose, in the UI language. */
+function kindOptions(): { value: SourceProposalKind; label: string; hint: string }[] {
+  return [
+    {
+      value: "text-fix",
+      label: t("Fix the source text"),
+      hint: t(
+        "A typo or wording fix. The new source replaces the old one and every locale is re-drafted from it.",
+      ),
+    },
+    {
+      value: "mark-dnt",
+      label: t("Mark do-not-translate"),
+      hint: t(
+        "This string should not be translated. The new source is applied and recorded do-not-translate.",
+      ),
+    },
+  ];
+}
+
+/** How far an approved source change reaches, as one sentence. */
+function impactText(localeCount: number | undefined): string {
+  if (localeCount && localeCount > 0) {
+    return t(
+      "{count, plural, one {On approval this re-drafts the # locale, wider than a term mark, which only re-checks the locales that use the term.} other {On approval this re-drafts all # locales, wider than a term mark, which only re-checks the locales that use the term.}}",
+      { count: localeCount },
+    );
+  }
+  return t(
+    "On approval this re-drafts every locale, wider than a term mark, which only re-checks the locales that use the term.",
+  );
+}
 
 export interface ProposeSourceChangeDialogProps {
   open: boolean;
@@ -86,16 +107,12 @@ export function ProposeSourceChangeDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialSource]);
 
-  const opt = KIND_OPTIONS.find((o) => o.value === kind)!;
+  const options = kindOptions();
+  const opt = options.find((o) => o.value === kind)!;
   const trimmed = proposed.trim();
   const unchanged = trimmed === initialSource.trim();
   const canSubmit =
     trimmed.length > 0 && !(kind === "text-fix" && unchanged) && !createProposal.isPending;
-
-  const localeText =
-    localeCount && localeCount > 0
-      ? `all ${localeCount} locale${localeCount === 1 ? "" : "s"}`
-      : "every locale";
 
   const submit = () => {
     createProposal.mutate(
@@ -137,7 +154,7 @@ export function ProposeSourceChangeDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {KIND_OPTIONS.map((o) => (
+                {options.map((o) => (
                   <SelectItem key={o.value} value={o.value}>
                     {o.label}
                   </SelectItem>
@@ -179,8 +196,7 @@ export function ProposeSourceChangeDialog({
           >
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              {opt.hint} On approval this re-drafts {localeText}, wider than a term mark, which only
-              re-checks the locales that use the term.
+              {opt.hint} {impactText(localeCount)}
             </span>
           </div>
 

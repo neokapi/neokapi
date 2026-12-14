@@ -236,11 +236,10 @@ function emptyResult(): ConnectResult {
 function PitchLine({ rules }: { rules: number }) {
   return (
     <span data-slot="assistants-pitch">
-      {t("Checks every edit")} ·{" "}
-      {t("{count, plural, one {follows your # rule} other {follows your # rules}}", {
-        count: rules,
-      })}{" "}
-      · {t("leaves suggestions here")}
+      {t(
+        "{count, plural, one {Checks every edit · follows your # rule · leaves suggestions here} other {Checks every edit · follows your # rules · leaves suggestions here}}",
+        { count: rules },
+      )}
     </span>
   );
 }

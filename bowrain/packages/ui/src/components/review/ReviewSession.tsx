@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { t } from "@neokapi/i18n-react/runtime";
+import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
+import { listOf } from "../../project-feed/labels";
 import type { PinnedReviewScope } from "@neokapi/context-explorer";
 import {
   ALL_LANGUAGES,
@@ -155,23 +156,53 @@ function scopesFromStats(stats: TranslationDashboardStats, targetLocales: string
  * three every time and therefore none of them; the response now attributes each
  * skip to exactly one.
  */
-function skipReasons(result: ApprovePassingResult): string {
+function skipReasons(result: ApprovePassingResult, locale: string): string {
   const parts: string[] = [];
-  if (result.skipped_failing_checks) parts.push(`${result.skipped_failing_checks} failing checks`);
-  if (result.skipped_term_violations) parts.push(`${result.skipped_term_violations} terminology`);
+  const count = (n: number | undefined) => n ?? 0;
+  if (result.skipped_failing_checks) {
+    parts.push(
+      t("{count, plural, one {# with failing checks} other {# with failing checks}}", {
+        count: count(result.skipped_failing_checks),
+      }),
+    );
+  }
+  if (result.skipped_term_violations) {
+    parts.push(
+      t("{count, plural, one {# with terminology breaks} other {# with terminology breaks}}", {
+        count: count(result.skipped_term_violations),
+      }),
+    );
+  }
   if (result.skipped_terms_not_checked) {
-    parts.push(`${result.skipped_terms_not_checked} with terminology not checked`);
+    parts.push(
+      t(
+        "{count, plural, one {# with terminology not checked} other {# with terminology not checked}}",
+        { count: count(result.skipped_terms_not_checked) },
+      ),
+    );
   }
   if (result.skipped_below_voice_bar) {
-    parts.push(`${result.skipped_below_voice_bar} below the voice bar`);
+    parts.push(
+      t("{count, plural, one {# below the voice bar} other {# below the voice bar}}", {
+        count: count(result.skipped_below_voice_bar),
+      }),
+    );
   }
   if (result.skipped_voice_not_checked) {
-    parts.push(`${result.skipped_voice_not_checked} with voice not checked`);
+    parts.push(
+      t("{count, plural, one {# with voice not checked} other {# with voice not checked}}", {
+        count: count(result.skipped_voice_not_checked),
+      }),
+    );
   }
   if (result.skipped_self_authored) {
-    parts.push(`${result.skipped_self_authored} written by you`);
+    parts.push(
+      t("{count, plural, one {# written by you} other {# written by you}}", {
+        count: count(result.skipped_self_authored),
+      }),
+    );
   }
-  return parts.length > 0 ? parts.join(", ") : "no reason given";
+  return parts.length > 0 ? listOf(parts, locale) : t("no reason given");
 }
 
 /** Resolve the bound voice profile from the active stream, if any. */
@@ -224,6 +255,7 @@ export function ReviewSession({
   onBack,
 }: ReviewSessionProps) {
   const api = useEditorApi();
+  const { locale } = useNeokapi();
   const changes = useContentChanges(project.id);
   const { getDisplayName } = useLocales();
   const { activeWorkspace } = useWorkspace();
@@ -650,8 +682,18 @@ export function ReviewSession({
       // only what the reviewer is looking at (approvePassingScope).
       const result = await api.approvePassing(project.id, approvePassingScope(filter, entries));
       setMessage(
-        `Approved ${result.approved} block${result.approved === 1 ? "" : "s"}` +
-          (result.skipped > 0 ? ` · ${result.skipped} skipped (${skipReasons(result)})` : ""),
+        result.skipped > 0
+          ? t(
+              "{count, plural, one {Approved # block} other {Approved # blocks}} · {skipped} skipped ({reasons})",
+              {
+                count: result.approved,
+                skipped: result.skipped,
+                reasons: skipReasons(result, locale),
+              },
+            )
+          : t("{count, plural, one {Approved # block} other {Approved # blocks}}", {
+              count: result.approved,
+            }),
       );
       if (result.review_completed) setDelivering(true);
       await refetch();
@@ -660,7 +702,7 @@ export function ReviewSession({
     } finally {
       setBusy(false);
     }
-  }, [api, project.id, filter, entries, refetch]);
+  }, [api, project.id, filter, entries, refetch, locale]);
 
   // Auto-continue: when an action empties the loaded slice, either pull the
   // next one or — with nothing left pending anywhere — reflect the server's
@@ -1072,17 +1114,26 @@ export function ReviewSession({
         onOpenChange={setConfirmBulk}
         title="Approve all passing?"
         description={
-          `${passing} block${passing === 1 ? "" : "s"}${
-            filter.locale ? ` in ${localeName(filter.locale)}` : ""
-          } in this queue clear the checks, the terminology and the voice bar. The rest stay for review.` +
+          (filter.locale
+            ? t(
+                "{count, plural, one {# block in {language} in this queue clears the checks, the terminology and the voice bar. The rest stay for review.} other {# blocks in {language} in this queue clear the checks, the terminology and the voice bar. The rest stay for review.}}",
+                { count: passing, language: localeName(filter.locale) },
+              )
+            : t(
+                "{count, plural, one {# block in this queue clears the checks, the terminology and the voice bar. The rest stay for review.} other {# blocks in this queue clear the checks, the terminology and the voice bar. The rest stay for review.}}",
+                { count: passing },
+              )) +
           // The bulk pass takes a stream and locales, not a collection, so with
           // a collection scope open the count above describes a narrower set
           // than the act. Saying so beats a count that quietly means something
           // else than the button does.
           (collectionScope !== undefined
-            ? ` This pass covers the whole project, not just ${collectionFilterName}.`
+            ? " " +
+              t("This pass covers the whole project, not just {collection}.", {
+                collection: collectionFilterName ?? "",
+              })
             : coauthoredScope
-              ? " This pass covers every translation, not just the co-authored ones."
+              ? " " + t("This pass covers every translation, not just the co-authored ones.")
               : "")
         }
         confirmLabel="Approve passing"

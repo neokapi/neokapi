@@ -112,50 +112,9 @@ export function conceptDisplayName(concept: ConceptInfo): string {
 
 // ── Day grouping ──────────────────────────────────────────────────────────────
 
-export interface DayGroup {
-  key: string;
-  label: string;
-  items: FeedItem[];
-}
-
-function startOfDay(ms: number): number {
-  const d = new Date(ms);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
-
-/** dayLabel renders a day relative to `now`: "Today", "Yesterday", or an absolute date. */
-export function dayLabel(iso: string, now: number = Date.now()): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "·";
-  const diffDays = Math.round((startOfDay(now) - startOfDay(d.getTime())) / 86_400_000);
-  if (diffDays <= 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-}
-
 function dayKey(iso: string): string {
   const d = new Date(iso);
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-}
-
-/**
- * groupByDay buckets an already-sorted (newest-first) feed into day groups,
- * preserving order. Each group carries a relative label.
- */
-export function groupByDay(items: FeedItem[], now: number = Date.now()): DayGroup[] {
-  const groups: DayGroup[] = [];
-  const byKey = new Map<string, DayGroup>();
-  for (const item of items) {
-    const key = dayKey(item.at);
-    let group = byKey.get(key);
-    if (!group) {
-      group = { key, label: dayLabel(item.at, now), items: [] };
-      byKey.set(key, group);
-      groups.push(group);
-    }
-    group.items.push(item);
-  }
-  return groups;
 }
 
 // ── Sessions ──────────────────────────────────────────────────────────────────
@@ -232,25 +191,24 @@ export function categoryCounts(session: ActivitySession): Array<[ActivityCategor
   return ACTIVITY_CATEGORIES.filter((c) => counts.has(c)).map((c) => [c, counts.get(c)!]);
 }
 
-/** A day's sessions, newest first, under a relative label. */
+/**
+ * A day's sessions, newest first. The view words the day heading in the UI
+ * language, so a group carries only its calendar key.
+ */
 export interface SessionDayGroup {
   key: string;
-  label: string;
   sessions: ActivitySession[];
 }
 
 /** groupSessionsByDay buckets newest-first sessions by the day of their newest operation. */
-export function groupSessionsByDay(
-  sessions: ActivitySession[],
-  now: number = Date.now(),
-): SessionDayGroup[] {
+export function groupSessionsByDay(sessions: ActivitySession[]): SessionDayGroup[] {
   const groups: SessionDayGroup[] = [];
   const byKey = new Map<string, SessionDayGroup>();
   for (const session of sessions) {
     const key = dayKey(session.last);
     let group = byKey.get(key);
     if (!group) {
-      group = { key, label: dayLabel(session.last, now), sessions: [] };
+      group = { key, sessions: [] };
       byKey.set(key, group);
       groups.push(group);
     }
