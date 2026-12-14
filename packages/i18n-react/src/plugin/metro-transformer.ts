@@ -1,11 +1,12 @@
 /**
  * The Babel transformer `withNeokapi` installs in a Metro config.
  *
- * Metro calls `transform` once per file, in a worker. A JSX or TSX file of the
+ * Metro calls `transform` once per file, in a worker. A file of the
  * application's own (below the project root, outside node_modules) is
  * rewritten by the same transform the Vite and webpack adapters run, in
- * runtime mode; then the transformer the config named before compiles the
- * result. Every other file goes to that transformer untouched.
+ * runtime mode: every JSX or TSX file, and a `.ts` or `.js` file that imports
+ * `t` from the runtime. Then the transformer the config named before compiles
+ * the result. Every other file goes to that transformer untouched.
  *
  * Metro keys its cache by `getCacheKey`, so the key covers the settings and
  * this package's own compiled sources: a changed option or a rebuilt
@@ -57,13 +58,24 @@ function upstream(path: string): BabelTransformer {
   return transformer;
 }
 
+/** The module a `t()` call has to be imported from for the transform to rewrite it. */
+const RUNTIME_MODULE = "@neokapi/i18n-react/runtime";
+
 /**
- * Whether a file is the application's own source. Metro passes `filename`
- * relative to the project root; a workspace package linked from source sits
- * outside it and is left to its own surface's catalog.
+ * Whether a file is the application's own source to rewrite. Metro passes
+ * `filename` relative to the project root; a workspace package linked from
+ * source sits outside it and is left to its own surface's catalog.
+ *
+ * A JSX or TSX file is always rewritten, since its JSX text is. A `.ts` or
+ * `.js` file holds no JSX, so the only thing to rewrite in one is a `t()` call,
+ * and the transform rewrites only calls bound to the runtime: a file that does
+ * not name the runtime is passed on without being parsed. A declaration file
+ * holds no code.
  */
-export function rewritesFile(filename: string, projectRoot: string): boolean {
-  if (!/\.[jt]sx$/.test(filename)) return false;
+export function rewritesFile(filename: string, projectRoot: string, src?: string): boolean {
+  if (/\.d\.[cm]?ts$/.test(filename)) return false;
+  if (!/\.[cm]?[jt]sx?$/.test(filename)) return false;
+  if (!filename.endsWith("x") && !src?.includes(RUNTIME_MODULE)) return false;
   const rel = isAbsolute(filename) ? relative(projectRoot, filename) : filename;
   if (rel.startsWith("..") || isAbsolute(rel)) return false;
   return !rel.split(/[\\/]/).includes("node_modules");
@@ -72,7 +84,7 @@ export function rewritesFile(filename: string, projectRoot: string): boolean {
 export async function transform(args: BabelTransformerArgs): Promise<unknown> {
   const { upstream: upstreamPath, projectRoot, options } = settings();
   let src = args.src;
-  if (rewritesFile(args.filename, projectRoot)) {
+  if (rewritesFile(args.filename, projectRoot, src)) {
     const abs = isAbsolute(args.filename) ? args.filename : join(projectRoot, args.filename);
     const result = rewrite(src, abs, { ...options, mode: "runtime", projectRoot });
     if (result) src = result.code;

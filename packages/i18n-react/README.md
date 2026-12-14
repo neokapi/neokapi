@@ -140,7 +140,7 @@ const { withNeokapi } = require("@neokapi/i18n-react/metro");
 module.exports = withNeokapi(getDefaultConfig(__dirname));
 ```
 
-Metro runs in runtime mode only: the application carries a dictionary per language and chooses one on the device. `withNeokapi` puts the transform in front of the Babel transformer the config already names, and rewrites the JSX of files below the project root, outside `node_modules`. The components imported from `react-native` need no `componentMap`: `Text` is inline text, the views are containers, and `TextInput`'s `placeholder`, `Button`'s `title`, `accessibilityLabel` and `accessibilityHint` are extracted. See [React Native](#react-native) for choosing the locale and validating a dictionary on the device.
+Metro runs in runtime mode only: the application carries a dictionary per language and chooses one on the device. `withNeokapi` puts the transform in front of the Babel transformer the config already names, and rewrites the JSX of files below the project root, outside `node_modules`, along with the `t()` calls of any `.ts` or `.js` file there that imports `t` from `@neokapi/i18n-react/runtime`. Pass those files to `extract` too (`--src "src/**/*.{ts,tsx}"`), so the catalog holds their strings. The components imported from `react-native` need no `componentMap`: `Text` is inline text, the views are containers, and `TextInput`'s `placeholder`, `Button`'s `title`, `accessibilityLabel` and `accessibilityHint` are extracted. See [React Native](#react-native) for choosing the locale and validating a dictionary on the device.
 
 </details>
 

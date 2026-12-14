@@ -121,6 +121,26 @@ describe("the Metro transformer", () => {
     expect(rewritesFile("/elsewhere/a.tsx", "/app")).toBe(false);
     expect(rewritesFile("src/node_modules/x/a.tsx", "/app")).toBe(false);
     expect(rewritesFile("src/a.js", "/app")).toBe(false);
+    const usesT = `import { t } from "@neokapi/i18n-react/runtime";\n`;
+    expect(rewritesFile("src/lib/a.ts", "/app", usesT)).toBe(true);
+    expect(rewritesFile("src/lib/a.js", "/app", usesT)).toBe(true);
+    expect(rewritesFile("src/lib/a.ts", "/app", `export const a = 1;\n`)).toBe(false);
+    expect(rewritesFile("src/types.d.ts", "/app", usesT)).toBe(false);
+    expect(rewritesFile("node_modules/x/a.ts", "/app", usesT)).toBe(false);
+  });
+
+  it("rewrites the t() calls of a .ts file that imports the runtime", async () => {
+    withNeokapi({ projectRoot: "/app", transformer: { babelTransformerPath: fakeUpstream() } });
+    const src =
+      `import { t } from "@neokapi/i18n-react/runtime";\n` +
+      `export const label = (n: number): string => t("{count, plural, one {# card} other {# cards}}", { count: n });\n`;
+    const out = (await transform({
+      filename: "src/lib/labels.ts",
+      src,
+      options: { projectRoot: "/app" },
+    })) as { src: string };
+    expect(out.src).toContain("__t(");
+    expect(out.src).toContain("(n: number): string");
   });
 
   it("refuses to run without the settings withNeokapi writes", async () => {
