@@ -114,7 +114,7 @@
   },
   "dependencies": {
     "@neokapi/kapi-format": "^3.0.0",
-    "@swc/core": "^1.16.22",
+    "@swc/core": "^1.16.30",
     "unplugin": "^3.7.0"
   },
   "devDependencies": {
