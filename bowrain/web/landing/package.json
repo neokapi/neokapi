@@ -10,7 +10,7 @@
     "build:qps": "LOCALE=qps vp build",
     "compile": "vpx neokapi-i18n compile i18n-qps/ --out translations",
     "compile:nb": "vpx neokapi-i18n compile i18n-nb/ --out translations --locale nb",
-    "extract": "vpx neokapi-i18n extract --out i18n/ --target-locale qps --src \"src/**/*.{tsx,jsx}\"",
+    "extract": "vpx neokapi-i18n extract --out i18n/ --target-locale qps --src \"src/**/*.{ts,tsx,jsx}\" --ignore \"**/*.stories.tsx\" --ignore \"**/*.test.tsx\" --ignore \"**/*.test.ts\" --ignore \"**/*.d.ts\" --ignore \"**/__tests__/**\" --ignore \"**/stories/**\"",
     "preview": "vp preview",
     "lint": "vp lint",
     "check": "vp check",
