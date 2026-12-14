@@ -408,7 +408,11 @@ const vectors = (
 describe("compile — the placeholder parity vectors shared with core/tools", () => {
   it.each(vectors)("$name", async (v) => {
     const dict = await compile([
-      block({ hash: "vector", source: [{ text: v.source }], targets: { nb: [{ text: v.target }] } }),
+      block({
+        hash: "vector",
+        source: [{ text: v.source }],
+        targets: { nb: [{ text: v.target }] },
+      }),
     ]);
     if (v.sound) expect(dict.vector).toBe(v.target);
     else expect(dict).not.toHaveProperty("vector");
