@@ -125,7 +125,7 @@ func hasText(runs []model.Run) bool {
 // pullsAnEdition reports whether the translation of itemName at outPath is an
 // edition of its source the change service writes: a collection claims the
 // item with a target template, and the target keeps the source's extension.
-func (c *BowrainSourceConnector) pullsAnEdition(itemName, outPath string) bool {
+func (c *Connector) pullsAnEdition(itemName, outPath string) bool {
 	recipe := c.project.Recipe
 	for _, it := range recipe.IterateContent() {
 		entryLang := string(it.Item.ResolvedSourceLanguage(it.Collection, recipe.Defaults))
@@ -163,7 +163,7 @@ func (r refusedEdition) why() string {
 // editionBlocks names the blocks of itemName that hold a translation into
 // locale, by the key the change service names each block by: the
 // translations a written file of that language holds.
-func (c *BowrainSourceConnector) editionBlocks(ctx context.Context, services pullServices, itemName, locale string) ([]string, error) {
+func (c *Connector) editionBlocks(ctx context.Context, services pullServices, itemName, locale string) ([]string, error) {
 	svc := services[locale]
 	if svc == nil {
 		var err error
@@ -200,7 +200,7 @@ func (c *BowrainSourceConnector) editionBlocks(ctx context.Context, services pul
 // moves. Any other is recorded with none (host.WithStatedBases): the venue
 // made it from wording this checkout does not hold, and the source the
 // checkout holds would claim it current.
-func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
+func (c *Connector) pullEdition(ctx context.Context, services pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
 	svc := services[locale]
 	if svc == nil || len(media) > 0 {
 		opts := host.ChangeServiceOptions{

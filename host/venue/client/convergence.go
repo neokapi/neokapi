@@ -120,7 +120,7 @@ type ConvergenceEstimateCredits struct {
 
 // EstimateConvergence fetches the provider-free pre-flight estimate for the
 // project's next run. It starts no run and calls no AI provider.
-func (c *BowrainClient) EstimateConvergence(ctx context.Context) (*ConvergenceEstimate, error) {
+func (c *Client) EstimateConvergence(ctx context.Context) (*ConvergenceEstimate, error) {
 	if c == nil {
 		return nil, errors.New("bowrain: project is not connected to a server")
 	}
@@ -146,14 +146,14 @@ func (c *BowrainClient) EstimateConvergence(ctx context.Context) (*ConvergenceEs
 }
 
 // convergencePrefix is the project-scoped base for run endpoints.
-func (c *BowrainClient) convergencePrefix() string {
+func (c *Client) convergencePrefix() string {
 	return c.projectPrefix() + "/convergence/runs"
 }
 
 // StartConvergenceRun asks the server to start (or reuse) a convergence run for
 // the project. When a run is already in flight the server returns that run
 // (HTTP 200) rather than starting a second; a fresh run returns 201.
-func (c *BowrainClient) StartConvergenceRun(ctx context.Context, req StartConvergenceRunRequest) (*ConvergenceRun, error) {
+func (c *Client) StartConvergenceRun(ctx context.Context, req StartConvergenceRunRequest) (*ConvergenceRun, error) {
 	if c == nil {
 		return nil, errors.New("bowrain: project is not connected to a server")
 	}
@@ -186,7 +186,7 @@ func (c *BowrainClient) StartConvergenceRun(ctx context.Context, req StartConver
 
 // ListConvergenceRuns returns the project's recent runs, newest first. limit
 // <= 0 uses the server default.
-func (c *BowrainClient) ListConvergenceRuns(ctx context.Context, limit int) ([]ConvergenceRun, error) {
+func (c *Client) ListConvergenceRuns(ctx context.Context, limit int) ([]ConvergenceRun, error) {
 	u := c.convergencePrefix()
 	if limit > 0 {
 		u += "?limit=" + strconv.Itoa(limit)
@@ -212,7 +212,7 @@ func (c *BowrainClient) ListConvergenceRuns(ctx context.Context, limit int) ([]C
 }
 
 // GetConvergenceRun fetches one run by ID.
-func (c *BowrainClient) GetConvergenceRun(ctx context.Context, runID string) (*ConvergenceRun, error) {
+func (c *Client) GetConvergenceRun(ctx context.Context, runID string) (*ConvergenceRun, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.convergencePrefix()+"/"+runID, nil)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
@@ -234,7 +234,7 @@ func (c *BowrainClient) GetConvergenceRun(ctx context.Context, runID string) (*C
 }
 
 // CancelConvergenceRun requests cancellation of an in-flight run.
-func (c *BowrainClient) CancelConvergenceRun(ctx context.Context, runID string) error {
+func (c *Client) CancelConvergenceRun(ctx context.Context, runID string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.convergencePrefix()+"/"+runID+"/cancel", nil)
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
@@ -263,7 +263,7 @@ func (c *BowrainClient) CancelConvergenceRun(ctx context.Context, runID string) 
 // id (Last-Event-ID), so the server replays only the events after it and none
 // is delivered twice. It returns only on the terminal frame, a hard error, an
 // HTTP error, or ctx cancellation.
-func (c *BowrainClient) StreamConvergenceRunEvents(ctx context.Context, runID string, onEvent func(convergence.Event)) error {
+func (c *Client) StreamConvergenceRunEvents(ctx context.Context, runID string, onEvent func(convergence.Event)) error {
 	var lastID string
 	backoff := 500 * time.Millisecond
 	const maxBackoff = 5 * time.Second
@@ -341,7 +341,7 @@ func transientStreamStatus(code int) bool {
 // non-nil err only for a hard/terminal failure. A clean EOF with no terminal
 // frame, or a connection silent past the idle bound, returns (false, lastID,
 // nil) so the caller reconnects and resumes.
-func (c *BowrainClient) streamOnce(ctx context.Context, runID, lastID string, onEvent func(convergence.Event)) (bool, string, error) {
+func (c *Client) streamOnce(ctx context.Context, runID, lastID string, onEvent func(convergence.Event)) (bool, string, error) {
 	url := c.convergencePrefix() + "/" + runID + "/events"
 	if lastID != "" {
 		url += "?after=" + lastID
@@ -452,7 +452,7 @@ func (c *BowrainClient) streamOnce(ctx context.Context, runID, lastID string, on
 // the bound costs a reconnect, and the resume replays nothing twice.
 const runStreamIdleBound = 45 * time.Second
 
-func (c *BowrainClient) runStreamIdle() time.Duration {
+func (c *Client) runStreamIdle() time.Duration {
 	if c.streamIdleBound > 0 {
 		return c.streamIdleBound
 	}

@@ -33,7 +33,7 @@ func TestTreeSendsTheScopeInTheBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	tree, err := NewWorkspaceBowrainClient(srv.URL, "ws", "p1", "tok").Tree(t.Context(), scope)
+	tree, err := NewWorkspaceClient(srv.URL, "ws", "p1", "tok").Tree(t.Context(), scope)
 	require.NoError(t, err)
 	assert.Equal(t, "r", tree.RootHash)
 }
@@ -52,7 +52,7 @@ func TestTreeFallsBackToAQueryOnAnOlderServer(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := NewWorkspaceBowrainClient(srv.URL, "ws", "p1", "tok").Tree(t.Context(), venue.Scope{"docs/**"})
+	_, err := NewWorkspaceClient(srv.URL, "ws", "p1", "tok").Tree(t.Context(), venue.Scope{"docs/**"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{http.MethodPost, http.MethodGet}, methods)
 }
@@ -66,6 +66,6 @@ func TestTreeWithoutAScopeIsAGet(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := NewWorkspaceBowrainClient(srv.URL, "ws", "p1", "tok").Tree(t.Context(), nil)
+	_, err := NewWorkspaceClient(srv.URL, "ws", "p1", "tok").Tree(t.Context(), nil)
 	require.NoError(t, err)
 }

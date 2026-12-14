@@ -27,14 +27,14 @@ var defaultHTTPClient = &http.Client{Timeout: 30 * time.Second}
 // stream as the `:ref` path segment (see streamPrefix and assetPrefix).
 const StreamHeader = "X-Bowrain-Stream"
 
-// BowrainClient is a REST client for the Bowrain server sync API.
+// Client is a REST client for the venue server's sync API.
 // It supports two auth modes:
 //   - ClaimToken: unclaimed project, flat routes /api/v1/projects/:id/sync/*
 //   - JWT + workspace: workspace project, routes /api/v1/:ws/:id/sync/:ref/*
 //
 // It is bound to one project for its whole life: the project id and workspace
 // are constructor arguments, not per-call ones.
-type BowrainClient struct {
+type Client struct {
 	*Transport
 
 	projectID string
@@ -48,9 +48,9 @@ type BowrainClient struct {
 	streamIdleBound time.Duration
 }
 
-// NewWorkspaceBowrainClient creates a client that uses workspace-scoped routes with auth.
-func NewWorkspaceBowrainClient(serverURL, workspace, projectID, authToken string) *BowrainClient {
-	return &BowrainClient{
+// NewWorkspaceClient creates a client that uses workspace-scoped routes with auth.
+func NewWorkspaceClient(serverURL, workspace, projectID, authToken string) *Client {
+	return &Client{
 		Transport: NewTransport(serverURL, authToken),
 		projectID: projectID,
 		workspace: workspace,
@@ -60,15 +60,15 @@ func NewWorkspaceBowrainClient(serverURL, workspace, projectID, authToken string
 // NewWorkspaceClientOn creates a client on workspace-scoped routes that sends
 // its requests through t. Clients that share one sign-in share its transport,
 // so they refresh an expired access token once between them.
-func NewWorkspaceClientOn(t *Transport, workspace, projectID string) *BowrainClient {
-	return &BowrainClient{Transport: t, projectID: projectID, workspace: workspace}
+func NewWorkspaceClientOn(t *Transport, workspace, projectID string) *Client {
+	return &Client{Transport: t, projectID: projectID, workspace: workspace}
 }
 
 // NewClaimTokenClient creates a client that uses claim token auth for anonymous projects.
-func NewClaimTokenClient(serverURL, projectID, claimToken string) *BowrainClient {
+func NewClaimTokenClient(serverURL, projectID, claimToken string) *Client {
 	t := NewTransport(serverURL, "")
 	t.claimToken = claimToken
-	return &BowrainClient{
+	return &Client{
 		Transport: t,
 		projectID: projectID,
 	}
@@ -77,19 +77,19 @@ func NewClaimTokenClient(serverURL, projectID, claimToken string) *BowrainClient
 // NewProjectBearerClient creates a client that uses bearer auth (JWT or API token)
 // with flat project routes (no workspace). This supports CI scenarios where the
 // project has been claimed but the local config doesn't store the workspace slug.
-func NewProjectBearerClient(serverURL, projectID, authToken string) *BowrainClient {
-	return &BowrainClient{
+func NewProjectBearerClient(serverURL, projectID, authToken string) *Client {
+	return &Client{
 		Transport: NewTransport(serverURL, authToken),
 		projectID: projectID,
 	}
 }
 
 // ProjectID is the id of the project the client acts for.
-func (c *BowrainClient) ProjectID() string { return c.projectID }
+func (c *Client) ProjectID() string { return c.projectID }
 
 // projectPrefix returns the URL prefix for project-scoped endpoints.
 // Bowrain AD-011: workspace project uses bare slug /:ws/:pid, unclaimed uses /projects/:pid.
-func (c *BowrainClient) projectPrefix() string {
+func (c *Client) projectPrefix() string {
 	if c.workspace != "" {
 		return fmt.Sprintf("%s/api/v1/%s/%s", c.baseURL, c.workspace, c.projectID)
 	}
@@ -97,7 +97,7 @@ func (c *BowrainClient) projectPrefix() string {
 }
 
 // ref returns the active stream/tag ref, defaulting to "main".
-func (c *BowrainClient) ref() string {
+func (c *Client) ref() string {
 	if c.stream != "" {
 		return url.PathEscape(c.stream)
 	}
@@ -106,30 +106,30 @@ func (c *BowrainClient) ref() string {
 
 // streamPrefix returns the URL prefix for sync-scoped endpoints.
 // Bowrain AD-011: resource-first ref pattern: /:ws/:pid/sync/:ref
-func (c *BowrainClient) streamPrefix() string {
+func (c *Client) streamPrefix() string {
 	return c.projectPrefix() + "/sync/" + c.ref()
 }
 
 // assetPrefix returns the URL prefix for asset-scoped endpoints.
 // Bowrain AD-011: resource-first ref pattern: /:ws/:pid/assets/:ref
-func (c *BowrainClient) assetPrefix() string {
+func (c *Client) assetPrefix() string {
 	return c.projectPrefix() + "/assets/" + c.ref()
 }
 
 // SetStream sets the active stream for all subsequent requests.
 // Empty or "main" means the default stream.
-func (c *BowrainClient) SetStream(stream string) {
+func (c *Client) SetStream(stream string) {
 	c.stream = stream
 }
 
 // EnableCompression enables zstd compression for chunk uploads.
 // Call with nil dict for default compression, or pass a trained dictionary.
-func (c *BowrainClient) EnableCompression(dict []byte) {
+func (c *Client) EnableCompression(dict []byte) {
 	c.compressor = compression.NewPool(dict)
 }
 
 // Stream returns the current active stream name.
-func (c *BowrainClient) Stream() string {
+func (c *Client) Stream() string {
 	if c.stream == "" {
 		return "main"
 	}
@@ -266,7 +266,7 @@ type BlockContent struct {
 // Pull fetches full blocks, terms, and media from the server since the given cursor.
 // Returns a RichPullResponse with structured SyncBlock records. The response is
 // automatically decompressed when the server returns zstd-compressed data.
-func (c *BowrainClient) Pull(ctx context.Context, cursor int64, locales []string, limit int) (*RichPullResponse, error) {
+func (c *Client) Pull(ctx context.Context, cursor int64, locales []string, limit int) (*RichPullResponse, error) {
 	u, err := url.Parse(c.streamPrefix() + "/pull")
 	if err != nil {
 		return nil, fmt.Errorf("parse URL: %w", err)
@@ -321,7 +321,7 @@ func (c *BowrainClient) Pull(ctx context.Context, cursor int64, locales []string
 }
 
 // PushStatus checks the status of auto-triggered translation jobs for a push.
-func (c *BowrainClient) PushStatus(ctx context.Context, pushID string) (*PushStatusResponse, error) {
+func (c *Client) PushStatus(ctx context.Context, pushID string) (*PushStatusResponse, error) {
 	u, err := url.Parse(c.streamPrefix() + "/status")
 	if err != nil {
 		return nil, fmt.Errorf("parse URL: %w", err)
@@ -356,7 +356,7 @@ func (c *BowrainClient) PushStatus(ctx context.Context, pushID string) (*PushSta
 
 // GetBlocks fetches blocks for a specific item (source file) with full structured
 // content including segments, spans, annotations, and metadata.
-func (c *BowrainClient) GetBlocks(ctx context.Context, itemName string) ([]SyncBlock, error) {
+func (c *Client) GetBlocks(ctx context.Context, itemName string) ([]SyncBlock, error) {
 	u, err := url.Parse(c.streamPrefix() + "/blocks")
 	if err != nil {
 		return nil, fmt.Errorf("parse URL: %w", err)
@@ -400,7 +400,7 @@ type ProjectMetadata struct {
 
 // GetProjectMetadata fetches project metadata from the server.
 // This reuses the existing GET /projects/:id endpoint.
-func (c *BowrainClient) GetProjectMetadata(ctx context.Context) (*ProjectMetadata, error) {
+func (c *Client) GetProjectMetadata(ctx context.Context) (*ProjectMetadata, error) {
 	u := c.projectPrefix()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -890,7 +890,7 @@ type DiffStreamResponse struct {
 }
 
 // ListStreams returns all streams for the current project.
-func (c *BowrainClient) ListStreams(ctx context.Context, includeArchived bool) ([]StreamInfo, error) {
+func (c *Client) ListStreams(ctx context.Context, includeArchived bool) ([]StreamInfo, error) {
 	u := c.projectPrefix() + "/streams"
 	if includeArchived {
 		u += "?include_archived=true"
@@ -920,7 +920,7 @@ func (c *BowrainClient) ListStreams(ctx context.Context, includeArchived bool) (
 }
 
 // CreateStream creates a new stream.
-func (c *BowrainClient) CreateStream(ctx context.Context, csReq CreateStreamRequest) (*StreamInfo, error) {
+func (c *Client) CreateStream(ctx context.Context, csReq CreateStreamRequest) (*StreamInfo, error) {
 	body, err := json.Marshal(csReq)
 	if err != nil {
 		return nil, fmt.Errorf("marshal request: %w", err)
@@ -952,7 +952,7 @@ func (c *BowrainClient) CreateStream(ctx context.Context, csReq CreateStreamRequ
 }
 
 // MergeStream merges a stream into its parent.
-func (c *BowrainClient) MergeStream(ctx context.Context, streamName string, dryRun bool) (*MergeStreamResponse, error) {
+func (c *Client) MergeStream(ctx context.Context, streamName string, dryRun bool) (*MergeStreamResponse, error) {
 	payload := map[string]bool{"dry_run": dryRun}
 	body, _ := json.Marshal(payload)
 
@@ -982,7 +982,7 @@ func (c *BowrainClient) MergeStream(ctx context.Context, streamName string, dryR
 }
 
 // DiffStream gets the diff between a stream and its parent.
-func (c *BowrainClient) DiffStream(ctx context.Context, streamName string) (*DiffStreamResponse, error) {
+func (c *Client) DiffStream(ctx context.Context, streamName string) (*DiffStreamResponse, error) {
 	u := c.projectPrefix() + "/streams/" + url.PathEscape(streamName) + "/diff"
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -1009,7 +1009,7 @@ func (c *BowrainClient) DiffStream(ctx context.Context, streamName string) (*Dif
 }
 
 // ArchiveStream archives a stream.
-func (c *BowrainClient) ArchiveStream(ctx context.Context, streamName string) error {
+func (c *Client) ArchiveStream(ctx context.Context, streamName string) error {
 	u := c.projectPrefix() + "/streams/" + url.PathEscape(streamName) + "/archive"
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
@@ -1077,7 +1077,7 @@ type AssetListResponse struct {
 }
 
 // GetAssetUploadURL requests a pre-signed upload URL for a blob.
-func (c *BowrainClient) GetAssetUploadURL(ctx context.Context, blobKey, contentType string, size int64) (*AssetUploadURLResponse, error) {
+func (c *Client) GetAssetUploadURL(ctx context.Context, blobKey, contentType string, size int64) (*AssetUploadURLResponse, error) {
 	payload := map[string]any{
 		"blob_key":     blobKey,
 		"content_type": contentType,
@@ -1114,7 +1114,7 @@ func (c *BowrainClient) GetAssetUploadURL(ctx context.Context, blobKey, contentT
 }
 
 // PushAsset registers asset metadata on the server (after blob upload).
-func (c *BowrainClient) PushAsset(ctx context.Context, asset AssetInput) (*AssetResponse, error) {
+func (c *Client) PushAsset(ctx context.Context, asset AssetInput) (*AssetResponse, error) {
 	body, err := json.Marshal(asset)
 	if err != nil {
 		return nil, fmt.Errorf("marshal asset: %w", err)
@@ -1146,7 +1146,7 @@ func (c *BowrainClient) PushAsset(ctx context.Context, asset AssetInput) (*Asset
 }
 
 // ListAssets fetches assets for a project, optionally filtered by item name.
-func (c *BowrainClient) ListAssets(ctx context.Context, itemName string) ([]AssetResponse, error) {
+func (c *Client) ListAssets(ctx context.Context, itemName string) ([]AssetResponse, error) {
 	u, err := url.Parse(c.assetPrefix())
 	if err != nil {
 		return nil, fmt.Errorf("parse URL: %w", err)
@@ -1197,7 +1197,7 @@ type AssetVariantListResponse struct {
 }
 
 // ListAssetVariants fetches locale variants for an asset.
-func (c *BowrainClient) ListAssetVariants(ctx context.Context, assetID string) ([]AssetVariantResponse, error) {
+func (c *Client) ListAssetVariants(ctx context.Context, assetID string) ([]AssetVariantResponse, error) {
 	u := c.assetPrefix() + "/" + assetID + "/variants"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -1226,7 +1226,7 @@ func (c *BowrainClient) ListAssetVariants(ctx context.Context, assetID string) (
 // ownAPIPath reports whether a URL addresses this client's own server, and the
 // request path when it does. A root-relative URL is ours by construction; an
 // absolute one is ours only if it starts at our base.
-func (c *BowrainClient) ownAPIPath(downloadURL string) (string, bool) {
+func (c *Client) ownAPIPath(downloadURL string) (string, bool) {
 	if strings.HasPrefix(downloadURL, "/") {
 		return downloadURL, true
 	}
@@ -1236,7 +1236,7 @@ func (c *BowrainClient) ownAPIPath(downloadURL string) (string, bool) {
 	return "", false
 }
 
-func (c *BowrainClient) DownloadBlob(ctx context.Context, downloadURL string) ([]byte, error) {
+func (c *Client) DownloadBlob(ctx context.Context, downloadURL string) ([]byte, error) {
 	// A URL on our own API gets our credential; a URL anywhere else does not.
 	//
 	// The two are genuinely different things. A pre-signed object-storage URL

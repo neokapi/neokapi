@@ -22,7 +22,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
@@ -65,7 +65,7 @@ func TestPull_AnInlineCodeKeepsItsCode(t *testing.T) {
 	serverURL := config.NormalizeServerURL(srv.URL)
 	client := apiclient.NewProjectBearerClient(srv.URL, "proj123", "test-token")
 	client.SetStream("main")
-	conn := &BowrainSourceConnector{
+	conn := &Connector{
 		app: testApp(t), project: proj, client: client, formatReg: reg,
 		cache: bproject.LoadSyncCache(proj.Layout), refs: refcache.Load(proj.Layout, serverURL, "proj123"),
 		stream: "main", maxBatch: 1000,
@@ -95,7 +95,7 @@ func TestPull_AnInlineCodeKeepsItsCode(t *testing.T) {
 	}
 	require.Len(t, pulled, 2)
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.FilesWritten)
 	got, err := os.ReadFile(filepath.Join(root, "docs", "fr", "guide.md"))
@@ -169,7 +169,7 @@ func TestPull_ABlockScalarTranslationKeepsItsEnding(t *testing.T) {
 	serverURL := config.NormalizeServerURL(srv.URL)
 	client := apiclient.NewProjectBearerClient(srv.URL, "proj123", "test-token")
 	client.SetStream("main")
-	conn := &BowrainSourceConnector{
+	conn := &Connector{
 		app: testApp(t), project: proj, client: client, formatReg: reg,
 		cache: bproject.LoadSyncCache(proj.Layout), refs: refcache.Load(proj.Layout, serverURL, "proj123"),
 		stream: "main", maxBatch: 1000,
@@ -203,7 +203,7 @@ func TestPull_ABlockScalarTranslationKeepsItsEnding(t *testing.T) {
 	}
 	require.Len(t, pulled, len(heldText))
 
-	_, err = conn.Pull(ctx, bowrainconn.PullOptions{})
+	_, err = conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	got, err := os.ReadFile(nbPath)
 	require.NoError(t, err)
@@ -216,7 +216,7 @@ func TestPull_ABlockScalarTranslationKeepsItsEnding(t *testing.T) {
 		}
 	}
 
-	_, err = conn.Pull(ctx, bowrainconn.PullOptions{Force: true})
+	_, err = conn.Pull(ctx, venueconn.PullOptions{Force: true})
 	require.NoError(t, err, "a second pull of the same translation changes nothing and succeeds")
 	again, err := os.ReadFile(nbPath)
 	require.NoError(t, err)
@@ -227,7 +227,7 @@ func TestPull_ABlockScalarTranslationKeepsItsEnding(t *testing.T) {
 // served, at cursor 42.
 type pulling struct {
 	root   string
-	conn   *BowrainSourceConnector
+	conn   *Connector
 	served []apiclient.SyncBlock
 }
 
@@ -265,7 +265,7 @@ func newPulling(t *testing.T, target model.LocaleID, item coreproj.Collection, f
 	require.NoError(t, err)
 	client := apiclient.NewProjectBearerClient(srv.URL, "proj123", "test-token")
 	client.SetStream("main")
-	p.conn = &BowrainSourceConnector{
+	p.conn = &Connector{
 		app: testApp(t), project: proj, client: client, formatReg: reg,
 		cache: bproject.LoadSyncCache(proj.Layout), refs: refcache.Load(proj.Layout, config.NormalizeServerURL(srv.URL), "proj123"),
 		stream: "main", maxBatch: 1000,
@@ -315,7 +315,7 @@ func TestPull_ATranslationTheFormatDoesNotKeepWholeIsHeld(t *testing.T) {
 				}
 
 				for _, pull := range []string{"the first pull", "the next pull"} {
-					_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+					_, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 					require.NoError(t, err, pull)
 					assert.Equal(t, french, p.read(t, translated), pull)
 					assert.EqualValues(t, 42, p.conn.refs.Ref("main").Content, "%s moves the project's position", pull)
@@ -365,7 +365,7 @@ func TestPull_AnEditionLeftUnchangedLeavesNothingToPush(t *testing.T) {
 			formats.RegisterAll(reg)
 			client := apiclient.NewProjectBearerClient(srv.URL, "proj1", "test-token")
 			client.SetStream("main")
-			conn := &BowrainSourceConnector{
+			conn := &Connector{
 				app: testApp(t), project: proj, client: client, formatReg: reg,
 				cache: bproject.LoadSyncCache(proj.Layout), refs: refcache.Load(proj.Layout, config.NormalizeServerURL(srv.URL), "proj1"),
 				stream: "main", maxBatch: 1000,
@@ -373,7 +373,7 @@ func TestPull_AnEditionLeftUnchangedLeavesNothingToPush(t *testing.T) {
 			defer conn.Close()
 
 			// The venue takes the source, as the push before any pull does.
-			_, err = conn.Push(ctx, bowrainconn.PushOptions{})
+			_, err = conn.Push(ctx, venueconn.PushOptions{})
 			require.NoError(t, err)
 			commits, writes := srv.commits, srv.writesSent
 			hashes := maps.Clone(conn.cache.Files[source].Blocks)
@@ -387,7 +387,7 @@ func TestPull_AnEditionLeftUnchangedLeavesNothingToPush(t *testing.T) {
 			for _, b := range local {
 				srv.blocks = append(srv.blocks, apiclient.BlockToSyncBlock(b, source))
 			}
-			_, err = conn.Pull(ctx, bowrainconn.PullOptions{})
+			_, err = conn.Pull(ctx, venueconn.PullOptions{})
 			require.NoError(t, err)
 			got, err := os.ReadFile(filepath.Join(root, "docs", "fr", "guide.md"))
 			require.NoError(t, err)
@@ -406,7 +406,7 @@ func TestPull_AnEditionLeftUnchangedLeavesNothingToPush(t *testing.T) {
 			require.NoError(t, err)
 			assert.Zero(t, status.PendingPush, "nothing waits to be pushed")
 
-			res, err := conn.Push(ctx, bowrainconn.PushOptions{})
+			res, err := conn.Push(ctx, venueconn.PushOptions{})
 			require.NoError(t, err)
 			require.Len(t, srv.roots, 2)
 			assert.Equal(t, srv.roots[0], srv.roots[1], "the push declares the source tree the venue already took")

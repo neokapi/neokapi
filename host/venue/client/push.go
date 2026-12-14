@@ -374,7 +374,7 @@ const (
 // the blocks an item no longer lists; outside it nothing is touched, and a
 // push that declares no scope removes nothing. A collection the recipe no
 // longer names is reported (initResp.UndeclaredCollections), never deleted.
-func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*model.Block, items []ItemMeta, pushCtx *PushContext, decisions []venue.UnitDecision, opts ...PushOption) (*SyncPushResponse, error) {
+func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Block, items []ItemMeta, pushCtx *PushContext, decisions []venue.UnitDecision, opts ...PushOption) (*SyncPushResponse, error) {
 	var settings pushSettings
 	for _, opt := range opts {
 		opt(&settings)
@@ -633,7 +633,7 @@ func (p *PushContext) entriesIfChanged(changed bool) []*pb.SyncContextEntry {
 	return p.Entries
 }
 
-func (c *BowrainClient) pushInit(ctx context.Context, req PushInitRequest) (*PushInitResponse, error) {
+func (c *Client) pushInit(ctx context.Context, req PushInitRequest) (*PushInitResponse, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal push init request: %w", err)
@@ -657,7 +657,7 @@ func (c *BowrainClient) pushInit(ctx context.Context, req PushInitRequest) (*Pus
 	return &result, json.NewDecoder(resp.Body).Decode(&result)
 }
 
-func (c *BowrainClient) pushCommit(ctx context.Context, req PushCommitRequest) (*SyncPushResponse, error) {
+func (c *Client) pushCommit(ctx context.Context, req PushCommitRequest) (*SyncPushResponse, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal push commit request: %w", err)

@@ -96,22 +96,22 @@ func (e *ContextObjectError) Error() string {
 // contextObjectsPath is the route prefix of the bound project's context
 // objects. The routes are workspace-scoped and take no stream: a project has
 // one context, whichever stream a push names.
-func (c *BowrainClient) contextObjectsPath() (string, error) {
+func (c *Client) contextObjectsPath() (string, error) {
 	if c.workspace == "" {
-		return "", errors.New("context objects are workspace-scoped (use NewWorkspaceBowrainClient)")
+		return "", errors.New("context objects are workspace-scoped (use NewWorkspaceClient)")
 	}
 	return fmt.Sprintf("%s/api/v1/%s/%s/context/objects", c.baseURL, url.PathEscape(c.workspace), url.PathEscape(c.projectID)), nil
 }
 
 // ContextObjectsLocation is where the bound project's context objects are
 // served: <server>/<workspace>/<project>.
-func (c *BowrainClient) ContextObjectsLocation() string {
+func (c *Client) ContextObjectsLocation() string {
 	return c.baseURL + "/" + c.workspace + "/" + c.projectID
 }
 
 // ListContextObjects returns the names under one directory of the context
 // layout, sorted.
-func (c *BowrainClient) ListContextObjects(ctx context.Context, dir string) ([]string, error) {
+func (c *Client) ListContextObjects(ctx context.Context, dir string) ([]string, error) {
 	base, err := c.contextObjectsPath()
 	if err != nil {
 		return nil, err
@@ -133,7 +133,7 @@ func (c *BowrainClient) ListContextObjects(ctx context.Context, dir string) ([]s
 
 // GetContextObject returns one object's bytes, reading at most limit+1 bytes
 // so a caller can refuse an object larger than it takes.
-func (c *BowrainClient) GetContextObject(ctx context.Context, name string, limit int64) ([]byte, error) {
+func (c *Client) GetContextObject(ctx context.Context, name string, limit int64) ([]byte, error) {
 	base, err := c.contextObjectsPath()
 	if err != nil {
 		return nil, err
@@ -155,7 +155,7 @@ func (c *BowrainClient) GetContextObject(ctx context.Context, name string, limit
 
 // PutContextObjects writes one batch of objects, which the server writes in
 // one transaction.
-func (c *BowrainClient) PutContextObjects(ctx context.Context, objs []ContextObjectWire) error {
+func (c *Client) PutContextObjects(ctx context.Context, objs []ContextObjectWire) error {
 	base, err := c.contextObjectsPath()
 	if err != nil {
 		return err
@@ -177,7 +177,7 @@ func (c *BowrainClient) PutContextObjects(ctx context.Context, objs []ContextObj
 
 // contextObjectsDo sends one request through the transport, which refreshes
 // an expired access token and replays the request once.
-func (c *BowrainClient) contextObjectsDo(ctx context.Context, method, target string, body []byte) (*http.Response, error) {
+func (c *Client) contextObjectsDo(ctx context.Context, method, target string, body []byte) (*http.Response, error) {
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)

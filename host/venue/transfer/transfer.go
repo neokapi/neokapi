@@ -150,7 +150,7 @@ type PullResult struct {
 // every route carries the project's declared structure and governance by
 // construction: there is no push path that moves content while leaving the
 // collections it belongs to behind.
-func Push(ctx context.Context, app *host.App, proj *project.Project, opts PushOptions) (*PushResult, *source.BowrainSourceConnector, error) {
+func Push(ctx context.Context, app *host.App, proj *project.Project, opts PushOptions) (*PushResult, *source.Connector, error) {
 	if proj == nil {
 		return nil, nil, errors.New("push: no project")
 	}
@@ -169,7 +169,7 @@ func Push(ctx context.Context, app *host.App, proj *project.Project, opts PushOp
 // PushProject is Push over a project and connector the caller already holds,
 // such as a daemon that keeps one connector per checkout. The caller keeps
 // ownership of conn.
-func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn *source.BowrainSourceConnector, opts PushOptions) (*PushResult, error) {
+func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector, opts PushOptions) (*PushResult, error) {
 	if opts.Stream != "" {
 		conn.SetStream(opts.Stream)
 	}
@@ -254,7 +254,7 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 // head, is made again after a pull of the project's context, so it rests on
 // the venue's head. A conflict refuses the push. A dry run decides from what
 // the checkout holds and pulls nothing.
-func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Project, conn *source.BowrainSourceConnector, pushCtx *apiclient.PushContext, dryRun bool) (host.GovernanceStage, error) {
+func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector, pushCtx *apiclient.PushContext, dryRun bool) (host.GovernanceStage, error) {
 	if pushCtx == nil || len(pushCtx.Governance) == 0 {
 		return host.GovernanceStage{}, nil
 	}
@@ -326,7 +326,7 @@ func settleParts(ctx context.Context, pr *PushResult, result *connector.PushResu
 // Pull downloads translations and governed terminology into the checkout
 // through conn, the connector the caller opened for its project and closes, so
 // a push that has just finished is pulled through without reconnecting.
-func Pull(ctx context.Context, conn *source.BowrainSourceConnector, locales []string, force, dryRun bool) (*PullResult, error) {
+func Pull(ctx context.Context, conn *source.Connector, locales []string, force, dryRun bool) (*PullResult, error) {
 	modelLocales := make([]model.LocaleID, len(locales))
 	for i, l := range locales {
 		modelLocales[i] = model.LocaleID(l)
@@ -336,7 +336,7 @@ func Pull(ctx context.Context, conn *source.BowrainSourceConnector, locales []st
 
 // PullWith is Pull with every option the connector takes, such as the file
 // the last known translations are kept in.
-func PullWith(ctx context.Context, conn *source.BowrainSourceConnector, opts connector.PullOptions) (*PullResult, error) {
+func PullWith(ctx context.Context, conn *source.Connector, opts connector.PullOptions) (*PullResult, error) {
 	if conn == nil {
 		return nil, errors.New("pull: no connector")
 	}

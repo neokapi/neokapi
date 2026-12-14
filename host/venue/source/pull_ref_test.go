@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/ref"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 )
 
 // A pull asks the venue for its ref and the venue answers from the project's
@@ -26,14 +26,14 @@ func TestPull_RecordsAnEmptiedDecisionsComponent(t *testing.T) {
 	conn := newRefConnector(t, srv.Server, "proj1")
 	defer conn.Close()
 
-	_, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "dec-1", loadRefs(t, conn).Ref("main").Decisions, "the first pull records what the venue holds")
 
 	// The venue's ledger is emptied, which is what a data reset that keeps the
 	// project id looks like from here.
 	srv.published.Decisions = ""
-	_, err = conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err = conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 
 	assert.Empty(t, loadRefs(t, conn).Ref("main").Decisions,
@@ -45,12 +45,12 @@ func TestPull_RecordsAnEmptiedContextComponent(t *testing.T) {
 	conn := newRefConnector(t, srv.Server, "proj1")
 	defer conn.Close()
 
-	_, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "ctx-1", loadRefs(t, conn).Ref("main").Context)
 
 	srv.published.Context = ""
-	_, err = conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err = conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 
 	assert.Empty(t, loadRefs(t, conn).Ref("main").Context,
@@ -66,12 +66,12 @@ func TestPull_LeavesTerminologyToTheTerminologyPath(t *testing.T) {
 	conn := newRefConnector(t, srv.Server, "proj1")
 	defer conn.Close()
 
-	_, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "trm-1", loadRefs(t, conn).Ref("main").Terms)
 
 	srv.published.Terms = ""
-	_, err = conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err = conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 
 	assert.Equal(t, "trm-1", loadRefs(t, conn).Ref("main").Terms,

@@ -15,7 +15,7 @@ import (
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
@@ -73,9 +73,9 @@ func pullTestServer(t *testing.T, projectID string, targetLangs []string, pullCu
 }
 
 // newPullTestConnector scaffolds a JSON-source project pointed at srv and a
-// connector with a real BowrainClient (no keychain/config dependency), with the
+// connector with a real Client (no keychain/config dependency), with the
 // sync cursor seeded so a fresh pull is forward-only.
-func newPullTestConnector(t *testing.T, srv *httptest.Server, targetLangs []string, startCursor int64) *BowrainSourceConnector {
+func newPullTestConnector(t *testing.T, srv *httptest.Server, targetLangs []string, startCursor int64) *Connector {
 	t.Helper()
 	root := t.TempDir()
 
@@ -116,7 +116,7 @@ func newPullTestConnector(t *testing.T, srv *httptest.Server, targetLangs []stri
 	client := apiclient.NewProjectBearerClient(srv.URL, projectID, "test-token")
 	client.SetStream("main")
 
-	return &BowrainSourceConnector{
+	return &Connector{
 		app:       testApp(t),
 		project:   proj,
 		client:    client,
@@ -129,7 +129,7 @@ func newPullTestConnector(t *testing.T, srv *httptest.Server, targetLangs []stri
 }
 
 // reloadRefs reads the connector's freshness refs back from disk.
-func reloadRefs(t *testing.T, conn *BowrainSourceConnector) *refcache.Cache {
+func reloadRefs(t *testing.T, conn *Connector) *refcache.Cache {
 	t.Helper()
 	return refcache.Load(conn.project.Layout,
 		config.NormalizeServerURL(conn.project.Recipe.Server.ServerURL()),
@@ -156,7 +156,7 @@ func TestPull_WriteFailureDoesNotAdvanceCursor(t *testing.T) {
 	deAsDir := filepath.Join(conn.project.Root, "locales", "de.json")
 	require.NoError(t, os.MkdirAll(deAsDir, 0o755))
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 
 	// Pull must report the failure rather than silently succeed.
 	require.Error(t, err)
@@ -204,7 +204,7 @@ func TestSetConceptBaseline_PersistsThroughCloseWithPullState(t *testing.T) {
 	// baseline on the same connector, and a single deferred Close() flushes both.
 	func() {
 		defer conn.Close()
-		_, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+		_, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 		require.NoError(t, err)
 		conn.SetConceptBaseline(baseline)
 	}()
@@ -244,7 +244,7 @@ func TestPull_UnreadableFormatHoldsTheCursor(t *testing.T) {
 	conn.project.Recipe.Collections = nil
 	conn.formatReg = registry.NewFormatRegistry()
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 
 	require.Error(t, err)
 	assert.Nil(t, res)
@@ -311,7 +311,7 @@ func TestPull_BlockWithoutAnItemDoesNotHoldTheCursor(t *testing.T) {
 	conn := newPullTestConnector(t, srv, targetLangs, startCursor)
 	defer conn.Close()
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err, "a block no checkout can write must not fail the pull")
 	require.NotNil(t, res)
 	assert.Equal(t, 1, res.FilesWritten, "the addressed item is still written")
@@ -341,7 +341,7 @@ func TestPull_AllWritesSucceedAdvancesCursor(t *testing.T) {
 	conn := newPullTestConnector(t, srv, targetLangs, startCursor)
 	defer conn.Close()
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	assert.Equal(t, 2, res.FilesWritten)
@@ -371,7 +371,7 @@ func TestPull_SourceOnlyItemWritesNothing(t *testing.T) {
 	defer conn.Close()
 	conn.project.Recipe.Collections[0].Target = ""
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	assert.Equal(t, 0, res.FilesWritten)
@@ -401,7 +401,7 @@ func TestPull_CrossFormatTargetWritesTheTargetFormat(t *testing.T) {
 
 	conn.project.Recipe.Collections[0].Target = "catalogs/{lang}.mo"
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	assert.Equal(t, 1, res.FilesWritten)

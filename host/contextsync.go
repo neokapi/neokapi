@@ -79,10 +79,10 @@ func (b ContextBackendInfo) FormatText(w io.Writer) error {
 		where += " (" + b.Location + ")"
 	}
 	switch {
-	case b.Kind == project.ContextBackendBowrain && b.From == "venue":
-		fmt.Fprintf(w, "Context: %s (%s), where the recipe connects the project.\n", ShareLabelBowrain, b.Location)
-	case b.Kind == project.ContextBackendBowrain:
-		fmt.Fprintf(w, "Context: %s (%s), declared in the recipe.\n", ShareLabelBowrain, b.Location)
+	case b.Kind == project.ContextBackendVenue && b.From == "venue":
+		fmt.Fprintf(w, "Context: %s (%s), where the recipe connects the project.\n", ShareLabelVenue, b.Location)
+	case b.Kind == project.ContextBackendVenue:
+		fmt.Fprintf(w, "Context: %s (%s), declared in the recipe.\n", ShareLabelVenue, b.Location)
 	case b.From == "recipe":
 		fmt.Fprintf(w, "Context backend: %s, declared in the recipe.\n", where)
 	default:
@@ -193,15 +193,15 @@ func resolveBackend(layout project.Layout) (ContextBackendInfo, error) {
 	if err != nil {
 		return ContextBackendInfo{}, err
 	}
-	venue, onBowrain, err := project.RecipeVenue(layout.RecipePath)
+	venue, onVenue, err := project.RecipeVenue(layout.RecipePath)
 	if err != nil {
 		return ContextBackendInfo{}, err
 	}
 	from := "recipe"
 	switch {
-	case onBowrain && declared == nil:
-		declared, from = &project.ContextBackend{Backend: project.ContextBackendBowrain}, "venue"
-	case onBowrain && declared.Kind() != project.ContextBackendBowrain:
+	case onVenue && declared == nil:
+		declared, from = &project.ContextBackend{Backend: project.ContextBackendVenue}, "venue"
+	case onVenue && declared.Kind() != project.ContextBackendVenue:
 		info, err := describeBackend(layout, *declared, from)
 		if err != nil {
 			return ContextBackendInfo{}, err
@@ -230,7 +230,7 @@ func declaredBackend(layout project.Layout) (ContextBackendInfo, error) {
 // describeBackend fills in where a backend spec keeps the context.
 func describeBackend(layout project.Layout, spec project.ContextBackend, from string) (ContextBackendInfo, error) {
 	info := ContextBackendInfo{From: from, Kind: spec.Kind(), spec: spec}
-	if spec.Kind() == project.ContextBackendBowrain {
+	if spec.Kind() == project.ContextBackendVenue {
 		venue, err := project.ReadContextVenue(layout.RecipePath)
 		if err != nil {
 			return ContextBackendInfo{}, err
@@ -380,7 +380,7 @@ func (r ContextPush) FormatText(w io.Writer) error {
 // describeRemote names the place a pull or a push reached. A bowrain backend
 // is named for the product and the project, never by its kind.
 func describeRemote(d workspace.RemoteDescriptor) string {
-	if d.Kind == project.ContextBackendBowrain {
+	if d.Kind == project.ContextBackendVenue {
 		return "Bowrain (" + d.Location + ")"
 	}
 	return d.Kind + " " + d.Location
@@ -430,7 +430,7 @@ func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*w
 	if err != nil {
 		return nil, err
 	}
-	if info.Kind != project.ContextBackendBowrain {
+	if info.Kind != project.ContextBackendVenue {
 		return nil, nil
 	}
 	w, err := a.Projector(ctx, layout.Root)

@@ -26,7 +26,7 @@ type capturedRequest struct {
 
 // knowledgeServer spins up a test server that records the request and replies
 // with the given JSON body, and returns a workspace-scoped client pointed at it.
-func knowledgeServer(t *testing.T, body string) (*BowrainClient, *capturedRequest) {
+func knowledgeServer(t *testing.T, body string) (*Client, *capturedRequest) {
 	t.Helper()
 	got := &capturedRequest{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +39,7 @@ func knowledgeServer(t *testing.T, body string) (*BowrainClient, *capturedReques
 		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
-	return NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok"), got
+	return NewWorkspaceClient(srv.URL, "acme", "proj1", "tok"), got
 }
 
 func TestListConcepts(t *testing.T) {
@@ -255,7 +255,7 @@ type writeCapture struct {
 
 // knowledgeWriteServer spins up a server that records each write and replies
 // with status and body, returning a workspace-scoped client pointed at it.
-func knowledgeWriteServer(t *testing.T, status int, body string) (*BowrainClient, *writeCapture) {
+func knowledgeWriteServer(t *testing.T, status int, body string) (*Client, *writeCapture) {
 	t.Helper()
 	got := &writeCapture{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -271,7 +271,7 @@ func knowledgeWriteServer(t *testing.T, status int, body string) (*BowrainClient
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok"), got
+	return NewWorkspaceClient(srv.URL, "acme", "proj1", "tok"), got
 }
 
 func TestCreateConcept(t *testing.T) {
@@ -394,7 +394,7 @@ func TestKnowledgePropagatesServerError(t *testing.T) {
 		_, _ = w.Write([]byte(`{"error":"forbidden"}`))
 	}))
 	t.Cleanup(srv.Close)
-	c := NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	c := NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 
 	_, err := c.ListConcepts(context.Background(), ListConceptsParams{})
 	require.Error(t, err)

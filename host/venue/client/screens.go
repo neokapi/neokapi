@@ -16,12 +16,12 @@ import (
 
 // screenPath is the path of one screen route under the server base URL,
 // /api/v1/<ws>/<project>/<route>.
-func (c *BowrainClient) screenPath(route string) string {
+func (c *Client) screenPath(route string) string {
 	return strings.TrimPrefix(c.projectPrefix(), c.baseURL) + "/" + route
 }
 
 // OverviewSummary reads the project's Overview: GET /:ws/:id/map/:ref.
-func (c *BowrainClient) OverviewSummary(ctx context.Context) (*screentypes.OverviewSummaryDTO, error) {
+func (c *Client) OverviewSummary(ctx context.Context) (*screentypes.OverviewSummaryDTO, error) {
 	var out screentypes.OverviewSummaryDTO
 	if err := c.DoJSON(ctx, http.MethodGet, c.screenPath("map/"+c.ref()), nil, nil, &out); err != nil {
 		return nil, err
@@ -31,7 +31,7 @@ func (c *BowrainClient) OverviewSummary(ctx context.Context) (*screentypes.Overv
 
 // ReaderFile reads one item of the project in the Reader:
 // GET /:ws/:id/reader/:ref?item=<name>.
-func (c *BowrainClient) ReaderFile(ctx context.Context, item string) (*screentypes.ReaderFileDTO, error) {
+func (c *Client) ReaderFile(ctx context.Context, item string) (*screentypes.ReaderFileDTO, error) {
 	var out screentypes.ReaderFileDTO
 	q := url.Values{"item": {item}}
 	if err := c.DoJSON(ctx, http.MethodGet, c.screenPath("reader/"+c.ref()), q, nil, &out); err != nil {
@@ -42,7 +42,7 @@ func (c *BowrainClient) ReaderFile(ctx context.Context, item string) (*screentyp
 
 // RulesDecideView reads the questions waiting for a decision:
 // GET /:ws/:id/rules/:ref/decide.
-func (c *BowrainClient) RulesDecideView(ctx context.Context) (*screentypes.RulesDecideViewDTO, error) {
+func (c *Client) RulesDecideView(ctx context.Context) (*screentypes.RulesDecideViewDTO, error) {
 	var out screentypes.RulesDecideViewDTO
 	if err := c.DoJSON(ctx, http.MethodGet, c.screenPath("rules/"+c.ref()+"/decide"), nil, nil, &out); err != nil {
 		return nil, err
@@ -52,7 +52,7 @@ func (c *BowrainClient) RulesDecideView(ctx context.Context) (*screentypes.Rules
 
 // KeptRules reads the rules in force and who kept each:
 // GET /:ws/:id/rules/:ref/kept.
-func (c *BowrainClient) KeptRules(ctx context.Context) ([]screentypes.KeptRuleDTO, error) {
+func (c *Client) KeptRules(ctx context.Context) ([]screentypes.KeptRuleDTO, error) {
 	out := []screentypes.KeptRuleDTO{}
 	if err := c.DoJSON(ctx, http.MethodGet, c.screenPath("rules/"+c.ref()+"/kept"), nil, nil, &out); err != nil {
 		return nil, err

@@ -53,7 +53,7 @@ func TestClientServerSyncContract(t *testing.T) {
 	// the test workspace plan caps at one project, so we don't create a second.)
 
 	// 3. Push — workspace-scoped sync route /api/v1/:ws/:pid/sync/:ref/...
-	c := client.NewWorkspaceBowrainClient(ts.URL, "test", projectID, token)
+	c := client.NewWorkspaceClient(ts.URL, "test", projectID, token)
 	block := model.NewBlock("b1", "Hello, world")
 	block.Name = "greeting"
 	pushResp, err := c.Push(ctx,
@@ -122,7 +122,7 @@ func TestClientServerRouteSurface(t *testing.T) {
 // (a project with no server: block) returns a clear error instead of a
 // nil-pointer panic in projectPrefix/streamPrefix.
 func TestPushNilClientGuard(t *testing.T) {
-	var c *client.BowrainClient // nil — never connected
+	var c *client.Client // nil — never connected
 	_, err := c.Push(context.Background(),
 		map[string][]*model.Block{"x": {model.NewBlock("b1", "hi")}},
 		[]client.ItemMeta{{Name: "x", Format: "json"}},

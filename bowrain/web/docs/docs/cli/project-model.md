@@ -145,7 +145,7 @@ Only the connection coordinates sit under `bowrain:`:
 | Field      | Description                                                                  |
 | ---------- | ---------------------------------------------------------------------------- |
 | `url`      | Compound URL: `<server>/<workspace>/<project-id>` or `<server>/projects/<id>` |
-| `stream`   | Server-side stream to sync against; `$auto` auto-detects from CI / git branch |
+| `stream`   | Server-side stream to sync against; `$auto` auto-detects from CI / git branch. `--stream` and the `KAPI_STREAM` environment variable take precedence |
 | `converge` | Server-side convergence policy: `on-push` (default) or `manual`              |
 
 ### Sharing the project's context on Bowrain

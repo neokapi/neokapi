@@ -24,7 +24,7 @@ import (
 // newContextProject scaffolds a project with two named collections and one
 // bare entry, and writes a file for each — the three cases an item can be in
 // when the push asks which collection claims it.
-func newContextProject(t *testing.T) *BowrainSourceConnector {
+func newContextProject(t *testing.T) *Connector {
 	t.Helper()
 	root := t.TempDir()
 
@@ -217,7 +217,7 @@ func TestApplyPulledContext_UnownedEntryDefaultsToWorkspace(t *testing.T) {
 
 // bindCollectionVoice writes a voice profile file, reads it into the store, and
 // binds it by name at the project's default point.
-func bindCollectionVoice(t *testing.T, conn *BowrainSourceConnector, name string) {
+func bindCollectionVoice(t *testing.T, conn *Connector, name string) {
 	t.Helper()
 	root := conn.project.Root
 	rel := filepath.Join(".kapi", "voice.yaml")

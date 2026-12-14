@@ -63,7 +63,7 @@ type Remote struct {
 	token                      string
 
 	once      sync.Once
-	client    *apiclient.BowrainClient
+	client    *apiclient.Client
 	clientErr error
 
 	// oneAtATime is set once the server answers that it has no read route,
@@ -117,11 +117,11 @@ func loopback(host string) bool {
 	return false
 }
 
-// bowrainClient builds the client on first use, with the stored sign-in.
-func (r *Remote) bowrainClient() (*apiclient.BowrainClient, error) {
+// api builds the client on first use, with the stored sign-in.
+func (r *Remote) api() (*apiclient.Client, error) {
 	r.once.Do(func() {
 		if r.token != "" {
-			r.client = apiclient.NewWorkspaceBowrainClient(r.server, r.workspace, r.project, r.token)
+			r.client = apiclient.NewWorkspaceClient(r.server, r.workspace, r.project, r.token)
 			r.client.RefuseRedirectsOffServer()
 			return
 		}
@@ -137,7 +137,7 @@ func (r *Remote) bowrainClient() (*apiclient.BowrainClient, error) {
 			r.clientErr = fmt.Errorf("bowrain: the stored sign-in does not name %s: run `kapi auth login` against it (in CI, set BOWRAIN_SERVER_URL beside BOWRAIN_AUTH_TOKEN)", r.server)
 			return
 		}
-		c := apiclient.NewWorkspaceBowrainClient(r.server, r.workspace, r.project, auth.AccessToken)
+		c := apiclient.NewWorkspaceClient(r.server, r.workspace, r.project, auth.AccessToken)
 		c.RefuseRedirectsOffServer()
 		if auth.RefreshToken != "" {
 			c.SetRefreshToken(auth.RefreshToken, func(newAccess, newRefresh string) {
@@ -154,7 +154,7 @@ func (r *Remote) bowrainClient() (*apiclient.BowrainClient, error) {
 // it and records its own verdicts, so the remote is governed.
 func (r *Remote) Describe() workspace.RemoteDescriptor {
 	return workspace.RemoteDescriptor{
-		Kind: project.ContextBackendBowrain, Location: r.server + "/" + r.workspace + "/" + r.project, Governed: true,
+		Kind: project.ContextBackendVenue, Location: r.server + "/" + r.workspace + "/" + r.project, Governed: true,
 	}
 }
 
@@ -165,7 +165,7 @@ func (r *Remote) List(ctx context.Context, dir string) ([]string, error) {
 	default:
 		return nil, fmt.Errorf("bowrain: %q is not a directory of the context layout", dir)
 	}
-	c, err := r.bowrainClient()
+	c, err := r.api()
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +193,7 @@ func (r *Remote) Get(ctx context.Context, name string) ([]byte, error) {
 	if !workspace.ValidObjectName(name) && !workspace.ValidJudgementName(name) {
 		return nil, fmt.Errorf("bowrain: %q is not a name in the context layout", name)
 	}
-	c, err := r.bowrainClient()
+	c, err := r.api()
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +222,7 @@ func (r *Remote) GetMany(ctx context.Context, names []string, fn func(name strin
 	if r.oneAtATime.Load() {
 		return r.getEach(ctx, names, fn)
 	}
-	c, err := r.bowrainClient()
+	c, err := r.api()
 	if err != nil {
 		return err
 	}
@@ -288,7 +288,7 @@ func (r *Remote) Put(ctx context.Context, objs ...workspace.Object) error {
 	if len(objs) == 0 {
 		return nil
 	}
-	c, err := r.bowrainClient()
+	c, err := r.api()
 	if err != nil {
 		return err
 	}

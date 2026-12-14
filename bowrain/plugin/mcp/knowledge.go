@@ -26,7 +26,7 @@ import (
 // by an assistant reporting to a person, and a change-set id on its own gives
 // that person nothing to open. The recipe's server and workspace are what turn
 // the id into a review link, and they live on the project, not the client.
-func knowledgeClient(ctx context.Context, a *cli.App, named string) (*project.Project, *apiclient.BowrainClient, error) {
+func knowledgeClient(ctx context.Context, a *cli.App, named string) (*project.Project, *apiclient.Client, error) {
 	proj, err := loadProject(ctx, a, named)
 	if err != nil {
 		return nil, nil, err

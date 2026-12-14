@@ -17,7 +17,7 @@ import (
 )
 
 func init() {
-	host.RegisterContextRemote(project.ContextBackendBowrain, open)
+	host.RegisterContextRemote(project.ContextBackendVenue, open)
 }
 
 // open builds the remote on the project the host resolved from the recipe's

@@ -87,7 +87,7 @@ func (a *App) workspaceLocation(ctx context.Context) (string, error) {
 
 // ShareView is the Share page: the rung a project's rules reach, the place
 // they are shared through and how far apart this machine and that place were
-// at the last sync. Rung is host.ShareRungMachine or ShareRungBowrain, read
+// at the last sync. Rung is host.ShareRungMachine or ShareRungVenue, read
 // the way `kapi share --status` reads it.
 type ShareView struct {
 	Rung    string          `json:"rung"`
@@ -95,9 +95,9 @@ type ShareView struct {
 	// Rules counts the rules in force at the project's own point, the count
 	// the Overview shows. Nil when they could not be counted.
 	Rules *int `json:"rules,omitempty"`
-	// BowrainPlugin reports whether the kapi-bowrain plugin is installed,
+	// VenuePlugin reports whether the kapi-bowrain plugin is installed,
 	// which connecting a project to a Bowrain server needs.
-	BowrainPlugin bool `json:"bowrain_plugin"`
+	VenuePlugin bool `json:"bowrain_plugin"`
 	// SignedIn reports whether a sign-in on this Mac names the server the
 	// recipe connects to, read without the keychain. SignedInAs is the name,
 	// or else the email, that sign-in carries.
@@ -140,7 +140,7 @@ func (a *App) ShareView(tabID string) (*ShareView, error) {
 		out.Error = err.Error()
 		return out, nil
 	}
-	out.Rung, out.BowrainPlugin = res.Rung, res.BowrainPlugin
+	out.Rung, out.VenuePlugin = res.Rung, res.VenuePlugin
 	if res.Problem != "" {
 		out.Error = res.Problem
 	}

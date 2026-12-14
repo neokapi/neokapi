@@ -26,7 +26,7 @@ func TestCloseReportsASaveItCouldNotMakeWhileTheSyncLockIsHeld(t *testing.T) {
 	closeLockBound = 100 * time.Millisecond
 	defer func() { closeLockBound = saved }()
 
-	c := &BowrainSourceConnector{project: proj}
+	c := &Connector{project: proj}
 	got := make(chan error, 1)
 	go func() { got <- c.Close() }()
 	select {

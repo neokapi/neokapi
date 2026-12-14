@@ -17,7 +17,7 @@ import (
 // here, and what comes back is everything the cache would have said. Push and
 // pull carry the same value on answers they already owe, so the ordinary loop
 // never calls this at all.
-func (c *BowrainClient) Ref(ctx context.Context) (ref.Ref, error) {
+func (c *Client) Ref(ctx context.Context) (ref.Ref, error) {
 	if c == nil {
 		return ref.Ref{}, errors.New("bowrain: project is not connected to a server")
 	}

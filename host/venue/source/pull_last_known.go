@@ -47,7 +47,7 @@ type lastKnownOwner struct {
 }
 
 // lastKnownOwnerOf is the owner of what c pulls.
-func (c *BowrainSourceConnector) lastKnownOwnerOf() lastKnownOwner {
+func (c *Connector) lastKnownOwnerOf() lastKnownOwner {
 	return lastKnownOwner{Server: c.refs.ServerURL, Project: c.refs.ProjectID, Stream: heldStream(c.stream)}
 }
 
@@ -66,7 +66,7 @@ type lastKnownFile struct {
 
 // lastKnownPath is where the last known translations of stream are kept: the
 // path the pull was given, or a file in the checkout's sync state.
-func (c *BowrainSourceConnector) lastKnownPath(given string) string {
+func (c *Connector) lastKnownPath(given string) string {
 	if given != "" {
 		return given
 	}

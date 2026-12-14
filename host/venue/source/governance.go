@@ -35,7 +35,7 @@ import (
 //   - A declined source approval drops the project's approval record, so the
 //     source is unapproved here too and the approval is not sent again.
 //   - Every other refusal applies to the units the venue named.
-func (c *BowrainSourceConnector) retireRefusedVerdicts(ctx context.Context, report *venue.PushGovernance) (int, error) {
+func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.PushGovernance) (int, error) {
 	if report == nil || report.Empty() {
 		return 0, nil
 	}

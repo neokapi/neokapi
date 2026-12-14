@@ -235,7 +235,7 @@ func newProjectTerms(t *testing.T) *terms.SQLiteStore {
 // store and the recorded baseline.
 func pullInto(t *testing.T, srv *httptest.Server) (*terms.SQLiteStore, *bproject.ConceptBaseline) {
 	t.Helper()
-	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	tb := newProjectTerms(t)
 	res, baseline, err := PullConcepts(context.Background(), client, tb, false)
 	require.NoError(t, err)
@@ -257,7 +257,7 @@ func editConcept(t *testing.T, tb terms.Store, conceptID string, mutate func(*te
 
 func TestPullConceptsWritesTermsAndBaseline(t *testing.T) {
 	srv, _ := conceptSyncServer(t)
-	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	tb := newProjectTerms(t)
 
 	res, baseline, err := PullConcepts(context.Background(), client, tb, false)
@@ -293,7 +293,7 @@ func TestPullConceptsWritesTermsAndBaseline(t *testing.T) {
 
 func TestPullConceptsDryRunWritesNothing(t *testing.T) {
 	srv, _ := conceptSyncServer(t)
-	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	tb := newProjectTerms(t)
 
 	res, baseline, err := PullConcepts(context.Background(), client, tb, true)
@@ -329,7 +329,7 @@ func TestPlanConceptsOrdinaryEditAppliesDirectly(t *testing.T) {
 		c.Definition = "Primary call to action."
 	})
 
-	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	edits, err := PlanConcepts(context.Background(), client, tb, baseline, "")
 	require.NoError(t, err)
 	require.NotNil(t, edits)
@@ -365,7 +365,7 @@ func TestPlanConceptsGovernedEditProposesChangeSet(t *testing.T) {
 		}
 	})
 
-	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	edits, err := PlanConcepts(context.Background(), client, tb, baseline, "terms-ref-1")
 	require.NoError(t, err)
 	require.NotNil(t, edits)
@@ -398,7 +398,7 @@ func TestPlanConceptsUnchangedIsNil(t *testing.T) {
 	srv, _ := conceptSyncServer(t)
 	tb, baseline := pullInto(t, srv)
 
-	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	edits, err := PlanConcepts(context.Background(), client, tb, baseline, "")
 	require.NoError(t, err)
 	assert.Nil(t, edits, "no local edit plans nothing")
@@ -416,7 +416,7 @@ func TestPlanConceptsNewConceptCreatesDirectly(t *testing.T) {
 		Terms:      []termtypes.Term{{Text: "Widget", Locale: "en", Status: model.TermProposed}},
 	}))
 
-	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	edits, err := PlanConcepts(context.Background(), client, tb, baseline, "")
 	require.NoError(t, err)
 	require.NotNil(t, edits)
@@ -519,7 +519,7 @@ func TestConceptPull_BaselineSurvivesConnectorCloseThenPushReadsIt(t *testing.T)
 // (HasTerms) rather than a stat of a terms file.
 func TestPlanConceptsWithoutTermsSkips(t *testing.T) {
 	srv, _ := conceptSyncServer(t)
-	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 
 	edits, err := PlanConcepts(context.Background(), client, nil, nil, "")
 	require.NoError(t, err)

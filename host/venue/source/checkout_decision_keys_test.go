@@ -11,7 +11,7 @@ import (
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 )
 
 // A checkout's records name a block by the key its reader gives it, and a push
@@ -23,7 +23,7 @@ import (
 
 const keyedItem = "locales/en.json"
 
-func keyedCheckout(t *testing.T, srv *refServer) *BowrainSourceConnector {
+func keyedCheckout(t *testing.T, srv *refServer) *Connector {
 	t.Helper()
 	return checkoutOf(t, srv, "en-US", map[string]string{
 		keyedItem: `{"greeting": "Hello there", "farewell": "Goodbye now"}` + "\n",
@@ -39,7 +39,7 @@ func TestPush_SendsACheckoutDecisionUnderTheKeyItFiledTheBlockBy(t *testing.T) {
 	up(t, conn)
 	record := approveFrench(t, conn, keyedItem, "greeting")
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 
 	filed := filedAs(t, conn, keyedItem, "greeting")
@@ -78,7 +78,7 @@ func TestPull_FilesAVenueDecisionUnderTheCheckoutsKey(t *testing.T) {
 		DecidedBy: "reviewer@example.test", Updated: "2026-10-06T10:00:00Z",
 	}}
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Equal(t, 1, res.DecisionsStaged)
 

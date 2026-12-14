@@ -39,7 +39,7 @@ type RecipeChangeOutcome struct {
 // A failure here never fails the pull. The recipe is a decision waiting to be
 // reviewed in git; content is the work. A change the recipe could not take
 // stays pending on the venue for the next pull.
-func (c *BowrainSourceConnector) applyPendingRecipeChanges(ctx context.Context) []RecipeChangeOutcome {
+func (c *Connector) applyPendingRecipeChanges(ctx context.Context) []RecipeChangeOutcome {
 	if c.client == nil || c.project == nil {
 		return nil
 	}

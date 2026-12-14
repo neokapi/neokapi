@@ -47,7 +47,7 @@ func TestPullConceptsAsksForTheProjectsTerms(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	ctx := t.Context()
-	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	tb := newProjectTerms(t)
 	// A concept of the checkout's own, which no pull brought.
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-local", Terms: []termtypes.Term{{Text: "workbench", Locale: "en", Status: model.TermApproved}}}))

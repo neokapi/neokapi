@@ -11,7 +11,7 @@ import (
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 	"github.com/stretchr/testify/assert"
@@ -245,7 +245,7 @@ func TestPush_DryRunAndUpToDate(t *testing.T) {
 	conn := newPullTestConnector(t, srv, []string{"fr"}, 0)
 	defer conn.Close()
 
-	dry, err := conn.Push(context.Background(), bowrainconn.PushOptions{DryRun: true})
+	dry, err := conn.Push(context.Background(), venueconn.PushOptions{DryRun: true})
 	require.NoError(t, err)
 	assert.Equal(t, 2, dry.BlocksPushed)
 	assert.Equal(t, 1, dry.FilesScanned)
@@ -254,7 +254,7 @@ func TestPush_DryRunAndUpToDate(t *testing.T) {
 	seedCacheFromScan(t, conn.project, conn.formatReg, nil)
 	conn.cache = bproject.LoadSyncCache(conn.project.Layout)
 
-	res, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	res, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Zero(t, res.BlocksPushed)
 	assert.Equal(t, 1, res.FilesScanned)

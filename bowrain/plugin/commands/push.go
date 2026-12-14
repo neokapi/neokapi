@@ -90,7 +90,7 @@ func (e *PushAutomationError) Unwrap() error { return e.Err }
 //
 // The returned report is nil only when nothing was pushed. A failed
 // automation returns a *PushAutomationError. The caller owns conn.
-func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.BowrainSourceConnector, opts transfer.PushOptions) (*PushReport, error) {
+func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connector, opts transfer.PushOptions) (*PushReport, error) {
 	if err := runLocalAutomations(cmd, proj, project.HookPrePush); err != nil {
 		return nil, &PushAutomationError{Trigger: project.HookPrePush, Err: err}
 	}

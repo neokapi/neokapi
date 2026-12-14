@@ -10414,7 +10414,7 @@ export class SetTermStatusRequest {
 /**
  * ShareView is the Share page: the rung a project's rules reach, the place
  * they are shared through and how far apart this machine and that place were
- * at the last sync. Rung is host.ShareRungMachine or ShareRungBowrain, read
+ * at the last sync. Rung is host.ShareRungMachine or ShareRungVenue, read
  * the way `kapi share --status` reads it.
  */
 export class ShareView {
@@ -10448,7 +10448,7 @@ export class ShareView {
         }
         if (!("bowrain_plugin" in $$source)) {
             /**
-             * BowrainPlugin reports whether the kapi-bowrain plugin is installed,
+             * VenuePlugin reports whether the kapi-bowrain plugin is installed,
              * which connecting a project to a Bowrain server needs.
              * @member
              * @type {boolean}

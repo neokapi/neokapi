@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,7 +49,7 @@ func TestConfirmIngest(t *testing.T) {
 			body:      map[string]any{"status": "completed", "total": 1, "completed": 1},
 			httpCode:  http.StatusOK,
 			pushID:    "push-1",
-			wantState: bowrainconn.IngestApplied,
+			wantState: venueconn.IngestApplied,
 		},
 		{
 			name: "ingest failed is an error, not a state",
@@ -74,21 +74,21 @@ func TestConfirmIngest(t *testing.T) {
 			body:      map[string]any{"status": "in_progress", "total": 4, "completed": 1, "in_progress": 3},
 			httpCode:  http.StatusOK,
 			pushID:    "push-3",
-			wantState: bowrainconn.IngestApplied,
+			wantState: venueconn.IngestApplied,
 		},
 		{
 			name:      "a translation job failing after the ingest landed is not the ingest failing",
 			body:      map[string]any{"status": "completed", "total": 3, "completed": 1, "failed": 2},
 			httpCode:  http.StatusOK,
 			pushID:    "push-4",
-			wantState: bowrainconn.IngestApplied,
+			wantState: venueconn.IngestApplied,
 		},
 		{
 			name:      "a server that cannot be asked is unknown, not failed",
 			body:      nil,
 			httpCode:  http.StatusServiceUnavailable,
 			pushID:    "push-5",
-			wantState: bowrainconn.IngestUnknown,
+			wantState: venueconn.IngestUnknown,
 		},
 		{
 			name:      "the unchanged fast path has nothing to confirm",
@@ -127,6 +127,6 @@ func TestConfirmIngest_NamesTheVoiceProfilesTheVenueLeft(t *testing.T) {
 
 	state, _, parts, err := c.confirmIngest(t.Context(), "push-voice")
 	require.NoError(t, err)
-	assert.Equal(t, bowrainconn.IngestApplied, state)
+	assert.Equal(t, venueconn.IngestApplied, state)
 	assert.Equal(t, []string{"Acme Voice"}, parts.VoiceLeft)
 }

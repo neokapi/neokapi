@@ -9,7 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 )
 
@@ -37,7 +37,7 @@ func TestPull_ARejectionKeepsItsReasons(t *testing.T) {
 	proj := decisionsProject(t, srv.Server, projectID)
 	conn := decisionsConnector(t, a, proj, srv.Server, projectID)
 
-	res, err := conn.Pull(context.Background(), bowrainconn.PullOptions{})
+	res, err := conn.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Equal(t, 1, res.DecisionsStaged)
 

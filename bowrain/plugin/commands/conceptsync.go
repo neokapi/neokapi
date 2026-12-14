@@ -165,7 +165,7 @@ const conceptPushOrigin = "kapi-push/concepts"
 //
 // tb is the project's terms store, handed in rather than opened: it is a schema
 // of the project's one store, and the handle belongs to the caller's App.
-func PullConcepts(ctx context.Context, client *apiclient.BowrainClient, tb terms.Store, dryRun bool) (*PullConceptsResult, *bproject.ConceptBaseline, error) {
+func PullConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store, dryRun bool) (*PullConceptsResult, *bproject.ConceptBaseline, error) {
 	concepts, kept, err := fetchServerConcepts(ctx, client)
 	if err != nil {
 		return nil, nil, err
@@ -206,7 +206,7 @@ func PullConcepts(ctx context.Context, client *apiclient.BowrainClient, tb terms
 // recipe-owned (the local store is the authority) so the only thing a push
 // needs from the server is what it already holds, to avoid proposing something
 // twice. That is a re-askable fact, not state the client must have persisted.
-func fetchServerConcepts(ctx context.Context, client *apiclient.BowrainClient) ([]termtypes.Concept, []termtypes.ConceptRelation, error) {
+func fetchServerConcepts(ctx context.Context, client *apiclient.Client) ([]termtypes.Concept, []termtypes.ConceptRelation, error) {
 	known := map[string]bool{}
 	var (
 		concepts   []termtypes.Concept
@@ -281,7 +281,7 @@ func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termty
 // fetchConceptRelations fetches the typed relations touching every concept in
 // conceptIDs using a bounded parallel fan-out, de-duplicated by relation ID and
 // sorted by ID so the pull stays deterministic despite the concurrent fetch.
-func fetchConceptRelations(ctx context.Context, client *apiclient.BowrainClient, conceptIDs []string) ([]termtypes.ConceptRelation, error) {
+func fetchConceptRelations(ctx context.Context, client *apiclient.Client, conceptIDs []string) ([]termtypes.ConceptRelation, error) {
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(conceptPullRelationConcurrency)
 
@@ -390,7 +390,7 @@ func conceptInfoToConcept(ci apiclient.ConceptInfo) termtypes.Concept {
 // carried on the proposal. The plan is a DIFF against the baseline, so a
 // workspace whose terminology moved since makes every governed op a proposal
 // about a state that no longer exists, and the server refuses the push.
-func PlanConcepts(ctx context.Context, client *apiclient.BowrainClient, tb terms.Store, baseline *bproject.ConceptBaseline, expectedTerms string) (*apiclient.TermsEdits, error) {
+func PlanConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store, baseline *bproject.ConceptBaseline, expectedTerms string) (*apiclient.TermsEdits, error) {
 	if tb == nil {
 		return nil, nil
 	}
@@ -911,7 +911,7 @@ func PullProjectConcepts(ctx context.Context, proj *bproject.Project, dryRun boo
 // is a failure and must be returned as one. Swallowed with `return nil, nil`,
 // it lets a push carry every block and none of the terminology while reporting
 // success.
-func knowledgeClient(proj *bproject.Project) (*apiclient.BowrainClient, error) {
+func knowledgeClient(proj *bproject.Project) (*apiclient.Client, error) {
 	if bproject.LoadSyncCache(proj.Layout).ClaimToken != "" {
 		return nil, nil
 	}
