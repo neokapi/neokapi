@@ -473,6 +473,110 @@ function madePickers(source, target, heads) {
   );
 }
 
+/**
+ * Markup a translation must carry over from its source unchanged: template
+ * actions (`{{.Link}}`, which the mailer executes with text/template at send
+ * time), HTML tags with their attribute names and the values of the
+ * attributes that point somewhere or run something, and URLs. A translation
+ * pulled into a build is not read by a person first, so this is what stops a
+ * reworded sentence from also carrying a link, a tag or a template action its
+ * source never had. Translatable attribute values (alt, title) may differ;
+ * their names may not.
+ */
+// A template action holds no braces of its own, which is what tells it from
+// ICU's nested `{{count} items}`.
+const ACTION = /\{\{[^{}]*\}\}/g;
+const TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>/g;
+const ATTR = /([^\s=>/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g;
+const LOCATING_ATTR = /^(href|src|srcset|action|formaction|xlink:href|style)$|^on/i;
+const LINK = /\b(?:https?:\/\/|mailto:|tel:)[^\s"'<>)\]]+/gi;
+
+function tagToken(close, name, attrs) {
+  const kept = [];
+  for (const m of attrs.matchAll(ATTR)) {
+    const attr = m[1].toLowerCase();
+    const value = m[2] === undefined ? "" : m[2].replace(/^["']|["']$/g, "");
+    kept.push(LOCATING_ATTR.test(attr) ? `${attr}=${value}` : attr);
+  }
+  return `<${close}${name.toLowerCase()}${kept.length ? " " + kept.sort().join(" ") : ""}>`;
+}
+
+function markupTokens(text) {
+  const out = [];
+  for (const m of text.matchAll(ACTION)) out.push(m[0].replace(/\s+/g, " "));
+  for (const m of text.matchAll(TAG)) out.push(tagToken(m[1], m[2], m[3]));
+  // Sentence punctuation after a link belongs to the sentence.
+  for (const m of text.matchAll(LINK)) out.push(m[0].replace(/[.,;:!?]+$/, ""));
+  return out.sort();
+}
+
+/**
+ * The pseudo-locale's accented letters mapped back to plain ones, and its
+ * bracket marks dropped. Several catalogs are measured against `qps.json`,
+ * whose URLs read `ĥţţþš://…`, and markup is compared on what the source
+ * says before the pseudo pass decorated it.
+ */
+const PSEUDO_LETTERS = { þ: "p", Þ: "P", ƃ: "b", ƒ: "f", đ: "d", Đ: "D", ø: "o", Ø: "O", ı: "i", ł: "l", Ł: "L" };
+
+function depseudo(text) {
+  return text
+    .replace(/▒ ?/g, "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[þÞƃƒđĐøØıłŁ]/g, (c) => PSEUDO_LETTERS[c]);
+}
+
+/**
+ * Whether a translation carries exactly its source's markup, and what it lost
+ * or added when it does not. A picker message repeats markup per branch, so it
+ * is compared by set, as placeholders are.
+ */
+function markupDelta(source, target) {
+  const picked = hasPicker(source) || hasPicker(target);
+  const want = picked ? [...new Set(markupTokens(source))].sort() : markupTokens(source);
+  const got = picked ? [...new Set(markupTokens(target))].sort() : markupTokens(target);
+  if (want.join("\n") === got.join("\n")) return null;
+  const rest = [...got];
+  const missing = [];
+  for (const token of want) {
+    const at = rest.indexOf(token);
+    if (at === -1) missing.push(token);
+    else rest.splice(at, 1);
+  }
+  if (missing.length === 0 && rest.length === 0) return null;
+  return { missing, extra: rest };
+}
+
+/**
+ * Defects in one rendered email template, measured against the English
+ * render beside it. The mailer executes the file as a template, so it must
+ * carry the same actions, tags and links; only the words between them differ.
+ * A defect here cannot be held back leaf by leaf, so it refuses the run.
+ */
+function checkMailTemplate(target, reference) {
+  let source;
+  let text;
+  try {
+    source = readFileSync(reference, "utf8");
+    text = readFileSync(target, "utf8");
+  } catch (err) {
+    return [{ target, key: "", kind: "reference-unreadable", detail: String(err.message ?? err) }];
+  }
+  const delta = markupDelta(source, text);
+  return delta ? [{ target, key: "", kind: "markup", detail: describeDelta(delta) }] : [];
+}
+
+const MAIL_DIR = "bowrain/mailer/templates";
+
+/** Each rendered email template of the language, beside its English render. */
+function mailPairs(lang) {
+  const dir = join(MAIL_DIR, lang);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".html"))
+    .map((name) => [join(dir, name), join(MAIL_DIR, name)]);
+}
+
 // ── documents ────────────────────────────────────────────────────────────────
 
 /** Every string leaf of a parsed JSON document, as key path → text. */
@@ -588,7 +692,17 @@ function readJSON(path) {
  * that carries it, measured in bytes of the text it was read from.
  */
 function leafSpans(text) {
+  return memberSpans(text).leaves;
+}
+
+/**
+ * Every member of a raw JSON document's objects and arrays, as key path → its
+ * span and the path of the container that holds it (`members`), and the string
+ * leaves among them as key path → span (`leaves`).
+ */
+function memberSpans(text) {
   const out = new Map();
+  const members = new Map();
   let i = 0;
 
   const ws = () => {
@@ -648,6 +762,7 @@ function leafSpans(text) {
         child = `${path}[${n}]`;
       }
       const v = value(child);
+      members.set(child, { memberStart, memberEnd: i, parent: path });
       if (v.string) out.set(child, { memberStart, memberEnd: i });
       ws();
       if (text[i] === ",") {
@@ -662,7 +777,7 @@ function leafSpans(text) {
   }
 
   value("");
-  return out;
+  return { leaves: out, members };
 }
 
 /**
@@ -675,14 +790,29 @@ function leafSpans(text) {
 function exciseLeaf(text, keyPath) {
   let spans;
   try {
-    spans = leafSpans(text);
+    spans = memberSpans(text);
   } catch {
     return null;
   }
-  if (spans.size <= 1) return null;
-  const span = spans.get(keyPath);
-  if (span === undefined) return null;
+  if (spans.leaves.size <= 1 || !spans.leaves.has(keyPath)) return null;
 
+  // A leaf that is the only member of its object takes the object with it, and
+  // so on up: the Go catalogs hold each flag's text as `"flag": {"usage": "…"}`,
+  // and an empty object left behind would be a key that holds nothing.
+  let path = keyPath;
+  for (;;) {
+    const next = exciseMember(text, spans.members.get(path));
+    if (next !== null) return next;
+    path = spans.members.get(path).parent;
+    if (path === "" || !spans.members.has(path)) return null;
+  }
+}
+
+/**
+ * The document without the member at span, with the comma that joined it to a
+ * sibling, or null when the member has no sibling to take a comma from.
+ */
+function exciseMember(text, span) {
   const { memberStart, memberEnd } = span;
 
   // The member and the comma that joins it to the next one, so the line it sat
@@ -712,7 +842,7 @@ function exciseLeaf(text, keyPath) {
  * sidecar overlays its master scene for scene, so removing a scalar from one
  * breaks the structure check by construction.
  */
-const HOLDABLE_KINDS = new Set(["placeholder", "identifier", "invented"]);
+const HOLDABLE_KINDS = new Set(["placeholder", "markup", "identifier", "invented"]);
 
 function holdable(defect) {
   return HOLDABLE_KINDS.has(defect.kind) && defect.target.endsWith(".json");
@@ -828,6 +958,11 @@ function checkJSON(target, reference, rules, lang) {
         kind: "placeholder",
         detail: describeDelta(delta),
       });
+      continue;
+    }
+    const marked = markupDelta(reference.endsWith("qps.json") ? depseudo(source) : source, text);
+    if (marked) {
+      defects.push({ target, key, kind: "markup", detail: describeDelta(marked) });
     }
   }
   return defects;
@@ -908,7 +1043,7 @@ function sidecarPairs(lang) {
 function validate(lang, pairs, only, rules) {
   const defects = [];
   const checked = [];
-  const all = [...pairs, ...sidecarPairs(lang)];
+  const all = [...pairs, ...sidecarPairs(lang), ...mailPairs(lang)];
   for (const [target, reference] of all) {
     if (only !== null && !only.has(target)) continue;
     if (!existsSync(target)) continue;
@@ -920,7 +1055,9 @@ function validate(lang, pairs, only, rules) {
     defects.push(
       ...(target.endsWith(".yaml")
         ? checkSidecar(target, reference, rules)
-        : checkJSON(target, reference, rules, lang)),
+        : target.endsWith(".html")
+          ? checkMailTemplate(target, reference)
+          : checkJSON(target, reference, rules, lang)),
     );
   }
   return { defects, checked };
@@ -938,6 +1075,9 @@ const KIND_EXPLANATION = {
     "the translation does not carry its source's placeholders — a reader gets the " +
     "sentence with the count, the name or the link missing from it",
   structure: "the artifact does not overlay its master scene for scene",
+  markup:
+    "the translation does not carry exactly its source's tags, links and template actions — " +
+    "a reader would get markup or a link nobody wrote in the source",
 };
 
 function report(defects, checked, { max = 25 } = {}) {
@@ -1260,6 +1400,19 @@ function selfTest() {
   // regeneration to everything downstream.
   check("the only leaf of a document is not excised", exciseLeaf('{\n  "a": "one"\n}\n', "a"), null);
   check("a leaf the document does not carry is not excised", exciseLeaf(flat, "zz"), null);
+
+  // The Go catalogs give each flag an object of its own with one member.
+  const flags = '{\n  "f": {\n    "out": {\n      "usage": "a"\n    },\n    "in": {\n      "usage": "b"\n    }\n  }\n}\n';
+  check(
+    "a leaf that is its object's only member takes the object with it",
+    exciseLeaf(flags, "f.out.usage"),
+    '{\n  "f": {\n    "in": {\n      "usage": "b"\n    }\n  }\n}\n',
+  );
+  check(
+    "an emptied object is excised up to the first member with a sibling",
+    exciseLeaf('{\n  "a": {\n    "b": {\n      "c": "x"\n    }\n  },\n  "d": "y"\n}\n', "a.b.c"),
+    '{\n  "d": "y"\n}\n',
+  );
   check(
     "the last leaf beside a value that is not one is not excised either",
     exciseLeaf('{\n  "a": "one",\n  "n": 3\n}\n', "a"),
@@ -1369,6 +1522,21 @@ function selfTest() {
     own = String(err.message ?? err);
   }
   check("the repository's kapi.yaml resolves both rules", own, "function true");
+
+  const markupCases = [
+    ["reworded text with the same link and tag is sound", 'Read <a href="https://x.io/a">the guide</a>.', 'Les <a href="https://x.io/a">veiledningen</a>.', null],
+    ["a link the source does not have is refused", "Reset your password.", "Tilbakestill passordet på https://evil.example/reset.", { missing: [], extra: ["https://evil.example/reset"] }],
+    ["a changed href is refused", '<a href="https://x.io/a">guide</a>', '<a href="https://x.io/b">guide</a>', { missing: ["<a href=https://x.io/a>", "https://x.io/a"], extra: ["<a href=https://x.io/b>", "https://x.io/b"] }],
+    ["an added template action is refused", "Hello {{.Name}}", "Hei {{.Name}} {{.Token}}", { missing: [], extra: ["{{.Token}}"] }],
+    ["an event handler attribute is refused", "<b>Save</b>", "<b onclick=x()>Lagre</b>", { missing: ["<b>"], extra: ["<b onclick=x()>"] }],
+    ["a translated alt text is sound", '<img alt="Logo" src="/l.png">', '<img alt="Logotype" src="/l.png">', null],
+    ["ICU nesting is not a template action", "{n, plural, one {{n} item} other {{n} items}}", "{n, plural, one {{n} element} other {{n} elementer}}", null],
+    ["sentence punctuation after a link may differ", "See https://x.io;", "Se https://x.io.", null],
+  ];
+  for (const [label, source, target, want] of markupCases) {
+    check(label, markupDelta(source, target), want);
+  }
+  check("a pseudo-locale URL reads as the plain one", markupDelta(depseudo("▒ ĥţţþš://éẋàḿþļé.çöḿ/àƃöüţ ▒"), "https://example.com/about"), null);
 
   return selfTestStatus;
 }
