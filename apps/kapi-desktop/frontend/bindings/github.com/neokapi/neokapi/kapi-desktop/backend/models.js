@@ -1553,87 +1553,6 @@ export class AvailablePlugin {
 }
 
 /**
- * BowrainPreviewAnswer is one part of the project as the server shows it,
- * or the server's refusal. Exactly one of the part fields is set when
- * Refusal is nil.
- */
-export class BowrainPreviewAnswer {
-    /**
-     * Creates a new BowrainPreviewAnswer instance.
-     * @param {Partial<BowrainPreviewAnswer>} [$$source = {}] - The source object to create the BowrainPreviewAnswer.
-     */
-    constructor($$source = {}) {
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {screentypes$0.OverviewSummaryDTO | null | undefined}
-             */
-            this["overview"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {screentypes$0.ReaderFileDTO | null | undefined}
-             */
-            this["reader"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {screentypes$0.RulesDecideViewDTO | null | undefined}
-             */
-            this["decide"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {screentypes$0.KeptRuleDTO[] | undefined}
-             */
-            this["kept"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {PreviewRefusal | null | undefined}
-             */
-            this["refusal"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new BowrainPreviewAnswer instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {BowrainPreviewAnswer}
-     */
-    static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType26;
-        const $$createField1_0 = $$createType28;
-        const $$createField2_0 = $$createType30;
-        const $$createField3_0 = $$createType32;
-        const $$createField4_0 = $$createType34;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("overview" in $$parsedSource) {
-            $$parsedSource["overview"] = $$createField0_0($$parsedSource["overview"]);
-        }
-        if ("reader" in $$parsedSource) {
-            $$parsedSource["reader"] = $$createField1_0($$parsedSource["reader"]);
-        }
-        if ("decide" in $$parsedSource) {
-            $$parsedSource["decide"] = $$createField2_0($$parsedSource["decide"]);
-        }
-        if ("kept" in $$parsedSource) {
-            $$parsedSource["kept"] = $$createField3_0($$parsedSource["kept"]);
-        }
-        if ("refusal" in $$parsedSource) {
-            $$parsedSource["refusal"] = $$createField4_0($$parsedSource["refusal"]);
-        }
-        return new BowrainPreviewAnswer(/** @type {Partial<BowrainPreviewAnswer>} */($$parsedSource));
-    }
-}
-
-/**
  * BrowsePathFilter mirrors the schema-form host's SchemaFormFileFilter.
  * Extensions is a space-delimited glob list, e.g. "*.tmx" or "*.html *.htm".
  */
@@ -1749,7 +1668,7 @@ export class BrowsePathRequest {
      * @returns {BrowsePathRequest}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType36;
+        const $$createField5_0 = $$createType26;
         const $$createField6_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("filters" in $$parsedSource) {
@@ -1795,7 +1714,7 @@ export class ChannelMapResult {
      * @returns {ChannelMapResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType38;
+        const $$createField0_0 = $$createType28;
         const $$createField1_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("channels" in $$parsedSource) {
@@ -1934,7 +1853,7 @@ export class CheckFileResult {
      * @returns {CheckFileResult}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType40;
+        const $$createField1_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("findings" in $$parsedSource) {
             $$parsedSource["findings"] = $$createField1_0($$parsedSource["findings"]);
@@ -2023,8 +1942,8 @@ export class CheckRunResult {
      */
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType6;
-        const $$createField5_0 = $$createType42;
-        const $$createField6_0 = $$createType44;
+        const $$createField5_0 = $$createType32;
+        const $$createField6_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("did_not_run" in $$parsedSource) {
             $$parsedSource["did_not_run"] = $$createField2_0($$parsedSource["did_not_run"]);
@@ -2103,8 +2022,8 @@ export class CollectionStatus {
      * @returns {CollectionStatus}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType45;
-        const $$createField3_0 = $$createType45;
+        const $$createField2_0 = $$createType35;
+        const $$createField3_0 = $$createType35;
         const $$createField4_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("coverage" in $$parsedSource) {
@@ -2466,7 +2385,7 @@ export class ContextCheckRun {
     static createFrom($$source = {}) {
         const $$createField4_0 = $$createType6;
         const $$createField10_0 = $$createType6;
-        const $$createField11_0 = $$createType47;
+        const $$createField11_0 = $$createType37;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField4_0($$parsedSource["files"]);
@@ -2742,7 +2661,7 @@ export class ContextFeed {
      * @returns {ContextFeed}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType49;
+        const $$createField1_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("groups" in $$parsedSource) {
             $$parsedSource["groups"] = $$createField1_0($$parsedSource["groups"]);
@@ -2955,12 +2874,12 @@ export class ContextFeedEntry {
     static createFrom($$source = {}) {
         const $$createField6_0 = $$createType6;
         const $$createField7_0 = $$createType20;
-        const $$createField8_0 = $$createType50;
-        const $$createField9_0 = $$createType52;
-        const $$createField10_0 = $$createType54;
-        const $$createField11_0 = $$createType55;
+        const $$createField8_0 = $$createType40;
+        const $$createField9_0 = $$createType42;
+        const $$createField10_0 = $$createType44;
+        const $$createField11_0 = $$createType45;
         const $$createField19_0 = $$createType6;
-        const $$createField21_0 = $$createType57;
+        const $$createField21_0 = $$createType47;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("contested_by" in $$parsedSource) {
             $$parsedSource["contested_by"] = $$createField6_0($$parsedSource["contested_by"]);
@@ -3196,8 +3115,8 @@ export class ContextFeedGroup {
      */
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType20;
-        const $$createField21_0 = $$createType59;
-        const $$createField22_0 = $$createType61;
+        const $$createField21_0 = $$createType49;
+        const $$createField22_0 = $$createType51;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("actor" in $$parsedSource) {
             $$parsedSource["actor"] = $$createField2_0($$parsedSource["actor"]);
@@ -3331,10 +3250,10 @@ export class ContextGovernsResult {
      * @returns {ContextGovernsResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType62;
-        const $$createField1_0 = $$createType64;
-        const $$createField2_0 = $$createType66;
-        const $$createField4_0 = $$createType68;
+        const $$createField0_0 = $$createType52;
+        const $$createField1_0 = $$createType54;
+        const $$createField2_0 = $$createType56;
+        const $$createField4_0 = $$createType58;
         const $$createField5_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("point" in $$parsedSource) {
@@ -3483,10 +3402,10 @@ export class ContextLivesResult {
      * @returns {ContextLivesResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType62;
-        const $$createField1_0 = $$createType70;
-        const $$createField2_0 = $$createType72;
-        const $$createField3_0 = $$createType74;
+        const $$createField0_0 = $$createType52;
+        const $$createField1_0 = $$createType60;
+        const $$createField2_0 = $$createType62;
+        const $$createField3_0 = $$createType64;
         const $$createField5_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("point" in $$parsedSource) {
@@ -3763,8 +3682,8 @@ export class ContextRelatesResult {
      * @returns {ContextRelatesResult}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType76;
-        const $$createField4_0 = $$createType78;
+        const $$createField2_0 = $$createType66;
+        const $$createField4_0 = $$createType68;
         const $$createField5_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("occurrences" in $$parsedSource) {
@@ -4015,8 +3934,8 @@ export class ContextSearchResult {
      * @returns {ContextSearchResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType80;
-        const $$createField1_0 = $$createType74;
+        const $$createField0_0 = $$createType70;
+        const $$createField1_0 = $$createType64;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("answer" in $$parsedSource) {
             $$parsedSource["answer"] = $$createField0_0($$parsedSource["answer"]);
@@ -4284,7 +4203,7 @@ export class ContextVoiceEditDTO {
      * @returns {ContextVoiceEditDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType82;
+        const $$createField1_0 = $$createType72;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("changes" in $$parsedSource) {
             $$parsedSource["changes"] = $$createField1_0($$parsedSource["changes"]);
@@ -4336,8 +4255,8 @@ export class ContextWidenCoverage {
      * @returns {ContextWidenCoverage}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType84;
-        const $$createField1_0 = $$createType86;
+        const $$createField0_0 = $$createType74;
+        const $$createField1_0 = $$createType76;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("examined" in $$parsedSource) {
             $$parsedSource["examined"] = $$createField0_0($$parsedSource["examined"]);
@@ -4606,13 +4525,13 @@ export class ContextWidenPreview {
      * @returns {ContextWidenPreview}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType55;
-        const $$createField2_0 = $$createType55;
-        const $$createField3_0 = $$createType50;
-        const $$createField4_0 = $$createType88;
-        const $$createField5_0 = $$createType90;
-        const $$createField6_0 = $$createType92;
-        const $$createField7_0 = $$createType93;
+        const $$createField1_0 = $$createType45;
+        const $$createField2_0 = $$createType45;
+        const $$createField3_0 = $$createType40;
+        const $$createField4_0 = $$createType78;
+        const $$createField5_0 = $$createType80;
+        const $$createField6_0 = $$createType82;
+        const $$createField7_0 = $$createType83;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("from" in $$parsedSource) {
             $$parsedSource["from"] = $$createField1_0($$parsedSource["from"]);
@@ -4821,8 +4740,8 @@ export class ConvergePlan {
      * @returns {ConvergePlan}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType94;
-        const $$createField5_0 = $$createType96;
+        const $$createField0_0 = $$createType84;
+        const $$createField5_0 = $$createType86;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plan" in $$parsedSource) {
             $$parsedSource["plan"] = $$createField0_0($$parsedSource["plan"]);
@@ -5228,10 +5147,10 @@ export class DesktopFinding {
      * @returns {DesktopFinding}
      */
     static createFrom($$source = {}) {
-        const $$createField13_0 = $$createType97;
-        const $$createField14_0 = $$createType99;
-        const $$createField15_0 = $$createType100;
-        const $$createField16_0 = $$createType100;
+        const $$createField13_0 = $$createType87;
+        const $$createField14_0 = $$createType89;
+        const $$createField15_0 = $$createType90;
+        const $$createField16_0 = $$createType90;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("position" in $$parsedSource) {
             $$parsedSource["position"] = $$createField13_0($$parsedSource["position"]);
@@ -5516,7 +5435,7 @@ export class EntityMappingDTO {
      * @returns {EntityMappingDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType102;
+        const $$createField2_0 = $$createType92;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("values" in $$parsedSource) {
             $$parsedSource["values"] = $$createField2_0($$parsedSource["values"]);
@@ -5745,7 +5664,7 @@ export class ExtractResult {
      * @returns {ExtractResult}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType104;
+        const $$createField2_0 = $$createType94;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("skipped" in $$parsedSource) {
             $$parsedSource["skipped"] = $$createField2_0($$parsedSource["skipped"]);
@@ -5960,7 +5879,7 @@ export class FlowInfo {
      */
     static createFrom($$source = {}) {
         const $$createField5_0 = $$createType6;
-        const $$createField8_0 = $$createType106;
+        const $$createField8_0 = $$createType96;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField5_0($$parsedSource["steps"]);
@@ -6255,7 +6174,7 @@ export class FormatPresetInfo {
      * @returns {FormatPresetInfo}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType107;
+        const $$createField3_0 = $$createType97;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("config" in $$parsedSource) {
             $$parsedSource["config"] = $$createField3_0($$parsedSource["config"]);
@@ -6593,7 +6512,7 @@ export class KeptConflict {
      * @returns {KeptConflict}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType109;
+        const $$createField6_0 = $$createType99;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("blocks" in $$parsedSource) {
             $$parsedSource["blocks"] = $$createField6_0($$parsedSource["blocks"]);
@@ -6660,8 +6579,8 @@ export class KeptConflictBlock {
      * @returns {KeptConflictBlock}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType110;
-        const $$createField4_0 = $$createType110;
+        const $$createField3_0 = $$createType100;
+        const $$createField4_0 = $$createType100;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("held" in $$parsedSource) {
             $$parsedSource["held"] = $$createField3_0($$parsedSource["held"]);
@@ -6817,7 +6736,7 @@ export class LookupMemoryRequest {
      * @returns {LookupMemoryRequest}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType112;
+        const $$createField1_0 = $$createType102;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("entities" in $$parsedSource) {
             $$parsedSource["entities"] = $$createField1_0($$parsedSource["entities"]);
@@ -6934,11 +6853,11 @@ export class MemoryEntryDTO {
      * @returns {MemoryEntryDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType114;
-        const $$createField4_0 = $$createType116;
+        const $$createField2_0 = $$createType104;
+        const $$createField4_0 = $$createType106;
         const $$createField5_0 = $$createType13;
         const $$createField7_0 = $$createType12;
-        const $$createField9_0 = $$createType118;
+        const $$createField9_0 = $$createType108;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("variants" in $$parsedSource) {
             $$parsedSource["variants"] = $$createField2_0($$parsedSource["variants"]);
@@ -7020,10 +6939,10 @@ export class MemoryFacets {
      * @returns {MemoryFacets}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType120;
-        const $$createField1_0 = $$createType122;
-        const $$createField2_0 = $$createType124;
-        const $$createField3_0 = $$createType126;
+        const $$createField0_0 = $$createType110;
+        const $$createField1_0 = $$createType112;
+        const $$createField2_0 = $$createType114;
+        const $$createField3_0 = $$createType116;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("locales" in $$parsedSource) {
             $$parsedSource["locales"] = $$createField0_0($$parsedSource["locales"]);
@@ -7088,8 +7007,8 @@ export class MemoryMatchDTO {
      * @returns {MemoryMatchDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType127;
-        const $$createField3_0 = $$createType129;
+        const $$createField0_0 = $$createType117;
+        const $$createField3_0 = $$createType119;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("entry" in $$parsedSource) {
             $$parsedSource["entry"] = $$createField0_0($$parsedSource["entry"]);
@@ -7165,7 +7084,7 @@ export class MemorySearchFilter {
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType6;
         const $$createField3_0 = $$createType6;
-        const $$createField4_0 = $$createType131;
+        const $$createField4_0 = $$createType121;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("session_ids" in $$parsedSource) {
             $$parsedSource["session_ids"] = $$createField2_0($$parsedSource["session_ids"]);
@@ -7213,7 +7132,7 @@ export class MemorySearchResult {
      * @returns {MemorySearchResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType132;
+        const $$createField0_0 = $$createType122;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("entries" in $$parsedSource) {
             $$parsedSource["entries"] = $$createField0_0($$parsedSource["entries"]);
@@ -7548,7 +7467,7 @@ export class PluginInfo {
      */
     static createFrom($$source = {}) {
         const $$createField6_0 = $$createType6;
-        const $$createField7_0 = $$createType134;
+        const $$createField7_0 = $$createType124;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("formats" in $$parsedSource) {
             $$parsedSource["formats"] = $$createField6_0($$parsedSource["formats"]);
@@ -7869,9 +7788,9 @@ export class PreviewResult {
      * @returns {PreviewResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType136;
-        const $$createField1_0 = $$createType138;
-        const $$createField2_0 = $$createType141;
+        const $$createField0_0 = $$createType126;
+        const $$createField1_0 = $$createType128;
+        const $$createField2_0 = $$createType131;
         const $$createField3_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("nodes" in $$parsedSource) {
@@ -8115,7 +8034,7 @@ export class ProjectFilters {
      * @returns {ProjectFilters}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType143;
+        const $$createField1_0 = $$createType133;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("filters" in $$parsedSource) {
             $$parsedSource["filters"] = $$createField1_0($$parsedSource["filters"]);
@@ -8290,8 +8209,8 @@ export class ProjectPointDTO {
     static createFrom($$source = {}) {
         const $$createField4_0 = $$createType13;
         const $$createField6_0 = $$createType6;
-        const $$createField10_0 = $$createType145;
-        const $$createField11_0 = $$createType147;
+        const $$createField10_0 = $$createType135;
+        const $$createField11_0 = $$createType137;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("coordinates" in $$parsedSource) {
             $$parsedSource["coordinates"] = $$createField4_0($$parsedSource["coordinates"]);
@@ -8349,7 +8268,7 @@ export class ProjectPointsResult {
      * @returns {ProjectPointsResult}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType149;
+        const $$createField1_0 = $$createType139;
         const $$createField2_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("points" in $$parsedSource) {
@@ -8519,7 +8438,7 @@ export class ProjectSharing {
      * @returns {ProjectSharing}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType151;
+        const $$createField3_0 = $$createType141;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("status" in $$parsedSource) {
             $$parsedSource["status"] = $$createField3_0($$parsedSource["status"]);
@@ -8605,8 +8524,8 @@ export class ProjectStatus {
      * @returns {ProjectStatus}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType153;
-        const $$createField5_0 = $$createType155;
+        const $$createField4_0 = $$createType143;
+        const $$createField5_0 = $$createType145;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("collections" in $$parsedSource) {
             $$parsedSource["collections"] = $$createField4_0($$parsedSource["collections"]);
@@ -8659,7 +8578,7 @@ export class ProjectVoiceResult {
      * @returns {ProjectVoiceResult}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType157;
+        const $$createField1_0 = $$createType147;
         const $$createField2_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("points" in $$parsedSource) {
@@ -9000,7 +8919,7 @@ export class RecipeGovernanceDTO {
      * @returns {RecipeGovernanceDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType159;
+        const $$createField0_0 = $$createType149;
         const $$createField1_0 = $$createType6;
         const $$createField2_0 = $$createType6;
         const $$createField3_0 = $$createType6;
@@ -9126,7 +9045,7 @@ export class RelationDTO {
      * @returns {RelationDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType161;
+        const $$createField5_0 = $$createType151;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("validity" in $$parsedSource) {
             $$parsedSource["validity"] = $$createField5_0($$parsedSource["validity"]);
@@ -9430,11 +9349,11 @@ export class ReviewUnitDetail {
      * @returns {ReviewUnitDetail}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType100;
-        const $$createField7_0 = $$createType100;
-        const $$createField12_0 = $$createType163;
-        const $$createField14_0 = $$createType40;
-        const $$createField17_0 = $$createType165;
+        const $$createField6_0 = $$createType90;
+        const $$createField7_0 = $$createType90;
+        const $$createField12_0 = $$createType153;
+        const $$createField14_0 = $$createType30;
+        const $$createField17_0 = $$createType155;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("source_runs" in $$parsedSource) {
             $$parsedSource["source_runs"] = $$createField6_0($$parsedSource["source_runs"]);
@@ -9692,7 +9611,7 @@ export class RunError {
      * @returns {RunError}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType167;
+        const $$createField3_0 = $$createType157;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("actions" in $$parsedSource) {
             $$parsedSource["actions"] = $$createField3_0($$parsedSource["actions"]);
@@ -9978,10 +9897,10 @@ export class RunEvent {
      * @returns {RunEvent}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType169;
-        const $$createField9_0 = $$createType171;
-        const $$createField12_0 = $$createType173;
-        const $$createField13_0 = $$createType175;
+        const $$createField5_0 = $$createType159;
+        const $$createField9_0 = $$createType161;
+        const $$createField12_0 = $$createType163;
+        const $$createField13_0 = $$createType165;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("error" in $$parsedSource) {
             $$parsedSource["error"] = $$createField5_0($$parsedSource["error"]);
@@ -10110,8 +10029,8 @@ export class RunTraces {
      * @returns {RunTraces}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType177;
-        const $$createField3_0 = $$createType179;
+        const $$createField2_0 = $$createType167;
+        const $$createField3_0 = $$createType169;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField2_0($$parsedSource["steps"]);
@@ -10237,7 +10156,7 @@ export class SaveUserFlowRequest {
      * @returns {SaveUserFlowRequest}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType177;
+        const $$createField3_0 = $$createType167;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField3_0($$parsedSource["steps"]);
@@ -10279,7 +10198,7 @@ export class SavedProjectSnapshot {
      * @returns {SavedProjectSnapshot}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType180;
+        const $$createField0_0 = $$createType170;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tab" in $$parsedSource) {
             $$parsedSource["tab"] = $$createField0_0($$parsedSource["tab"]);
@@ -10492,7 +10411,7 @@ export class ShareView {
      * @returns {ShareView}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType182;
+        const $$createField1_0 = $$createType172;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sharing" in $$parsedSource) {
             $$parsedSource["sharing"] = $$createField1_0($$parsedSource["sharing"]);
@@ -10562,7 +10481,7 @@ export class StoreSyncResult {
      * @returns {StoreSyncResult}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType104;
+        const $$createField3_0 = $$createType94;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("skipped" in $$parsedSource) {
             $$parsedSource["skipped"] = $$createField3_0($$parsedSource["skipped"]);
@@ -10722,7 +10641,7 @@ export class TermDTO {
      */
     static createFrom($$source = {}) {
         const $$createField6_0 = $$createType6;
-        const $$createField8_0 = $$createType161;
+        const $$createField8_0 = $$createType151;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("forms" in $$parsedSource) {
             $$parsedSource["forms"] = $$createField6_0($$parsedSource["forms"]);
@@ -10767,7 +10686,7 @@ export class TermSearchResult {
      * @returns {TermSearchResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType66;
+        const $$createField0_0 = $$createType56;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("concepts" in $$parsedSource) {
             $$parsedSource["concepts"] = $$createField0_0($$parsedSource["concepts"]);
@@ -10951,8 +10870,8 @@ export class ToolInfo {
     static createFrom($$source = {}) {
         const $$createField6_0 = $$createType6;
         const $$createField7_0 = $$createType6;
-        const $$createField10_0 = $$createType184;
-        const $$createField11_0 = $$createType184;
+        const $$createField10_0 = $$createType174;
+        const $$createField11_0 = $$createType174;
         const $$createField12_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tags" in $$parsedSource) {
@@ -11166,7 +11085,7 @@ export class UserFlowDetail {
      * @returns {UserFlowDetail}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType177;
+        const $$createField4_0 = $$createType167;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
@@ -11346,7 +11265,7 @@ export class VariantDTO {
      * @returns {VariantDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType100;
+        const $$createField2_0 = $$createType90;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("runs" in $$parsedSource) {
             $$parsedSource["runs"] = $$createField2_0($$parsedSource["runs"]);
@@ -11390,12 +11309,93 @@ export class VariantInputDTO {
      * @returns {VariantInputDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType100;
+        const $$createField1_0 = $$createType90;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("runs" in $$parsedSource) {
             $$parsedSource["runs"] = $$createField1_0($$parsedSource["runs"]);
         }
         return new VariantInputDTO(/** @type {Partial<VariantInputDTO>} */($$parsedSource));
+    }
+}
+
+/**
+ * VenuePreviewAnswer is one part of the project as the server shows it,
+ * or the server's refusal. Exactly one of the part fields is set when
+ * Refusal is nil.
+ */
+export class VenuePreviewAnswer {
+    /**
+     * Creates a new VenuePreviewAnswer instance.
+     * @param {Partial<VenuePreviewAnswer>} [$$source = {}] - The source object to create the VenuePreviewAnswer.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {screentypes$0.OverviewSummaryDTO | null | undefined}
+             */
+            this["overview"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {screentypes$0.ReaderFileDTO | null | undefined}
+             */
+            this["reader"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {screentypes$0.RulesDecideViewDTO | null | undefined}
+             */
+            this["decide"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {screentypes$0.KeptRuleDTO[] | undefined}
+             */
+            this["kept"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {PreviewRefusal | null | undefined}
+             */
+            this["refusal"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VenuePreviewAnswer instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {VenuePreviewAnswer}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType176;
+        const $$createField1_0 = $$createType178;
+        const $$createField2_0 = $$createType180;
+        const $$createField3_0 = $$createType182;
+        const $$createField4_0 = $$createType184;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("overview" in $$parsedSource) {
+            $$parsedSource["overview"] = $$createField0_0($$parsedSource["overview"]);
+        }
+        if ("reader" in $$parsedSource) {
+            $$parsedSource["reader"] = $$createField1_0($$parsedSource["reader"]);
+        }
+        if ("decide" in $$parsedSource) {
+            $$parsedSource["decide"] = $$createField2_0($$parsedSource["decide"]);
+        }
+        if ("kept" in $$parsedSource) {
+            $$parsedSource["kept"] = $$createField3_0($$parsedSource["kept"]);
+        }
+        if ("refusal" in $$parsedSource) {
+            $$parsedSource["refusal"] = $$createField4_0($$parsedSource["refusal"]);
+        }
+        return new VenuePreviewAnswer(/** @type {Partial<VenuePreviewAnswer>} */($$parsedSource));
     }
 }
 
@@ -11749,14 +11749,14 @@ export class VoicePointDTO {
      * @returns {VoicePointDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType62;
+        const $$createField0_0 = $$createType52;
         const $$createField2_0 = $$createType13;
         const $$createField3_0 = $$createType6;
         const $$createField4_0 = $$createType6;
         const $$createField7_0 = $$createType186;
         const $$createField9_0 = $$createType188;
-        const $$createField11_0 = $$createType145;
-        const $$createField12_0 = $$createType147;
+        const $$createField11_0 = $$createType135;
+        const $$createField12_0 = $$createType137;
         const $$createField13_0 = $$createType6;
         const $$createField14_0 = $$createType189;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -12136,9 +12136,9 @@ export class WorkspaceProject {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType197;
-        const $$createField4_0 = $$createType155;
+        const $$createField4_0 = $$createType145;
         const $$createField5_0 = $$createType199;
-        const $$createField6_0 = $$createType182;
+        const $$createField6_0 = $$createType172;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("checkouts" in $$parsedSource) {
             $$parsedSource["checkouts"] = $$createField3_0($$parsedSource["checkouts"]);
@@ -12341,166 +12341,166 @@ const $$createType21 = AssistantHostView.createFrom;
 const $$createType22 = $Create.Array($$createType21);
 const $$createType23 = AssistantSession.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = screentypes$0.OverviewSummaryDTO.createFrom;
-const $$createType26 = $Create.Nullable($$createType25);
-const $$createType27 = screentypes$0.ReaderFileDTO.createFrom;
-const $$createType28 = $Create.Nullable($$createType27);
-const $$createType29 = screentypes$0.RulesDecideViewDTO.createFrom;
-const $$createType30 = $Create.Nullable($$createType29);
-const $$createType31 = screentypes$0.KeptRuleDTO.createFrom;
+const $$createType25 = BrowsePathFilter.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = ChannelMapRow.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = DesktopFinding.createFrom;
+const $$createType30 = $Create.Array($$createType29);
+const $$createType31 = CheckFileResult.createFrom;
 const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = PreviewRefusal.createFrom;
-const $$createType34 = $Create.Nullable($$createType33);
-const $$createType35 = BrowsePathFilter.createFrom;
-const $$createType36 = $Create.Array($$createType35);
-const $$createType37 = ChannelMapRow.createFrom;
-const $$createType38 = $Create.Array($$createType37);
-const $$createType39 = DesktopFinding.createFrom;
-const $$createType40 = $Create.Array($$createType39);
-const $$createType41 = CheckFileResult.createFrom;
-const $$createType42 = $Create.Array($$createType41);
-const $$createType43 = check$0.Warning.createFrom;
+const $$createType33 = check$0.Warning.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = $Create.Map($Create.Any, $Create.Any);
+const $$createType36 = ContextCheckFinding.createFrom;
+const $$createType37 = $Create.Array($$createType36);
+const $$createType38 = ContextFeedGroup.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = ContextSubjectDTO.createFrom;
+const $$createType41 = ContextCorrectionDTO.createFrom;
+const $$createType42 = $Create.Nullable($$createType41);
+const $$createType43 = screentypes$0.ContextEvidenceDTO.createFrom;
 const $$createType44 = $Create.Array($$createType43);
-const $$createType45 = $Create.Map($Create.Any, $Create.Any);
-const $$createType46 = ContextCheckFinding.createFrom;
-const $$createType47 = $Create.Array($$createType46);
-const $$createType48 = ContextFeedGroup.createFrom;
+const $$createType45 = ContextScopeDTO.createFrom;
+const $$createType46 = ContextVoiceEditDTO.createFrom;
+const $$createType47 = $Create.Nullable($$createType46);
+const $$createType48 = ContextFeedEntry.createFrom;
 const $$createType49 = $Create.Array($$createType48);
-const $$createType50 = ContextSubjectDTO.createFrom;
-const $$createType51 = ContextCorrectionDTO.createFrom;
-const $$createType52 = $Create.Nullable($$createType51);
-const $$createType53 = screentypes$0.ContextEvidenceDTO.createFrom;
-const $$createType54 = $Create.Array($$createType53);
-const $$createType55 = ContextScopeDTO.createFrom;
-const $$createType56 = ContextVoiceEditDTO.createFrom;
-const $$createType57 = $Create.Nullable($$createType56);
-const $$createType58 = ContextFeedEntry.createFrom;
-const $$createType59 = $Create.Array($$createType58);
-const $$createType60 = ContextCheckRun.createFrom;
-const $$createType61 = $Create.Array($$createType60);
-const $$createType62 = ContextPointDTO.createFrom;
-const $$createType63 = ContextVoiceDTO.createFrom;
-const $$createType64 = $Create.Nullable($$createType63);
-const $$createType65 = ConceptDTO.createFrom;
+const $$createType50 = ContextCheckRun.createFrom;
+const $$createType51 = $Create.Array($$createType50);
+const $$createType52 = ContextPointDTO.createFrom;
+const $$createType53 = ContextVoiceDTO.createFrom;
+const $$createType54 = $Create.Nullable($$createType53);
+const $$createType55 = ConceptDTO.createFrom;
+const $$createType56 = $Create.Array($$createType55);
+const $$createType57 = review$0.ProfileValidity.createFrom;
+const $$createType58 = $Create.Array($$createType57);
+const $$createType59 = ContextCollectionDTO.createFrom;
+const $$createType60 = $Create.Array($$createType59);
+const $$createType61 = ContextCoverageDTO.createFrom;
+const $$createType62 = $Create.Array($$createType61);
+const $$createType63 = ContextItemDTO.createFrom;
+const $$createType64 = $Create.Array($$createType63);
+const $$createType65 = host$0.ContextUse.createFrom;
 const $$createType66 = $Create.Array($$createType65);
-const $$createType67 = review$0.ProfileValidity.createFrom;
+const $$createType67 = ContextBlessingDTO.createFrom;
 const $$createType68 = $Create.Array($$createType67);
-const $$createType69 = ContextCollectionDTO.createFrom;
-const $$createType70 = $Create.Array($$createType69);
-const $$createType71 = ContextCoverageDTO.createFrom;
+const $$createType69 = host$0.ContextSearchResult.createFrom;
+const $$createType70 = $Create.Nullable($$createType69);
+const $$createType71 = ContextVoiceChangeDTO.createFrom;
 const $$createType72 = $Create.Array($$createType71);
-const $$createType73 = ContextItemDTO.createFrom;
+const $$createType73 = ContextWidenExamined.createFrom;
 const $$createType74 = $Create.Array($$createType73);
-const $$createType75 = host$0.ContextUse.createFrom;
+const $$createType75 = ContextWidenGap.createFrom;
 const $$createType76 = $Create.Array($$createType75);
-const $$createType77 = ContextBlessingDTO.createFrom;
+const $$createType77 = ContextWidenTarget.createFrom;
 const $$createType78 = $Create.Array($$createType77);
-const $$createType79 = host$0.ContextSearchResult.createFrom;
-const $$createType80 = $Create.Nullable($$createType79);
-const $$createType81 = ContextVoiceChangeDTO.createFrom;
+const $$createType79 = ContextWidenPoint.createFrom;
+const $$createType80 = $Create.Array($$createType79);
+const $$createType81 = ContextWidenUnit.createFrom;
 const $$createType82 = $Create.Array($$createType81);
-const $$createType83 = ContextWidenExamined.createFrom;
-const $$createType84 = $Create.Array($$createType83);
-const $$createType85 = ContextWidenGap.createFrom;
-const $$createType86 = $Create.Array($$createType85);
-const $$createType87 = ContextWidenTarget.createFrom;
-const $$createType88 = $Create.Array($$createType87);
-const $$createType89 = ContextWidenPoint.createFrom;
-const $$createType90 = $Create.Array($$createType89);
-const $$createType91 = ContextWidenUnit.createFrom;
-const $$createType92 = $Create.Array($$createType91);
-const $$createType93 = ContextWidenCoverage.createFrom;
-const $$createType94 = host$0.UpPlanOutput.createFrom;
-const $$createType95 = RecycledNote.createFrom;
-const $$createType96 = $Create.Nullable($$createType95);
-const $$createType97 = model$0.Anchor.createFrom;
-const $$createType98 = format$0.LineRange.createFrom;
-const $$createType99 = $Create.Nullable($$createType98);
-const $$createType100 = $Create.Array($Create.Any);
-const $$createType101 = EntityValueDTO.createFrom;
-const $$createType102 = $Create.Map($Create.Any, $$createType101);
-const $$createType103 = ExtractSkip.createFrom;
-const $$createType104 = $Create.Array($$createType103);
-const $$createType105 = FlowIssueInfo.createFrom;
+const $$createType83 = ContextWidenCoverage.createFrom;
+const $$createType84 = host$0.UpPlanOutput.createFrom;
+const $$createType85 = RecycledNote.createFrom;
+const $$createType86 = $Create.Nullable($$createType85);
+const $$createType87 = model$0.Anchor.createFrom;
+const $$createType88 = format$0.LineRange.createFrom;
+const $$createType89 = $Create.Nullable($$createType88);
+const $$createType90 = $Create.Array($Create.Any);
+const $$createType91 = EntityValueDTO.createFrom;
+const $$createType92 = $Create.Map($Create.Any, $$createType91);
+const $$createType93 = ExtractSkip.createFrom;
+const $$createType94 = $Create.Array($$createType93);
+const $$createType95 = FlowIssueInfo.createFrom;
+const $$createType96 = $Create.Array($$createType95);
+const $$createType97 = $Create.Map($Create.Any, $Create.Any);
+const $$createType98 = KeptConflictBlock.createFrom;
+const $$createType99 = $Create.Array($$createType98);
+const $$createType100 = KeptWording.createFrom;
+const $$createType101 = EntityAnnotationDTO.createFrom;
+const $$createType102 = $Create.Array($$createType101);
+const $$createType103 = VariantDTO.createFrom;
+const $$createType104 = $Create.Map($Create.Any, $$createType103);
+const $$createType105 = EntityMappingDTO.createFrom;
 const $$createType106 = $Create.Array($$createType105);
-const $$createType107 = $Create.Map($Create.Any, $Create.Any);
-const $$createType108 = KeptConflictBlock.createFrom;
-const $$createType109 = $Create.Array($$createType108);
-const $$createType110 = KeptWording.createFrom;
-const $$createType111 = EntityAnnotationDTO.createFrom;
+const $$createType107 = PointDTO.createFrom;
+const $$createType108 = $Create.Nullable($$createType107);
+const $$createType109 = LocaleFacetDTO.createFrom;
+const $$createType110 = $Create.Array($$createType109);
+const $$createType111 = ProjectFacetDTO.createFrom;
 const $$createType112 = $Create.Array($$createType111);
-const $$createType113 = VariantDTO.createFrom;
-const $$createType114 = $Create.Map($Create.Any, $$createType113);
-const $$createType115 = EntityMappingDTO.createFrom;
+const $$createType113 = EntityTypeFacetDTO.createFrom;
+const $$createType114 = $Create.Array($$createType113);
+const $$createType115 = ImportSessionFacetDTO.createFrom;
 const $$createType116 = $Create.Array($$createType115);
-const $$createType117 = PointDTO.createFrom;
-const $$createType118 = $Create.Nullable($$createType117);
-const $$createType119 = LocaleFacetDTO.createFrom;
-const $$createType120 = $Create.Array($$createType119);
-const $$createType121 = ProjectFacetDTO.createFrom;
-const $$createType122 = $Create.Array($$createType121);
-const $$createType123 = EntityTypeFacetDTO.createFrom;
+const $$createType117 = MemoryEntryDTO.createFrom;
+const $$createType118 = EntityAdaptationDTO.createFrom;
+const $$createType119 = $Create.Array($$createType118);
+const $$createType120 = EntityValueFilter.createFrom;
+const $$createType121 = $Create.Array($$createType120);
+const $$createType122 = $Create.Array($$createType117);
+const $$createType123 = PluginCapability.createFrom;
 const $$createType124 = $Create.Array($$createType123);
-const $$createType125 = ImportSessionFacetDTO.createFrom;
+const $$createType125 = flow$0.TraceNode.createFrom;
 const $$createType126 = $Create.Array($$createType125);
-const $$createType127 = MemoryEntryDTO.createFrom;
-const $$createType128 = EntityAdaptationDTO.createFrom;
-const $$createType129 = $Create.Array($$createType128);
-const $$createType130 = EntityValueFilter.createFrom;
-const $$createType131 = $Create.Array($$createType130);
-const $$createType132 = $Create.Array($$createType127);
-const $$createType133 = PluginCapability.createFrom;
-const $$createType134 = $Create.Array($$createType133);
-const $$createType135 = flow$0.TraceNode.createFrom;
-const $$createType136 = $Create.Array($$createType135);
-const $$createType137 = flow$0.TraceEvent.createFrom;
-const $$createType138 = $Create.Array($$createType137);
-const $$createType139 = flow$0.PartSnapshotSet.createFrom;
-const $$createType140 = $Create.Nullable($$createType139);
-const $$createType141 = $Create.Map($Create.Any, $$createType140);
-const $$createType142 = ProjectFilter.createFrom;
+const $$createType127 = flow$0.TraceEvent.createFrom;
+const $$createType128 = $Create.Array($$createType127);
+const $$createType129 = flow$0.PartSnapshotSet.createFrom;
+const $$createType130 = $Create.Nullable($$createType129);
+const $$createType131 = $Create.Map($Create.Any, $$createType130);
+const $$createType132 = ProjectFilter.createFrom;
+const $$createType133 = $Create.Array($$createType132);
+const $$createType134 = VoiceValidityDTO.createFrom;
+const $$createType135 = $Create.Nullable($$createType134);
+const $$createType136 = VoiceFallbackDTO.createFrom;
+const $$createType137 = $Create.Nullable($$createType136);
+const $$createType138 = ProjectPointDTO.createFrom;
+const $$createType139 = $Create.Array($$createType138);
+const $$createType140 = workspace$0.SyncStatus.createFrom;
+const $$createType141 = $Create.Nullable($$createType140);
+const $$createType142 = CollectionStatus.createFrom;
 const $$createType143 = $Create.Array($$createType142);
-const $$createType144 = VoiceValidityDTO.createFrom;
+const $$createType144 = ContextFilesNoticeDTO.createFrom;
 const $$createType145 = $Create.Nullable($$createType144);
-const $$createType146 = VoiceFallbackDTO.createFrom;
-const $$createType147 = $Create.Nullable($$createType146);
-const $$createType148 = ProjectPointDTO.createFrom;
+const $$createType146 = VoicePointDTO.createFrom;
+const $$createType147 = $Create.Array($$createType146);
+const $$createType148 = RecipeAxisDTO.createFrom;
 const $$createType149 = $Create.Array($$createType148);
-const $$createType150 = workspace$0.SyncStatus.createFrom;
+const $$createType150 = ValidityDTO.createFrom;
 const $$createType151 = $Create.Nullable($$createType150);
-const $$createType152 = CollectionStatus.createFrom;
-const $$createType153 = $Create.Array($$createType152);
-const $$createType154 = ContextFilesNoticeDTO.createFrom;
+const $$createType152 = model$0.Origin.createFrom;
+const $$createType153 = $Create.Nullable($$createType152);
+const $$createType154 = review$0.Context.createFrom;
 const $$createType155 = $Create.Nullable($$createType154);
-const $$createType156 = VoicePointDTO.createFrom;
+const $$createType156 = RunErrorAction.createFrom;
 const $$createType157 = $Create.Array($$createType156);
-const $$createType158 = RecipeAxisDTO.createFrom;
-const $$createType159 = $Create.Array($$createType158);
-const $$createType160 = ValidityDTO.createFrom;
-const $$createType161 = $Create.Nullable($$createType160);
-const $$createType162 = model$0.Origin.createFrom;
+const $$createType158 = RunError.createFrom;
+const $$createType159 = $Create.Nullable($$createType158);
+const $$createType160 = flow$0.StepSnapshot.createFrom;
+const $$createType161 = $Create.Array($$createType160);
+const $$createType162 = convergence$0.Event.createFrom;
 const $$createType163 = $Create.Nullable($$createType162);
-const $$createType164 = review$0.Context.createFrom;
+const $$createType164 = host$0.ConvergeOutput.createFrom;
 const $$createType165 = $Create.Nullable($$createType164);
-const $$createType166 = RunErrorAction.createFrom;
+const $$createType166 = flow$0.FlowStep.createFrom;
 const $$createType167 = $Create.Array($$createType166);
-const $$createType168 = RunError.createFrom;
-const $$createType169 = $Create.Nullable($$createType168);
-const $$createType170 = flow$0.StepSnapshot.createFrom;
-const $$createType171 = $Create.Array($$createType170);
-const $$createType172 = convergence$0.Event.createFrom;
-const $$createType173 = $Create.Nullable($$createType172);
-const $$createType174 = host$0.ConvergeOutput.createFrom;
-const $$createType175 = $Create.Nullable($$createType174);
-const $$createType176 = flow$0.FlowStep.createFrom;
-const $$createType177 = $Create.Array($$createType176);
-const $$createType178 = RunTraceFile.createFrom;
-const $$createType179 = $Create.Array($$createType178);
-const $$createType180 = TabInfo.createFrom;
-const $$createType181 = ProjectSharing.createFrom;
-const $$createType182 = $Create.Nullable($$createType181);
-const $$createType183 = IOPort.createFrom;
-const $$createType184 = $Create.Array($$createType183);
+const $$createType168 = RunTraceFile.createFrom;
+const $$createType169 = $Create.Array($$createType168);
+const $$createType170 = TabInfo.createFrom;
+const $$createType171 = ProjectSharing.createFrom;
+const $$createType172 = $Create.Nullable($$createType171);
+const $$createType173 = IOPort.createFrom;
+const $$createType174 = $Create.Array($$createType173);
+const $$createType175 = screentypes$0.OverviewSummaryDTO.createFrom;
+const $$createType176 = $Create.Nullable($$createType175);
+const $$createType177 = screentypes$0.ReaderFileDTO.createFrom;
+const $$createType178 = $Create.Nullable($$createType177);
+const $$createType179 = screentypes$0.RulesDecideViewDTO.createFrom;
+const $$createType180 = $Create.Nullable($$createType179);
+const $$createType181 = screentypes$0.KeptRuleDTO.createFrom;
+const $$createType182 = $Create.Array($$createType181);
+const $$createType183 = PreviewRefusal.createFrom;
+const $$createType184 = $Create.Nullable($$createType183);
 const $$createType185 = VoiceBindingDTO.createFrom;
 const $$createType186 = $Create.Nullable($$createType185);
 const $$createType187 = profile$0.VoiceProfile.createFrom;

@@ -14,13 +14,13 @@ import {
 } from "../components/SharePanel";
 import { api } from "../hooks/useApi";
 import {
-  BOWRAIN_NEVER_SYNCED_VIEW,
-  BOWRAIN_PUSHES_WAITING_VIEW,
-  BOWRAIN_SPLIT_ERROR,
-  BOWRAIN_SPLIT_VIEW,
-  BOWRAIN_UNREACHABLE,
-  BOWRAIN_UNREACHABLE_VIEW,
-  BOWRAIN_VIEW,
+  VENUE_NEVER_SYNCED_VIEW,
+  VENUE_PUSHES_WAITING_VIEW,
+  VENUE_SPLIT_ERROR,
+  VENUE_SPLIT_VIEW,
+  VENUE_UNREACHABLE,
+  VENUE_UNREACHABLE_VIEW,
+  VENUE_VIEW,
   CONTACTED,
   LOCAL_VIEW,
   LOCAL_VIEW_WITH_PLUGIN,
@@ -80,8 +80,8 @@ const contactTime = () => {
 describe("the rungs a project has reached", () => {
   it("are this Mac always, and Bowrain's once connected", () => {
     expect(reachedRungs(LOCAL_VIEW)).toEqual({ machine: true, bowrain: false });
-    expect(reachedRungs(BOWRAIN_VIEW)).toEqual({ machine: true, bowrain: true });
-    expect(reachedRungs(BOWRAIN_SPLIT_VIEW)).toEqual({ machine: true, bowrain: true });
+    expect(reachedRungs(VENUE_VIEW)).toEqual({ machine: true, bowrain: true });
+    expect(reachedRungs(VENUE_SPLIT_VIEW)).toEqual({ machine: true, bowrain: true });
   });
 
   it("names a Bowrain project by its URL's path", () => {
@@ -184,7 +184,7 @@ describe("the Share page", () => {
   });
 
   it("managed on Bowrain: the second rung current, with the server, the rules, the last sync and the counts", () => {
-    render(<SharePanel tabID="t1" view={BOWRAIN_VIEW} />);
+    render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
     expect(marked()).toEqual(["bowrain"]);
     const bowrain = rung("bowrain");
     expect(reach("bowrain")).toBe(`12 rules · synced ${contactTime()}`);
@@ -207,41 +207,41 @@ describe("the Share page", () => {
   });
 
   it("with pushes waiting", () => {
-    render(<SharePanel tabID="t1" view={BOWRAIN_PUSHES_WAITING_VIEW} />);
+    render(<SharePanel tabID="t1" view={VENUE_PUSHES_WAITING_VIEW} />);
     expect(facts("bowrain")["To push"]).toBe("2");
     expect(facts("bowrain")["To pull"]).toBe("0");
   });
 
   it("never synced from this Mac", () => {
-    render(<SharePanel tabID="t1" view={BOWRAIN_NEVER_SYNCED_VIEW} />);
+    render(<SharePanel tabID="t1" view={VENUE_NEVER_SYNCED_VIEW} />);
     expect(reach("bowrain")).toBe("12 rules · not synced from this Mac yet");
     expect(facts("bowrain")["To push"]).toBe("4");
     expect(facts("bowrain")["To pull"]).toBe("Known after the first sync");
   });
 
   it("one rule, and rules that could not be counted", () => {
-    const { unmount } = render(<SharePanel tabID="t1" view={{ ...BOWRAIN_VIEW, rules: 1 }} />);
+    const { unmount } = render(<SharePanel tabID="t1" view={{ ...VENUE_VIEW, rules: 1 }} />);
     expect(reach("bowrain")).toBe(`1 rule · synced ${contactTime()}`);
     unmount();
-    render(<SharePanel tabID="t1" view={{ ...BOWRAIN_VIEW, rules: undefined }} />);
+    render(<SharePanel tabID="t1" view={{ ...VENUE_VIEW, rules: undefined }} />);
     expect(reach("bowrain")).toBe(`synced ${contactTime()}`);
   });
 
   it("with a server that could not be reached: says so once, with the time on the rung", () => {
-    render(<SharePanel tabID="t1" view={BOWRAIN_UNREACHABLE_VIEW} />);
+    render(<SharePanel tabID="t1" view={VENUE_UNREACHABLE_VIEW} />);
     expect(reach("bowrain")).toBe(`12 rules · synced ${contactTime()}`);
     expect(rung("bowrain").querySelectorAll("time")).toHaveLength(1);
     expect(
       within(rung("bowrain")).getByText("The server could not be reached."),
     ).toBeInTheDocument();
-    expect(slot("share-status-error")?.textContent).toBe(BOWRAIN_UNREACHABLE.status?.error);
+    expect(slot("share-status-error")?.textContent).toBe(VENUE_UNREACHABLE.status?.error);
     expect(primaries()).toEqual(["Sync now"]);
   });
 
   it("connected to Bowrain with the context kept on this Mac: the error and its fix, and no sync", () => {
-    render(<SharePanel tabID="t1" view={BOWRAIN_SPLIT_VIEW} />);
+    render(<SharePanel tabID="t1" view={VENUE_SPLIT_VIEW} />);
     expect(marked()).toEqual(["bowrain"]);
-    expect(slot("share-view-error", rung("bowrain"))?.textContent).toBe(BOWRAIN_SPLIT_ERROR);
+    expect(slot("share-view-error", rung("bowrain"))?.textContent).toBe(VENUE_SPLIT_ERROR);
     expect(slot("share-sync")).toBeNull();
     expect(primaries()).toEqual([]);
   });
@@ -251,8 +251,8 @@ describe("the Share page", () => {
       <SharePanel
         tabID="t1"
         view={{
-          ...BOWRAIN_VIEW,
-          sharing: { ...BOWRAIN_VIEW.sharing, venue_url: "javascript:alert(document.domain)" },
+          ...VENUE_VIEW,
+          sharing: { ...VENUE_VIEW.sharing, venue_url: "javascript:alert(document.domain)" },
         }}
       />,
     );
@@ -279,7 +279,7 @@ describe("the Share page", () => {
 describe("Sync now", () => {
   it("calls the sync binding and shows what the sync did under the rung", async () => {
     const sync = vi.spyOn(api, "syncProjectContext").mockResolvedValue(SYNC_RESULT);
-    render(<SharePanel tabID="t1" view={BOWRAIN_PUSHES_WAITING_VIEW} />);
+    render(<SharePanel tabID="t1" view={VENUE_PUSHES_WAITING_VIEW} />);
     await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
 
     expect(sync).toHaveBeenCalledWith("t1");
@@ -295,7 +295,7 @@ describe("Sync now", () => {
       ...SYNC_RESULT,
       rules_files: { files: [{ path: "AGENTS.md", action: "unchanged" }] },
     });
-    render(<SharePanel tabID="t1" view={BOWRAIN_VIEW} />);
+    render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
     await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
     await waitFor(() => expect(slot("share-sync-result")?.textContent).toBe("Pulled 3, pushed 2"));
   });
@@ -305,7 +305,7 @@ describe("Sync now", () => {
       ...SYNC_RESULT,
       pull: { ...SYNC_RESULT.pull!, passed_over: ["log/w1/a.jsonl"] },
     });
-    render(<SharePanel tabID="t1" view={BOWRAIN_VIEW} />);
+    render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
     await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
     await waitFor(() =>
       expect(slot("share-sync-passed-over")?.textContent).toBe(
@@ -316,7 +316,7 @@ describe("Sync now", () => {
 
   it("shows the error exactly as the backend returned it", async () => {
     vi.spyOn(api, "syncProjectContext").mockRejectedValue(new Error(SYNC_ERROR));
-    render(<SharePanel tabID="t1" view={BOWRAIN_VIEW} />);
+    render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
     await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
 
     const error = await screen.findByRole("alert");
@@ -327,7 +327,7 @@ describe("Sync now", () => {
 
 describe("reading the backend", () => {
   it("reads the Share page when none is given", async () => {
-    const read = vi.spyOn(api, "shareView").mockResolvedValue(BOWRAIN_VIEW);
+    const read = vi.spyOn(api, "shareView").mockResolvedValue(VENUE_VIEW);
     render(<SharePanel tabID="t1" />);
     expect(read).toHaveBeenCalledWith("t1");
     await waitFor(() => expect(marked()).toEqual(["bowrain"]));

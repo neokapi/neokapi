@@ -22,11 +22,11 @@ export const CONTACTED = (() => {
 })();
 
 const PROJECT_URL = "https://app.bowrain.cloud/acme/help";
-const BOWRAIN_REMOTE = { Kind: "bowrain", Location: PROJECT_URL };
+const VENUE_REMOTE = { Kind: "bowrain", Location: PROJECT_URL };
 
 function status(over: Partial<SyncStatus>): SyncStatus {
   return {
-    remote: BOWRAIN_REMOTE,
+    remote: VENUE_REMOTE,
     to_push: 0,
     to_push_logged: 0,
     to_pull: 0,
@@ -43,7 +43,7 @@ export const LOCAL_SHARING: ProjectSharing = {
 };
 
 /** Connected to Bowrain, which keeps the context, with nothing waiting either way. */
-export const BOWRAIN_IN_SYNC: ProjectSharing = {
+export const VENUE_IN_SYNC: ProjectSharing = {
   kind: "bowrain",
   location: PROJECT_URL,
   from: "venue",
@@ -54,20 +54,20 @@ export const BOWRAIN_IN_SYNC: ProjectSharing = {
 };
 
 /** Connected to Bowrain, with two operations this Mac has not pushed. */
-export const BOWRAIN_PUSHES_WAITING: ProjectSharing = {
-  ...BOWRAIN_IN_SYNC,
+export const VENUE_PUSHES_WAITING: ProjectSharing = {
+  ...VENUE_IN_SYNC,
   status: status({ to_push: 2, to_push_logged: 2 }),
 };
 
 /** Connected to Bowrain, and never synced from this Mac. */
-export const BOWRAIN_NEVER_SYNCED: ProjectSharing = {
-  ...BOWRAIN_IN_SYNC,
+export const VENUE_NEVER_SYNCED: ProjectSharing = {
+  ...VENUE_IN_SYNC,
   status: status({ to_push: 4, to_push_logged: 4, contacted: undefined }),
 };
 
 /** Connected to Bowrain, whose server could not be reached at the last attempt. */
-export const BOWRAIN_UNREACHABLE: ProjectSharing = {
-  ...BOWRAIN_IN_SYNC,
+export const VENUE_UNREACHABLE: ProjectSharing = {
+  ...VENUE_IN_SYNC,
   status: status({
     to_push: 2,
     to_push_logged: 2,
@@ -77,7 +77,7 @@ export const BOWRAIN_UNREACHABLE: ProjectSharing = {
 };
 
 /** Connected to Bowrain, with a recipe that keeps the context on this Mac. */
-export const BOWRAIN_SPLIT: ProjectSharing = {
+export const VENUE_SPLIT: ProjectSharing = {
   ...LOCAL_SHARING,
   venue_host: "app.bowrain.cloud",
   venue_url: PROJECT_URL,
@@ -98,19 +98,19 @@ export const BROKEN_PLACE_ERROR =
 export const BROKEN_PLACE_VIEW = view(LOCAL_SHARING, { error: BROKEN_PLACE_ERROR });
 /** On this Mac, with the kapi-bowrain plugin installed. */
 export const LOCAL_VIEW_WITH_PLUGIN = view(LOCAL_SHARING, { bowrain_plugin: true });
-export const BOWRAIN_VIEW = view(BOWRAIN_IN_SYNC, { bowrain_plugin: true });
-export const BOWRAIN_PUSHES_WAITING_VIEW = view(BOWRAIN_PUSHES_WAITING, { bowrain_plugin: true });
-export const BOWRAIN_NEVER_SYNCED_VIEW = view(BOWRAIN_NEVER_SYNCED, { bowrain_plugin: true });
-export const BOWRAIN_UNREACHABLE_VIEW = view(BOWRAIN_UNREACHABLE, { bowrain_plugin: true });
+export const VENUE_VIEW = view(VENUE_IN_SYNC, { bowrain_plugin: true });
+export const VENUE_PUSHES_WAITING_VIEW = view(VENUE_PUSHES_WAITING, { bowrain_plugin: true });
+export const VENUE_NEVER_SYNCED_VIEW = view(VENUE_NEVER_SYNCED, { bowrain_plugin: true });
+export const VENUE_UNREACHABLE_VIEW = view(VENUE_UNREACHABLE, { bowrain_plugin: true });
 /** The error a recipe connected to Bowrain that keeps the context here reports. */
-export const BOWRAIN_SPLIT_ERROR =
+export const VENUE_SPLIT_ERROR =
   "kapi.yaml connects the project to Bowrain (https://app.bowrain.cloud/acme/help) and keeps its context on this machine. A project on Bowrain keeps its context there: run `kapi share --via bowrain` to move it.";
-export const BOWRAIN_SPLIT_VIEW = view(BOWRAIN_SPLIT, {
+export const VENUE_SPLIT_VIEW = view(VENUE_SPLIT, {
   bowrain_plugin: true,
-  error: BOWRAIN_SPLIT_ERROR,
+  error: VENUE_SPLIT_ERROR,
 });
 /** Connected to Bowrain, with a sign-in on this Mac for its server. */
-export const BOWRAIN_SIGNED_IN_VIEW = view(BOWRAIN_IN_SYNC, {
+export const VENUE_SIGNED_IN_VIEW = view(VENUE_IN_SYNC, {
   bowrain_plugin: true,
   signed_in: true,
   signed_in_as: "Mira Holt",

@@ -99,26 +99,26 @@ func TestBowrainPreviewReadsEachPart(t *testing.T) {
 	signIn(t, srv.URL, "tok")
 	a := previewApp(t, srv.URL+"/acme/p1")
 
-	got, err := a.BowrainPreview("t", PreviewOverview, "")
+	got, err := a.VenuePreview("t", PreviewOverview, "")
 	require.NoError(t, err)
 	require.Nil(t, got.Refusal)
 	require.NotNil(t, got.Overview)
 	assert.Equal(t, "acme/docs", got.Overview.ProjectKey)
 	assert.Equal(t, 3, got.Overview.Files)
 
-	got, err = a.BowrainPreview("t", PreviewReader, "docs/billing.md")
+	got, err = a.VenuePreview("t", PreviewReader, "docs/billing.md")
 	require.NoError(t, err)
 	require.Nil(t, got.Refusal)
 	require.NotNil(t, got.Reader)
 	assert.Equal(t, "docs/billing.md", got.Reader.Path)
 
-	got, err = a.BowrainPreview("t", PreviewDecide, "")
+	got, err = a.VenuePreview("t", PreviewDecide, "")
 	require.NoError(t, err)
 	require.Nil(t, got.Refusal)
 	require.NotNil(t, got.Decide)
 	assert.NotEmpty(t, got.Decide.Decisions)
 
-	got, err = a.BowrainPreview("t", PreviewKept, "")
+	got, err = a.VenuePreview("t", PreviewKept, "")
 	require.NoError(t, err)
 	require.Nil(t, got.Refusal)
 	require.Len(t, got.Kept, 3)
@@ -130,20 +130,20 @@ func TestBowrainPreviewRefusals(t *testing.T) {
 
 	t.Run("the server does not take the sign-in", func(t *testing.T) {
 		signIn(t, srv.URL, "expired")
-		got, err := previewApp(t, srv.URL+"/acme/p1").BowrainPreview("t", PreviewOverview, "")
+		got, err := previewApp(t, srv.URL+"/acme/p1").VenuePreview("t", PreviewOverview, "")
 		require.NoError(t, err)
 		assert.Equal(t, &PreviewRefusal{Status: 401, Message: "invalid token", Action: PreviewActionSignIn}, got.Refusal)
 		assert.Nil(t, got.Overview)
 	})
 	t.Run("no permission on the project", func(t *testing.T) {
 		signIn(t, srv.URL, "tok")
-		got, err := previewApp(t, srv.URL+"/acme/locked").BowrainPreview("t", PreviewOverview, "")
+		got, err := previewApp(t, srv.URL+"/acme/locked").VenuePreview("t", PreviewOverview, "")
 		require.NoError(t, err)
 		assert.Equal(t, &PreviewRefusal{Status: 403, Message: "insufficient project permissions", Action: PreviewActionOpen}, got.Refusal)
 	})
 	t.Run("no such project", func(t *testing.T) {
 		signIn(t, srv.URL, "tok")
-		got, err := previewApp(t, srv.URL+"/acme/gone").BowrainPreview("t", PreviewKept, "")
+		got, err := previewApp(t, srv.URL+"/acme/gone").VenuePreview("t", PreviewKept, "")
 		require.NoError(t, err)
 		assert.Equal(t, &PreviewRefusal{Status: 404, Message: "project not found", Action: PreviewActionOpen}, got.Refusal)
 	})
@@ -151,13 +151,13 @@ func TestBowrainPreviewRefusals(t *testing.T) {
 		keychain.Reset()
 		t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
 		t.Setenv("BOWRAIN_AUTH_TOKEN", "")
-		got, err := previewApp(t, srv.URL+"/acme/p1").BowrainPreview("t", PreviewOverview, "")
+		got, err := previewApp(t, srv.URL+"/acme/p1").VenuePreview("t", PreviewOverview, "")
 		require.NoError(t, err)
 		assert.Equal(t, &PreviewRefusal{Action: PreviewActionSignIn}, got.Refusal)
 	})
 	t.Run("the sign-in names another server, which is sent nothing", func(t *testing.T) {
 		signIn(t, "https://other.example.com", "tok")
-		got, err := previewApp(t, srv.URL+"/acme/p1").BowrainPreview("t", PreviewOverview, "")
+		got, err := previewApp(t, srv.URL+"/acme/p1").VenuePreview("t", PreviewOverview, "")
 		require.NoError(t, err)
 		assert.Equal(t, &PreviewRefusal{Action: PreviewActionSignIn}, got.Refusal)
 	})
@@ -167,18 +167,18 @@ func TestBowrainPreviewRefusesWhatItCannotRead(t *testing.T) {
 	signIn(t, "https://bowrain.example.com", "tok")
 	a := previewApp(t, "https://bowrain.example.com/acme/p1")
 
-	_, err := a.BowrainPreview("t", "settings", "")
+	_, err := a.VenuePreview("t", "settings", "")
 	require.Error(t, err)
-	_, err = a.BowrainPreview("t", PreviewReader, "")
+	_, err = a.VenuePreview("t", PreviewReader, "")
 	require.Error(t, err, "the reader part names a file")
-	_, err = a.BowrainPreview("missing", PreviewOverview, "")
+	_, err = a.VenuePreview("missing", PreviewOverview, "")
 	require.Error(t, err)
 
-	_, err = previewApp(t, "http://bowrain.example.com/acme/p1").BowrainPreview("t", PreviewOverview, "")
+	_, err = previewApp(t, "http://bowrain.example.com/acme/p1").VenuePreview("t", PreviewOverview, "")
 	require.ErrorContains(t, err, "unencrypted")
-	_, err = previewApp(t, "https://bowrain.example.com/projects/p1").BowrainPreview("t", PreviewOverview, "")
+	_, err = previewApp(t, "https://bowrain.example.com/projects/p1").VenuePreview("t", PreviewOverview, "")
 	require.ErrorContains(t, err, "no project in a workspace")
-	_, err = venueApp(&project.KapiProject{}).BowrainPreview("t", PreviewOverview, "")
+	_, err = venueApp(&project.KapiProject{}).VenuePreview("t", PreviewOverview, "")
 	require.ErrorContains(t, err, "no Bowrain server")
 }
 
@@ -290,10 +290,10 @@ func TestBowrainPreviewRefreshesOnceForReadsAtOnce(t *testing.T) {
 	a := previewApp(t, rs.URL+"/acme/p1")
 
 	var wg sync.WaitGroup
-	answers := make([]*BowrainPreviewAnswer, 2)
+	answers := make([]*VenuePreviewAnswer, 2)
 	errs := make([]error, 2)
 	for i, part := range []string{PreviewOverview, PreviewKept} {
-		wg.Go(func() { answers[i], errs[i] = a.BowrainPreview("t", part, "") })
+		wg.Go(func() { answers[i], errs[i] = a.VenuePreview("t", part, "") })
 	}
 	wg.Wait()
 
@@ -320,12 +320,12 @@ func TestBowrainPreviewRefreshRefusedAsksForSignIn(t *testing.T) {
 	signInWithRefresh(t, rs.URL, "refresh-unknown")
 	a := previewApp(t, rs.URL+"/acme/p1")
 
-	got, err := a.BowrainPreview("t", PreviewOverview, "")
+	got, err := a.VenuePreview("t", PreviewOverview, "")
 	require.NoError(t, err)
 	assert.Equal(t, &PreviewRefusal{Status: http.StatusUnauthorized, Action: PreviewActionSignIn}, got.Refusal)
 
 	require.NoError(t, config.SaveAuth(config.StoredAuth{ServerURL: rs.URL, AccessToken: "access-1"}))
-	got, err = a.BowrainPreview("t", PreviewOverview, "")
+	got, err = a.VenuePreview("t", PreviewOverview, "")
 	require.NoError(t, err)
 	assert.Nil(t, got.Refusal)
 	assert.NotNil(t, got.Overview)
@@ -339,7 +339,7 @@ func TestBowrainPreviewChecksTheServerOfTheTokenItSends(t *testing.T) {
 	// BOWRAIN_AUTH_TOKEN with no server names none, which matches no recipe.
 	t.Setenv("BOWRAIN_AUTH_TOKEN", "tok")
 	t.Setenv("BOWRAIN_SERVER_URL", "")
-	got, err := previewApp(t, srv.URL+"/acme/p1").BowrainPreview("t", PreviewOverview, "")
+	got, err := previewApp(t, srv.URL+"/acme/p1").VenuePreview("t", PreviewOverview, "")
 	require.NoError(t, err)
 	assert.Equal(t, &PreviewRefusal{Action: PreviewActionSignIn}, got.Refusal)
 }
@@ -370,7 +370,7 @@ func TestBowrainPreviewRefreshesFromTheKeychainAfterAnotherProcessRefreshed(t *t
 	require.NoError(t, config.SaveAuth(config.StoredAuth{ServerURL: rs.URL, AccessToken: "access-1", RefreshToken: "refresh-1"}))
 	a := previewApp(t, rs.URL+"/acme/p1")
 
-	got, err := a.BowrainPreview("t", PreviewOverview, "")
+	got, err := a.VenuePreview("t", PreviewOverview, "")
 	require.NoError(t, err)
 	require.Nil(t, got.Refusal, "the first read caches access-1 and refresh-1")
 
@@ -388,7 +388,7 @@ func TestBowrainPreviewRefreshesFromTheKeychainAfterAnotherProcessRefreshed(t *t
 	rs.access = "access-expired"
 	rs.mu.Unlock()
 
-	got, err = a.BowrainPreview("t", PreviewKept, "")
+	got, err = a.VenuePreview("t", PreviewKept, "")
 	require.NoError(t, err)
 	assert.Nil(t, got.Refusal)
 	assert.Len(t, got.Kept, 3)
@@ -405,12 +405,12 @@ func TestBowrainPreviewStopsAfterSignOut(t *testing.T) {
 	signIn(t, srv.URL, "tok")
 	a := previewApp(t, srv.URL+"/acme/p1")
 
-	got, err := a.BowrainPreview("t", PreviewOverview, "")
+	got, err := a.VenuePreview("t", PreviewOverview, "")
 	require.NoError(t, err)
 	require.Nil(t, got.Refusal)
 
 	require.NoError(t, config.DeleteAuth(srv.URL))
-	got, err = a.BowrainPreview("t", PreviewOverview, "")
+	got, err = a.VenuePreview("t", PreviewOverview, "")
 	require.NoError(t, err)
 	assert.Equal(t, &PreviewRefusal{Action: PreviewActionSignIn}, got.Refusal)
 	assert.Nil(t, got.Overview)

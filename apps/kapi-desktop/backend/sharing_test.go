@@ -129,9 +129,9 @@ func TestShareView_KapiMartCountsTheMapsRules(t *testing.T) {
 	assert.Equal(t, summary.Rules, *view.Rules)
 }
 
-// TestShareView_ConnectedToBowrain: a recipe with a `bowrain:` block stands on
+// TestShareView_ConnectedToVenue: a recipe with a `bowrain:` block stands on
 // the second rung and names the server it connects to.
-func TestShareView_ConnectedToBowrain(t *testing.T) {
+func TestShareView_ConnectedToVenue(t *testing.T) {
 	app := newWorkspaceApp(t)
 	tab, recipe := openSharingProject(t, app, "Bowrain")
 	data, err := os.ReadFile(recipe)

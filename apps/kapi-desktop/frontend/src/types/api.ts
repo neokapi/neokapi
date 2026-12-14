@@ -909,7 +909,7 @@ export interface ShareView {
 }
 
 /** A part of a connected project the Share page's preview reads from Bowrain. */
-export type BowrainPreviewPart = "overview" | "reader" | "decide" | "kept";
+export type VenuePreviewPart = "overview" | "reader" | "decide" | "kept";
 
 /** Why the server, or this Mac, read nothing for the preview. */
 export interface PreviewRefusal {
@@ -922,7 +922,7 @@ export interface PreviewRefusal {
 }
 
 /** One part of a connected project as the Bowrain server shows it, or its refusal. */
-export interface BowrainPreviewAnswer {
+export interface VenuePreviewAnswer {
   overview?: OverviewSummary;
   reader?: ReaderFile;
   decide?: RulesDecideView;

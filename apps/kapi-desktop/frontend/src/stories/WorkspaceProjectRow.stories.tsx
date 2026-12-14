@@ -109,7 +109,7 @@ export const SharedThroughGit: Story = {
 };
 
 /** A project connected to a Bowrain server, with no checkout here and no voice bound. */
-export const OnBowrain: Story = {
+export const OnVenue: Story = {
   args: { project: SEVERAL_ROWS[2] },
 };
 

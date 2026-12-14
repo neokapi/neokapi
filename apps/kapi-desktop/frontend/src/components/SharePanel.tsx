@@ -28,7 +28,7 @@ import {
 import { qk } from "../lib/queryKeys";
 import { useInvalidateOnEvent } from "../hooks/useInvalidateOnEvent";
 import { useShortenHome } from "../hooks/useShortenHome";
-import { BowrainPreviewSheet } from "./BowrainPreviewSheet";
+import { VenuePreviewSheet } from "./VenuePreviewSheet";
 import { usePreviewPort } from "../lib/previewPort";
 import { api } from "../hooks/useApi";
 import type {
@@ -52,7 +52,7 @@ export const BOWRAIN_SHARE_COMMAND = "kapi share --via bowrain <server-url>";
 export const RUNGS: ShareRungID[] = ["machine", "bowrain"];
 
 /** True when Bowrain keeps the project's context, so a sync has a place to reach. */
-export function syncsThroughBowrain(sharing: ProjectSharing): boolean {
+export function syncsThroughVenue(sharing: ProjectSharing): boolean {
   return sharing.kind === "bowrain";
 }
 
@@ -166,7 +166,7 @@ export function SharePanel({
               <MachineDetail view={view} contextOnly={contextOnly} />
             )}
             {rung === "bowrain" && (
-              <BowrainDetail
+              <VenueDetail
                 view={view}
                 contextOnly={contextOnly}
                 onPreview={contextOnly ? undefined : () => setPreviewing(true)}
@@ -175,7 +175,7 @@ export function SharePanel({
             {rung === "bowrain" && view.rung === "bowrain" && view.error && (
               <ViewError error={view.error} />
             )}
-            {rung === "bowrain" && syncsThroughBowrain(view.sharing) && (
+            {rung === "bowrain" && syncsThroughVenue(view.sharing) && (
               <SyncDetail
                 sharing={view.sharing}
                 onSync={() => sync.mutate()}
@@ -189,7 +189,7 @@ export function SharePanel({
       </ol>
 
       {!contextOnly && (
-        <BowrainPreviewSheet
+        <VenuePreviewSheet
           open={previewing}
           onOpenChange={setPreviewing}
           projectName={projectName || t("This project")}
@@ -268,7 +268,7 @@ function RungReach({ rung, view }: { rung: ShareRungID; view: ShareView }) {
     case "machine":
       return <>Your rules, your assistants</>;
     case "bowrain":
-      return syncsThroughBowrain(view.sharing) ? (
+      return syncsThroughVenue(view.sharing) ? (
         <SyncStanding view={view} />
       ) : (
         <>A team queue, who kept what, the same screens in a browser</>
@@ -533,7 +533,7 @@ function SyncResultLine({ result }: { result: ContextSyncResult }) {
  * the link opens the project there. A tab with no checkout leaves out the
  * command and Preview, since neither reads anything from there.
  */
-function BowrainDetail({
+function VenueDetail({
   view,
   contextOnly,
   onPreview,
@@ -545,7 +545,7 @@ function BowrainDetail({
 }) {
   const sharing = view.sharing;
   const preview = onPreview && (
-    <Button size="sm" variant="secondary" data-slot="share-preview-bowrain" onClick={onPreview}>
+    <Button size="sm" variant="secondary" data-slot="share-preview-venue" onClick={onPreview}>
       <Eye size={13} aria-hidden />
       Preview
     </Button>

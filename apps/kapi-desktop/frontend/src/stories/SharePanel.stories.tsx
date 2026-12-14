@@ -7,11 +7,11 @@ import {
   READER_WITH_FIXES,
 } from "@neokapi/project-screens/fixtures";
 import {
-  BOWRAIN_NEVER_SYNCED_VIEW,
-  BOWRAIN_PUSHES_WAITING_VIEW,
-  BOWRAIN_SPLIT_VIEW,
-  BOWRAIN_UNREACHABLE_VIEW,
-  BOWRAIN_VIEW,
+  VENUE_NEVER_SYNCED_VIEW,
+  VENUE_PUSHES_WAITING_VIEW,
+  VENUE_SPLIT_VIEW,
+  VENUE_UNREACHABLE_VIEW,
+  VENUE_VIEW,
   BROKEN_PLACE_VIEW,
   LOCAL_VIEW,
   LOCAL_VIEW_WITH_PLUGIN,
@@ -62,19 +62,19 @@ export const BrokenPlace: Story = { args: { view: BROKEN_PLACE_VIEW } };
 export const PluginInstalled: Story = { args: { view: LOCAL_VIEW_WITH_PLUGIN } };
 
 /** Managed on Bowrain: the second rung is current, with the server, the counts and Sync now. */
-export const ManagedOnBowrain: Story = { args: { view: BOWRAIN_VIEW } };
+export const ManagedOnVenue: Story = { args: { view: VENUE_VIEW } };
 
 /** On Bowrain, with two operations this Mac has not pushed yet. */
-export const PushesWaiting: Story = { args: { view: BOWRAIN_PUSHES_WAITING_VIEW } };
+export const PushesWaiting: Story = { args: { view: VENUE_PUSHES_WAITING_VIEW } };
 
 /** On Bowrain and never synced from this Mac, so what waits to pull is not known. */
-export const NeverSynced: Story = { args: { view: BOWRAIN_NEVER_SYNCED_VIEW } };
+export const NeverSynced: Story = { args: { view: VENUE_NEVER_SYNCED_VIEW } };
 
 /** On Bowrain, whose server could not be reached at the last attempt. */
-export const Unreachable: Story = { args: { view: BOWRAIN_UNREACHABLE_VIEW } };
+export const Unreachable: Story = { args: { view: VENUE_UNREACHABLE_VIEW } };
 
 /** Connected to Bowrain while kapi.yaml keeps the context on this Mac: the error and its fix. */
-export const ContextKeptHere: Story = { args: { view: BOWRAIN_SPLIT_VIEW } };
+export const ContextKeptHere: Story = { args: { view: VENUE_SPLIT_VIEW } };
 
 /** A tab over the context alone: the rungs, and why sharing needs a checkout. */
 export const ContextOnly: Story = { args: { contextOnly: true } };
