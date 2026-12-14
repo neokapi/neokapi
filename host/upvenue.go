@@ -146,7 +146,7 @@ func (a *App) RunUpDispatch(ctx context.Context, projectPath, sourceLang string,
 		return a.RunUp(ctx, projectPath, sourceLang, opts)
 	}
 	// Local dispatches to the plumbing too, which then runs this machine's
-	// loop and reads the first two (venueArgs): they are refused only for a
+	// loop and reads these three (venueArgs): they are refused only for a
 	// server run.
 	if opts.RecycleOnly && !opts.Local {
 		return nil, errors.New("a recycle-only pass runs locally; this project converges on its server, so pass local to run it here")
@@ -154,7 +154,7 @@ func (a *App) RunUpDispatch(ctx context.Context, projectPath, sourceLang string,
 	if opts.PreReview && !opts.Local {
 		return nil, errors.New("a pre-review runs locally; this project converges on its server, so pass local to run it here")
 	}
-	if len(opts.RunConfig) > 0 {
+	if len(opts.RunConfig) > 0 && !opts.Local {
 		return nil, errors.New("a run with its own provider, credential or model runs locally; this project converges on its server, so pass local to run it here")
 	}
 	return runUpAtVenue(ctx, dec.Route, projectPath, opts)
@@ -203,6 +203,7 @@ func venueArgs(route *pluginhost.CommandRoute, projectPath string, opts UpOption
 		if opts.PreReview {
 			args = append(args, "--pre-review=true")
 		}
+		args = append(args, runConfigArgs(opts.RunConfig)...)
 		return append(args, "--local=true"), nil
 	}
 	declared, err := ServerRunFlags(route)
@@ -220,6 +221,19 @@ func venueArgs(route *pluginhost.CommandRoute, projectPath string, opts UpOption
 		return nil, err
 	}
 	return args, nil
+}
+
+// runConfigArgs renders a run's AI settings (RunFlagToolConfig shape) as the
+// run flags `kapi up` takes, in runConfigFlags order. The plumbing's --local
+// run parses those flags as `kapi up --local --provider …` forwards them.
+func runConfigArgs(runConfig map[string]any) []string {
+	var args []string
+	for _, f := range runConfigFlags {
+		if v, ok := runConfig[f.key]; ok && v != nil && fmt.Sprint(v) != "" {
+			args = append(args, "--"+f.flag+"="+fmt.Sprint(v))
+		}
+	}
+	return args
 }
 
 // runVenueArgs runs the plumbing with args and reads the result out of its

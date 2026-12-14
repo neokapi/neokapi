@@ -692,7 +692,7 @@ func TestCommitCheck_FingerprintsUnderTheProjectVoiceStore(t *testing.T) {
 	require.NotEmpty(t, want.profileID, "the project's voice governs the guide")
 
 	cmd := f.command(t)
-	cmd.Flags().String("file", "", "")
+	AddResourceFlags(cmd)
 	require.NoError(t, cmd.Flags().Set("file", filepath.Join(t.TempDir(), "voice.db")))
 	ch := edit(t, f.paragraph(t, "We use the widget every day.", ""), "", "We use the widget each day.")
 	_, got, err := f.app.CommitCheck(cmd).Check(t.Context(), []change.EditionChange{ch})

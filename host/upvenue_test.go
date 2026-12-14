@@ -458,9 +458,10 @@ func TestConvergeAISetup_FollowsTheVenue(t *testing.T) {
 	}
 }
 
-// A recycle-only pass and a pre-review run on this machine. In a connected
-// project the embedded dispatch refuses them for a server run, and with Local
-// it forwards them to the plumbing, which runs this machine's loop.
+// A recycle-only pass, a pre-review and a run with its own AI settings run on
+// this machine. In a connected project the embedded dispatch refuses them for
+// a server run, and with Local it forwards them to the plumbing, which runs
+// this machine's loop.
 func TestRunUpDispatch_LocalRunsTheLocalOnlyOptions(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -469,6 +470,7 @@ func TestRunUpDispatch_LocalRunsTheLocalOnlyOptions(t *testing.T) {
 	}{
 		{"recycle-only", UpOptions{RecycleOnly: true}, "--recycle-only=true"},
 		{"pre-review", UpOptions{PreReview: true}, "--pre-review=true"},
+		{"run config", UpOptions{RunConfig: map[string]any{"provider": "demo", "model": "m1"}}, "--provider=demo"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			recipe := newVenueTestProject(t, true)
@@ -485,6 +487,9 @@ func TestRunUpDispatch_LocalRunsTheLocalOnlyOptions(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, stub.dispatchedArgs(t), tc.flag)
 			assert.Contains(t, stub.dispatchedArgs(t), "--local=true")
+			if tc.opts.RunConfig != nil {
+				assert.Contains(t, stub.dispatchedArgs(t), "--model=m1")
+			}
 		})
 	}
 }

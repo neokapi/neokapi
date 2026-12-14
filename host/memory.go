@@ -62,9 +62,7 @@ func (a *App) OpenMemorySQLite(cmd Command) (memory.Store, string, func(), error
 // `kapi extract` pre-fills from and `kapi merge` writes back to. Outside a
 // project it falls back to ./memory.db. This mirrors ResolveTermsStore.
 func (a *App) ResolveMemoryStore(cmd Command) (StoreSelection, error) {
-	name, _ := cmd.Flags().GetString("name")
-	local, _ := cmd.Flags().GetBool("local")
-	file, _ := cmd.Flags().GetString("file")
+	name, local, file := resourceFlags(cmd)
 	if name == "" && file == "" && !local {
 		root, err := a.projectRootFor(cmd)
 		if err != nil {
