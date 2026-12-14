@@ -220,6 +220,13 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 		d.s.convergence.markWork(context.WithoutCancel(ctx), d.proj.ID, d.stream,
 			bstore.WorkMark{Item: target.Doc.Doc, Locale: locale, Kind: bstore.WorkDraft})
 	}
+	if out.Approval && d.s.convergence != nil {
+		// An approval asks for a recheck of the item in the language. The
+		// mark is read, so it opens no view of its own: the view the review
+		// queue's emptying opens derives it.
+		d.s.convergence.markWork(context.WithoutCancel(ctx), d.proj.ID, d.stream,
+			bstore.WorkMark{Item: target.Doc.Doc, Locale: locale, Kind: bstore.WorkCheck, Read: true})
+	}
 	if out.Approval {
 		if d.approved == nil {
 			d.approved = map[model.LocaleID]bool{}

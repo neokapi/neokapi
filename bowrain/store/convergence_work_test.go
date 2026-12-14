@@ -86,6 +86,108 @@ func TestConvergenceWork_DraftAttempts(t *testing.T) {
 	}
 }
 
+// TestConvergenceWork_CheckFailed: a check mark whose recheck fails becomes a
+// draft mark of the failing item and language, read and at the generation the
+// view read, so the view that rechecked it clears it once it is current. The
+// mark of every language stays a check mark, a held row is left held, and a
+// source mark keeps the failure for the item's next draft.
+func TestConvergenceWork_CheckFailed(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			be.newProject(t, "proj-1")
+			rs := store.NewConvergenceRunStore(be.db)
+			scope := func(item, locale string) store.DraftScope {
+				t.Helper()
+				d, err := rs.ReadDraftScope(ctx, "proj-1", "main", item, locale)
+				require.NoError(t, err)
+				return d
+			}
+
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{
+				{Item: "a.json", Kind: store.WorkCheck},
+				{Item: "b.json", Locale: "fr", Kind: store.WorkCheck},
+				{Item: "c.json", Locale: "fr", Kind: store.WorkCheck},
+			}))
+			require.NoError(t, rs.HoldWork(ctx, "proj-1", "main", "fr", []string{"c.json"}, "needs_credits"))
+			read := readWork(t, rs, "proj-1", "main")
+			require.Len(t, read, 2, "the held row waits")
+
+			n, err := rs.MarkCheckFailed(ctx, "proj-1", "main", []store.WorkRow{
+				{Item: "a.json", Locale: "fr"}, {Item: "b.json", Locale: "fr"}, {Item: "c.json", Locale: "fr"},
+				{Item: "a.json"},
+			})
+			require.NoError(t, err)
+			assert.Equal(t, 2, n, "the held row and a row of every language are not marked")
+			assert.True(t, scope("a.json", "fr").CheckFailed)
+			assert.True(t, scope("b.json", "fr").CheckFailed)
+			assert.False(t, scope("c.json", "fr").CheckFailed)
+			assert.False(t, scope("a.json", "de").CheckFailed)
+
+			streams, err := unreadStreams(ctx, rs, "proj-1")
+			require.NoError(t, err)
+			assert.Empty(t, streams, "a failed recheck starts no view")
+			n, err = rs.MarkCheckFailed(ctx, "proj-1", "main", []store.WorkRow{{Item: "b.json", Locale: "fr"}})
+			require.NoError(t, err)
+			assert.Zero(t, n, "marked once")
+
+			kinds := map[string]string{}
+			for _, r := range readWork(t, rs, "proj-1", "main") {
+				kinds[r.Item+"|"+r.Locale] = r.Kind
+			}
+			assert.Equal(t, map[string]string{
+				"a.json|": store.WorkCheck, "a.json|fr": store.WorkDraft, "b.json|fr": store.WorkDraft,
+			}, kinds)
+
+			// The view's read generation still clears b.json, the row it
+			// rechecked and then drafted.
+			cleared, err := rs.ClearWork(ctx, "proj-1", "main", read)
+			require.NoError(t, err)
+			assert.Equal(t, 2, cleared)
+
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "a.json", Source: true}}))
+			assert.True(t, scope("a.json", "fr").CheckFailed, "a source change keeps the failure")
+		})
+	}
+}
+
+// TestConvergenceWork_ReadMarks: a read mark opens no view of its own, and the
+// stream's next view derives it. It bumps the generation, so a view that read
+// the row before does not clear it, and it leaves an unread mark unread.
+func TestConvergenceWork_ReadMarks(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			be.newProject(t, "proj-1")
+			rs := store.NewConvergenceRunStore(be.db)
+			unread := func() []string {
+				t.Helper()
+				streams, err := unreadStreams(ctx, rs, "proj-1")
+				require.NoError(t, err)
+				return streams
+			}
+
+			approval := store.WorkMark{Item: "a.json", Locale: "fr", Kind: store.WorkCheck, Read: true}
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{approval}))
+			assert.Empty(t, unread(), "a read mark opens no view")
+			read := readWork(t, rs, "proj-1", "main")
+			require.Len(t, read, 1, "the next view derives it")
+
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{approval}))
+			assert.Empty(t, unread())
+			cleared, err := rs.ClearWork(ctx, "proj-1", "main", read)
+			require.NoError(t, err)
+			assert.Zero(t, cleared, "marked again since the view read it")
+
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "a.json", Locale: "fr"}}))
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{approval}))
+			assert.Equal(t, []string{"main"}, unread(), "an unread mark stays unread")
+		})
+	}
+}
+
 // readWork reads the stream's needs-work rows, as a view's derive does.
 func readWork(t *testing.T, rs *store.ConvergenceRunStore, project, stream string) []store.WorkRow {
 	t.Helper()

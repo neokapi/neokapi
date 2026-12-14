@@ -15,15 +15,15 @@ import (
 // the items its needs-work rows name, in the languages they name, and drafts
 // those alone. It derives the whole stream instead when:
 //
-//   - a row names every item (a forge ingest, a review queue emptying, the
-//     deploy's seed);
+//   - a row names every item (a forge ingest, the deploy's seed);
 //   - the stream has more rows than maxScopeRows;
 //   - the stream has no rows at all (a converge-now with nothing marked);
 //   - no view of the stream has derived the whole of it for fullPassEvery.
 //     This is the slow safety net for work no mark names: a lost mark, or a
 //     change that marks nothing.
-//
-// A view that ends deletes the rows its last derive found current. An item
+
+// How a view settles the set. A view that ends deletes the rows its last
+// derive found current. An item
 // and language still owed keeps its row, read, so the next view of the
 // stream derives it again; a whole-stream derive writes a row for each item
 // and language it found owed (bstore.RecordOwedWork). Owed work it cannot
@@ -60,11 +60,13 @@ type viewWork struct {
 	settled    map[string]bool
 	settledAll bool
 
-	// The last derive's answer. derived says there was one; allLocales says
-	// it answered for every target language of the project; locales are the
-	// languages it answered for; owed the items it found owing work, by
-	// language; unnamed says it found owed work no item names; derivedFull
-	// says it derived the whole stream.
+	// The last derive's answer:
+	//   - derived: there was one.
+	//   - allLocales: it answered for every target language of the project.
+	//   - locales: the languages it answered for.
+	//   - owed: the items it found owing work, by language.
+	//   - unnamed: it found owed work no item names.
+	//   - derivedFull: it derived the whole stream.
 	derived     bool
 	derivedFull bool
 	allLocales  bool
@@ -199,6 +201,14 @@ func (vw *viewWork) covers(item, locale string) bool {
 	_, one := vw.rows[workKey{item, locale}]
 	_, every := vw.rows[workKey{item, ""}]
 	return one || every
+}
+
+// owes reports whether the view's last derive found the item owing work in
+// the language. Before any derive, every item is owed.
+func (vw *viewWork) owes(item, locale string) bool {
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	return !vw.derived || vw.owed[locale][item]
 }
 
 // derivedAs records a derive's answer: the languages it answered for, whether

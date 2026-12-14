@@ -207,7 +207,7 @@ func (o *convergenceOrchestrator) viewToWork(ctx context.Context, key streamKey)
 // lost lease, or a view canceled elsewhere, stops the drive.
 func (o *convergenceOrchestrator) renewWhileWorking(ctx context.Context, key streamKey, viewID string, stop context.CancelCauseFunc) {
 	store := o.server.ConvergenceRunStore
-	ticker := time.NewTicker(o.heartbeatInterval)
+	ticker := time.NewTicker(o.leaseRenewEvery)
 	defer ticker.Stop()
 	for {
 		select {

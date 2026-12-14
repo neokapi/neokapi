@@ -1,0 +1,76 @@
+package jobs
+
+import (
+	"context"
+	"log/slog"
+
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
+)
+
+// recheckDrafts are the targets a draft job owes because a recheck of its
+// item and language failed (bstore.DraftScope.CheckFailed): a change to the
+// terms, the voice or the decisions left them failing the checks at their
+// point. The decision ledger owes them nothing, since their source has not
+// changed, so they are no content-memory candidates and go to the translator
+// as they are.
+type recheckDrafts struct {
+	on     bool
+	checks PointChecks
+	// failing are the blocks the recheck alone owes, by id.
+	failing map[string]bool
+}
+
+// newRecheckDrafts resolves the checks at the job's point when its scope's
+// recheck failed. Checks that cannot be resolved fall back to the standard
+// set, which the derive also applies.
+func newRecheckDrafts(ctx context.Context, deps *WorkerDeps, job *TranslationJob, stream string, locale model.LocaleID, scope bstore.DraftScope) *recheckDrafts {
+	r := &recheckDrafts{failing: map[string]bool{}}
+	if !scope.CheckFailed || job.RedraftBlock != "" || deps.ContentStore == nil {
+		return r
+	}
+	checks, err := ResolvePointChecks(ctx, workerCheckBinding(deps, job), job.ProjectID, stream, job.ItemName, job.WorkspaceID, locale)
+	if err != nil {
+		slog.WarnContext(ctx, "resolving the checks at the item's point failed; rechecking with the standard set",
+			"job_id", job.ID, "error", err)
+		checks = PointChecks{TargetLocale: locale}
+	}
+	r.on, r.checks = true, checks
+	return r
+}
+
+// owes reports whether the block's target fails the checks, and remembers it.
+func (r *recheckDrafts) owes(ctx context.Context, sb *venue.StoredBlock) bool {
+	if !r.on || !sb.Block.Translatable || !hasLocaleTarget(sb.Block, r.checks.TargetLocale) {
+		return false
+	}
+	if !FailsChecks(ctx, sb.Block, r.checks) {
+		return false
+	}
+	r.failing[sb.Block.ID] = true
+	return true
+}
+
+// only returns the blocks of stored the recheck alone owes.
+func (r *recheckDrafts) only(stored []*venue.StoredBlock) []*venue.StoredBlock {
+	var out []*venue.StoredBlock
+	for _, sb := range stored {
+		if sb != nil && sb.Block != nil && r.failing[sb.Block.ID] {
+			out = append(out, sb)
+		}
+	}
+	return out
+}
+
+// stillFailing counts the drafts of rechecked targets that fail the checks
+// again: each leaves the item owing work.
+func (r *recheckDrafts) stillFailing(ctx context.Context, drafted []*model.Block) int {
+	n := 0
+	for _, b := range drafted {
+		if b != nil && r.failing[b.ID] && FailsChecks(ctx, b, r.checks) {
+			n++
+		}
+	}
+	return n
+}

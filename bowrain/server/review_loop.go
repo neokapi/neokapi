@@ -275,13 +275,15 @@ func (s *Server) subscribeReviewCompletion() {
 // finish and deliver, so even a manual-policy governed project ships its
 // approved content. The run outlives the request that approved the last block,
 // so a fresh background context is correct here (matching startOnPushRun).
+//
+// The view rechecks the items the review approved: each approval marked its
+// item and language with a read check mark (content_changes_decide.go).
 func (s *Server) startReviewCompletionRun(ev platev.Event) error {
 	if ev.ProjectID == "" || s.convergence == nil {
 		return nil
 	}
 	return s.actOnce(reviewCompletionGroup, ev, func() error {
 		slog.Info("review loop: starting completing convergence run", "project", ev.ProjectID)
-		s.convergence.markWork(context.Background(), ev.ProjectID, ev.Data["stream"], bstore.WorkMark{Kind: bstore.WorkCheck})
 		_, _, err := s.convergence.StartRun(context.Background(), ev.ProjectID, ev.Data["stream"], "review", nil)
 		if err != nil {
 			slog.Warn("review loop: completing run start failed", "project", ev.ProjectID, "error", err)

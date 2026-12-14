@@ -234,6 +234,14 @@ const (
 	// included.
 	EventRecipeChanged EventType = "recipe.changed"
 
+	// EventTermsChanged records that a workspace's terms changed and the
+	// context graph of its projects was rebuilt against them, after the burst
+	// of concept, change-set and context events the change made has settled.
+	// Data carries workspace_slug and, when every event of the burst named
+	// its concept, concept_ids (comma-separated). Without concept_ids the
+	// change may reach any concept of the workspace.
+	EventTermsChanged EventType = "terms.changed"
+
 	// Workflow events (Bowrain AD-014)
 	EventPushAutomationsCompleted EventType = "push.automations.completed"
 	EventSourceReviewCompleted    EventType = "source.review.completed"
