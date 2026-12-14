@@ -8,7 +8,7 @@ import { serverHost } from "@neokapi/bowrain-client";
 import { Redirect, router, type Href } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Image, Platform, Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { SafeAreaView } from "../components/SafeArea";
@@ -36,7 +36,6 @@ function Atmosphere() {
 }
 
 export default function SignIn() {
-  const { t } = useTranslation();
   const { signIn, session } = useAuth();
   const { server, isDefault } = useServerChoice();
   const [busy, setBusy] = useState(false);
@@ -51,9 +50,9 @@ export default function SignIn() {
     setError(null);
     try {
       const res = await signIn(server);
-      if (!res.ok && res.reason === "failed") setError(t("signIn.failed"));
+      if (!res.ok && res.reason === "failed") setError(t("Sign-in did not finish. Try again."));
     } catch {
-      setError(t("signIn.unreachable"));
+      setError(t("Could not reach the server."));
     } finally {
       setBusy(false);
     }
@@ -70,7 +69,7 @@ export default function SignIn() {
           <Pressable
             testID="server-settings"
             accessibilityRole="button"
-            accessibilityLabel={t("signIn.serverSettings")}
+            accessibilityLabel="Server settings"
             hitSlop={8}
             onPress={() => router.push("/server")}
             className="h-11 w-11 items-center justify-center rounded-full active:opacity-60"
@@ -85,7 +84,7 @@ export default function SignIn() {
             className="text-foreground text-5xl font-semibold tracking-tight"
             style={{ fontFamily: displayFont }}
           >
-            {t("signIn.title")}
+            Bowrain
           </Text>
           <View className="from-prism-1 via-prism-3 to-prism-5 h-1 w-20 rounded-full bg-linear-to-r" />
           {isDefault ? null : (
@@ -110,9 +109,7 @@ export default function SignIn() {
             {busy ? (
               <ActivityIndicator color={String(primaryForeground)} />
             ) : (
-              <Text className="text-primary-foreground text-base font-semibold">
-                {t("signIn.button")}
-              </Text>
+              <Text className="text-primary-foreground text-base font-semibold">Sign in</Text>
             )}
           </Pressable>
         </View>

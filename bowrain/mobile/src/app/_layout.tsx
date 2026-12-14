@@ -5,6 +5,7 @@
 // reviewer has the whole screen.
 import "../global.css";
 import "../lib/i18n";
+import "../lib/translations";
 
 import {
   persistQueryClientSave,

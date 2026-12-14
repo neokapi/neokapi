@@ -25,6 +25,8 @@
 import type { ReactElement, ReactNode } from "react";
 import { Children, isValidElement } from "react";
 
+import { activeLocale } from "./locale.ts";
+
 // ─── Plural ──────────────────────────────────────────────────
 
 /**
@@ -170,7 +172,15 @@ export function pluralKeyFor(n: number, locale?: string): PluralFormKey {
   }
 }
 
+/**
+ * The locale a form is chosen for when the caller names none: the runtime's
+ * active locale, then the page's `lang`, then the browser's preference. React
+ * Native has neither of the last two (its `navigator` carries no languages),
+ * so there the active locale is the only answer that is not English.
+ */
 function inferLocale(): string {
+  const active = activeLocale();
+  if (active) return active;
   if (typeof document !== "undefined") {
     const lang = document.documentElement?.lang;
     if (lang) return lang;

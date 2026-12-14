@@ -18,11 +18,13 @@ import {
 import { router } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
 import { useAuth } from "../lib/auth";
 import { setServerChoice, useServerChoice } from "../lib/serverChoice";
+
+// An address, so the field shows it as it is in every language.
+const EXAMPLE_SERVER = "https://bowrain.example.com";
 
 function OptionRow({
   option,
@@ -74,13 +76,13 @@ function OptionRow({
 }
 
 export default function Server() {
-  const { t } = useTranslation();
   const { server } = useServerChoice();
   const { session } = useAuth();
   const current = serverOption(server, __DEV__);
   const [selected, setSelected] = useState<ServerOption>(current);
   const [value, setValue] = useState(current === "custom" ? server : "");
   const [invalid, setInvalid] = useState(false);
+  const host = session ? serverHost(session.serverUrl) : "";
 
   const choose = async (option: Exclude<ServerOption, "custom">) => {
     setSelected(option);
@@ -107,12 +109,12 @@ export default function Server() {
       automaticallyAdjustKeyboardInsets
     >
       <Text accessibilityRole="header" className="text-foreground px-2 text-xl font-semibold">
-        {t("server.title")}
+        Server
       </Text>
       <View accessibilityRole="radiogroup" className="bg-card overflow-hidden rounded-xl">
         <OptionRow
           option="cloud"
-          title={t("server.cloud")}
+          title="Use Bowrain Cloud"
           detail={serverHost(cloudServerUrl)}
           selected={selected === "cloud"}
           onPress={() => void choose("cloud")}
@@ -120,7 +122,7 @@ export default function Server() {
         {__DEV__ ? (
           <OptionRow
             option="local"
-            title={t("server.local")}
+            title="Local stack"
             detail={serverHost(localServerUrl)}
             selected={selected === "local"}
             onPress={() => void choose("local")}
@@ -128,7 +130,7 @@ export default function Server() {
         ) : null}
         <OptionRow
           option="custom"
-          title={t("server.custom")}
+          title="Specify a different server"
           selected={selected === "custom"}
           onPress={() => setSelected("custom")}
           last
@@ -136,21 +138,21 @@ export default function Server() {
       </View>
       {session ? (
         <Text testID="server-signed-in" className="text-muted-foreground px-2 text-sm">
-          {t("server.signedInNote", { host: serverHost(session.serverUrl) })}
+          You are signed in to {host}. The server you choose here is used the next time you sign in.
         </Text>
       ) : null}
       {selected === "custom" ? (
         <View className="gap-3">
           <TextInput
             testID="server-url"
-            accessibilityLabel={t("server.custom")}
+            accessibilityLabel="Specify a different server"
             className="bg-card border-border text-foreground rounded-xl border p-4 text-base"
             value={value}
             onChangeText={(v) => {
               setValue(v);
               setInvalid(false);
             }}
-            placeholder="https://bowrain.example.com"
+            placeholder={EXAMPLE_SERVER}
             autoCapitalize="none"
             autoCorrect={false}
             autoFocus={current !== "custom"}
@@ -161,7 +163,7 @@ export default function Server() {
           />
           {invalid ? (
             <Text testID="server-invalid" className="text-corrective px-2 text-sm">
-              {t("server.invalid")}
+              Enter a web address, such as https://bowrain.example.com.
             </Text>
           ) : null}
           <Pressable
@@ -171,9 +173,7 @@ export default function Server() {
             onPress={() => void save()}
             className="bg-primary items-center rounded-2xl py-4 active:opacity-80 disabled:opacity-50"
           >
-            <Text className="text-primary-foreground text-base font-semibold">
-              {t("server.save")}
-            </Text>
+            <Text className="text-primary-foreground text-base font-semibold">Use this server</Text>
           </Pressable>
         </View>
       ) : null}

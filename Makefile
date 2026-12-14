@@ -1512,6 +1512,10 @@ BOWRAIN_APP_EXTRACT_SRC   := --src "src/**/*.{tsx,jsx}" --src "../ui/src/**/*.ts
 BOWRAIN_SHELL_EXTRACT_SRC := --src "src/**/*.{tsx,jsx}" $(BOWRAIN_UI_IGNORES)
 EMAILS_EXTRACT_SRC        := --src "src/*.tsx" --ignore "src/*.stories.tsx" --ignore "src/storybook-decorator.tsx"
 LANDING_EXTRACT_SRC       := --src "src/**/*.{tsx,jsx}"
+# The mobile app moves off react-i18next a few screens at a time (#4364). A
+# screen is listed here when it moves, so the catalog holds the strings the
+# Metro transform looks up and none that the app still reads by key.
+BOWRAIN_MOBILE_EXTRACT_SRC := --src "src/app/sign-in.tsx" --src "src/app/server.tsx"
 
 # A surface whose own wrapper components render translatable text carries a
 # componentMap in a neokapi-i18n.config.json, and *both* halves of the pipeline
@@ -1561,18 +1565,26 @@ BOWRAIN_APP_EXTRACT_FLAGS   := $(BOWRAIN_APP_EXTRACT_CONFIG) --out i18n/ --sourc
 BOWRAIN_SHELL_EXTRACT_FLAGS := $(BOWRAIN_SHELL_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(BOWRAIN_SHELL_EXTRACT_SRC)
 EMAILS_EXTRACT_FLAGS        := $(EMAILS_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(EMAILS_EXTRACT_SRC)
 LANDING_EXTRACT_FLAGS       := $(LANDING_EXTRACT_CONFIG) --out i18n/ --target-locale qps $(LANDING_EXTRACT_SRC)
+BOWRAIN_MOBILE_EXTRACT_FLAGS := --out i18n/ --target-locale qps $(BOWRAIN_MOBILE_EXTRACT_SRC)
 
 # Every surface whose source catalogs are per-file .kbf.json under <dir>/i18n
 # and whose targets land in <dir>/i18n-<lang>. The pseudo-translation pass and
 # the recipe's collections both key off this shape, so it is one list.
-L10N_KBF_DIRS := $(KAPI_DESKTOP_FRONTEND) $(BOWRAIN_APP_DIR) bowrain/apps/ctrl bowrain/apps/pulse $(EMAILS_DIR) $(LANDING_DIR)
+BOWRAIN_MOBILE_DIR := bowrain/mobile
+L10N_KBF_DIRS := $(KAPI_DESKTOP_FRONTEND) $(BOWRAIN_APP_DIR) bowrain/apps/ctrl bowrain/apps/pulse $(EMAILS_DIR) $(LANDING_DIR) $(BOWRAIN_MOBILE_DIR)
 
 # The landing page is the one entry in that list whose qps build is PUBLISHED
 # (bowrain.cloud/qps/) rather than read locally by a developer. It takes its
 # marker setting from the recipe, the way the docs sites do; every other surface
 # keeps the ▒ brackets, because there they are how an untranslated string is
 # spotted at a glance.
-L10N_KBF_PROBE_DIRS := $(filter-out $(LANDING_DIR),$(L10N_KBF_DIRS))
+L10N_KBF_PROBE_DIRS := $(filter-out $(LANDING_DIR) $(BOWRAIN_MOBILE_DIR),$(L10N_KBF_DIRS))
+
+# The mobile app keeps its react-i18next catalogs (en.json, nb.json) in i18n/
+# while its screens move (#4364), and a directory walk over i18n/ reads those
+# instead of the extracted catalogs below them. Its probe reads the extracted
+# tree alone.
+BOWRAIN_MOBILE_KBF := $(BOWRAIN_MOBILE_DIR)/i18n/src
 
 # <surface dir>:<compile output, relative to it>. The bowrain app compiles the
 # one catalog tree into both shells that render it.
@@ -1583,7 +1595,8 @@ L10N_COMPILE_TARGETS := \
 	bowrain/apps/ctrl:public/translations \
 	bowrain/apps/pulse:public/translations \
 	$(EMAILS_DIR):translations \
-	$(LANDING_DIR):translations
+	$(LANDING_DIR):translations \
+	bowrain/mobile:translations
 
 # The committed artifacts this pipeline owns, in two tiers told apart by what
 # each is a function of.
@@ -1656,6 +1669,7 @@ L10N_LOOP_LOCALE = core/i18n/catalogs/$(1).json host/i18n/catalogs/$(1).json \
 	bowrain/apps/pulse/public/translations/$(1).json \
 	$(LANDING_DIR)/translations/$(1).json \
 	bowrain/mobile/i18n/$(1).json \
+	bowrain/mobile/translations/$(1).json \
 	bowrain/mailer/templates/$(1) \
 	scripts/gen-refs/nativedocs/$(1) \
 	packages/reference-data/data/$(1)
@@ -1690,13 +1704,16 @@ landing-frontend-deps: ## Install landing page dependencies
 landing-extract: landing-frontend-deps i18n-react-build ## Extract landing page strings → bowrain/web/landing/i18n/
 	cd $(LANDING_DIR) && $(NEOKAPI_I18N_CLI) extract $(LANDING_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-landing.json
 
+bowrain-mobile-extract: i18n-react-build ## Extract the mobile app's moved screens → bowrain/mobile/i18n/ (per-file .kbf.json)
+	cd bowrain/mobile && $(NEOKAPI_I18N_CLI) extract $(BOWRAIN_MOBILE_EXTRACT_FLAGS) --warnings-json $(L10N_WARNINGS_DIR)/bowrain-mobile.json
+
 kapi-i18n-generate: i18n-catalogs ## Regenerate core/i18n/builtins/metadata.json from the Go registries
 	go generate ./core/i18n/...
 
 kapi-cli-i18n-generate: i18n-catalogs ## Regenerate host/i18n/commands.json from the cobra command tree
 	cd cli && go generate ./i18ngen/...
 
-l10n-extract: kapi-desktop-extract bowrain-app-extract bowrain-ctrl-extract bowrain-pulse-extract emails-extract landing-extract kapi-i18n-generate kapi-cli-i18n-generate ## Stage 1: every SOURCE catalog the recipe declares (no target languages)
+l10n-extract: kapi-desktop-extract bowrain-app-extract bowrain-ctrl-extract bowrain-pulse-extract emails-extract landing-extract bowrain-mobile-extract kapi-i18n-generate kapi-cli-i18n-generate ## Stage 1: every SOURCE catalog the recipe declares (no target languages)
 	@echo "✓ source catalogs extracted — every collection kapi.yaml declares now has content"
 
 # The extractor warnings the last `make l10n-extract` recorded, held to the
@@ -1717,6 +1734,7 @@ l10n-extract-globs: ## Print each extract surface as "<dir><TAB><extract flags>"
 	@printf '%s\t%s\n' 'bowrain/apps/pulse' '$(BOWRAIN_SHELL_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' '$(EMAILS_DIR)' '$(EMAILS_EXTRACT_FLAGS)'
 	@printf '%s\t%s\n' '$(LANDING_DIR)' '$(LANDING_EXTRACT_FLAGS)'
+	@printf '%s\t%s\n' 'bowrain/mobile' '$(BOWRAIN_MOBILE_EXTRACT_FLAGS)'
 
 # The app surfaces' qps dictionaries (public/translations/qps.json) are build
 # output, not committed. Each one is a function of the app's source, so the app
@@ -1739,13 +1757,14 @@ l10n-extract-globs: ## Print each extract surface as "<dir><TAB><extract flags>"
 # build that calls it has already loaded that package's dist/.
 QPS_KAPI ?= $(if $(wildcard bin/kapi),$(CURDIR)/bin/kapi,kapi)
 
-# $(1) surface dir, $(2) extract flags, $(3) compile outputs relative to $(1).
+# $(1) surface dir, $(2) extract flags, $(3) compile outputs relative to $(1),
+# $(4) the extracted catalogs to probe when they are not all of $(1)/i18n.
 define app-qps-recipe
 	@test -f packages/i18n-react/dist/cli.js || { echo "app-qps: @neokapi/i18n-react is not built; run 'make i18n-react-build'" >&2; exit 1; }
 	@command -v $(QPS_KAPI) >/dev/null 2>&1 || { echo "app-qps: no kapi at '$(QPS_KAPI)'; run 'make build' or put kapi on PATH" >&2; exit 1; }
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 		{ (cd $(1) && $(NEOKAPI_I18N_CLI) extract $(2)) > "$$tmp/extract.log" 2>&1 || { cat "$$tmp/extract.log" >&2; exit 1; }; } && \
-		$(KAPI_ISO_ENV) $(QPS_KAPI) pseudo-translate $(1)/i18n --target-lang qps -o "$$tmp/qps" -q && \
+		$(KAPI_ISO_ENV) $(QPS_KAPI) pseudo-translate $(or $(4),$(1)/i18n) --target-lang qps -o "$$tmp/qps" -q && \
 		for out in $(3); do (cd $(1) && $(NEOKAPI_I18N_CLI) compile "$$tmp/qps" --out $$out >/dev/null) || exit 1; done
 endef
 
@@ -1761,7 +1780,10 @@ bowrain-ctrl-qps: ## Regenerate the ctrl qps dictionary
 bowrain-pulse-qps: ## Regenerate the pulse qps dictionary
 	$(call app-qps-recipe,bowrain/apps/pulse,$(BOWRAIN_SHELL_EXTRACT_FLAGS),public/translations)
 
-app-qps: kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-pulse-qps ## Regenerate every app's qps dictionary
+bowrain-mobile-qps: ## Regenerate the mobile app's qps dictionary
+	$(call app-qps-recipe,$(BOWRAIN_MOBILE_DIR),$(BOWRAIN_MOBILE_EXTRACT_FLAGS),translations,$(BOWRAIN_MOBILE_KBF))
+
+app-qps: kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-pulse-qps bowrain-mobile-qps ## Regenerate every app's qps dictionary
 
 # The stages below read the project's context from the workspace store. The
 # recipe keeps it on the Bowrain project its bowrain: block names, and this
@@ -1832,6 +1854,8 @@ l10n-pseudo: bin/kapi ## Pseudo-translate every surface into the qps probe local
 	@# isolated while the recipe still supplies the tool settings.
 	rm -rf $(LANDING_DIR)/i18n-qps
 	$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate $(LANDING_DIR)/i18n --target-lang qps -p $(CURDIR)/kapi.yaml -o $(LANDING_DIR)/i18n-qps -q
+	rm -rf $(BOWRAIN_MOBILE_DIR)/i18n-qps
+	$(KAPI_ISO_ENV) ./bin/kapi pseudo-translate $(BOWRAIN_MOBILE_KBF) --target-lang qps -o $(BOWRAIN_MOBILE_DIR)/i18n-qps -q
 	@# The shell's <head> is prose too: the browser tab and the social card.
 	@# It stayed English in every locale because locale-meta.json only carried
 	@# head strings if a person typed them, and typing a translation by hand is
@@ -1998,7 +2022,8 @@ L10N_REPORT_PAIRS = \
 	bowrain/apps/ctrl/public/translations/$(1).json:bowrain/apps/ctrl/public/translations/qps.json \
 	bowrain/apps/pulse/public/translations/$(1).json:bowrain/apps/pulse/public/translations/qps.json \
 	$(LANDING_DIR)/translations/$(1).json:$(LANDING_DIR)/translations/qps.json \
-	bowrain/mobile/i18n/$(1).json:bowrain/mobile/i18n/en.json
+	bowrain/mobile/i18n/$(1).json:bowrain/mobile/i18n/en.json \
+	bowrain/mobile/translations/$(1).json:bowrain/mobile/translations/qps.json
 
 l10n-report: app-qps ## Report per-locale coverage and placeholder parity over the loop-owned tier (never gates)
 	@$(foreach lang,$(L10N_LANGS),node scripts/l10n-loop-report.mjs $(lang) $(call L10N_REPORT_PAIRS,$(lang));)
@@ -3328,7 +3353,7 @@ help: ## Show this help
         kapi-desktop-frontend-test kapi-desktop-frontend-check kapi-desktop-extract \
         kapi-desktop-bindings bowrain-desktop-bindings wails-bindings check-wails-bindings \
         check-kapi-desktop-bindings check-bowrain-desktop-bindings wails3-cli \
-        bowrain-app-extract bowrain-ctrl-extract bowrain-pulse-extract \
+        bowrain-app-extract bowrain-ctrl-extract bowrain-pulse-extract bowrain-mobile-extract \
         kapi-i18n-generate kapi-cli-i18n-generate i18n-react-build i18n-catalogs \
         l10n l10n-build l10n-extract l10n-converge l10n-pseudo l10n-compile \
         l10n-verify l10n-derived-paths l10n-loop-owned-paths l10n-owned-paths \
@@ -3336,7 +3361,7 @@ help: ## Show this help
         l10n-context-import \
         l10n-collapse-check l10n-report l10n-content-pairs l10n-content-check \
         l10n-orphans l10n-orphans-report l10n-stale-report \
-        app-qps kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-pulse-qps \
+        app-qps kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-pulse-qps bowrain-mobile-qps \
         flow-editor-deps flow-editor-check flow-editor-test \
         kapi-storybook kapi-storybook-build bowrain-storybook bowrain-storybook-build \
         cover test-e2e test-e2e-kapi gate-conformance test-e2e-bowrain test-e2e-cloud \

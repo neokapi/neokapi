@@ -128,6 +128,8 @@
     "title"
   ],
   "componentTranslatableAttributes": [
+    "accessibilityHint",
+    "accessibilityLabel",
     "caption",
     "description",
     "emptyMessage",

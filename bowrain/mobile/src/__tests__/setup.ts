@@ -15,6 +15,8 @@ jest.mock("expo-sqlite/kv-store", () => ({
     getItem: async (k: string) => mockStore.get(k) ?? null,
     setItem: async (k: string, v: string) => void mockStore.set(k, v),
     removeItem: async (k: string) => void mockStore.delete(k),
+    getItemSync: (k: string) => mockStore.get(k) ?? null,
+    setItemSync: (k: string, v: string) => void mockStore.set(k, v),
   },
 }));
 
@@ -32,7 +34,7 @@ jest.mock("expo-network", () => ({
 }));
 
 jest.mock("expo-localization", () => ({
-  getLocales: () => [{ languageCode: "en" }],
+  getLocales: () => [{ languageCode: "en", languageTag: "en-US" }],
 }));
 
 // The WebView is a native view; tests read the props it was given.

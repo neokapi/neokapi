@@ -4,7 +4,8 @@
  * Resolution order for a package like "@radix-ui/react-tabs":
  *   1. <package>/i18n-manifest.json          (library ships it)
  *   2. @nkzw/i18n-manifests/radix-ui/react-tabs.json  (community-maintained)
- *   3. Auto-generated from .d.ts RefAttributes<HTMLElement> types
+ *   3. A manifest this package carries (`react-native`, see native-defaults.ts)
+ *   4. Auto-generated from .d.ts RefAttributes<HTMLElement> types
  *
  * Manifest format:
  *   {
@@ -27,6 +28,8 @@ import type { Module } from "@swc/core";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+
+import { builtinManifests } from "./native-defaults.ts";
 
 const requireFromCwd = createRequire(join(process.cwd(), "__placeholder__"));
 
@@ -127,7 +130,11 @@ function loadManifest(
     if (communityManifest) return communityManifest;
   }
 
-  // Strategy 3: Auto-generate from .d.ts types
+  // Strategy 3: a manifest this package carries (React Native's components)
+  const builtin = builtinManifests[packageName];
+  if (builtin) return builtin;
+
+  // Strategy 4: Auto-generate from .d.ts types
   if (packageDir) {
     return autoGenerateManifest(packageDir);
   }
