@@ -66,9 +66,10 @@ export function RunsRoute() {
   });
   const reviewEnabled = projectQuery.data?.properties?.workflow_enabled !== "false";
 
-  // The pre-flight estimate — fetched only while the consent dialog is open.
+  // The pre-flight estimate of the stream the dialog runs, fetched only while
+  // the consent dialog is open.
   const estimateQuery = useQuery({
-    ...convergenceEstimateQueryOptions(api, ws, projectId ?? ""),
+    ...convergenceEstimateQueryOptions(api, ws, projectId ?? "", stream),
     enabled: consentOpen && !!ws && !!projectId,
   });
   const estimate = estimateQuery.data;

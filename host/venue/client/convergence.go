@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	neturl "net/url"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -123,12 +124,14 @@ type ConvergenceEstimateCredits struct {
 }
 
 // EstimateConvergence fetches the provider-free pre-flight estimate for the
-// project's next run. It starts no run and calls no AI provider.
+// next run of the client's stream, the stream StartConvergenceRun starts by
+// default. It starts no run and calls no AI provider.
 func (c *Client) EstimateConvergence(ctx context.Context) (*ConvergenceEstimate, error) {
 	if c == nil {
 		return nil, errors.New("bowrain: project is not connected to a server")
 	}
 	url := c.projectPrefix() + "/convergence/estimate"
+	url += "?stream=" + neturl.QueryEscape(c.Stream())
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
