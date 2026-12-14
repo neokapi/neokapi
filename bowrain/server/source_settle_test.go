@@ -145,7 +145,7 @@ func TestGateItemsBySource(t *testing.T) {
 	prod, blocked, err := s.convergence.gateItemsBySource(t.Context(), "p", "main", []string{"ready.json", "held.json"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ready.json"}, prod, "only the ready item is producible")
-	assert.Equal(t, 1, blocked, "the held item is counted")
+	assert.Equal(t, []string{"held.json"}, blocked, "the held item is named")
 }
 
 // TestGateItemsBySource_None: opt-out makes every item producible.
@@ -157,7 +157,7 @@ func TestGateItemsBySource_None(t *testing.T) {
 	prod, blocked, err := s.convergence.gateItemsBySource(t.Context(), "p", "main", []string{"held.json"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"held.json"}, prod)
-	assert.Equal(t, 0, blocked)
+	assert.Empty(t, blocked)
 }
 
 // TestReGateOnSourceChange: a settled, approved block whose source content

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/core/convergence"
 )
 
@@ -11,10 +12,12 @@ import (
 // platform's AI service is out (StallAIUnavailable), the workspace is out of
 // credits (StallNeedsCredits) or over its monthly AI quota
 // (StallQuotaExceeded), the run holds the items and language it would have
-// drafted with that reason, queues nothing, and parks. A held row starts no
-// run.
-//
-// A release moves a stream's held rows back to needs_work and starts the
+// drafted with that reason, queues nothing, and parks. An item whose source is
+// all below the translate_after level is held with source_not_ready. A held
+// row starts no run, and a view of some items that ends while its stream
+// holds work parks with the hold's reason.
+
+// Releases. A release moves a stream's held rows back to needs_work and starts the
 // stream's run:
 //
 //   - The outage monitor releases ai_unavailable work when the outage ends,
@@ -24,8 +27,10 @@ import (
 //     quota_exceeded work at once (releaseBudgetHolds), and every server
 //     rechecks the held workspaces on a slow tick, which also catches a
 //     monthly reset or a raised quota.
-//
-// A mark on a held row (a push, a new language) returns it to needs_work
+//   - A completed source review or an accepted source approval releases
+//     the project's source_not_ready work (releaseSourceHolds).
+
+// Marks. A mark on a held row (a push, a new language) returns it to needs_work
 // too: the run it starts asks the gate again.
 
 // triggerHoldReleased is the trigger of a run started by a release.
@@ -48,6 +53,22 @@ func (o *convergenceOrchestrator) holdWork(ctx context.Context, projectID, strea
 		slog.WarnContext(ctx, "convergence: holding refused work failed",
 			"project", projectID, "stream", stream, "locale", locale, "reason", reason, "error", err)
 	}
+}
+
+// streamHoldReason returns the reason the stream holds work for, or "" when
+// it holds none or the read fails, which is logged.
+func (o *convergenceOrchestrator) streamHoldReason(ctx context.Context, projectID, stream string) string {
+	runs := o.server.ConvergenceRunStore
+	if runs == nil {
+		return ""
+	}
+	reason, err := runs.StreamHoldReason(ctx, projectID, runStream(stream))
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: reading the stream's held work failed",
+			"project", projectID, "stream", stream, "error", err)
+		return ""
+	}
+	return reason
 }
 
 // releaseHeldItems returns the items in the locale to needs_work once their
@@ -186,6 +207,29 @@ func (o *convergenceOrchestrator) releaseStream(ctx context.Context, projectID, 
 	slog.InfoContext(ctx, "convergence: released held work",
 		"project", projectID, "stream", stream, "reason", reason, "rows", n, "run", run.ID, "started", started)
 	return true
+}
+
+// releaseSourceHolds releases the project's work held on source after a
+// source review completes or a source approval is accepted, and starts the
+// run of each stream it released. The run settles the source again, so work
+// whose source is still below the translate_after level is held again.
+func (s *Server) releaseSourceHolds(ev platev.Event) error {
+	if s.convergence == nil || s.ContentStore == nil || s.ConvergenceRunStore == nil || ev.ProjectID == "" {
+		return nil
+	}
+	// Event-bus callback: the release outlives the request that completed
+	// the review.
+	ctx := context.Background()
+	streams, err := s.ContentStore.ListStreams(ctx, ev.ProjectID, false)
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: listing a project's streams to release source holds failed",
+			"project", ev.ProjectID, "error", err)
+		return nil
+	}
+	for _, st := range streams {
+		s.convergence.releaseStream(ctx, ev.ProjectID, runStream(st.Name), convergence.StallSourceNotReady)
+	}
+	return nil
 }
 
 // releaseWorkspaceBudgetHolds releases a workspace's work held on credits or

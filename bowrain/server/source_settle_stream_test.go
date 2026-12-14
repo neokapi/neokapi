@@ -70,5 +70,5 @@ func TestSettleSource_ABranchRunSettlesItsOwnStream(t *testing.T) {
 	producible, held, err = o.gateItemsBySource(t.Context(), projectID, "main", []string{"held.json"})
 	require.NoError(t, err)
 	assert.Empty(t, producible)
-	assert.Equal(t, 1, held)
+	assert.Equal(t, []string{"held.json"}, held)
 }

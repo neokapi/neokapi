@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -17,9 +18,31 @@ import (
 // reconciler rechecks them with the checks at their point and no AI: an item
 // that passes is cleared, and only the target that fails is drafted again.
 func TestRecheck_OnlyTheFailingItemRedrafts(t *testing.T) {
+	recheckOnlyTheFailingItem(t, "recheck", func(ctx context.Context, h *outageHarness, p string) {
+		// The change reaches both items.
+		h.s.convergence.markReach(ctx, []platgraph.ReachedItem{
+			{ProjectID: p, Stream: "main", Item: "a.json"},
+			{ProjectID: p, Stream: "main", Item: "b.json"},
+		}, false)
+	})
+}
+
+// A change to the voice or a decision marks every stream of the workspace's
+// on-push projects. The whole-stream derive rechecks every item with no AI,
+// and only the target that fails is drafted again.
+func TestRecheck_AVoiceChangeRechecksTheWholeStream(t *testing.T) {
+	recheckOnlyTheFailingItem(t, "voice-recheck", func(ctx context.Context, h *outageHarness, p string) {
+		proj, err := h.cs.GetProject(ctx, p)
+		require.NoError(t, err)
+		h.s.convergence.markWorkspaceStreams(ctx, proj.WorkspaceID, "test")
+	})
+}
+
+func recheckOnlyTheFailingItem(t *testing.T, name string, change func(ctx context.Context, h *outageHarness, p string)) {
+	t.Helper()
 	h := newOutageHarness(t)
 	ctx := context.Background()
-	p := h.project("recheck")
+	p := h.project(name)
 
 	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
 	first := h.awaitView(p)
@@ -48,11 +71,7 @@ func TestRecheck_OnlyTheFailingItemRedrafts(t *testing.T) {
 		`SELECT COUNT(*) FROM translation_jobs WHERE project_id = $1`, p).Scan(&jobsBefore))
 	callsBefore := theOutageFake.total()
 
-	// The change reaches both items.
-	h.s.convergence.markReach(ctx, []platgraph.ReachedItem{
-		{ProjectID: p, Stream: "main", Item: "a.json"},
-		{ProjectID: p, Stream: "main", Item: "b.json"},
-	}, false)
+	change(ctx, h, p)
 	recheck := h.awaitView(p, first.ID)
 	assert.Equal(t, triggerReconcile, recheck.Trigger)
 	assert.Equal(t, bstore.ConvergenceRunConverged, recheck.State)
@@ -94,4 +113,26 @@ func TestViewWork_RecheckFailures(t *testing.T) {
 	assert.Equal(t, []bstore.WorkRow{
 		{Item: "a.json", Locale: "de"}, {Item: "a.json", Locale: "fr"}, {Item: "b.json", Locale: "fr"},
 	}, got, "a check mark of the item, in the language or in every language; a draft mark is left as it is")
+
+	whole := &viewWork{rows: map[workKey]bstore.WorkRow{
+		{"", "fr"}: {Locale: "fr", Kind: bstore.WorkCheck},
+	}}
+	assert.Equal(t, []bstore.WorkRow{{Item: "a.json", Locale: "fr"}},
+		whole.recheckFailures(map[string]map[string]int{"fr": {"a.json": 1, "b.json": 0}, "de": {"a.json": 1}}),
+		"a check mark of the whole stream covers each failing item in its language")
+}
+
+// The events that mark the workspace's streams for a recheck.
+func TestChangesVoice(t *testing.T) {
+	recorded := func(c platev.ContextChange) platev.Event {
+		return platev.Event{Type: platev.EventContextRecorded, Data: c.Data()}
+	}
+	assert.True(t, changesVoice(platev.Event{Type: platev.EventVoiceProfileUpdated}))
+	assert.True(t, changesVoice(platev.Event{Type: platev.EventVoiceRuleDemoted}))
+	assert.True(t, changesVoice(recorded(platev.ContextChange{ItemKind: platev.ContextItemDecision})))
+	assert.True(t, changesVoice(recorded(platev.ContextChange{ItemKind: platev.ContextItemVoiceRule})))
+	assert.False(t, changesVoice(recorded(platev.ContextChange{ItemKind: platev.ContextItemTerm})),
+		"a terms change is left to terms.changed")
+	assert.False(t, changesVoice(recorded(platev.ContextChange{ItemKind: platev.ContextItemNote})))
+	assert.False(t, changesVoice(platev.Event{Type: platev.EventPushCompleted}))
 }
