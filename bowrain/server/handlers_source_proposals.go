@@ -328,7 +328,8 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	if s.convergence == nil {
 		return false, nil
 	}
-	if _, _, rerr := s.convergence.StartRun(context.WithoutCancel(ctx), p.ProjectID, "", "source-change", nil); rerr != nil {
+	s.convergence.markWork(context.WithoutCancel(ctx), p.ProjectID, stream, bstore.WorkMark{Item: p.ItemName, Kind: bstore.WorkDraft})
+	if _, _, rerr := s.convergence.StartRun(context.WithoutCancel(ctx), p.ProjectID, stream, "source-change", nil); rerr != nil {
 		// The source change already persisted; a failed run start is not fatal.
 		// The next converge pass (manual or on-push) reads the same stale basis
 		// and re-drafts. Log via the caller's response, not a hard failure.

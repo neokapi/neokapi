@@ -251,9 +251,9 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	// The push event names the stream its content landed on; the run it
 	// triggers derives and produces on that same stream.
 	return s.actOnce(convergeOnPushGroup, ev, func() error {
-		// Recorded before the start: a run already running is joined, and
-		// it reads this record when it ends (startFollowUpRun).
-		s.convergence.recordPush(ctx, ev.ProjectID, ev.Data["stream"])
+		// Marked before the start: a run already running is joined, and a
+		// mark it has not read starts a follow-up when it ends.
+		s.convergence.markWork(ctx, ev.ProjectID, ev.Data["stream"], pushWork(ev.Data)...)
 		_, _, err := s.convergence.StartRun(ctx, ev.ProjectID, ev.Data["stream"], trigger, nil)
 		if err != nil {
 			slog.Warn("convergence: on-push start failed", "project", ev.ProjectID, "error", err)
@@ -271,9 +271,9 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 //
 // A swept run's loop died with its process, so the follow-up a run starts when
 // it ends never ran. The sweep starts it instead, for each project it freed: a
-// push that joined the run after its last derive is converged now rather than
-// at the next push. The sweep also releases the pushes the swept run had read,
-// so the follow-up derives what the dead run left unfinished.
+// mark made after its last derive is converged now rather than at the next
+// change. The sweep also releases the work the swept run had read, so the
+// follow-up derives what the dead run left unfinished.
 func (o *convergenceOrchestrator) SweepInterruptedRuns(ctx context.Context) {
 	if o.server.ConvergenceRunStore == nil {
 		return
@@ -352,7 +352,7 @@ func (o *convergenceOrchestrator) heartbeat(ctx context.Context) {
 	o.SweepInterruptedRuns(ctx)
 }
 
-// StartAwaitedFollowUps starts the follow-up run of every project whose pushes
+// StartAwaitedFollowUps starts the follow-up run of every project with work
 // no run has derived and that has no running run. A server that stops fails
 // its runs (Close) and starts no follow-up for them, so the next server to
 // start starts it, and pending work is never left without a run.
@@ -653,10 +653,10 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	o.awaitPushApplies(ctx, run, emit)
 	o.runSettleSource(ctx, run, emit)
 
-	// Each derive reads every push recorded before it began.
+	// Each derive reads every mark made before it began.
 	derive := funcs.Derive
 	funcs.Derive = func(ctx context.Context) (convergence.PassState, error) {
-		o.markPushesDerived(ctx, run)
+		o.readWork(ctx, run)
 		return derive(ctx)
 	}
 
@@ -786,9 +786,10 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		return
 	}
 
-	// A push that landed after the run's last derive joined it and started
-	// nothing. The run no longer holds its stream's guard, so a follow-up
-	// run can start now.
+	// The run answered the work it read. A mark made after its last derive
+	// joined it and started nothing; the run no longer holds its stream's
+	// guard, so a follow-up run can start now.
+	o.clearReadWork(context.WithoutCancel(ctx), run)
 	defer o.startFollowUpRun(context.WithoutCancel(ctx), run.ProjectID)
 
 	// Announce the terminal state on the bus: the forge delivery tier, the

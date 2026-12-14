@@ -281,6 +281,7 @@ func (s *Server) startReviewCompletionRun(ev platev.Event) error {
 	}
 	return s.actOnce(reviewCompletionGroup, ev, func() error {
 		slog.Info("review loop: starting completing convergence run", "project", ev.ProjectID)
+		s.convergence.markWork(context.Background(), ev.ProjectID, ev.Data["stream"], bstore.WorkMark{Kind: bstore.WorkCheck})
 		_, _, err := s.convergence.StartRun(context.Background(), ev.ProjectID, ev.Data["stream"], "review", nil)
 		if err != nil {
 			slog.Warn("review loop: completing run start failed", "project", ev.ProjectID, "error", err)

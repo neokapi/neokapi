@@ -2622,4 +2622,33 @@ var Migrations = []storage.Migration{
 				ON convergence_runs(project_id, stream) WHERE state = 'running';
 		`,
 	},
+	{
+		Version:     85,
+		Description: "the needs-work set of server convergence",
+		SQL: `
+			-- One row per stream, item and language that needs machine work
+			-- (#4398). An empty item is every item of the stream, an empty
+			-- locale every target language. A mark bumps generation; a derive
+			-- copies it to read_generation; a run that ends deletes the rows it
+			-- read unchanged. A stream's unread pushes carry over as a mark of
+			-- the whole stream.
+			CREATE TABLE IF NOT EXISTS convergence_work (
+				project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream          TEXT NOT NULL,
+				item            TEXT NOT NULL DEFAULT '',
+				locale          TEXT NOT NULL DEFAULT '',
+				kind            TEXT NOT NULL DEFAULT 'draft',
+				generation      BIGINT NOT NULL DEFAULT 1,
+				read_generation BIGINT NOT NULL DEFAULT 0,
+				marked_at       TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, stream, item, locale)
+			);
+			CREATE INDEX IF NOT EXISTS idx_convergence_work_unread
+				ON convergence_work(project_id, stream) WHERE generation > read_generation;
+			INSERT INTO convergence_work (project_id, stream, item, locale, kind)
+				SELECT project_id, stream, '', '', 'draft' FROM convergence_pushes WHERE pushed > derived
+				ON CONFLICT DO NOTHING;
+			DROP TABLE IF EXISTS convergence_pushes;
+		`,
+	},
 }
