@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 30
     env:
       BOWRAIN_SERVER_URL: https://app.bowrain.cloud
-      BOWRAIN_STREAM: main
+      KAPI_STREAM: main
     steps:
       - uses: actions/checkout@v7
 

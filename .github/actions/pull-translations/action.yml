@@ -126,7 +126,7 @@ runs:
         BOWRAIN_SERVER_URL: https://app.bowrain.cloud
         # Translations converge on main. Without this a tag or branch build
         # resolves its stream from the ref it runs on and pulls nothing.
-        BOWRAIN_STREAM: main
+        KAPI_STREAM: main
         LAST_KNOWN: ${{ runner.temp }}/kapi-last-known/main.json.gz
       run: |
         set -euo pipefail
