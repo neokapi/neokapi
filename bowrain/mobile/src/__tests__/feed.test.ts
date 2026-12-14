@@ -241,6 +241,15 @@ describe("feed card sentences", () => {
     );
   });
 
+  it("draws a server-sent name as text, never as a token", () => {
+    expect(
+      entrySentence(entry({ kind: "change_set", state: "merged", name: "{actor}" }), "en"),
+    ).toBe("Ada merged {actor}");
+    expect(entrySentence(entry({ counts: { blocks: 2 }, stream: "{count}" }), "en")).toBe(
+      "Ada pushed 2 blocks to {count}",
+    );
+  });
+
   it("states a compact age", () => {
     const now = new Date(2026, 10, 14, 15, 0);
     expect(ageLabel(new Date(now.getTime() - 2 * 3_600_000).toISOString(), "en", now)).toBe("2h");
