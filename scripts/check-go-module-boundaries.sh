@@ -34,4 +34,24 @@ for module in "$@"; do
       echo "$module imports $dependency" >&2
       exit 1
     done
+
+  # A client of the server decodes wire types and needs no store. The API
+  # client and the Bowrain Desktop shell must link no SQLite, under the tags
+  # the shell ships with too.
+  case "$module" in
+    host) sqlite_free="./venue/client" ;;
+    bowrain) sqlite_free="./apps/bowrain/..." ;;
+    *) sqlite_free="" ;;
+  esac
+  for pattern in $sqlite_free; do
+    for tags in "" production; do
+      # Captured first: under pipefail, grep -q closing the pipe early would
+      # make a found match read as a failed pipeline.
+      deps=$(GOWORK=off "${GO:-go}" -C "$root/$module" list -mod=readonly -tags "$tags" -deps "$pattern")
+      if grep -qx 'github.com/mattn/go-sqlite3' <<<"$deps"; then
+        echo "$module $pattern links github.com/mattn/go-sqlite3 (tags: ${tags:-none})" >&2
+        exit 1
+      fi
+    done
+  done
 done
