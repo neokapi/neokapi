@@ -736,6 +736,49 @@ export function t(
   return out;
 }
 
+/** A `tx()` parameter: text, a number, or a React node such as a bold name. */
+export type TxParamValue = ICUParamValue | ReactNode;
+
+/**
+ * Mark a message for translation outside JSX when a parameter is a React
+ * node: a name drawn in bold, a link, an avatar inside the sentence.
+ *
+ *     tx("{count, plural, one {{actor} pushed # block} other {{actor} pushed # blocks}}", {
+ *       actor: <Text className="font-semibold">{name}</Text>,
+ *       count,
+ *     })
+ *
+ * The translator reads the whole sentence with `{actor}` in it and may move
+ * it anywhere; the node is drawn where the translation puts its token. Text
+ * and number parameters, ICU plural and select included, behave as in `t()`.
+ *
+ * `tx` takes the arguments `t` takes and is extracted into the same catalog
+ * entry: `t("x")` and `tx("x")` share a hash. The plugin rewrites a call into
+ * a `__tx` lookup. A call whose parameters are all text answers with a
+ * string, which is what its type says, so the same message can label a
+ * control for a screen reader; one with a node parameter answers with a node.
+ *
+ * Without the plugin `tx` resolves the source text the same way.
+ */
+export function tx(
+  text: string,
+  context?: string,
+  params?: Record<string, string | number>,
+): string;
+export function tx(text: string, params: Record<string, string | number>): string;
+export function tx(text: string, context: string, params: Record<string, TxParamValue>): ReactNode;
+export function tx(text: string, params: Record<string, TxParamValue>): ReactNode;
+export function tx(
+  text: string,
+  contextOrParams?: string | Record<string, TxParamValue>,
+  params?: Record<string, TxParamValue>,
+): ReactNode {
+  const actualParams = typeof contextOrParams === "object" ? contextOrParams : params;
+  // No hash names a source string here, so no dictionary entry is read: the
+  // source text is the message, as in `t()` without the plugin.
+  return renderTx("", text, {}, actualParams);
+}
+
 // ─── Plural / Select authoring components ────────────────────
 
 export {

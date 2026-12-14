@@ -12,6 +12,11 @@
  *     { value: 'qps', label: t('Pseudo English (qps)') },
  *   ];
  *
+ * `tx` is the same call for a message that carries a React node as a
+ * parameter, such as a name drawn in bold inside a sentence. It is
+ * extracted exactly like `t`, into the same hash channel, so a `t()`
+ * and a `tx()` of the same text and context are one catalog entry.
+ *
  * The extractor matches only calls whose callee identifier resolves
  * to that runtime import — import-name tracking handles aliases
  * like `import { t as _ } from '@neokapi/i18n-react/runtime'`.
@@ -27,10 +32,23 @@ import type { CallExpression, Module } from "@swc/core";
 const RUNTIME_IMPORT = "@neokapi/i18n-react/runtime";
 
 /**
- * Collects every local identifier bound to the runtime `t` export.
- * Usually `{ t }` but supports aliases (`t as translate`).
+ * Collects every local identifier bound to the runtime `t` or `tx`
+ * export. Usually `{ t }` but supports aliases (`t as translate`).
  */
 export function collectTIdentifiers(mod: Module): Set<string> {
+  return collectRuntimeIdentifiers(mod, ["t", "tx"]);
+}
+
+/**
+ * Collects the local identifiers bound to the runtime `tx` export: the
+ * calls the transform rewrites to `__tx`, which renders a node parameter
+ * as a node.
+ */
+export function collectTxIdentifiers(mod: Module): Set<string> {
+  return collectRuntimeIdentifiers(mod, ["tx"]);
+}
+
+function collectRuntimeIdentifiers(mod: Module, exports: readonly string[]): Set<string> {
   const names = new Set<string>();
   for (const item of mod.body) {
     if (item.type !== "ImportDeclaration") continue;
@@ -38,7 +56,7 @@ export function collectTIdentifiers(mod: Module): Set<string> {
     for (const spec of item.specifiers) {
       if (spec.type !== "ImportSpecifier") continue;
       const imported = spec.imported?.value ?? spec.local.value;
-      if (imported === "t") names.add(spec.local.value);
+      if (exports.includes(imported)) names.add(spec.local.value);
     }
   }
   return names;

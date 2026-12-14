@@ -859,6 +859,42 @@ alone.
 Prefer inline JSX (`<button>English</button>`) when natural; reach
 for `t()` when the string genuinely belongs in data.
 
+### `tx()`: a node inside a sentence outside JSX
+
+`t()` answers with a string, so it has nowhere to put a React element.
+When a sentence built outside JSX holds one (a name drawn in bold, a
+link, an avatar), use `tx()`. It takes the same arguments, and a
+parameter may be a React node:
+
+```ts
+import { tx } from "@neokapi/i18n-react/runtime";
+
+export function pushedSentence(actor: ReactNode, count: number): ReactNode {
+  return tx(
+    "{count, plural, one {{actor} pushed {count, number} block} other {{actor} pushed {count, number} blocks}}",
+    { actor, count },
+  );
+}
+
+pushedSentence(<strong>{name}</strong>, 12); // <strong>Ana</strong> pushed 12 blocks
+```
+
+The translator reads the whole sentence with `{actor}` in it and can
+move it; the node is drawn where the translation puts the token.
+Concatenating a name and a phrase (`name + " " + t("pushed 12
+blocks")`) fixes the order for every language, and the translator never
+sees the subject.
+
+A call whose parameters are all strings and numbers has the type
+`string` and answers with one, so the same message labels a control for
+a screen reader: `tx(text, { actor: name, count })`. A call with a node
+parameter has the type `ReactNode`.
+
+`tx("x")` and `t("x")` share a hash, so they are one catalog entry. The
+plugin rewrites a `tx()` call into the same `__tx` lookup as JSX text
+with a node in it, in both modes. Without the plugin `tx` resolves the
+source text with the same plural and select rules.
+
 ### Opt out with standard HTML
 
 ```jsx

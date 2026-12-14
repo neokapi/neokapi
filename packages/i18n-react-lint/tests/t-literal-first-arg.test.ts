@@ -19,6 +19,9 @@ describe("t-literal-first-arg", () => {
         {
           code: `import { t as tr } from '@neokapi/i18n-react/runtime'; tr('Hi');`,
         },
+        {
+          code: `import { tx } from '@neokapi/i18n-react/runtime'; tx('{actor} kept it', { actor });`,
+        },
       ],
       invalid: [
         {
@@ -39,6 +42,11 @@ describe("t-literal-first-arg", () => {
         },
         {
           code: `import { t as tr } from '@neokapi/i18n-react/runtime';\n` + `tr(x);`,
+          errors: [{ messageId: "notLiteral" }],
+        },
+        {
+          // tx takes the arguments t takes, so the same rule holds.
+          code: `import { tx } from '@neokapi/i18n-react/runtime';\n` + `tx(label, { actor });`,
           errors: [{ messageId: "notLiteral" }],
         },
       ],
