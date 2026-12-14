@@ -51,7 +51,9 @@ func (d placeholderDelta) extraMessage(locale model.LocaleID) string {
 // translation owes is the argument name, the picker keyword and offset, the #
 // a plural formats, and every simple argument. The sub-message text is what a
 // translator writes, and the set of categories is what the target language
-// requires, so neither is compared. Every other string keeps the literal
+// requires, so neither is compared. A translation may open a picker on an
+// argument its flat source holds as a plain placeholder (see madePickers),
+// and still owes every other token. Every other string keeps the literal
 // comparison, which is the right one for the interpolation styles ICU does not
 // describe.
 func comparePlaceholders(source, target string, flagExtra bool) (missing, extra []placeholderDelta) {
@@ -78,9 +80,15 @@ func icuPickerTokens(source, target string) (src, tgt icu.Tokens, ok bool) {
 }
 
 func compareICUPlaceholders(src, tgt icu.Tokens, source, target string, flagExtra bool) (missing, extra []placeholderDelta) {
+	made, picked, counts := madePickers(src, tgt)
 	// The frame the picker sits in is compared by count: an occurrence dropped
-	// there is an occurrence lost.
+	// there is an occurrence lost. The argument a translation made a picker on
+	// is carried by the picker's head, and the picker's branches carry the
+	// rest of the flat source, so there each other token is owed by presence.
 	for _, tok := range sortedKeys(src.Frame) {
+		if picked[tok] || (len(made) > 0 && tgt.Inner[tok]) {
+			continue
+		}
 		if n := tgt.Frame[tok]; n < src.Frame[tok] {
 			missing = append(missing, placeholderDelta{
 				Token: tok, SourceCount: src.Frame[tok], TargetCount: n, Counted: true,
@@ -108,13 +116,16 @@ func compareICUPlaceholders(src, tgt icu.Tokens, source, target string, flagExtr
 	if !flagExtra {
 		return missing, nil
 	}
+	known := func(tok string) bool {
+		return src.Frame[tok] > 0 || src.Inner[tok] || made[tok] || (tok == "#" && counts)
+	}
 	for _, tok := range sortedKeys(tgt.Frame) {
-		if src.Frame[tok] == 0 && !src.Inner[tok] {
+		if !known(tok) {
 			extra = append(extra, placeholderDelta{Token: tok})
 		}
 	}
 	for _, tok := range sortedKeys(tgt.Inner) {
-		if !src.Inner[tok] && src.Frame[tok] == 0 {
+		if !known(tok) {
 			extra = append(extra, placeholderDelta{Token: tok})
 		}
 	}
@@ -124,6 +135,33 @@ func compareICUPlaceholders(src, tgt icu.Tokens, source, target string, flagExtr
 		}
 	}
 	return missing, extra
+}
+
+// madePickers finds the pickers a translation opened on an argument its flat
+// source holds as a plain placeholder. A flat `{count} files` may be
+// translated as `{count, plural, one {# fil} other {# filer}}` when the
+// translation's language needs categories the source's did not: the editor's
+// Make plural writes exactly that. made holds the head tokens, picked the
+// `{arg}` tokens they carry, and counts is true when one of them formats a #.
+//
+// Only a flat source makes one: a source picker's head is owed as it stands.
+// The same rule packages/i18n-react compile, scripts/check-derived-content.mjs
+// and the pull gate's code comparison apply.
+func madePickers(src, tgt icu.Tokens) (made, picked map[string]bool, counts bool) {
+	made, picked = map[string]bool{}, map[string]bool{}
+	if src.Picker {
+		return made, picked, false
+	}
+	for tok, head := range tgt.Heads {
+		arg := "{" + head.Arg + "}"
+		if src.Frame[arg] == 0 {
+			continue
+		}
+		made[tok] = true
+		picked[arg] = true
+		counts = counts || head.Counts()
+	}
+	return made, picked, counts
 }
 
 // compareLiteralPlaceholders compares by the narrow reading of a placeholder:

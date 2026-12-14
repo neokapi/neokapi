@@ -20,7 +20,23 @@ type Tokens struct {
 	// branches where Polish writes four, so one message carries a different
 	// number of occurrences in each language without either being wrong.
 	Inner map[string]bool
+
+	// Heads maps the token of each picker head ({count, plural}) to the
+	// picker it spells, so a caller can ask which argument a head opens on
+	// and whether it formats a #.
+	Heads map[string]Head
 }
+
+// Head is the picker a head token spells: the argument it opens on and its
+// keyword, lower-cased (plural, select or selectordinal).
+type Head struct {
+	Arg  string
+	Kind string
+}
+
+// Counts reports whether the picker formats the number it was chosen by as
+// #: a plural or selectordinal does, a select does not.
+func (h Head) Counts() bool { return h.Kind != "select" }
 
 // PlaceholderTokens parses msg as ICU MessageFormat and reports the tokens a
 // translation must preserve: each argument reference in its normalized spelling
@@ -41,6 +57,7 @@ func PlaceholderTokens(msg string) (Tokens, error) {
 		Picker: HasPicker(nodes),
 		Frame:  map[string]int{},
 		Inner:  map[string]bool{},
+		Heads:  map[string]Head{},
 	}
 	t.collect(nodes, false)
 	return t, nil
@@ -61,7 +78,9 @@ func (t *Tokens) collect(nodes []Node, inner bool) {
 		case n.Type == NodeHash:
 			add("#")
 		case n.Type.Picker():
-			add(pickerToken(n))
+			tok := pickerToken(n)
+			t.Heads[tok] = Head{Arg: n.ArgName, Kind: strings.ToLower(n.ArgType)}
+			add(tok)
 			for _, br := range n.Branches {
 				t.collect(br.Body, true)
 			}

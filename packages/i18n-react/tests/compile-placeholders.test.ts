@@ -385,3 +385,32 @@ describe("compile — a target keeps its source's placeholders or it does not sh
     expect(dict).not.toHaveProperty("madeunknown");
   });
 });
+
+// The vectors core/tools reads as well (placeholder_parity_vectors_test.go), so
+// the check kapi runs and this compile agree on whether a translation ships.
+// Each is a message written as text, as an ICU message file holds it.
+interface ParityVector {
+  name: string;
+  source: string;
+  target: string;
+  sound: boolean;
+}
+
+const vectors = (
+  JSON.parse(
+    readFileSync(
+      new URL("../../../core/tools/testdata/placeholder-parity.json", import.meta.url),
+      "utf8",
+    ),
+  ) as { vectors: ParityVector[] }
+).vectors;
+
+describe("compile — the placeholder parity vectors shared with core/tools", () => {
+  it.each(vectors)("$name", async (v) => {
+    const dict = await compile([
+      block({ hash: "vector", source: [{ text: v.source }], targets: { nb: [{ text: v.target }] } }),
+    ]);
+    if (v.sound) expect(dict.vector).toBe(v.target);
+    else expect(dict).not.toHaveProperty("vector");
+  });
+});

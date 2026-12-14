@@ -1,0 +1,113 @@
+{
+  "description": "Placeholder parity vectors: whether a translation (target) carries the placeholders of its source. Read by core/tools (placeholder_parity_vectors_test.go) and packages/i18n-react (tests/compile-placeholders.test.ts), so the Go check and the runtime compile agree on each one.",
+  "vectors": [
+    {
+      "name": "a translation carrying its source's placeholders",
+      "source": "Added {value} to {name}",
+      "target": "La til {value} i {name}",
+      "sound": true
+    },
+    {
+      "name": "a translation that dropped its placeholders",
+      "source": "{row.done}/{row.units}",
+      "target": "/",
+      "sound": false
+    },
+    {
+      "name": "a placeholder the translation invented",
+      "source": "Delete this profile",
+      "target": "Slett {name}",
+      "sound": false
+    },
+    {
+      "name": "a printf verb dropped from a translation",
+      "source": "read %s: %v",
+      "target": "kunne ikke lese: %v",
+      "sound": false
+    },
+    {
+      "name": "an ICU plural translated with fewer categories",
+      "source": "{n, plural, one {# issue} other {# issues}}",
+      "target": "{n, plural, other {# saker}}",
+      "sound": true
+    },
+    {
+      "name": "an ICU plural whose branch keeps its argument",
+      "source": "{n, plural, one {1 file} other {{n} files}}",
+      "target": "{n, plural, other {{n} filer}}",
+      "sound": true
+    },
+    {
+      "name": "an ICU plural that lost its picker",
+      "source": "{n, plural, one {# issue} other {# issues}}",
+      "target": "saker",
+      "sound": false
+    },
+    {
+      "name": "an ICU select that renamed its argument",
+      "source": "{gender, select, male {he} other {they}}",
+      "target": "{kjonn, select, other {de}}",
+      "sound": false
+    },
+    {
+      "name": "a plural source flattened in translation",
+      "source": "{count, plural, one {# file} other {# files}}",
+      "target": "{count} filer",
+      "sound": false
+    },
+    {
+      "name": "a flat message made plural on its own placeholder",
+      "source": "{count} files",
+      "target": "{count, plural, one {# fil} other {# filer}}",
+      "sound": true
+    },
+    {
+      "name": "a made plural that spells its argument in each branch",
+      "source": "{count} files",
+      "target": "{count, plural, one {{count} fil} other {{count} filer}}",
+      "sound": true
+    },
+    {
+      "name": "a made plural that keeps the source's other placeholder",
+      "source": "{count} files for {user}",
+      "target": "{count, plural, one {# fil for {user}} other {# filer for {user}}}",
+      "sound": true
+    },
+    {
+      "name": "a made plural that dropped the source's other placeholder",
+      "source": "{count} files for {user}",
+      "target": "{count, plural, one {# fil} other {# filer}}",
+      "sound": false
+    },
+    {
+      "name": "a made plural that dropped a printf verb",
+      "source": "%s: {count} files",
+      "target": "{count, plural, one {# fil} other {# filer}}",
+      "sound": false
+    },
+    {
+      "name": "a made plural that invented an argument in a branch",
+      "source": "{count} files",
+      "target": "{count, plural, one {# fil} other {# filer av {total}}}",
+      "sound": false
+    },
+    {
+      "name": "a picker on an argument the source never had",
+      "source": "{count} files",
+      "target": "{total, plural, other {{count} filer}}",
+      "sound": false
+    },
+    {
+      "name": "a flat message made select on its own placeholder",
+      "source": "{role} view",
+      "target": "{role, select, admin {Adminvisning} other {Gjestevisning}}",
+      "sound": true
+    },
+    {
+      "name": "a flat message made selectordinal on its own placeholder",
+      "source": "Finished {place}",
+      "target": "{place, selectordinal, one {Kom på #.} other {Kom på #.}}",
+      "sound": true
+    }
+  ]
+}
