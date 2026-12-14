@@ -65,6 +65,9 @@ func newReviewLoopHarness(t *testing.T) (*Server, *stubForgeConnector, string, s
 	}
 	useInMemoryTerms(s)
 	s.convergence = newConvergenceOrchestrator(s)
+	s.convergence.reconcileEvery = 25 * time.Millisecond
+	s.convergence.StartReconciler()
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
 	s.subscribeForgeDelivery()
 	s.subscribeReviewCompletion()
 

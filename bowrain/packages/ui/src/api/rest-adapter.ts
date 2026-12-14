@@ -3077,6 +3077,7 @@ export class RestApiAdapter implements ApiAdapter {
     opts?: {
       trigger?: string;
       locales?: string[];
+      stream?: string;
       scope?: ConvergenceRunScope;
       confirmed?: boolean;
     },
@@ -3090,6 +3091,7 @@ export class RestApiAdapter implements ApiAdapter {
         body: JSON.stringify({
           trigger: opts?.trigger ?? "manual",
           locales: opts?.locales,
+          stream: opts?.stream,
           scope: opts?.scope,
           confirmed: opts?.confirmed,
         }),

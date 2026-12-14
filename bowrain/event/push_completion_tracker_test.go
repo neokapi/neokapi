@@ -56,9 +56,6 @@ func (s *stubJobStore) QueueDraftJob(ctx context.Context, job *jobs.TranslationJ
 func (s *stubJobStore) QueuedDraftSiblings(ctx context.Context, job *jobs.TranslationJob) ([]string, error) {
 	return nil, nil
 }
-func (s *stubJobStore) RunEnded(ctx context.Context, runID string) (bool, error) {
-	return false, nil
-}
 func (s *stubJobStore) SetPushGovernance(ctx context.Context, jobID, report string) error {
 	return nil
 }

@@ -42,7 +42,7 @@ func TestConvergenceWork_DraftAttempts(t *testing.T) {
 			assert.Equal(t, store.WorkNeedsWork, attempt(0, true))
 			assert.Equal(t, store.WorkNeedsWork, attempt(0, true))
 			assert.Equal(t, 2, scope().Attempts)
-			streams, err := rs.StreamsWithUnreadWork(ctx, "proj-1")
+			streams, err := unreadStreams(ctx, rs, "proj-1")
 			require.NoError(t, err)
 			assert.Empty(t, streams, "a draft is no mark")
 			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))

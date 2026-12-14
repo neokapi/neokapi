@@ -54,6 +54,9 @@ func newOnPushHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore) {
 	runStore := bstore.NewConvergenceRunStore(cs.DB())
 	s := &Server{ConvergenceRunStore: runStore, ContentStore: cs, EventBus: bus}
 	s.convergence = newConvergenceOrchestrator(s)
+	s.convergence.reconcileEvery = 25 * time.Millisecond
+	s.convergence.StartReconciler()
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
 	s.subscribeConvergeOnPush()
 	return s, runStore
 }

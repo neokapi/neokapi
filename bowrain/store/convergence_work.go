@@ -8,28 +8,15 @@ import (
 )
 
 // The needs-work set of server convergence (#4398): one row per stream, item
-// and language that needs machine work. A change marks a row (MarkWork), each
-// derive of a run reads the stream's rows (ReadWork), and a run that ends
-// deletes the rows it read and that no mark has changed since (ClearReadWork).
-// A row marked after the last derive stays, and the stream gets a follow-up
-// run (StreamsWithUnreadWork).
+// and language that needs machine work. A change marks a row (MarkWork), a
+// derive reads the stream's rows (ReadWork), and a view that ends deletes the
+// rows it read that no mark has changed since (ClearReadWork). A row marked
+// later stays, and the reconciler takes the stream again. Generations are
+// compared with each other only.
 //
-// A run failed because no process drives it (FailExpiredRuns, FailOwnedRuns)
-// releases its reads (releaseWorkReads), so a follow-up derives them.
-// Generations are compared with each other only, so no clock is involved.
-//
-// A row of one item and language also counts the drafts that left the item
-// owing work (RecordDraftAttempt). The count belongs to the source the item
-// holds: a mark from a source change bumps the row's source generation and
-// resets it. After MaxDraftAttempts such drafts the row is needs_person: runs
-// leave the item and language to a person, and keep the row until the item
-// no longer owes a draft (ResolveNeedsPerson) or its source changes.
-//
-// A gate that refuses a draft (the platform's AI outage, the workspace's
-// credits or its monthly AI quota) holds the rows it refused, with its reason
-// (HoldWork), and queues nothing. A held row starts no run. A release moves
-// the stream's held rows back to needs_work, unread (ReleaseHeld), and a mark
-// on a held row does the same for that row.
+// After MaxDraftAttempts drafts that left the item owing work
+// (RecordDraftAttempt), a row is needs_person. A gate that refuses a draft
+// holds the rows with its reason (HoldWork) until a release (ReleaseHeld).
 
 // Work kinds. A draft mark wins over a check mark on the same row.
 const (
@@ -146,79 +133,6 @@ func (s *ConvergenceRunStore) ClearReadWork(ctx context.Context, projectID, stre
 		return fmt.Errorf("clear read work: %w", err)
 	}
 	return nil
-}
-
-// releaseWorkReads counts every row of each failed run's stream as unread.
-// The run read them and died before it finished, and the read mark cannot
-// tell how far it got, so the follow-up derives the stream again. A derive
-// reads coverage from the block store, so what the failed run finished counts
-// as done, and the worker skips the jobs a run queued once it has ended.
-func releaseWorkReads(ctx context.Context, tx *sql.Tx, failed []*ConvergenceRun) error {
-	released := map[[2]string]bool{}
-	for _, run := range failed {
-		key := [2]string{run.ProjectID, RunStream(run.Stream)}
-		if released[key] {
-			continue
-		}
-		released[key] = true
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE convergence_work SET read_generation = 0 WHERE project_id = $1 AND stream = $2`,
-			key[0], key[1]); err != nil {
-			return fmt.Errorf("release work read by run %s: %w", run.ID, err)
-		}
-	}
-	return nil
-}
-
-// ProjectsAwaitingAFollowUp returns the projects with a stream that has
-// unread work and no running run: the stream's last run ended in a way that
-// started no follow-up, such as the server stopping while it ran. Held work
-// waits for its release.
-func (s *ConvergenceRunStore) ProjectsAwaitingAFollowUp(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT DISTINCT w.project_id FROM convergence_work w
-		 WHERE w.generation > w.read_generation AND w.state <> $2
-		   AND NOT EXISTS (SELECT 1 FROM convergence_runs r
-		                   WHERE r.project_id = w.project_id AND r.stream = w.stream AND r.state = $1)
-		 ORDER BY w.project_id LIMIT 1000`,
-		ConvergenceRunRunning, WorkHeld)
-	if err != nil {
-		return nil, fmt.Errorf("projects awaiting a follow-up run: %w", err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var projectID string
-		if err := rows.Scan(&projectID); err != nil {
-			return nil, err
-		}
-		out = append(out, projectID)
-	}
-	return out, rows.Err()
-}
-
-// StreamsWithUnreadWork returns the project's streams with a row no derive
-// has read, main first. A project has a handful of streams at most. Held work
-// waits for its release.
-func (s *ConvergenceRunStore) StreamsWithUnreadWork(ctx context.Context, projectID string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT stream FROM convergence_work WHERE project_id = $1 AND generation > read_generation AND state <> $2
-		 GROUP BY stream
-		 ORDER BY CASE WHEN stream = 'main' THEN 0 ELSE 1 END, stream LIMIT 100`,
-		projectID, WorkHeld)
-	if err != nil {
-		return nil, fmt.Errorf("streams with unread work: %w", err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var stream string
-		if err := rows.Scan(&stream); err != nil {
-			return nil, err
-		}
-		out = append(out, stream)
-	}
-	return out, rows.Err()
 }
 
 // DraftScope is one item and language's row as a draft job reads it before it

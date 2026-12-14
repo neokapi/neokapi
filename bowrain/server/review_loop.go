@@ -252,8 +252,8 @@ const reviewCompletionGroup = "review-completion"
 // approved, runs no production pass and converges, and a run with no pass
 // opens no review task (createCompletionReviewTasks), so review.completed is
 // not published again. A redelivered review.completed starts nothing, because
-// the start is claimed by event id. StartRun's active-run guard collapses two
-// events racing a live run.
+// the start is claimed by event id. A stream has one open view, so two events
+// racing a live run join it.
 func (s *Server) subscribeReviewCompletion() {
 	if s.EventBus == nil || s.convergence == nil {
 		return

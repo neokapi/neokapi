@@ -450,6 +450,7 @@ convergence_runs.finished_at text NOT NULL DEFAULT ''::text
 convergence_runs.heartbeat_at text NOT NULL DEFAULT ''::text
 convergence_runs.id text NOT NULL
 convergence_runs.last_activity text NOT NULL DEFAULT ''::text
+convergence_runs.locales text NOT NULL DEFAULT ''::text
 convergence_runs.owner text NOT NULL DEFAULT ''::text
 convergence_runs.passes integer NOT NULL DEFAULT 0
 convergence_runs.project_id text NOT NULL
@@ -458,6 +459,11 @@ convergence_runs.standing text NOT NULL DEFAULT '{}'::text
 convergence_runs.state text NOT NULL DEFAULT 'running'::text
 convergence_runs.stream text NOT NULL DEFAULT ''::text
 convergence_runs.trigger text NOT NULL DEFAULT 'manual'::text
+convergence_streams.last_active_at text NOT NULL DEFAULT ''::text
+convergence_streams.lease_owner text NOT NULL DEFAULT ''::text
+convergence_streams.lease_until text NOT NULL DEFAULT ''::text
+convergence_streams.project_id text NOT NULL
+convergence_streams.stream text NOT NULL
 convergence_work.attempts integer NOT NULL DEFAULT 0
 convergence_work.generation bigint NOT NULL DEFAULT 1
 convergence_work.hold_reason text NOT NULL DEFAULT ''::text
@@ -1589,6 +1595,8 @@ convergence_run_events convergence_run_events_pkey PRIMARY KEY (run_id, seq)
 convergence_run_events convergence_run_events_run_id_fkey FOREIGN KEY (run_id) REFERENCES convergence_runs(id) ON DELETE CASCADE
 convergence_runs convergence_runs_pkey PRIMARY KEY (id)
 convergence_runs convergence_runs_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+convergence_streams convergence_streams_pkey PRIMARY KEY (project_id, stream)
+convergence_streams convergence_streams_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 convergence_work convergence_work_pkey PRIMARY KEY (project_id, stream, item, locale)
 convergence_work convergence_work_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 credit_allocations credit_allocations_pkey PRIMARY KEY (id)
@@ -2075,6 +2083,7 @@ CREATE UNIQUE INDEX context_session_holds_pkey ON public.context_session_holds U
 CREATE UNIQUE INDEX context_sessions_pkey ON public.context_sessions USING btree (id)
 CREATE UNIQUE INDEX convergence_run_events_pkey ON public.convergence_run_events USING btree (run_id, seq)
 CREATE UNIQUE INDEX convergence_runs_pkey ON public.convergence_runs USING btree (id)
+CREATE UNIQUE INDEX convergence_streams_pkey ON public.convergence_streams USING btree (project_id, stream)
 CREATE UNIQUE INDEX convergence_work_pkey ON public.convergence_work USING btree (project_id, stream, item, locale)
 CREATE UNIQUE INDEX credit_allocations_pkey ON public.credit_allocations USING btree (id)
 CREATE UNIQUE INDEX credit_allocations_workspace_id_week_start_source_key ON public.credit_allocations USING btree (workspace_id, week_start, source)

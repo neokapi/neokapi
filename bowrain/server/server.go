@@ -801,15 +801,9 @@ func NewServer(cfg Config) *Server {
 	// projects; manual projects converge only on demand (kapi up / REST).
 	if s.ConvergenceRunStore != nil {
 		s.convergence = newConvergenceOrchestrator(s)
-		// Reconcile runs whose server stopped renewing them before accepting
-		// new work, so the one-run guard is not held by a dead row (F3), then
-		// keep this server's own runs renewed. Runs another server still
-		// renews are left alone. Startup wiring, no request context exists yet.
-		s.convergence.SweepInterruptedRuns(context.Background())
-		// A server that stopped failed its own runs and started no follow-up
-		// for them: start it now for every project still waiting on one.
-		s.convergence.StartAwaitedFollowUps(context.Background())
-		s.convergence.StartHeartbeat()
+		// Take the streams with work, including the views a stopped server
+		// left open, and keep taking them as work is marked.
+		s.convergence.StartReconciler()
 		// Alert on, probe, and recover from the platform's AI outage, and
 		// release held work when its gate opens.
 		s.convergence.StartHoldMonitor()

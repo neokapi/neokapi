@@ -26,24 +26,22 @@ type JobStore interface {
 	UpdateJobMemorySplit(ctx context.Context, id string, epoch int64, viaMemory, viaAI int) error
 	UpdateJobStatus(ctx context.Context, id string, status JobStatus, errMsg string) error
 	// CancelJob stops a job a person asked to stop. It applies only to a job
-	// still queued or processing — a completed job cannot be cancelled after
-	// the fact, and reporting it failed would be a lie the push aggregation
-	// then repeats — and it bumps claim_epoch, which is what makes the
-	// cancellation reach a worker: the running worker's next RenewLease
-	// reports !owner and it abandons at the chunk boundary without writing
-	// 'completed' back over the cancellation. Returns false when the job was
-	// already terminal.
+	// still queued or processing, because a completed job reported as failed
+	// would be repeated by the push aggregation. It bumps claim_epoch, so the
+	// running worker's next RenewLease reports !owner and the worker abandons
+	// at the chunk boundary without writing 'completed' over the
+	// cancellation. Returns false when the job was already terminal.
 	CancelJob(ctx context.Context, id, reason string) (cancelled bool, err error)
-	// FailJob marks the job failed with errMsg — but only while the caller
+	// FailJob marks the job failed with errMsg, but only while the caller
 	// still holds the lease (status 'processing' AND claim_epoch == epoch), so
 	// a stale worker's permanent error cannot overwrite a fresh owner's
 	// completed run. Returns owner=false when the lease was lost, in which
 	// case nothing was written.
 	FailJob(ctx context.Context, id string, epoch int64, errMsg string) (owner bool, err error)
 	// CompleteJob marks the job completed under the same lease guard as
-	// FailJob. A worker whose lease was taken — by the sweeper's re-claim, or
-	// by a cancellation — must not report success for a run somebody else now
-	// owns or a person asked to stop.
+	// FailJob. A worker whose lease was taken, by the sweeper's re-claim or by
+	// a cancellation, must not report success for a run somebody else now owns
+	// or a person asked to stop.
 	CompleteJob(ctx context.Context, id string, epoch int64) (owner bool, err error)
 	DeleteJob(ctx context.Context, id string) error
 	// SetErrorClass records whose a job's failure is (resilience.FailureClass)
@@ -58,15 +56,12 @@ type JobStore interface {
 	DeleteUnstartedPushJobs(ctx context.Context, pushID string) (int, error)
 	// QueueDraftJob records a draft job (draft_scope.go). When a job for the
 	// same project, stream, item and language is already queued, that job
-	// takes the new request's push, run, step, provider and model, job.ID is
+	// takes the new request's push, step, provider and model, job.ID is
 	// set to its id, and joined is true: the caller enqueues nothing.
 	QueueDraftJob(ctx context.Context, job *TranslationJob) (joined bool, err error)
 	// QueuedDraftSiblings returns the ids of the queued draft jobs for the
 	// job's project, stream, item and language, other than the job itself.
 	QueuedDraftSiblings(ctx context.Context, job *TranslationJob) ([]string, error)
-	// RunEnded reports whether the convergence run has left the running
-	// state, or no longer exists.
-	RunEnded(ctx context.Context, runID string) (bool, error)
 	ListJobsByPushID(ctx context.Context, pushID string) ([]*TranslationJob, error)
 	// CountActivePushApplies counts the sync pushes for a project's stream that
 	// are queued or being applied. An empty stream is main.
@@ -111,7 +106,7 @@ type JobStore interface {
 	// knock the fresh owner's in-flight run back to 'queued' (spawning a
 	// duplicate) or eat its retry budget.
 	RetryOrFail(ctx context.Context, id string, epoch int64, maxAttempts int, errMsg string) (retry bool, err error)
-	// DeferJob parks a job whose dependency is known to be down — the circuit
+	// DeferJob parks a job whose dependency is known to be down: the circuit
 	// breaker rejected the call, so nothing was attempted upstream. The job goes
 	// back to 'queued' WITHOUT consuming a retry attempt, because the attempt
 	// budget exists to stop a job that keeps failing, not to punish a job that
@@ -129,16 +124,16 @@ type JobStore interface {
 	// SweepStaleProcessing recovers jobs that have gone quiet for longer than
 	// olderThan: stuck in 'processing' because a worker crashed after ClaimJob,
 	// or stranded in 'queued' because the enqueue that should have followed the
-	// row failed. Jobs with retry budget left are reset to 'queued' — their IDs
-	// are returned so the caller can re-enqueue them — and jobs out of budget
+	// row failed. Jobs with retry budget left are reset to 'queued', and their
+	// IDs are returned so the caller can re-enqueue them. Jobs out of budget
 	// are marked 'failed'. Returns the requeued IDs and the count of failed jobs.
 	SweepStaleProcessing(ctx context.Context, olderThan time.Duration, maxAttempts int) (requeued []string, failed int, err error)
 	// RevertSweepRequeue rolls a job that SweepStaleProcessing flipped to
 	// 'queued' back to 'processing' when the caller's follow-up Enqueue failed,
 	// leaving the row with no live broker message. Reverting it to 'processing'
-	// with a STALE updated_at (older than staleThreshold) — and undoing the sweep's
-	// attempts increment — lets the NEXT sweep re-select and re-enqueue it without
-	// having spent budget on a delivery that never happened. Guarded by
+	// with a STALE updated_at (older than staleThreshold), and undoing the
+	// sweep's attempts increment, lets the NEXT sweep re-select and re-enqueue
+	// it without spending budget on a delivery that never happened. Guarded by
 	// status='queued' so it never disturbs a job a worker has since claimed.
 	RevertSweepRequeue(ctx context.Context, id string, staleThreshold time.Duration) error
 }
@@ -146,7 +141,7 @@ type JobStore interface {
 // JobMigrations is the translation-jobs schema as a single consolidated
 // baseline.
 //
-// LEDGER — every version this subsystem has ever issued, now folded in:
+// LEDGER: every version this subsystem has issued, folded in:
 //
 //	1  translation jobs schema
 //	2  add workspace_id (billing workspace) to translation_jobs
@@ -158,21 +153,17 @@ type JobStore interface {
 //	8  stream scope for translation jobs (targets are per-stream overlays)
 //	9  the second consolidated baseline (folded 1-8), then created_by beside it
 //
-// The subsystem carries exactly one baseline (migrations/schema_test.go
-// enforces it), so a schema change is made by editing the baseline in place and
-// bumping its version. Version 10 adds created_by — who asked for the job.
+// The subsystem carries one baseline (migrations/schema_test.go enforces it).
+// Version 10 adds created_by, the person who asked for the job.
 //
-// Every column the baseline gained after a database could already hold
-// translation_jobs is declared twice: once in the CREATE, which serves an empty
-// database, and once as an ALTER ... ADD COLUMN IF NOT EXISTS, which serves a
-// database where CREATE ... IF NOT EXISTS is a no-op and would otherwise leave
-// the column missing. Both are idempotent, both land the same column, and
-// neither is a second baseline.
+// A column added after databases already held translation_jobs is declared
+// twice: in the CREATE, for an empty database, and as an ALTER ... ADD COLUMN
+// IF NOT EXISTS, for a database where the CREATE is a no-op. Both are
+// idempotent.
 //
-// Baseline is version 10 — above every number issued, so an existing database
-// applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; versions 11 to 13 follow it, and
-// the next migration is version 14.
+// The baseline is version 10, above every number issued, so an existing
+// database applies it once and its bookkeeping is repaired. Retired numbers
+// are never reused; versions 11 to 13 follow it, and the next is 14.
 var JobMigrations = []storage.Migration{
 	{
 		Version:     10,
@@ -402,11 +393,11 @@ func insertJob(ctx context.Context, db execer, job *TranslationJob) error {
 	_, err := db.ExecContext(ctx,
 		`INSERT INTO translation_jobs
 			(id, workspace_slug, project_id, item_name, target_locale, provider_config_id,
-			 model, push_id, step_id, status, progress, total_blocks, done_blocks, tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, run_id)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
+			 model, push_id, step_id, status, progress, total_blocks, done_blocks, tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
 		job.ID, job.WorkspaceSlug, job.ProjectID, job.ItemName, job.TargetLocale,
 		job.ProviderConfigID, job.Model, job.PushID, job.StepID, string(job.Status), job.Progress, job.TotalBlocks,
-		job.DoneBlocks, job.TokensUsed, job.Error, now, now, job.WorkspaceID, job.ViaMemory, job.ViaAI, job.Stream, job.CreatedBy, job.RedraftBlock, job.RunID)
+		job.DoneBlocks, job.TokensUsed, job.Error, now, now, job.WorkspaceID, job.ViaMemory, job.ViaAI, job.Stream, job.CreatedBy, job.RedraftBlock)
 	if err != nil {
 		return fmt.Errorf("insert job: %w", err)
 	}
@@ -417,7 +408,7 @@ func (s *jobStore) GetJob(ctx context.Context, id string) (*TranslationJob, erro
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class, run_id
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
 		 FROM translation_jobs WHERE id = $1`, id)
 	return scanJob(row)
 }
@@ -429,7 +420,7 @@ func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, limit int
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class, run_id
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
 		 FROM translation_jobs
 		 WHERE workspace_slug = $1
 		 ORDER BY created_at DESC
@@ -571,17 +562,12 @@ func (s *jobStore) SweepStaleProcessing(ctx context.Context, olderThan time.Dura
 	cutoff := time.Now().UTC().Add(-olderThan)
 
 	// Phase 1: requeue stalled jobs that still have retry budget.
-	// A stranded 'queued' row is swept alongside a stalled 'processing' one.
-	// Nothing else covers it: an enqueue that failed after the row was written
-	// — the create handler's rollback, or the sweep's own re-enqueue — leaves a
-	// job nobody will ever deliver. Re-enqueueing one that IS merely waiting is
-	// harmless, because ClaimJob admits exactly one worker. Waiting is not an
-	// attempt: a queued row is re-enqueued without spending its budget and is
-	// never failed here, so a backlog longer than the threshold drains instead
-	// of failing jobs that never ran.
+	// A stranded 'queued' row is swept too: an enqueue that failed after the
+	// row was written leaves a job nobody will deliver. Re-enqueueing one that
+	// is merely waiting is harmless, because ClaimJob admits one worker, and it
+	// spends no budget, so a long backlog drains instead of failing.
 	// A stalled draft job whose item and language have another job queued is
-	// closed rather than queued beside it: the queued one reads the item's
-	// blocks as they are when it runs.
+	// closed: the queued one reads the item's blocks when it runs.
 	if _, err := s.db.ExecContext(ctx,
 		`UPDATE translation_jobs
 		 SET status = 'completed', error = '`+supersededDraft+`', updated_at = NOW()
@@ -793,7 +779,7 @@ func (s *jobStore) ListJobsByPushID(ctx context.Context, pushID string) ([]*Tran
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class, run_id
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, error_class
 		 FROM translation_jobs
 		 WHERE push_id = $1
 		 ORDER BY created_at ASC`, pushID)
@@ -856,7 +842,7 @@ func scanJob(row *sql.Row) (*TranslationJob, error) {
 	err := row.Scan(
 		&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 		&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass, &j.RunID)
+		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass)
 	if err != nil {
 		return nil, fmt.Errorf("scan job: %w", err)
 	}
@@ -873,7 +859,7 @@ func scanJobs(rows *sql.Rows) ([]*TranslationJob, error) {
 		err := rows.Scan(
 			&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 			&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass, &j.RunID)
+			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.ErrorClass)
 		if err != nil {
 			return nil, fmt.Errorf("scan job row: %w", err)
 		}
