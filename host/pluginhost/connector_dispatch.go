@@ -54,6 +54,9 @@ type SourceConnectorCall struct {
 	// LastKnown is the file pull keeps the last known translations in
 	// (--last-known). Empty keeps them in the checkout's sync state.
 	LastKnown string
+	// At names the release tag pull reads the translations of (--at),
+	// rather than the live ones.
+	At string
 }
 
 // genericSourceConnectorDispatcher routes "push", "pull", "status" and "ls" to
@@ -150,6 +153,7 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.FailOnUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, or when the server could not be reached and no last known translations were recorded")
 		flags.StringVar(&call.Stream, "stream", "", "stream to pull from (default: the checkout's branch or CI branch)")
 		flags.StringVar(&call.LastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
+		flags.StringVar(&call.At, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
 	default:
 		return nil, false, fmt.Errorf("unknown source-connector op %q", call.Op)
 	}
@@ -264,11 +268,15 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			ListsUnwritten: true,
 			Stream:         call.Stream,
 			LastKnown:      call.LastKnown,
+			At:             call.At,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Pull: %w", err)
 		}
 		if err := streamHonoured("pull", call.Stream, resp.GetStream()); err != nil {
+			return err
+		}
+		if err := atHonoured(call.At, resp.GetLevel()); err != nil {
 			return err
 		}
 		unwritten, held := unwrittenEditions(resp.GetUnwritten()), unwrittenEditions(resp.GetHeld())
@@ -325,6 +333,16 @@ func streamHonoured(op, asked, answered string) error {
 		return nil
 	}
 	return fmt.Errorf("kapi %s ran on the stream of the project's checkout, not on --stream %s: the plugin serving it predates --stream. Update the plugin with kapi plugin update", op, asked)
+}
+
+// atHonoured reports an --at the daemon did not act on. A plugin older than the
+// request's at field ignores it and pulls the live translations, which are
+// not the tag's.
+func atHonoured(at, level string) error {
+	if at == "" || level == connector.LevelPinned || level == connector.LevelLastKnown || level == connector.LevelSource {
+		return nil
+	}
+	return fmt.Errorf("kapi pull wrote the live translations, not those of --at %s: the plugin serving it predates --at. Update the plugin with kapi plugin update", at)
 }
 
 // unwrittenEditions reads a pull response's list of translations: the ones it

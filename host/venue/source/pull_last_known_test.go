@@ -65,8 +65,8 @@ func TestPull_FallsBackToTheLastKnownTranslations(t *testing.T) {
 	})
 
 	t.Run("another branch of the checkout keeps its own last known file", func(t *testing.T) {
-		assert.NotEqual(t, p.conn.lastKnownPath(""), (&Connector{project: p.conn.project, stream: "feature/x"}).lastKnownPath(""))
-		assert.Equal(t, "feature%2Fx.json.gz", filepath.Base((&Connector{project: p.conn.project, stream: "feature/x"}).lastKnownPath("")))
+		assert.NotEqual(t, p.conn.lastKnownPath("", ""), (&Connector{project: p.conn.project, stream: "feature/x"}).lastKnownPath("", ""))
+		assert.Equal(t, "feature%2Fx.json.gz", filepath.Base((&Connector{project: p.conn.project, stream: "feature/x"}).lastKnownPath("", "")))
 	})
 
 	t.Run("a server that refuses is an error, not an outage", func(t *testing.T) {

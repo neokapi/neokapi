@@ -205,7 +205,7 @@ type PullOutput struct {
 	Held []connector.UnwrittenEdition `json:"held,omitempty"`
 
 	// Level says which translations the pull wrote: "live" (the server's),
-	// "last-known" (the last pull that reached the server, when this one could
+	// "pinned" (the ones a release tag holds, with --at), "last-known" (the last pull that reached the server, when this one could
 	// not), or "source" (none: the server could not be reached and no pull had
 	// recorded any). LevelReason says why a pull fell back.
 	Level       string `json:"level,omitempty"`
@@ -836,6 +836,21 @@ func (o StreamCreateOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Description: %s\n", o.Description)
 	}
 	fmt.Fprintf(w, "\nSwitch to it with: kapi push --stream %s\n", o.Name)
+	return nil
+}
+
+// StreamTagOutput represents the result of kapi stream tag.
+type StreamTagOutput struct {
+	Name     string `json:"name"`
+	Stream   string `json:"stream"`
+	Kind     string `json:"kind"`
+	Cursor   int64  `json:"cursor"`
+	Snapshot bool   `json:"snapshot"`
+}
+
+func (o StreamTagOutput) FormatText(w io.Writer) error {
+	fmt.Fprintf(w, "Tagged the translations of stream %s as release %s\n", o.Stream, o.Name)
+	fmt.Fprintf(w, "\nPull them again with: kapi pull --at %s\n", o.Name)
 	return nil
 }
 

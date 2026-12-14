@@ -23,12 +23,20 @@ type PullOptions struct {
 	// keeps them in the checkout's sync state. A build names a file its CI
 	// caches, so a runner that starts empty still has the last pull's.
 	LastKnown string
+	// At names a release tag to pull at: the translations the tag holds, as
+	// they stood when it was made, rather than the live ones. A pull at a tag
+	// reads the tag from its start and neither reads nor moves the checkout's
+	// position in the stream.
+	At string
 }
 
 // Levels a pull reports in PullResult.Level, in the order a build uses them.
 const (
 	// LevelLive is the server's translations, read on this pull.
 	LevelLive = "live"
+	// LevelPinned is the translations a release tag holds (PullOptions.At),
+	// read on this pull.
+	LevelPinned = "pinned"
 	// LevelLastKnown is the translations of the last pull that reached the
 	// server: this pull could not reach it.
 	LevelLastKnown = "last-known"

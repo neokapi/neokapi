@@ -440,6 +440,63 @@ func TestPullRouteReportsTheLevel(t *testing.T) {
 	}
 }
 
+// TestPullRoutePullsAtATag pins `kapi pull --at`: the route passes the tag to
+// the daemon and reports the pinned level, in text and in --json. A daemon too
+// old to know the field pulls the live translations, and the route says so as
+// an error rather than reporting them as the tag's.
+func TestPullRoutePullsAtATag(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	for _, tc := range []struct {
+		name      string
+		ignoresAt bool
+		json      bool
+		want      string
+		wantErr   string
+	}{
+		{name: "the text names the tag", want: "Wrote the pinned translations: the translations release tag v1.0 holds"},
+		{name: "--json names the level", json: true},
+		{name: "an old daemon is refused", ignoresAt: true, wantErr: "the plugin serving it predates --at"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KAPI_NO_PROJECT", "")
+			t.Setenv("KAPI_PROJECT", "")
+			t.Setenv("FAKE_DAEMON_UNWRITTEN", "")
+			t.Setenv("FAKE_DAEMON_HELD", "")
+			t.Setenv("FAKE_DAEMON_LEVEL", "")
+			ignores := ""
+			if tc.ignoresAt {
+				ignores = "1"
+			}
+			t.Setenv("FAKE_DAEMON_IGNORES_AT", ignores)
+			r := newConnectorRoute(t)
+
+			args := []string{"-p", proj, "--at", "v1.0"}
+			if tc.json {
+				args = append(args, "--json")
+			}
+			var err error
+			out := stdoutOf(t, func() { err = r.dispatch(t, "pull", args...) })
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			if !tc.json {
+				assert.Contains(t, out, tc.want)
+				return
+			}
+			var got struct {
+				Level       string `json:"level"`
+				LevelReason string `json:"level_reason"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+			assert.Equal(t, connector.LevelPinned, got.Level)
+			assert.Contains(t, got.LevelReason, "v1.0")
+		})
+	}
+}
+
 // TestPullRouteListsTheUnwrittenTranslations pins what `kapi pull` does with
 // the translations the daemon could not write. It tells the daemon it prints
 // them, lists each one after the summary, and exits 0. --fail-on-unwritten

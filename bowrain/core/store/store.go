@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -82,6 +83,36 @@ type StreamBranchStore interface {
 	// DiffStream compares a stream against its parent by content.
 	DiffStream(ctx context.Context, projectID, streamName string) (*StreamDiff, error)
 }
+
+// TagSnapshotStore is the optional capability behind a pull at a release tag:
+// reading the translated blocks a release tag copied when it was made.
+//
+// A store that has it copies the blocks when CreateStreamTag is given a tag of
+// kind TagKindRelease, and marks the tag with Snapshot.
+type TagSnapshotStore interface {
+	// ReadTagSnapshot returns one page of the blocks the release tag tagName
+	// of stream holds, with their translations, in the order they were copied.
+	// after is the Cursor of the previous page (0 for the first). It returns
+	// ErrTagNotFound for a tag the stream does not have, and ErrNoTagSnapshot
+	// for a tag that holds no copy.
+	ReadTagSnapshot(ctx context.Context, projectID, stream, tagName string, after int64, limit int) (*TagSnapshotPage, error)
+}
+
+// TagSnapshotPage is one page of a release tag's blocks.
+type TagSnapshotPage struct {
+	Tag     *StreamTag
+	Blocks  []*venue.StoredBlock
+	Cursor  int64
+	HasMore bool
+}
+
+// ErrTagNotFound reports a tag the stream does not have.
+var ErrTagNotFound = errors.New("tag not found")
+
+// ErrNoTagSnapshot reports a tag that holds no copy of its stream's
+// translations: a tag of a kind other than release, or one made before release
+// tags held a copy.
+var ErrNoTagSnapshot = errors.New("the tag holds no snapshot of the translations")
 
 // CollectionStore manages collections (project-scoped, optionally stream-scoped).
 type CollectionStore interface {

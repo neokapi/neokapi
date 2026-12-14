@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"maps"
 	"net/http"
 
@@ -384,7 +385,18 @@ func (s *Server) HandleCreateStreamTag(c *echo.Context) error {
 		}
 	}
 
-	cursor, _ := s.ContentStore.LatestCursor(c.Request().Context(), projectID, streamName)
+	// A tag names one state for good, so a name already in use is refused
+	// in words rather than by the database's unique index.
+	if existing, err := s.ContentStore.GetStreamTag(c.Request().Context(), projectID, streamName, req.Name); err == nil && existing != nil {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: fmt.Sprintf("stream %s already has a tag %s; choose another name", streamName, req.Name)})
+	}
+
+	// A release tag reads its cursor in the transaction that copies the
+	// translations, so the two describe one state.
+	var cursor int64
+	if kind != store.TagKindRelease {
+		cursor, _ = s.ContentStore.LatestCursor(c.Request().Context(), projectID, streamName)
+	}
 
 	tag := &store.StreamTag{
 		ProjectID: projectID,

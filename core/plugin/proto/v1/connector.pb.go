@@ -709,7 +709,10 @@ type PullRequest struct {
 	Stream string `protobuf:"bytes,6,opt,name=stream,proto3" json:"stream,omitempty"`
 	// The file the last known translations are kept in, as `--last-known`
 	// names it. Empty keeps them in the checkout's sync state.
-	LastKnown     string `protobuf:"bytes,7,opt,name=last_known,json=lastKnown,proto3" json:"last_known,omitempty"`
+	LastKnown string `protobuf:"bytes,7,opt,name=last_known,json=lastKnown,proto3" json:"last_known,omitempty"`
+	// The release tag to pull at, as `--at` names it: the translations the tag
+	// holds rather than the live ones. Empty pulls the live stream.
+	At            string `protobuf:"bytes,8,opt,name=at,proto3" json:"at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -793,6 +796,13 @@ func (x *PullRequest) GetLastKnown() string {
 	return ""
 }
 
+func (x *PullRequest) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
 type PullResponse struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	BlocksPulled int32                  `protobuf:"varint,1,opt,name=blocks_pulled,json=blocksPulled,proto3" json:"blocks_pulled,omitempty"`
@@ -837,7 +847,8 @@ type PullResponse struct {
 	// source, so it was not written, and its block keeps what the file held.
 	// Each names its rule. A held translation never fails the pull.
 	Held []*UnwrittenEdition `protobuf:"bytes,14,rep,name=held,proto3" json:"held,omitempty"`
-	// Which translations the pull wrote: "live" (the server's), "last-known"
+	// Which translations the pull wrote: "live" (the server's), "pinned" (the
+	// ones the release tag PullRequest.at holds), "last-known"
 	// (the last pull that reached the server, when this one could not) or
 	// "source" (none: the server could not be reached and no pull had recorded
 	// any). level_reason says why a pull fell back. Empty from a plugin older
@@ -1306,7 +1317,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x11terminology_error\x18\x10 \x01(\tR\x10terminologyError\x12\x16\n" +
 	"\x06report\x18\x11 \x01(\tR\x06report\x12)\n" +
 	"\x10automation_error\x18\x12 \x01(\tR\x0fautomationError\x12\x16\n" +
-	"\x06stream\x18\x13 \x01(\tR\x06stream\"\xef\x01\n" +
+	"\x06stream\x18\x13 \x01(\tR\x06stream\"\xff\x01\n" +
 	"\vPullRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x18\n" +
 	"\alocales\x18\x02 \x03(\tR\alocales\x12\x14\n" +
@@ -1315,7 +1326,8 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x0flists_unwritten\x18\x05 \x01(\bR\x0elistsUnwritten\x12\x16\n" +
 	"\x06stream\x18\x06 \x01(\tR\x06stream\x12\x1d\n" +
 	"\n" +
-	"last_known\x18\a \x01(\tR\tlastKnown\"\xc1\x05\n" +
+	"last_known\x18\a \x01(\tR\tlastKnown\x12\x0e\n" +
+	"\x02at\x18\b \x01(\tR\x02at\"\xc1\x05\n" +
 	"\fPullResponse\x12#\n" +
 	"\rblocks_pulled\x18\x01 \x01(\x05R\fblocksPulled\x12#\n" +
 	"\rfiles_written\x18\x02 \x01(\x05R\ffilesWritten\x12#\n" +

@@ -1024,6 +1024,7 @@ stream_tags.kind text NOT NULL DEFAULT 'custom'::text
 stream_tags.metadata text NOT NULL DEFAULT '{}'::text
 stream_tags.name text NOT NULL
 stream_tags.project_id text NOT NULL
+stream_tags.snapshot boolean NOT NULL DEFAULT false
 stream_tags.stream text NOT NULL
 streams.archived boolean NOT NULL DEFAULT false
 streams.base_cursor bigint NOT NULL DEFAULT 0
@@ -1051,6 +1052,28 @@ subscriptions.stripe_subscription_id text NULL
 subscriptions.trial_ends_at timestamp with time zone NULL
 subscriptions.updated_at timestamp with time zone NOT NULL DEFAULT now()
 subscriptions.workspace_id text NOT NULL
+tag_blocks.content_hash text NOT NULL DEFAULT ''::text
+tag_blocks.context_hash text NOT NULL DEFAULT ''::text
+tag_blocks.id text NOT NULL
+tag_blocks.item_name text NOT NULL DEFAULT ''::text
+tag_blocks.mime_type text NOT NULL DEFAULT ''::text
+tag_blocks.name text NOT NULL DEFAULT ''::text
+tag_blocks.overlays jsonb NOT NULL DEFAULT '[]'::jsonb
+tag_blocks.project_id text NOT NULL
+tag_blocks.properties text NOT NULL DEFAULT '{}'::text
+tag_blocks.seq bigint NOT NULL
+tag_blocks.source_id text NOT NULL DEFAULT ''::text
+tag_blocks.source_json text NOT NULL DEFAULT '[]'::text
+tag_blocks.source_revision text NOT NULL DEFAULT ''::text
+tag_blocks.stored_at timestamp with time zone NOT NULL
+tag_blocks.tag_id text NOT NULL
+tag_blocks.translatable boolean NOT NULL DEFAULT true
+tag_blocks.type text NOT NULL DEFAULT ''::text
+tag_blocks.updated_at timestamp with time zone NOT NULL
+tag_translations.block_id text NOT NULL
+tag_translations.locale text NOT NULL
+tag_translations.tag_id text NOT NULL
+tag_translations.target_json jsonb NOT NULL DEFAULT '{}'::jsonb
 tasks.assignee_id text NOT NULL DEFAULT ''::text
 tasks.completed_at timestamp with time zone NULL
 tasks.completed_by text NOT NULL DEFAULT ''::text
@@ -1684,6 +1707,11 @@ streams streams_pkey PRIMARY KEY (project_id, name)
 streams streams_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 subscriptions subscriptions_pkey PRIMARY KEY (id)
 subscriptions subscriptions_workspace_id_key UNIQUE (workspace_id)
+tag_blocks tag_blocks_pkey PRIMARY KEY (tag_id, seq)
+tag_blocks tag_blocks_tag_id_fkey FOREIGN KEY (tag_id) REFERENCES stream_tags(id) ON DELETE CASCADE
+tag_blocks tag_blocks_tag_id_id_key UNIQUE (tag_id, id)
+tag_translations tag_translations_pkey PRIMARY KEY (tag_id, block_id, locale)
+tag_translations tag_translations_tag_id_fkey FOREIGN KEY (tag_id) REFERENCES stream_tags(id) ON DELETE CASCADE
 tasks tasks_pkey PRIMARY KEY (id)
 tb_concepts tb_concepts_pkey PRIMARY KEY (workspace_id, id)
 tb_imports tb_imports_pkey PRIMARY KEY (workspace_id, id)
@@ -2143,6 +2171,9 @@ CREATE UNIQUE INDEX streams_pkey ON public.streams USING btree (project_id, name
 CREATE UNIQUE INDEX subscriptions_pkey ON public.subscriptions USING btree (id)
 CREATE UNIQUE INDEX subscriptions_stripe_customer_id_key ON public.subscriptions USING btree (stripe_customer_id) WHERE ((stripe_customer_id IS NOT NULL) AND (stripe_customer_id <> ''::text))
 CREATE UNIQUE INDEX subscriptions_workspace_id_key ON public.subscriptions USING btree (workspace_id)
+CREATE UNIQUE INDEX tag_blocks_pkey ON public.tag_blocks USING btree (tag_id, seq)
+CREATE UNIQUE INDEX tag_blocks_tag_id_id_key ON public.tag_blocks USING btree (tag_id, id)
+CREATE UNIQUE INDEX tag_translations_pkey ON public.tag_translations USING btree (tag_id, block_id, locale)
 CREATE UNIQUE INDEX tasks_pkey ON public.tasks USING btree (id)
 CREATE UNIQUE INDEX tb_concepts_pkey ON public.tb_concepts USING btree (workspace_id, id)
 CREATE UNIQUE INDEX tb_imports_pkey ON public.tb_imports USING btree (workspace_id, id)

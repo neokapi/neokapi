@@ -267,6 +267,31 @@ type BlockContent struct {
 // Returns a RichPullResponse with structured SyncBlock records. The response is
 // automatically decompressed when the server returns zstd-compressed data.
 func (c *Client) Pull(ctx context.Context, cursor int64, locales []string, limit int) (*RichPullResponse, error) {
+	return c.pull(ctx, "", cursor, locales, limit)
+}
+
+// PullAt fetches a page of the translations the release tag at holds: the
+// stream's translated blocks as they stood when the tag was made. cursor pages
+// through the tag (0 for the first page) and is no position in the stream.
+//
+// It fails when the server does not answer for the tag, as a server too old to
+// know the parameter does: it serves the live stream instead, and those
+// translations are not the tag's.
+func (c *Client) PullAt(ctx context.Context, at string, cursor int64, locales []string, limit int) (*RichPullResponse, error) {
+	if at == "" {
+		return nil, errors.New("pull at a tag: no tag named")
+	}
+	resp, err := c.pull(ctx, at, cursor, locales, limit)
+	if err != nil {
+		return nil, err
+	}
+	if resp.At != at {
+		return nil, fmt.Errorf("pull at %s: the server does not serve a pull at a tag; it needs a newer Bowrain server", at)
+	}
+	return resp, nil
+}
+
+func (c *Client) pull(ctx context.Context, at string, cursor int64, locales []string, limit int) (*RichPullResponse, error) {
 	u, err := url.Parse(c.streamPrefix() + "/pull")
 	if err != nil {
 		return nil, fmt.Errorf("parse URL: %w", err)
@@ -274,6 +299,9 @@ func (c *Client) Pull(ctx context.Context, cursor int64, locales []string, limit
 
 	q := u.Query()
 	q.Set("cursor", strconv.FormatInt(cursor, 10))
+	if at != "" {
+		q.Set("at", at)
+	}
 	if limit > 0 {
 		q.Set("limit", strconv.Itoa(limit))
 	}
@@ -949,6 +977,51 @@ func (c *Client) CreateStream(ctx context.Context, csReq CreateStreamRequest) (*
 		return nil, fmt.Errorf("decode stream: %w", err)
 	}
 	return &stream, nil
+}
+
+// StreamTag is a tag on a stream, as the server returns it.
+type StreamTag struct {
+	Name   string `json:"name"`
+	Stream string `json:"stream"`
+	Kind   string `json:"kind"`
+	Cursor int64  `json:"cursor"`
+	// Snapshot reports that the tag holds the stream's translations as they
+	// stood when it was made, so `kapi pull --at` can read them.
+	Snapshot  bool      `json:"snapshot"`
+	CreatedBy string    `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// TagRelease tags the active stream's current state as a release named name.
+// The server keeps a copy of the stream's translations with the tag, which a
+// pull at the tag (PullAt) reads.
+func (c *Client) TagRelease(ctx context.Context, name string) (*StreamTag, error) {
+	body, err := json.Marshal(map[string]string{"name": name, "stream": c.Stream(), "kind": "release"})
+	if err != nil {
+		return nil, fmt.Errorf("marshal request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.projectPrefix()+"/tags", bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("tag release: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
+		respBody, _ := io.ReadAll(resp.Body)
+		return nil, NewStatusError("tag release", resp.StatusCode, respBody)
+	}
+	var tag StreamTag
+	if err := json.NewDecoder(resp.Body).Decode(&tag); err != nil {
+		return nil, fmt.Errorf("decode tag: %w", err)
+	}
+	if !tag.Snapshot {
+		return &tag, fmt.Errorf("tag release %s: the server made the tag but kept no copy of the translations; it needs a newer Bowrain server", name)
+	}
+	return &tag, nil
 }
 
 // MergeStream merges a stream into its parent.

@@ -202,6 +202,10 @@ message PullRequest {
   // The file the last known translations are kept in, as `--last-known`
   // names it. Empty keeps them in the checkout's sync state.
   string last_known = 7;
+
+  // The release tag to pull at, as `--at` names it: the translations the tag
+  // holds rather than the live ones. Empty pulls the live stream.
+  string at = 8;
 }
 
 message PullResponse {
@@ -256,7 +260,8 @@ message PullResponse {
   // Each names its rule. A held translation never fails the pull.
   repeated UnwrittenEdition held = 14;
 
-  // Which translations the pull wrote: "live" (the server's), "last-known"
+  // Which translations the pull wrote: "live" (the server's), "pinned" (the
+  // ones the release tag PullRequest.at holds), "last-known"
   // (the last pull that reached the server, when this one could not) or
   // "source" (none: the server could not be reached and no pull had recorded
   // any). level_reason says why a pull fell back. Empty from a plugin older

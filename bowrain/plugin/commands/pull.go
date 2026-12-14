@@ -21,6 +21,7 @@ var (
 	pullConceptsOnly  bool
 	pullFailUnwritten bool
 	pullLastKnown     string
+	pullAt            string
 )
 
 var pullCmd = &cobra.Command{
@@ -111,7 +112,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 		locales[i] = model.LocaleID(l)
 	}
 	result, err := transfer.PullWith(cmd.Context(), conn, connector.PullOptions{
-		Locales: locales, Force: pullForce, DryRun: pullDryRun, LastKnown: pullLastKnown,
+		Locales: locales, Force: pullForce, DryRun: pullDryRun, LastKnown: pullLastKnown, At: pullAt,
 	})
 	if err != nil {
 		return err
@@ -185,6 +186,7 @@ func init() {
 	pullCmd.Flags().StringVar(&pullStream, "stream", "", "Source stream (default: auto-detect from git/CI)")
 	pullCmd.Flags().BoolVar(&pullFailUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, or when the server could not be reached and no last known translations were recorded")
 	pullCmd.Flags().StringVar(&pullLastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
+	pullCmd.Flags().StringVar(&pullAt, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
 	pullCmd.Flags().BoolVar(&pullConceptsOnly, "concepts", false, "Sync only the workspace terminology (concepts + relations) into the local terms; no content transport, no automations")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pullCmd) })
 }

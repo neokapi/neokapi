@@ -200,4 +200,11 @@ type RichPullResponse struct {
 	// is empty, and a client that conflated them would clear a cached ref on
 	// contact with a server that never mentioned it.
 	Ref *ref.Ref `json:"ref,omitempty"`
+
+	// At names the release tag the page was read at, when the pull asked for
+	// one (?at=). A server that does not know the parameter serves the live
+	// stream and leaves At empty, so a client that asked for a tag reads an
+	// empty At as a refusal rather than writing live translations as pinned
+	// ones.
+	At string `json:"at,omitempty"`
 }
