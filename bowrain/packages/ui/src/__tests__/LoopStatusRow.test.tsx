@@ -57,7 +57,7 @@ describe("LoopStatusRow", () => {
     expect(screen.queryByTestId("loop-card-brand")).not.toBeInTheDocument();
   });
 
-  it("renders the latest-run card from the loop rollup", () => {
+  it("renders the latest-run card from the loop rollup, a credits stop as held", () => {
     render(
       <LoopStatusRow
         status={{
@@ -71,7 +71,7 @@ describe("LoopStatusRow", () => {
       />,
     );
     const run = screen.getByTestId("loop-card-run");
-    expect(within(run).getByText("Waiting for review")).toBeInTheDocument();
+    expect(within(run).getByText("Held")).toBeInTheDocument();
     expect(within(run).getByText(/needs credits/)).toBeInTheDocument();
     expect(within(run).getByText(/Website · 3h ago/)).toBeInTheDocument();
   });

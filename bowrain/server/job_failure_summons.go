@@ -185,8 +185,8 @@ func (s *Server) summonOnJobFailure(ctx context.Context, ev platev.Event) {
 	}
 	if eventFailureClass(ev) == resilience.FailurePlatformAI {
 		// The platform's AI service refused the work, which is ours to fix:
-		// the operators are alerted once for the outage, and a paused run
-		// resumes on its own. Nobody in the workspace is told.
+		// the operators are alerted once for the outage, and the held work
+		// starts again on its own. Nobody in the workspace is told.
 		slog.InfoContext(ctx, "job failed on the platform's AI outage; nobody in the workspace is told",
 			"job_id", jobID, "job_kind", ev.Data["job_kind"])
 		return

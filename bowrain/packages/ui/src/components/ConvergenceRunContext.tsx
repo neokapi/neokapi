@@ -11,11 +11,10 @@ import type { ConvergenceRun } from "../types/api";
  *
  *  - source_not_ready → "Source not ready — settle N blocks" + Review source
  *  - needs_credits    → "Out of credits, N translations left for the AI" + Buy credits
- *  - quota_exceeded   → "AI usage limit reached" (resume when the limit resets)
+ *  - quota_exceeded   → "AI usage limit reached" (held until the limit resets)
+ *  - ai_unavailable   → "Waiting for the AI service" (held; starts again on its own)
  *  - needs_person     → "Needs a person" (files whose drafts kept failing)
  *  - no_target_locales → "No target languages configured" (add one in settings)
- *  - paused           → "Paused" (the AI service is unavailable; resumes on its own)
- *  - superseded       → "Replaced by a newer run"
  *  - parked (checks)  → "Waiting for review" + Open review
  *  - running w/ frozen last_activity → "waiting…"
  *
@@ -181,22 +180,12 @@ function stallBanner(
 ): ReactNode {
   const reason = run.stall_reason;
 
-  if (run.state === "paused") {
+  if (reason === "ai_unavailable") {
     return (
       <BannerAlert
         variant="warning"
-        title="Paused"
-        body="The AI service is unavailable on our side. We have been alerted, and this work resumes on its own when it is back. Work so far is saved."
-      />
-    );
-  }
-
-  if (run.state === "superseded") {
-    return (
-      <BannerAlert
-        variant="info"
-        title="Replaced by a newer run"
-        body="This run was paused while the AI service was unavailable. A newer run for this project started since, so this one did not resume."
+        title="Waiting for the AI service"
+        body="The AI service is unavailable on our side, and we have been alerted. The rest of the work is held and starts again on its own when the service is back. Work so far is saved."
       />
     );
   }
@@ -227,8 +216,8 @@ function stallBanner(
         title="Out of credits"
         body={
           remaining > 0
-            ? `${remaining} translation${remaining === 1 ? "" : "s"} left for the AI. Add credits to finish translating; work so far is saved.`
-            : "This workspace is out of credits. Add credits to finish translating; work so far is saved."
+            ? `${remaining} translation${remaining === 1 ? "" : "s"} left for the AI. The work is held, and starts again on its own when credits are added. Work so far is saved.`
+            : "This workspace is out of credits. The work is held, and starts again on its own when credits are added. Work so far is saved."
         }
         action={actions.onBuyCredits && { label: "Buy credits", onClick: actions.onBuyCredits }}
       />
@@ -240,7 +229,7 @@ function stallBanner(
       <BannerAlert
         variant="destructive"
         title="AI usage limit reached"
-        body="This workspace has reached its monthly AI usage limit, so no more translation jobs were started. Work so far is saved; run again when the limit resets or is raised."
+        body="This workspace has reached its monthly AI usage limit, so no more translation jobs were started. The work is held, and starts again on its own when the limit resets or is raised. Work so far is saved."
       />
     );
   }

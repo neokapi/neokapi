@@ -10,36 +10,39 @@ import {
   TableRow,
   cn,
 } from "@neokapi/ui-primitives";
-import type { ConvergenceRun, ConvergenceRunState } from "../types/api";
+import { isHeldRun, type ConvergenceRun, type ConvergenceRunState } from "../types/api";
 
 const runStateColor: Record<ConvergenceRunState, string> = {
   running: "bg-info/10 text-info dark:bg-info/20 dark:text-info",
   converged: "bg-success/10 text-success dark:bg-success/20 dark:text-success",
   parked: "bg-warning/10 text-warning-ink dark:bg-warning/20",
-  paused: "bg-warning/10 text-warning-ink dark:bg-warning/20",
-  superseded: "bg-muted text-muted-foreground",
   canceled: "bg-muted text-muted-foreground",
   failed: "bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive",
 };
 
 // Display labels for the machine run states. The wire value `converged` reads
-// as the product's "up to date", `parked` as "waiting for review" and
-// `superseded` as "replaced"; the rest keep their plain casing.
+// as the product's "up to date" and `parked` as "waiting for review"; the rest
+// keep their plain casing.
 const runStateLabel: Record<ConvergenceRunState, string> = {
   running: "Running",
   converged: "Up to date",
   parked: "Waiting for review",
-  paused: "Paused",
-  superseded: "Replaced",
   canceled: "Canceled",
   failed: "Failed",
 };
+
+/** A run parked on a hold reads as held: it waits for no person. */
+function stateLabel(run: ConvergenceRun): string {
+  if (isHeldRun(run)) return "Held";
+  return runStateLabel[run.state] ?? run.state;
+}
 
 function triggerLabel(trigger: string): string {
   const labels: Record<string, string> = {
     manual: "Manual",
     cli: "kapi up",
     push: "On push",
+    hold_released: "Hold released",
   };
   return labels[trigger] || trigger;
 }
@@ -145,7 +148,7 @@ export function ConvergenceRunsList({
                 >
                   <TableCell>
                     <Badge className={cn("text-[10px]", runStateColor[run.state])}>
-                      {runStateLabel[run.state] ?? run.state}
+                      {stateLabel(run)}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-xs">{triggerLabel(run.trigger)}</TableCell>
@@ -160,11 +163,10 @@ export function ConvergenceRunsList({
                     {ts(run.created_at)}
                   </TableCell>
                   <TableCell className="text-[11px] text-muted-foreground">
-                    {/* A paused run has not finished; its finished_at is when it paused. */}
-                    {ts(run.state === "paused" ? undefined : run.finished_at)}
+                    {ts(run.finished_at)}
                   </TableCell>
                   <TableCell className="text-right">
-                    {(run.state === "running" || run.state === "paused") && (
+                    {run.state === "running" && (
                       <Button
                         size="sm"
                         variant="ghost"

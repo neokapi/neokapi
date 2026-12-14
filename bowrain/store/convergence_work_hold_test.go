@@ -1,0 +1,109 @@
+package store_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/store"
+)
+
+// TestConvergenceWork_Holds: a gate holds the items and language it refused
+// with its reason. Held work starts no run and a run's clear keeps it. A
+// release returns the stream's rows held for one reason to needs_work, unread,
+// once; a mark returns one held row; a row that needs a person is not held.
+// Streams come back main first, then newest mark first.
+func TestConvergenceWork_Holds(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			be.newProject(t, "proj-1")
+			be.newProject(t, "proj-2")
+			rs := store.NewConvergenceRunStore(be.db)
+			held := func(project, stream string) map[string][][2]string {
+				t.Helper()
+				w, err := rs.HeldWork(ctx, project, stream)
+				require.NoError(t, err)
+				return w
+			}
+			unread := func(project string) []string {
+				t.Helper()
+				s, err := rs.StreamsWithUnreadWork(ctx, project)
+				require.NoError(t, err)
+				return s
+			}
+
+			// A push marks a.json; the run reads it and its production is
+			// refused on credits for a.json and b.json in French.
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "a.json", Kind: store.WorkDraft, Source: true}}))
+			require.NoError(t, rs.ReadWork(ctx, "proj-1", "main"))
+			require.NoError(t, rs.HoldWork(ctx, "proj-1", "main", "fr", []string{"a.json", "b.json"}, "needs_credits"))
+			assert.Equal(t, map[string][][2]string{"needs_credits": {{"a.json", "fr"}, {"b.json", "fr"}}}, held("proj-1", "main"))
+			assert.Empty(t, unread("proj-1"), "held work starts no run")
+			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
+			assert.Len(t, held("proj-1", "main")["needs_credits"], 2, "a run's clear keeps held work")
+			awaiting, err := rs.ProjectsAwaitingAFollowUp(ctx)
+			require.NoError(t, err)
+			assert.NotContains(t, awaiting, "proj-1")
+
+			// A row that needs a person stays as it is.
+			for range store.MaxDraftAttempts {
+				_, err := rs.RecordDraftAttempt(ctx, "proj-1", "main", "c.json", "fr", 0, true)
+				require.NoError(t, err)
+			}
+			require.NoError(t, rs.HoldWork(ctx, "proj-1", "main", "fr", []string{"c.json"}, "needs_credits"))
+			np, err := rs.NeedsPerson(ctx, "proj-1", "main")
+			require.NoError(t, err)
+			assert.True(t, np["fr"]["c.json"], "a gate does not hold a person's work")
+
+			// Another project's branch and main hold on the outage, later.
+			require.NoError(t, rs.HoldWork(ctx, "proj-2", "feature", "fr", []string{"a.json"}, "ai_unavailable"))
+			require.NoError(t, rs.HoldWork(ctx, "proj-2", "main", "fr", []string{"a.json"}, "ai_unavailable"))
+			streams, err := rs.HeldStreams(ctx, []string{"ai_unavailable", "needs_credits"}, 0)
+			require.NoError(t, err)
+			assert.Equal(t, []store.HeldStream{
+				{ProjectID: "proj-2", Stream: "main", Reason: "ai_unavailable"},
+				{ProjectID: "proj-1", Stream: "main", Reason: "needs_credits"},
+				{ProjectID: "proj-2", Stream: "feature", Reason: "ai_unavailable"},
+			}, streams, "main first, then the newest mark")
+			streams, err = rs.HeldStreams(ctx, []string{"quota_exceeded"}, 0)
+			require.NoError(t, err)
+			assert.Empty(t, streams)
+
+			// A mark on a held row returns it to needs_work.
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "b.json", Locale: "fr", Kind: store.WorkCheck}}))
+			assert.Equal(t, [][2]string{{"a.json", "fr"}}, held("proj-1", "main")["needs_credits"])
+			assert.Equal(t, []string{"main"}, unread("proj-1"))
+			require.NoError(t, rs.ReadWork(ctx, "proj-1", "main"))
+
+			// A release for another reason moves nothing; the right one moves
+			// the rows once, unread.
+			n, err := rs.ReleaseHeld(ctx, "proj-1", "main", "quota_exceeded")
+			require.NoError(t, err)
+			assert.Zero(t, n)
+			n, err = rs.ReleaseHeld(ctx, "proj-1", "main", "needs_credits", "quota_exceeded")
+			require.NoError(t, err)
+			assert.Equal(t, 1, n)
+			n, err = rs.ReleaseHeld(ctx, "proj-1", "main", "needs_credits")
+			require.NoError(t, err)
+			assert.Zero(t, n, "a stream is released once")
+			assert.Empty(t, held("proj-1", "main"))
+			assert.Equal(t, []string{"main"}, unread("proj-1"), "released work is unread")
+
+			// Held items whose drafts are queued after all go back to
+			// needs_work as read as they were, and a run's clear deletes them.
+			require.NoError(t, rs.ReadWork(ctx, "proj-1", "main"))
+			require.NoError(t, rs.HoldWork(ctx, "proj-1", "main", "fr", []string{"a.json"}, "quota_exceeded"))
+			require.NoError(t, rs.ReleaseHeldItems(ctx, "proj-1", "main", "fr", []string{"a.json", "z.json"}))
+			assert.Empty(t, held("proj-1", "main"))
+			assert.Empty(t, unread("proj-1"))
+			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
+			scope, err := rs.ReadDraftScope(ctx, "proj-1", "main", "a.json", "fr")
+			require.NoError(t, err)
+			assert.Equal(t, store.DraftScope{State: store.WorkNeedsWork}, scope, "the row is gone")
+		})
+	}
+}

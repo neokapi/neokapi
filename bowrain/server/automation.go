@@ -468,12 +468,12 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 		return nil, errStallNeedsCredits
 	}
 	// While the platform's AI service is out, a platform-key job would only
-	// meet the same refusal. A run pauses here instead and resumes when the
-	// outage ends; a workspace's own key is not affected.
+	// meet the same refusal. The run holds its work here instead, and the
+	// outage's end releases it; a workspace's own key is not affected.
 	if isPlatformProviderConfig(providerConfigID) && s.aiOutageOpen(ctx) {
 		slog.Info("translation jobs: skipped, the platform's AI service is out",
 			"workspace_id", proj.WorkspaceID, "project", proj.ID)
-		return nil, pausedStall(errOutageOpen)
+		return nil, outageHold(errOutageOpen)
 	}
 	if wsSlug == "" {
 		wsSlug = "_anon"
@@ -483,16 +483,10 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 	// fail on arrival and each be announced as a failure. Refuse once here
 	// instead. A check that errors lets the jobs through; the worker checks
 	// again.
-	if s.QuotaStore != nil {
-		remaining, err := s.QuotaStore.CheckQuota(ctx, wsSlug)
-		if err != nil {
-			slog.Warn("translation jobs: usage-limit check failed; spawning anyway",
-				"workspace", wsSlug, "error", err)
-		} else if remaining <= 0 {
-			slog.Warn("translation jobs: skipped, workspace over its AI usage limit",
-				"workspace", wsSlug, "project", proj.ID)
-			return nil, errStallQuotaExceeded
-		}
+	if s.overAIQuota(ctx, wsSlug) {
+		slog.Warn("translation jobs: skipped, workspace over its AI usage limit",
+			"workspace", wsSlug, "project", proj.ID)
+		return nil, errStallQuotaExceeded
 	}
 	// A source-only collection's items have no target language to draft.
 	var skip map[string]bool

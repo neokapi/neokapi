@@ -112,10 +112,11 @@ type convergenceOrchestrator struct {
 	stopHeartbeat context.CancelFunc
 	heartbeatDone chan struct{}
 
-	// outage drives the platform's AI outage: the operator alert, the
-	// recovery probe and the paced resumption of paused runs
-	// (convergence_outage.go). stopOutage and outageDone are nil until
-	// StartOutageMonitor.
+	// outage drives the platform's AI outage and the release of held work:
+	// the operator alert, the recovery probe, the paced release of the work
+	// the outage held, and the recheck of credits and quota
+	// (convergence_outage.go, convergence_holds.go). stopOutage and outageDone
+	// are nil until StartHoldMonitor.
 	outage     outageSettings
 	stopOutage context.CancelFunc
 	outageDone chan struct{}
@@ -455,13 +456,6 @@ func (o *convergenceOrchestrator) Cancel(ctx context.Context, run *bstore.Conver
 		cancel() // the driving goroutine records the canceled terminal state
 		return true, nil
 	}
-	// A paused run has no loop anywhere: it ends here, and does not resume.
-	if run.State == bstore.ConvergenceRunPaused && o.server.ConvergenceRunStore != nil {
-		if _, err := o.server.ConvergenceRunStore.EndPausedRun(ctx, run.ID, bstore.ConvergenceRunCanceled, "canceled"); err != nil {
-			return false, err
-		}
-		return false, nil
-	}
 	// No local loop: persist the terminal state directly if still running.
 	if run.State == bstore.ConvergenceRunRunning && o.server.ConvergenceRunStore != nil {
 		run.State = bstore.ConvergenceRunCanceled
@@ -687,24 +681,22 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	case ctx.Err() != nil:
 		run.State = bstore.ConvergenceRunCanceled
 		run.Error = "canceled"
-	case loopErr != nil && errors.As(loopErr, &stall) && stall.paused:
-		// The platform's AI service refused work for a reason that is ours.
-		// The run waits, holding no guard, and resumes when the outage ends
-		// (convergence_outage.go). finished_at records when it paused.
-		run.State = bstore.ConvergenceRunPaused
-		run.StallReason = stall.reason
-		run.Error = stall.message
-		o.recordPause(context.WithoutCancel(ctx), run, stall.cause)
 	case loopErr != nil && errors.As(loopErr, &stall) && stall.failed:
 		run.State = bstore.ConvergenceRunFailed
 		run.StallReason = stall.reason
 		run.Error = stall.message
 		slog.WarnContext(ctx, "convergence: run stopped", "run", run.ID, "stall_reason", stall.reason)
 	case loopErr != nil && errors.As(loopErr, &stall):
+		// A gate that held the run's work (the AI outage, credits, quota)
+		// parks it too: the held work waits in the needs-work set, and its
+		// release starts the stream's next run (convergence_holds.go).
 		run.State = bstore.ConvergenceRunParked
 		run.StallReason = stall.reason
 		run.Error = stall.message
 		slog.InfoContext(ctx, "convergence: run parked on stall", "run", run.ID, "stall_reason", stall.reason)
+		if stall.reason == StallAIUnavailable {
+			o.recordOutageHold(context.WithoutCancel(ctx), run.ProjectID, run.Stream, stall.cause)
+		}
 	case loopErr != nil:
 		run.State = bstore.ConvergenceRunFailed
 		run.Error = loopErr.Error()
@@ -773,9 +765,14 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// Require at least one production pass before creating tasks. A completing
 	// run triggered by review.completed can converge without producing work;
 	// creating new tasks for it would restart the review/run cycle.
+	//
+	// Work held on the platform's AI outage creates none either: the run that
+	// its release starts creates them when it ends.
+	outageHeld := run.StallReason == StallAIUnavailable
 	if (run.State == bstore.ConvergenceRunConverged || run.State == bstore.ConvergenceRunParked) &&
 		run.StallReason != convergence.StallSourceNotReady &&
 		run.StallReason != convergence.StallNoTargetLocales &&
+		!outageHeld &&
 		run.Passes > 0 {
 		o.createCompletionReviewTasks(context.WithoutCancel(ctx), run)
 	}
@@ -784,19 +781,20 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// announce the gates whose result changed, whatever state the run ended in.
 	o.server.announceShipGatesForProject(context.WithoutCancel(ctx), run.ProjectID, run.Stream)
 
-	// A paused run has not finished: it resumes, and announces its outcome
-	// then. Announcing the pause would put the platform's outage in the
-	// workspace's activity feed and deliveries. The resumed run derives the
-	// pushes that landed meanwhile.
-	if run.State == bstore.ConvergenceRunPaused {
-		return
-	}
-
 	// The run answered the work it read. A mark made after its last derive
 	// joined it and started nothing; the run no longer holds its stream's
-	// guard, so a follow-up run can start now.
+	// guard, so a follow-up run can start now. Held work stays for its
+	// release.
 	o.clearReadWork(context.WithoutCancel(ctx), run)
 	defer o.startFollowUpRun(context.WithoutCancel(ctx), run.ProjectID)
+
+	// A run whose work the platform's AI outage held announces nothing:
+	// announcing it would put the platform's outage in the workspace's
+	// activity feed and deliveries. The run its release starts announces its
+	// outcome.
+	if outageHeld {
+		return
+	}
 
 	// Announce the terminal state on the bus: the forge delivery tier, the
 	// activity recorder, and any future subscriber react to finished runs
@@ -1165,17 +1163,24 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		itemNames = producible
 
 		pushID := id.New()
-		// A credit refusal returns errStallNeedsCredits (not a silent empty
-		// list): propagate it so driveWith labels the run's stall_reason
-		// (needs_credits) instead of parking with no reason (theme C). Work so
-		// far is untouched, the refusal spawns nothing, it discards nothing.
+		// A gate that refuses (credits, the monthly AI quota, the platform's
+		// AI outage) returns a hold: the items are held in the needs-work set
+		// with its reason, nothing is queued, and driveWith parks the run with
+		// the reason as its stall_reason (theme C). Work so far is untouched.
 		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "", runID)
+		var hold *stallError
+		if errors.As(err, &hold) && hold.hold {
+			o.holdWork(ctx, projectID, stream, locale, itemNames, hold.reason)
+		}
 		if err != nil {
 			return convergence.PassProduction{}, err
 		}
 		if len(jobIDs) == 0 {
 			return convergence.PassProduction{}, nil
 		}
+		// The gate let the drafts through: work a gate held earlier is
+		// needs_work again, and the run clears it when it ends.
+		o.releaseHeldItems(ctx, projectID, stream, locale, itemNames)
 		// Job completion is the "this pass is done producing" signal; the
 		// translated-BLOCK count is the reported progress. Each poll refreshes
 		// the run's last_activity from the newest job updated_at so a "slow but
@@ -1186,7 +1191,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// instead of attributing everything to AI.
 		translated := 0
 		// A run that stops while its jobs wait (canceled, failed in a
-		// sibling locale, or paused on the AI outage) takes back the jobs
+		// sibling locale, or held on the AI outage) takes back the jobs
 		// that never started rather than leave them for the worker. The run
 		// that comes next derives its own work from the state then. A job
 		// that escapes this, because the server stopped first, is skipped by
@@ -1226,9 +1231,11 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			})
 			// A job the platform's AI service refused means the rest of the
 			// run would meet the same refusal, and so would every later pass.
-			// Pause now, before the remaining queued jobs reach the service.
+			// Hold the work now, before the remaining queued jobs reach the
+			// service.
 			if stop := aiOutageStop(jobList); stop != nil {
 				o.holdUnstartedJobs(ctx, pushID)
+				o.holdWork(ctx, projectID, stream, locale, itemNames, stop.reason)
 				return convergence.PassProduction{Done: translated, ViaMemory: doneMemory, ViaAI: doneAI}, stop
 			}
 			if inProgress == 0 {
@@ -1348,8 +1355,8 @@ func (o *convergenceOrchestrator) createSourceReviewTasks(ctx context.Context, r
 	o.server.createSourceReviewTask(ctx, event.AutomationAction{Config: map[string]string{}}, ev, "")
 }
 
-// stallError is a Produce failure that is really a labeled, resumable stall
-// (out of credits, no AI key, rate-limited) rather than a hard error. The loop
+// stallError is a Produce failure that is really a labeled stall (out of
+// credits, no AI key, rate-limited) rather than a hard error. The loop
 // surfaces it as an error because production could not advance; driveWith
 // unwraps it to a PARKED run carrying the machine-readable reason and a human
 // message, keeping the work so far (strategy 2026-07-dogfood doc 06, theme C).
@@ -1360,19 +1367,19 @@ type stallError struct {
 	// could do would advance it, and another pass would only repeat the
 	// refused calls.
 	failed bool
-	// paused pauses the run on the platform's AI outage: nothing the run
-	// could do would advance it now, and it resumes on its own when the
-	// outage ends. cause is the raw failure, for the operator, never shown
-	// to the workspace.
-	paused bool
-	cause  string
+	// hold says a gate refused the work: the items the production would
+	// have drafted are held with reason in the needs-work set, and their
+	// release starts the stream's next run (convergence_holds.go). cause is
+	// the raw failure, for the operator, never shown to the workspace.
+	hold  bool
+	cause string
 }
 
 func (e *stallError) Error() string { return e.message }
 
 // StallNeedsCredits is the platform-only stall reason: the credit pre-check
-// refused to produce (a zero-credit workspace). Work so far is saved; add
-// credits and resume. Credits are a platform concept, so this reason lives with
+// refused to produce (a zero-credit workspace). Work so far is saved, and the
+// refused work is held until the workspace has credits again. Credits are a platform concept, so this reason lives with
 // the server rather than in the framework's open StallReason vocabulary. The
 // wire value is fixed, it is carried on run events and persisted on run rows.
 const StallNeedsCredits convergence.StallReason = "needs_credits"
@@ -1383,12 +1390,13 @@ const StallNeedsCredits convergence.StallReason = "needs_credits"
 var errStallNeedsCredits = &stallError{
 	reason:  StallNeedsCredits,
 	message: "out of platform credits. Buy a credit pack, wait for the weekly reset, or configure your own AI provider key",
+	hold:    true,
 }
 
 // StallQuotaExceeded is the platform-only stall reason for a workspace that has
 // reached its monthly AI usage limit, the cap the worker enforces on every AI
-// job (jobs.QuotaStore). Work so far is saved; the run can resume when the
-// limit resets or is raised. The wire value is fixed: it is carried on run
+// job (jobs.QuotaStore). Work so far is saved, and the refused work is held
+// until the limit resets or is raised. The wire value is fixed: it is carried on run
 // events and persisted on run rows.
 const StallQuotaExceeded convergence.StallReason = "quota_exceeded"
 
@@ -1397,7 +1405,8 @@ const StallQuotaExceeded convergence.StallReason = "quota_exceeded"
 // would each fail on arrival.
 var errStallQuotaExceeded = &stallError{
 	reason:  StallQuotaExceeded,
-	message: "this workspace has reached its monthly AI usage limit. Work so far is saved; run again when the limit resets or is raised",
+	message: "this workspace has reached its monthly AI usage limit. Work so far is saved; it continues when the limit resets or is raised",
+	hold:    true,
 }
 
 // errStallNoTargetLocales is the typed hold a derive returns when the project

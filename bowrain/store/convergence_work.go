@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 )
 
 // The needs-work set of server convergence (#4398): one row per stream, item
@@ -25,6 +24,12 @@ import (
 // resets it. After MaxDraftAttempts such drafts the row is needs_person: runs
 // leave the item and language to a person, and keep the row until the item
 // no longer owes a draft (ResolveNeedsPerson) or its source changes.
+//
+// A gate that refuses a draft (the platform's AI outage, the workspace's
+// credits or its monthly AI quota) holds the rows it refused, with its reason
+// (HoldWork), and queues nothing. A held row starts no run. A release moves
+// the stream's held rows back to needs_work, unread (ReleaseHeld), and a mark
+// on a held row does the same for that row.
 
 // Work kinds. A draft mark wins over a check mark on the same row.
 const (
@@ -43,6 +48,9 @@ const (
 	// WorkNeedsPerson is an item and language whose drafts kept leaving it
 	// owing work: runs leave it to a person.
 	WorkNeedsPerson = "needs_person"
+	// WorkHeld is work a gate refused: it waits, with its hold_reason, until
+	// a release.
+	WorkHeld = "held"
 )
 
 // MaxDraftAttempts is how many drafts of an item and language may leave it
@@ -69,7 +77,7 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 		return nil
 	}
 	stream = RunStream(stream)
-	now := time.Now().UTC().Format(rfc3339Nano)
+	now := workStamp()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("mark work: %w", err)
@@ -83,7 +91,7 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 		if m.Source {
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE convergence_work
-				 SET source_generation = source_generation + 1, attempts = 0, state = $5, updated_at = $6
+				 SET source_generation = source_generation + 1, attempts = 0, state = $5, hold_reason = '', updated_at = $6
 				 WHERE project_id = $1 AND stream = $2
 				   AND ($3 = '' OR item = $3) AND ($4 = '' OR locale = $4)`,
 				projectID, stream, m.Item, m.Locale, WorkNeedsWork, now); err != nil {
@@ -96,9 +104,11 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 			 ON CONFLICT (project_id, stream, item, locale) DO UPDATE SET
 				generation = convergence_work.generation + 1,
 				kind = CASE WHEN convergence_work.kind = 'draft' THEN 'draft' ELSE excluded.kind END,
+				state = CASE WHEN convergence_work.state = $7 THEN $8 ELSE convergence_work.state END,
+				hold_reason = '',
 				marked_at = excluded.marked_at,
 				updated_at = excluded.updated_at`,
-			projectID, stream, m.Item, m.Locale, kind, now); err != nil {
+			projectID, stream, m.Item, m.Locale, kind, now, WorkHeld, WorkNeedsWork); err != nil {
 			return fmt.Errorf("mark work: %w", err)
 		}
 	}
@@ -162,15 +172,16 @@ func releaseWorkReads(ctx context.Context, tx *sql.Tx, failed []*ConvergenceRun)
 
 // ProjectsAwaitingAFollowUp returns the projects with a stream that has
 // unread work and no running run: the stream's last run ended in a way that
-// started no follow-up, such as the server stopping while it ran.
+// started no follow-up, such as the server stopping while it ran. Held work
+// waits for its release.
 func (s *ConvergenceRunStore) ProjectsAwaitingAFollowUp(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT DISTINCT w.project_id FROM convergence_work w
-		 WHERE w.generation > w.read_generation
+		 WHERE w.generation > w.read_generation AND w.state <> $2
 		   AND NOT EXISTS (SELECT 1 FROM convergence_runs r
 		                   WHERE r.project_id = w.project_id AND r.stream = w.stream AND r.state = $1)
 		 ORDER BY w.project_id LIMIT 1000`,
-		ConvergenceRunRunning)
+		ConvergenceRunRunning, WorkHeld)
 	if err != nil {
 		return nil, fmt.Errorf("projects awaiting a follow-up run: %w", err)
 	}
@@ -187,13 +198,14 @@ func (s *ConvergenceRunStore) ProjectsAwaitingAFollowUp(ctx context.Context) ([]
 }
 
 // StreamsWithUnreadWork returns the project's streams with a row no derive
-// has read, main first. A project has a handful of streams at most.
+// has read, main first. A project has a handful of streams at most. Held work
+// waits for its release.
 func (s *ConvergenceRunStore) StreamsWithUnreadWork(ctx context.Context, projectID string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT stream FROM convergence_work WHERE project_id = $1 AND generation > read_generation
+		`SELECT stream FROM convergence_work WHERE project_id = $1 AND generation > read_generation AND state <> $2
 		 GROUP BY stream
 		 ORDER BY CASE WHEN stream = 'main' THEN 0 ELSE 1 END, stream LIMIT 100`,
-		projectID)
+		projectID, WorkHeld)
 	if err != nil {
 		return nil, fmt.Errorf("streams with unread work: %w", err)
 	}
@@ -247,7 +259,7 @@ func (s *ConvergenceRunStore) ReadDraftScope(ctx context.Context, projectID, str
 // mark, and starts no run.
 func (s *ConvergenceRunStore) RecordDraftAttempt(ctx context.Context, projectID, stream, item, locale string, sourceGeneration int64, stillOwed bool) (string, error) {
 	stream = RunStream(stream)
-	now := time.Now().UTC().Format(rfc3339Nano)
+	now := workStamp()
 	if !stillOwed {
 		if _, err := s.db.ExecContext(ctx,
 			`UPDATE convergence_work SET attempts = 0, updated_at = $6

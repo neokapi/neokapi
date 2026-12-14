@@ -1515,18 +1515,27 @@ export interface AutomationLogEntry {
 // ---------------------------------------------------------------------------
 
 /**
- * Lifecycle state of a server-side convergence run. `paused` waits for the
- * platform's AI service and resumes on its own; `superseded` is a paused run a
- * newer run replaced, so it never resumed.
+ * Lifecycle state of a server-side convergence run. A run parked with a hold
+ * reason (see HOLD_STALL_REASONS) left its refused work held, and the work
+ * starts again on its own when the hold is released.
  */
-export type ConvergenceRunState =
-  | "running"
-  | "converged"
-  | "parked"
-  | "paused"
-  | "superseded"
-  | "canceled"
-  | "failed";
+export type ConvergenceRunState = "running" | "converged" | "parked" | "canceled" | "failed";
+
+/**
+ * The stall reasons that hold a run's refused work: the platform's AI service
+ * is unavailable, the workspace is out of credits, or it has used its monthly
+ * AI quota. The work starts again on its own when the reason clears.
+ */
+export const HOLD_STALL_REASONS: readonly string[] = [
+  "ai_unavailable",
+  "needs_credits",
+  "quota_exceeded",
+];
+
+/** Whether a run is parked on a hold rather than waiting for a person. */
+export function isHeldRun(run: { state: string; stall_reason?: string }): boolean {
+  return run.state === "parked" && HOLD_STALL_REASONS.includes(run.stall_reason ?? "");
+}
 
 /** One locale's rollup within a run, mirroring the run's event stream. */
 export interface ConvergenceLocaleStanding {
@@ -1584,7 +1593,7 @@ export interface LoopRollupRun {
   project_name?: string;
   /** The project's default stream — the segment its deep links live under. */
   stream?: string;
-  /** running | converged | parked | paused | superseded | failed | canceled */
+  /** running | converged | parked | failed | canceled */
   state: string;
   /** Why a run waiting for review or a failed run did not converge (needs_credits | …). */
   stall_reason?: string;

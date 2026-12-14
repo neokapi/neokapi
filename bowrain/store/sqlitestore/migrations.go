@@ -1466,6 +1466,36 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     60,
+		Description: "convergence work holds replace paused runs",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 88; Apply adds the column and moves paused runs.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			if err := addMissingColumns(ctx, tx, "convergence_work", []string{
+				"hold_reason TEXT NOT NULL DEFAULT ''",
+			}); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `
+				CREATE INDEX IF NOT EXISTS idx_convergence_work_held
+					ON convergence_work (hold_reason, marked_at) WHERE state = 'held';
+				INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation,
+					marked_at, updated_at, state, hold_reason)
+				SELECT DISTINCT project_id, CASE WHEN stream = '' THEN 'main' ELSE stream END, '', '', 'draft', 1, 1,
+					created_at, created_at, 'held', 'ai_unavailable'
+				FROM convergence_runs WHERE state = 'paused'
+				ON CONFLICT (project_id, stream, item, locale) DO UPDATE SET
+					state = 'held', hold_reason = 'ai_unavailable';
+				UPDATE convergence_runs SET state = 'parked' WHERE state = 'paused';
+				UPDATE convergence_runs SET state = 'canceled' WHERE state = 'superseded';
+			`)
+			if err != nil {
+				return fmt.Errorf("hold the work of paused runs: %w", err)
+			}
+			return nil
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

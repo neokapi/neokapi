@@ -811,8 +811,8 @@ func NewServer(cfg Config) *Server {
 		s.convergence.StartAwaitedFollowUps(context.Background())
 		s.convergence.StartHeartbeat()
 		// Alert on, probe, and recover from the platform's AI outage, and
-		// resume the runs it paused.
-		s.convergence.StartOutageMonitor()
+		// release held work when its gate opens.
+		s.convergence.StartHoldMonitor()
 		s.subscribeConvergeOnPush()
 		s.subscribeForgeDelivery()
 		// Governed review → delivery continuation (RV-B): when a project's review
@@ -1110,6 +1110,8 @@ func NewServer(cfg Config) *Server {
 			if s.AuthStore != nil {
 				s.WebhookHandler.SetPlanSyncer(s.planSyncer())
 			}
+			// A credit pack releases the work held for want of credits.
+			s.WebhookHandler.SetCreditsAdded(s.releaseWorkspaceBudgetHolds)
 			// PostHog wiring deferred to after PostHog init below.
 		}
 		slog.Info("Stripe billing enabled")

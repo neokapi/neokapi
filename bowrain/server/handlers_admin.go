@@ -397,6 +397,8 @@ func (s *Server) HandleAdminGrantCredits(c *echo.Context) error {
 	if err := s.BillingStore.GrantCredits(ctx, wsID, req.Amount, billing.SourcePurchased); err != nil {
 		return serverErr(c, err)
 	}
+	// Work held because the workspace was out of credits can go ahead now.
+	s.releaseWorkspaceBudgetHolds(ctx, wsID)
 
 	// Record event with reason.
 	_ = s.BillingStore.RecordBillingEvent(ctx, &billing.BillingEvent{
