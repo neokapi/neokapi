@@ -1081,11 +1081,12 @@ func (c *Client) DiffStream(ctx context.Context, streamName string) (*DiffStream
 	return &diffResult, nil
 }
 
-// ArchiveStream archives a stream.
+// ArchiveStream archives a stream. The server answers DELETE on the stream
+// itself (HandleArchiveStream) and keeps the stream's history.
 func (c *Client) ArchiveStream(ctx context.Context, streamName string) error {
-	u := c.projectPrefix() + "/streams/" + url.PathEscape(streamName) + "/archive"
+	u := c.projectPrefix() + "/streams/" + url.PathEscape(streamName)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, u, nil)
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
 	}
