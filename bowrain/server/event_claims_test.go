@@ -68,8 +68,8 @@ func TestForgeDelivery_RedeliveryPublishesOnce(t *testing.T) {
 	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, "proj1", "main", "locales/en/app.txt", []*model.Block{b}))
 
 	ev := platev.Event{
-		ID: "evt-run-1", Type: platev.EventConvergenceRunCompleted, ProjectID: "proj1",
-		Data: map[string]string{"run_id": "run1", "state": bstore.ConvergenceRunConverged, "passes": "1"},
+		ID: "evt-quiet-1", Type: platev.EventConvergenceActivitySummarized, ProjectID: "proj1",
+		Data: map[string]string{"stream": "main", "deliver": "true"},
 	}
 	require.NoError(t, s.handleForgeDelivery(ev))
 	claimSettled(t, s.EventClaims, forgeDeliveryGroup, ev.ID)

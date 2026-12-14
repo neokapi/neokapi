@@ -253,8 +253,8 @@ func TestForgeDelivery_MaterializesPerLocaleAndPublishes(t *testing.T) {
 	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, "proj1", "main", "locales/en/app.txt", []*model.Block{b}))
 
 	require.NoError(t, s.deliverToForges(ctx, platev.Event{
-		Type: platev.EventConvergenceRunCompleted, ProjectID: "proj1",
-		Data: map[string]string{"run_id": "run1", "state": bstore.ConvergenceRunConverged, "passes": "2"},
+		Type: platev.EventConvergenceActivitySummarized, ProjectID: "proj1",
+		Data: map[string]string{"stream": "main", "deliver": "true", "languages_passed": "fr", "languages_behind": "de"},
 	}))
 
 	published := stub.Published()
@@ -266,9 +266,10 @@ func TestForgeDelivery_MaterializesPerLocaleAndPublishes(t *testing.T) {
 	assert.Equal(t, "Bonjour", item.Blocks[0].SourceText(), "the target is promoted to the source position for the writer")
 
 	opts := stub.PublishOpts()
-	assert.Contains(t, opts.Metadata["pr_title"], "Update translations")
-	assert.Contains(t, opts.Metadata["pr_body"], "converged")
-	assert.Contains(t, opts.Message, "run1")
+	assert.Equal(t, "Update translations (partial, review needed)", opts.Metadata["pr_title"], "German is behind")
+	assert.Contains(t, opts.Metadata["pr_body"], "| Languages that passed | fr |")
+	assert.Contains(t, opts.Metadata["pr_body"], "| Languages behind | de |")
+	assert.Equal(t, "chore: update translations", opts.Message)
 }
 
 // storeApprovedTarget stores one item on a stream of proj1 with one block whose
@@ -286,9 +287,9 @@ func storeApprovedTarget(t *testing.T, s *Server, stream, item, source, target s
 }
 
 // Delivery carries the stream it was asked for and nothing from another. The
-// forge's pull request is against the branch main is fetched from, so a run on
-// a branch stream delivers nothing to it, and a main run delivers main's
-// content without the branch's.
+// forge's pull request is against the branch main is fetched from, so a
+// branch stream delivers nothing to it, and main delivers main's content
+// without the branch's.
 func TestForgeDelivery_DeliversOnlyItsStream(t *testing.T) {
 	s, stub := newForgeTestServer(t, "conn1", "proj1", "s3cret")
 	ctx := context.Background()
@@ -303,29 +304,33 @@ func TestForgeDelivery_DeliversOnlyItsStream(t *testing.T) {
 	assert.Equal(t, "locales/fr/branch.txt", onBranch[0].Path, "a stream's delivery holds that stream's items")
 
 	require.NoError(t, s.deliverToForges(ctx, platev.Event{
-		Type: platev.EventConvergenceRunCompleted, ProjectID: "proj1",
-		Data: map[string]string{"run_id": "run-branch", "state": bstore.ConvergenceRunConverged, "stream": "feature-x"},
+		Type: platev.EventConvergenceActivitySummarized, ProjectID: "proj1",
+		Data: map[string]string{"deliver": "true", "stream": "feature-x"},
 	}))
-	assert.Nil(t, stub.Published(), "a branch run delivers nothing to the forge main is fetched from")
+	assert.Nil(t, stub.Published(), "a branch delivers nothing to the forge main is fetched from")
 
 	require.NoError(t, s.deliverToForges(ctx, platev.Event{
-		Type: platev.EventConvergenceRunCompleted, ProjectID: "proj1",
-		Data: map[string]string{"run_id": "run-main", "state": bstore.ConvergenceRunConverged, "stream": "main"},
+		Type: platev.EventConvergenceActivitySummarized, ProjectID: "proj1",
+		Data: map[string]string{"deliver": "true", "stream": "main"},
 	}))
 	published := stub.Published()
-	require.Len(t, published, 1, "the main run delivers main's one translated item")
+	require.Len(t, published, 1, "main delivers its one translated item")
 	assert.Equal(t, "locales/fr/app.txt", published[0].Path)
 }
 
-func TestForgeDelivery_IgnoresFailedRuns(t *testing.T) {
+// Only a summary of a quiet main after an item converged delivers. The
+// handler starts no delivery for any other event, so nothing is published.
+func TestForgeDelivery_OnlyASummaryThatDeliversDelivers(t *testing.T) {
 	s, stub := newForgeTestServer(t, "conn1", "proj1", "s3cret")
-	s.subscribeForgeDelivery()
-	s.EventBus.Publish(platev.Event{
-		Type: platev.EventConvergenceRunCompleted, ProjectID: "proj1",
-		Data: map[string]string{"state": bstore.ConvergenceRunFailed},
-	})
-	time.Sleep(100 * time.Millisecond)
-	assert.Nil(t, stub.Published(), "failed runs deliver nothing")
+	storeApprovedTarget(t, s, "main", "locales/en/app.txt", "Hello", "Bonjour")
+	for _, ev := range []platev.Event{
+		{ID: "e1", Type: platev.EventConvergenceActivitySummarized, ProjectID: "proj1", Data: map[string]string{"stream": "main", "deliver": "false"}},
+		{ID: "e2", Type: platev.EventItemConverged, ProjectID: "proj1", Data: map[string]string{"stream": "main"}},
+		{ID: "e3", Type: platev.EventWorkDrafted, ProjectID: "proj1", Data: map[string]string{"stream": "main"}},
+	} {
+		require.NoError(t, s.handleForgeDelivery(ev))
+	}
+	assert.Zero(t, stub.Publishes(), "nothing delivers but a quiet main after an item converged")
 }
 
 func TestGitHubAppWebhook_RoutesByRepo(t *testing.T) {

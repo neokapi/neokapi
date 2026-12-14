@@ -15,7 +15,6 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
-	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
 // The review plan's settle pass runs on its own after a run drafts
@@ -251,29 +250,20 @@ func (s *Server) autoSettleActorOf(ctx context.Context, ws *platauth.Workspace, 
 	return a
 }
 
-// subscribeSettleAfterRun runs the review plan's settle pass after a run
-// that produced translations. The handler always acknowledges: a pass that
-// could not run is logged, and the next run tries again.
+// subscribeSettleAfterRun runs the review plan's settle pass once a stream
+// that drafted translations goes quiet (work.drafted). The handler always
+// acknowledges: a pass that could not run is logged, and the next draft
+// tries again.
 func (s *Server) subscribeSettleAfterRun() {
 	if s.EventBus == nil || s.ContentStore == nil || s.AuthStore == nil {
 		return
 	}
 	s.EventBus.SubscribeGroup(settleAfterRunGroup, func(ev platev.Event) error {
-		if ev.Type != platev.EventConvergenceRunCompleted || ev.ProjectID == "" {
+		if ev.Type != platev.EventWorkDrafted || ev.ProjectID == "" {
 			return nil
 		}
-		switch ev.Data["state"] {
-		case bstore.ConvergenceRunConverged, bstore.ConvergenceRunParked:
-		default:
-			return nil
-		}
-		// A run with no production pass drafted nothing; the completing run
-		// that follows a review is one.
-		if passes, _ := strconv.Atoi(ev.Data["passes"]); passes <= 0 {
-			return nil
-		}
-		// Event-bus callback: the pass outlives the run that published the
-		// event, so no request context applies.
+		// Event-bus callback: the pass outlives the views that published
+		// the event, so no request context applies.
 		s.settleAfterRun(context.Background(), ev.ProjectID, ev.Data["stream"])
 		return nil
 	})

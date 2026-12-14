@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,10 +17,10 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 )
 
-// The terminal run frame is what the activity recorder reads, and the recorder
-// files every entry under the workspace SLUG. A frame that named only the
-// project could not be filed at all, so this pins what the orchestrator now
-// publishes: the workspace, and the run's outcome folded out of its standing.
+// The stream's activity summary is what the activity recorder reads, and the
+// recorder files every entry under the workspace SLUG. A summary that named
+// only the project could not be filed at all, so this pins what the
+// reconciler publishes: the workspace, and the last run's id and outcome.
 
 // runFrameHarness wires a Server with a content store, a run store, an event
 // bus and a scripted auth store — enough to drive a run to a terminal state and
@@ -51,14 +50,15 @@ func runFrameHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore, *frame
 	return s, runStore, frames
 }
 
-// frameCollector keeps the convergence.run.completed frames the bus delivers.
+// frameCollector keeps the convergence.activity.summarized events the bus
+// delivers.
 type frameCollector struct {
 	mu     sync.Mutex
 	frames []platev.Event
 }
 
 func (f *frameCollector) observe(ev platev.Event) error {
-	if ev.Type != platev.EventConvergenceRunCompleted {
+	if ev.Type != platev.EventConvergenceActivitySummarized {
 		return nil
 	}
 	f.mu.Lock()
@@ -78,8 +78,15 @@ func (f *frameCollector) await(t *testing.T) platev.Event {
 		}
 		got = f.frames[0]
 		return true
-	}, 2*time.Second, 10*time.Millisecond, "the run must announce its terminal state")
+	}, 2*time.Second, 10*time.Millisecond, "the stream's activity must be summarized")
 	return got
+}
+
+// summarizeNow summarizes the stream activity at once, as the reconciler does
+// once the stream has been quiet for the window.
+func summarizeNow(s *Server) {
+	s.convergence.activityQuiet = 0
+	s.convergence.summarizeActivity(context.Background())
 }
 
 func TestConvergenceRunFrame_CarriesWorkspaceAndOutcome(t *testing.T) {
@@ -89,20 +96,18 @@ func TestConvergenceRunFrame_CarriesWorkspaceAndOutcome(t *testing.T) {
 	require.NoError(t, runStore.CreateRun(ctx, run))
 
 	s.convergence.driveWith(ctx, run, convergingFuncs([]string{"fr-FR", "de-DE"}, 10))
+	summarizeNow(s)
 
 	ev := frames.await(t)
 	assert.Equal(t, srcWSSlug, ev.Data["workspace_slug"],
-		"without the slug the activity recorder files the run under no workspace")
+		"without the slug the activity recorder files the summary under no workspace")
 	assert.Equal(t, srcWSID, ev.Data["workspace_id"], "the id is the recorder's fallback")
-	assert.Equal(t, run.ID, ev.Data["run_id"])
+	assert.Equal(t, run.ID, ev.Data["run_id"], "the feed entry links to the last run")
+	assert.Equal(t, "1", ev.Data["views"])
 	assert.Equal(t, bstore.ConvergenceRunConverged, ev.Data["state"])
-	assert.Equal(t, "2", ev.Data["locales_count"])
-	assert.Equal(t, "20", ev.Data["produced_count"], "both locales produced ten units each")
-	assert.ElementsMatch(t, []string{"fr-FR", "de-DE"},
-		strings.Split(ev.Data["locales"], ","), "the locale list rides the frame for drill-down")
 }
 
-// A run that never reached a locale still announces itself; the counts simply
+// A run that never reached a locale is still summarized; the counts simply
 // report nothing worked, which is the honest reading of a stalled run.
 func TestConvergenceRunFrame_ParkedRunStillAnnounces(t *testing.T) {
 	s, runStore, frames := runFrameHarness(t)
@@ -111,6 +116,7 @@ func TestConvergenceRunFrame_ParkedRunStillAnnounces(t *testing.T) {
 	require.NoError(t, runStore.CreateRun(ctx, run))
 
 	s.convergence.driveWith(ctx, run, stallingFuncs([]string{"fr-FR"}, 10))
+	summarizeNow(s)
 
 	ev := frames.await(t)
 	assert.Equal(t, srcWSSlug, ev.Data["workspace_slug"])

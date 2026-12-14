@@ -64,7 +64,8 @@ type StreamActivity struct {
 	ConvergedCount int      `json:"converged_count,omitempty"`
 	ConvergedAll   bool     `json:"converged_all,omitempty"`
 
-	// State and StallReason are the last view's outcome.
+	// RunID, State and StallReason are the last view's id and outcome.
+	RunID       string `json:"run_id,omitempty"`
 	State       string `json:"state,omitempty"`
 	StallReason string `json:"stall_reason,omitempty"`
 
@@ -130,6 +131,7 @@ func MergeActivity(records []StreamActivity) StreamActivity {
 		// the last view's count stands.
 		if r.Views > 0 {
 			out.NeedsPerson = r.NeedsPerson
+			out.RunID = r.RunID
 			out.State = r.State
 			out.StallReason = r.StallReason
 		}

@@ -35,7 +35,7 @@ describe("planInvalidations → query-key mapping", () => {
     { type: "connector.sync.completed", expectIncludes: ["connectors", "project"] },
     { type: "flow.completed", expectIncludes: ["flows", "automation-runs"] },
     {
-      type: "convergence.run.completed",
+      type: "convergence.activity.summarized",
       expectIncludes: ["activities", "convergenceRuns", "loopRollup", "translationDashboard"],
     },
     { type: "push.automations.completed", expectIncludes: ["flows", "automation-runs"] },
@@ -78,9 +78,9 @@ describe("planInvalidations → query-key mapping", () => {
     expect(plan.debounced).toContainEqual(["translationDashboard", "acme"]);
   });
 
-  it("routes convergence run events to the run + rollup keys, debounced", () => {
+  it("routes convergence events to the run + rollup keys, debounced", () => {
     const plan = planInvalidations("acme", {
-      type: "convergence.run.completed",
+      type: "convergence.activity.summarized",
       projectId: "p1",
     });
     expect(plan.immediate).toContainEqual(["activities", "acme"]);

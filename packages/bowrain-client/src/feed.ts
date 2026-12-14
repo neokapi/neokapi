@@ -14,7 +14,7 @@ import type { FeedEntry } from "./types.ts";
  */
 export const FEED_SOURCE_EVENTS: readonly string[] = [
   "connector.push.completed",
-  "convergence.run.completed",
+  "convergence.activity.summarized",
   "review.decided",
   "review.bulk_approved",
   "recipe.changed",

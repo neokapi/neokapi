@@ -325,10 +325,10 @@ func TestCreateSourceReviewTask(t *testing.T) {
 	assert.Equal(t, "push-src", task.Data["push_id"])
 }
 
-// TestCompletionReviewTasks_ReviewGateSemantics exercises the convergence-run
-// counterpart of the review gate: a completed run fans out per-locale review
-// tasks unless the project explicitly opted out via workflow_enabled=false
-// (missing/empty and "true" both mean enabled).
+// TestCompletionReviewTasks_ReviewGateSemantics exercises the convergence
+// counterpart of the review gate: a stream's drafts (work.drafted) fan out
+// per-locale review tasks unless the project explicitly opted out via
+// workflow_enabled=false (missing/empty and "true" both mean enabled).
 func TestCompletionReviewTasks_ReviewGateSemantics(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -345,9 +345,11 @@ func TestCompletionReviewTasks_ReviewGateSemantics(t *testing.T) {
 			projID := createWorkflowProject(t, srv, wsID, tt.props)
 			addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 
-			o := newConvergenceOrchestrator(srv)
-			run := &bstore.ConvergenceRun{ID: "run-1", ProjectID: projID, State: bstore.ConvergenceRunConverged}
-			o.createCompletionReviewTasks(t.Context(), run)
+			srv.convergence = newConvergenceOrchestrator(srv)
+			require.NoError(t, srv.handleConvergenceReviewTasks(platev.Event{
+				Type: platev.EventWorkDrafted, ProjectID: projID,
+				Data: map[string]string{"stream": "main", "items": "a.json,b.json"},
+			}))
 
 			res, err := srv.TaskStore.List(t.Context(), bstore.TaskQuery{
 				WorkspaceID: wsID,
@@ -357,7 +359,7 @@ func TestCompletionReviewTasks_ReviewGateSemantics(t *testing.T) {
 			require.Len(t, res.Tasks, tt.wantTasks)
 			for _, task := range res.Tasks {
 				assert.Equal(t, bstore.TaskReview, task.Type)
-				assert.Equal(t, "run-1", task.Data["run_id"], "completion tasks point back at their run")
+				assert.Equal(t, "a.json,b.json", task.Data["items"], "completion tasks point back at the drafted items")
 			}
 		})
 	}

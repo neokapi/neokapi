@@ -491,11 +491,16 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.EntityType = "connector"
 		a.Summary = "connector sync completed"
 
-	// Convergence runs: the loop itself, and what the feed is read to answer
-	// "did the loop run, and what came of it" with. Mapped for every terminal
-	// state, because a failed or parked run is the one worth scanning for; the
-	// summary carries the real outcome word.
-	case platev.EventConvergenceRunCompleted:
+	// Convergence: one entry per stream per quiet period, capped at an hour
+	// (#4398), answering "did the loop run, and what came of it". Mapped for
+	// every outcome, because a failed or parked one is the entry worth
+	// scanning for; the summary carries the last run's outcome word. A
+	// summary of no run (a delivery owed from an earlier period) files
+	// nothing.
+	case platev.EventConvergenceActivitySummarized:
+		if atoiOr(ev.Data["views"], 0) == 0 {
+			return nil
+		}
 		a.Type = bstore.ActivityFlowCompleted
 		if ev.Data["state"] == "failed" {
 			a.Type = bstore.ActivityFlowFailed
@@ -707,13 +712,15 @@ func groupThousands(n int) string {
 	return neg + b.String()
 }
 
-// convergenceRunSummary is the feed line for a finished convergence run.
+// convergenceRunSummary is the feed line for a stream's convergence in one
+// quiet period.
 //
-// It says what the run did, not merely that it ended: the outcome word the run
-// row records (converged | parked | failed | canceled), the machine-readable
-// stall reason when one parked it, and the run's magnitude folded out of its
-// per-locale standing. It never enumerates the locales; the event's data
-// carries the list for a drill-down, the summary carries the count.
+// It says what the runs did, not merely that they ended: the last run's
+// outcome word (converged | parked | failed | canceled), the machine-readable
+// stall reason when one parked it, how many runs the period held when more
+// than one, and the period's magnitude. It never enumerates the locales; the
+// event's data carries the list for a drill-down, the summary carries the
+// count.
 func convergenceRunSummary(data map[string]string) string {
 	state := data["state"]
 	if state == "" {
@@ -725,6 +732,9 @@ func convergenceRunSummary(data map[string]string) string {
 	}
 
 	var detail []string
+	if runs := atoiOr(data["views"], 0); runs > 1 {
+		detail = append(detail, pluralCount(runs, "run"))
+	}
 	if locales := atoiOr(data["locales_count"], 0); locales > 0 {
 		detail = append(detail, pluralCount(locales, "language"))
 	}

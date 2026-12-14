@@ -61,7 +61,13 @@ webhook delivery live in `bowrain/event`.
 | `connector.push.sent_for_review` | A push stores no content and sends source approvals for review |
 | `connector.sync.completed`   | A connector sync completes                     |
 | `push.automations.completed` | Every automation for a push has completed      |
-| `convergence.run.completed`  | A run finishes                                 |
+| `convergence.activity.summarized` | A stream goes quiet, or an hour passes while it stays busy: one summary of its runs since the last one |
+| `work.drafted`               | Drafts were queued on a stream since its last summary |
+| `work.check_failed`          | Rechecks failed and became drafts              |
+| `work.held`                  | Work was held, with the hold reasons in `reasons` |
+| `work.needs_person`          | Drafts kept leaving work owed, and the rows are left to a person |
+| `item.converged`             | Items were found current                       |
+| `language.passed_check` / `language.fell_behind` | A language owes no work on a quiet stream, or owes work again |
 | `flow.started`               | A flow begins execution                        |
 | `flow.failed`                | A background job fails for good, after any retries; it drives the [job-failure notice](/server/automation#when-a-job-fails) |
 | `flow.completed`             | Declared; no execution path emits it, so no automation trigger fires on a flow finishing |

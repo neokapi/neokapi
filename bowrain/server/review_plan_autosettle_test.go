@@ -16,7 +16,6 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
-	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
 // planWriteAs is planWrite for a named user.
@@ -52,13 +51,13 @@ func addMember(t *testing.T, s *Server, wsID, id string, role platauth.Role) {
 	require.NoError(t, s.AuthStore.AddMember(ctx, wsID, id, role))
 }
 
-// runCompleted publishes a run completion for the project and waits for the
-// settle-after-run group to handle it.
-func runCompleted(t *testing.T, s *Server, projID string, passes int) {
+// streamEvent publishes a stream activity event of the project's main
+// stream and waits for the settle-after-run group to handle it.
+func streamEvent(t *testing.T, s *Server, projID string, typ platev.EventType) {
 	t.Helper()
 	ev := platev.Event{
-		ID: "ev-" + projID + "-" + strconv.FormatInt(time.Now().UnixNano(), 10), Type: platev.EventConvergenceRunCompleted, ProjectID: projID,
-		Data: map[string]string{"state": bstore.ConvergenceRunConverged, "passes": strconv.Itoa(passes), "stream": "main"},
+		ID: "ev-" + projID + "-" + strconv.FormatInt(time.Now().UnixNano(), 10), Type: typ, ProjectID: projID,
+		Data: map[string]string{"stream": "main"},
 	}
 	bus, ok := s.EventBus.(*handledBus)
 	require.True(t, ok)
@@ -68,7 +67,7 @@ func runCompleted(t *testing.T, s *Server, projID string, passes int) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(30 * time.Second):
-		t.Fatal("the settle-after-run group never handled the run completion")
+		t.Fatal("the settle-after-run group never handled the event")
 	}
 }
 
@@ -96,7 +95,7 @@ func TestSettleAfterRun_SettlesWhenThePolicyAllows(t *testing.T) {
 	assert.Empty(t, before.Policy.Auto.Skip)
 	assert.Nil(t, before.Policy.Last)
 
-	runCompleted(t, s, projID, 1)
+	streamEvent(t, s, projID, platev.EventWorkDrafted)
 
 	plan := readPlanAs(t, s, wsID, projID)
 	require.NotNil(t, plan.Policy.Last, "the pass is recorded on the project")
@@ -121,14 +120,15 @@ func TestSettleAfterRun_SettlesWhenThePolicyAllows(t *testing.T) {
 	mu.Unlock()
 }
 
-func TestSettleAfterRun_SkipsARunThatDraftedNothing(t *testing.T) {
+func TestSettleAfterRun_SkipsAQuietPeriodThatDraftedNothing(t *testing.T) {
 	s, wsID, ownerID := newRecheckHarness(t)
 	s.subscribeSettleAfterRun()
 	projID, _ := containerProject(t, s, wsID)
 	require.NoError(t, s.updatePlanProperties(t.Context(), projID, map[string]string{propInvolvementSetBy: ownerID}))
 
-	runCompleted(t, s, projID, 0)
-	assert.Nil(t, readPlanAs(t, s, wsID, projID).Policy.Last, "a run with no production pass is not followed by a pass")
+	streamEvent(t, s, projID, platev.EventItemConverged)
+	streamEvent(t, s, projID, platev.EventConvergenceActivitySummarized)
+	assert.Nil(t, readPlanAs(t, s, wsID, projID).Policy.Last, "only work.drafted is followed by a pass")
 }
 
 func TestSettleAfterRun_SkippedUnderEvery(t *testing.T) {

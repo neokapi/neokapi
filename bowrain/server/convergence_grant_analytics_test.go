@@ -10,7 +10,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
-	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -95,42 +94,34 @@ func TestIsFirstConvergenceRun(t *testing.T) {
 	assert.False(t, (&Server{}).isFirstConvergenceRun(ctx, "ws1", "p1", time.Now().UTC(), ""))
 }
 
-// TestRunCompletedProps asserts the terminal event's grant-sizing payload:
-// realized spend and TM share are bucketed, and the cohort marker rides along.
-func TestRunCompletedProps(t *testing.T) {
-	created := time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
-	finished := created.Add(90 * time.Second)
-	run := &bstore.ConvergenceRun{
-		ID: "r1", ProjectID: "p1", State: bstore.ConvergenceRunConverged,
-		Passes: 2, CreatedAt: created, FinishedAt: &finished,
+// TestActivitySummarizedProps asserts the summary's payload: realized spend
+// and content memory share are bucketed, and every size is a bucket.
+func TestActivitySummarizedProps(t *testing.T) {
+	since := time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
+	sum := bstore.StreamActivity{
+		Since: since, Views: 2, Passes: 2, ViaMemory: 75, ViaAI: 25, Tokens: 60_000,
+		DraftedCount: 4, ConvergedCount: 3, State: bstore.ConvergenceRunConverged,
 	}
-	standing := convergence.NewStanding()
-	standing.Observe(convergence.Event{
-		Type: convergence.EventUnitProgress, Locale: "fr-FR", Done: 100, ViaMemory: 75, ViaAI: 25,
-	})
 
 	// 60_000 tokens ≈ 60_000 credits → the 50k–100k band, below the 200K grant.
-	props := runCompletedProps(run, standing, "ws1", 60_000, true)
+	props := activitySummarizedProps(sum, "ws1", "p1", "main", endedQuiet, 1, 0, since.Add(90*time.Second))
 	assert.Equal(t, "ws1", props[analytics.PropWorkspaceID])
 	assert.Equal(t, "p1", props[analytics.PropProjectID])
 	assert.Equal(t, "50k_100k", props[analytics.PropConsumedCreditsBucket])
 	assert.Equal(t, "51_75", props[analytics.PropMemoryLeveragePctBucket])
-	assert.Equal(t, true, props[analytics.PropFirstRun])
-	// The pre-existing taxonomy is untouched.
 	assert.Equal(t, "11_100", props["via_memory"])
 	assert.Equal(t, "11_100", props["via_ai"])
 	assert.Equal(t, "30s_2m", props["duration_bucket"])
 	assert.Equal(t, bstore.ConvergenceRunConverged, props["outcome"])
+	assert.Equal(t, endedQuiet, props["ended"])
+	assert.Equal(t, true, props["main_stream"])
 
-	// A TM-only run spends nothing and reports full leverage.
-	tmOnly := convergence.NewStanding()
-	tmOnly.Observe(convergence.Event{
-		Type: convergence.EventUnitProgress, Locale: "fr-FR", Done: 40, ViaMemory: 40, ViaAI: 0,
-	})
-	props = runCompletedProps(run, tmOnly, "ws1", 0, false)
+	// A period that content memory covered alone spends nothing and reports
+	// full leverage.
+	props = activitySummarizedProps(bstore.StreamActivity{Views: 1, ViaMemory: 40}, "ws1", "p1", "feature", endedCap, 0, 1, time.Now())
 	assert.Equal(t, "0", props[analytics.PropConsumedCreditsBucket])
 	assert.Equal(t, "100", props[analytics.PropMemoryLeveragePctBucket])
-	assert.Equal(t, false, props[analytics.PropFirstRun])
+	assert.Equal(t, false, props["main_stream"])
 
 	// No magnitude is ever exact: the payload carries no raw credit/token value.
 	for k, v := range props {
