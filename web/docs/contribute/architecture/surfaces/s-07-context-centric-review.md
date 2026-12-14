@@ -8,7 +8,7 @@ keywords: [neokapi, architecture decision, review, context, coordinates, voice p
 
 # S-07: The review model
 
-## Summary
+## Summary {#summary}
 
 A reviewer decides **at a point**. The block under decision sits in a document,
 at a coordinate, governed by a voice profile and a vocabulary, beside the blocks
@@ -45,7 +45,7 @@ a field of the review model, and a reflection test in `host`
 added to `prompt.Context` fails the test until the review model includes it,
 the way `check-run-projection.sh` holds every run projection to `RUN_KINDS`.
 
-## Context
+## Context {#context}
 
 The engine has a context graph, coordinate axes, per-point governance,
 run-anchored findings and a version chain. A review client addresses a
@@ -63,9 +63,9 @@ behalf, recording decisions as `agent/<client>`. An assistant with only the two
 texts approves against nothing; the same is true of a person, with a slower
 failure.
 
-## Decision
+## Decision {#decision}
 
-### One model, assembled in host
+### One model, assembled in host {#one-model-assembled-in-host}
 
 The review model binds a decision to its context. Host assembles it from
 answers that already exist and serves it unchanged to every client.
@@ -91,7 +91,7 @@ invents no chain over the others
 edition sits in the block history, which the Review page lists beside it
 ([S-02](s-02-kapi-desktop.md)).
 
-### One queue, and every block in it belongs to a language
+### One queue, and every block in it belongs to a language {#one-queue-and-every-block-in-it-belongs-to-a-language}
 
 The queue is a single list of the blocks awaiting a person. Each row names the
 language it belongs to (`language`), and the row whose language is the
@@ -110,7 +110,7 @@ a source decision is recorded under the source locale variant and a target
 decision under the target's, as [C-04](../context/c-04-block-state-and-decisions.md)
 defines them.
 
-### The decision set is the same on every client
+### The decision set is the same on every client {#the-decision-set-is-the-same-on-every-client}
 
 A reviewer has two verdicts on a target: **approve**, which establishes it,
 and **reject**, which drops it to `draft` so the block re-enters the work queue.
@@ -148,7 +148,7 @@ anybody else ends the claim. A translation a flow produced, or one a pull, a
 merge or an edit outside kapi brought in, names no author, and one person
 decides it.
 
-### Every client renders the same object
+### Every client renders the same object {#every-client-renders-the-same-object}
 
 The model is one Go type, `core/review.Context`, which `host` names
 `ReviewContext`. `App.AssembleReviewContext` assembles it and attaches it to
@@ -206,7 +206,7 @@ for verdicts, blockers, grouping and navigation sit under the
 `@neokapi/review/model` entry, which imports no React, so a client without a
 DOM applies the same rules to the same model.
 
-### Review follows reach
+### Review follows reach {#review-follows-reach}
 
 A project of any size produces more blocks than a person reads. Review is
 ordered by the reach of each decision, widest first, and what a person does
@@ -234,7 +234,7 @@ per project. Reviewing by kind of content ("the interface first",
 rules, and deciding them once at the coordinates they span is what makes
 both right.
 
-### A block is reviewed inside its container
+### A block is reviewed inside its container {#a-block-is-reviewed-inside-its-container}
 
 A translation is a decision about a block, and a reader never meets a block
 alone. "Open" is a verb on a button and an adjective in a status line; a
@@ -282,7 +282,7 @@ Block translations are reviewed in their container; a card that shows one
 string is the quick path for a block whose container adds nothing, such as a
 short label already approved elsewhere, and it opens the container on request.
 
-### Codes are shown by name, never by their native form
+### Codes are shown by name, never by their native form {#codes-are-shown-by-name-never-by-their-native-form}
 
 An inline code carries three strings, and two of them are for tools. `data` is
 the native source slice kept for the round trip (`<span className="muted">`,
@@ -311,7 +311,7 @@ is what they are for. `scripts/check-code-display.sh` fails when interface
 code reads a code's `data`, `equiv` or `disp` outside an allowlist, in
 `make lint`, the pre-push check and CI.
 
-### A surface draws the positions the engine recorded
+### A surface draws the positions the engine recorded {#a-surface-draws-the-positions-the-engine-recorded}
 
 Where a review surface marks something inside a string (a term, a finding),
 the position comes from the engine as a run-anchored overlay (`model.Overlay`, the stand-off layer of
@@ -332,7 +332,7 @@ gate's answer. The anchor arithmetic a client needs (`runsPlainText`,
 `charSpanForAnchor`, `textRunPartsForAnchor`) is defined once, in
 `@neokapi/kapi-format`, mirroring `model.RunsText` and `model.RangeAnchor`.
 
-### The AI actions inherit the point
+### The AI actions inherit the point {#the-ai-actions-inherit-the-point}
 
 An AI action taken from a review client builds its tool through the same
 configuration assembly the flow runner uses, `App.ToolConfigForUnit` in `host`,
@@ -342,7 +342,7 @@ equality test holds the review path to the flow path over all eight. The AI
 pre-review judge scores against the same assembly, so it judges the block against
 the voice and vocabulary that apply rather than against a bare pair of strings.
 
-### Source review is review, in the source language
+### Source review is review, in the source language {#source-review-is-review-in-the-source-language}
 
 Judging the author's wording and judging a translation of it are the same act on
 different content, at rungs of the two ladders
@@ -358,7 +358,7 @@ read: `kapi apply`, an agent's pre-review and Kapi Desktop's Review page all sen
 it. An approval of source wording is recorded as an `establish`, bound to the
 wording the reviewer read.
 
-### What a source change does to an undecided target
+### What a source change does to an undecided target {#what-a-source-change-does-to-an-undecided-target}
 
 A decision records the source it was taken against, and coverage grades a
 decided block stale once the source moves away from that basis. An undecided
@@ -394,7 +394,7 @@ the row with the source it drafted against, beside the decision it may not
 replace, and the next pass counts the block as awaiting review rather than as
 work ([C-04](../context/c-04-block-state-and-decisions.md)).
 
-### A push carries decisions; the venue settles them
+### A push carries decisions; the venue settles them {#a-push-carries-decisions-the-venue-settles-them}
 
 A working copy holds its own decision record, and `kapi push` sends it with the
 content it judges. A decision names the translation and the source it blesses by
@@ -464,7 +464,7 @@ checked, because a withdrawal approves nothing. A pushed target that changes the
 translation or is sent with a moved source is an edit and lands at
 `translated`, as an edit in the editor does.
 
-### Context is reviewed as discovery, in a digest
+### Context is reviewed as discovery, in a digest {#context-is-reviewed-as-discovery-in-a-digest}
 
 A context suggestion (a term rule, a note about how the project writes, a
 wording pair) is read by agents and checks from the moment it is recorded, and an
@@ -504,7 +504,7 @@ The digest is shaped for the surfaces that read it later: the request names a
 project by recipe path or workspace key and an optional instant to read from,
 and the answer carries no rendering beyond the sentences and the text form.
 
-## Consequences
+## Consequences {#consequences}
 
 The context graph gains its first reader on a decision surface. The model is
 retrieval over stores that exist, plus one new fact per written target (its
@@ -526,7 +526,7 @@ test holds the model to `prompt.Context`; the equality test holds the review AI
 path to the flow path; and the MCP tool returns the model whole, so the client
 with the least screen has the same facts as the one with the most.
 
-## Related
+## Related {#related}
 
 - [C-02: Coordinates and governance](../context/c-02-coordinates-and-governance.md): the point a decision is made at
 - [C-04: Block state and the decision record](../context/c-04-block-state-and-decisions.md): what a decision records

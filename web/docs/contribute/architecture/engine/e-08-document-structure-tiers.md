@@ -8,7 +8,7 @@ keywords: [neokapi, architecture decision, document structure, PDF, PDFium, geom
 
 # E-08: Document structure tiers
 
-## Summary
+## Summary {#summary}
 
 Some formats state their own logical structure; some only imply it. Where a
 format carries headings, paragraphs, and tables as markup, the reader reads them.
@@ -34,7 +34,7 @@ Both emit the same `Part` stream: positioned text Blocks carrying a
 lines by a shared algorithm, with structure recovered through the tiers. PDFium
 is the only PDF path on every platform.
 
-## Context
+## Context {#context}
 
 A faithful PDF reader needs more than byte extraction. PDFs encode text with
 font-program glyph indices (CID/Type0, common for CJK) that a naive scanner
@@ -58,9 +58,9 @@ that table cells are translated as cells. PDF carries none of this uniformly:
 some PDFs are *tagged* with an explicit logical structure tree; most are not, and
 structure must be inferred from geometry.
 
-## Decision
+## Decision {#decision}
 
-### Two backends, one content contract
+### Two backends, one content contract {#two-backends-one-content-contract}
 
 PDF reading is registered through a build split, so the right backend is wired
 per target and the framework core stays free of PDFium:
@@ -98,7 +98,7 @@ browser results match:
   Without it a styled or isolated glyph becomes a one-character Block.
 - **`core/structure.Analyze` / `core/structure.ToParts`** infer tier-2 structure.
 
-### Two extraction modes
+### Two extraction modes {#two-extraction-modes}
 
 The reader has two granularities, selected by the `geometry` config flag
 (`formats/pdf/schema.json`):
@@ -120,7 +120,7 @@ content model through the shared `core/docmeta` helper: `Title`, `Subject`, and
 inspection. This is the same metadata mechanism the image reader uses
 ([M-07](../multilingual/m-07-metadata-i18n.md)).
 
-### Geometry model and coordinate flip
+### Geometry model and coordinate flip {#geometry-model-and-coordinate-flip}
 
 PDFium reports boxes in PDF user space, where the origin is **bottom-left** and Y
 increases upward. neokapi's content and editor model use a **top-left** origin (Y
@@ -133,7 +133,7 @@ and the browser bridge), and each stamps `Origin: "top-left"`, or falls back to
 the page number, the union bounding box, the origin, and the optional per-glyph
 boxes (text plus box per character).
 
-### Structure tiers
+### Structure tiers {#structure-tiers}
 
 Document structure is recovered through three tiers, in decreasing order of
 authority:
@@ -192,7 +192,7 @@ always uses tier 2 even for a tagged PDF, while a native `kapi` run uses tier 1.
 The structure of a tagged PDF can therefore differ between the Lab and the CLI;
 this is documented at the call site.
 
-### Structure from an external converter
+### Structure from an external converter {#structure-from-an-external-converter}
 
 A document converter that has already recovered layout can hand its result to
 the framework instead of the raw file. Two readers take that route: `docling`
@@ -207,7 +207,7 @@ re-emits structure through the DocLang writer or projects it to Markdown or
 HTML. This is the file-based way to consume a converter: run it, save its
 output, read the output.
 
-### Distribution
+### Distribution {#distribution}
 
 `kapi-pdfium` bundles the PDFium **shared** library at `lib/<name>` beside the
 binary in the release tarball, found via an rpath baked into the binary
@@ -223,7 +223,7 @@ plugin's, so a `brew install` brings it along; any other install adds it with
 time a PDF is opened; and the browser self-hosts PDFium's WASM next to the kapi
 WASM.
 
-## Consequences
+## Consequences {#consequences}
 
 - The portable `kapi` binary stays pure-Go, small, and cross-compilable; the
   PDFium native stack is confined to a separately built, separately installed
@@ -240,7 +240,7 @@ WASM.
 - Because tier 2 and tier 3 consume geometry and rasters rather than PDF, the
   same structure recovery is available to any format that can produce them.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): Blocks, stand-off annotations, table groups, and the structure stream `ToParts` emits
 - [E-02: The format system](e-02-format-system.md): how the `pdf` format registers and detects

@@ -15,7 +15,7 @@ It is the operational companion to
 [F-02: Content Model](/contribute/architecture/foundations/f-02-content-model)
 (the model itself).
 
-## The invariant
+## The invariant {#the-invariant}
 
 > A `model.Block` round-trips losslessly through the canonical schema
 > (**model → proto → model** and **model → canonical JSON → model**) and
@@ -39,7 +39,7 @@ canonical-JSON golden files. Each projection then proves only its own legs, and
 proves them the same way: a fully populated fixture, deep-equal after the trip,
 with reflect-driven guards that fail when a new model field is left unpopulated.
 
-## A worked projection: the sync wire
+## A worked projection: the sync wire {#a-worked-projection-the-sync-wire}
 
 The venue sync wire exercises more of the contract than any other projection
 (two block shapes with a content store between them), so it serves as the worked
@@ -57,7 +57,7 @@ The overlay JSON codec is defined once in `core/venue` (`overlays_json.go`)
 and is shared by the JSON pull path and the store, so the wire shape is defined
 in one place rather than mirrored per consumer.
 
-### Why the proto push carries segmentation explicitly
+### Why the proto push carries segmentation explicitly {#why-the-proto-push-carries-segmentation-explicitly}
 
 The canonical `BlockMessage` reconstructs segmentation from its multi-segment
 source/target boundaries and therefore **excludes** segmentation from its
@@ -66,7 +66,7 @@ segment**, so segmentation is not reconstructable from segment boundaries; it
 rides in the `SyncBlock.overlays` list explicitly, alongside term/entity/qa/…
 This is the one intentional divergence from the `BlockMessage` overlay rule.
 
-## What must round-trip
+## What must round-trip {#what-must-round-trip}
 
 The list below is the model's parity surface: what any projection's fixture
 has to populate before its round-trip test means anything. The sync wire's
@@ -111,7 +111,7 @@ has no use for. A projection that needs the hash without recomputing
 it stores it in its own envelope, as the sync wire does in
 `SyncBlock.content_hash`.
 
-## The conformance gate
+## The conformance gate {#the-conformance-gate}
 
 The parity contract is enforced by tests.
 
@@ -155,7 +155,7 @@ Each projection then gates its own legs. For the sync wire:
   by the round-trip tests; a **new Run/Overlay kind** trips them until it is
   added to the table, the fixture, and the converter.
 
-## Extend-without-breaking checklist
+## Extend-without-breaking checklist {#extend-without-breaking-checklist}
 
 Adding a Block/Run/Overlay field, or a new Run/Overlay kind:
 
@@ -176,7 +176,7 @@ Adding a Block/Run/Overlay field, or a new Run/Overlay kind:
    (`venuetest.AllRunKinds` / `venuetest.AllOverlayKinds` for the sync wire).
 5. **Run the conformance tests**: they are the gate. Green means parity holds.
 
-## Known limitations of the sync-wire projection
+## Known limitations of the sync-wire projection {#known-limitations-of-the-sync-wire-projection}
 
 These are properties of that one projection, not of the contract. They are
 recorded here because a projection is required to say what it does not carry.

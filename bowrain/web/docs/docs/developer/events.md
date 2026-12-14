@@ -11,7 +11,7 @@ Redis Streams (`BOWRAIN_EVENT_BACKEND=redis`), shared by the server and the
 worker; the in-process `ChannelEventBus` below backs single-process
 development and tests.
 
-## EventBus
+## EventBus {#eventbus}
 
 The `ChannelEventBus` is a channel-based pub/sub implementation with per-subscriber goroutines:
 
@@ -43,7 +43,7 @@ The event types are declared in `bowrain/core/event` (imported as `platev`
 above); the bus, the emitting store decorator, the automation engine and
 webhook delivery live in `bowrain/event`.
 
-## Event Types
+## Event Types {#event-types}
 
 | Event                        | Emitted when                                   |
 | ---------------------------- | ---------------------------------------------- |
@@ -88,7 +88,7 @@ The canonical list is the `EventType` constants in
 `bowrain/core/event/event.go`. The automation editor offers only the types an
 execution path emits.
 
-## EventEmittingStore
+## EventEmittingStore {#eventemittingstore}
 
 The `EventEmittingStore` decorator wraps a `ContentStore` and emits events on all mutations:
 
@@ -101,7 +101,7 @@ bus := event.NewChannelEventBus()
 emittingStore := event.NewEventEmittingStore(cs, bus)
 ```
 
-## Automation Rules
+## Automation Rules {#automation-rules}
 
 The automation engine evaluates rules triggered by events. It takes the bus and
 an `ActionExecutor`, which runs a rule's actions (`run_flow`, `notify`, and
@@ -120,11 +120,11 @@ engine.AddRule(event.AutomationRule{
 engine.Start(ctx)
 ```
 
-### Loop Prevention
+### Loop Prevention {#loop-prevention}
 
 Automation chains are tracked via `CausationID`. If a chain exceeds the maximum depth (default 5), it is automatically broken to prevent infinite loops.
 
-## Quality gate events
+## Quality gate events {#quality-gate-events}
 
 The server publishes `quality.gate.fail` and `quality.gate.pass` from the ship
 gate (`bowrain/server/shipgate_events.go`). Each time it derives a project's
@@ -157,7 +157,7 @@ A failure notification has the group key
 `quality-gate:<project>:<stream>:<gate>:<locale>` (`event.QualityGateGroupKey`),
 and the pass for the same gate marks it read. The events block no operation.
 
-## Webhooks
+## Webhooks {#webhooks}
 
 Webhook delivery with HMAC-SHA256 signing and retry is a library primitive in
 `bowrain/event`; no workspace-facing surface configures outbound webhooks.

@@ -25,7 +25,7 @@ They are distinct from the formats kapi *reads and writes on your behalf*
 (JSON catalogs, DOCX, Markdown, `strings.xml` and the rest), which are covered
 in the [format reference](/formats).
 
-## Three kinds of artifact
+## Three kinds of artifact {#three-kinds-of-artifact}
 
 A file in this family plays one of three roles.
 
@@ -50,7 +50,7 @@ file carrying the same content losslessly: a
 [project archive](/reference/serialization/project-archive). Bundles move: they
 are what you hand over, ship, or put in a pull request.
 
-### How bundles and the store relate
+### How bundles and the store relate {#how-bundles-and-the-store-relate}
 
 Bundles serialize authored context for exchange and review.
 `kapi terms export` and `kapi memory export` write them, and
@@ -60,7 +60,7 @@ through a context backend or a transfer file.
 `.kapi/` is ignored by default; adjust its ignore rules if you choose it as the
 snapshot directory.
 
-## The formats
+## The formats {#the-formats}
 
 | Format | Suffix | `kind` | What it carries |
 | --- | --- | --- | --- |
@@ -75,7 +75,7 @@ snapshot directory.
 
 Not sure which you want? [Choosing a format](/reference/serialization/choosing).
 
-## The compound suffix convention
+## The compound suffix convention {#the-compound-suffix-convention}
 
 Every one of these files except the project archive and the voice profile is
 JSON or JSON Lines, and each portable one keeps a **marker segment ahead of the
@@ -97,7 +97,7 @@ helpers in
 naive `filepath.Ext` on `en-US.kbf.json` yields `.json`, and trimming that
 leaves a stray `.kbf` behind.
 
-## One version contract, applied per format
+## One version contract, applied per format {#one-version-contract-applied-per-format}
 
 Every format in the family carries a `schemaVersion` as `MAJOR.MINOR` and
 follows the same forward-compatibility rule:
@@ -148,7 +148,7 @@ Export works the other way round. An output path sets the format to be
 written, and stdout has no extension at all, so there `auto` falls back to
 the interchange default.
 
-## See also
+## See also {#see-also}
 
 - [Choosing a format](/reference/serialization/choosing): including when an interchange format is the right answer instead.
 - [Content model](/framework/content-model): the in-memory model these serialize.

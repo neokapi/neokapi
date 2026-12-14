@@ -20,7 +20,7 @@ A scan runs before any bring-your-own provider key exists, so it always uses
 platform AI credits. The [credits](#credits-and-quota) it spends are reported on
 the job as it runs.
 
-## The flow
+## The flow {#the-flow}
 
 A scan reads the sources you give it, assembles them into one corpus, and
 proposes what it found: the axes, a voice profile drafted from the corpus, and
@@ -44,7 +44,7 @@ until it reports `completed`, then read its proposals. The lifecycle is
 reports a progress percentage and a phase label: reading sources, assembling the
 corpus, drafting the voice, extracting terms.
 
-## Sources
+## Sources {#sources}
 
 A scan accepts any combination of four source kinds, assembled into a single
 source-tagged corpus:
@@ -65,9 +65,9 @@ source-tagged corpus:
 The corpus has a total size budget. A scan reports which sources it read and
 which it skipped, so you can see when it trimmed the corpus to fit.
 
-## What a scan proposes
+## What a scan proposes {#what-a-scan-proposes}
 
-### Axes
+### Axes {#axes}
 
 A scan proposes the dimensions the corpus's content varies along: a `brand`, a
 `mode` (tutorial, how-to, reference, explanation), a market, or another axis the
@@ -84,7 +84,7 @@ collection, because a scan reads a corpus and has no way to tell which
 collection it belongs to. It lands as that collection's `channel:`. Only the
 recipe creates a coordinate.
 
-### Voice profile
+### Voice profile {#voice-profile}
 
 The scan drafts a [voice profile](/server/context-voice) with the same shape a
 hand-authored one has: tone (personality, formality, emotion, humour), style
@@ -97,7 +97,7 @@ citing what in the corpus supports it. A reviewer can weigh each section on its
 own. The evidence is kept separate from the profile, so the profile stays in
 the ordinary profile format.
 
-### Term candidates
+### Term candidates {#term-candidates}
 
 Alongside the voice profile, the scan extracts **term candidates**: terms
 found in the corpus, each with an optional definition and domain, deduplicated
@@ -105,7 +105,7 @@ and merged with the profile's preferred terms. They are candidates for the
 [terms explorer](/server/terminology). You adopt them as concepts in a separate
 step.
 
-## Review, then approve
+## Review, then approve {#review-then-approve}
 
 A scan produces proposals, and a person approves each one in a separate
 action. The [separation between curation and
@@ -137,7 +137,7 @@ When the draft is ready, save the edited profile as a
 [voice profile](/server/context-voice) bound at the point where it applies, and
 promote the term candidates in the [terms explorer](/server/terminology).
 
-## Credits and quota
+## Credits and quota {#credits-and-quota}
 
 A workspace runs its first scan before anyone configures a bring-your-own
 provider key, so a scan always runs on **platform AI credits**. These follow
@@ -147,7 +147,7 @@ spendable credits. The credits a scan spends (one credit per token) are metered
 per phase and reported on the job as `tokens_used`. A self-hosted deployment
 with billing disabled deducts no credits. Approving an axis is free.
 
-## Related
+## Related {#related}
 
 - [The Context hub](/server/context): the surfaces a scan feeds into.
 - [Voice and corrections](/server/context-voice): the profile a scan drafts,

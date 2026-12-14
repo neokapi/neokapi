@@ -15,14 +15,14 @@ same way.
 
 The app is in beta on iOS.
 
-## Sign in
+## Sign in {#sign-in}
 
 The app signs in to Bowrain Cloud. If your workspace runs on its own server,
 tap the cog on the sign-in screen to open **Server settings**, choose
 **Specify a different server** and enter its web address. Tap **Sign in** to finish in the browser
 with the account you use for the web app.
 
-## Find the work
+## Find the work {#find-the-work}
 
 The app has four tabs: **Home**, **Review**, **Activity** and **Account**.
 
@@ -34,7 +34,7 @@ comes first. Tap a row to open that language's deck.
 languages. Each language shows how many cards are quick and how many need a
 computer. Tap a language to open its deck.
 
-## The deck
+## The deck {#the-deck}
 
 Bowrain sorts the cards by how much attention each needs. The deck starts with
 the cards you can judge at a glance:
@@ -56,7 +56,7 @@ profile. The key and the file appear at the bottom of the card. A card with
 none of these notes shows that it has no context, which means the app cannot
 show where the text appears.
 
-## Decide on a card
+## Decide on a card {#decide-on-a-card}
 
 | Action | Swipe | Button | Result |
 | --- | --- | --- | --- |
@@ -73,7 +73,7 @@ out anything the model should not read.
 **Approve** is turned off on a translation you wrote. Another reviewer
 approves it. You can still fix or reject it.
 
-## Fix a translation
+## Fix a translation {#fix-a-translation}
 
 Tap **Fix** to open the fix sheet. Under **Why**, choose what is wrong: wrong
 term, meaning, tone, placeholder or grammar. Bowrain offers ready-made fixes
@@ -94,7 +94,7 @@ A correction sets the text immediately. A rejection leaves the block without
 approved text until a new draft is ready. Choose a correction when you can see
 the right wording.
 
-## What happens after a decision
+## What happens after a decision {#what-happens-after-a-decision}
 
 An approval from the phone writes the same records as one from the review
 session: a decision in the project's ledger and an entry in the workspace audit
@@ -107,7 +107,7 @@ A decision applies to the wording you read. If someone changed the translation
 after you opened the card, Bowrain records nothing. The app shows a message,
 and the new version is added back to the deck.
 
-## Without a connection
+## Without a connection {#without-a-connection}
 
 You can keep deciding when the phone is offline. Your decisions wait on the
 phone, the deck shows how many are queued, and the app sends them in order
@@ -117,20 +117,20 @@ still edit or reject.
 If you sign out with decisions still queued, the app shows a confirmation
 first, because signing out discards them.
 
-## Activity
+## Activity {#activity}
 
 The **Activity** tab shows what changed in a project: pushes, runs, review
 sessions, context changes, change sets and coverage milestones. It shows the
 project you opened last. Tap the project name to choose another. From a review
 entry, **Open the review deck** takes you to the deck for that language.
 
-## Account
+## Account {#account}
 
 The **Account** tab shows the server you use, the appearance setting and the
 app version. **Manage account** opens your account settings in
 the browser. **Sign out** is at the bottom.
 
-## Related
+## Related {#related}
 
 - [Review](/server/review): the review session, bulk approval and ship states
 - [Content memory](/server/translation-memory): how approved wording is reused

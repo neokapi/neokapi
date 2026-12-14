@@ -7,7 +7,7 @@ sidebar_position: 12
 
 Connectors sync content in both directions between Bowrain and external content sources. They pull content into the Content Store and push results back. The sections below cover the Go interfaces. To configure connectors on a server, see [Connectors](/server/connectors).
 
-## Connector Interfaces
+## Connector Interfaces {#connector-interfaces}
 
 The interfaces live in `bowrain/core/connector`. Two perspectives require two interfaces, both sharing a common base:
 
@@ -52,7 +52,7 @@ type SourceConnector interface {
 
 `IntegrationConnector` uses fetch/publish terminology from Bowrain's perspective; `SourceConnector` uses push/pull terminology from the source system's perspective. The full option and result types are declared alongside the interfaces in the connector package.
 
-## Categories
+## Categories {#categories}
 
 Connectors are organized by category:
 
@@ -65,9 +65,9 @@ Connectors are organized by category:
 | `marketing` | Marketing platforms        | HubSpotConnector            |
 | `analytics` | Product analytics          | PostHogConnector (locale demand; syncs no content) |
 
-## Built-in Connectors
+## Built-in Connectors {#built-in-connectors}
 
-### FileConnector
+### FileConnector {#fileconnector}
 
 Wraps the `FormatRegistry` to read/write content files. Single-tenant hosts only; see [Connector Registry](#connector-registry):
 
@@ -78,7 +78,7 @@ config := map[string]string{
 }
 ```
 
-### GitConnector
+### GitConnector {#gitconnector}
 
 Clone/pull repositories and discover resource files via glob patterns:
 
@@ -90,11 +90,11 @@ config := map[string]string{
 }
 ```
 
-### ForgeConnector
+### ForgeConnector {#forgeconnector}
 
 Wraps the git connector for GitHub/GitLab repositories and adds branch-and-pull-request delivery: a push webhook triggers the server, and results come back as one pull/merge request that every delivery updates in place. See [GitHub / GitLab connector](/server/connectors/github) for configuration.
 
-### WordPressConnector
+### WordPressConnector {#wordpressconnector}
 
 REST API integration for WordPress posts. Use a WordPress [application password](https://wordpress.org/documentation/article/application-passwords/), not the account login password (see the [WordPress connector guide](/server/connectors/wordpress)):
 
@@ -106,7 +106,7 @@ config := map[string]string{
 }
 ```
 
-### FigmaConnector
+### FigmaConnector {#figmaconnector}
 
 REST API for Figma text nodes with DisplayHints from bounding boxes:
 
@@ -117,7 +117,7 @@ config := map[string]string{
 }
 ```
 
-### HubSpotConnector
+### HubSpotConnector {#hubspotconnector}
 
 REST API for HubSpot CMS pages:
 
@@ -127,7 +127,7 @@ config := map[string]string{
 }
 ```
 
-## Connector Registry
+## Connector Registry {#connector-registry}
 
 The registry is in `bowrain/core/connector`; the concrete implementations and their registration helpers are in `bowrain/connector`.
 
@@ -157,7 +157,7 @@ Every remote connector's HTTP client is built from a `bowrain/safehttp` policy, 
 
 At the API level, connector instances are workspace-scoped: they are created with `POST /api/v1/{workspace}/connectors` and addressed under that workspace. See [Connectors](/server/connectors) for the setup guides.
 
-## Implementing a Custom Connector
+## Implementing a Custom Connector {#implementing-a-custom-connector}
 
 1. Create a type implementing `connector.IntegrationConnector`
 2. Register a factory function on the registry, with the connector's category:

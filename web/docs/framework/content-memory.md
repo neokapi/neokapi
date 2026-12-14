@@ -19,7 +19,7 @@ which recycles from memory before any AI translation runs. See
 [Understanding the CLI layers](/kapi/direct-execution-layer) for how the
 single-tool, flow, and project-loop surfaces relate.
 
-## Content-aware matching
+## Content-aware matching {#content-aware-matching}
 
 Each entry is indexed under three keys, tried in order, so the highest-quality
 match is returned first:
@@ -43,7 +43,7 @@ named things in a block. Detection runs as part of preparing content, and the
 same detection feeds [redaction](/framework/redaction), so one annotation pass
 serves both.
 
-## Storage backends
+## Storage backends {#storage-backends}
 
 Two backends ship in the `memory/` package, both implementing the
 `ContentMemory` interface with full tier support:
@@ -58,9 +58,9 @@ deployments with project scoping, streams, and workspace isolation. Fuzzy
 matching uses Levenshtein edit distance with a configurable threshold (default
 0.70); results are sorted by score and then by tier.
 
-## CLI usage
+## CLI usage {#cli-usage}
 
-### Resource location
+### Resource location {#resource-location}
 
 All `kapi memory` commands (except `list`) accept these mutually exclusive flags:
 
@@ -90,7 +90,7 @@ kapi memory stats --name project-memory
 kapi memory list
 ```
 
-## Pipeline integration
+## Pipeline integration {#pipeline-integration}
 
 The `recycle` tool queries content memory for each Block's source segments and
 fills the target from an approved answer for the same source, or for a
@@ -143,7 +143,7 @@ steps:
 There is no score threshold to set. `kapi memory lookup` and `kapi memory
 search` still rank by similarity, for a person reading the corpus.
 
-## Governed prior-version reuse
+## Governed prior-version reuse {#governed-prior-version-reuse}
 
 Recycle matches by *source text*: the same sentence, or a cosmetic edit of it,
 gets the same translation. The translate step also looks up by *block*: what
@@ -171,9 +171,9 @@ v, ok := corpus.PriorVersion(ctx, memory.VersionRequest{
 })
 ```
 
-## Go library
+## Go library {#go-library}
 
-### Interface
+### Interface {#interface}
 
 ```go
 type ContentMemory interface {
@@ -198,7 +198,7 @@ a block for sentence-level leverage. Both SQLite and in-memory backends also
 implement `EntryProvider` (`Entries()`), which is how TMX export enumerates a
 store, and offer paginated `SearchEntries(...)` for browsing.
 
-### Key types
+### Key types {#key-types}
 
 ```go
 type Entry struct {
@@ -242,7 +242,7 @@ each substitution the stored target can take, and `memory.AdaptEntities`
 applies them where the target holds each entity: its placeholder run, or the
 one whole-word occurrence of its value.
 
-### Example
+### Example {#example}
 
 ```go
 package main
@@ -279,7 +279,7 @@ func main() {
 }
 ```
 
-### TMX import / export
+### TMX import / export {#tmx-import--export}
 
 ```go
 // A bilingual import chooses each unit's source language: the explicit one
@@ -301,14 +301,14 @@ implementing the persistent `Store` interface. Region tags are never folded: a
 unit read in `en-US` is stored as `en-US`, and a lookup in `en-GB` does not
 match it.
 
-## Content memory and terminology
+## Content memory and terminology {#content-memory-and-terminology}
 
 Content memory and [terminology](/framework/terminology) are separate systems
 with different data shapes: memory stores segment pairs, terminology stores
 multi-locale concepts. Both write to the `Block` annotation system, so any
 downstream tool or editor can read both kinds of match.
 
-## Related
+## Related {#related}
 
 - [Segmentation](/framework/segmentation): the sentence boundaries memory keys on.
 - [Terminology](/framework/terminology): the terms store beside content memory.

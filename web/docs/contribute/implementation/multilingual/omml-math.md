@@ -24,7 +24,7 @@ The package is deliberately tolerant: an OMML element it does not model degrades
 to a best-effort row or is dropped, never failing a document read. `FromOMML`
 returns a fatal error only for malformed XML.
 
-## The Exp AST
+## The Exp AST {#the-exp-ast}
 
 `Exp` is a closed interface, a sealed sum type guarded by the unexported marker
 method `isExp()`, so only the node types declared in `math.go` can satisfy it.
@@ -60,14 +60,14 @@ to its element, otherwise returns a `Row`.
 Note that `Raw` is **defined and serialized but never constructed** by the
 reader; see the coverage ledger below.
 
-## The OMML token-stream reader
+## The OMML token-stream reader {#the-omml-token-stream-reader}
 
 The reader (`omml.go`) is a hand-written recursive descent over
 `encoding/xml.Decoder` tokens rather than a struct-unmarshal, because OMML mixes
 ordered structural children with property elements and foreign WordprocessingML
 runs that must be skipped without disturbing position.
 
-### Synthetic namespace wrapping
+### Synthetic namespace wrapping {#synthetic-namespace-wrapping}
 
 An OMML subtree captured from a `.docx` carries **no namespace declarations of
 its own**: `xmlns:m` and `xmlns:w` sit on a distant ancestor (the document
@@ -89,7 +89,7 @@ Element matching is by resolved `xml.Name` (namespace + local), via the `mn(loca
 helper, never by raw prefix string, so a fragment that happened to bind a
 different prefix would still parse.
 
-### Sequence, argument, property, and skip primitives
+### Sequence, argument, property, and skip primitives {#sequence-argument-property-and-skip-primitives}
 
 Four primitives structure the descent:
 
@@ -114,11 +114,11 @@ Four primitives structure the descent:
 `box`/`borderBox`/`phant` (which reduce to their inner `<m:e>`). The default case
 consumes and drops the element.
 
-## The operator dictionary and m:nor distinction
+## The operator dictionary and m:nor distinction {#the-operator-dictionary-and-mnor-distinction}
 
 `opdict.go` holds both the run-text tokenizer and the glyph→LaTeX maps.
 
-### Math typography vs. normal-text prose
+### Math typography vs. normal-text prose {#math-typography-vs-normal-text-prose}
 
 The decisive split happens in `run` (parsing `<m:r>`): the run's optional
 `<m:rPr>` is inspected for an `<m:nor/>` child. The outcome routes the run's
@@ -140,7 +140,7 @@ The decisive split happens in `run` (parsing `<m:r>`): the run's optional
 reading order. A pure-typography equation therefore yields the empty string and
 contributes no translatable block.
 
-### Glyph maps
+### Glyph maps {#glyph-maps}
 
 LaTeX serialization consults three lookup tables, all in `opdict.go`:
 
@@ -157,13 +157,13 @@ documented default (accents → `\hat`). `knownFuncs` (in `latex.go`) determines
 whether a `Function.Name` renders as a backslash command (`\sin`) or
 `\operatorname{…}`.
 
-## The nor-splice algorithm
+## The nor-splice algorithm {#the-nor-splice-algorithm}
 
 Translating equation prose requires writing a translation back into the *exact*
 bytes of the original OMML so the surrounding math structure is untouched. This
 is a byte-offset splice, implemented in `nor.go`.
 
-### Byte-offset capture
+### Byte-offset capture {#byte-offset-capture}
 
 `scanNorTexts` streams the namespace-wrapped fragment with a second, independent
 `xml.Decoder` and tracks three booleans: `inRun` (inside `<m:r>`), `isNor`
@@ -181,7 +181,7 @@ and the prefix length, so the public `NorSpans` subtracts `prefixLen` to report
 ranges into the caller's *raw* fragment. The `nor_test.go` contract asserts
 exactly this: `raw[span.Start:span.End] == span.Text`.
 
-### Byte-exact replacement
+### Byte-exact replacement {#byte-exact-replacement}
 
 `SpliceNorText(raw, translations)` re-scans for the spans, builds a replacement
 list (skipping entries that are empty, beyond the slice length, or equal to the
@@ -199,7 +199,7 @@ tests:
 - Every non-prose byte (tags, `rPr`, the `<m:nor/>` markers, math runs) is
   preserved exactly.
 
-### How the OpenXML sub-skeleton consumes the spans
+### How the OpenXML sub-skeleton consumes the spans {#how-the-openxml-sub-skeleton-consumes-the-spans}
 
 The OpenXML writer does not call `SpliceNorText` directly; it drives the same
 span set through the skeleton mechanism so a translated equation reproduces the
@@ -219,7 +219,7 @@ inside the formula's LaTeX.
 This realizes the same parity guarantee the converter's pure splice does, via the
 project's general skeleton machinery rather than a bespoke rewrite.
 
-## Public API surface
+## Public API surface {#public-api-surface}
 
 | Symbol | Signature | Role | Wired into |
 |---|---|---|---|
@@ -242,7 +242,7 @@ sub-skeleton (above), so these standalone helpers serve callers that want the
 conversion without the skeleton machinery and are exercised by `nor_test.go` /
 `math_test.go`.
 
-## Coverage-gap ledger
+## Coverage-gap ledger {#coverage-gap-ledger}
 
 The converter trades completeness for tolerance and a small AST. The
 approximations below are present in the code today; each is cited to its source.
@@ -261,7 +261,7 @@ the verbatim OMML round-trip (which the host keeps independently).
 | 8 | Unknown accent glyph | An accent glyph absent from `accentLaTeX` falls back to `\hat` in LaTeX (lossy default). | `latex.go` `Accent`; `opdict.go` `accentLaTeX` |
 | 9 | `GroupChr` in LaTeX | The actual group character (`Chr`) is ignored in LaTeX; output is always `\overbrace`/`\underbrace` chosen by `Pos`. (MathML preserves the glyph.) | `latex.go` `GroupChr` vs. `mathml.go` `GroupChr` |
 
-## Related
+## Related {#related}
 
 - [M-04 Math and Equations](../../architecture/multilingual/m-04-math-and-equations.md): the decision this note implements
 - [F-02 Content Model](../../architecture/foundations/f-02-content-model.md): `Block`, `Run`, `Ph` (placeholder `Equiv`/`Disp`), and `SemanticRole`

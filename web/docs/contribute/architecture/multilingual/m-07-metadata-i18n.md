@@ -10,7 +10,7 @@ import { CycleDiagram } from "@neokapi/docs-shared";
 
 # M-07: Metadata in other languages
 
-## The surface
+## The surface {#the-surface}
 
 kapi's frontends are translated through the ordinary content pipeline: extract
 the translatable blocks from source, run them through the loop, compile
@@ -42,9 +42,9 @@ its English. The site swaps the variant in at build time for the locale it is
 building, so the reference reads in a locale as soon as the loop has written
 one, with no second extraction of the same prose.
 
-## Four sequenced decisions
+## Four sequenced decisions {#four-sequenced-decisions}
 
-### The English text is the lookup key
+### The English text is the lookup key {#the-english-text-is-the-lookup-key}
 
 Registry structs keep their English literals. Translation is a read-side
 projection keyed by `(scope, source)`, where the scope disambiguates collisions
@@ -64,7 +64,7 @@ The first path segment of a command scope is always `kapi`, regardless of the
 root command's name, so a catalog stays valid across every binary built on the
 shared CLI base.
 
-### JSON is the extraction source
+### JSON is the extraction source {#json-is-the-extraction-source}
 
 The JSON format supports regex-matched key extraction, full-key-path block
 names, and round-trips through the tools the framework ships
@@ -81,7 +81,7 @@ The generated documents are **object-keyed** (`tools.<id>`, `formats.<id>`,
 `cli.commands.<path>`), not array-keyed, so the block names the JSON reader
 derives stay stable when a tool or a command is added or removed.
 
-### JSON is the committed catalog; MO is the runtime format
+### JSON is the committed catalog; MO is the runtime format {#json-is-the-committed-catalog-mo-is-the-runtime-format}
 
 The gettext MO format is the right runtime shape: a binary indexed catalog whose
 message-context field maps directly onto the `(scope, source)` lookup, with a
@@ -121,7 +121,7 @@ directive resolves at compile time, so the catalog target runs ahead of every
 target that builds, tests, vets or lints the affected packages, and a build that
 skipped it fails on the embed rather than silently shipping English.
 
-### Translate at the boundary
+### Translate at the boundary {#translate-at-the-boundary}
 
 One pass where metadata leaves the process centralizes translation instead of
 scattering lookups through tool constructors. Tool and format metadata both
@@ -137,7 +137,7 @@ whitespace, so a leveraged catalog can carry a long help text whose structure wa
 collapsed into one unreadable paragraph. Preferring the source there is the same
 principle as leaving an untranslated string out of the catalog.
 
-## Runtime lookup
+## Runtime lookup {#runtime-lookup}
 
 The translator is built at startup from the first locale that resolves: the
 `--lang` flag, then `KAPI_LANG`, then the language in the user's config, then
@@ -163,7 +163,7 @@ in the framework module and the CLI's is embedded in the CLI module; their
 scopes are disjoint, so merge order is immaterial and a miss in either still
 falls back to the English source.
 
-## Plugin catalogs
+## Plugin catalogs {#plugin-catalogs}
 
 Plugin archives may carry an optional `i18n/` directory beside their schemas,
 holding one MO per locale:
@@ -183,7 +183,7 @@ populates that list. Plugin discovery does not feed catalogs into the
 translator, so a plugin's `i18n/` directory is currently inert. A plugin without
 one works unchanged: the absence of a translation is silent, never an error.
 
-## Consequences
+## Consequences {#consequences}
 
 - **One authoring workflow across the stack.** Both halves ship catalogs in the
   same English-source convention, so a translator sees one source artefact
@@ -196,7 +196,7 @@ one works unchanged: the absence of a translation is silent, never an error.
 - **The CLI surface is minimally extended.** One persistent flag, no new
   subcommands.
 
-## Scope boundaries
+## Scope boundaries {#scope-boundaries}
 
 The MO writer does not flatten placeholder runs. Metadata strings are plain
 text, so placeholder handling would be dead code; revisit if a metadata surface
@@ -206,7 +206,7 @@ The desktop backend's raw schema accessor, which returns unprocessed JSON to
 preserve schema extensions, is not translated at that path; the tool palette
 reads the listing endpoint, which is.
 
-## Related
+## Related {#related}
 
 - [E-02: The format system](../engine/e-02-format-system.md): the JSON reader that extracts and the MO writer that compiles
 - [E-03: The tool system](../engine/e-03-tool-system.md): the component-schema surface being translated

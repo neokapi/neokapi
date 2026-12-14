@@ -11,7 +11,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 There are two ways to drive Kapi, and it's the **same commands** either way. What changes is whether anything is **saved** between runs.
 
-## Ad-hoc: one-off, nothing saved
+## Ad-hoc: one-off, nothing saved {#ad-hoc-one-off-nothing-saved}
 
 Run a tool or flow directly on the files you name. Nothing is kept after the run.
 
@@ -19,7 +19,7 @@ Run a tool or flow directly on the files you name. Nothing is kept after the run
 
 This is the quick path for a one-time job, a script, or a CI step. In the CLI you name the files with flags; in Kapi Desktop you pick them as **quick tools**.
 
-## Project: a recipe plus a memory
+## Project: a recipe plus a memory {#project-a-recipe-plus-a-memory}
 
 A **project** is a small `kapi.yaml` recipe file (which files count as content, the voice, terms and coordinates that govern them, your flows and defaults, and, if you translate, your languages) plus a store that **saves your work**: translations, terminology, and where each block stands in review, ready to reuse on the next run. Kapi finds the project automatically by walking up the folder tree, the way git finds its repo.
 
@@ -35,7 +35,7 @@ A **project** is a small `kapi.yaml` recipe file (which files count as content, 
 
 Set one up: [your first project](/kapi/get-started/first-project). In a project, `kapi up` runs the default flow until every gated locale is shippable or waits for review, `kapi status` shows standing, and `kapi check --ship` enforces the gates; the model behind those verbs is [the kapi loop](/kapi/convergence).
 
-## The mechanics: source → flow → sink
+## The mechanics: source → flow → sink {#the-mechanics-source--flow--sink}
 
 Kapi has one set of commands, and what changes between ad-hoc and project use is the **binding**: where content enters (the *source*) and where results go (the *sink*), resolved when you run.
 
@@ -70,7 +70,7 @@ kapi run translate-qa -i app.json --explain          # inside a project
 #   → flow translate-qa: file(app.json) → store
 ```
 
-## Two project loops, both ending at `merge`
+## Two project loops, both ending at `merge` {#two-project-loops-both-ending-at-merge}
 
 **1. The kapi loop** (the everyday one): `kapi up` runs the default flow over every locale short of its gate and materializes the translated files; what a machine can't finish waits for [review](/kapi/recipes/review-and-approve).
 
@@ -95,7 +95,7 @@ kapi merge -i out/                   # apply back onto sources, absorb into memo
 
 See the [bilingual workflow](/kapi/bilingual-workflow) for the interchange loop in depth.
 
-## The `.kpz` parcel: move work without a server
+## The `.kpz` parcel: move work without a server {#the-kpz-parcel-move-work-without-a-server}
 
 A `.kpz` is a portable single file that moves work between machines or people without a server. It comes in two profiles:
 
@@ -139,7 +139,7 @@ A *workspace* `.kpz` is the ad-hoc parcel with a shadow cache. `kapi unpack --li
 
 `pack` writes exactly the parts `pack --dry-run` lists and `unpack` restores exactly those parts: the content memory, the terms, the blocks and overlays, the skeletons, and, with `--with-source`, the raw source files, which `unpack` writes back into the tree without overwriting anything already there. To check the round trip, compare `kapi pack --dry-run` on a project with `kapi unpack --list` on its snapshot. `pack` refuses to write an archive with no content.
 
-## Do the modes mix?
+## Do the modes mix? {#do-the-modes-mix}
 
 Yes: same commands, different bindings:
 
@@ -151,7 +151,7 @@ Yes: same commands, different bindings:
 
 A tool run *inside* a project (`kapi translate src/app.json`) still picks up the project's defaults and content memory while working on one file. The one thing to avoid: two stateful stores over the same content, an ad-hoc `.kpz` workspace *and* a kapi project for the same files. Inside a project, an explicit `-o` writes a file and skips the store on purpose; `--explain` shows which you got.
 
-## See also
+## See also {#see-also}
 
 - [The kapi loop](/kapi/convergence): the derived-state model behind `up`, `status`, gates, and review.
 - [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): enforce the gates with `kapi check --ship`.

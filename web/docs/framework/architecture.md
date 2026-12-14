@@ -28,7 +28,7 @@ reader and writer. Start with the [Go quickstart](/framework/go-quickstart), or
 read the [Architecture Decisions](/contribute/architecture/foundations/f-01-framework-and-modules)
 for the system's design.
 
-## Processing Pipeline
+## Processing Pipeline {#processing-pipeline}
 
 <ArchitectureDiagram />
 
@@ -59,7 +59,7 @@ reader, or any remote plugin), dispatched as subprocesses over gRPC. See
 [F-01](/contribute/architecture/foundations/f-01-framework-and-modules) and
 [E-01](/contribute/architecture/engine/e-01-processing-engine).
 
-## Package Layout
+## Package Layout {#package-layout}
 
 The tree below is trimmed to the packages the rest of these pages refer to;
 `ls core` in the repository lists the rest.
@@ -105,7 +105,7 @@ outside `core/`. Front-ends such as the CLI and the desktop app, and any other
 consumer, attach through the plugin and extension registries. The framework
 imports none of them, so it depends on no particular platform.
 
-## The framework concepts
+## The framework concepts {#the-framework-concepts}
 
 To see these concepts working together in a few lines of Go (register the
 formats, read a file into the content model, run a tool, and write the result),
@@ -124,7 +124,7 @@ a few concepts, each with its own page:
 - **[Pipeline](/framework/pipeline)**: the concurrent executor that runs a flow:
   goroutines, buffered channels, and context-driven cancellation.
 
-## Related
+## Related {#related}
 
 - [Concepts](/framework/concepts): every term above in one table.
 - [Interface Reference](/contribute/interfaces): the Go interfaces and method signatures.

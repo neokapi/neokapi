@@ -29,7 +29,7 @@ every lookup and every gate reads from the store.
 Implemented in Go at
 [`terms/ktb`](https://github.com/neokapi/neokapi/tree/main/terms/ktb).
 
-## When kapi writes one
+## When kapi writes one {#when-kapi-writes-one}
 
 - `kapi terms export --format bundle`: the explicit export.
 - `kapi pack`: as the `terms.json` member inside a
@@ -39,7 +39,7 @@ Implemented in Go at
 `bundle` is lossless; the rest are covered under
 [what the other formats drop](#what-the-other-formats-drop).
 
-## Where an import looks for one
+## Where an import looks for one {#where-an-import-looks-for-one}
 
 A flow that needs a project's terms reads the project's terms store; no flow
 opens a bundle. [`kapi store import`](/reference/commands/store-import) reads
@@ -48,14 +48,14 @@ conventional place beside the rest of a project's context files. Name a
 directory, `kapi store import context`, to read the `terms.json` in it. A
 recipe has no key for a terms file.
 
-## Content memory has no single conventional file
+## Content memory has no single conventional file {#content-memory-has-no-single-conventional-file}
 
 A project has one terms bundle, so one conventional filename works. A project
 can hold several content-memory bundles; this repository's own dogfood recipe
 keeps one per surface. An import therefore reads every bundle in
 `.kapi/memory/`.
 
-## Envelope
+## Envelope {#envelope}
 
 ```json
 {
@@ -81,7 +81,7 @@ keeps one per surface. An import therefore reads every bundle in
 than a parallel wire struct, so the serialization cannot drift from the model
 it serializes.
 
-## Determinism
+## Determinism {#determinism}
 
 `Marshal` produces byte-stable output: concepts and relations sorted by id,
 terms within a concept sorted, timestamps normalized to UTC, HTML escaping off,
@@ -90,7 +90,7 @@ bytes, so a bundle diffs cleanly and can be hashed as a whole, which is what
 lets it sit inside a [`.kpz`](/reference/serialization/project-archive) under
 the package's Merkle root.
 
-## What the other formats drop
+## What the other formats drop {#what-the-other-formats-drop}
 
 `kapi terms export` also emits `csv`, `json`, and `tbx` (`tsv` is accepted on
 import only). All three are lossy, and the JSON one is the easiest to mistake
@@ -108,14 +108,14 @@ for the bundle because both are JSON:
 
 Reach for `bundle` whenever the file is staying inside kapi.
 
-## What the bundle leaves out
+## What the bundle leaves out {#what-the-bundle-leaves-out}
 
 - **The store's own tables.** A bundle carries the concepts and relations; the
   terms tables in the project store are what an import writes them into.
 - **Match state.** Which blocks a term was found in is a check result;
   `kapi terms occurrences` reads it from the project's block cache.
 
-## See also
+## See also {#see-also}
 
 - [Overview](/reference/serialization/overview): store, bundle, and exported artifact.
 - [Content memory](/reference/serialization/content-memory): the peer bundle.

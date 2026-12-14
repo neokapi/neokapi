@@ -7,7 +7,7 @@ title: Project Model
 
 A connected project stores its configuration in the repository and its context on Bowrain, where every checkout and every teammate reads the same terms, voice profiles and decisions. On disk it is a kapi project with a `bowrain:` block in its recipe: a single `kapi.yaml` recipe file at the project root, the same project model the `kapi` CLI uses. kapi stores the checkout's own state outside it, in a directory under kapi's data root that `kapi state path` prints.
 
-## Directory Structure
+## Directory Structure {#directory-structure}
 
 ```
 my-app/
@@ -30,7 +30,7 @@ Ownership zones at the project root:
 
 kapi can run the same queries as Bowrain over a project's own context, for one project and one stream. For example, kapi can list which blocks use a given term, by collection and coordinate, with no server.
 
-## Recipe schema
+## Recipe schema {#recipe-schema}
 
 The recipe is a YAML document. Bowrain projects layer a `bowrain:` block (and the optional top-level venue keys `hooks`, `automations`, `assets` and `brand_voice`) onto the framework's `KapiProject` schema.
 
@@ -101,7 +101,7 @@ assets:
   max_size: 100MB
 ```
 
-### Top-level fields
+### Top-level fields {#top-level-fields}
 
 | Field          | Type           | Description                                                            |
 | -------------- | -------------- | ---------------------------------------------------------------------- |
@@ -124,7 +124,7 @@ assets:
 | `assets`       | object         | Asset (image/binary) policy                                            |
 | `brand_voice`  | object         | A venue key the server also accepts for a profile and channel binding; bind the voice with `defaults.voice` or a profile's `voice:` instead |
 
-### `defaults` block
+### `defaults` block {#defaults-block}
 
 | Field              | Type   | Description                                              |
 | ------------------ | ------ | -------------------------------------------------------- |
@@ -138,7 +138,7 @@ assets:
 | `priority`         | string | The review priority every collection uses unless it sets its own: `high`, `normal` (the default) or `low` |
 | `materialize`      | string | When target files are written from the project store; `kapi up --materialize` forces `on-converge` |
 
-### `bowrain` block
+### `bowrain` block {#bowrain-block}
 
 Only the connection coordinates sit under `bowrain:`:
 
@@ -148,7 +148,7 @@ Only the connection coordinates sit under `bowrain:`:
 | `stream`   | Server-side stream to sync against; `$auto` auto-detects from CI / git branch. `--stream` and the `KAPI_STREAM` environment variable take precedence |
 | `converge` | Server-side convergence policy: `on-push` (default) or `manual`              |
 
-### Sharing the project's context on Bowrain
+### Sharing the project's context on Bowrain {#sharing-the-projects-context-on-bowrain}
 
 When the project's context is stored on Bowrain, every checkout and every teammate
 reads the same terms, kept and dropped suggestions, and decisions. In the
@@ -199,7 +199,7 @@ project; sharing changes back needs permission to manage terms.
 `BOWRAIN_PROJECT_URL` points the context at another project, as it does for
 `kapi push`. `kapi share` calls this location *Managed on Bowrain*.
 
-### Settings a push carries
+### Settings a push carries {#settings-a-push-carries}
 
 Three recipe settings control what the server does with the project:
 `bowrain.converge`, `defaults.translate_after` and the `term_rules:` the recipe
@@ -245,7 +245,7 @@ Lifecycle (`hooks`, `automations`) and asset policy (`assets`) sit at the **top 
 
 `bowrain:`, `automations:`, `assets:` and `brand_voice:` are bowrain **recipe extensions**. kapi reads them only when the `kapi-bowrain` plugin is installed, and keeps them unchanged otherwise. `kapi init`, `kapi init-connect` and `kapi config server.url …` declare `requires: { bowrain: "*" }` whenever they write a `bowrain:` block. A plain `kapi` binary without the plugin then rejects the recipe with a "requires the bowrain plugin" error. See [C-01: The project model](https://neokapi.github.io/contribute/architecture/context/c-01-project-model).
 
-## Content Collections
+## Content Collections {#content-collections}
 
 Each entry under `collections:` is a content collection. Bare entries are single-pattern collections; named collections group multiple items together.
 
@@ -295,7 +295,7 @@ collections:
         format: json
 ```
 
-### Collection fields
+### Collection fields {#collection-fields}
 
 | Field              | Type            | Description                                                                |
 | ------------------ | --------------- | -------------------------------------------------------------------------- |
@@ -311,7 +311,7 @@ collections:
 | `source_language`  | string          | Source language override                                                   |
 | `target_languages` | list            | Target language override                                                   |
 
-### Content item fields
+### Content item fields {#content-item-fields}
 
 | Field              | Type            | Description                                                                |
 | ------------------ | --------------- | -------------------------------------------------------------------------- |
@@ -327,7 +327,7 @@ collections:
 
 A bare entry has `path`, `format` and `target` directly on the collection and has no `content:` list.
 
-## Profiles and channels
+## Profiles and channels {#profiles-and-channels}
 
 Content is written for a point in the context space. Two of its axes are structural: the **product** it belongs to and the **channel** it ships on. A key under `profiles:` is a product, the channels that profile declares are the channels that product ships on, and a named collection sets its point with one `channel:` reference. The declared axes (`brand`, `mode`, and any the project adds) come from `defaults.coordinates` and a collection's own `coordinates:`.
 
@@ -367,7 +367,7 @@ A profile that binds no `voice:` of its own uses the voice profile the store has
 
 A profile's `termstore:` applies to local runs only. The server applies the workspace terms instead, and a connected project that binds a terms store per profile warns about this on every run.
 
-## Gates
+## Gates {#gates}
 
 A gate sets the rung of the target ladder a scope must reach, and who may have approved it, for the scope to count as shippable.
 
@@ -378,7 +378,7 @@ A gate sets the rung of the target ladder a scope must reach, and who may have a
 
 [Ship states](/server/review#ship-states) describes the state the server derives from these.
 
-## Tool configuration
+## Tool configuration {#tool-configuration}
 
 A flow step's `config:` keys are the tool's own schema keys, listed in the
 [tool reference](https://neokapi.github.io/reference/tools/term-check). The
@@ -388,7 +388,7 @@ use instead, and whether a violation fails a check. The voice profile contains t
 under its `vocabulary:` section, and a run resolves the terms that apply at a
 block's point from the profile and the bound terms store.
 
-### Format object form
+### Format object form {#format-object-form}
 
 When you need to configure a format (apply a preset, pass options, run a subprocess extractor) use the object form:
 
@@ -406,7 +406,7 @@ collections:
       preset: strict-extraction
 ```
 
-## Automations
+## Automations {#automations}
 
 Automations are rules that run automatically at lifecycle points, declared at the top level of the recipe:
 
@@ -426,7 +426,7 @@ automations:
       - type: pull
 ```
 
-### Automation fields
+### Automation fields {#automation-fields}
 
 | Field     | Description                                                                                |
 | --------- | ------------------------------------------------------------------------------------------ |
@@ -435,7 +435,7 @@ automations:
 | `actions` | List of actions (`run_flow`, `wait_translate`, `pull`, `push`)                             |
 | `enabled` | Optional boolean (defaults to `true`)                                                      |
 
-## Project Discovery
+## Project Discovery {#project-discovery}
 
 kapi searches for a `kapi.yaml` recipe by walking up the directory tree (like git):
 
@@ -446,20 +446,20 @@ kapi status  # finds kapi.yaml at ../../../kapi.yaml
 
 All commands work from any subdirectory within the project. A directory contains at most one `kapi.yaml`, so discovery is unambiguous; an explicit `-p <path>` still overrides it.
 
-## Version Control
+## Version Control {#version-control}
 
-### Commit to git
+### Commit to git {#commit-to-git}
 
 - `kapi.yaml`: the recipe (single source of truth for configuration)
 - the agent wiring `kapi init` wrote (`.mcp.json`, `.claude/skills/kapi/SKILL.md`, and the other hosts' files where it wrote them)
 
-### Do NOT commit
+### Do NOT commit {#do-not-commit}
 
 `.kapi/`: `kapi init` writes `.kapi/.gitignore` with one line, `*`, so none of the cache is committed to git.
 
 Deleting the checkout's `work/` costs a re-extraction and nothing else. Deleting `.kapi/` also loses the sync state in the checkout's `sync/` and, if the project uses redaction, the withheld originals in the checkout's `vault/`. Those originals are local-only and cannot be rebuilt. Your context is in the workspace and survives. Deleting the workspace loses every project's terms, voice profiles, content memory and decisions, so before you remove it, push each project's context to its backend or take a copy with `kapi store export -o <file>.kpz`.
 
-## Initialization
+## Initialization {#initialization}
 
 Create a new bowrain project:
 
@@ -486,7 +486,7 @@ kapi init --preset nextjs
 kapi init --server https://app.bowrain.cloud --project abc123
 ```
 
-### Init flags
+### Init flags {#init-flags}
 
 | Flag          | Description                                                       |
 | ------------- | ----------------------------------------------------------------- |
@@ -505,7 +505,7 @@ kapi init --server https://app.bowrain.cloud --project abc123
 1. `kapi.yaml` recipe at the project root (with a `bowrain:` block when a server was supplied)
 2. `.kapi/`, the checkout's cache, with a `.gitignore` of `*` that keeps the whole directory out of version control
 
-## Server Connection
+## Server Connection {#server-connection}
 
 The block's `url` field is a compound URL that encodes the server address, workspace, and project ID:
 
@@ -537,7 +537,7 @@ The active server URL is resolved from (first match wins):
 5. The hosted service (`https://app.bowrain.cloud`): commands that contact a
    server fall back to it; self-hosted deployments configure one of the above
 
-## Next Steps
+## Next Steps {#next-steps}
 
 - [Initialize a Project](/cli/commands/init)
 - [Custom Flows](/cli/flows/custom-flows)

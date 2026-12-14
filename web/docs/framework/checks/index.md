@@ -21,7 +21,7 @@ checks over what was produced. `kapi exec` runs a single check tool (`qa`,
 `term-check`, `voice-check`) on its own. See
 [Understanding the CLI layers](/kapi/direct-execution-layer).
 
-## Checks are tests for AI output
+## Checks are tests for AI output {#checks-are-tests-for-ai-output}
 
 Exact rule checks behave like tests. For fixed input and context they are
 repeatable, and each reports a specific violation: an over-long string, a
@@ -54,7 +54,7 @@ Bilingual checks (do-not-translate and placeholder integrity, which
 compare a translated target against its source) are an opt-in: pass
 `kapi check src.json --target src.de.json --target-lang de`.
 
-## The Report
+## The Report {#the-report}
 
 A completed `kapi check` run produces a `core/check.Report` (versioned
 `kapi.check/v2`): a `summary` (`findings`, `failing`, `reporting` and
@@ -190,7 +190,7 @@ Warnings never change the summary, the score, the verdict or the exit code. Fix 
 verdict, `kapi check --ship` carries the same array, and the MCP check tools
 return it in their report.
 
-### What the run was evaluated against
+### What the run was evaluated against {#what-the-run-was-evaluated-against}
 
 Check results depend on workspace context as well as repository content. The
 optional `evaluation` object records that context and the checker version so
@@ -244,7 +244,7 @@ only the exit for failing findings. MCP uses its existing error response for the
 Embedded applications share checker primitives but can retain their own response
 shapes and operation error views.
 
-## Checking a change
+## Checking a change {#checking-a-change}
 
 `kapi check --diff-against <rev>` checks only the content a change touched. kapi
 runs `git diff` against the revision, read-only, treats untracked files as
@@ -322,7 +322,7 @@ that touches no content block. Over MCP, `check_file` takes `diff` (unified diff
 text), `diff_against` (a revision), `staged` or `diff_range` for the same scope,
 and `file` then narrows it.
 
-## One model: findings
+## One model: findings {#one-model-findings}
 
 Every check emits the same structured **finding** (the `core/check.Finding`
 type): a category, whether it fails, the run-index range it points at, and an
@@ -334,7 +334,7 @@ so a check pass slots into any [flow](/framework/flows) as an ordinary stage and
 its results surface uniformly to the CLI, an editor, the MCP tools, or a
 downstream gate.
 
-### What fails
+### What fails {#what-fails}
 
 A finding's `fails` field is determined by the rule and its status:
 
@@ -364,7 +364,7 @@ The shared finding model lets the CLI, Kapi Desktop and downstream editors
 consume the checks each surface invokes. Matching findings does not imply that
 every surface requested the same analysis.
 
-## The check families
+## The check families {#the-check-families}
 
 **Generic content checks** (source-side, no translation needed; the default
 checkset):
@@ -458,7 +458,7 @@ consistency, optional LLM review) is documented under
 > the check goes on to the other files. A file named on the command line that
 > cannot be parsed ends the check with the error.
 
-## Composing and gating
+## Composing and gating {#composing-and-gating}
 
 Checks are tools, so they compose in a [flow](/framework/flows) like
 translation or transform stages, usually as the last stage after translation.
@@ -487,7 +487,7 @@ exits `4`. See
 [the agent surface design](/contribute/architecture/surfaces/s-03-agent-surfaces)
 for the edit loop and its release checks.
 
-## Related
+## Related {#related}
 
 - [Ship gates &amp; CI](/kapi/recipes/ship-gates-and-ci): gate a pull request on a project's bound checks with GitHub Actions.
 - [Rule-based checks](/framework/checks/rule-checks): the full rule-based family.

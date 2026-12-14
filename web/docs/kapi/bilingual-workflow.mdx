@@ -48,7 +48,7 @@ and terminology have their own interchange: `kapi memory import/export` for TMX,
   outdated="wording"
 />
 
-## Content memory in the loop
+## Content memory in the loop {#content-memory-in-the-loop}
 
 The content memory participates on both sides of the round-trip:
 
@@ -90,7 +90,7 @@ run it through, and compare source with output; the same reader and writer back
 
 <ContentLab lessonIds={["roundtrip"]} defaultSampleId="app-xliff" />
 
-## The kapi.yaml recipe
+## The kapi.yaml recipe {#the-kapiyaml-recipe}
 
 ```yaml
 # kapi.yaml
@@ -110,7 +110,7 @@ The `merge` and (opt-in) `segmentation` sections are optional; details on
 the [project file reference](/reference/project-file). Seed the memory from an
 existing corpus if you have one: `kapi memory import ./corporate-en-fr.memory.json`.
 
-## Extract
+## Extract {#extract}
 
 From inside the project (auto-discovered from cwd, git-style), `kapi extract`
 writes one XLIFF 2.2 per source → target pair under `out/` and records a
@@ -146,7 +146,7 @@ placeholders only and `kapi merge` restores the originals from the local vault
 Any bilingual tool that reads XLIFF 2.x works for the translator, and kapi
 takes no part until the file returns.
 
-## Merge the return
+## Merge the return {#merge-the-return}
 
 ```bash
 kapi merge -i vendor-return/app.en-US-to-fr-FR.xliff
@@ -200,7 +200,7 @@ After a merge, the gates say where you stand: `kapi status` re-derives coverage
 from the merged targets, and `kapi check --ship` enforces the ship gate before a
 release; see [the kapi loop](/kapi/convergence).
 
-## PO (gettext) alternative
+## PO (gettext) alternative {#po-gettext-alternative}
 
 Same flow, different exchange format: `kapi extract --format po`, then
 `kapi merge -i …/*.po`: one entry per block, kapi's bookkeeping as extracted
@@ -214,7 +214,7 @@ A single merge invocation can mix XLIFF and PO from the same batch. PO cannot
 store sentence-level segmentation; projects with `segmentation.source: true`
 must emit XLIFF (the combination errors early).
 
-## What stays in the project
+## What stays in the project {#what-stays-in-the-project}
 
 The bilingual file contains one chosen target per language, the source runs and
 inline codes, and the revisions each block was extracted against. Merge rebuilds
@@ -225,7 +225,7 @@ terms store, and the stand-off overlays, variants, and per-target status the
 lean, tool-neutral handoff. The project stores the full record, so merge needs
 the same project the extract ran in.
 
-## Related
+## Related {#related}
 
 - [KBF vs XLIFF](/reference/serialization/choosing): when to use each interchange format.
 - [Pre-translate from memory](/kapi/recipes/pre-translate-from-memory): leverage existing

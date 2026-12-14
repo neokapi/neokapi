@@ -20,7 +20,7 @@ that tutorial. Maintainers: the maturity bar a format must clear is in
 `docs/internals/format-engineering.md`.
 :::
 
-## Terminology Mapping from Okapi
+## Terminology Mapping from Okapi {#terminology-mapping-from-okapi}
 
 | Okapi (Java)                      | neokapi (Go)               |
 | --------------------------------- | -------------------------- |
@@ -35,7 +35,7 @@ that tutorial. Maintainers: the maturity bar a format must clear is in
 | StartDocument / EndDocument       | Layer (root)               |
 | StartSubDocument / StartSubFilter | Child Layer                |
 
-## File Structure
+## File Structure {#file-structure}
 
 Create a package under `core/formats/<name>/` with three files:
 
@@ -49,7 +49,7 @@ core/formats/<name>/
 └── testdata/       # Test input files
 ```
 
-## Config
+## Config {#config}
 
 Every format has a `Config` struct implementing `format.DataFormatConfig`:
 
@@ -91,7 +91,7 @@ func (c *Config) ApplyMap(values map[string]any) error {
 **Reference**: `core/formats/json/config.go` (complex config with regex caches),
 `core/formats/plaintext/config.go` (minimal config).
 
-## Reader
+## Reader {#reader}
 
 Embed `format.BaseFormatReader` and implement `format.DataFormatReader`:
 
@@ -155,7 +155,7 @@ func (r *Reader) Close() error {
 }
 ```
 
-### Read Method Pattern
+### Read Method Pattern {#read-method-pattern}
 
 The `Read` method opens a goroutine that sends `model.PartResult` values on a
 channel. It must emit `PartLayerStart` first, then blocks/data, then
@@ -204,7 +204,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 }
 ```
 
-### Block Creation
+### Block Creation {#block-creation}
 
 ```go
 block := model.NewBlock(blockID, sourceText)
@@ -217,7 +217,7 @@ ch <- model.PartResult{Part: &model.Part{
 }}
 ```
 
-### Editions
+### Editions {#editions}
 
 `model.NewBlock` files the text as the edition the block was read in, under the
 zero edition key, whatever language the document turns out to be in. A
@@ -237,7 +237,7 @@ The writer writes the edition the block was read in, and, for the locale its
 picks which edition a pass writes by the locale it sets on the writer
 ([E-02](/contribute/architecture/engine/e-02-format-system)).
 
-### Subfilter Support
+### Subfilter Support {#subfilter-support}
 
 If the format can contain embedded content (e.g., HTML strings inside JSON),
 implement `format.SubfilterAware`:
@@ -295,7 +295,7 @@ rewrites markup no run had reason to change, which is why the EPUB writer
 splices into the entry's original bytes and the XML writer returns the member's
 own content when no block in the child layer holds a target.
 
-## Writer
+## Writer {#writer}
 
 Embed `format.BaseFormatWriter` and implement `format.DataFormatWriter`:
 
@@ -322,7 +322,7 @@ func (w *Writer) SetSkeletonStore(store *format.SkeletonStore) {
 }
 ```
 
-### Write Method Pattern
+### Write Method Pattern {#write-method-pattern}
 
 The writer collects all blocks from the channel, then reconstructs the
 document. It should support a fallback chain:
@@ -357,7 +357,7 @@ done:
 }
 ```
 
-### Skeleton Store Reconstruction
+### Skeleton Store Reconstruction {#skeleton-store-reconstruction}
 
 ```go
 func (w *Writer) writeFromSkeleton(
@@ -391,7 +391,7 @@ func (w *Writer) writeFromSkeleton(
 }
 ```
 
-### Write-side post-processing: the no-regex convention
+### Write-side post-processing: the no-regex convention {#write-side-post-processing-the-no-regex-convention}
 
 A format writer MUST NOT regex- or byte-rewrite its already-serialized
 output to compensate for a modeling gap. That post-processing is brittle
@@ -441,7 +441,7 @@ byte-splice run merges). When a structural
 fix is genuinely impractical, prefer a documented `div`-tier divergence or a
 tracked follow-up issue over a new write-side regex.
 
-## Skeleton Store Integration
+## Skeleton Store Integration {#skeleton-store-integration}
 
 The SkeletonStore (`core/format/skeleton.go`) enables byte-exact roundtrip of
 documents. The reader writes skeleton entries as it parses; the writer reads
@@ -451,7 +451,7 @@ touch the skeleton.
 See [Skeleton Store](/contribute/implementation/engine/skeleton-store) for binary format and API
 details.
 
-### Reader Side: Coalescing Buffer Pattern
+### Reader Side: Coalescing Buffer Pattern {#reader-side-coalescing-buffer-pattern}
 
 Do NOT write one skeleton entry per token. Use a `bytes.Buffer` to accumulate
 the skeleton text between block references, then flush before each ref:
@@ -488,7 +488,7 @@ This reduces skeleton entries from ~N (one per token) to ~2B+1 (where B is the
 number of translatable blocks). For example, a JSON file with 50 strings
 produces ~101 entries instead of ~10,000.
 
-### What Goes Where
+### What Goes Where {#what-goes-where}
 
 | Content                                           | Skeleton             | Block / Data                                  |
 | ------------------------------------------------- | -------------------- | --------------------------------------------- |
@@ -518,7 +518,7 @@ The skeleton ref replaces the **entire encoded value** (e.g., including JSON
 quotes), and the writer is responsible for re-encoding the block text in the
 format's encoding (e.g., JSON string escaping).
 
-### Writer Fallback Chain
+### Writer Fallback Chain {#writer-fallback-chain}
 
 Always implement a fallback for when no skeleton store is wired (e.g., when
 the format is used outside the flow executor):
@@ -532,7 +532,7 @@ the format is used outside the flow executor):
 The JSON and HTML writers implement all three. Simpler formats may only need
 skeleton + build-from-blocks.
 
-### Edit Capabilities
+### Edit Capabilities {#edit-capabilities}
 
 A writer that can write a changed attribute of an inline code implements
 `format.AttrWriter`; one that can write a new paired code of a vocabulary type
@@ -585,7 +585,7 @@ A `StructureEditor` declaration is proved the same way in the structural
 operations matrix (`core/formats/opsmatrix_structural_test.go`), which fails
 while a declared operation has no passing cell.
 
-### Content the Format Does Not Keep
+### Content the Format Does Not Keep {#content-the-format-does-not-keep}
 
 Some formats keep less of a block's content than its runs hold. A Markdown
 paragraph holds no white space at its ends: written with a space after its last
@@ -618,7 +618,7 @@ block reads back as other content. An entry covers only the way it names, so a
 block that starts to fail another way fails the matrix. The matrix also fails
 once no block fails the way an entry names, so the map only gets shorter.
 
-### Refusing one block
+### Refusing one block {#refusing-one-block}
 
 Some content a format cannot hold and a writer cannot leave out: a line break
 inside a value that is one line, a character XML has no way to write. The
@@ -636,7 +636,7 @@ other error from `Write` is a file that could not be written, and so is the
 refusal of a block the change set did not change. Return a plain error only
 for what concerns the whole document.
 
-## Registration
+## Registration {#registration}
 
 Register the format in `core/formats/register.go`:
 
@@ -657,14 +657,14 @@ reg.RegisterWriter("<name>", func() format.DataFormatWriter { return <name>fmt.N
 Use an import alias if the package name conflicts with a Go builtin (e.g.,
 `xmlfmt`, `csvfmt`).
 
-## Testing
+## Testing {#testing}
 
-### Test Patterns
+### Test Patterns {#test-patterns}
 
 Use `github.com/stretchr/testify` (assert/require). Table-driven tests are
 the standard pattern. Place test data in a `testdata/` subdirectory.
 
-#### Roundtrip Test (byte-exact)
+#### Roundtrip Test (byte-exact) {#roundtrip-test-byte-exact}
 
 Read a file, pass blocks through unchanged, write output, compare:
 
@@ -678,7 +678,7 @@ func roundtrip(t *testing.T, input string) string {
 }
 ```
 
-#### Skeleton Roundtrip Test
+#### Skeleton Roundtrip Test {#skeleton-roundtrip-test}
 
 Same as roundtrip but with a SkeletonStore wired between reader and writer:
 
@@ -697,7 +697,7 @@ func roundtripWithSkeleton(t *testing.T, input string) string {
 }
 ```
 
-#### Translation Roundtrip Test
+#### Translation Roundtrip Test {#translation-roundtrip-test}
 
 Read, modify block targets, write, verify translated values appear:
 
@@ -710,7 +710,7 @@ func TestTranslation(t *testing.T) {
 }
 ```
 
-### What to Test
+### What to Test {#what-to-test}
 
 - **Byte-exact roundtrip**: Input == output when no translation is applied
 - **Skeleton byte-exact roundtrip**: Same, but with SkeletonStore wired
@@ -722,7 +722,7 @@ func TestTranslation(t *testing.T) {
 - **Subfilter roundtrip**: Embedded content survives extraction and
   reconstruction
 
-### Porting Okapi Tests
+### Porting Okapi Tests {#porting-okapi-tests}
 
 When migrating an Okapi filter, port its test inventory:
 
@@ -741,7 +741,7 @@ Okapi test patterns map to neokapi as:
 | `testOutput(input, gold)`       | Read + write + compare against expected output            |
 | `testDoubleExtraction(input)`   | Read, write, read again, compare blocks                   |
 
-## Reference Implementations
+## Reference Implementations {#reference-implementations}
 
 | Format                                      | Best for learning                                        | Key patterns                                                                 |
 | ------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -751,7 +751,7 @@ Okapi test patterns map to neokapi as:
 | **XLIFF** (`core/formats/xliff/`)           | Bilingual exchange formats                               | SkeletonStore (coalescing buffer in reader, `writeFromSkeleton` in writer), segment/target handling |
 | **Properties** (`core/formats/properties/`) | Line-oriented key-value formats                          | Line parsing, escape handling                                                |
 
-## Checklist
+## Checklist {#checklist}
 
 Before submitting a new format:
 

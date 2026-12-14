@@ -8,7 +8,7 @@ keywords: [freshness, composite ref, divergence, compare-and-swap, staleness, go
 
 # C-05: Freshness and the composite ref
 
-## Summary
+## Summary {#summary}
 
 For one synchronized stream, a **ref** answers how far what is held here sits
 from what is held there, on every axis at once, in one place:
@@ -26,7 +26,7 @@ Two unequal hashes carry no ordering, so a ref never claims one side is newer. I
 reports that governance moved and leaves the reconciliation to a caller who can
 ask a person.
 
-## Context
+## Context {#context}
 
 Governance and content move for different reasons and at different rates.
 Content changes continuously as work lands. The governing context, the terminology
@@ -41,9 +41,9 @@ freshness value there is no way for that caller to learn that what it read has
 since changed. The failure is silent, and the wording it settles on is only as
 good as the context it read at the start.
 
-## Decision
+## Decision {#decision}
 
-### One ref, four components, one comparison
+### One ref, four components, one comparison {#one-ref-four-components-one-comparison}
 
 ```go
 type Ref struct {
@@ -95,7 +95,7 @@ identities), which is what a side that has never synchronized holds. An empty
 identity compares as `unknown` rather than as different, so a missing ref costs
 one round trip and never a wrong answer.
 
-### There is one definition of each hash
+### There is one definition of each hash {#there-is-one-definition-of-each-hash}
 
 Two functions, and only two:
 
@@ -118,7 +118,7 @@ their coordinates. Where a surface needs to attribute a moved fingerprint, it
 does so by looking at what changed: a moved profile identity or revision points
 at `context`, otherwise at `terms`.
 
-### Compare-and-swap, per component
+### Compare-and-swap, per component {#compare-and-swap-per-component}
 
 A writer asserts only the component it owns: the component, the value it
 expects and the value found, and a mismatch is a conflict. Ordinary content
@@ -191,7 +191,7 @@ consequences, both intended:
   than on every answer from then on. A note repeated forever is a note a caller
   learns to skip.
 
-### Three consumers, one comparison
+### Three consumers, one comparison {#three-consumers-one-comparison}
 
 The comparison is made once, in the framework, and rendered by each surface:
 
@@ -227,7 +227,7 @@ Venues contribute their published refs to the framework's shared comparison.
 Keeping this comparison in one place prevents inconsistent results when a
 component is added.
 
-### Impact: freshness before a change
+### Impact: freshness before a change {#impact-freshness-before-a-change}
 
 The comparison above runs after a change: it reports that governance moved.
 **Impact** runs the same resolution before a change is made. For a proposed
@@ -260,7 +260,7 @@ constraints bind at points (#4054); every venue answers it as not evaluable.
 Impact is one of the navigation questions of
 [C-06](c-06-retrieval.md#navigating-the-graph).
 
-### Streams
+### Streams {#streams}
 
 A ref belongs to a stream, and the default stream is `"main"`, spelled in the
 framework because the framework cannot reach the recipe vocabulary that also
@@ -268,7 +268,7 @@ spells it, with the two asserted equal where both are in scope. A project that
 binds no venue has one stream and no ref, which is the ordinary local case: there
 is nothing to be behind.
 
-## Consequences
+## Consequences {#consequences}
 
 - Governance changes are observable without a round trip or a monotonic cursor.
 - A writer can protect a governance write without blocking on content traffic,
@@ -277,7 +277,7 @@ is nothing to be behind.
 - Adding a component is a change in exactly two places, the struct and the
   comparison, because nothing else re-implements either.
 
-## See also
+## See also {#see-also}
 
 - [C-02: Coordinates and governance](c-02-coordinates-and-governance.md): the
   governance point the staleness gate resolves at.

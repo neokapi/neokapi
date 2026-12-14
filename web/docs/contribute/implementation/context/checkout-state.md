@@ -10,7 +10,7 @@ keywords: [checkout state, data root, checkout.json, state relink, state import,
 How kapi keeps a checkout's own state under the data root. Parent AD:
 [C-01](/contribute/architecture/context/c-01-project-model#a-checkouts-own-state).
 
-## The key
+## The key {#the-key}
 
 kapi keeps a checkout's state under the data root (`core/dataroot`), in
 `checkouts/<key>/`, and reads no state from inside a checkout.
@@ -29,7 +29,7 @@ a repository cloned where a project used to live starts with no state, and two
 checkouts of one project keep separate state. `checkout.json` beside the state
 records the location and the identity.
 
-## Moves, copies and remounts
+## Moves, copies and remounts {#moves-copies-and-remounts}
 
 - **A checkout renamed or moved on its volume** keeps its identity. When no state
   exists for its new location and a record has its identity and a location that
@@ -55,7 +55,7 @@ records the location and the identity.
   directory `kapi state path` printed) is the checkout's by its key alone, and
   kapi writes the record on first use.
 
-## When the directory is created
+## When the directory is created {#when-the-directory-is-created}
 
 kapi creates a checkout's state directory and its record when it first has
 state to keep for the checkout: the store, the parse cache, or the fact that a
@@ -66,7 +66,7 @@ open the store, because the project's terms, voice profiles and content memory
 are reached through it and its projection is in the state directory, so
 they create it on a checkout that has none.
 
-## One-time notices
+## One-time notices {#one-time-notices}
 
 The one-time notices (state recorded for another folder at the location, state
 an earlier kapi left in the checkout) are recorded in `checkout.json` as given
@@ -86,7 +86,7 @@ there, and kapi takes the plan only while it still digests to what the dialog
 showed (`host.App.ApplyCheckoutStateTransfer`). Closing the dialog records the
 lines as given.
 
-## Import and relink
+## Import and relink {#import-and-relink}
 
 `kapi state import` takes the state an earlier kapi left inside a checkout's
 `.kapi/` (the vault, the sync state, the saved filters, and the places earlier
@@ -130,7 +130,7 @@ so nothing a repository tracks there is read as kapi's. The walk that rejects
 a link or an irregular file (`Layout.CheckState`) applies to the committed
 sources kapi still reads under `.kapi/`.
 
-## The parse cache
+## The parse cache {#the-parse-cache}
 
 The parse cache is the one part of the state a CI job carries between runs.
 `host.ParseCacheDir` names its directory for every reader and writer:
@@ -145,7 +145,7 @@ modification time stand for the content only in the checkout that recorded
 them, and an entry whose recorded files no longer match their digests is
 discarded and parsed again.
 
-## Extraction bookkeeping
+## Extraction bookkeeping {#extraction-bookkeeping}
 
 `work/cache/extractions/<batch-id>/manifest.yaml` in the state directory
 records each `kapi extract` run
@@ -155,7 +155,7 @@ bilingual format version and the skeleton filenames. The batch id is stamped in
 each emitted bilingual file so `kapi merge` resolves a returning file back to
 the right extraction without guessing from its name.
 
-## The freshness ref and its cache
+## The freshness ref and its cache {#the-freshness-ref-and-its-cache}
 
 The ref [C-05](/contribute/architecture/context/c-05-freshness) describes is
 `core/ref.Ref`. Where each part of it lives:

@@ -61,7 +61,7 @@ reporting on GitHub and GitLab:
   caption="Produce and gate from your own CI, or let the server do both with no pipeline at all."
 />
 
-## The contract
+## The contract {#the-contract}
 
 A pipeline needs three commands and their exit codes:
 
@@ -75,7 +75,7 @@ Work waiting for review exits `0`. Add the gate to merge-request pipelines and
 a quality regression cannot merge. Day-to-day drift goes to review, and builds
 keep passing.
 
-## The surfaces
+## The surfaces {#the-surfaces}
 
 | Surface | How it runs | Guide |
 |---|---|---|
@@ -84,7 +84,7 @@ keep passing.
 | Any container runner | `ghcr.io/neokapi/kapi` (cosign-signed; the server-sync plugin is preinstalled, so `kapi up` / `push` / `pull` work out of the box) and the CLI directly; the exit codes above are the contract | this page |
 | No pipeline | The forge connector / Bowrain GitHub App: the server converges on every push to the tracked branch and delivers the results back as one PR/MR | [The Bowrain GitHub App](/cli/ci/github-app) |
 
-## Which to use when
+## Which to use when {#which-to-use-when}
 
 - **You own the repository's CI** and want control over triggers, delivery and
   gating: use `kapi-action` on GitHub or `kapi-components` on GitLab. Each job
@@ -96,7 +96,7 @@ keep passing.
   server-side with the [forge connector or the Bowrain GitHub App](/cli/ci/github-app).
   The server catches up on every push and delivers a pull request back.
 
-## Authenticating a runner
+## Authenticating a runner {#authenticating-a-runner}
 
 Mint a CI token once, from an authenticated machine:
 
@@ -134,7 +134,7 @@ What a job needs beyond the server token depends on its venue:
   `kapi pull` first and needs the server token. See
   [Gate governed terms in CI](/cli/use-cases/brand-terminology-ci).
 
-## Next
+## Next {#next}
 
 - [GitHub Actions](/cli/use-cases/github-actions): the deep guide: setup, catch-up, gates, sync, reusable workflows
 - [GitLab CI](/cli/ci/gitlab): the `up` and `check` components against a Bowrain server

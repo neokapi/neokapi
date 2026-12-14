@@ -35,7 +35,7 @@ when the gate fails, so CI or an assistant's fix-loop catches the regression.
   outdatedNote="The recording grades findings as critical or major. kapi check now marks each finding FAILS or REPORTS."
 />
 
-## Deterministic rules
+## Deterministic rules {#deterministic-rules}
 
 By default, in `rules` mode, the `qa` tool runs a battery of
 deterministic rules over each block, comparing source and target. It needs no
@@ -85,7 +85,7 @@ differently across a batch (`--check-target-inconsistency`). Terminology has
 its own validator, `term-check`. The full set is in the
 [Tool Reference](/tools).
 
-## LLM-assisted review
+## LLM-assisted review {#llm-assisted-review}
 
 Where the deterministic rules catch the mechanical errors, running `qa` with an
 LLM `--provider` uses that [LLM provider](/framework/translation) to assess
@@ -102,7 +102,7 @@ recipe and set `provider:` on its `qa` step.
 kapi run translate-qa -i app.xliff --target-lang fr
 ```
 
-## Findings travel with the block
+## Findings travel with the block {#findings-travel-with-the-block}
 
 Both kinds of check emit the same `core/check.Finding`, recorded as a stand-off
 overlay anchored to the offending runs, as described under
@@ -111,7 +111,7 @@ overlay anchored to the offending runs, as described under
 results use the same channel, so one downstream consumer (a report, an editor
 view, a CI gate) reads every kind of finding from one place.
 
-## Related reading
+## Related reading {#related-reading}
 
 - [Tools](/framework/tools): how a check fits the tool model.
 - [Tool Reference](/tools): the generated list of check tools and their parameters.

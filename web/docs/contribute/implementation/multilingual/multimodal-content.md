@@ -12,7 +12,7 @@ refinement, and vision. The content-model anchors are
 temporal `TimingAnnotation`, a spatial `GeometryAnnotation`, and a recognition
 `Origin` (OCR/ASR, with confidence).
 
-## Two axes of adaptation
+## Two axes of adaptation {#two-axes-of-adaptation}
 
 Every image / audio / video asset can be adapted two ways, and both are
 first-class:
@@ -27,7 +27,7 @@ first-class:
   writers are passthrough sinks that emit the (replacement) bytes. The engine
   does **not** synthesize translated media: no TTS or re-encode in core.
 
-## Readers, writers, round-trip
+## Readers, writers, round-trip {#readers-writers-round-trip}
 
 | Format | Reader emits | Writer | Round-trip |
 |---|---|---|---|
@@ -40,7 +40,7 @@ The `srt` reader populates the canonical `TimingAnnotation` as well as
 `Properties["timecode"]`. The `video` reader degrades to opaque Media, without
 an error, when no ffmpeg/av engine is resolvable.
 
-## Flows
+## Flows {#flows}
 
 Built-in flows (`host/flowdef.BuiltInFlows`) compose the existing tools; the
 reader/writer are run-time bindings (E-04), so a flow is just the tool chain:
@@ -54,7 +54,7 @@ reader/writer are run-time bindings (E-04), so a flow is just the tool chain:
 kapi run video-to-subtitles -i talk.mp4 -o talk.fr.vtt --target-lang fr
 ```
 
-## LLM refinement
+## LLM refinement {#llm-refinement}
 
 `media-refine` (`core/ai/tools/media_refine.go`) is a confidence-gated
 source-transform: low-confidence recognized units are re-read by a configurable
@@ -63,7 +63,7 @@ multimodal LLM over a bounded media slice (`ImageSlicer`, `AudioCutter`,
 (`Engine` names the producing LLM, `Reference` keeps the prior recognizer) and a
 `kapi-needs-review` flag when the LLM diverges from the original guess.
 
-## Desktop viewing (kapi-desktop)
+## Desktop viewing (kapi-desktop) {#desktop-viewing-kapi-desktop}
 
 The `DocumentViewer` renders **Structure** (role/reading-order tree) and
 **Layout** (page-scaled bounding boxes) for geometry-bearing sources. The

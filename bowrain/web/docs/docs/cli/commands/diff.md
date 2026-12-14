@@ -13,13 +13,13 @@ server is configured) the number of remote changes available to pull.
 Without a server, `kapi diff` compares against the local sync cache, so it
 works offline.
 
-## Usage
+## Usage {#usage}
 
 ```bash
 kapi diff [paths...] [flags]
 ```
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Summarize all local changes since the last push or pull
@@ -46,7 +46,7 @@ Use --verbose to see changed block ids/keys.
 With `--verbose`, each changed block is listed under its file with a change
 sigil (`+` added, `~` changed, `-` removed) and a source preview.
 
-## Options
+## Options {#options}
 
 | Flag        | Description                                       |
 | ----------- | ------------------------------------------------- |
@@ -61,7 +61,7 @@ Output format and color come from the shared global flags:
 | `--jq <expr>`                   | Filter JSON output through a jq expression |
 | `--color <auto\|always\|never>` | Colorize JSON output                       |
 
-## How it works
+## How it works {#how-it-works}
 
 1. Resolve the project by walking up from the current directory to the `kapi.yaml`
    recipe (run `kapi init` first if none is found).
@@ -75,12 +75,12 @@ Output format and color come from the shared global flags:
 Block identity is derived from the block's id/key and source content, so the
 report lists only blocks whose content changed.
 
-## Exit codes
+## Exit codes {#exit-codes}
 
 - `0`: the diff was produced (whether or not changes were found).
 - `1`: an error occurred (no project, server unavailable, and so on).
 
-## Related commands
+## Related commands {#related-commands}
 
 - [`kapi status`](/cli/commands/status): coverage, ship standing, and the server delta.
 - [`kapi pull`](/cli/commands/pull): fetch remote changes.

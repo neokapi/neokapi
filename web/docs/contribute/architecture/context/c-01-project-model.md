@@ -8,7 +8,7 @@ keywords: [kapi project, kapi.yaml, .kapi, YAML recipe, project model, context, 
 
 # C-01: The project model
 
-## Summary
+## Summary {#summary}
 
 A kapi project is a folder with a `kapi.yaml` recipe at its root. The recipe
 holds the user's declarative intent: the project's identity, its content
@@ -31,7 +31,7 @@ A `ProjectContext` resolves the recipe into a runtime configuration, and a
 `Store` interface gives tools random-access storage beside the streaming
 pipeline.
 
-## Context
+## Context {#context}
 
 Real work persists more than an in-flight stream of parts. Targets are added
 over time, per locale. Several tools contribute independent annotation layers.
@@ -51,9 +51,9 @@ single-file `.kpz` parcel carries the same state losslessly
 `.kpz` goes to a reviewer ([M-01](../multilingual/m-01-bilingual-interop.md)).
 You open a parcel into a project, work in the folder, and pack it to ship.
 
-## Decision
+## Decision {#decision}
 
-### Project layout
+### Project layout {#project-layout}
 
 ```
 my-app/
@@ -101,7 +101,7 @@ Each zone has one owner:
 Shared reader filters are a project setting in the context store. Flow files sit in the committed
 directory `flows_dir:` names ([E-04](../engine/e-04-flows-and-io-binding.md)).
 
-### A checkout's own state
+### A checkout's own state {#a-checkouts-own-state}
 
 The state directory's key is a hash of the checkout's resolved location and the
 operating system's identity for its root folder (device, inode and birth time
@@ -124,7 +124,7 @@ workspace.
 The key, rename handling, notices, relink rules and the parse cache CI carries
 between runs are in [Checkout state](../../implementation/context/checkout-state.md).
 
-### How a project is created
+### How a project is created {#how-a-project-is-created}
 
 `kapi init` scans the directory, honouring every `.gitignore` and skipping
 hidden, dependency, vendored and build directories, and writes a recipe with a
@@ -137,7 +137,7 @@ is a translation and is left out. Each collection carries a comment stating
 what it matched. On a project that has a recipe, `kapi init` leaves the
 collections alone and reports the content no collection reads yet.
 
-### The recipe
+### The recipe {#the-recipe}
 
 The recipe is a YAML document parsed into a `KapiProject`:
 
@@ -223,7 +223,7 @@ Discovery walks up from the current directory to the first file named exactly
 `kapi.yaml`. `-p <path>` overrides it, and
 `KAPI_NO_PROJECT=1` opts out.
 
-### Writing the recipe
+### Writing the recipe {#writing-the-recipe}
 
 Every write to `kapi.yaml` goes through one save that holds the file's lock and
 writes only while the file still holds what it was read from; otherwise it
@@ -232,7 +232,7 @@ checks and writes under that lock, and a single-field setter edits the YAML in
 place, keeping comments, blank lines and key order. A `recipe` operation in a `kapi apply` change set uses the same setter, so a
 person, an agent and the desktop edit the recipe under one rule.
 
-### Project identity
+### Project identity {#project-identity}
 
 `id:` is the stable project identity; `name:` is an editable label. `kapi init`
 mints the id from a cryptographic random source alone: `prj_` and
@@ -261,7 +261,7 @@ it is. A checkout never mints a second identity for a project that has
 one. When a checkout creates the venue project itself, it sends its identity,
 which the venue keeps as the key.
 
-### Content paths
+### Content paths {#content-paths}
 
 Each content item's `path` is a doublestar glob, so one item covers a directory
 of mixed content with the format detected per file. A collection's `base` is
@@ -272,7 +272,7 @@ source tree under it. A target that resolves outside the project is refused at
 load. The token list is in the
 [project file reference](/reference/project-file#source-and-target-paths).
 
-### Recipe extension mechanism
+### Recipe extension mechanism {#recipe-extension-mechanism}
 
 The project, its defaults, each collection and each content item capture
 unknown keys in an inline map. A layer built on the framework registers a typed
@@ -291,7 +291,7 @@ The framework's venue client registers one collection-scoped key,
 `preview`, naming where a collection's strings can be read in place. It is
 stored on the collection's context entry and folded into that entry's hash.
 
-### Converging somewhere else
+### Converging somewhere else {#converging-somewhere-else}
 
 The framework defines the sync wire and a client for it, and no venue key of
 its own. A layer that adds a server registers a project-scoped extension marked
@@ -308,7 +308,7 @@ effect only for a pusher who may manage the project and otherwise stands as a
 suggestion. Every change needs that permission, whichever way it moves a
 setting.
 
-### Content collections
+### Content collections {#content-collections}
 
 A collection lists the source patterns kapi extracts from and the reader for
 each. Extracted blocks flow through the project's executor, and block state
@@ -318,7 +318,7 @@ paths on stdin and reads NDJSON block records from stdout. kapi runs the
 command verbatim from the project root, which is why the exec class needs
 explicit consent ([E-06](../engine/e-06-execution-trust.md)).
 
-### The store interface
+### The store interface {#the-store-interface}
 
 Flows and tools read and write blocks and overlays through the `Store` and
 its sessions. A session holds the transaction scope, and each provider reports
@@ -334,7 +334,7 @@ boundary; tools never commit or roll back. Term enforcement, multi-pass
 statistics and whole-store checks take this path. The interface listings are in
 [kapi.yaml project file](../../implementation/context/kapi-project-file.md#runtime-projectcontext-and-the-store).
 
-### ProjectContext
+### ProjectContext {#projectcontext}
 
 A `ProjectContext` joins the static recipe to the live
 runtime, and every consumer in project mode builds one. It resolves the source
@@ -357,7 +357,7 @@ the measurement paths (coverage, status, the review queue, the bilingual
 checks). A measurement that ignored it would count a different set of units
 than the run produced.
 
-## Consequences
+## Consequences {#consequences}
 
 - Re-running a flow translates only blocks whose source hash is not already
   recorded for the target locale.
@@ -370,7 +370,7 @@ than the run produced.
   runner never inherit another checkout's vault or sync position by accident.
 - Two concurrent writers of the recipe cannot both succeed from one read.
 
-## See also
+## See also {#see-also}
 
 - [C-02: Coordinates and governance](c-02-coordinates-and-governance.md): the
   point content sits at and the governance that applies there.

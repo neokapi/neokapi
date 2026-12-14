@@ -10,7 +10,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # E-01: The processing engine
 
-## Summary
+## Summary {#summary}
 
 Content is processed by a channel-based streaming pipeline. Each tool runs in
 its own goroutine; tools are connected by buffered channels that provide
@@ -21,7 +21,7 @@ declared as a graph of nodes and edges or as a list of steps, and it runs as an
 ordered chain of tools: the host that loads a definition derives that order,
 and a parallel stage inside the chain admits a bounded number of Parts.
 
-## Context
+## Context {#context}
 
 Go's goroutines and channels make it natural to structure a pipeline as
 concurrent stages connected by typed channels. Such a pipeline mixes CPU-bound
@@ -34,9 +34,9 @@ It must also support both declarative authoring (a visual flow editor,
 human-readable YAML) and programmatic construction (the Go library) from one
 data model.
 
-## Decision
+## Decision {#decision}
 
-### Channel-based pipeline
+### Channel-based pipeline {#channel-based-pipeline}
 
 Content flows through a channel-based concurrent pipeline:
 
@@ -64,7 +64,7 @@ Blocks contain translatable content, Data carries structural markup, Layers
 group nested content, Media holds binary assets. Tools declare which resource
 types they handle; the rest pass through unchanged.
 
-### Executor
+### Executor {#executor}
 
 `flow.DefaultExecutor` orchestrates tool chains using the goroutine-per-tool
 model:
@@ -90,7 +90,7 @@ executor := flow.NewExecutor(
 backstop for a run ([E-03](e-03-tool-system.md)); it is dev/test tooling and is
 off unless a caller enables it.
 
-### Parallel block processing
+### Parallel block processing {#parallel-block-processing}
 
 For IO-bound tools (LLM translation, remote checks), sequential per-part
 processing underutilizes throughput. `tool.ParallelBlockTool` runs the block
@@ -145,7 +145,7 @@ translation and entity extraction have their own batching and concurrency
 settings. A declared default therefore widens the plain `BaseTool` steps that
 share a flow with an LLM-backed tool.
 
-### Batch executor
+### Batch executor {#batch-executor}
 
 `flow.BatchExecutor` processes multiple pre-read files through a tool chain with
 configurable file-level concurrency:
@@ -164,7 +164,7 @@ leakage between concurrent documents. Results are returned in input file order
 regardless of completion order. Collectors are called with mutex protection for
 thread-safe aggregation across files.
 
-### Concurrency layering
+### Concurrency layering {#concurrency-layering}
 
 Each execution surface has its own concurrency control:
 
@@ -187,7 +187,7 @@ content is supplied, with a streaming skeleton only when the writer streams too.
 The bounds count Parts, so a single large Block or a retained skeleton can still
 dominate memory.
 
-### The write stage
+### The write stage {#the-write-stage}
 
 A file run ends in the format writer, and the writer's bytes reach the file
 through the **file home** of the change contract
@@ -214,7 +214,7 @@ writes nothing and prints the change set the run would apply
 change service commits through, so a flow and a change set writing one file
 take turns under one lock.
 
-### Collectors and streaming collectors
+### Collectors and streaming collectors {#collectors-and-streaming-collectors}
 
 Collectors aggregate results across documents (word counts, check reports, term
 lists). They implement `Collect(ctx, item, parts)`, called after each document
@@ -232,7 +232,7 @@ the inner tool so a send the inner tool does not guard still completes, and
 both are joined before the wrapper returns. A cancelled context surfaces as the
 context error when the inner tool reports none.
 
-### Flow tracing and visualization
+### Flow tracing and visualization {#flow-tracing-and-visualization}
 
 `flow.TraceRecorder` captures timestamped events during flow execution.
 `flow.TracingTool` wraps each tool in the chain and records enter/exit events
@@ -249,7 +249,7 @@ particles moving through nodes, channel fill indicators, and worker lane
 separation for parallel tools. The playback engine supports variable-speed replay
 and seeking.
 
-### Observation seam
+### Observation seam {#observation-seam}
 
 Tracing to a file is one consumer of a more general seam. `core/observe`
 defines a `Tracer` / `Span` interface with a no-op default and no dependency on
@@ -263,7 +263,7 @@ the same seam ([E-07](e-07-model-providers.md)). One span per tool rather than
 per Part keeps the cost proportional to the handful of tools a flow has, not the
 thousands of Parts it moves.
 
-### Flow definitions
+### Flow definitions {#flow-definitions}
 
 `flow.FlowDefinition` is a JSON/YAML-serializable struct that captures a flow
 graph (nodes + edges) and the tool configurations needed to reconstruct a
@@ -322,7 +322,7 @@ files on disk, distinguished by source:
 A project's own named flows are declared in its recipe's `flows:` block rather
 than stored as files ([E-04](e-04-flows-and-io-binding.md)).
 
-### Steps-based YAML format
+### Steps-based YAML format {#steps-based-yaml-format}
 
 A human-friendly steps format is the primary authoring surface for flows in YAML
 ([E-03](e-03-tool-system.md)):
@@ -351,7 +351,7 @@ The steps carry only the composition. A flow's source and sink are bindings
 resolved at invocation (file, the project store, a `.kpz`, interchange, or none;
 [E-04](e-04-flows-and-io-binding.md)) rather than fields of the flow document.
 
-### Fan-out and batching
+### Fan-out and batching {#fan-out-and-batching}
 
 `tool.Tee()` is a channel helper for a Go caller: it forwards the same Part
 pointer to every output channel, takes backpressure from each receiver, and
@@ -366,7 +366,7 @@ through at once, ahead of any blocks it holds. Grouping blocks into one request
 for batch-capable remote APIs and LLM prompts happens inside the tools that call
 them ([M-05](../multilingual/m-05-prompts-and-batching.md)).
 
-### Script step
+### Script step {#script-step}
 
 The `script` tool runs user-provided JavaScript (ES5) via the goja runtime. Each
 tool instance owns its own `goja.Runtime`, which is safe because `ToolFactory`
@@ -375,7 +375,7 @@ and `log()` for filtering and transforming parts: lightweight custom
 transformations without Go code. `script` is in the **exec class**: a recipe
 cannot arm it silently ([E-06](e-06-execution-trust.md)).
 
-### Terminology: Okapi → neokapi
+### Terminology: Okapi → neokapi {#terminology-okapi--neokapi}
 
 For readers familiar with the Okapi Framework, the engine maps to Okapi concepts
 as follows:
@@ -392,7 +392,7 @@ as follows:
 | Code                            | Run                        |
 | StartSubDocument/StartSubFilter | Child Layer                |
 
-## Consequences
+## Consequences {#consequences}
 
 - Each tool runs concurrently; multi-core CPUs are utilized within a single
   document's pipeline.
@@ -420,7 +420,7 @@ as follows:
   and the YAML share one graph representation, and what runs is the ordered
   chain a host derives from it.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): the Part types that stream
 - [E-02: The format system](e-02-format-system.md): readers that emit Parts, writers that consume them

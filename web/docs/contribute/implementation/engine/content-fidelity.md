@@ -23,7 +23,7 @@ on (`RoleCode`, `RoleFormula`, `RoleCaption`, … in `core/model/structure.go`)
 already exist; what a format adds is a reader that *uses* them to emit content
 that would otherwise be carried only as skeleton bytes.
 
-## The surfacing toggle: an inverted private field
+## The surfacing toggle: an inverted private field {#the-surfacing-toggle-an-inverted-private-field}
 
 A surfacing-capable config carries one boolean whose **zero value means
 surfacing is ON**. The field is private and inverted so the rich default falls
@@ -58,7 +58,7 @@ func (c *Config) Reset() {
 }
 ```
 
-## The getter / setter / ApplyMap / schema quartet
+## The getter / setter / ApplyMap / schema quartet {#the-getter--setter--applymap--schema-quartet}
 
 The private field is exposed through four coordinated surfaces. Keep the names
 and the public key (`extract_non_translatable_content`, positive sense)
@@ -105,7 +105,7 @@ generated `/reference/formats` page and to schema-driven config UIs, with
 }),
 ```
 
-## The duck-typed extension point
+## The duck-typed extension point {#the-duck-typed-extension-point}
 
 There is no `format.DataFormatConfig` method for surfacing; it is an optional
 capability discovered structurally. Any consumer that needs to force the toggle
@@ -130,7 +130,7 @@ exactly `SetExtractNonTranslatableContent(bool)` (no more, no less) is therefore
 the contract a new surfacing format must honor to participate in parity (see
 [A-02: Parity Testing](/contribute/architecture/assurance/a-02-parity)).
 
-## Channel 1: renderable content as a non-translatable Block
+## Channel 1: renderable content as a non-translatable Block {#channel-1-renderable-content-as-a-non-translatable-block}
 
 Content that is *rendered* in the document but must not be translated (alt-text,
 code, captions, formulas, do-not-translate strings, config-excluded values) is
@@ -179,7 +179,7 @@ equation is written back through a **sub-skeleton**. See
 [OMML Math Conversion](/contribute/implementation/multilingual/omml-math) for the
 formula-specific surfacing and its byte-exact splice.
 
-### A stored value beside its display
+### A stored value beside its display {#a-stored-value-beside-its-display}
 
 A spreadsheet value cell stores a number and shows it through a number format:
 a date is a serial day count, a percentage a fraction, a price a bare decimal.
@@ -222,7 +222,7 @@ placeholder, conditions and the positive;negative;zero;text sections, in an
 invariant en-US rendering. A code it cannot render, or a value the code cannot
 show, leaves the display equal to the stored value.
 
-## Channel 2: comments and metadata as Data or a note
+## Channel 2: comments and metadata as Data or a note {#channel-2-comments-and-metadata-as-data-or-a-note}
 
 Context that is *about* the content rather than rendered alongside it (authoring
 comments, reviewer notes, developer metadata) surfaces through the second
@@ -255,7 +255,7 @@ func (b *Block) AddNote(n *NoteAnnotation)
 Choose Data for document-level or free-standing context, and a `NoteAnnotation`
 when the context belongs to one block.
 
-## Composing formats: opt the inner reader out
+## Composing formats: opt the inner reader out {#composing-formats-opt-the-inner-reader-out}
 
 A format that *composes* another reader inherits that reader's surfacing default.
 When the composed reader's notion of "non-translatable content" is wrong for the
@@ -285,7 +285,7 @@ The outer format may still offer its own positive toggle to the user
 two concerns are decoupled, and the embedded reader stays non-surfacing
 regardless.
 
-## Parity safety of the carriers
+## Parity safety of the carriers {#parity-safety-of-the-carriers}
 
 The canonical parity projection (okapi-bridge `parity/normalize.go`, `CanonicalPart` /
 `Canonicalize`) compares only part type, identity, `Translatable`, and rendered
@@ -300,7 +300,7 @@ force-off neutralizes: with surfacing off, the extra parts are not emitted and
 the stream matches byte-for-byte. This is why a surfacing format *must* wire the
 setter rather than emitting unconditionally.
 
-## Checklist for a new surfacing format
+## Checklist for a new surfacing format {#checklist-for-a-new-surfacing-format}
 
 1. Add a private inverted field `disableNonTranslatableContent bool`; leave its
    zero value (surfacing ON) and pin it in `Reset()` for documentation.
@@ -322,7 +322,7 @@ setter rather than emitting unconditionally.
    (b) `SetExtractNonTranslatableContent(false)` yields the opaque,
    bridge-identical stream.
 
-## Related
+## Related {#related}
 
 - [E-02: The format system](/contribute/architecture/engine/e-02-format-system): the parent decision (reader output policy), the reader and writer contracts, and the skeleton store.
 - [F-02: Content Model](/contribute/architecture/foundations/f-02-content-model): `Block`, `Translatable`, and the semantic-role taxonomy this note leans on.

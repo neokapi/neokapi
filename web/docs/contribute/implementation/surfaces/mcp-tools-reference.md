@@ -105,7 +105,7 @@ for analyzer scope and timing boundaries.
 | `detect_format`, the listing and flow verbs | `kapi/mcptools/tools.go` |
 | `review_queue`, `review_block` | `kapi/mcptools/review.go`, with the read in `host/reviewblock.go` |
 
-## Curation
+## Curation {#curation}
 
 `host/mcp_tools.go` projects registry tools into MCP tools by rendering their
 `ComponentSchema` as the input schema, plus a required `text` and an optional
@@ -123,7 +123,7 @@ caller-supplied commands and JavaScript, and are withheld even under
 different decisions, and bundling them would make the first silently grant the
 second. `host/mcp_tools_curation_test.go` asserts this.
 
-## Resources as well as tools
+## Resources as well as tools {#resources-as-well-as-tools}
 
 `registerContextResources` (`host/mcp_context.go`) registers the two
 `context://` addresses as **resource templates**, both with one handler: the URI
@@ -145,7 +145,7 @@ which tools a caller may *run*, not what it may *read*. The tool sets do: the
 two templates belong to the writing set, so a server that does not serve it
 answers no `context://` read.
 
-## Result shapes
+## Result shapes {#result-shapes}
 
 Handlers return typed Go structs, which the SDK serializes into the result's
 `structuredContent` and mirrors as JSON text content. The struct is the schema:
@@ -217,7 +217,7 @@ The tool sets are `mcpToolSets` in `host/mcp_sets.go`. `pruneMCPToolSets`
 removes each tool that no selected set lists, so `apply_edits`, which the
 writing and review sets both list, is served when either is.
 
-## The surface is a contract
+## The surface is a contract {#the-surface-is-a-contract}
 
 `kapi/cmd/kapi/mcp_snapshot_test.go` snapshots every tool name and input schema
 to `testdata/mcp_tools.golden.json`, and every resource address and mime type to

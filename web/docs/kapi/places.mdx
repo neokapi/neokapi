@@ -17,7 +17,7 @@ for Norway applies to the Oslo campaign.
 This guide uses the KapiMart sample. Kapi Desktop opens it with **Try the
 sample**. Run the commands in the sample's folder.
 
-## Look a place up
+## Look a place up {#look-a-place-up}
 
 A geo axis takes **place ids**. The built-in places are the world, the UN
 regions, every country and every country's subdivisions (counties, states,
@@ -39,7 +39,7 @@ Each line shows the id, the name, the type and the path from the world down.
 declared in the sample's recipe. `--within <id>` lists the places directly
 below one place. `--json` prints the result as JSON.
 
-## Declare your own places
+## Declare your own places {#declare-your-own-places}
 
 A city, a neighbourhood or a sales territory is a place you declare under
 `places:` in `kapi.yaml`. Each place either **sits within** places or **is
@@ -105,7 +105,7 @@ a `territory`. `refs` records the place's ids in Wikidata, GeoNames and
 similar gazetteers. The [project file reference](/reference/project-file#places)
 lists every key.
 
-## Make the market a geo axis
+## Make the market a geo axis {#make-the-market-a-geo-axis}
 
 Name the axis under `axes:` and give it `kind: geo`. Its values are then
 place ids, and kapi checks each value when it loads the recipe:
@@ -121,7 +121,7 @@ axes:
     unit: years
 ```
 
-## Put content at a place
+## Put content at a place {#put-content-at-a-place}
 
 A collection sits at a market the way it sits at a brand. The sample's Oslo
 youth campaign is for readers aged 13 to 17 in Oslo. Its pick-up page is
@@ -165,7 +165,7 @@ nordics       Nordics       territory      world › europe › northern-europe 
 oslo          Oslo          locality       world › europe › northern-europe › no › no-03 › oslo
 ```
 
-## Keep a rule for Norway
+## Keep a rule for Norway {#keep-a-rule-for-norway}
 
 In Norway the address form has a field for the county. In other markets it
 has a field for a state or province. Record a note from the store's strings and place it in
@@ -198,7 +198,7 @@ kapi context review --keep 0q9cg2vjqx --widen-to channel
 Your ids will differ. `kapi context review` lists the open suggestions and
 their ids.
 
-## Check the rule at the Oslo content
+## Check the rule at the Oslo content {#check-the-rule-at-the-oslo-content}
 
 Print what applies to the campaign's page:
 
@@ -227,7 +227,7 @@ Keep as it is in this file:
 - "State / Province" is correct here; do not rename it to "County". That rename holds only in campaigns/oslo/en/.
 ```
 
-## See it on the map
+## See it on the map {#see-it-on-the-map}
 
 Open the sample in Kapi Desktop, choose **Explore** in the Context hub, and
 open **Map**. The map opens on the narrowest region, country or place made of
@@ -251,7 +251,7 @@ the same area as a small one. [Explore your
 context](/kapi/desktop/recipes/explore-your-context) covers the rest of the
 view.
 
-## Next steps
+## Next steps {#next-steps}
 
 - [Project file reference](/reference/project-file#places): every key of
   `places:`, and the errors a recipe load reports.

@@ -7,7 +7,7 @@ sidebar_position: 3
 
 Check, clean and prepare source-language content before a run translates it into every target language. kapi runs these checks locally and in CI.
 
-## Why fix the source first
+## Why fix the source first {#why-fix-the-source-first}
 
 A misspelled term, an inconsistent placeholder format or a missing sentence boundary in the source reappears in every target language. A fix in the source is one fix instead of one per language.
 
@@ -19,7 +19,7 @@ Common source problems:
 - **Length problems**: strings too long for UI constraints
 - **Missing translations**: source strings without corresponding target entries
 
-## Checks on Source Content
+## Checks on Source Content {#checks-on-source-content}
 
 Run quality checks directly on source files without any server connection:
 
@@ -34,7 +34,7 @@ kapi check src/locales/en/ --termstore product-terms
 kapi xml-validation -i src/locales/en/
 ```
 
-### Built-In Rules
+### Built-In Rules {#built-in-rules}
 
 The `qa` tool validates:
 
@@ -48,9 +48,9 @@ The `qa` tool validates:
 | `patterns`     | Custom regex patterns (for example brand name capitalization)  |
 | `characters`   | Invalid or unexpected Unicode characters                       |
 
-## Example Flows for Source Prep
+## Example Flows for Source Prep {#example-flows-for-source-prep}
 
-### Term Consistency Check
+### Term Consistency Check {#term-consistency-check}
 
 Create `flows/source-checks.yaml`, with `flows_dir: flows` in `kapi.yaml`:
 
@@ -93,7 +93,7 @@ kapi check src/locales/en/*.json --target src/locales/fr/app.json \
 The command exits non-zero when a finding fails; advisory findings are
 reported and fail nothing.
 
-### Scoping and Content Stats
+### Scoping and Content Stats {#scoping-and-content-stats}
 
 Before starting a project, analyze the source content:
 
@@ -105,7 +105,7 @@ kapi inspect --stats src/locales/en/*.json
 kapi up --plan
 ```
 
-### Cleanup
+### Cleanup {#cleanup}
 
 `case-transform` normalizes the source; `whitespace-correct` tidies the target
 against it, so it runs after a target exists. Step config keys are camelCase,
@@ -130,9 +130,9 @@ steps:
       remove_zero_width_chars: true
 ```
 
-## CI Integration
+## CI Integration {#ci-integration}
 
-### Pre-Push Check Gate
+### Pre-Push Check Gate {#pre-push-check-gate}
 
 Add the source checks to your CI pipeline so content that fails validation is never pushed to the server. Declare local automation rules at the top level of your `kapi.yaml` recipe:
 
@@ -147,7 +147,7 @@ automations:
           fail_on_error: true
 ```
 
-### GitHub Actions
+### GitHub Actions {#github-actions}
 
 Run the source checks on every pull request that modifies content files:
 
@@ -179,7 +179,7 @@ jobs:
 
 This catches source-language issues at the PR stage, before they propagate to translations.
 
-## Related
+## Related {#related}
 
 - [Flows](/cli/flows/overview): available tools and flow configuration
 - [Terms](https://neokapi.github.io/framework/terminology): managing terms stores

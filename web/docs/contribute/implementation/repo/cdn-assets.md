@@ -26,7 +26,7 @@ The CDN bucket + distribution are provisioned by bowrain-infra (`modules/cdn`,
 instantiated in the `50-edge` layer); CORS and the immutable cache behavior are defined
 there, not in this repo.
 
-## Opt-in by design
+## Opt-in by design {#opt-in-by-design}
 
 Everything here is **inert until configured**. The site reads the CDN origin
 from a build-time env var, `DOCS_CDN_URL`, surfaced to the frontend as the
@@ -41,7 +41,7 @@ The frontend routing is in one shared helper, `@neokapi/docs-shared`'s
 - `web/src/components/KapiPlayground/config.ts`: `wasmUrl` / `wasmExecUrl`
 - `web/src/pages/lab/vision.tsx`: the vision lab `modelBase`
 
-## Bucket layout
+## Bucket layout {#bucket-layout}
 
 One bucket backs both sites; objects are scoped per-site to avoid collisions.
 The WASM is versioned by commit sha so it can be cached immutably without a new
@@ -62,7 +62,7 @@ deploy serving a stale binary.
 
 Served URLs: `${DOCS_CDN_URL}/kapi/wasm/<sha>/kapi-cli.wasm`, etc.
 
-## Credentials
+## Credentials {#credentials}
 
 The CDN origin is a private S3 bucket; writes use the AWS credential chain, with
 **no static access keys**:
@@ -86,7 +86,7 @@ The publish script reads only:
 In GitHub: `DOCS_CDN_URL`, `CDN_BUCKET`, `AWS_DEPLOY_ROLE_ARN`, and `AWS_REGION`
 are **repository variables**. No repository secrets are needed for the CDN.
 
-## Publishing
+## Publishing {#publishing}
 
 WASM is rebuilt on every docs build, so **CI publishes it** automatically, but
 only on **push to main**: the `docs-kapi.yml` build job assumes the OIDC role,
@@ -112,7 +112,7 @@ preview sites expect those assets on the CDN, so publish first or they 404. (WAS
 is the exception: CI builds and publishes it, versioned by sha, in the same
 push-to-main run.)
 
-### Individual targets
+### Individual targets {#individual-targets}
 
 ```bash
 # when assets change (needs CDN_BUCKET + an aws SSO session):
@@ -137,7 +137,7 @@ The runtime self-inflates it via `DecompressionStream`, so a
 `Content-Encoding: gzip` header would make the browser double-inflate and fall
 back to the ~76 MB raw binary.
 
-## CI behavior
+## CI behavior {#ci-behavior}
 
 `docs-kapi.yml` / `docs-bowrain.yml` compute a job-level `CDN_URL` =
 `DOCS_CDN_URL` for **push and same-repo PRs** (fork PRs stay same-origin). When

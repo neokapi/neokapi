@@ -10,7 +10,7 @@ import { LanesDiagram } from "@neokapi/docs-shared";
 
 # M-06: Content packages
 
-## Summary
+## Summary {#summary}
 
 neokapi defines a family of native, deterministic, lossless serialization
 formats, one per content atom, and a **`.kpz` package container** that bundles
@@ -43,7 +43,7 @@ The package itself is a deterministic zip with a manifest carrying a per-member
 SHA-256 and a Merkle root hash. It is the **at-rest twin** of the sync wire's
 chunk set, over the same content types.
 
-## Why native formats at all
+## Why native formats at all {#why-native-formats-at-all}
 
 The content bundle already gives blocks a deterministic, hashable, lossless
 on-disk form. The other content a project owns had no equivalent, and the
@@ -70,7 +70,7 @@ free-to-delete cache
 thing worth packaging is the authoritative content, never the derived stores or
 the secrets.
 
-## One tier per store
+## One tier per store {#one-tier-per-store}
 
 Each atom's native format round-trips its full model and shares one discipline:
 a `kind` magic string, a `MAJOR.MINOR` schema version with the reject-unknown-major
@@ -98,7 +98,7 @@ of terms, so it gets a conventional location ([C-08](../context/c-08-terms.md)).
 Content memory gets none, because a project accumulates a bundle per content
 surface and a fallback would have nothing single to name.
 
-## The container
+## The container {#the-container}
 
 The `.kpz` format is a deterministic zip (stored entries, fixed timestamps,
 sorted order) containing a manifest plus one member per content type. The
@@ -112,7 +112,7 @@ question about rows rather than about a file, so a pack carries only the parts
 that hold something: an empty subsystem contributes no member, exactly as an
 absent one would.
 
-## Two tiers: native and interchange
+## Two tiers: native and interchange {#two-tiers-native-and-interchange}
 
 - **Native (lossless)**: the format family and `.kpz`. Used for packing,
   caching, hashing, and any flow that must reconstruct project state exactly.
@@ -122,7 +122,7 @@ absent one would.
   package members, because they cannot represent the native fields
   ([M-01](m-01-bilingual-interop.md)).
 
-## A parcel, and the workspace it opens into
+## A parcel, and the workspace it opens into {#a-parcel-and-the-workspace-it-opens-into}
 
 Day-to-day work happens in an **ambient project**, discovered by a git-style
 upward walk ([C-01](../context/c-01-project-model.md)) and never named on a
@@ -178,7 +178,7 @@ path in the layout. A layout member outside `log/`, `blobs/` or `checkpoints/`
 is refused on write and on read. Members are content and contribute to the
 archive's root hash.
 
-## Working state, hand-off, and resume
+## Working state, hand-off, and resume {#working-state-hand-off-and-resume}
 
 A `.kpz` is both an at-rest snapshot of finished content **and** a carrier of
 in-progress working state, so work can stop, move between machines, and resume
@@ -251,7 +251,7 @@ machine's state directory, reconstituting a complete recipe. A `.kpz` is to a
 project directory what a bundle is to a repository, and, because it carries the
 recipe, a *runnable* one.
 
-### Progress is derived from content
+### Progress is derived from content {#progress-is-derived-from-content}
 
 Because the store is content-addressed, "has step X run?" is a pure function of
 the content: *does X's overlay exist, anchored to the current block hashes?*
@@ -277,7 +277,7 @@ has effects outside the content (sent mail, a charged card, a paid API call);
 those belong to the audit subsystem, not to progress tracking, whose state is
 wholly in the overlays.
 
-## What a package carries
+## What a package carries {#what-a-package-carries}
 
 A `.kpz` is the portable twin of a project, so it carries the project's
 **portable authoritative state**, both its content and the intent recorded
@@ -336,7 +336,7 @@ whose logical path would escape the project root is refused rather than written.
 | a project's identity and display name | the workspace registry | `workspace.json` | packed (workspace profile) |
 | the directories a project was worked in | the workspace registry | none | **never packed** |
 
-## A packaged recipe may only name places inside the project it lands in
+## A packaged recipe may only name places inside the project it lands in {#a-packaged-recipe-may-only-name-places-inside-the-project-it-lands-in}
 
 The format relied on the *packer* to strip what is unsafe to share, which a hostile
 packer will not do. So the sweep runs again on **ingest**, at the single
@@ -377,7 +377,7 @@ Declining leaves nothing behind and reports that, because without a recipe there
 project for the content to land in. Unpacking the same snapshot again finds the
 project it made and refreshes the state without asking.
 
-## Consequences
+## Consequences {#consequences}
 
 - A project's full content serializes losslessly and rehydrates into fresh
   stores. The guarantee is enforced by a round-trip test: populate real stores,
@@ -394,7 +394,7 @@ project it made and refreshes the state without asking.
   content is packed inert, so receiving a package cannot trigger a network call, a hook, or
   an automation until it is adopted into a project.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): the runs and overlays every bundle serializes
 - [F-03: Identity](../foundations/f-03-identity.md): content hashing and the Merkle root

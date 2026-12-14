@@ -8,7 +8,7 @@ keywords: [neokapi, architecture decision, core/change, change set, kapi.change/
 
 # E-09: The change contract
 
-## Summary
+## Summary {#summary}
 
 Content changes in one way. A caller describes the change as a **change set**
 (`kapi.change/v1`): an envelope of ordered operations, each addressed to one
@@ -27,7 +27,7 @@ and `core/safeio`, and nothing from the host, the CLI or a surface, so the CLI,
 the agent tools, Kapi Desktop and an application that embeds the engine all
 build the same service and differ only in the home and the hooks they give it.
 
-## Context
+## Context {#context}
 
 A change to content raises the same questions wherever it comes from:
 which block it means, whether that block still holds what the sender read,
@@ -43,9 +43,9 @@ flows change blocks through their views ([E-03](e-03-tool-system.md)). The
 change contract puts both on one footing: a tool's write and a person's edit
 are the same operations, applied by the same function, under the same rules.
 
-## Decision
+## Decision {#decision}
 
-### The change set
+### The change set {#the-change-set}
 
 A change set has an envelope and operations.
 
@@ -97,7 +97,7 @@ stays strict, so an older binary rejects a field a newer sender adds as
 `invalid`, which the rule accepts. The sender receives an error for the unknown field,
 and the field is never silently ignored.
 
-### Addressing and revisions
+### Addressing and revisions {#addressing-and-revisions}
 
 An operation addresses `{doc, block, edition}`. `doc` is a project-relative
 path, `container!entry` for an archive member, or another home's document key.
@@ -151,7 +151,7 @@ in-process caller that builds each operation on the result of the one before
 it, as a transform's passes do, applies them with `BlockEnv.Chained`, under
 which every position reads the edition as the operations before it left it.
 
-### The applier
+### The applier {#the-applier}
 
 `change.ApplyBlock` applies content operations to one block in memory and
 returns one result per operation. It enforces the rules every content operation
@@ -162,7 +162,7 @@ returns what an applied edit does to an edition's status and origin, and
 `change.Diff` turns two blocks into the operations between them. The applier
 note describes each rule.
 
-### The service
+### The service {#the-service}
 
 `change.NewService(formats, homes, options…)` builds the service.
 
@@ -223,7 +223,7 @@ monolingual document outside a project, or an edition with a tone or a channel
 in a bilingual file, which keeps one translation per language). An operation
 on an edition with no home is refused as `unsupported`.
 
-### Adding and removing blocks
+### Adding and removing blocks {#adding-and-removing-blocks}
 
 `insert_block` and `delete_block` change which blocks a document holds. A
 writer replays a skeleton with a slot for every block its reader read and none
@@ -270,7 +270,7 @@ not read at all, and a removed block it still reads, are refused as
 `unsupported`. The commit check treats each new edition as created, and the
 record holds every edition added or removed.
 
-### Homes
+### Homes {#homes}
 
 A home holds the text of documents and detects when two writers conflict.
 
@@ -452,7 +452,7 @@ keeping the head's wording is recorded as the decision
 choices on the project's conflicts card and, for every `.kpz` on the machine,
 on the workspace home ([S-02](../surfaces/s-02-kapi-desktop.md)).
 
-### Flows
+### Flows {#flows}
 
 A flow writes a document whole: its writer renders every block the run passed
 through, into the file it reads or into a target-language file built from the
@@ -553,7 +553,7 @@ for the first time (`document.adopt`). In a
 project a `kapi translate`, `pseudo-translate` or `run` without `-o` writes no
 file, and prints nothing with a note.
 
-### Hooks
+### Hooks {#hooks}
 
 The service calls six hooks a host supplies. Each is optional.
 
@@ -711,7 +711,7 @@ a translation gets no fix: the service reads that file as the translation's
 edition, while the check read it as source and held it to the source
 language's rules.
 
-### Results and errors
+### Results and errors {#results-and-errors}
 
 A result has a status (`applied`, `refused`, `previewed`, or `partial` when an
 I/O error stopped the final renames after some files landed, or a store refused
@@ -761,7 +761,7 @@ no files or operations, and the error. `kapi apply --json` prints that result
 for a change set that does not decode or contradicts itself, and exits 2, as
 MCP and the browser answer one.
 
-## Consequences
+## Consequences {#consequences}
 
 - A sender always learns whether its change landed and, when it did not, which
   of a few things to do next: retarget, re-read and resend, fix the content, or
@@ -782,7 +782,7 @@ MCP and the browser answer one.
 - A surface that adds a write path adds a home or a hook, and the contract, the
   applier and the rules stay one.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md)
 - [E-02: Format system](e-02-format-system.md)

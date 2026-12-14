@@ -16,7 +16,7 @@ memory that apply at its point are used, and publishes approved results back.
 A workspace can run several connectors at once. A marketing site, a design file
 and a product repository can share one set of terms.
 
-## The connector row
+## The connector row {#the-connector-row}
 
 | Connector | What it syncs | Where it runs | Direction |
 | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ rely on an operation the page marks as failed or unverified.
   caption="Peer routes into the same workspace. The server-side routes need no checkout at all; the last is the developer and CI path."
 />
 
-## What a connector does
+## What a connector does {#what-a-connector-does}
 
 1. **Fetch.** The connector reads source content from the external system and
    delivers it into the project.
@@ -95,7 +95,7 @@ rely on an operation the page marks as failed or unverified.
   caption="Every connector is the same round trip: source in, governed work in the middle, approved results back out."
 />
 
-## Managing connectors
+## Managing connectors {#managing-connectors}
 
 Server-side connectors are scoped to a workspace and managed from a project's
 **Connectors** view in the web app. There you add a connector, browse the
@@ -122,7 +122,7 @@ A PostHog connector reads locale demand from product analytics into the
 workspace's locale-demand view. It syncs no content and is labelled as
 sample data.
 
-## Choosing a route for a repository
+## Choosing a route for a repository {#choosing-a-route-for-a-repository}
 
 Source files in a repository can be imported by either route. Choose by who starts
 the work:
@@ -138,7 +138,7 @@ the work:
 You can use both. A repository can deliver through GitHub while a developer
 also runs kapi locally against the same project.
 
-## Next steps
+## Next steps {#next-steps}
 
 - [Keeping content caught up](/the-loop): what happens between fetch and publish
 - [Publish on brand](/server/publish-on-brand): the content-platform route, end to end

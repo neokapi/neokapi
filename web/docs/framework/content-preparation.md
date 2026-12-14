@@ -35,7 +35,7 @@ source runs are written once, settled, and then read by every later stage.
 
 Each stage below links to its own concept page.
 
-## 1. Settle the source
+## 1. Settle the source {#1-settle-the-source}
 
 Some operations rewrite the source itself: [redaction](/framework/redaction)
 replacing sensitive spans with placeholders, a normalizer, a simplifier. These
@@ -47,7 +47,7 @@ it**. Placing a transformer early keeps that rebasing to a minimum: the
 flow's placement pass warns when one sits later than its earliest valid slot
 and rejects unsafe orderings outright.
 
-## 2. Segment
+## 2. Segment {#2-segment}
 
 [Segmentation](/framework/segmentation) marks the boundaries (usually sentences)
 that translation and content memory key on. Segments are an overlay on the block, so a
@@ -57,7 +57,7 @@ engine (SRX, the Segmentation Rules eXchange standard), a Unicode baseline
 (UAX-29), an LLM for semantic chunks, or the SaT ML model for text that rules
 segment poorly.
 
-## 3. Recognize the named things
+## 3. Recognize the named things {#3-recognize-the-named-things}
 
 Two overlays capture the named things in the source:
 
@@ -75,7 +75,7 @@ Two overlays capture the named things in the source:
   (match across every value of a name). Detection skips terms the terms store
   already covers, so each span is recognized by one pass only.
 
-## 4. Check
+## 4. Check {#4-check}
 
 [Checks](/framework/checks) are tests for content: deterministic verifiers that
 read the source (and, after translation, the target) and report
@@ -86,7 +86,7 @@ checks (placeholder integrity, do-not-translate survival, terminology
 enforcement) after translation. Run as a gate, `kapi check` exits non-zero so CI
 or an assistant's fix-loop acts on the findings.
 
-## What later stages read
+## What later stages read {#what-later-stages-read}
 
 Every stage writes overlays on one block, so **every later reader reads the same
 canonical source**:
@@ -102,7 +102,7 @@ canonical source**:
 Nothing is re-parsed or re-derived between stages, and removing any overlay
 returns the block to its prior state.
 
-## Putting it in a flow
+## Putting it in a flow {#putting-it-in-a-flow}
 
 The preparation pass is an ordinary [flow](/framework/flows): a transformer to
 settle the model, then annotation steps, then translation, then a check gate.
@@ -110,7 +110,7 @@ In a [`kapi.yaml` project](/reference/project-file) it is a named flow, so every
 run prepares content the same way and the overlays feed the project's content
 memory and terms store.
 
-## Related
+## Related {#related}
 
 - [Prepare content for translation](/kapi/recipes/prepare-content): the commands and the flow YAML, step by step.
 - [Segmentation](/framework/segmentation) and [Terminology](/framework/terminology): the two annotation stages in full.

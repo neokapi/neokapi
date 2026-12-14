@@ -39,7 +39,7 @@ every boundary is anchored to the canonical runs that translation and content
 memory will also see. If a later transformer does rewrite the source, the framework
 applier rebases the boundaries onto the new runs.
 
-## Why stand-off
+## Why stand-off {#why-stand-off}
 
 A structural split forces a choice at parse time and is lossy: re-joining
 segments to recover the original paragraph is fiddly, and inline markup that
@@ -54,7 +54,7 @@ formats that need standalone segments (XLIFF `<mrk>`, TMX-style pairs)
 materialize them from the primary layer at projection time; the in-memory model
 keeps the runs intact.
 
-## Engines
+## Engines {#engines}
 
 The `segmentation` tool selects a segmenter backend by name through `--engine`.
 Each engine writes the same overlay; they differ in how they find boundaries and
@@ -71,14 +71,14 @@ what they cost to run.
 `llm-chunk` layer. Leave `--layer` empty to accept the engine's natural layer, or
 set it to keep several layers side by side.
 
-### SRX: the default
+### SRX: the default {#srx-the-default}
 
 SRX (Segmentation Rules eXchange) is the GALA/LISA standard for sentence
 segmentation: an ordered list of break and no-break rules, scoped by language.
 neokapi ships a faithful pure-Go SRX 2.0 rule engine, so it runs everywhere with
 no native dependencies, including in the browser.
 
-#### Hybrid by default, pure-Go everywhere
+#### Hybrid by default, pure-Go everywhere {#hybrid-by-default-pure-go-everywhere}
 
 SRX segmentation in practice is a **hybrid**: ICU's UAX-29 breaker proposes the
 sentence boundaries and the SRX ruleset is applied on top as *exceptions*: the
@@ -114,7 +114,7 @@ its config (break / no-break regex pairs); an inline list overrides the engine
 selection. For anything beyond a rule or two, prefer a real SRX file with
 `--rules-path`, so the rules are portable and shareable.
 
-### SaT: the ML segmenter
+### SaT: the ML segmenter {#sat-the-ml-segmenter}
 
 The `sat` engine runs wtpsplit *Segment any Text* models (XLM-RoBERTa-based ONNX)
 through the out-of-process `kapi-sat` plugin, so its native ML stack never enters
@@ -128,7 +128,7 @@ selects a model (e.g. `sat-3l-sm` for speed, `sat-12l-sm` for accuracy) and
 [M-02: SaT Segmenter Plugin](/contribute/architecture/multilingual/m-02-segmentation)
 for the protocol and isolation design.
 
-## CLI usage
+## CLI usage {#cli-usage}
 
 `kapi exec segmentation` annotates files in place with a segmentation overlay:
 
@@ -157,7 +157,7 @@ stable whichever engine ran. Pass `--trim-leading-whitespace=false` /
 segment detail, use `kapi inspect`. For every flag, see the
 [command reference](/commands).
 
-## In a flow and a recipe
+## In a flow and a recipe {#in-a-flow-and-a-recipe}
 
 Segmentation is a normal annotation stage. Put it ahead of translation so each
 segment translates as its own unit and memory lookup keys on sentences:
@@ -175,7 +175,7 @@ In a [`kapi.yaml` project](/reference/project-file) the same stage is defined in
 flow, so every run segments consistently and the boundaries feed the
 project's content memory.
 
-## How segmentation feeds the rest of the pipeline
+## How segmentation feeds the rest of the pipeline {#how-segmentation-feeds-the-rest-of-the-pipeline}
 
 - **Content memory**: memory is a store of *segment* pairs, so segmentation
   makes prior sentence translations reusable. Segment, then
@@ -191,7 +191,7 @@ project's content memory.
   operate per segment when an overlay is present, so a finding points at the
   offending sentence.
 
-## Related
+## Related {#related}
 
 - [Content preparation](/framework/content-preparation): segmentation beside terminology in one authoring pass.
 - [Content memory](/framework/content-memory): sentence-by-sentence reuse.

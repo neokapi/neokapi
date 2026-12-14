@@ -72,7 +72,7 @@ Fix what the check flags (edit the source directly, or route the fix through `ka
 </TabItem>
 </Tabs>
 
-## Close the loop: fix the content and the rule together
+## Close the loop: fix the content and the rule together {#close-the-loop-fix-the-content-and-the-rule-together}
 
 When a check flags a term, the durable fix is two changes: correct **this draft** and record the rule so **future** drafts are checked against it. Both are operations in one `kapi apply` change set (requires a [kapi project](/kapi/get-started/first-project)), with the block's `ref` and `rev` from `kapi inspect draft.md --jsonl`:
 
@@ -92,7 +92,7 @@ The **content** operation rewrites the block with the file's structure preserved
 
 Writing a rule directly is your decision, so kapi rejects an assistant's `term`, `memory` and `recipe` operations, and the change set that contains them, from its shell and through MCP alike. The assistant applies the content operation on its own and records the rule as a suggestion with `kapi context note --from <old> --to <new> --suggest`, which you keep with `kapi context review` ([Growing context](/kapi/context-decisions)).
 
-## Next
+## Next {#next}
 
 - [Edit content](/kapi/recipes/rewrite-content): the edit-existing loop, the change set's shape, and what causes an edit to be rejected.
 - [Keep source on brand](/kapi/recipes/keep-source-on-brand): the voice check and the term operation that adds a word rule.

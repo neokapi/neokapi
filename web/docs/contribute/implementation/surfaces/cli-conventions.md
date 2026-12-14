@@ -12,7 +12,7 @@ project. Tests enforce these contracts
 (`cli/conventions_test.go`, `host/inputs_test.go`), so a new command that
 breaks one fails the build.
 
-## 1. Input
+## 1. Input {#1-input}
 
 One resolver, `host.App.ResolveInputs` (`host/inputs.go`), backs every command
 that takes file inputs. Three rules:
@@ -38,7 +38,7 @@ reads standard input only when stdin is actually redirected. On an interactive
 terminal it reports how to give it input and exits `2`. Standard input is always
 available explicitly as `-`.
 
-## 2. Output
+## 2. Output {#2-output}
 
 One axis, `--output-format`, with the values `text` (alias `table`), `json` and
 `yaml`; `--json` and `--text` are shorthands, and `--jq <expr>` implies JSON.
@@ -63,7 +63,7 @@ Progress for anything that can exceed a second goes to **stderr**
 silent below `ProgressDelay`, is suppressed by `--quiet`, and degrades to plain
 append-only lines on a pipe.
 
-## 3. Exit codes
+## 3. Exit codes {#3-exit-codes}
 
 `host/exitcode.go` defines the whole vocabulary; no command invents another.
 
@@ -80,7 +80,7 @@ append-only lines on a pipe.
 The grep-family utilities additionally use `1` for "no match", which is their
 namesakes' contract.
 
-## 4. Project vs ad-hoc
+## 4. Project vs ad-hoc {#4-project-vs-ad-hoc}
 
 `ResolveProjectPath` is the single discovery path: `-p/--project` flag →
 `KAPI_NO_PROJECT` opt-out → `KAPI_PROJECT` env → git-style upward walk for
@@ -99,7 +99,7 @@ namesakes' contract.
   file under the root of the project discovery finds as `kapi apply` reads it,
   so the change set it prints applies as printed.
 
-## Command surface
+## Command surface {#command-surface}
 
 Content checks and release gates have separate response shapes. Ordinary
 `check` emits `kapi.check/v2`; `check --ship` groups findings under project gates.
@@ -146,7 +146,7 @@ semantic guidance, through the same source-check implementation as ordinary
 | `version` / `update` / `telemetry` / `completion` | none | none | text·json·yaml | none | 1 |
 | `mcp` | protocol streams | none | protocol | preferred | 1 |
 
-### Deliberate exceptions
+### Deliberate exceptions {#deliberate-exceptions}
 
 Three departures are intentional and documented rather than fixed:
 
@@ -159,7 +159,7 @@ Three departures are intentional and documented rather than fixed:
   the explicit enforcement point; see
   [the convergence model](/kapi/convergence).
 
-## One config verb
+## One config verb {#one-config-verb}
 
 `kapi config` is the only configuration command. A plugin does not ship its own:
 it declares a key namespace in its manifest

@@ -10,7 +10,7 @@ keywords: [terminology data model, Concept, Term, SQLite, TBX import, CSV, term 
 The Go structs and the `Terminology` interface behind the terms store. Parent
 AD: [C-08](/contribute/architecture/context/c-08-terms).
 
-## Data Model: Concept-Oriented
+## Data Model: Concept-Oriented {#data-model-concept-oriented}
 
 The core data model is concept-oriented, following TBX principles. A Concept groups terms across languages, each with context dimensions:
 
@@ -69,7 +69,7 @@ the shared matcher finds spanning the query. The SQL backends keep them as a JSO
 
 Progressive disclosure: CSV import auto-creates Concepts with a single preferred Term per locale, so a user who needs only a word list provides nothing more.
 
-### Declaring and checking forms
+### Declaring and checking forms {#declaring-and-checking-forms}
 
 `host.ProposeTermForms` selects the terms to expand (every language except the
 source language unless `TermsExpandOptions.Locales` names some, skipping
@@ -88,7 +88,7 @@ false for languages whose nouns keep their written shape (Chinese, Japanese,
 Korean, Vietnamese, Thai, Lao, Khmer, Burmese, Indonesian, Malay) and for
 private-use and undetermined locales.
 
-## Terminology Interface
+## Terminology Interface {#terminology-interface}
 
 ```go
 type Terminology interface {
@@ -120,7 +120,7 @@ with wider isolation can be supplied behind the same interface.
 match strategy, and a `Position model.TextRange` (a character range into the
 searched text).
 
-## Fuzzy Matching and Search
+## Fuzzy Matching and Search {#fuzzy-matching-and-search}
 
 Term lookup uses a tiered matching pipeline: exact, then normalized, then fuzzy. Fuzzy matching uses trigram-based candidate retrieval to avoid full table scans:
 
@@ -134,7 +134,7 @@ Text normalization applies Unicode NFC (`golang.org/x/text/unicode/norm`) via `N
 
 The `terms/schema` package declares the tables once and emits them in two SQL dialects. The second dialect's equivalent of the FTS index is a `pg_trgm` GIN index on `text_lower` and a `search_tsv` column; the framework ships only the SQLite backend.
 
-## Locating declared terms
+## Locating declared terms {#locating-declared-terms}
 
 `terms.Locate(ctx, LocateRequest)` is the one pass that finds every declared
 term in a text. A `LocateRequest` carries the text and its runs, the
@@ -151,7 +151,7 @@ first, then store matches, deduped across the candidate languages. An
 occurrence is a use, not a verdict; the consuming gate determines which uses are
 violations.
 
-## Matching a text
+## Matching a text {#matching-a-text}
 
 `check.TermMatcher` is the one definition of a use. A store term is found under
 its text and under each form it declares, and the match names the term, so "Two
@@ -201,7 +201,7 @@ of the target is held to the source's form of the same key, or to the source's
 `TermCheckOverlays` draws the same decision as term overlays anchored to each
 form.
 
-## The terms gate
+## The terms gate {#the-terms-gate}
 
 `host.App.gateTermRules` merges the terms bound at the point
 (`ResolveTermRulesFor`: the project's store, or the governing profile's
@@ -216,7 +216,7 @@ loop checks behind `kapi status`, `ship.json` and `kapi up`, `kapi check` with a
 target, and the change service's commit check, which compares the edition
 before and after the change.
 
-## Store details
+## Store details {#store-details}
 
 **Locale.** Every backend normalizes `Term.Locale` on write (`locale.Normalize`)
 and queries in the same form. The concept id `kapi apply` mints for a term
@@ -241,7 +241,7 @@ in the active project visible. The SQL stores bound fuzzy candidates by length
 from the minimum score, and normalize rows written before normalized keys
 existed during lookup.
 
-## Commands
+## Commands {#commands}
 
 `kapi terms occurrences` reports where a concept is used, reading the occurrence
 index in the block cache. It searches each term under its text and every
@@ -256,7 +256,7 @@ terms that already declare forms. `kapi terms validate` reports the structural
 errors a store rejects, and warns about a target term with no forms in a
 language that inflects and about a form spelled the same as another term.
 
-## Pipeline Tools
+## Pipeline Tools {#pipeline-tools}
 
 The terminology tools run as ordinary pipeline stages ([E-03](/contribute/architecture/engine/e-03-tool-system)). Every governed step takes its rules under one key, `term_rules:`, as `[]profile.TermRule`. `term-check` and `dnt-check` are registered in `core/tools/register.go`, so a recipe or `kapi exec` names them; `term-lookup` and `term-enforce` are library stages in `terms/tool.go` that the runner appends behind any registered tool whose schema requires a terms store (`host/flow.go`), and `kapi tools` does not list them:
 
@@ -282,7 +282,7 @@ Related AI and redaction tools (registered in `core/ai/tools/` and
 **`unredact`** (Transform). Restores original entity values after external processing. Paired with `redact`:
 `reader -> entity-extract -> redact -> [external MT] -> unredact -> writer`
 
-## Measuring term matching
+## Measuring term matching {#measuring-term-matching}
 
 `scripts/termeval` runs term-check over reviewed translations and compares three
 modes: substring matching of the term and its preferred rendering, term-check
@@ -299,7 +299,7 @@ table, `-forms` and `-labels` run it against another file, and
 `go test ./scripts/termeval` pins that no stage mode passes a negative and that
 every demand and fail is labelled.
 
-## Concept relations
+## Concept relations {#concept-relations}
 
 Concepts are linked by persisted, typed, directed edges. A `ConceptRelation`
 records the edge with an identity, an optional note, and an optional validity:
@@ -323,7 +323,7 @@ ID before a write. The relation methods on `Terminology` (above) persist and
 query the edges: `AddRelation` upserts by ID, `RelationsOf` returns both
 directions, and both read methods filter by scope when one is given.
 
-## Temporal and tag validity
+## Temporal and tag validity {#temporal-and-tag-validity}
 
 A `Term` and a `ConceptRelation` each carry an optional `*graph.Validity`: a
 half-open `[ValidFrom, ValidTo)` interval plus a `map[string]string` of tags.
@@ -332,7 +332,7 @@ time plus tags); a term or edge is returned only when its validity matches the
 scope (a nil validity always matches; a nil scope filters nothing). Tags are
 open-ended: a caller picks a vocabulary, such as a `market` key.
 
-## Status transitions
+## Status transitions {#status-transitions}
 
 `ValidateTransition(from, to model.TermStatus) error` accepts any transition
 between known statuses (it rejects only unknown statuses), and
@@ -340,7 +340,7 @@ between known statuses (it rejects only unknown statuses), and
 consequential: any transition to `forbidden` or `preferred`, or from
 `forbidden`. The framework classifies; it imposes no review workflow.
 
-## Content model extensions
+## Content model extensions {#content-model-extensions}
 
 - `TermAnnotation`: matched term with concept, target terms, status, score and
   match type; its position is the `Range` of the overlay span that carries it.
@@ -348,7 +348,7 @@ consequential: any transition to `forbidden` or `preferred`, or from
 
 These join `AltTranslation` as first-class annotations on Blocks ([F-02](/contribute/architecture/foundations/f-02-content-model)).
 
-## Code map
+## Code map {#code-map}
 
 Where the parts of [C-08](/contribute/architecture/context/c-08-terms) are in
 the code:

@@ -30,7 +30,7 @@ JSON.
 Implemented in Go at
 [`core/profile`](https://github.com/neokapi/neokapi/tree/main/core/profile).
 
-## Why YAML
+## Why YAML {#why-yaml}
 
 Every other format here is machine-produced: exported from a store, packed by
 a command, canonicalized for hashing. A voice profile is the opposite: it is
@@ -44,7 +44,7 @@ JSON when it moves over an API or into a store; the YAML is the authoring
 form. `kapi voice edit` opens the stored profile as this YAML, validates what
 you save, and reads it back into the store as one recorded change.
 
-## Resolution ladder
+## Resolution ladder {#resolution-ladder}
 
 When a command needs a profile and no `--profile`, `--profile-file`, or
 `--pack` flag is given, kapi resolves one in this order:
@@ -64,7 +64,7 @@ that resolves a profile opens one.
 `--profile`, `--profile-file`, and `--pack` are mutually exclusive; passing
 more than one is an error.
 
-## Fields
+## Fields {#fields}
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ A voice file may also hold a top-level `terms:` list of word rules beside these
 fields (see [Word rules](#term-rules)). The list belongs to the file, not to the
 profile, and importing the file moves it into the project's terms.
 
-### Tone
+### Tone {#tone}
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ profile, and importing the file moves it into the project's terms.
 | `humor` | string | `none`, `light`, or `frequent`. |
 | `guidelines` | string | Free prose the guide renders and the model reads. Optional. |
 
-### Style and patterns
+### Style and patterns {#style-and-patterns}
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ profile, and importing the file moves it into the project's terms.
 | `required_patterns` | Pattern[] | Regex rules whose absence is a finding. |
 | `comments` | object | Word limits for the comments in source files (see [Comment limits](#comment-limits)). Optional. |
 
-#### Patterns
+#### Patterns {#patterns}
 
 Each entry under `prohibited_patterns` and `required_patterns` is a **Pattern**:
 
@@ -151,7 +151,7 @@ style:
       scope: prose
 ```
 
-#### Comment limits
+#### Comment limits {#comment-limits}
 
 `style.comments` sets word limits for the comments in source files. A profile
 that sets it makes `kapi check` apply the comment limits at every point it
@@ -192,7 +192,7 @@ what a check enforces. A channel or persona that supplies its own `style` drops
 the profile's comment limits unless it restates them, and validation warns
 about it.
 
-### Constraints
+### Constraints {#constraints}
 
 A constraint is a rule about content that holds on every channel and for every
 persona the profile governs. Each one carries an `id`, a positive `version`, a
@@ -306,7 +306,7 @@ terms:
     note: The name for a team's shared space
 ```
 
-### Examples
+### Examples {#examples}
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -315,7 +315,7 @@ terms:
 | `explanation` | string | Why the second is better. Optional. |
 | `category` | string | `tone`, `style`, or `vocabulary`. Optional. |
 
-### Overrides
+### Overrides {#overrides}
 
 `locales`, `channels`, and `personas` each hold partial overrides layered onto
 the base profile at resolution time. A profile can therefore say "this is the
@@ -361,13 +361,13 @@ Resolution applies the locale override first, then the channel, then the
 persona. No override contains word rules: the terms bound at a point apply on
 every channel and to every persona.
 
-### Autonomy
+### Autonomy {#autonomy}
 
 | Field | Type | Notes |
 | --- | --- | --- |
 | `auto_promote_at_count` | int | Promote a candidate rule into the project's terms automatically once this many corrections stand behind it, with no human review. `0` (the default) keeps every promotion manual. |
 
-### The compliance bar
+### The compliance bar {#the-compliance-bar}
 
 `min_score` is the minimum voice-compliance score a block must reach to count
 as compliant in roll-ups. When a profile does not set one, the default of 80
@@ -379,7 +379,7 @@ findings alone.
 A profile that cannot be read resolves to the default bar, so roll-ups over
 historical scores stay comparable.
 
-## What the profile leaves out
+## What the profile leaves out {#what-the-profile-leaves-out}
 
 - **Scores and findings.** Those are check results computed against the
   profile, stored with the content or the run, and never written back here.
@@ -389,7 +389,7 @@ historical scores stay comparable.
 - **Locale-specific *content*.** Overrides adjust voice, never copy. Translated
   strings belong in the deliverable.
 
-## See also
+## See also {#see-also}
 
 - [Overview](/reference/serialization/overview): how this fits the wider family.
 - [Terms](/reference/serialization/terms): the other authored artifact.

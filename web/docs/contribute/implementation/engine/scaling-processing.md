@@ -21,7 +21,7 @@ The phased delivery is tracked in the scale-out epic
 ([#2392](https://github.com/neokapi/neokapi/issues/2392)) and its per-phase
 issues; this note is the architecture those issues realize.
 
-## The primitive
+## The primitive {#the-primitive}
 
 A tool is a single streaming stage over the content model: it reads `*Part`,
 writes `*Part`, and communicates only through overlays and annotations on
@@ -36,7 +36,7 @@ that graph. A flow owns no I/O; where content enters and leaves is a binding
 resolved at invocation (a file, the project store, an interchange file, or none).
 The same flow, and the same primitive under it, runs over any binding.
 
-## How it runs today
+## How it runs today {#how-it-runs-today}
 
 The primitive is dispatched two ways:
 
@@ -66,7 +66,7 @@ store, an event bus), so more than one can run against the same queue. The claim
 is lease and epoch guarded and apply is idempotent and atomic, so concurrent
 consumers are safe.
 
-## The shared substrate
+## The shared substrate {#the-shared-substrate}
 
 Processing connects content through the context graph. `core/contextgraph`
 defines the node and edge vocabulary, the `(workspace, project, stream)` scope
@@ -82,7 +82,7 @@ plus graph nodes and edges fits this substrate directly, scoped by the same
 tuple and triggered by the same content-changed event that drives the projection
 rebuild.
 
-## The seams that already support scale-out
+## The seams that already support scale-out {#the-seams-that-already-support-scale-out}
 
 - **The primitive payload.** `RunOnParts` plus `Part` to and from protobuf is a
   ready remote contract for a tool service.
@@ -95,7 +95,7 @@ rebuild.
   profiles, blob store, and event bus are shared state that workers consume
   rather than own.
 
-## Direction
+## Direction {#direction}
 
 The scale-out builds independently scalable services on the framework side of
 the licence line, over these seams.

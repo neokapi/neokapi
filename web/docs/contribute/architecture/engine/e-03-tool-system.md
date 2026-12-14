@@ -10,7 +10,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # E-03: The tool system
 
-## Summary
+## Summary {#summary}
 
 A tool is a single stage in a processing pipeline. It reads Parts from an input
 channel and writes Parts to an output channel. Tools compose into flows; flows
@@ -28,7 +28,7 @@ comes from one of several interchangeable backends is a **tool group**: it
 registers self-describing members with a default, and the user selects and
 configures one member at a time.
 
-## Context
+## Context {#context}
 
 Most tools only care about one or two Part types. A translation tool processes
 Blocks; a word counter reads Blocks; a binary extractor handles Media. Requiring
@@ -44,9 +44,9 @@ uniformly for the CLI, the flow editor, and plugin consumers:
 - What stand-off layers does it produce? Which does it consume?
 - What external systems does it touch (content memory, terms, remote APIs)?
 
-## Decision
+## Decision {#decision}
 
-### Tool interface and BaseTool dispatch
+### Tool interface and BaseTool dispatch {#tool-interface-and-basetool-dispatch}
 
 The core interface is minimal:
 
@@ -100,7 +100,7 @@ already be downstream. Cancellation and deadline errors return at once, and
 `SessionProcess` passes to a wrapped `SessionTool`, which owns any retry inside
 its session.
 
-### SessionTool extension
+### SessionTool extension {#sessiontool-extension}
 
 The channel-based `Tool.Process` is a forward-only transform. Some tools need
 random access to the project's block state: lookup by content hash, reading
@@ -139,7 +139,7 @@ whether or not a step uses the session. See
 [the SessionTool authoring guide](/contribute/implementation/engine/session-tool-authoring)
 for idiomatic patterns.
 
-### Tool categories
+### Tool categories {#tool-categories}
 
 Every tool declares one of six canonical categories, which set expectations for
 idempotency and ordering and drive the grouping in the reference and the config
@@ -154,7 +154,7 @@ UI:
 | `convert` | `schema.CategoryConvert` | format conversion |
 | `pipeline` | `schema.CategoryPipeline` | composite or sub-pipeline |
 
-### IO model
+### IO model {#io-model}
 
 Each tool declares an IO contract in its `ToolMeta` (package `core/schema`). The
 contract is expressed over **`IOPort`s** (typed stand-off layers of a Block,
@@ -249,7 +249,7 @@ bites, and an optional concept id that ties it to the terms store and the graph.
 consumes, and that map feeds the context fingerprint a target's `Origin` records
 ([F-02](../foundations/f-02-content-model.md)).
 
-#### Locale cardinality
+#### Locale cardinality {#locale-cardinality}
 
 Tools declare how many locales they operate on per execution:
 
@@ -294,7 +294,7 @@ variant of a multilingual file that names none. A monolingual tool whose result
 also depends on the source language, as segmentation picks its rules by it,
 declares `source-language` in `Accepts`.
 
-#### Uniform locale access
+#### Uniform locale access {#uniform-locale-access}
 
 A block holds its content as peer editions
 ([F-02](../foundations/f-02-content-model.md)). The edition the block was read
@@ -322,7 +322,7 @@ needs the edition the block was read in or one translation, and the view's
 `SetEdition` and `RemoveEdition` write any derived edition by its full key
 (`model.EditionKey`: locale, tone and channel).
 
-#### Segments: one iterator over segmented and unsegmented blocks
+#### Segments: one iterator over segmented and unsegmented blocks {#segments-one-iterator-over-segmented-and-unsegmented-blocks}
 
 A segment is a span in the segmentation overlay rather than a structural type
 ([F-02](../foundations/f-02-content-model.md)), so a tool that works per segment
@@ -357,7 +357,7 @@ tool that needs segments opts into `SourceSegments("")`, on any side and any
 named layer, and pairs naturally with the `alignment` overlay for
 source-to-target segment correspondence.
 
-#### Stand-off types and the payload registry
+#### Stand-off types and the payload registry {#stand-off-types-and-the-payload-registry}
 
 The stand-off types a tool consumes and produces are typed string constants
 ([F-02](../foundations/f-02-content-model.md)). Positional, run-anchored layers
@@ -417,7 +417,7 @@ is the one relational overlay: it links a source span to a target span, so its
 payload carries the counterpart range while the `Overlay` shape stays
 single-sided.
 
-#### Side effects
+#### Side effects {#side-effects}
 
 Side effects are a closed set of known external interactions:
 
@@ -455,7 +455,7 @@ provider) refines `RemoteSourceEgress` away through its contract resolver. A
 single-tool run under a redaction policy places `redact` ahead of a tool that
 carries `ProcessExec` or `APICall`.
 
-#### Flow locale inference
+#### Flow locale inference {#flow-locale-inference}
 
 The runner inspects the tool chain's cardinality declarations to determine which
 locales to process. This is the single applicability-based answer to "which
@@ -492,7 +492,7 @@ Resolution returns a slice of locale sets, one set per execution pass:
 
 Mixed flows resolve to the union of all needed passes.
 
-### Parameter schemas
+### Parameter schemas {#parameter-schemas}
 
 Tools declare parameter schemas via the `tool.SchemaProvider` interface with
 `ComponentSchema` in the `core/schema/` package:
@@ -555,7 +555,7 @@ Model-backed tool schemas include provider fields (provider, API key, model, wit
 enum support for provider selection), so their CLI flags are generated the same
 way as any other tool's.
 
-### Registration
+### Registration {#registration}
 
 Tools register into a `registry.ToolRegistry` with a name, factory function, and
 optional parameter schema:
@@ -586,7 +586,7 @@ the host registers no plugin tool, so a flow runs the built-in tools. A plugin
 contributes to a flow through its formats and its segmentation engines
 ([E-05](e-05-plugin-system.md)).
 
-### Tool groups (pluggable backends)
+### Tool groups (pluggable backends) {#tool-groups-pluggable-backends}
 
 Some tools are a family of interchangeable backends rather than one
 implementation: `segmentation` runs on SRX rules, UAX-29, the browser
@@ -651,7 +651,7 @@ The discriminator carries a default, so the bare tool works with no
 configuration. A `qa` config selects its backend with `mode` alone; a `provider`
 selects nothing.
 
-### Annotation-based communication
+### Annotation-based communication {#annotation-based-communication}
 
 Tools communicate through overlays and annotations on Blocks. A typical pipeline:
 
@@ -677,7 +677,7 @@ Tools communicate through overlays and annotations on Blocks. A typical pipeline
 Each tool reads the annotations it uses and adds its own, keeping tools
 loosely coupled through a shared data model rather than direct dependencies.
 
-### Built-in tool inventory
+### Built-in tool inventory {#built-in-tool-inventory}
 
 All built-in tools register via `RegisterAll()` in `core/tools/register.go`; the
 model-backed ones register from `core/ai/tools` and `core/mt/tools`. The
@@ -719,7 +719,7 @@ They are ordinary tools on the command line (`kapi exec` runs both), but a
 recipe cannot arm one silently. [E-06](e-06-execution-trust.md) covers which surfaces may name them
 and how a recipe requests them.
 
-### Model-backed tools
+### Model-backed tools {#model-backed-tools}
 
 Model-backed tools are registered at startup like the other built-ins, so they
 appear in `kapi tools` and resolve in flows. Their distinguishing trait is
@@ -730,7 +730,7 @@ identically in flows. Translation is one `translate` tool across every backend,
 with the backend chosen by `--provider`, and quality one `qa` tool, with the
 backend chosen by `--mode` ([E-07](e-07-model-providers.md)).
 
-### Flow steps format
+### Flow steps format {#flow-steps-format}
 
 Flows are authored as a YAML step list. The parser compiles the list to the
 definition graph, and the host builds the ordered tool chain that runs
@@ -762,7 +762,7 @@ Steps run in the order listed. The definition parser also accepts a `parallel:`
 block, which no host path runs as concurrent branches. The `script` step lets
 authors drop in custom JavaScript when no existing tool fits.
 
-### Mutable streaming model
+### Mutable streaming model {#mutable-streaming-model}
 
 Tools modify Blocks in place as they flow through channels. This is a deliberate
 trade-off:
@@ -786,7 +786,7 @@ writes before the Part is emitted and leaves the Block alone afterwards.
 Block. A caller that sends one Block to several concurrent receivers, as
 `tool.Tee` does, has to add its own coordination.
 
-#### Content immutability by capability
+#### Content immutability by capability {#content-immutability-by-capability}
 
 A tool's write surface is a compile-time property: it declares what it may
 write by which block handler it sets on `BaseTool`, and the handler's parameter
@@ -877,7 +877,7 @@ it and as the writer received it becomes the change set the run prints, which
 `kapi apply` applies ([E-09](e-09-the-change-contract.md#flows)). `ksed
 --print-ops` prints the operations its substitutions compile to the same way.
 
-#### Transformer placement
+#### Transformer placement {#transformer-placement}
 
 Transformers and analyzers are ordinary steps in one ordered tool list; there is
 no separate structural stage. Because the applier mutates inline and in order,
@@ -905,7 +905,7 @@ detection is enabled, and only a *required* input exempts its producer from the
 egress rule, so a rules-only `redact` placed after a cloud NER step is still
 rejected.
 
-## Consequences
+## Consequences {#consequences}
 
 - Implementing a new tool requires only embedding `BaseTool` and setting one
   handler function field.
@@ -933,7 +933,7 @@ rejected.
   and the same definition drives the master-detail config UI and the flat
   CLI/docs/MCP projection.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): Blocks, overlays, annotations, and Fragment projections
 - [E-01: The processing engine](e-01-processing-engine.md): how tools compose into flows

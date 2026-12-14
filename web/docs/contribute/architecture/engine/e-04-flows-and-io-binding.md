@@ -8,7 +8,7 @@ keywords: [neokapi, architecture decision, flow, source, sink, binding, block st
 
 # E-04: Flows and I/O binding
 
-## Summary
+## Summary {#summary}
 
 Three nouns divide the work: a **tool** is the unit of work, a **flow**
 is a named reusable *composition* of tools, and a **binding** is an end: where
@@ -46,7 +46,7 @@ auto-detection), and `kapi run --explain` always shows the resolved
 `source → sink`. A flow declares only *intrinsic intent*
 (`sink: none` for an analysis flow), never a path.
 
-## Context
+## Context {#context}
 
 A pipeline runs at many origins and destinations. The same translation flow
 processes a loose file on a laptop, the blocks already held in a project's store,
@@ -66,9 +66,9 @@ those edges and settles two questions:
 2. A run need not produce a file: it can be **process-only**, landing its work in
    the store.
 
-## Decision
+## Decision {#decision}
 
-### Three nouns: tool, flow, binding
+### Three nouns: tool, flow, binding {#three-nouns-tool-flow-binding}
 
 I/O sits outside the flow, leaving three concepts, each with exactly one job:
 
@@ -125,7 +125,7 @@ A flow is an ordered tool chain over a session
 ([E-01](e-01-processing-engine.md)). Reading and writing files belongs to the
 binding, and running one tool needs no flow.
 
-### 1. The flow is the middle; source and sink are bindings
+### 1. The flow is the middle; source and sink are bindings {#1-the-flow-is-the-middle-source-and-sink-are-bindings}
 
 A flow operates only on a stream of Parts backed by a session. The endpoints are
 a small, separate **binding** vocabulary (`core/flow.BindingKind`), resolved from
@@ -156,7 +156,7 @@ rejected at build (`FlowDefinition.ValidateDataFlow`). So `qa`, which requires a
 `target`, is valid against a bilingual source or after a translate step, but
 rejected against a plain monolingual `file` source on its own.
 
-### 2. Reader and writer are bindings, not graph nodes
+### 2. Reader and writer are bindings, not graph nodes {#2-reader-and-writer-are-bindings-not-graph-nodes}
 
 The flow document carries only its steps. Where content enters and leaves is a
 top-level `source:` / `sink:` spec, not a node in the tool graph. The `file`
@@ -179,7 +179,7 @@ spec:
     - tool: qa
 ```
 
-### 3. Sink is optional → process-only runs
+### 3. Sink is optional → process-only runs {#3-sink-is-optional--process-only-runs}
 
 A run whose `sink` is `store`, or absent, commits its overlays to the project or
 `.kpz` block store and **emits no file**. Materialization is a distinct sink
@@ -198,7 +198,7 @@ is **idempotent and resumable**: re-running skips work whose overlay already
 exists, anchored to the current block hashes
 ([M-06](../multilingual/m-06-content-packages.md)). The store *is* the workspace.
 
-### 4. Transformers: settlers and brackets
+### 4. Transformers: settlers and brackets {#4-transformers-settlers-and-brackets}
 
 Transformers ([E-03](e-03-tool-system.md)) are ordinary ordered steps; the
 framework applier rewrites the source inline, so each transformer settles the
@@ -222,7 +222,7 @@ A transform that is genuinely both, idempotent *and* recoverable, may be declare
 at ingest; the run-bracket form is for transforms whose restore must happen
 inside the run.
 
-### 5. Resolving a binding across the CLI and flow surfaces
+### 5. Resolving a binding across the CLI and flow surfaces {#5-resolving-a-binding-across-the-cli-and-flow-surfaces}
 
 A binding is named by the same small scheme vocabulary (§1) on every surface
 (the CLI, the flow document, and the resource URIs the tool resolver understands):
@@ -307,7 +307,7 @@ too and names its file and locale, a merge from a skeleton leaves it out as
 well, and `kapi up` treats the block as work: the next translating pass drafts
 it again.
 
-### 6. Archives: a source that fans out, a sink that repacks
+### 6. Archives: a source that fans out, a sink that repacks {#6-archives-a-source-that-fans-out-a-sink-that-repacks}
 
 Some inputs are not one document but a **namespace of documents**: a ZIP, a TAR,
 a `.tar.gz`. These are **not formats**: a format is the implementation of the
@@ -387,7 +387,7 @@ recipe's existing per-format config and presets apply to inner content the same
 way they apply to loose files; there is no parallel "entries" configuration
 language.
 
-### 7. Beyond files: provider sources and sinks
+### 7. Beyond files: provider sources and sinks {#7-beyond-files-provider-sources-and-sinks}
 
 The archive shape (*enumerate a collection into independent items, process each,
 write the results back as a batch*) is not specific to archives. It is the same
@@ -431,7 +431,7 @@ instance; a connector is the remote instance. What is **not** shared is the
 byte-exact whole-artifact repack: that is a property of a self-contained file,
 and a remote provider substitutes its own API write-back.
 
-## Consequences
+## Consequences {#consequences}
 
 - A flow definition is portable across origins: the same flow runs in the file
   CLI, a `.kpz` workspace, and a project, because it only ever receives a session of
@@ -469,7 +469,7 @@ and a remote provider substitutes its own API write-back.
   layered defaults (flow intent under project context under an explicit flag)
   are never hidden configuration.
 
-## Related
+## Related {#related}
 
 - [E-01: The processing engine](e-01-processing-engine.md): the executor is the pure middle; this AD names its endpoints
 - [E-02: The format system](e-02-format-system.md): readers and writers are the `file` binding's implementation; skeleton round-trip is a sink concern

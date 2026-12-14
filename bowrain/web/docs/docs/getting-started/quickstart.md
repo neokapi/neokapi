@@ -18,7 +18,7 @@ Pick the route that matches where your source is stored.
 | A repository without a CI pipeline | [From a repository](#from-a-repository) | No |
 | A repository a developer works in every day | [From a checkout](#from-a-checkout) | The kapi CLI |
 
-## From your content
+## From your content {#from-your-content}
 
 You write and publish content, and you want it to fit its audience, possibly
 in more languages too. There is nothing to install. Open
@@ -45,7 +45,7 @@ in. Bowrain creates a personal workspace on your first login.
 The end-to-end path for this route is
 [Publish on brand](/server/publish-on-brand).
 
-## From a repository
+## From a repository {#from-a-repository}
 
 Your source files are in a GitHub or GitLab repository, and you don't want to
 add a pipeline to it. Connect the repository server-side. A push webhook starts
@@ -60,7 +60,7 @@ project.
 See the [GitHub / GitLab connector](/server/connectors/github) for setup, and
 [The Bowrain GitHub App](/cli/ci/github-app) for the walkthrough.
 
-## From a checkout
+## From a checkout {#from-a-checkout}
 
 A developer edits the source files every day and wants the results in the
 working tree they already have open. This is the [kapi
@@ -88,7 +88,7 @@ The full command set, flows, and the CI contract are in the
 [CLI section](/cli/overview); [Installation](/installation) covers the other
 platforms.
 
-## Next steps
+## Next steps {#next-steps}
 
 - [Connectors](/server/connectors): every route into a workspace, side by side
 - [Keeping content caught up](/the-loop): what a run does and who starts it

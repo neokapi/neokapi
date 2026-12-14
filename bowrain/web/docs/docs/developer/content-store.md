@@ -9,7 +9,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 The Content Store is the versioned, content-addressable persistence layer for Bowrain projects.
 
-## Architecture
+## Architecture {#architecture}
 
 The store sits between connectors, which pull and push external content, and the processing pipeline: flows, tools, content memory and terms. Versions record named snapshots of the store.
 
@@ -22,14 +22,14 @@ The store sits between connectors, which pull and push external content, and the
   ]}
 />
 
-### Key Concepts
+### Key Concepts {#key-concepts}
 
 - **BlockIdentity**: content-addressable hashing (SHA-256) for block deduplication and change detection
 - **ContentRef**: links blocks to their external connector source with sync tracking
 - **DisplayHint**: UI rendering guidance (preview, context, max length, content type)
 - **Version**: named snapshot of project state with block-level diffing
 
-## ContentStore Interface
+## ContentStore Interface {#contentstore-interface}
 
 `ContentStore` (`bowrain/core/store/store.go`) is the union of role
 interfaces, one per concern. All content operations are **stream-scoped**: an
@@ -64,7 +64,7 @@ CreateVersion(ctx context.Context, projectID, stream, label, description string)
 Diff(ctx context.Context, fromVersion, toVersion string) (*VersionDiff, error)
 ```
 
-## Backends
+## Backends {#backends}
 
 Two backends implement `ContentStore`, with different roles:
 
@@ -88,7 +88,7 @@ defer store.Close()
 Both backends share one logical schema: projects, streams, collections,
 items, blocks, versions, the change log, and assets.
 
-## Held block writes
+## Held block writes {#held-block-writes}
 
 The server's change service reads and writes a stream's blocks through
 `BlockWriteStore`, which the PostgreSQL backend implements and the
@@ -122,7 +122,7 @@ that record its content (`target_added`, `target_modified`, `target_removed`).
 A `target_removed` row restores no translation, and a decision row restores
 nothing.
 
-## Block Identity
+## Block Identity {#block-identity}
 
 Every stored block gets a content-addressable identity computed from its source text:
 
@@ -138,7 +138,7 @@ This enables:
 - **Change detection**: version diffs compare content hashes instead of full text
 - **Cache invalidation**: results can be cached by content hash
 
-## Version Tracking
+## Version Tracking {#version-tracking}
 
 Versions are named snapshots of a project's block state:
 
@@ -156,7 +156,7 @@ for _, change := range diff.Changes {
 }
 ```
 
-## Flow Integration
+## Flow Integration {#flow-integration}
 
 Server-side flows read from and write to the content store through the flow
 service: a run loads the project's blocks

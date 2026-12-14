@@ -8,7 +8,7 @@ keywords: [neokapi, architecture decision, help, help panel, guided tour, contex
 
 # S-08: In-app help
 
-## Summary
+## Summary {#summary}
 
 Kapi Desktop explains itself from one source: the docs. A help topic in the
 app is a section of a docs page, read from that page's MDX when the app is
@@ -29,7 +29,7 @@ full documentation. Nielsen Norman Group's research on onboarding separates
 *pull* revelations, shown when the user requests them or the task needs them, and
 recommends the second. The [references](#references) list both.
 
-## The content ramp
+## The content ramp {#the-content-ramp}
 
 Each step down the ramp holds more and takes more of the reader's time. A reader
 takes the next one only when the one before was not enough.
@@ -46,7 +46,7 @@ The page patterns guide (`packages/ui/docs/page-patterns.md`) holds the rule
 for the first step: a page explains itself through structure and its empty
 states, and a sentence under a heading moves into the topic.
 
-## A topic is a docs section
+## A topic is a docs section {#a-topic-is-a-docs-section}
 
 The app names its topics; the docs hold their text.
 
@@ -87,7 +87,7 @@ The app is built from a release tag, and the stable docs are built from the
 same tag, so the section the app shows and the section the link opens are the
 same text.
 
-### Translation
+### Translation {#translation}
 
 A topic is translated with its page. The docs translation writes the
 translated page to `web/i18n/<locale>/docusaurus-plugin-content-docs/current/`
@@ -98,7 +98,7 @@ translated topic's links stay on that language's site. The translated pages
 are build output, so a build without them shows every topic in English, and
 nothing fails: target-language drift never blocks a build.
 
-### What stays in the app
+### What stays in the app {#what-stays-in-the-app}
 
 Two kinds of text stay in the app's string catalog, because each is bound to a
 control rather than to a subject:
@@ -111,7 +111,7 @@ control rather than to a subject:
   the topic lists the tours that walk through it, so the two meet in the
   panel.
 
-## Pull, not push
+## Pull, not push {#pull-not-push}
 
 A tour starts only when the reader starts one: from **Start** in the Help
 panel, from a step of **Get started** on the home, or from **Guide** on a
@@ -126,7 +126,7 @@ control the page does not draw, such as a line that appears only for some
 suggestions, is passed over rather than shown with nothing lit. A finished
 tour is marked in the panel and on **Get started**; a skipped one is not.
 
-## Help for a downstream product
+## Help for a downstream product {#help-for-a-downstream-product}
 
 These docs describe kapi and the framework, and nothing built on top of them;
 the repo's docs guards hold them to that. The Help panel reads these docs, so
@@ -136,7 +136,7 @@ own docs in the browser. Each product's docs are the single source for it,
 and an import from a downstream docs tree into the Apache app would also
 cross the licence boundary the module audit enforces.
 
-## Guards
+## Guards {#guards}
 
 - `apps/kapi-desktop/frontend/src/__tests__/guides.test.ts` fails when a
   topic names a section the page does not have, when a section holds a
@@ -156,7 +156,7 @@ A heading id renamed in a docs-only change fails the desktop's tests on the
 next change that runs them, so the comment at the top of the page instructs the
 writer to keep each id.
 
-## Writing a section the app embeds
+## Writing a section the app embeds {#writing-a-section-the-app-embeds}
 
 - Open with one sentence that states what the part is for; the topic list
   shows it.
@@ -169,7 +169,7 @@ writer to keep each id.
   embedded sections.
 - Keep the heading id when you reword the heading.
 
-## References
+## References {#references}
 
 - Cloudscape Design System, [Help system](https://cloudscape.design/patterns/general/help-system/):
   info links beside headings, the help panel, learn-more links, and the

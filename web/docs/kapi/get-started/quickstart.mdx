@@ -25,7 +25,7 @@ sample company's repository in the same engine, chapter by chapter: what a
 project is, what applies to a file, the checks, an edit, and then the loop that
 adds languages.
 
-## Pseudo-translate a file
+## Pseudo-translate a file {#pseudo-translate-a-file}
 
 Generate pseudo-translations to test your UI for truncation and layout issues.
 Press **▸ Run**: it seeds a small `messages.json` and writes `messages-qps.json`,
@@ -40,13 +40,13 @@ The output is accented text like `▒ Ĥéļļö, Ŵöŕļđ! ▒` that exposes 
 strings and layout problems. With no `--target-lang`, kapi uses the `qps`
 pseudo-locale; pass `--target-lang` to target a real locale.
 
-## Size the content
+## Size the content {#size-the-content}
 
 Estimate translation volume for cost planning:
 
 <RunnableSnippet cmd="kapi inspect --stats messages.json" seed={["messages.json"]} />
 
-## Explore formats, tools, and flows
+## Explore formats, tools, and flows {#explore-formats-tools-and-flows}
 
 List every format kapi reads, then the processing tools and composable flows:
 
@@ -54,7 +54,7 @@ List every format kapi reads, then the processing tools and composable flows:
 <RunnableSnippet cmd="kapi tools" />
 <RunnableSnippet cmd="kapi flows" />
 
-## Edit before you run
+## Edit before you run {#edit-before-you-run}
 
 With `editable`, the command is placed at the prompt instead of running
 automatically; press **Enter** when you're ready, or tweak it first:
@@ -63,7 +63,7 @@ automatically; press **Enter** when you're ready, or tweak it first:
 
 For a full interactive terminal, open the [CLI playground](/learn/free-terminal).
 
-## Beyond the demo
+## Beyond the demo {#beyond-the-demo}
 
 The commands that talk to a model or edit files in place run after you
 [install](/kapi/get-started/installation); each has its own guide:
@@ -79,7 +79,7 @@ The commands that talk to a model or edit files in place run after you
 - **Drive it from Claude**: the Agent Skill and MCP server:
   [Use with Claude](/kapi/get-started/use-with-claude).
 
-## Next: set up a project
+## Next: set up a project {#next-set-up-a-project}
 
 Once you work on the same content more than once, a kapi project captures the
 content patterns, your flows and, if you translate, your languages, so you stop

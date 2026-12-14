@@ -56,7 +56,7 @@ step ahead of the tool. When the output drops, alters, repeats or adds a
 placeholder, the block's content is left unchanged and the run reports a failing finding
 that names the block and the placeholder, and `kapi exec` and `kapi up` exit 3.
 
-## What the policy covers
+## What the policy covers {#what-the-policy-covers}
 
 Under a declared policy, the policy's rules apply to every piece of the
 project included in a request to a model:
@@ -101,7 +101,7 @@ The rules cover text only, so they do not apply to the image crop or speech clip
 the redacted block, each withheld value as a placeholder element it keeps in
 place, and nothing else from the project.
 
-## How it stays local
+## How it stays local {#how-it-stays-local}
 
 A redacted span becomes a **placeholder**, the same protected inline-code
 primitive kapi uses for variables and tags, with a type like
@@ -116,7 +116,7 @@ placeholder by token when the translation returns. For external translation the
 placeholder is sent in the bilingual file as ordinary protected markup while
 the original↔token mapping stays behind in a gitignored sidecar.
 
-## Detection
+## Detection {#detection}
 
 Redaction finds sensitive spans with one or both detectors:
 
@@ -142,7 +142,7 @@ Each match is assigned a category. The recommended categories are `person`,
 `role`, `product`, `org`, `location`, and `custom`, but categories are
 free-form, so use whatever the placeholder template should display.
 
-## Rules file
+## Rules file {#rules-file}
 
 The term list is itself sensitive, so it is stored in a dedicated file outside the
 committed recipe. Keep it gitignored:
@@ -162,9 +162,9 @@ rules:
     flags: [ignorecase]                # also: wholeword (literal terms)
 ```
 
-## Workflows
+## Workflows {#workflows}
 
-### In-process: secure-translate
+### In-process: secure-translate {#in-process-secure-translate}
 
 The built-in `secure-translate` flow redacts, AI-translates against the
 placeholders, and restores the originals, all in a single run, so the secret
@@ -205,7 +205,7 @@ In a project, a `redact` step with no `rules_path` or `rules` of its own
 redacts each file under the policy the recipe declares for that file. A step
 with its own rules uses them.
 
-### External: extract, translate, merge
+### External: extract, translate, merge {#external-extract-translate-merge}
 
 When a human translator or CAT tool does the translation, redact on the way out
 and restore on the way back. `kapi extract --redact` emits a bilingual file
@@ -226,7 +226,7 @@ Pass `--redact-rules <path>` to point at a rules file directly, or enable
 redaction in the recipe (below) so plain `kapi extract` redacts. Use
 `kapi merge --no-restore` to keep the placeholders in the merged output.
 
-## Recipe configuration
+## Recipe configuration {#recipe-configuration}
 
 Declare redaction in the project recipe, and kapi applies it wherever content
 leaves the project: `kapi push`, `kapi exec`, `kapi extract`, **Deeper look
@@ -283,7 +283,7 @@ A project flow runs over every file of the run, so it needs the step when any
 declaration in the recipe turns redaction on. A built-in flow run on one file
 needs it when a policy covers that file.
 
-## Where the originals live
+## Where the originals live {#where-the-originals-live}
 
 | Workflow | Vault |
 | --- | --- |
@@ -327,7 +327,7 @@ A PO file has no inline codes, so `kapi extract --format po` writes each
 withheld value as its visible placeholder (`[REDACTED:Person]`), and
 `kapi merge` restores it by that text.
 
-### Redacted `.kpz` packages
+### Redacted `.kpz` packages {#redacted-kpz-packages}
 
 Under a redaction policy, or with `--redact-rules`, `kapi extract --format kpz`
 and `kapi extract <files> -o work.kpz` write a redacted package. Each source
@@ -371,7 +371,7 @@ whose block IDs change once the values are withheld. It also rejects a policy
 that detects entities, since a `.kpz` extraction runs no entity-extract step.
 A project's XLIFF 2 or PO extraction contains the blocks alone.
 
-## Related
+## Related {#related}
 
 - [C-10: Content Redaction](/contribute/architecture/context/c-10-redaction): the design.
 - [Flows](/framework/flows#transformers): transformer steps and the placement pass.

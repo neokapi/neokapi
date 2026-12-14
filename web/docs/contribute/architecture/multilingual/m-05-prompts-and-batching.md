@@ -10,7 +10,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # M-05: Prompts and batching
 
-## The three questions
+## The three questions {#the-three-questions}
 
 kapi sends a user's content to a language model on their behalf. Three questions
 follow, and answering them by accident produces one defect in three places:
@@ -24,7 +24,7 @@ follow, and answering them by accident produces one defect in three places:
    numbered text blob mapped back by position has no frame the content cannot
    forge.
 
-## Prompts are rendered by a typed builder
+## Prompts are rendered by a typed builder {#prompts-are-rendered-by-a-typed-builder}
 
 Every prompt kapi sends is rendered by a typed builder in `core/ai/prompt` from
 **attributed sections**. Each section carries a kind (task, constraint,
@@ -75,7 +75,7 @@ rewording a prompt. A provider-specific prompt would escape the drift gate, the
 reference and the fingerprint at once: one provider could quietly send a
 different translate prompt than every other, and nothing would say so.
 
-## Batch size is derived from the output ceiling
+## Batch size is derived from the output ceiling {#batch-size-is-derived-from-the-output-ceiling}
 
 **The binding constraint is output tokens, not the context window.** For
 translation, output tracks input: translating N tokens produces roughly N
@@ -105,7 +105,7 @@ generation (a small local model tends to ignore the "return JSON" instruction
 and emit plain numbered text), so a local provider is forced to one block per
 call unless the user deliberately asked for something smaller.
 
-## A truncated reply is carried as a signal
+## A truncated reply is carried as a signal {#a-truncated-reply-is-carried-as-a-signal}
 
 A model that stops at its output cap has produced the *beginning* of an answer.
 Under a JSON schema that is invalid JSON and fails loudly. In free text, the
@@ -144,7 +144,7 @@ reply. A budget covering the translation's words alone sets a cap smaller
 than the reply it has just requested, and truncates itself on exactly the
 catalogs kapi is most often pointed at.
 
-## The payload is id-keyed JSON
+## The payload is id-keyed JSON {#the-payload-is-id-keyed-json}
 
 The reply is mapped back by **segment id**, not by position, and kapi accepts
 only the ids it sent. A dropped segment is therefore a detectable absence,
@@ -178,7 +178,7 @@ model's remarks, a second attempt or a line of reasoning a place beside the
 translation, and every caller commits what comes back. Local and command-line
 providers keep the free-text reply, for the reason given under batch size.
 
-## A draft is validated before it is kept
+## A draft is validated before it is kept {#a-draft-is-validated-before-it-is-kept}
 
 A schema fixes where the translation goes, and the model still chooses what
 goes in the field. So every reply, batched or single, is held to the checks a
@@ -199,7 +199,7 @@ draft. A second failure leaves the unit without a new draft and reports the
 reason; the run goes on, and the unit stays owed. A re-draft takes the same
 path.
 
-## What the model is told besides the block
+## What the model is told besides the block {#what-the-model-is-told-besides-the-block}
 
 There are two very different things you can put in a translation prompt, and
 conflating them produces a worse translation for more money:
@@ -271,7 +271,7 @@ reports this once. After `tool.MaxRejections` (3) rejections of drafts of one so
 counting each repeated draft, the loop drafts the unit no more and reports it as
 left for a person.
 
-## Prompt injection is contained structurally
+## Prompt injection is contained structurally {#prompt-injection-is-contained-structurally}
 
 The text kapi translates is frequently not written by the person running kapi.
 The prompt states the data/instruction boundary as an attributed constraint,
@@ -294,7 +294,7 @@ What contains the damage:
 The residual exposure, an injected instruction corrupting the *text* of a
 translation, is what the checks and review passes exist to catch.
 
-## Consequences
+## Consequences {#consequences}
 
 - Adding a prompt means adding it to the catalog; a guard test fails otherwise,
   so a prompt cannot ship undocumented.
@@ -307,7 +307,7 @@ translation, is what the checks and review passes exist to catch.
 - The block cap is set from a measurement of translation itself and re-measured
   as models move, because a ceiling checked once decays into folklore.
 
-## Measuring the ceiling
+## Measuring the ceiling {#measuring-the-ceiling}
 
 `make batch-eval` sweeps blocks-per-call over a fixed corpus and scores each N.
 It scores **structural integrity** (does every segment come back, under the id
@@ -337,7 +337,7 @@ any model. Such runs are marked as simulated and the dashboard excludes them fro
 every chart; a stub's flawless curve is exactly the number someone would
 otherwise quote.
 
-### The measurement is kept
+### The measurement is kept {#the-measurement-is-kept}
 
 The publishing target sweeps the real models and appends to a committed history
 behind the **/batch-eval** dashboard. Three choices in that record are what make
@@ -357,7 +357,7 @@ it worth keeping:
   particular punishes *small* batches hardest, so scoring one would draw a curve
   that appeared to prove batching rescues a failing model.
 
-### What the sweep found
+### What the sweep found {#what-the-sweep-found}
 
 **There is no batching cliff.** Structural integrity stays above 99% at every
 batch size swept, including six hundred segments answered in a single call with
@@ -409,7 +409,7 @@ headline it is not.
 The record exists because model aliases are not stable artefacts: the same alias
 points at different weights over time. Re-run the sweep when the models move.
 
-## Open
+## Open {#open}
 
 - **Prompt caching is unused on every provider.** It targets precisely the fixed
   per-call overhead that dominates small-batch cost, at a fraction of the input
@@ -426,7 +426,7 @@ points at different weights over time. Re-run the sweep when the models move.
   length and tokenization costs. The harness accepts a target flag for further
   measurements.
 
-## Related
+## Related {#related}
 
 - [F-03: Identity](../foundations/f-03-identity.md): why a content key cannot serve as a batch-local id
 - [E-06: Execution trust](../engine/e-06-execution-trust.md): the capability boundary that bounds an injection's blast radius

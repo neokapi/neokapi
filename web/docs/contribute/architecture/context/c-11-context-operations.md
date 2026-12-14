@@ -10,7 +10,7 @@ import { CycleDiagram } from "@neokapi/docs-shared";
 
 # C-11: Context operations
 
-## Summary
+## Summary {#summary}
 
 Every change to a project's context is an **operation**: an actor, a kind, a
 subject, the evidence behind it, the governance it was made against, and a
@@ -29,7 +29,7 @@ agent or a tool may observe, record a correction, and withdraw its own
 suggestion in the session that recorded it. Only a person keeps, edits, drops,
 imports, widens, attests or resets.
 
-## Context
+## Context {#context}
 
 Projects accumulate context through observations and corrections made during
 ordinary writing work. Agents can propose rules with evidence, and people review
@@ -51,9 +51,9 @@ attributable and reversible. The design follows the unit-decision model of
 [C-04](c-04-block-state-and-decisions.md): an append-only ledger and one policy
 function for every writer.
 
-## Decision
+## Decision {#decision}
 
-### An operation is the unit
+### An operation is the unit {#an-operation-is-the-unit}
 
 `contextop.Record` is one recorded change
 ([fields](../../implementation/context/context-operations.md#the-record)). The
@@ -98,7 +98,7 @@ ways, with no model. With `--ai`, `host.App.DeeperLook` asks the connected model
 through `term-extract` and `voice-infer` and files its proposals as a tool
 actor. They land in the same review as an assistant's notes.
 
-### Suggestions report; kept rules fail checks
+### Suggestions report; kept rules fail checks {#suggestions-report-kept-rules-fail-checks}
 
 A suggestion or a contested rule enters checks as a suggested rule set
 (`profile.TermRuleSet.Suggested`). The matcher raises every hit against it with
@@ -109,7 +109,7 @@ score. `HitsToFindings` words the message as a suggestion: *Suggested rule about
 sees its suggestions. Once a person keeps a rule, checks apply the rule's own
 advisory setting.
 
-### Suggestions settle by evidence
+### Suggestions settle by evidence {#suggestions-settle-by-evidence}
 
 `contextop.settle` runs inside the fold and reads each suggestion's evidence
 from the log. A correction toward the rule and the change reaching the default
@@ -130,7 +130,7 @@ fold reads the evidence again on every read, so an `establish` whose evidence
 stops holding stops binding, whatever order two logs were merged in. Surfaces
 show `Record.Standing` as counts, never as a score.
 
-### Disagreements are contested until a person chooses
+### Disagreements are contested until a person chooses {#disagreements-are-contested-until-a-person-chooses}
 
 Two rules disagree when they share a form to avoid and name different forms to
 use, or one avoids what the other prescribes, and both can apply at the same
@@ -147,7 +147,7 @@ therefore two rules in sequence.
   again or drops the correction, so a person's own edit never fails their
   build.
 
-### Review is where a person decides
+### Review is where a person decides {#review-is-where-a-person-decides}
 
 `host.App.DecideContextReview` takes one round of decisions and records the
 choice, then the drops, then the keeps, so a keep never meets a rival the same
@@ -161,7 +161,7 @@ and lifetime windows
 A single decision has no undo. Changing one's mind about a rule is a new
 decision recorded beside the one it replaces.
 
-### Keeping writes through the existing appliers
+### Keeping writes through the existing appliers {#keeping-writes-through-the-existing-appliers}
 
 `kapi apply` is the one write verb; its asset operations write the terms store
 or the content memory ([C-08](c-08-terms.md), [C-09](c-09-content-memory.md)).
@@ -187,7 +187,7 @@ folds into a status, and the `terms.write`, `memory.write`, `voice.write` or
 `rules.write` operation that carries the rows, which replays into the store. A
 call that changes a rule or a note refreshes the rules files when it ends.
 
-### Reading a checkout's context files is an operation too
+### Reading a checkout's context files is an operation too {#reading-a-checkouts-context-files-is-an-operation-too}
 
 `kapi store import` is the one command that opens a context file in a checkout
 ([C-01](c-01-project-model.md)). It records one established `import` per file,
@@ -202,7 +202,7 @@ files beside an empty store from file metadata, without reading them, and
 `kapi check` reports it as a configuration warning that names the import
 command.
 
-### Scope is set by evidence, and widened deliberately
+### Scope is set by evidence, and widened deliberately {#scope-is-set-by-evidence-and-widened-deliberately}
 
 An operation is scoped to the point its evidence was seen at, the coordinates
 `ResolveGovernanceFor` resolves for the file
@@ -220,7 +220,7 @@ workspace rule is recorded under the project where it was decided and syncs with
 that project
 ([Scope](../../implementation/context/context-operations.md#scope)).
 
-### Coverage reads the project's typed axes
+### Coverage reads the project's typed axes {#coverage-reads-the-projects-typed-axes}
 
 The project's `axes:` block defines coverage on each axis
 ([C-02](c-02-coordinates-and-governance.md#declared-axes-can-be-typed)).
@@ -236,7 +236,7 @@ contest detection compare scopes. The host builds every ledger through
 `App.contextLedger`, which types a project's axes from a checkout of it on this
 machine and otherwise compares by equality.
 
-### A rule holds for a window of time
+### A rule holds for a window of time {#a-rule-holds-for-a-window-of-time}
 
 `Scope` carries a lifetime window, `ValidFrom` (inclusive) and `ValidTo`
 (exclusive), the half-open model that profiles, terms and graph edges use. It is
@@ -251,7 +251,7 @@ the rule at the same moment.
 A window describes the rule and never the operation. No surface accepts a
 recorded time: the log's clock stamps every operation.
 
-### The log can be read as of an instant
+### The log can be read as of an instant {#the-log-can-be-read-as-of-an-instant}
 
 `Ledger.RecordsAsOf` folds only the operations the log had accepted at an
 instant, with resets computed over that prefix, and returns each subject's
@@ -261,7 +261,7 @@ changes over the log, bounded so the cost stays small
 Navigation reconstructs a decision's context from these folds
 ([C-04](c-04-block-state-and-decisions.md#decision-context)).
 
-### The atlas reads the whole context at once
+### The atlas reads the whole context at once {#the-atlas-reads-the-whole-context-at-once}
 
 `host.App.ContextAtlas` (`kapi context atlas`, the desktop's Explore view)
 returns a project's whole context in one document: each rule, note and
@@ -272,7 +272,7 @@ recorded clock, and window boundaries are events on the effective clock. The
 document is a contract with the views that draw it, specified in
 [Context atlas](../../implementation/context/context-atlas.md).
 
-### One policy function
+### One policy function {#one-policy-function}
 
 ```go
 type Policy func(Transition) error
@@ -290,7 +290,7 @@ agent are two parties. Every writer goes through the function, a hosted venue's
 ledger included, so a wider agent role is a change here rather than at each call
 site.
 
-### One registry of kinds
+### One registry of kinds {#one-registry-of-kinds}
 
 Every operation kind a project's log can hold has one entry in the kind
 registry (`contextop.RuleOf`). Each entry declares:
@@ -312,7 +312,7 @@ payload, or a subject kind nobody declares. Needs are framework words; a venue
 maps each to a permission of its own, so kapi and a hosted venue read one
 table.
 
-### Admission
+### Admission {#admission}
 
 `contextop.Admit` judges an append to a project's log once, at admission, by
 the effective principal at the place where the effect lands. Readers apply
@@ -431,7 +431,7 @@ suggestions on its peers; governance against a writer who misstates the
 actor holds only on a governed remote, which judges each push by the
 member who made it.
 
-### Governance writes
+### Governance writes {#governance-writes}
 
 A project's governance is a chain of `governance.write` operations in its
 log. Each carries the recipe's governance document and its recipe-owned
@@ -479,7 +479,7 @@ The write travels as objects of the push's ledger part and is never recorded
 in the checkout's log, so a refused write leaves nothing behind. The checkout
 records the new agreement once the venue reports it applied the push.
 
-### System writes
+### System writes {#system-writes}
 
 The venue writes on its own account only a closed set of operations, each
 with its provenance (`platstore.SystemOpKind`):
@@ -572,7 +572,7 @@ terms, voice profiles, content memory, the project's settings or its
 governance. What it would govern stands as a suggestion until a member
 decides it.
 
-### Effect reach
+### Effect reach {#effect-reach}
 
 An operation of a project-reach kind lands in its project. A terms write lands
 in its project and in every project that holds a concept it touches: a put, a
@@ -586,7 +586,7 @@ refuses the write. The server records a terms write in the log of each bound
 project it reaches, and a removal only in the logs that hold what it removes.
 The workspace's lock holds while admission reads and writes.
 
-### A reset goes back to an earlier point
+### A reset goes back to an earlier point {#a-reset-goes-back-to-an-earlier-point}
 
 `host.App.ResetContext` (`kapi context reset --before <point>`) rewinds a
 project's context to how it stood before an agent session's first operation, a
@@ -604,7 +604,7 @@ projector rebuild skips it, starting from a checkpoint older than the reset or
 from an empty store. A reset to before a reset takes it back, and a set-aside
 suggestion keeps its evidence, so it is recognisable when it is made again.
 
-### Operation ids
+### Operation ids {#operation-ids}
 
 An operation id (`workspace.NewOpID`) leads with its time, so ids sort in the
 order operations were accepted, and a log never mints one that sorts before an
@@ -612,7 +612,7 @@ id it holds. The id is the same in every log, so logs merge by union
 (`workspace.Merge`) into one order on every machine
 ([details](../../implementation/context/context-operations.md#operation-ids)).
 
-## Consequences
+## Consequences {#consequences}
 
 - Agents record suggestions during ordinary work without changing a build's
   result. People review them together, keep them by session, and reset the
@@ -624,7 +624,7 @@ id it holds. The id is the same in every log, so logs merge by union
   nothing. An implementation that needs more adds an index behind `Ledger`
   without moving the model.
 
-## Surfaces
+## Surfaces {#surfaces}
 
 The command line divides by audience:
 
@@ -794,7 +794,7 @@ agent tool set ([S-03](../surfaces/s-03-agent-surfaces.md)). The MCP server
 assigns the actor. Shell commands name a person by their git identity, so two
 people on one team are two actors.
 
-## See also
+## See also {#see-also}
 
 - [C-03: Context store and graph](c-03-context-store-and-graph.md): the
   operation log and the projector that replays it into the stores.

@@ -10,7 +10,7 @@ The browser app and the desktop app are one application. The surfaces and the
 route tree live in two shared packages. Each shell mounts them over its own
 API transport and host adapter, and adds the screens its host needs.
 
-## What the shells share
+## What the shells share {#what-the-shells-share}
 
 | Package | Path | Contains |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ request to the server, and a `PlatformAdapter`
 from its host. A route never imports shell code. Where the shells differ, the
 route reads `platform.kind` or feature-detects an optional adapter member.
 
-## What the web shell adds
+## What the web shell adds {#what-the-web-shell-adds}
 
 The web shell is `bowrain/apps/web`. It mounts the shared app over the
 `RestApiAdapter` with cookie sessions and browser history.
@@ -37,7 +37,7 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
   off through a `bowrain://` deep link.
 - Error reporting and product analytics for the hosted service.
 
-## What the desktop shell adds
+## What the desktop shell adds {#what-the-desktop-shell-adds}
 
 The desktop shell is `bowrain/apps/bowrain`. A Wails app hosts the same route
 tree in a webview over hash history, with a Go backend that holds the server
@@ -61,7 +61,7 @@ browser.
 - A flow that needs a browser origin, such as registering a passkey, opens the
   same page of the web app in the browser.
 
-## How the documentation treats them
+## How the documentation treats them {#how-the-documentation-treats-them}
 
 The [user documentation](/server/web-overview) describes one application. A
 surface both shells share is documented and recorded once, and the page does

@@ -21,7 +21,7 @@ With no file, or when the file is `-`, standard input is read.
 A character reference prints as the character it stands for: `caf&eacute;` in
 HTML, Markdown or WebVTT prints as `café`. `kgrep` searches the same text.
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # See the prose inside a Word document
@@ -40,7 +40,7 @@ cat raw.txt | kcat -f plaintext
 For byte-level line behaviour, pipe `kcat` output into the real `grep`, `wc` or
 `sort`. For block-aware search, use `kgrep`.
 
-## Options
+## Options {#options}
 
 | Flag | Meaning |
 | ---- | ------- |

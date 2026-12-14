@@ -111,7 +111,7 @@ Each format exposes its own configuration (extraction rules, segmentation,
 inline-code handling). The [Format Reference](/formats) is generated from the
 format registry, so it lists the formats and parameters in the current build.
 
-## How kapi reads a file
+## How kapi reads a file {#how-kapi-reads-a-file}
 
 Below, kapi reads an Android `strings.xml` resource and produces the content
 model: the blocks, their identifiers and their source text. This is the reader
@@ -138,7 +138,7 @@ the file's segment boundaries and source↔target pairings are recorded as
 overlays over the runs, and they survive a round trip. Tools and writers read
 those overlays, and work at whole-block granularity when a format emits none.
 
-## Content fidelity: context for ingestion
+## Content fidelity: context for ingestion {#content-fidelity-context-for-ingestion}
 
 Documents also contain useful text outside the content selected for translation:
 code listings, image captions and alt-text, formulas, strings marked
@@ -163,14 +163,14 @@ cross-format export, and the natural-language prose inside an equation is
 translatable; see [kconv](/toolbox/kconv) and
 [M-04](/contribute/architecture/multilingual/m-04-math-and-equations).
 
-## Plugin formats
+## Plugin formats {#plugin-formats}
 
 [Plugins](/contribute/plugins) can register additional readers and writers
 alongside the built-in set: the `kapi-pdfium` plugin adds the PDF reader, for
 example. Once installed, a plugin's formats participate in detection, `kapi
 formats`, and flows exactly like the built-in ones.
 
-## Format Detection
+## Format Detection {#format-detection}
 
 neokapi detects a file's format from these signals, in order:
 
@@ -180,7 +180,7 @@ neokapi detects a file's format from these signals, in order:
 
 You can override detection with the `--format` flag on any command.
 
-## Listing Formats
+## Listing Formats {#listing-formats}
 
 ```bash
 kapi formats
@@ -193,11 +193,11 @@ kapi formats --mime text/html
 kapi formats --ext .docx
 ```
 
-## Interactive Format Reference
+## Interactive Format Reference {#interactive-format-reference}
 
 See the [Format Reference](/formats) page for interactive documentation of all formats with configurable parameters.
 
-## Related
+## Related {#related}
 
 - [Content Model](/framework/content-model): the Parts a reader produces.
 - [Inline Formatting](/framework/inline-formatting): how markup inside a block becomes runs.

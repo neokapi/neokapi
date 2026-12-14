@@ -35,7 +35,7 @@ WebAssembly.
 
 <FlowLab scenarioIds={["build-your-own"]} defaultSampleId="messages-json" />
 
-## The Tool interface
+## The Tool interface {#the-tool-interface}
 
 A tool is anything that satisfies one small interface:
 
@@ -68,7 +68,7 @@ type ToolConfig interface {
 }
 ```
 
-## Part-type dispatch with BaseTool
+## Part-type dispatch with BaseTool {#part-type-dispatch-with-basetool}
 
 Most tools only care about one or two kinds of Part, usually
 [Blocks](/framework/content-model) (content blocks). Writing the full
@@ -186,7 +186,7 @@ When a tool needs full control of the loop, for example to accumulate state
 across many Parts or to emit more Parts than it consumes, it can implement
 `Process` directly instead of using the handler fields.
 
-## How tools compose
+## How tools compose {#how-tools-compose}
 
 Composition follows from the streaming contract. Three Parts (a layer
 start, a block, a layer end) flowing through a two-tool chain look like this:
@@ -210,7 +210,7 @@ channels, backpressure, error propagation) are covered in
 [Pipeline](/framework/pipeline); how chains are described and built is covered in
 [Flows](/framework/flows).
 
-### Wrapping tools
+### Wrapping tools {#wrapping-tools}
 
 Because a tool is an interface, one tool can wrap another to add behavior
 without the inner tool knowing. The framework uses this for **intra-tool block
@@ -220,7 +220,7 @@ IO-bound tools such as AI or MT translation, where each block is an
 independent network call. The wrapper presents the same `Tool` interface, so the
 rest of the flow is unaffected.
 
-## Categories of work
+## Categories of work {#categories-of-work}
 
 The framework enforces no tool categories. As a guide, the built-in tools fall
 into five broad kinds:
@@ -240,7 +240,7 @@ or an editor read those annotations. [Content memory](/framework/content-memory)
 [terminology](/framework/terminology) and [voice profile](/framework/checks/voice)
 results reach the same consumer through this shared channel without colliding.
 
-## Configuration and schemas
+## Configuration and schemas {#configuration-and-schemas}
 
 Tools that expose configuration declare it as a struct with `schema:"…"` field
 tags. The framework derives a JSON-Schema-style descriptor from that struct by
@@ -250,7 +250,7 @@ its schema through an optional interface; the generated [Tool
 Reference](/tools) renders each tool's parameters from these schemas, so it
 matches the build.
 
-## Scripting: write a transform in JavaScript
+## Scripting: write a transform in JavaScript {#scripting-write-a-transform-in-javascript}
 
 For a transform too small to need its own Go tool, the built-in `script` tool
 runs a small JavaScript program against each Part. Define `process(part)`, edit
@@ -268,7 +268,7 @@ your own file and read the per-Block before/after of source and target.
 
 <FlowLab scenarioIds={["scripting"]} defaultSampleId="messages-json" />
 
-## Where tools come from
+## Where tools come from {#where-tools-come-from}
 
 Built-in tools live in the framework and are registered into a `ToolRegistry`,
 which maps a tool name to a factory. Tools can also be supplied by
@@ -276,7 +276,7 @@ which maps a tool name to a factory. Tools can also be supplied by
 subprocesses over gRPC. A plugin adds tools to a binary without changing the
 interface they satisfy.
 
-## Related reading
+## Related reading {#related-reading}
 
 - [Tool Reference](/tools): the generated list of built-in tools and their parameters.
 - [Flows](/framework/flows): composing tools into a named pipeline.

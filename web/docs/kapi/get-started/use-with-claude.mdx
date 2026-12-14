@@ -15,7 +15,7 @@ one with **Connect** on the **Assistants** page in Kapi Desktop, or run
 kapi can also run Claude itself, through your Claude Code sign-in; see
 [Let kapi run Claude](#let-kapi-run-claude).
 
-## Connect an assistant
+## Connect an assistant {#connect-an-assistant}
 
 ```text
 $ kapi connect
@@ -57,7 +57,7 @@ run keeps every file as it is.
 with `kapi init` is already connected to Claude Code. Run `kapi connect` in a
 project an earlier kapi created to bring its wiring up to date.
 
-## When the assistant reads the rules
+## When the assistant reads the rules {#when-the-assistant-reads-the-rules}
 
 An assistant on a kapi project reads the rules at three points: when it
 starts, before it writes and after it edits.
@@ -138,7 +138,7 @@ Claude Code prompts you to approve a project MCP server the first time you open
 the project, so review `.mcp.json` before you approve it, the way you would any file a
 repository ships.
 
-## Set it up by hand
+## Set it up by hand {#set-it-up-by-hand}
 
 These are the pieces `kapi connect` writes, for a client it does not configure
 or a setup you want to control yourself. All of them need `kapi` on your `PATH`
@@ -217,7 +217,7 @@ An unreadable, empty, or malformed hook payload; a session directory kapi cannot
 
 The JSON shapes are Claude Code's, and Claude Code versions its own hook schema. kapi adds no version of its own. The policy in the table stays fixed: a hook fails open and reports the bypass.
 
-## Let kapi run Claude
+## Let kapi run Claude {#let-kapi-run-claude}
 
 For unattended runs (`kapi up` across every locale, `kapi translate` without you in the loop) kapi needs a provider of its own. If Claude Code is signed in on your machine, that provider can be your Claude subscription:
 
@@ -235,7 +235,7 @@ Setup verifies the choice with a small test call and writes the default provider
 
 Subscription use is limited by your Claude usage window. A heavy run that uses up the window pauses the remaining work and reports when it resumes ("Claude subscription limit reached; resumes ~7pm"). The next `kapi up` picks up exactly the blocks still pending. For uninterrupted runs, use an API key. Subscription auth is bound to your personal sign-in and its usage window, so **CI should always use a key** (a provider env var, or `kapi credentials add`). See [Ship gates & CI](/kapi/recipes/ship-gates-and-ci).
 
-## Next
+## Next {#next}
 
 - [Content governance for AI](/kapi/recipes/content-governance-for-ai): the guardrails that make agent output pass.
 - [Bulk rewrite with an agent](/kapi/recipes/bulk-rewrite-with-an-agent): a repo-wide sweep, gated.

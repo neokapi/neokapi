@@ -10,7 +10,7 @@ import { PhaseFlow } from "@neokapi/docs-shared";
 
 # S-01: The kapi CLI
 
-## Summary
+## Summary {#summary}
 
 `kapi` is the binary a person types. It is a thin [Cobra](https://github.com/spf13/cobra)
 shell (`cli/`) over the cobra-free host runtime (`host/`), assembled in
@@ -24,7 +24,7 @@ API keys are in the OS keychain. The same binary also answers to the toolbox
 names ([S-04](s-04-toolbox.md)) and starts an MCP server for agents
 ([S-03](s-03-agent-surfaces.md)).
 
-## Context
+## Context {#context}
 
 The framework has to reach three callers that share every capability and share
 almost no invocation style.
@@ -47,9 +47,9 @@ the shell up, adds the release-channel and self-update behaviour, and embeds
 nothing else. See [F-01](../foundations/f-01-framework-and-modules.md) for the
 full dependency direction.
 
-## Decision
+## Decision {#decision}
 
-### Binary and module layout
+### Binary and module layout {#binary-and-module-layout}
 
 `kapi` is a Go binary at `kapi/cmd/kapi/`, in the `kapi` module. It depends on
 the framework, `host`, and `cli`, and on no plugin's code: a plugin is
@@ -75,7 +75,7 @@ built-in attaches under its plugin group instead. The browser build registers
 `cli.BrowserCommandSet`, which mirrors the native set verb for verb and records
 the verbs a browser cannot run ([WASM Engine ABI](/contribute/implementation/surfaces/wasm-engine-abi)).
 
-### Verbs are grouped by intent
+### Verbs are grouped by intent {#verbs-are-grouped-by-intent}
 
 `kapi --help` renders four groups (`cli.AddCommandGroups`), and the group a verb
 lands in is the decision about who it is for.
@@ -105,7 +105,7 @@ runs many tools across many files, and a translation pass is a flow with recycli
 and checks around it. Reach for the plumbing when you want precisely one tool's
 behaviour.
 
-### Verbs for people, change sets for scripts
+### Verbs for people, change sets for scripts {#verbs-for-people-change-sets-for-scripts}
 
 An edit is written to a file through the change service
 ([E-09](../engine/e-09-the-change-contract.md)), and the command line offers it
@@ -140,7 +140,7 @@ Registry tools do not appear as top-level verbs; they are reached through
 each one with its schema, so the set stays derived from the registry rather than
 transcribed into prose.
 
-### Ad-hoc and project modes
+### Ad-hoc and project modes {#ad-hoc-and-project-modes}
 
 Most verbs work on files you name. Where a project would supply defaults, the
 verb takes `-p` / `--project` (registered by `host.AddProjectFlag`) and resolves
@@ -184,7 +184,7 @@ project changes the configuration that applies to the run (the recipe's tool pre
 and stores); the files named on the command line stay the files named, each
 read by the format its extension calls for.
 
-### One output contract
+### One output contract {#one-output-contract}
 
 Every command that produces output resolves its format through `host/output`,
 which registers `--json`, `--text`, `--output-format`, and `--jq` once. Resolution
@@ -213,7 +213,7 @@ type TextFormatter interface {
 A type without one falls back to formatted JSON, so a new command is never
 unreadable, only unpolished.
 
-### Exit codes and the error envelope
+### Exit codes and the error envelope {#exit-codes-and-the-error-envelope}
 
 | Code | Symbol | Meaning |
 | --- | --- | --- |
@@ -250,7 +250,7 @@ Long-running verbs can also stream progress to stderr as NDJSON with
 `--progress=jsonl`, keeping stdout reserved for the result. The full machine
 contract is documented in [Scripting & JSON contract](/reference/cli-contract).
 
-### Credentials and configuration
+### Credentials and configuration {#credentials-and-configuration}
 
 The credential store is in `host/credentials/` and is shared with Kapi Desktop
 ([S-02](s-02-kapi-desktop.md)). Non-secret provider configuration is JSON at
@@ -278,7 +278,7 @@ is the *global* config file and is not the project recipe, which is a
 flags override configuration values; `KAPI_`-prefixed environment variables
 override the file. `KAPI_PLUGINS_DIR` names an alternative plugin root.
 
-### `kapi init` proposes, and wires the agents
+### `kapi init` proposes, and wires the agents {#kapi-init-proposes-and-wires-the-agents}
 
 `kapi init` creates a project without interactive prompts. It proposes content
 collections from existing files and records the matches in recipe comments
@@ -296,7 +296,7 @@ content. It updates generated MCP entries to match the recipe while preserving
 custom entries. Obsolete generated skill files are identified by content and
 removed; user-authored files remain intact.
 
-### `kapi help <topic>` serves the guidance
+### `kapi help <topic>` serves the guidance {#kapi-help-topic-serves-the-guidance}
 
 The skill stays short because the binary carries the rest. `kapi help` prints
 the command overview and then the topics; `kapi help <topic>` prints one,
@@ -306,7 +306,7 @@ therefore reads the guidance of the binary it is running. A topic that shares a
 name with a command (`check`, `context`, `translate`, `voice`) prints the guide
 and names the command's own `--help`.
 
-### Agent and toolbox surfaces on the same binary
+### Agent and toolbox surfaces on the same binary {#agent-and-toolbox-surfaces-on-the-same-binary}
 
 `kapi mcp` starts an MCP server over stdio, serving the tool sets `--tools`
 names (`writing`, with the `context://` resources, when it names none);
@@ -319,7 +319,7 @@ The binary also answers to `kcat`, `kgrep`, `ksed`, `kconv`, and `kdiff` when
 invoked under those names, busybox-style, and carries them as hidden subcommands
 so `kapi kgrep` and `kgrep` behave identically ([S-04](s-04-toolbox.md)).
 
-## Consequences
+## Consequences {#consequences}
 
 - One binary covers ad-hoc processing, project workflows, agent integration, and
   the toolbox, with no build flags and no separate distributions.
@@ -343,7 +343,7 @@ so `kapi kgrep` and `kgrep` behave identically ([S-04](s-04-toolbox.md)).
 - Ad-hoc mode has no state beyond the input file, so a CI job needs nothing
   provisioned to run one.
 
-## Related
+## Related {#related}
 
 - [F-01: The framework and its modules](../foundations/f-01-framework-and-modules.md): the module boundary the CLI sits on
 - [E-01: The processing engine](../engine/e-01-processing-engine.md): flow execution behind `kapi run`

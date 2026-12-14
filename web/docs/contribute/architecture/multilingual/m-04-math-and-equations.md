@@ -8,7 +8,7 @@ keywords: [neokapi, architecture decision, math, equations, OMML, MathML, LaTeX,
 
 # M-04: Math and equations
 
-## Summary
+## Summary {#summary}
 
 An equation in a document is content. A display equation is context an
 ingestion pipeline reads, and it can itself contain natural-language
@@ -34,7 +34,7 @@ The design is a separation of concerns:
   **sub-skeleton** that splices the translation into the original OMML in place,
   leaving every other byte untouched.
 
-## Why it is layered this way
+## Why it is layered this way {#why-it-is-layered-this-way}
 
 Three properties of math shape the design.
 
@@ -61,7 +61,7 @@ AST, which is what makes an approximation in the converter unable to mangle a
 document. Because the same conversion also runs in the browser labs, where no
 cgo is available, the converter is pure Go with no native dependency.
 
-## The converter
+## The converter {#the-converter}
 
 `core/math` reads OMML once into a tree of `Exp` nodes and serializes that tree
 to any number of target notations. `Exp` is a sealed interface, a closed union
@@ -110,7 +110,7 @@ empty or short slice leaves those spans untouched, so a no-op call returns the
 input unchanged. It never round-trips through a serializer, which is why the
 math structure is guaranteed intact.
 
-## Capture and surface
+## Capture and surface {#capture-and-surface}
 
 The OpenXML reader captures an OMML subtree as a paragraph-opaque sentinel run
 carrying the raw markup verbatim in the placeholder's data. How the equation is
@@ -134,7 +134,7 @@ reader's non-translatable-content setting, which is on by default; with it off,
 the renderings are empty, no standalone block is emitted, and the markup is
 replayed verbatim from the skeleton.
 
-## The carriers are parity-safe
+## The carriers are parity-safe {#the-carriers-are-parity-safe}
 
 The placeholder's equivalence and display fields, and a block's semantic role,
 are excluded from the canonical parity projection
@@ -149,7 +149,7 @@ cannot corrupt a document. The full projection contract belongs to
 [A-02](../assurance/a-02-parity.md); the principle here is only that these three
 fields are parity-safe carriers.
 
-## Translatable prose inside an equation
+## Translatable prose inside an equation {#translatable-prose-inside-an-equation}
 
 When an equation carries prose, the reader writes it to the skeleton as a
 **sub-skeleton**: verbatim markup segments interleaved with skeleton references
@@ -172,7 +172,7 @@ The sub-skeleton mechanism itself belongs to
 decision fixes is only the contract: the prose is translatable while the math is
 byte-exact.
 
-## Cross-format rendering
+## Cross-format rendering {#cross-format-rendering}
 
 Because the portable renderings are stored on the placeholder, an equation survives
 format-to-format conversion ([S-04](../surfaces/s-04-toolbox.md)) rendered into
@@ -189,7 +189,7 @@ Inbound, the symmetry holds. Markdown inline math is read as an inline code run
 whose data carries the MathML markup, so math authored in one format is
 recognizable to editors and preview in another.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): the placeholder equivalence and display fields, semantic roles, and the inline math vocabulary these carriers use
 - [E-02: The format system](../engine/e-02-format-system.md): the skeleton and the sub-skeleton mechanism, and the surfacing of non-translatable content

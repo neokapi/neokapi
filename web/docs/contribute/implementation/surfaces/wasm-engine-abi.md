@@ -12,7 +12,7 @@ JS functions at boot. That set is a versioned contract, the ABI consumed by
 the `@neokapi/engine` npm package (`packages/engine`), which wraps it in the
 typed `KapiRuntime` facade.
 
-## Contract
+## Contract {#contract}
 
 - **Single registration point.** Every entry point is declared in the
   `engineExports` table in `kapi/cmd/kapi-wasm-cli/main.go` and installed on
@@ -41,7 +41,7 @@ typed `KapiRuntime` facade.
   `packages/engine/src/capabilities.ts`. A page installs them on its own
   `globalThis`, and the engine finds them there from the page or from a Worker.
 
-## The Worker
+## The Worker {#the-worker}
 
 `bootKapiRuntime` starts the engine in a dedicated Worker
 (`packages/engine/src/worker.ts`) wherever `Worker` exists: Go, SQLite and the
@@ -77,7 +77,7 @@ as before, with the workspace in memory.
   to `importScripts` in a classic Worker. A host on another origin serves it
   with CORS, as it already does for the engine binary.
 
-## Storage
+## Storage {#storage}
 
 Every store in the browser build is the native code: the workspace and its
 operation log, the projector, the content memory, the terms store, the voice
@@ -255,7 +255,7 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   second writer process), directory permissions that reach a database, or
   preemption skips there and names which.
 
-## The change contract
+## The change contract {#the-change-contract}
 
 A page that edits content sends the change contract
 ([E-09](/contribute/architecture/engine/e-09-the-change-contract)) to three
@@ -323,7 +323,7 @@ and returns a Promise of a JSON string.
   that matches `kapi inspect`, an edit that lands byte for byte and is
   recorded, a stale replay, a translation's basis read back, and the refusals.
 
-## Command surface
+## Command surface {#command-surface}
 
 `kapiRun(argv)` executes the ordinary kapi CLI, so the browser build has a
 second contract alongside the global function set: which verbs it answers.

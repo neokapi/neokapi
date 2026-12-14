@@ -10,7 +10,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # E-07: Model and translation providers
 
-## Summary
+## Summary {#summary}
 
 Two provider interfaces sit under the framework's tools, in two packages:
 `providers/ai` (package `aiprovider`) for language models, and `providers/mt`
@@ -28,7 +28,7 @@ register a config factory. On the CLI surface there is one `translate` command
 across every backend, selected by `--provider`, and one `qa` command, whose
 `--mode` selects the rule checks or the AI review.
 
-## Context
+## Context {#context}
 
 Modern language models are capable translators, reviewers, and term extractors.
 Treating them as a separate service would lose the composability of the streaming
@@ -53,9 +53,9 @@ locale, translated text) and no notion of terminology context, format hints, or
 surrounding blocks. Forcing both through `LLMProvider` would waste parameters on
 MT and obscure the difference.
 
-## Decision
+## Decision {#decision}
 
-### The LLM provider interface
+### The LLM provider interface {#the-llm-provider-interface}
 
 ```go
 type LLMProvider interface {
@@ -78,7 +78,7 @@ Provider configuration is schema-driven: fields in a model-backed tool's config
 generate CLI flags automatically via `schema.FromStruct()`, so no manual flag
 registration is needed ([E-03](e-03-tool-system.md)).
 
-#### Multimodal content
+#### Multimodal content {#multimodal-content}
 
 A `Message`'s content is an ordered list of typed parts, so one interface carries
 text, images, audio, and video:
@@ -127,7 +127,7 @@ advertises a provider's reach (`Modality` being the image/audio/video subset of
 rather than discovering the limit at call time. The live per-provider set is on
 the generated [AI Models reference](/models).
 
-#### Built-in LLM providers
+#### Built-in LLM providers {#built-in-llm-providers}
 
 The framework registers backends for Anthropic, OpenAI, Azure OpenAI, Gemini,
 and Ollama, plus two non-network providers: a mock provider for deterministic
@@ -154,7 +154,7 @@ Each provider takes a `Config` struct with API key, base URL, model name, and
 generation parameters. Azure additionally accepts a `TokenProvider` function,
 enabling passwordless access via Managed Identity.
 
-#### The model catalog
+#### The model catalog {#the-model-catalog}
 
 The models kapi supports are described in one place: `providers/ai/models.json`,
 a curated catalog embedded into the framework and read as `aiprovider.Models()`.
@@ -205,7 +205,7 @@ so it runs in `make test`. The `/models` page is generated from the catalog and
 gated by `make check-reference-docs`, so it cannot describe a model missing from the
 catalog.
 
-#### StreamingLLMProvider
+#### StreamingLLMProvider {#streamingllmprovider}
 
 An optional extension interface surfaces live progress events for providers that
 support them:
@@ -234,7 +234,7 @@ support it. A provider that does not implement `StreamingLLMProvider` can still
 be used; callers that need streaming check for the extension with a type
 assertion.
 
-#### Concurrency model
+#### Concurrency model {#concurrency-model}
 
 Model-backed tools call the provider directly: `Translate()` for a single block,
 `ChatStructured()` for a batch. There is no intervening worker pool, rate
@@ -285,7 +285,7 @@ pipeline rather than grouping Blocks into a single API call. Prompt construction
 and the structured batch contract are
 [M-05](../multilingual/m-05-prompts-and-batching.md).
 
-### The MT provider interface
+### The MT provider interface {#the-mt-provider-interface}
 
 ```go
 type MTProvider interface {
@@ -325,7 +325,7 @@ canonical form) to whatever codes it expects, accepts a `BaseURL` naming a
 self-hosted or private-cloud endpoint, and returns structured errors carrying the
 HTTP status.
 
-#### Pipeline integration
+#### Pipeline integration {#pipeline-integration}
 
 An MT engine is called from the pipeline through `MTTranslateTool`
 (`core/mt/tools/translate.go`), which embeds `BaseTool`
@@ -342,7 +342,7 @@ An MT engine is called from the pipeline through `MTTranslateTool`
 Because the tool only ever writes the target, source stays read-only by
 construction, exactly like the LLM translate path.
 
-### Credential resolution
+### Credential resolution {#credential-resolution}
 
 Both provider families resolve credentials through one function,
 `host/credentials.ResolveCredentials`. Highest precedence first:
@@ -384,7 +384,7 @@ round-trip: a step's config map sets every field with a `json` tag, whatever
 its `schema` tag specifies. Hiding a field from the form is a presentation choice;
 keeping a recipe out of it is a separate act.
 
-### Default provider resolution
+### Default provider resolution {#default-provider-resolution}
 
 *Which* provider a run uses when nothing names one is a separate question from
 *how it authenticates*, and it has exactly one resolver:
@@ -432,7 +432,7 @@ On Linux the first of those *is* the pinned path, since `os.UserConfigDir`
 honours XDG; on macOS it resolves to `~/Library/Application Support`, which is
 why the two differ at all.
 
-### The tools that call them
+### The tools that call them {#the-tools-that-call-them}
 
 Both families reach the pipeline as ordinary tools
 ([E-03](e-03-tool-system.md)). On the CLI surface, translation is a single
@@ -473,14 +473,14 @@ section for the current Block's coordinates. Terminology is therefore a
 post-translation check and also guides the generation from the start
 ([C-08](../context/c-08-terms.md)).
 
-### Scope boundary
+### Scope boundary {#scope-boundary}
 
 The framework's responsibility ends at the provider interfaces and the pipeline
 tools that call them. Server-side asynchronous job queues, multi-tenant quota
 enforcement, rate-limit budgets, and workspace-scale translation orchestration
 are a platform layer's concern, built on top of these framework primitives.
 
-## Consequences
+## Consequences {#consequences}
 
 - Translation is a pipeline tool, not a separate system. It composes with all
   other tools without special orchestration.
@@ -505,7 +505,7 @@ are a platform layer's concern, built on top of these framework primitives.
   vendor API clients and their credentials, and makes adding one a plugin
   decision rather than a framework change.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): overlays on Blocks; the media anchor a multimodal message carries
 - [E-01: The processing engine](e-01-processing-engine.md): flow execution and `ParallelBlockTool`

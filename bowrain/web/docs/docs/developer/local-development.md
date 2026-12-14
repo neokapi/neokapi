@@ -31,7 +31,7 @@ for CI and quick starts.
 For running a production instance, see [Self-Hosting](../server/self-hosting.md)
 instead. All commands below run from the `bowrain/` directory.
 
-## Prerequisites
+## Prerequisites {#prerequisites}
 
 - Docker (with Compose v2) and Go.
 - The `kapi-bowrain` plugin, to drive a project with the `kapi` CLI:
@@ -49,7 +49,7 @@ instead. All commands below run from the `bowrain/` directory.
 
   The standalone mode needs none of this.
 
-## Mode A: host server + web (hot reload)
+## Mode A: host server + web (hot reload) {#mode-a-host-server--web-hot-reload}
 
 Backing services and the shared Traefik run in Docker; the server and Vite dev
 server run on the host so changes reload immediately. Traefik routes
@@ -68,7 +68,7 @@ make dev-worker                # optional: the worker, for push → draft → pu
 | Keycloak | `https://auth.bowrain.mymac` (admin/admin) |
 | Mailpit  | `https://mail.bowrain.mymac`             |
 
-## Mode B (shared): full stack behind the same Traefik
+## Mode B (shared): full stack behind the same Traefik {#mode-b-shared-full-stack-behind-the-same-traefik}
 
 Adds the server, worker, and web **containers** to mode A's deps + Traefik
 project ([`compose.app.yaml`](https://github.com/neokapi/neokapi/blob/main/bowrain/compose.app.yaml)),
@@ -83,7 +83,7 @@ Because this is the same project as mode A, you can leave the deps + Traefik
 running and add or drop the app overlay to switch between a host-run and a
 containerized server. `make stack-shared-down` tears it down.
 
-## Mode B (standalone): zero-setup self-contained stack
+## Mode B (standalone): zero-setup self-contained stack {#mode-b-standalone-zero-setup-self-contained-stack}
 
 Everything, including its own backing services, built from source on plain-HTTP
 `localhost` ([`compose.full.yaml`](https://github.com/neokapi/neokapi/blob/main/bowrain/compose.full.yaml)).
@@ -109,7 +109,7 @@ COMPOSE_PROJECT_NAME=bowrain-two STACK_SERVER_PORT=18080 STACK_KEYCLOAK_PORT=181
   STACK_SMTP_PORT=11025 make stack-up
 ```
 
-## The worker
+## The worker {#the-worker}
 
 The `bowrain-worker` processes the drafting jobs that loop runs enqueue (a push
 to an `on-push` project starts one). Its upstream provider for these platform
@@ -133,7 +133,7 @@ BOWRAIN_PLATFORM_MODEL=gemini-3.5-flash
 GEMINI_API_KEY=AIza...
 ```
 
-## Driving it with the `kapi` plugin
+## Driving it with the `kapi` plugin {#driving-it-with-the-kapi-plugin}
 
 Point `--server` at whichever entry point your mode exposes (`http://localhost:8080`
 for standalone, `https://bowrain.mymac` for the TLS modes):

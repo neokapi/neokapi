@@ -12,7 +12,7 @@ A number, date or currency is formatted in one of two places, and the place dete
 - **Inside a translated string**: `You have {n, number} unread messages`. The runtime formats the value through `Intl`, in the active locale, as part of resolving the string. The translator controls the format, with no code change.
 - **Outside a translated string**: a price in a table cell, a timestamp in a log view. Your code formats it: neokapi-i18n gives you the locale, and you choose the formatter.
 
-## Formatting inside translated strings
+## Formatting inside translated strings {#formatting-inside-translated-strings}
 
 A placeholder can carry an ICU format, and the runtime resolves it against the active locale:
 
@@ -49,7 +49,7 @@ Pass `Date` objects and numbers through as-is; the runtime does the conversion:
 
 This adds nothing to the bundle, because it uses the same `Intl` as the plural resolver.
 
-## Formatting outside translated strings: the integration surface
+## Formatting outside translated strings: the integration surface {#formatting-outside-translated-strings-the-integration-surface}
 
 Locale-aware libraries take a BCP-47 locale string, the form neokapi-i18n tracks. Read it reactively with `useNeokapi()`:
 
@@ -66,7 +66,7 @@ function Price({ amount, currency }: { amount: number; currency: string }) {
 
 When `loadTranslations()` swaps the dict, `useNeokapi()` fires a re-render with the new locale string. Formatters pick it up on the next render, and you don't need to pass the locale through props or context.
 
-## Start with native `Intl`
+## Start with native `Intl` {#start-with-native-intl}
 
 `Intl.*` ships in every modern runtime (browser + Node ≥ 18) with full CLDR data. It adds nothing to your bundle, has full TypeScript types and covers the common cases:
 
@@ -114,7 +114,7 @@ Three more `Intl` APIs are relevant to translated UI:
 - **`Intl.Collator`**: locale-correct string comparison. Use for sorting lists of translated names (`items.sort((a, b) => new Intl.Collator(locale).compare(a.name, b.name))`).
 - **`Intl.Segmenter`**: word / sentence / grapheme boundaries (useful when you want to cut a label mid-word correctly in CJK).
 
-## Reusable formatter hooks
+## Reusable formatter hooks {#reusable-formatter-hooks}
 
 A memoized hook reuses one formatter until the locale or options change, and keeps formatter configuration in one place:
 
@@ -154,11 +154,11 @@ function Cart() {
 }
 ```
 
-## Third-party libraries
+## Third-party libraries {#third-party-libraries}
 
 When `Intl` doesn't cover what you need, the pattern is the same: `const { locale } = useNeokapi()` → map to the library's locale type → pass in.
 
-### date-fns
+### date-fns {#date-fns}
 
 date-fns locales are explicit imports. Keep a small map:
 
@@ -189,7 +189,7 @@ function Ago({ date }: { date: Date }) {
 
 For timezone-aware formatting, pair with `date-fns-tz`.
 
-### Luxon
+### Luxon {#luxon}
 
 Luxon wraps `Intl`, so it takes BCP-47 locales directly, and it has built-in timezone support.
 
@@ -203,7 +203,7 @@ function LocalTime({ iso, zone }: { iso: string; zone: string }) {
 }
 ```
 
-### dayjs
+### dayjs {#dayjs}
 
 ```tsx
 import dayjs from "dayjs";
@@ -220,7 +220,7 @@ function Ago({ iso }: { iso: string }) {
 
 Each side-effect import registers the data for one locale, so add one per locale you ship.
 
-### FormatJS / react-intl
+### FormatJS / react-intl {#formatjs--react-intl}
 
 FormatJS is a full ICU MessageFormat stack. If you already use it, neokapi-i18n and FormatJS can coexist: FormatJS formats, and neokapi-i18n extracts and translates. Both then track the locale, so pass neokapi-i18n's `locale` into FormatJS's `IntlProvider`:
 
@@ -240,7 +240,7 @@ function I18nRoot({ children }) {
 
 For a new app, use `Intl`. FormatJS ships its own runtime for features neokapi-i18n already handles (plurals, select, message interpolation, and number/date/time formatting inside strings), and `Intl` covers most of the rest.
 
-## Library picker
+## Library picker {#library-picker}
 
 | Need                                                                      | Pick                                                                   | Notes                                                                             |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -253,7 +253,7 @@ For a new app, use `Intl`. FormatJS ships its own runtime for features neokapi-i
 | Number/date/time **inside** a translated string                            | ICU in the string: `{n, number}`, `{d, date, long}`                    | Built in; see the top of this page. No library.                                    |
 | ICU MessageFormat beyond that subset (ordinals, unit skeletons, …)         | `@formatjs/intl-messageformat` standalone                              | Just the formatter, not the whole react-intl stack.                               |
 
-## Initial render and SSR
+## Initial render and SSR {#initial-render-and-ssr}
 
 All of the above read the locale at render time. On first paint (before `loadTranslations()` resolves), `useNeokapi()` returns the default locale (`""` unless you pre-called `setTranslations`). That usually maps to English fallback formatting, which matches the English source text the app renders before translations arrive. To avoid the switch on first paint, seed the locale on the server:
 
@@ -266,7 +266,7 @@ The first client render then uses the right locale, the `Intl` formatters match,
 
 See also [Configuration → HTML `lang` and `dir` attributes](./configuration#html-lang-and-dir-attributes) for keeping the document locale in sync on first paint.
 
-## Outside neokapi-i18n's scope
+## Outside neokapi-i18n's scope {#outside-neokapi-i18ns-scope}
 
 - **Number input parsing.** Parsing `"1.234,56 €"` back into `1234.56` is locale-dependent and non-trivial. Use a form library with a locale-aware input (`react-number-format` has locale support) or write a small parser per input shape.
 - **Unit conversion.** Intl formats "1 km"; converting 1 km to miles is your app's responsibility.
@@ -274,7 +274,7 @@ See also [Configuration → HTML `lang` and `dir` attributes](./configuration#ht
 
 Each of these is data normalization and needs domain logic, which belongs in your app or a specialized library.
 
-## Related
+## Related {#related}
 
 - [Plurals and select](./plurals-and-select): count-aware text, the formatting case that is part of the translated string.
 - [`t()` escape hatch](./t-escape-hatch): feeding formatted values into translated copy via placeholders: `t("Price: {price}", { price: currencyFormatter.format(amount) })`.

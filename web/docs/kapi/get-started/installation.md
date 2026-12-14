@@ -15,18 +15,18 @@ neokapi ships two artifacts you can install independently:
 
 If you only want the command line, the first section below is all you need.
 
-## Install the Kapi CLI
+## Install the Kapi CLI {#install-the-kapi-cli}
 
 Once you've [tried kapi in the browser](/kapi/get-started/quickstart), install
 the binary to run it locally against your own files.
 
-### Homebrew (macOS/Linux)
+### Homebrew (macOS/Linux) {#homebrew-macoslinux}
 
 ```bash
 brew install neokapi/tap/kapi-cli
 ```
 
-### WinGet (Windows)
+### WinGet (Windows) {#winget-windows}
 
 ```powershell
 winget install Neokapi.KapiCli
@@ -52,7 +52,7 @@ platforms. The pdfium, vision, check and sourcecode plugins have Windows x64
 builds and no Windows arm64 build. On Windows arm64, `kapi plugin search` marks
 them `(no build for windows/arm64)`.
 
-### Binary Downloads
+### Binary Downloads {#binary-downloads}
 
 Pre-built binaries for all platforms are available on the
 [GitHub Releases](https://github.com/neokapi/neokapi/releases) page.
@@ -81,13 +81,13 @@ Direct downloads for **kapi 1.4.0** (CLI):
 Verify a download against [`checksums.txt`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/checksums.txt).
 <!-- END:downloads-cli -->
 
-### Verify the install
+### Verify the install {#verify-the-install}
 
 ```bash
 kapi version
 ```
 
-### Connect an AI (optional)
+### Connect an AI (optional) {#connect-an-ai-optional}
 
 The rule-based commands (pseudo-translate, stats, voice checks against a
 profile file) need no AI at all. For LLM-backed translation, checks, and review,
@@ -107,19 +107,19 @@ live in your OS keychain. See [Use with Claude](/kapi/get-started/use-with-claud
 for the subscription option and
 [Your first project](/kapi/get-started/first-project) for what to run next.
 
-## Install Kapi Desktop
+## Install Kapi Desktop {#install-kapi-desktop}
 
 Kapi Desktop is the visual companion to the CLI. Each package below installs the
 `kapi` CLI as a dependency, so a single install covers both. See the
 [Kapi Desktop overview](/kapi/desktop/overview) for what it does.
 
-### macOS (Homebrew)
+### macOS (Homebrew) {#macos-homebrew}
 
 ```bash
 brew install --cask neokapi/tap/kapi
 ```
 
-### Direct downloads (Windows, macOS, Linux)
+### Direct downloads (Windows, macOS, Linux) {#direct-downloads-windows-macos-linux}
 
 The Windows installer is Authenticode-signed and registers a Start-menu entry and
 uninstaller. Direct, version-pinned links are listed below; the full set is always
@@ -142,7 +142,7 @@ Direct downloads for **Kapi Desktop 1.4.0**:
 - **Linux arm64 (tar.gz)**: [`kapi-1.4.0-linux-arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-1.4.0-linux-arm64.tar.gz)
 <!-- END:downloads-desktop -->
 
-## Beta channel
+## Beta channel {#beta-channel}
 
 The **beta channel** is a fast ring: it receives release candidates *and* every
 stable release, so a beta install is never behind stable and gets changes
@@ -156,7 +156,7 @@ A fresh beta install is `brew install --cask neokapi/tap/kapi@beta`, or
 `brew install neokapi/tap/kapi-cli-beta` for the CLI alone; the steps below are
 for **switching an existing stable install** to beta.
 
-### Switch to beta
+### Switch to beta {#switch-to-beta}
 
 ```bash
 brew update
@@ -175,7 +175,7 @@ desktop window title reads **Kapi (Beta)**. For direct downloads, beta builds ar
 the assets attached to the **Pre-release** entries on the
 [Releases](https://github.com/neokapi/neokapi/releases) page.
 
-### Stay current, or switch back
+### Stay current, or switch back {#stay-current-or-switch-back}
 
 ```bash
 brew upgrade kapi-cli-beta                          # newer beta builds

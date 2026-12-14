@@ -43,7 +43,7 @@ A reverse proxy routes `/api` + gRPC to the server and everything else to the we
   caption="The server accepts a push and enqueues it; the worker ingests and drafts, and events flow back to the clients."
 />
 
-## Quick Start
+## Quick Start {#quick-start}
 
 The repository ships a complete reference stack at
 [`bowrain/deploy/docker/compose.yaml`](https://github.com/neokapi/neokapi/blob/main/bowrain/deploy/docker/compose.yaml):
@@ -78,9 +78,9 @@ with no OIDC setup and an offline AI provider by default, see the
 [Installation guide](/server/installation).
 :::
 
-## Environment Variables
+## Environment Variables {#environment-variables}
 
-### Server (`bowrain-server`)
+### Server (`bowrain-server`) {#server-bowrain-server}
 
 | Variable                     | Default   | Description                                                      |
 | ---------------------------- | --------- | ---------------------------------------------------------------- |
@@ -104,7 +104,7 @@ with no OIDC setup and an offline AI provider by default, see the
 | `BOWRAIN_PORT`               | `8080`    | HTTP port to listen on                                           |
 | `BOWRAIN_HOST`               | `0.0.0.0` | Address to bind to                                              |
 
-### Worker (`bowrain-worker`)
+### Worker (`bowrain-worker`) {#worker-bowrain-worker}
 
 | Variable                    | Description                                                                                          |
 | --------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -119,13 +119,13 @@ with no OIDC setup and an offline AI provider by default, see the
 The complete reference, including the S3 endpoint variables for MinIO, is on
 the [Configuration](/server/configuration) page.
 
-## OIDC Provider Setup
+## OIDC Provider Setup {#oidc-provider-setup}
 
 Any OIDC-compliant identity provider works with bowrain-server (Keycloak, Auth0,
 Okta, Google, Azure AD, Dex, and others). The server uses standard OIDC
 discovery to resolve authorization and token endpoints automatically.
 
-### Keycloak (Recommended)
+### Keycloak (Recommended) {#keycloak-recommended}
 
 Keycloak provides self-registration, email verification, social login federation,
 and fine-grained access control out of the box.
@@ -160,7 +160,7 @@ and reads these settings from its environment:
 Keycloak applies them only when it first imports a realm. To change one later,
 edit the realm in the Keycloak admin console.
 
-### Other Providers
+### Other Providers {#other-providers}
 
 For other OIDC providers, create an OAuth2/OIDC application with:
 
@@ -171,9 +171,9 @@ For other OIDC providers, create an OAuth2/OIDC application with:
 Set `BOWRAIN_OIDC_ISSUER_URL` to the provider's issuer URL (found in the
 `.well-known/openid-configuration` endpoint).
 
-## Production Tips
+## Production Tips {#production-tips}
 
-### JWT Secret
+### JWT Secret {#jwt-secret}
 
 Generate a strong random secret for `BOWRAIN_JWT_SECRET`:
 
@@ -183,7 +183,7 @@ openssl rand -base64 32
 
 Never use the default development secret in production.
 
-### Persistent Storage
+### Persistent Storage {#persistent-storage}
 
 Two volumes hold durable state. Back both with named volumes or bind mounts so
 they survive container restarts:
@@ -200,7 +200,7 @@ volumes:
   - postgres-data:/var/lib/postgresql/data # named volume
 ```
 
-### Reverse Proxy
+### Reverse Proxy {#reverse-proxy}
 
 For production, put the stack behind a reverse proxy (Nginx, Caddy, Traefik) to
 handle TLS termination. The reference compose uses Traefik; with another proxy,
@@ -239,7 +239,7 @@ so a self-hosted deployment gets the strict origin policy by default. Set that
 flag only on a local development box, never on anything reachable from the
 internet.
 
-## Docker Image Tags
+## Docker Image Tags {#docker-image-tags}
 
 A deployment uses three images, `bowrain-server`, `bowrain-worker`, and
 `bowrain-web`, published under `ghcr.io/neokapi/`:
@@ -266,7 +266,7 @@ docker pull ghcr.io/neokapi/bowrain-worker:0.5.0
 docker pull ghcr.io/neokapi/bowrain-web:0.5.0
 ```
 
-## Running an older version
+## Running an older version {#running-an-older-version}
 
 The server and the worker fail to start against a database that a newer
 release migrated. The error shows the database's schema version and the
@@ -279,7 +279,7 @@ a release that includes the migration, or restore the database from a backup
 taken before the upgrade. Check the tag before you pull: `latest` points to the
 last release, which can be older than a build from `main` you ran before.
 
-## Upgrading project pilots
+## Upgrading project pilots {#upgrading-project-pilots}
 
 PostgreSQL terms migration 11 gives each active pilot its own project-scoped
 copies of terms and relations. Before upgrading from an earlier terms schema,
@@ -288,27 +288,27 @@ let in-flight pilot writes finish and stop the old server instances. Run
 Start the new instances after the command succeeds. An older server can still
 write pilot copies in the previous format after the migration completes.
 
-## Backup & Restore
+## Backup & Restore {#backup--restore}
 
 All authoritative data is stored in PostgreSQL; back it up with `pg_dump`. (The blob
 store contains only in-flight push payloads; committed content is in PostgreSQL, so
 the blob store does not need backing up.)
 
-### Backup
+### Backup {#backup}
 
 ```bash
 docker compose -f deploy/docker/compose.yaml exec -T postgres \
   pg_dump -U bowrain -Fc bowrain > bowrain-$(date +%Y%m%d).dump
 ```
 
-### Restore
+### Restore {#restore}
 
 ```bash
 docker compose -f deploy/docker/compose.yaml exec -T postgres \
   pg_restore -U bowrain -d bowrain --clean --if-exists < bowrain-YYYYMMDD.dump
 ```
 
-### Scheduled Backups
+### Scheduled Backups {#scheduled-backups}
 
 Add a cron job for regular backups:
 
@@ -317,7 +317,7 @@ Add a cron job for regular backups:
 0 2 * * * docker compose -f /opt/bowrain/deploy/docker/compose.yaml exec -T postgres pg_dump -U bowrain -Fc bowrain > /opt/backups/bowrain-$(date +\%Y\%m\%d).dump
 ```
 
-## CLI Connection
+## CLI Connection {#cli-connection}
 
 Connect kapi to your self-hosted server:
 

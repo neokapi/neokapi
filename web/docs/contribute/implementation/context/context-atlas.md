@@ -21,7 +21,7 @@ for how it relates to the retrieval primitives and navigation,
 for typed axes, and [C-12](/contribute/architecture/context/c-12-places) for
 the places a geo axis holds.
 
-## Request
+## Request {#request}
 
 ```go
 type ContextAtlasRequest struct {
@@ -36,7 +36,7 @@ type ContextAtlasRequest struct {
 `--all-projects` is given. When `Limit` truncates the records or the events,
 the host adds an entry to `notes` with the counts.
 
-## Document
+## Document {#document}
 
 ```go
 type ContextAtlas struct {
@@ -61,7 +61,7 @@ type AtlasSpan struct {
 `axes`, `places`, `records`, `events` and `notes` are always JSON arrays. An
 empty one is written as `[]`.
 
-### Axes
+### Axes {#axes}
 
 ```go
 type AtlasAxis struct {
@@ -92,7 +92,7 @@ not carry them. They are the status at the start of the time window, the
 status at the snapshot, the lifetime (upcoming, in force, expired or open at
 the snapshot) and the time since the record was recorded.
 
-### Places
+### Places {#places}
 
 ```go
 type AtlasPlace struct {
@@ -149,7 +149,7 @@ places/bergen.geojson is larger than 1 MiB, so the place has no outline.` When
 the project has no checkout on this machine, no place carries geometry, and
 the host adds a note for each shape file it did not read.
 
-### Records
+### Records {#records}
 
 ```go
 type AtlasRecord struct {
@@ -220,7 +220,7 @@ Every record's `coordinates` holds the record's point and the derived axes.
 or a tool). `project` is set when the atlas covers every project. A
 content-memory pair, a term and a content cell carry `locale` and `region`.
 
-### Events
+### Events {#events}
 
 ```go
 type AtlasEvent struct {
@@ -245,7 +245,7 @@ bound. A concept with a creation date in the terms store produces a
 `term-added` event at that date. The host does not read unit decisions and
 adds a note stating that.
 
-## Example
+## Example {#example}
 
 Trimmed from `kapi context atlas --json --no-content` over a copy of the
 KapiMart desktop sample, after `kapi store import context` and one note
@@ -329,7 +329,7 @@ world. The full document also lists every Norwegian county and every country
 in Europe, which the map needs to drill from the world down to the
 neighbourhood.
 
-## Drawing the places
+## Drawing the places {#drawing-the-places}
 
 The map in `@neokapi/context-atlas` draws `places` over built-in outlines that
 ship in the package under `src/geo/`:
@@ -368,7 +368,7 @@ A place with no outline in either file is drawn at its centroid when it has
 one, and is otherwise listed beside the map. The outlines are used only for
 drawing. Containment comes from the `within` and `of` declarations.
 
-## Navigation from the atlas
+## Navigation from the atlas {#navigation-from-the-atlas}
 
 :::note[Decided, not yet built]
 Navigation from an atlas record. Tracked in #4056.
@@ -384,7 +384,7 @@ rule's concept, a content cell's decisions); **explain** and **decision
 context** answer for a block or a decision reached that way. The mapping onto the stores is in
 [Note: Context graph](context-graph.md#navigation-over-the-graph).
 
-## Cost
+## Cost {#cost}
 
 The host reads the operation log once for the records and once more for the
 histories. The history pass folds the log at each distinct instant, up to

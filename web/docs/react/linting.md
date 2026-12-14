@@ -11,7 +11,7 @@ keywords: [linting, i18n-react-lint, ESLint, oxlint, i18n lint rules, extraction
 
 The same rule objects work under **ESLint** and **oxlint**. oxlint's plugin API is ESLint v9 compatible, so you install one plugin and add it to the linter you already use. Oxlint is the faster choice, typically 100–200ms on a few hundred files.
 
-## The three layers
+## The three layers {#the-three-layers}
 
 | Layer               | When it runs                 | What it catches                                                                                                                        | How loud                                                                   |
 | ------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -21,13 +21,13 @@ The same rule objects work under **ESLint** and **oxlint**. oxlint's plugin API 
 
 Keep the loudest layer (enforcement) off in day-to-day authoring, and turn it on in CI once the codebase is clean.
 
-## Install
+## Install {#install}
 
 ```bash
 npm install -D @neokapi/i18n-react-lint
 ```
 
-## Oxlint
+## Oxlint {#oxlint}
 
 Add to `.oxlintrc.json`:
 
@@ -57,7 +57,7 @@ Add to `.oxlintrc.json`:
 
 The `overrides` block turns off the two rules most prone to false positives for Storybook fixture files, whose demo strings don't need translating.
 
-## ESLint (flat config)
+## ESLint (flat config) {#eslint-flat-config}
 
 ```js title="eslint.config.js"
 import { recommended } from "@neokapi/i18n-react-lint/eslint";
@@ -77,7 +77,7 @@ export default [
 
 The shareable configs are `recommended` (safe defaults: the five core rules at `error`, the two label rules at `warn`, `prefer-t-for-label-props` off) and `recommendedStrict` (everything at `error`, including `prefer-t-for-label-props` and `prefer-t-for-label-expr`).
 
-## The W3C `translate="no"` escape hatch
+## The W3C `translate="no"` escape hatch {#the-w3c-translateno-escape-hatch}
 
 Every rule in this package respects `translate="no"` on the element itself **or any JSX ancestor**, the same way the extractor does.
 
@@ -98,9 +98,9 @@ Every rule in this package respects `translate="no"` on the element itself **or 
 
 Use it for data that is dynamic by nature (backend identifiers, file paths, version strings, user-provided names), so the lint config needs no per-line disables.
 
-## Rules
+## Rules {#rules}
 
-### `t-literal-first-arg`
+### `t-literal-first-arg` {#t-literal-first-arg}
 
 Flags `t(variable)` / `t(getLabel())` / `t(cond ? 'A' : 'B')`. The extractor reads the first argument of `t()` statically at build time, and any expression other than a literal produces nothing to translate.
 
@@ -115,7 +115,7 @@ t(labels[key]);
 t(ok ? "Save" : "Cancel");
 ```
 
-### `t-no-concat`
+### `t-no-concat` {#t-no-concat}
 
 Flags `t('Hello ' + name)` and ``t(`Hello ${name}`)``. Neither extracts, because the full string is unknown at build time. Use a placeholder instead.
 
@@ -129,7 +129,7 @@ t("Welcome {name}", { name: user.name });
 // or use <Plural>/<Select> for pluralisation
 ```
 
-### `no-concat-in-translatable-attr`
+### `no-concat-in-translatable-attr` {#no-concat-in-translatable-attr}
 
 Any attribute in neokapi-i18n's translatable-attribute set (`alt`, `title`, `placeholder`, `aria-label`, `label`, `description`, `helpText`, …) must be a string literal or a literal with placeholders; a runtime concat is unextractable.
 
@@ -141,7 +141,7 @@ Any attribute in neokapi-i18n's translatable-attribute set (`alt`, `title`, `pla
 <img alt={t('Logo for {brand}', { brand })} />
 ```
 
-### `no-ternary-in-translatable-attr`
+### `no-ternary-in-translatable-attr` {#no-ternary-in-translatable-attr}
 
 Companion to `no-concat-in-translatable-attr`. Flags translatable attributes whose value is a ternary with at least one _non-string-literal_ branch. The all-string-literal case (`title={cond ? "A" : "B"}`) is extracted by the neokapi-i18n walker as two blocks (no warning). The mixed case is unextractable.
 
@@ -158,7 +158,7 @@ Companion to `no-concat-in-translatable-attr`. Flags translatable attributes who
 
 Fix by wrapping the computed branch with `t()` too, or by lifting the logic so both branches resolve to string literals.
 
-### `no-ternary-literals-in-jsx-child`
+### `no-ternary-literals-in-jsx-child` {#no-ternary-literals-in-jsx-child}
 
 Catches a template literal in the branch of a JSX-children ternary:
 
@@ -183,11 +183,11 @@ Variants the rule handles cleanly:
 - A plain string literal (`"Save"`) → **not** flagged. It extracts as its own block, keyed by the branch's slot; see [Literals in a conditional's branches](./writing-components#literals-in-a-conditionals-branches).
 - A `t()` call, an element or a computed value → **not** flagged.
 
-### `no-string-literal-jsx-expr`
+### `no-string-literal-jsx-expr` {#no-string-literal-jsx-expr}
 
 `<p>{'Hello'}</p>`: a bare string literal wrapped in an expression container. It looks extractable, but the extractor reads JSX text, and treats an expression container as a placeholder even when it holds a string. The rule auto-fixes it to `<p>Hello</p>`.
 
-### `prefer-t-for-label-expr`
+### `prefer-t-for-label-expr` {#prefer-t-for-label-expr}
 
 The render-side companion to `prefer-t-for-label-props` below. Flags `{obj.label}` / `{item.title}` / `{entry.caption}` rendered as JSX text:
 
@@ -220,7 +220,7 @@ Suppress false positives on a specific element with `translate="no"`:
 </option>
 ```
 
-### `prefer-t-for-label-props`
+### `prefer-t-for-label-props` {#prefer-t-for-label-props}
 
 The _declaration side_ of the same pattern: a label string in a data array.
 
@@ -245,7 +245,7 @@ It is on only in the `recommendedStrict` preset, because it can fire on data arr
 { "rules": { "neokapi-i18n/prefer-t-for-label-props": "error" } }
 ```
 
-### Module-level `t()` gotcha
+### Module-level `t()` gotcha {#module-level-t-gotcha}
 
 All `t()`-wrapping fixes above assume the calls happen **per render**. A module-level const freezes each `t()` call at whatever the dict said when the module first loaded, typically the fallback language, because translations load _after_ the initial import.
 
@@ -267,7 +267,7 @@ function categoryMeta(cat: string) {
 
 Wrap non-trivial lookup tables in a function that returns fresh values per render. See [The `t()` escape hatch → Module-level gotcha](./t-escape-hatch#module-level-t-gotcha) for more.
 
-## CI enforcement
+## CI enforcement {#ci-enforcement}
 
 Three places can fail the build on warnings:
 
@@ -299,7 +299,7 @@ export default {
 
 Promotes transform-side warnings (unknown-component, etc.) to thrown build errors. Gating on `process.env.CI` keeps local builds at warnings.
 
-## Excluding fixture code
+## Excluding fixture code {#excluding-fixture-code}
 
 Stories, mocks and fixtures rarely need translating. Exclude them in two places:
 
@@ -317,7 +317,7 @@ Stories, mocks and fixtures rarely need translating. Exclude them in two places:
 
 The flag is repeatable, and the CLI passes it to Node's `fs/promises.glob` `exclude` option.
 
-## Related
+## Related {#related}
 
 - [Writing translatable components](./writing-components): the extraction rules the lint rules follow.
 - [The `t()` escape hatch](./t-escape-hatch): the fix most rules point to.

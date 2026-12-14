@@ -46,7 +46,7 @@ runs the real `kapi` engine in your browser via WebAssembly.
 
 <FlowLab withRecordedTraces defaultScenarioId="pseudo" defaultSampleId="messages-json" />
 
-## Streaming, not batching
+## Streaming, not batching {#streaming-not-batching}
 
 The reader emits Parts as it parses, and those Parts flow downstream while the
 reader is still working. Each tool processes a Part as
@@ -58,7 +58,7 @@ The [content model](/framework/content-model) follows from this: a `Part` is the
 indivisible unit that flows through, and a document is a stream of Parts (layer
 starts, blocks, data, layer ends).
 
-## Channels and backpressure
+## Channels and backpressure {#channels-and-backpressure}
 
 Adjacent stages are connected by **buffered channels**, by default a buffer of
 64 Parts. The buffer decouples the stages so a fast reader does not have to wait
@@ -75,7 +75,7 @@ the end-of-stream signal: a tool's `Process` loop exits when its input channel i
 closed and drained, then closes its own output, which signals the next tool, and
 so on down to the writer.
 
-## Error handling and cancellation
+## Error handling and cancellation {#error-handling-and-cancellation}
 
 The stages are coordinated by an `errgroup.Group`. If any tool's `Process`
 returns an error, the group cancels a shared context derived from the caller's
@@ -88,7 +88,7 @@ Because cancellation flows from the caller's context, a pipeline is also
 cancellable from the outside. Closing a CLI run, a request timeout, and a desktop
 "stop" button all cancel the same context and unwind every stage.
 
-## Layers of concurrency
+## Layers of concurrency {#layers-of-concurrency}
 
 The tool chain is one of three independent concurrency layers:
 
@@ -106,7 +106,7 @@ executor runs every document and reports errors together. Each document gets its
 own tool chain (via the flow's [tool factories](/framework/flows)) so concurrent
 documents never share tool state.
 
-## Configuring the executor
+## Configuring the executor {#configuring-the-executor}
 
 The executor is created with functional options:
 
@@ -127,7 +127,7 @@ A caller that feeds Parts in and reads results out directly, with no files, can
 ask the executor for the chain's input and output channels. The executor wires
 the same goroutine-per-tool pipeline and leaves the ends open for the caller.
 
-## Observation
+## Observation {#observation}
 
 Because the pipeline is a stream of Parts, work can be observed without
 disturbing it. The executor accepts **collectors** that are fed the output Parts
@@ -135,7 +135,7 @@ of each document as it completes. Cross-document analysis (scoping reports,
 repetition analysis across a batch) accumulates its results this way. A
 collector reads the finished stream from outside the tool chain.
 
-## Related reading
+## Related reading {#related-reading}
 
 - [Flows](/framework/flows): the graph the pipeline executes.
 - [Tools](/framework/tools): the stages that run in the pipeline.

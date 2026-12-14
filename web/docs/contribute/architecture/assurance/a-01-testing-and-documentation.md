@@ -10,7 +10,7 @@ import { LanesDiagram } from "@neokapi/docs-shared";
 
 # A-01: Testing and documentation
 
-## Summary
+## Summary {#summary}
 
 Testing is a three-tier pyramid: table-driven unit tests with testify, integration
 tests covering format round-trips and whole flows, and a build-tagged end-to-end
@@ -24,7 +24,7 @@ an authored walkthrough compiled into an in-browser embed that runs the real CLI
 as WebAssembly, and a narrated explainer rendered by the harness. Both run
 against real systems.
 
-## Context
+## Context {#context}
 
 A framework with a library surface, a CLI, and a desktop app covers a wide testing
 surface. Fast unit tests protect refactors; round-trip tests protect format
@@ -42,9 +42,9 @@ language engineers) need quickstarts, command references, and workflow tutorials
 architecture documentation, interface specifications, and testing guides. A single
 site with per-audience navigation covers both while keeping deployment simple.
 
-## Decision
+## Decision {#decision}
 
-### The test pyramid
+### The test pyramid {#the-test-pyramid}
 
 <LanesDiagram
   caption="Three tiers, each a different unit of confidence. Costs rise and counts fall going down the list."
@@ -142,7 +142,7 @@ The catalog of test targets is `make help`; it is self-documenting and current.
 Run a single test directly when iterating: `go test ./core/flow/ -run
 TestExecutorCancellation -v`.
 
-### Evals: three bands
+### Evals: three bands {#evals-three-bands}
 
 An eval measures something a unit test cannot assert: how well a model
 translates under kapi's context, whether an agent uses kapi at all,
@@ -192,7 +192,7 @@ Published measurements follow these rules:
 None of the agent or model evals runs in CI: they drive real models and real
 agents and need local credentials, so a build reads only the committed dataset. The dashboards are published under the site's **Tests & Evals** navigation.
 
-### Check coverage and workflow evidence
+### Check coverage and workflow evidence {#check-coverage-and-workflow-evidence}
 
 A recorded check result retains the input, effective guidance, source and binary
 identity, analyzer coverage and raw findings. A score is a roll-up over emitted
@@ -273,7 +273,7 @@ Illustrations and recorded playback are labeled where the reader sees them.
 Prepared repairs are disclosed in demo scripts and narration. A script is an
 instruction for a future capture; it is not evidence that the capture exists.
 
-### The documentation site
+### The documentation site {#the-documentation-site}
 
 The site at `web/` uses [Docusaurus](https://docusaurus.io/) 3 with React 19:
 
@@ -328,7 +328,7 @@ outputs and are not in version control. That is a delivery detail deliberately
 left out of this decision; see
 [CDN assets](/contribute/implementation/repo/cdn-assets).
 
-### The walkthrough pipeline
+### The walkthrough pipeline {#the-walkthrough-pipeline}
 
 Demo assets for the site come from one authored unit compiled into two artifacts:
 
@@ -378,7 +378,7 @@ Demo assets for the site come from one authored unit compiled into two artifacts
 The site generates no screenshots of its own: `web/static/img/` carries logos and
 favicons plus whatever image set is staged from the assets bundle.
 
-### Real systems
+### Real systems {#real-systems}
 
 Demo assets run against real infrastructure. The embeds execute the real CLI
 compiled to WebAssembly against fixtures under the scene directory; no command is
@@ -391,7 +391,7 @@ The `smoke_contract` in each prompt is re-run by `make docs-verify-snippets`,
 driving the WebAssembly CLI, to prove the documented commands still pass. A
 behavior change that breaks a documented command fails the contract.
 
-### Asset generation and staging
+### Asset generation and staging {#asset-generation-and-staging}
 
 Videos, screenshots, and ML models are produced on a developer machine, not in CI,
 and published to the CDN; the site references them by URL:
@@ -410,7 +410,7 @@ published to the CDN by commit. Someone editing only documentation text relies o
 the live CDN assets, and can stage assets same-origin on demand to preview without
 the CDN.
 
-### Verification checklist for surface changes
+### Verification checklist for surface changes {#verification-checklist-for-surface-changes}
 
 Before committing a change that affects documented behavior:
 
@@ -431,7 +431,7 @@ Before committing a change that affects documented behavior:
 10. The JSX translatability table and its Go mirror agree
     (`make check-translatability`).
 
-## Consequences
+## Consequences {#consequences}
 
 - Documentation is stored alongside code, so it changes with the feature.
 - Two-audience separation gives clear navigation without a second site.
@@ -453,7 +453,7 @@ Before committing a change that affects documented behavior:
 - One documentation stack shared across the library, CLI, and desktop keeps the
   documentation single-sourced and avoids duplicated infrastructure.
 
-## See also
+## See also {#see-also}
 
 - [F-01: The framework and its modules](../foundations/f-01-framework-and-modules.md): the module layout the isolated builds assert
 - [A-02: Parity with the Okapi Framework](a-02-parity.md): the fidelity harness above the pyramid

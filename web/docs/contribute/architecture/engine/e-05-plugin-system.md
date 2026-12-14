@@ -8,7 +8,7 @@ keywords: [neokapi, architecture decision, plugin system, manifest, gRPC, protoc
 
 # E-05: The plugin system
 
-## Summary
+## Summary {#summary}
 
 Plugins are manifest-driven, signed, out-of-process executables. Every plugin
 ships a `manifest.json` declaring everything it provides: commands, MCP tools,
@@ -46,7 +46,7 @@ specified in [Plugin protocol v1](/contribute/implementation/engine/plugin-proto
 Go package a plugin repository imports from a released kapi to self-report
 conformance in its own CI.
 
-## Context
+## Context {#context}
 
 Plugins let third-party formats, tools, connectors, and providers evolve
 independently of the framework. Key requirements:
@@ -77,9 +77,9 @@ independently of the framework. Key requirements:
   answerable only by tests inside this repository, which re-couples every plugin
   to this repository's release cycle.
 
-## Decision
+## Decision {#decision}
 
-### Manifest
+### Manifest {#manifest}
 
 Every plugin's directory contains a `manifest.json` declaring its identity
 (`plugin`, `version`, `binary`, `license`, `author`, `homepage`,
@@ -122,7 +122,7 @@ manifest-document revisions a kapi binary accepts. The full schema is embedded a
 three transports, the Mode-C gRPC surface, and the conformance suite) is
 specified in [Plugin protocol v1](/contribute/implementation/engine/plugin-protocol-v1).
 
-### Discovery
+### Discovery {#discovery}
 
 kapi scans this fixed list of locations in precedence order:
 
@@ -169,12 +169,12 @@ invalidated by an mtime check on each discovery root: if none of the roots
 changed since the last write, kapi loads the cache and skips manifest parsing
 entirely.
 
-### Three transport modes
+### Three transport modes {#three-transport-modes}
 
 A plugin declares one or more capability sections in its manifest. kapi picks the
 right transport per capability type.
 
-#### Mode A: one-shot subprocess
+#### Mode A: one-shot subprocess {#mode-a-one-shot-subprocess}
 
 Used for `commands`. kapi forks and execs the plugin once per invocation:
 
@@ -204,7 +204,7 @@ extends `git`. Concretely:
 - A plugin that needs to participate in a core verb uses a `command_contribution`
   or hidden plumbing the built-in dispatches, never a same-name command.
 
-#### Mode B: session subprocess
+#### Mode B: session subprocess {#mode-b-session-subprocess}
 
 Used for `mcp_tools`. kapi spawns one plugin process per `kapi mcp` session and
 proxies tool calls over MCP-over-stdio:
@@ -213,7 +213,7 @@ proxies tool calls over MCP-over-stdio:
 <binary> mcp-server
 ```
 
-#### Mode C: daemon over a Unix socket
+#### Mode C: daemon over a Unix socket {#mode-c-daemon-over-a-unix-socket}
 
 Used for `formats`, `segmenters`, `comments`, and `source_connectors`. kapi spawns a
 long-lived plugin process; the plugin binds a Unix-domain socket, prints one JSON
@@ -241,7 +241,7 @@ project resolves as it does for every kapi command: `-p`, then
 directory. The daemon receives the project's absolute root in `ProjectRef`, and
 with `KAPI_NO_PROJECT` set and no `-p` the route does not run.
 
-### Lifecycle commands
+### Lifecycle commands {#lifecycle-commands}
 
 ```
 kapi plugin list                              # show installed plugins
@@ -263,7 +263,7 @@ kapi plugin rebuild-cache                     # force regenerate the dispatch ca
 The generated [command reference](/reference/commands/plugin) carries each
 command's flags.
 
-### Recipe `requires:` syntax
+### Recipe `requires:` syntax {#recipe-requires-syntax}
 
 A `kapi.yaml` recipe declares plugin dependencies as a map of plugin name to
 semver constraint:
@@ -281,7 +281,7 @@ install the missing plugin and retries the command; in CI it prints an actionabl
 error pointing at `kapi plugin install`. The bare-list form
 (`requires: [myplugin]`) is rejected with an actionable hint.
 
-### The venue extension
+### The venue extension {#the-venue-extension}
 
 A `schema_extensions` entry may set `"venue": true`. That marks the key as the
 recipe's binding to a remote convergence venue (a server that holds the content
@@ -298,7 +298,7 @@ key across all installed plugins should claim the flag.
 `kapi` links no platform, so an unregistered key of the same name, in a binary
 without the plugin, reports no venue.
 
-### Missing-plugin verbs
+### Missing-plugin verbs {#missing-plugin-verbs}
 
 A recipe need not spell out `requires:` to imply a plugin. Declaring a top-level
 key that a plugin's `schema_extensions` own is itself the declaration, and the
@@ -324,7 +324,7 @@ message, never for dispatch, which stays manifest-driven; and a drift test in th
 plugin's own module pins each entry to that plugin's real manifest, so adding or
 removing a verb fails the build until the table follows.
 
-### Missing-plugin formats
+### Missing-plugin formats {#missing-plugin-formats}
 
 A collection can name a format that a plugin supplies. The same recipe therefore
 reads on a machine with the plugin installed and fails to read on one without it.
@@ -385,7 +385,7 @@ A gate written for content in a plugin format installs that plugin
 (`make check-governed-prose` stages it). Degrading applies to the project-wide
 sweep, not to the gate built for the collection.
 
-### Registry and signing
+### Registry and signing {#registry-and-signing}
 
 A registry is a JSON index served over HTTPS. The default registry is
 `https://neokapi.github.io/registry/manifest-plugins.json`. The schema maps
@@ -428,7 +428,7 @@ A one-hour cache at `$XDG_CACHE_HOME/kapi/registry-index.json` keeps auto-instal
 prompts cheap; explicit `kapi plugin install / search / update-index` always
 fetches fresh.
 
-### Plugin signing vs. OS notarization
+### Plugin signing vs. OS notarization {#plugin-signing-vs-os-notarization}
 
 Plugin signing sits on a different trust layer than the OS code signing applied
 to the kapi CLI and desktop apps. The two are independent and answer different
@@ -461,7 +461,7 @@ it buys nothing for the programmatic install path. A plugin would
 need OS code signing only if it were also distributed as a **direct browser
 download**, which is out of scope for the registry-driven model.
 
-### JSON Schema validation for `schema_extensions`
+### JSON Schema validation for `schema_extensions` {#json-schema-validation-for-schema_extensions}
 
 A plugin can declare recipe schema keys it owns:
 
@@ -479,7 +479,7 @@ recipe is loaded, the decoder validates the YAML payload against the compiled
 schema. Failures render with the recipe path prefix and the JSON Schema
 constraint that failed.
 
-### Protocol versioning and conformance
+### Protocol versioning and conformance {#protocol-versioning-and-conformance}
 
 The protocol is versioned as a whole, independently of any kapi release.
 `conformance.ProtocolVersion` names the revision this repository implements.
@@ -521,7 +521,7 @@ This is what lets a plugin repository own its own tests. A plugin repository run
 the suite against released kapi versions on its own schedule and reports its own
 conformance; nothing about it builds, tests, or gates anything here.
 
-### First-party plugins
+### First-party plugins {#first-party-plugins}
 
 The first-party plugins are under `plugins/`, one module each, and are indexed
 in the [registry](https://github.com/neokapi/registry) like any third-party
@@ -594,7 +594,7 @@ binary into `share/kapi/plugins/<plugin>/`), and requires no re-licensing of
 A minimal Go reference plugin in `examples/plugins/hello/` covers Mode A and Mode
 B with no third-party dependencies.
 
-## Code layout and distribution
+## Code layout and distribution {#code-layout-and-distribution}
 
 The framework module keeps the parts a plugin author needs:
 `core/plugin/manifest` (manifest types plus the embedded JSON Schema),
@@ -613,7 +613,7 @@ Native binaries ship for `linux/amd64`, `linux/arm64`, `darwin/arm64`, and
 Apple has dropped Intel from new product lines and macos-13 runners on GitHub
 Actions are scarce. Intel users can run the arm64 binary under Rosetta.
 
-### Release shape
+### Release shape {#release-shape}
 
 A plugin releases on its own tag, `<plugin>-vX.Y.Z`, through its own workflow
 (`.github/workflows/release-<plugin>.yml`). The release builds one tarball per
@@ -626,7 +626,7 @@ latest release still finds kapi, and the same run writes the plugin's registry
 entry and renders its Homebrew formula from one set of checksums, so the two
 install channels move on one tag.
 
-## Related
+## Related {#related}
 
 - [E-02: The format system](e-02-format-system.md): how plugin and bridge formats register into the one registry
 - [E-03: The tool system](e-03-tool-system.md): plugin-contributed tool-group members, such as segmentation engines

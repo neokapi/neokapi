@@ -10,7 +10,7 @@ import { TypeDiagram } from "@neokapi/docs-shared";
 
 # F-02: The content model
 
-## Summary
+## Summary {#summary}
 
 Documents are a stream of `Part` values, each carrying a `PartType`
 discriminator and a `Resource`. Modifiable content is a `Block`, and a Block's
@@ -30,7 +30,7 @@ extracting engine and a confidence in the same `Origin` a translation carries.
 A block's content is a set of peer **editions**, each a first-class record keyed
 by a language plus an optional tone or channel.
 
-## Context
+## Context {#context}
 
 The content model has to represent documents in a way that is
 format-independent, type-safe, extensible, and able to express recursive embedded
@@ -45,7 +45,7 @@ without coupling the model to a frontend, and a format-independent inline-code
 model that serves memory matching, model-backed translation, and editor rendering
 alike.
 
-### The inline-code challenge
+### The inline-code challenge {#the-inline-code-challenge}
 
 Documents contain inline formatting (bold, links, images, variables,
 placeholders) embedded in the text, and every source format spells these
@@ -63,16 +63,16 @@ whether the bold came from HTML or Markdown. At the same time round-trip fidelit
 is non-negotiable: `<b class="emphasis">` must round-trip as exactly that, not as
 a generic bold tag.
 
-### The embedded-content challenge
+### The embedded-content challenge {#the-embedded-content-challenge}
 
 Documents frequently contain content in a different format: HTML inside JSON
 values, HTML in XML CDATA, Markdown in spreadsheet columns. A reader that reads
 only `"<p>Hello <b>world</b></p>"` as a flat string misses the inline formatting
 and produces worse results downstream.
 
-## Decision
+## Decision {#decision}
 
-### Part and Resource
+### Part and Resource {#part-and-resource}
 
 One `Part` struct carries a `PartType` enum and a `Resource`:
 
@@ -150,7 +150,7 @@ Resource types:
 a tool's author can choose how to handle an error (skip, retry, fail) without a second
 channel.
 
-### Block
+### Block {#block}
 
 ```go
 type Block struct {
@@ -185,7 +185,7 @@ segmentation is reversible by construction.
 Parts are authored content and which are surrounding structure. Blocks left
 unmarked stay in the skeleton, untouched by tools that edit, check, or translate.
 
-#### Editions and their keys
+#### Editions and their keys {#editions-and-their-keys}
 
 An edition is a **first-class record** carrying status, provenance and the
 edition it was derived from, keyed by an **edition key** rather than by locale
@@ -292,7 +292,7 @@ origin and the other editions are left out, so a review decision moves no
 revision. A change made against a read names the revision it read and lands only
 while the edition still has it.
 
-#### Content-addressable identity
+#### Content-addressable identity {#content-addressable-identity}
 
 ```go
 type BlockIdentity struct {
@@ -309,7 +309,7 @@ under it, and a venue stores it as the block's source id. A reader leaves it
 empty; reconciliation fills it, and `Name` stands in until it does. How the pair
 is graded, and how the store key is derived, is [F-03: Identity](f-03-identity.md).
 
-#### Properties
+#### Properties {#properties}
 
 `Properties` carries arbitrary key-value metadata that readers, tools, and
 connectors attach as blocks flow through the pipeline: a source path in an
@@ -326,7 +326,7 @@ starts on, a byte offset): anything that records *where to find this* and not
 into the context hash would make an untouched block report as changed every time
 a blank line was added earlier in the file.
 
-#### Overlays and annotations: two stand-off carriers
+#### Overlays and annotations: two stand-off carriers {#overlays-and-annotations-two-stand-off-carriers}
 
 Typed stand-off interpretations of a Block come in two kinds, kept in two fields
 because they differ in shape and lifecycle:
@@ -538,7 +538,7 @@ valid under the governance that applies now, so it must fall stale when that
 governance moves. Pseudo-translation takes no governing context and stamps none.
 See [C-05: Freshness and the composite ref](../context/c-05-freshness.md).
 
-### The Run sequence
+### The Run sequence {#the-run-sequence}
 
 Each edition's content is a flat sequence of `Run` values (`Edition.Runs`),
 with no embedded marker characters:
@@ -645,7 +645,7 @@ preserve such a span's target verbatim instead of translating it, and the span
 still occupies its run range so neighbouring segment positions stay aligned. It is
 the format-agnostic marker shared by native readers and by plugin-backed ones.
 
-### Inline-code runs carry their own metadata
+### Inline-code runs carry their own metadata {#inline-code-runs-carry-their-own-metadata}
 
 `PlaceholderRun` and `PcOpenRun` carry the full set of inline-code concerns
 directly on their fields:
@@ -690,7 +690,7 @@ construct natively:
 them never disturbs parity with the reference implementation
 ([A-02](../assurance/a-02-parity.md)).
 
-### Semantic types and format-specific refinement
+### Semantic types and format-specific refinement {#semantic-types-and-format-specific-refinement}
 
 The `Type` field draws on a **vocabulary**: a registered, data-defined type system
 that maps format-specific markup to format-independent semantic types grouped by
@@ -707,7 +707,7 @@ XLIFF 2.0 subtypes, `html:` for element names, `md:` for Markdown constructs,
 `docx:` for OpenXML run properties. Custom subtypes use a reverse-domain prefix
 (`com.acme:custom-tag`).
 
-### Run ID assignment and pairing
+### Run ID assignment and pairing {#run-id-assignment-and-pairing}
 
 Readers assign sequential numeric IDs to inline-code runs within each run
 sequence. A `PcOpenRun` and the `PcCloseRun` that closes it share the same `ID`; a
@@ -722,7 +722,7 @@ This produces stable structural keys for memory matching: HTML `<b>Click</b>` an
 Markdown `**Click**` both yield `{1}Click{/1}`, so an entry created from HTML
 matches a Markdown source at the structural tier.
 
-### Run text projections
+### Run text projections {#run-text-projections}
 
 A Run sequence is the single source of truth; every textual form that crosses a
 boundary is a **projection** computed from `[]Run` on demand. The framework
@@ -765,7 +765,7 @@ RunsStructuralText(): Click {1}here{/1} for info
 RenderRunsWithData(): Click <b class='x'>here</b> for info
 ```
 
-### Boundaries: structural inside, textual at the edges
+### Boundaries: structural inside, textual at the edges {#boundaries-structural-inside-textual-at-the-edges}
 
 The inline-code model is **structural-canonical**. `[]Run` is the single source of
 truth for a Block's content. Every representation that crosses a boundary (to a
@@ -796,7 +796,7 @@ Two consequences fall out of the convention:
    every consumer. A new textual convention is introduced only when an existing
    projection is genuinely insufficient.
 
-### Reader and writer contracts
+### Reader and writer contracts {#reader-and-writer-contracts}
 
 **Readers** populate every field on each inline-code run they emit: a sequential
 `ID` shared by a pair; `Type` and `SubType` from the vocabulary plus a
@@ -811,7 +811,7 @@ rather than of each format's implementation: the writer replays exactly what the
 reader captured. A writer for a *different* format than the source instead
 synthesizes from `Type` plus `Attrs`.
 
-### Layers and embedded content
+### Layers and embedded content {#layers-and-embedded-content}
 
 Embedded content is modeled as nested Layers. A Layer carries its own format
 identifier and a `ParentID` linking it to the enclosing layer. When a reader
@@ -832,7 +832,7 @@ PartLayerEnd (id="doc1")
 Each Layer is independently processable. Layers nest recursively: HTML in JSON in
 YAML is three levels deep with no special cases.
 
-### Subfilter resolution
+### Subfilter resolution {#subfilter-resolution}
 
 Format-to-format embedding is coordinated by a small interface:
 
@@ -867,7 +867,7 @@ pattern it emits `PartLayerStart`, delegates to the resolved sub-reader, and emi
 matching Layer boundaries, delegate to the sub-writer, and splice the rendered
 string into the parent format.
 
-## Consequences
+## Consequences {#consequences}
 
 - Type dispatch via `switch part.Type` replaces run-time type inspection, and
   linters provide exhaustiveness checking.
@@ -904,7 +904,7 @@ string into the parent format.
   block holds a same-language channel edition beside its source without adding
   ceremony at locale-only call sites.
 
-## See also
+## See also {#see-also}
 
 - [F-01: The framework and its modules](f-01-framework-and-modules.md)
 - [F-03: Identity](f-03-identity.md): hashes, reconciliation, and the store key

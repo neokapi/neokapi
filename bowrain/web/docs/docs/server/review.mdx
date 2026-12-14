@@ -23,7 +23,7 @@ decisions set what each locale can ship as.
   outdated="wording"
 />
 
-## The review session
+## The review session {#the-review-session}
 
 A project has one place for review: the **review session**. It is a page of
 its own, separate from the editor. Every link labelled "review" opens it: a
@@ -86,7 +86,7 @@ the same check, and the project's checks run on it too. When they find a
 problem in your wording, the session lists it and offers to change the wording
 or save it anyway.
 
-### Correct the context from the session
+### Correct the context from the session {#correct-the-context-from-the-session}
 
 Sometimes the problem is in the rules, not the draft. These actions in the
 session change the context instead of the block:
@@ -102,7 +102,7 @@ session change the context instead of the block:
   voice profile that applies at the point, reviewed on the
   [Context hub's Voice section](/server/context-voice).
 
-### Bulk approval
+### Bulk approval {#bulk-approval}
 
 **Approve everything passing** approves every pending block whose checks
 report no error-severity finding and whose voice score meets the profile's
@@ -112,7 +112,7 @@ approval accepts exactly what was already shippable on machine review. The
 response lists each bar that left a target pending. In a workspace that blocks
 self-approval, that includes targets you wrote yourself.
 
-### Machine authorship
+### Machine authorship {#machine-authorship}
 
 A draft a run on the server produced has no human author. Separation of
 duties (see
@@ -141,7 +141,7 @@ that translation was replaced here in the meantime, the current translation
 stays at its rung with its record, and the push reports the rejection it did
 not apply.
 
-### What an approval leaves behind
+### What an approval leaves behind {#what-an-approval-leaves-behind}
 
 Bowrain writes two records for every approval, whatever route it came by:
 
@@ -160,13 +160,13 @@ Bowrain writes two records for every approval, whatever route it came by:
   counts per language, because the person decided on the pass as a whole. The
   ledger lists the blocks it approved.
 
-### Notifying reviewers
+### Notifying reviewers {#notifying-reviewers}
 
 When a run leaves work waiting for review, Bowrain opens a review task, sends
 an email, and shows a banner and a badge in the app with the pending count. The
 notice shows the count and the locales.
 
-### After the last approval
+### After the last approval {#after-the-last-approval}
 
 Approving the last pending block of a locale closes its review task. When that
 empties the project's review queue, a completing run starts automatically and
@@ -182,7 +182,7 @@ delivers the approved content.
   caption="A run sets aside the items that need a person. A person approves them in the session, and the last approval starts the run that delivers."
 />
 
-## Source review: the first worklist
+## Source review: the first worklist {#source-review-the-first-worklist}
 
 Target review is the second gate. A run settles the source **before** it
 translates ([source first](/the-loop)), so there is an earlier worklist:
@@ -208,7 +208,7 @@ approved content, memory first. To translate without a source hold, set
 which every push sends to the server; see
 [Settings a push carries](/cli/project-model#settings-a-push-carries).
 
-## The review inbox
+## The review inbox {#the-review-inbox}
 
 The workspace-level **Review inbox** rolls up every project awaiting review,
 most-pending first, each linking into its own session. It shows the same
@@ -223,7 +223,7 @@ to anyone, as well as your own.
   }}
 />
 
-## Ship states
+## Ship states {#ship-states}
 
 Approvals set what a locale can ship as. Bowrain derives one **ship state** per
 locale, per project and per collection, from the state of the work:
@@ -268,7 +268,7 @@ Set the bar to suit the content. A legal notice needs a person's approval
 The recipe's `ship_gate` and per-scope `ship_gates` store that setting (see
 [Project model](/cli/project-model)).
 
-## Review in place
+## Review in place {#review-in-place}
 
 Strings read differently in a component than in a table. A collection can
 declare where its strings can be read in place:
@@ -293,21 +293,21 @@ running page as they work. In-place review needs a `preview` block on the
 collection. You declare it per collection because a repository publishes one
 host per surface it ships.
 
-## Checks in review
+## Checks in review {#checks-in-review}
 
 Checks run during each run, and their findings appear with the block in the
 session. Each finding has a severity, a type and a message. Bulk approval skips
 a block with an error-severity finding. A reviewer can re-run the checks over a
 file from the session after editing.
 
-## Voice review
+## Voice review {#voice-review}
 
 Reviewing a voice rule is a separate decision from reviewing a block. Promoting or rejecting a
 candidate rule, or a rule change bundled into a change-set, happens on the
 [Context hub's Voice section](/server/context-voice), by someone other than the
 rule's author.
 
-## Related
+## Related {#related}
 
 - [Review on your phone](/server/review-on-your-phone): the review deck in the mobile app
 - [Keeping content caught up](/the-loop): what a run sets aside for review, and why

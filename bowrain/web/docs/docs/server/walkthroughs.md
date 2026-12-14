@@ -10,11 +10,11 @@ browser and the [desktop app](/server/desktop-app), because both are clients of
 the same server. The first two build the terms the workspace applies. The rest
 take content through drafting, memory reuse and review.
 
-## Build the workspace terms store
+## Build the workspace terms store {#build-the-workspace-terms-store}
 
 Build a terms store so every draft and every check uses the same vocabulary.
 
-### Steps
+### Steps {#steps}
 
 1. In a project, import the terms with `kapi terms import`, then run `kapi push`:
    - Source: "dashboard" / Target: "tableau de bord" / Domain: "UI" / Status: "preferred"
@@ -30,17 +30,17 @@ Build a terms store so every draft and every check uses the same vocabulary.
 6. Use the suggested term for consistency
 7. Repeat for other blocks containing managed terms
 
-### What you learned
+### What you learned {#what-you-learned}
 
 - Bringing concepts with a domain and a lifecycle status into the workspace
 - Automatic term detection in the editor context panel
 - Using term suggestions for consistent wording
 
-## Import terms from CSV
+## Import terms from CSV {#import-terms-from-csv}
 
 Bulk-load terms from a spreadsheet export.
 
-### Steps
+### Steps {#steps-1}
 
 1. Prepare a CSV file with columns `source_term`, `target_term`, `domain`,
    `definition` and `status`; the languages are given when you import it
@@ -61,17 +61,17 @@ Bulk-load terms from a spreadsheet export.
    waiting for review above it
 5. Select a concept to verify its terms, statuses, and domain
 
-### What you learned
+### What you learned {#what-you-learned-1}
 
 - CSV format for term import
 - Bulk-loading terms into the workspace terms store
 - Verifying imported concepts
 
-## Reuse from the content memory
+## Reuse from the content memory {#reuse-from-the-content-memory}
 
 Reuse approved wording to keep drafts consistent and reduce effort.
 
-### Steps
+### Steps {#steps-2}
 
 1. Open **Context → Content memory** in the sidebar
 2. Click **Add entry** to add some memory entries:
@@ -90,18 +90,18 @@ Reuse approved wording to keep drafts consistent and reduce effort.
 8. For partial matches, click **Apply** in the context panel to accept the suggestion
 9. Edit the applied text if needed
 
-### What you learned
+### What you learned {#what-you-learned-2}
 
 - Adding entries to the content memory
 - Recycle from memory across an entire file
 - Understanding match scores and match types
 - Applying memory suggestions from the context panel
 
-## Translate a website from English to French
+## Translate a website from English to French {#translate-a-website-from-english-to-french}
 
 The steps run from project creation to file export.
 
-### Steps
+### Steps {#steps-3}
 
 1. Open Bowrain and go to the project list
 2. Click **New Project**
@@ -118,18 +118,18 @@ The steps run from project creation to file export.
 13. Continue through all blocks, using the progress bar to track completion
 14. Click **Export** in the toolbar to download the French HTML file
 
-### What you learned
+### What you learned {#what-you-learned-3}
 
 - Creating a project with source and target languages
 - Uploading files with format auto-detection
 - Manual block-by-block translation
 - Exporting files in their original format
 
-## Use AI to draft a JSON file
+## Use AI to draft a JSON file {#use-ai-to-draft-a-json-file}
 
 Let an AI provider produce the first draft, then review and refine it.
 
-### Steps
+### Steps {#steps-4}
 
 1. Create a new project with your JSON file (follow steps 1-8 above)
 2. Open the file in the editor
@@ -142,17 +142,17 @@ Let an AI provider produce the first draft, then review and refine it.
    checks and the voice bar in one action
 8. Export the finished file
 
-### What you learned
+### What you learned {#what-you-learned-4}
 
 - Drafting a whole file with an AI provider
 - Reviewing and refining machine-produced drafts
 - Block status workflow (not started → translated → reviewed)
 
-## Multi-language project workflow
+## Multi-language project workflow {#multi-language-project-workflow}
 
 Translate a single source file into several target languages.
 
-### Steps
+### Steps {#steps-5}
 
 1. Create a new project with multiple target languages (for example French, German, Japanese)
 2. Upload your source file
@@ -165,7 +165,7 @@ Translate a single source file into several target languages.
 9. Switch to **Japanese** and repeat
 10. Export the file for each target locale; each export produces the file with that locale's targets
 
-### What you learned
+### What you learned {#what-you-learned-5}
 
 - Creating projects with multiple target languages
 - Switching between target locales in the editor

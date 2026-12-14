@@ -19,7 +19,7 @@ must use to render them.
 > `core/formats/mdx/`), the content neokapi *reads and writes*. Keep the two
 > separate.
 
-## The rule
+## The rule {#the-rule}
 
 **Never drop a markdown-bearing field straight into JSX as a string.** Rendering
 `{tool.description}` shows literal `**` and backticks and mangles links. Render
@@ -68,7 +68,7 @@ Do **not** hand-roll another renderer (a local `react-markdown` wrapper, a regex
 Those drift apart and are how the "markdown shown as a raw string" bugs crept in.
 There is one renderer.
 
-## Fields that carry markdown
+## Fields that carry markdown {#fields-that-carry-markdown}
 
 These are the fields the UIs treat (or should treat) as markdown. The Go structs
 and the mirroring TypeScript types are annotated with a `Markdown.` / `Markdown:`
@@ -89,7 +89,7 @@ Short **`display_name`**, single-word **`source`/`type`** badges, tab labels, an
 `translate="no"` document-content previews carry **no** markdown, so leave them
 plain.
 
-## Where it renders today
+## Where it renders today {#where-it-renders-today}
 
 The primitive is used across every React UI:
 
@@ -108,7 +108,7 @@ generated reference dataset. It is a separate build (its own CSS module, no
 `@neokapi/ui-primitives` dependency) and renders the same set of fields listed
 above through `react-markdown` + `remark-gfm`.
 
-## When you add a field
+## When you add a field {#when-you-add-a-field}
 
 If you add a metadata field that authors will write markdown into:
 

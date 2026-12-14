@@ -10,7 +10,7 @@ keywords: [t(), escape hatch, extraction, non-JSX strings, neokapi-i18n, i18n, R
 
 `t()` marks a string for extraction when it is outside JSX: a button-label array fed into a `.map`, an error message returned from a reducer, a tooltip stored in a ref. The extractor can't read a string behind an expression, and `t()` gives it a block with placeholders and context, like any JSX text.
 
-## The pattern
+## The pattern {#the-pattern}
 
 ```tsx
 import { t } from "@neokapi/i18n-react/runtime";
@@ -43,13 +43,13 @@ __t("aB3xZ", "English");
 
 In dev mode (plugin not active) `t` returns the source text verbatim, with `{name}` substitutions applied. You can call it anywhere: tests, SSR, Storybook, the dev server.
 
-## Why a separate marker?
+## Why a separate marker? {#why-a-separate-marker}
 
 JSX needs no wrappers, because the element marks its content for the extractor. In a JS data structure, nothing in the syntax marks `label: "English"` as copy; it could as well be an ID, an enum value or a CSS class.
 
 `t()` marks it as copy, with one function call per string, and JSX stays free of wrappers.
 
-## Parameters
+## Parameters {#parameters}
 
 ```tsx
 t("Hello, {name}!", { name: "Alice" });
@@ -59,7 +59,7 @@ t("Hello, {name}!", { name: "Alice" });
 
 Parameter syntax mirrors what the JSX extractor uses (`{name}`), so a translator sees the same placeholder shape in a string from JSX and in one from `t()`.
 
-## Context: disambiguating identical source strings
+## Context: disambiguating identical source strings {#context-disambiguating-identical-source-strings}
 
 Some strings are spelled the same in English but mean different things. Shown "State" alone in a CAT tool, a translator can't tell whether it means a US state, a workflow status or a physics state.
 
@@ -83,7 +83,7 @@ Context only affects the hash at extract / transform time. It's stripped from th
 
 Context works like gettext's `msgctxt`.
 
-## Import-name tracking
+## Import-name tracking {#import-name-tracking}
 
 The plugin only rewrites `t` identifiers bound to `@neokapi/i18n-react/runtime`. A local helper named `t` or a `t` imported from a different library is left alone:
 
@@ -104,7 +104,7 @@ import { t as tr } from "@neokapi/i18n-react/runtime";
 const label = tr("Hello"); // ← rewritten
 ```
 
-## Where the hash comes from
+## Where the hash comes from {#where-the-hash-comes-from}
 
 `t()` calls hash on a separate **channel** from JSX extraction:
 
@@ -114,7 +114,7 @@ hash = hashKey(text, "t\x1F" + context)   // context is "" when you pass none
 
 A JSX block's descriptor is its element (`"button"`, `"p"`); a `t()` call's is the literal `t`. So `t("Save")` and `<button>Save</button>` produce **different** hashes. They are different surfaces, and a translator may want German "Speichern" for the button and "Gespeichert!" for a toast's `t("Saved")`. Two `t()` calls with the same text collapse to one key unless you distinguish them with the second argument (`t("Open", "verb")` vs `t("Open", "adjective")`), the same `msgctxt` model gettext uses.
 
-## Module-level `t()` gotcha
+## Module-level `t()` gotcha {#module-level-t-gotcha}
 
 `t()` reads the active dictionary **at call time**. A module-level
 const evaluates once, at import, typically _before_ the app has
@@ -157,7 +157,7 @@ already-translated `meta.label` in a _second_ translation layer,
 showing `▒ ▒ Utility ▒ ▒` in pseudo. `translate="no"` marks for the
 extractor that the inner `t()` supplies the translation for this subtree. See [Writing components → Double-translation](./writing-components#double-translation-already-translated-values-inside-translatable-blocks).
 
-## Ternary children with string literals
+## Ternary children with string literals {#ternary-children-with-string-literals}
 
 A plain string literal in a branch of a JSX-children conditional
 extracts on its own, keyed by the branch's slot, so it needs no `t()`:
@@ -190,7 +190,7 @@ formatting and needs no `t()`. The lint rule
 [`no-ternary-literals-in-jsx-child`](./linting#no-ternary-literals-in-jsx-child)
 skips it.
 
-## When to use `t()` vs. refactor to JSX
+## When to use `t()` vs. refactor to JSX {#when-to-use-t-vs-refactor-to-jsx}
 
 Sometimes it is clearer to move the string into JSX:
 
@@ -212,7 +212,7 @@ Heuristics:
 - **Data is defined in a module other than the one rendering it, or is assembled dynamically** → use `t()`.
 - **The data already carries non-string metadata (icons, callbacks, IDs)** → keep it as data, use `t()` for labels.
 
-## Runtime fallback behaviour
+## Runtime fallback behaviour {#runtime-fallback-behaviour}
 
 In production (plugin active), `__t(hash, fallback, params)` does:
 
@@ -232,7 +232,7 @@ Both return a `string`. For a ReactNode result, write the text as JSX.
 
 The extractor cannot hash the runtime value in `t(someVariable)`. [`@neokapi/i18n-react-lint`](./linting) has rules for ESLint and oxlint that catch this and related patterns: `t('Hello ' + name)`, `<img alt={'Logo ' + brand} />`, and string literals hidden in JSX expression containers.
 
-## Related
+## Related {#related}
 
 - [Plurals and select](./plurals-and-select): count-aware and choice-based text, written with authoring components.
 - [Pipeline](./pipeline): how `t()` blocks flow through extract/translate/compile alongside JSX blocks.

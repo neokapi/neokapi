@@ -9,7 +9,7 @@ keywords: [neokapi-i18n, configuration, plugin options, Vite, locale, componentM
 
 These settings control what neokapi-i18n extracts, how it keys each string and how translations reach the page. The plugin options come first, then the `neokapi-i18n` CLI flags, Storybook, the document locale and debugging.
 
-## Plugin options
+## Plugin options {#plugin-options}
 
 ```ts
 import neokapi from "@neokapi/i18n-react/vite";
@@ -30,7 +30,7 @@ neokapi({
 });
 ```
 
-### `mode: "runtime" | "inline"`
+### `mode: "runtime" | "inline"` {#mode-runtime--inline}
 
 See [Runtime vs. inline mode](./modes).
 
@@ -38,11 +38,11 @@ See [Runtime vs. inline mode](./modes).
 - `"inline"`: one bundle per locale, translations inlined.
 - Omitted: the plugin does nothing, and source text renders as written. Use this in development when you don't need extraction.
 
-### `locale` (inline mode only)
+### `locale` (inline mode only) {#locale-inline-mode-only}
 
 The target locale. It selects the `translations/<locale>.json` file the plugin reads at build time.
 
-### `fallbackLocales` (inline mode only)
+### `fallbackLocales` (inline mode only) {#fallbacklocales-inline-mode-only}
 
 Ordered list of locales tried when the primary is missing a translation.
 
@@ -54,11 +54,11 @@ neokapi({
 });
 ```
 
-### `translationsDir` (inline mode only)
+### `translationsDir` (inline mode only) {#translationsdir-inline-mode-only}
 
 Directory holding `<locale>.json` files. Default: `./translations`.
 
-### `componentMap`
+### `componentMap` {#componentmap}
 
 Maps React components to their underlying HTML element so hashes stay stable across refactors:
 
@@ -82,7 +82,7 @@ Your `componentMap` entries merge over the resolved map, so an explicit entry wi
 
 An unmapped component still extracts through the promotion rule, with a warning. Adding an entry silences the warning and re-keys the block's hash from `Component` to the underlying HTML tag.
 
-### Authoring i18n manifests for libraries
+### Authoring i18n manifests for libraries {#authoring-i18n-manifests-for-libraries}
 
 Ship an `i18n-manifest.json` at the root of your component library so consumers don't need to maintain `componentMap` entries:
 
@@ -113,7 +113,7 @@ Ship an `i18n-manifest.json` at the root of your component library so consumers 
 
 The plugin loads this file when any file imports from the library.
 
-### `rules`
+### `rules` {#rules}
 
 Declarative overrides keyed on selectors:
 
@@ -140,7 +140,7 @@ Selector forms:
 - Attribute presence: `[data-testid]`.
 - Attribute value: `[role="alert"]`.
 
-### `strict`
+### `strict` {#strict}
 
 How the plugin handles missing translations in inline mode:
 
@@ -148,7 +148,7 @@ How the plugin handles missing translations in inline mode:
 - `"error"`: throw a build error.
 - `false`: silent, fall back to source text.
 
-### `onWarning`
+### `onWarning` {#onwarning}
 
 Override where unmapped-component warnings go. Defaults to `console.warn`.
 
@@ -163,7 +163,7 @@ neokapi({
 
 Use it to silence warnings in tests, or to send them to your project's logger.
 
-### `warningsAsErrors`
+### `warningsAsErrors` {#warningsaserrors}
 
 Promote extraction-time warnings (currently: `unknown-component`) to a thrown build error. `strict` above governs missing translations in inline mode; `warningsAsErrors` governs the authoring issues the extractor records.
 
@@ -175,7 +175,7 @@ neokapi({
 
 Together with [`@neokapi/i18n-react-lint`](./linting), this keeps authoring mistakes off your main branch.
 
-### `review` / `reviewKbfDir`
+### `review` / `reviewKbfDir` {#review--reviewkbfdir}
 
 Turn on [in-context review](./in-context-review): the transform stamps `data-kapi-id` / `data-kapi-loc` / `data-kapi-attr` onto extracted elements, the dev server mounts the review middleware at `/__kapi/review` over `reviewKbfDir` (default `i18n`), and the overlay is injected into `index.html`.
 
@@ -188,7 +188,7 @@ neokapi({
 
 Dev and staging only; never ship a production build with it on.
 
-## CLI flags
+## CLI flags {#cli-flags}
 
 `neokapi-i18n extract`:
 
@@ -249,7 +249,7 @@ Each line gives the W3C ITS classification, the rule that decided, and the block
 
 `neokapi-i18n split` slices master dicts into per-chunk subsets for lazy loading; see [Lazy loading per route](./modes#lazy-loading-per-route-code-splitting).
 
-### Share one config between the CLI and the plugin
+### Share one config between the CLI and the plugin {#share-one-config-between-the-cli-and-the-plugin}
 
 The `componentMap` and `rules` feed the **hash**. If the extract CLI and the build plugin are configured differently, they compute different keys for the same element. Every affected string then falls back to source text, and no error reports it.
 
@@ -277,7 +277,7 @@ neokapi-i18n extract --config neokapi-i18n.config.json
 
 You choose the file name. The CLI reads it through `--config`, and the plugin takes the parsed object.
 
-## Storybook integration
+## Storybook integration {#storybook-integration}
 
 `@neokapi/i18n-react/storybook` exports a toolbar entry, a loader and a decorator for switching locales inside Storybook:
 
@@ -326,7 +326,7 @@ export default {
 
 A globe icon appears in the Storybook toolbar, and switching locale re-renders every story. Use it for design review, translation checks and RTL layout testing.
 
-### Showing a host's translations in a story
+### Showing a host's translations in a story {#showing-a-hosts-translations-in-a-story}
 
 A review tool can frame a story and show it with translations the published catalog does not hold yet. Set `hostTranslations: true` in the options, and the story accepts a dictionary posted into its frame:
 
@@ -341,7 +341,7 @@ The story replies with `{ type: "neokapi-i18n-ready" }` once it can accept one. 
 
 With `markKeys: true`, the runtime brackets every message it renders with invisible key marks, so the tool can find the element that renders a message by its key instead of by searching for its text. A mark opens with U+2064, the key spelled in Unicode tag characters (U+E0000 plus each character's ASCII code) and U+E007F, and closes with U+2063. These characters have no width and draw nothing. `readKeyMarks` and `stripKeyMarks` in `@neokapi/i18n-react/runtime` read and remove them. Marks are off unless a host enables them.
 
-## HTML `lang` and `dir` attributes
+## HTML `lang` and `dir` attributes {#html-lang-and-dir-attributes}
 
 `setTranslations()` and `loadTranslations()` set the locale on the document root:
 
@@ -355,11 +355,11 @@ With `markKeys: true`, the runtime brackets every message it renders with invisi
 
 The runtime sets `dir="rtl"` for the common RTL primary subtags (`ar`, `dv`, `fa`, `he`, `ku`, `ps`, `sd`, `ur`, `yi`, and a few more), and `dir="ltr"` for everything else. Browsers use these attributes for hyphenation, spell checking and font fallback, and a screen reader uses `lang` to choose the language it reads in.
 
-### Initial page load
+### Initial page load {#initial-page-load}
 
 Your `index.html` renders with the `lang` you hard-code, typically `en`. `loadTranslations()` resolves after the first paint, and the runtime then updates the attribute. A user on the default locale sees no change. A user whose language loads at boot sees a brief `en` → `<their-locale>` flip on first render. To avoid it, set `lang` on the server from the user's cookie or header before serving the HTML.
 
-### Opting out
+### Opting out {#opting-out}
 
 If your app manages `<html lang>` itself (SSR with preset lang, framework-owned locale routing, multi-locale surfaces on one page), pass `syncDocumentLocale: false`:
 
@@ -375,7 +375,7 @@ await loadTranslations("ja", "/translations/ja.json", {
 
 The option defaults to `true` when `document` is defined and to `false` otherwise, so `setTranslations` is safe to call from Node during SSR.
 
-### Manual sync
+### Manual sync {#manual-sync}
 
 When you need to push locale state without swapping the dict (e.g. your app has the dict inlined and you only want to set `<html lang>`), use `syncDocumentLocale` directly:
 
@@ -385,7 +385,7 @@ import { syncDocumentLocale } from "@neokapi/i18n-react/runtime";
 syncDocumentLocale("fr");
 ```
 
-### Custom RTL detection
+### Custom RTL detection {#custom-rtl-detection}
 
 For a different mapping, such as a rare script in one project or a custom pseudo-locale that should render RTL, manage `<html dir>` yourself with `syncDocumentLocale: false`:
 
@@ -395,15 +395,15 @@ document.documentElement.setAttribute("lang", locale);
 document.documentElement.setAttribute("dir", myRTLPolicy(locale) ? "rtl" : "ltr");
 ```
 
-## Opt-out and override patterns
+## Opt-out and override patterns {#opt-out-and-override-patterns}
 
-### Per element
+### Per element {#per-element}
 
 ```tsx
 <h1 translate="no">SDK_VERSION_4_2</h1>
 ```
 
-### Per selector
+### Per selector {#per-selector}
 
 ```ts
 rules: [
@@ -412,21 +412,21 @@ rules: [
 ];
 ```
 
-### Per attribute on a component
+### Per attribute on a component {#per-attribute-on-a-component}
 
 The convention props (`label`, `description`, `heading`, …) extract on PascalCase components only, so `<div label="draft-pending">` produces no block. If one of *your* components uses one of those names for an internal value (`description="internal-id"`), rename the prop, mark the element `translate="no"`, or exclude it with a `[selector]` rule.
 
-### Per file (glob-based)
+### Per file (glob-based) {#per-file-glob-based}
 
 Use the CLI `--src` flag to scope extraction. The plugin still runs for the Vite build, but omitted files produce no `.kbf.json` entries.
 
-## Debugging
+## Debugging {#debugging}
 
-### "I changed a string but translations still load the old text"
+### "I changed a string but translations still load the old text" {#i-changed-a-string-but-translations-still-load-the-old-text}
 
 Changing the text changed the hash. Run `neokapi-i18n extract` and update the translation dict; a stale `.kbf.json` holds the old hashes.
 
-### "My custom component's text isn't getting translated"
+### "My custom component's text isn't getting translated" {#my-custom-components-text-isnt-getting-translated}
 
 Run `neokapi-i18n explain <file>` to see the decision for every element in the file. The usual causes:
 
@@ -434,15 +434,15 @@ Run `neokapi-i18n explain <file>` to see the decision for every element in the f
 2. Is the prop translatable *here*? HTML/ARIA names extract anywhere; convention names like `helpText` extract on PascalCase components only.
 3. Is the text a JS variable? Use `t()`.
 
-### "Warnings are flooding my console"
+### "Warnings are flooding my console" {#warnings-are-flooding-my-console}
 
 You're probably building Storybook or running tests with the plugin active. Route warnings to a logger with `onWarning` or turn the plugin off in those configs.
 
-### "Hash mismatch between extract and transform"
+### "Hash mismatch between extract and transform" {#hash-mismatch-between-extract-and-transform}
 
 The usual cause is a `componentMap` mismatch: the plugin and the CLI computed different keys because they were configured differently. [Share one config file](#share-one-config-between-the-cli-and-the-plugin) between them. `neokapi-i18n explain` prints the hash each element gets, so you can compare it against the `.kbf.json` directly.
 
-### "A string renders in English in a pseudo build, but the component looks translatable"
+### "A string renders in English in a pseudo build, but the component looks translatable" {#a-string-renders-in-english-in-a-pseudo-build-but-the-component-looks-translatable}
 
 Check these causes in order:
 
@@ -460,7 +460,7 @@ Check these causes in order:
 3. **Double-wrap detection**: see "Translated content shows `▒ ▒ … ▒ ▒`
    in pseudo" below.
 
-### "Translated content shows `▒ ▒ … ▒ ▒` in pseudo"
+### "Translated content shows `▒ ▒ … ▒ ▒` in pseudo" {#translated-content-shows------in-pseudo}
 
 Two translation layers are stacking. An inner `t()` call produces a
 pseudo-translated string, and an outer element extracts its whole body,
@@ -484,14 +484,14 @@ Mark the outer element `translate="no"` so only the inner `t()` wraps:
 // pseudo: ▒ Utility ▒ (32)       ← single wrap
 ```
 
-### "A `{placeholder}` name is rendering as `{ᴘʟᴀᴄᴇʜᴏʟᴅᴇʀ}` in pseudo"
+### "A `{placeholder}` name is rendering as `{ᴘʟᴀᴄᴇʜᴏʟᴅᴇʀ}` in pseudo" {#placeholder-name-in-pseudo}
 
 kapi's pseudo-translate tool preserves `{…}` contents verbatim through
 the accent transform, so a mangled name means the catalog is stale.
 Regenerate it (typically `npm run extract && kapi pseudo-translate … && npm run
 compile`, or whatever script your project wires up).
 
-## Related
+## Related {#related}
 
 - [Content bundle](/reference/serialization/content-bundle): the schema of the `.kbf.json` files.
 - [kapi CLI overview](/kapi/cli): translation commands that consume your `.kbf.json`.

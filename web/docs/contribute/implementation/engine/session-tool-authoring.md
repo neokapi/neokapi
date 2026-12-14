@@ -17,7 +17,7 @@ This note walks through when to implement it and what the wire
 conventions are. See [C-01](/contribute/architecture/context/c-01-project-model) for
 the design rationale.
 
-## When to implement
+## When to implement {#when-to-implement}
 
 Implement `SessionTool` when your tool:
 
@@ -39,7 +39,7 @@ Do **not** implement it when your tool:
 - Writes output exclusively to the in-flight `model.Block` and has
   no persistent state story.
 
-## Minimal implementation
+## Minimal implementation {#minimal-implementation}
 
 ```go
 import (
@@ -141,7 +141,7 @@ A real producer also compares the configuration it would send now
 (`TargetOverlay.Config`, `TargetOverlay.ReusableFor`) before it serves a stored
 target, as `core/ai/tools/translate.go` does.
 
-## Overlay conventions
+## Overlay conventions {#overlay-conventions}
 
 | Kind prefix          | Used by                                                                  | Payload shape                        |
 | -------------------- | ------------------------------------------------------------------------ | ------------------------------------ |
@@ -177,7 +177,7 @@ to your tool exactly as written. `skeletons/<format>` and any other
 prefix stay opaque: they name no annotation and no store reads
 them but the tool that wrote them.
 
-## Read-only stores
+## Read-only stores {#read-only-stores}
 
 The `FormatReaderStore` wraps a raw XLIFF / JSON / etc. file as a
 read-only `blockstore.Store`. Its `PutOverlay` returns
@@ -187,7 +187,7 @@ the result, and caching is best-effort for the _next_ run. See the
 pattern in `core/tools/pseudo.go` and
 `core/ai/tools/translate.go`.
 
-## Batching + concurrency
+## Batching + concurrency {#batching--concurrency}
 
 If your tool has a concurrent / batched path (like `translate`
 with `batchSize > 1` or `concurrency > 1`), wrap the batched path
@@ -195,7 +195,7 @@ with session filtering at the **input** (skip cached) and
 overlay-write at the **output**. Example:
 `core/ai/tools/translate.go::processBatchedWithSession`.
 
-## Store providers
+## Store providers {#store-providers}
 
 The providers are plain constructors in `core/blockstore`, not string-keyed
 entries declared in a recipe. The caller (CLI, project runner, executor)

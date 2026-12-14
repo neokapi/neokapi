@@ -23,7 +23,7 @@ The steps below happen on the server. The model behind them, with its
 lifecycle ladders, coverage gates and ship states, is documented on the kapi
 site as <KapiLink to="/kapi/convergence">the kapi loop</KapiLink>.
 
-## Produce, promote, release
+## Produce, promote, release {#produce-promote-release}
 
 Each of the three steps happens in its own place:
 
@@ -69,7 +69,7 @@ service*. The REST API, the run event stream, and `--json` output use that
 vocabulary. On the kapi site the same model is named *the kapi loop*.
 :::
 
-## Source first
+## Source first {#source-first}
 
 A run **settles the source first**. It checks source content and translates it
 only once its status meets the configured `translate_after` level. A source problem
@@ -130,7 +130,7 @@ Editing a source block re-opens the hold for the changed segments, and the next
 run checks and regenerates them. The kapi site documents the ladders and gate
 thresholds under <KapiLink to="/kapi/convergence#source-first">Source first</KapiLink>.
 
-## Who starts a run
+## Who starts a run {#who-starts-a-run}
 
 A connector, push policy or explicit command can start a server run:
 
@@ -180,7 +180,7 @@ A connector, push policy or explicit command can start a server run:
   See the [kapi connector](/server/connectors/kapi) and
   [the loop in CI](/cli/ci/overview).
 
-## Seeing it
+## Seeing it {#seeing-it}
 
 Every surface reads the same derived state:
 
@@ -198,7 +198,7 @@ Every surface reads the same derived state:
 A run started from the app and a run started from a terminal emit the same event
 stream. The Runs view, CLI and `--json` output report progress from those events.
 
-## See it run
+## See it run {#see-it-run}
 
 The video shows the developer route: connect a repository, push, and bring it
 up to date on the server.
@@ -211,7 +211,7 @@ up to date on the server.
   outdated="wording"
 />
 
-## What's next
+## What's next {#whats-next}
 
 - [Connectors](/server/connectors): every route into a workspace
 - [Quick start](/quickstart): get content in, from your systems or from a codebase
