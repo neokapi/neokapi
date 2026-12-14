@@ -6,14 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/core/tool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -68,22 +65,8 @@ func TestRunParallelBlocksReachesABatch(t *testing.T) {
 		require.NoError(t, os.WriteFile(f, []byte(body.String()), 0o644))
 	}
 
-	var active, peak atomic.Int32
 	a := processOnlyApp(t)
-	a.ToolReg.Register("concurrency-probe", func() tool.Tool {
-		return &tool.BaseTool{ToolName: "concurrency-probe", Annotate: func(tool.BlockView) error {
-			cur := active.Add(1)
-			for {
-				old := peak.Load()
-				if cur <= old || peak.CompareAndSwap(old, cur) {
-					break
-				}
-			}
-			time.Sleep(20 * time.Millisecond)
-			active.Add(-1)
-			return nil
-		}}
-	})
+	peak := concurrencyProbe(a, "concurrency-probe", overlapWait)
 	recipe := flagProject(t, dir, map[string]*flow.StepsSpec{
 		"probe": {Steps: []flow.FlowStep{{Tool: "concurrency-probe"}}},
 	})
