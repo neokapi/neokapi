@@ -9,6 +9,12 @@ on:
     - cron: "0 6 * * 1" # weekly, Mondays at 06:00 UTC
   workflow_dispatch:
 
+# This workflow saves no cache. GitHub drops a cache nobody reads for seven
+# days, so a copy saved one Monday is gone before the next Monday's run looks
+# for it. Every save missed, and the macOS and Windows copies held about
+# 3.7 GiB of the 9 GiB budget in scripts/ci-cache-budget.py for a week. The
+# canary compiles cold, as a release does.
+
 env:
   # The same Go flags as a make-driven local build; see scripts/lib/goflags.mk.
   GOFLAGS: -trimpath
@@ -31,10 +37,13 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.5"
-          # setup-go has no restore-only mode, so only a run on main uses its cache.
-          cache: ${{ github.ref == 'refs/heads/main' }}
+          cache: false
 
       - uses: ./.github/actions/setup-node-ui
+        with:
+          # Restores the Linux dependency cache CI saves on main. Nothing on
+          # main saves a macOS or Windows one, so those legs install cold.
+          cache: restore
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -66,8 +75,7 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: ${{ matrix.build.msystem }}
-          # setup-msys2 has no restore-only mode, so only a run on main uses its cache.
-          cache: ${{ github.ref == 'refs/heads/main' }}
+          cache: false
           path-type: inherit
           install: >-
             mingw-w64-${{ matrix.build.mtriple }}-${{ matrix.build.cc }}
