@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 30
     env:
       BOWRAIN_SERVER_URL: https://app.bowrain.cloud
-      BOWRAIN_STREAM: main
+      KAPI_STREAM: main
     steps:
       - uses: actions/checkout@v7
 
@@ -45,8 +45,8 @@ jobs:
       - name: Install kapi and the bowrain plugin
         uses: neokapi/setup-kapi@v1
         with:
-          version: 1.5.0-rc4
-          plugins: bowrain@1.5.0-rc4
+          version: 1.5.0-rc5
+          plugins: bowrain@1.5.0-rc5
           auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
       - uses: ./.github/actions/setup-node-ui
@@ -85,6 +85,12 @@ jobs:
             echo "::error title=Catalogs unreadable::the installed kapi cannot read the catalogs this checkout extracts; bump the setup-kapi pin to a release that reads them"
             exit 1
           fi
+
+      # A push resolves each collection's governance, which reads the voice
+      # profiles and terms the recipe binds. A fresh runner holds none of
+      # them until it reads the project's context from Bowrain.
+      - name: Read the project's context
+        run: kapi context sync --no-push
 
       - name: Push the source to Bowrain
         run: kapi push
