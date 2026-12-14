@@ -2650,5 +2650,49 @@ var Migrations = []storage.Migration{
 				ON CONFLICT DO NOTHING;
 			DROP TABLE IF EXISTS convergence_pushes;
 		`,
+	}, {
+		Version:     86,
+		Description: "the translations a release tag pins",
+		SQL: `
+			-- A release tag holds a copy of its stream's translated blocks as
+			-- they stood when it was made, so a pull at the tag gives the same
+			-- translations however the stream moves on. The copy is taken
+			-- from blocks and translations, and nothing reads it but a pull
+			-- at the tag: compacting the change log or rewriting a block
+			-- leaves it as it was. Tags made before this version hold no copy
+			-- (snapshot is false), and a pull at one is refused.
+			ALTER TABLE stream_tags ADD COLUMN IF NOT EXISTS snapshot BOOLEAN NOT NULL DEFAULT FALSE;
+
+			CREATE TABLE IF NOT EXISTS tag_blocks (
+				tag_id          TEXT NOT NULL REFERENCES stream_tags(id) ON DELETE CASCADE,
+				seq             BIGINT NOT NULL,
+				id              TEXT NOT NULL,
+				project_id      TEXT NOT NULL,
+				item_name       TEXT NOT NULL DEFAULT '',
+				source_id       TEXT NOT NULL DEFAULT '',
+				name            TEXT NOT NULL DEFAULT '',
+				type            TEXT NOT NULL DEFAULT '',
+				mime_type       TEXT NOT NULL DEFAULT '',
+				translatable    BOOLEAN NOT NULL DEFAULT TRUE,
+				content_hash    TEXT NOT NULL DEFAULT '',
+				context_hash    TEXT NOT NULL DEFAULT '',
+				source_revision TEXT NOT NULL DEFAULT '',
+				source_json     TEXT NOT NULL DEFAULT '[]',
+				properties      TEXT NOT NULL DEFAULT '{}',
+				overlays        JSONB NOT NULL DEFAULT '[]'::jsonb,
+				stored_at       TIMESTAMPTZ NOT NULL,
+				updated_at      TIMESTAMPTZ NOT NULL,
+				PRIMARY KEY (tag_id, seq),
+				UNIQUE (tag_id, id)
+			);
+
+			CREATE TABLE IF NOT EXISTS tag_translations (
+				tag_id      TEXT NOT NULL REFERENCES stream_tags(id) ON DELETE CASCADE,
+				block_id    TEXT NOT NULL,
+				locale      TEXT NOT NULL,
+				target_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+				PRIMARY KEY (tag_id, block_id, locale)
+			);
+		`,
 	},
 }

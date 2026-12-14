@@ -1295,10 +1295,20 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// Refresh server metadata so we have up-to-date target locales.
 	c.fetchAndCacheMetadata(ctx)
 
+	// A pull at a release tag writes the translations the tag holds and
+	// nothing else: it takes no recipe change, reads the tag from its start,
+	// and leaves the checkout's position, its held translations and its
+	// decisions as they were.
+	pinned := opts.At != ""
+
 	// Recipe first, content second. A coordinate is minted by the recipe, so
 	// content arriving at a point the recipe cannot yet account for is the same
 	// divergence the venue refuses on the other side.
-	for _, r := range c.applyPendingRecipeChanges(ctx) {
+	var recipeChanges []RecipeChangeOutcome
+	if !pinned {
+		recipeChanges = c.applyPendingRecipeChanges(ctx)
+	}
+	for _, r := range recipeChanges {
 		switch {
 		case r.Err != nil:
 			slog.WarnContext(ctx, "a recipe change from the venue could not be applied",
@@ -1341,7 +1351,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	c.bindRefsToStore(ctx)
 
 	cursor := c.refs.Ref(c.stream).Content
-	if opts.Force {
+	if pinned {
+		cursor = 0
+	} else if opts.Force {
 		// A forced pull restarts the stream, and the recorded position must
 		// restart with it: the position is monotonic, so leaving it standing
 		// would let a server that was rebuilt below it answer every later pull
@@ -1354,6 +1366,12 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		// feed. The position stands: the feed is read to where it already is.
 		fmt.Fprintf(os.Stderr, "pull: %s (%s)%s is gone from this checkout; reading every translation again to write it\n",
 			termtext.Path(gone[0].File), termtext.Plain(gone[0].Language, 0), andOthers(len(gone)-1))
+		cursor = 0
+	} else if at := c.cache.PinnedAt[heldStream(c.stream)]; cursor > 0 && at != "" {
+		// A pull at a release tag wrote the target files from the tag. The
+		// live translations are written again only from a read of the whole
+		// feed. The position stands: the feed is read to where it already is.
+		fmt.Fprintf(os.Stderr, "pull: the target files hold the translations of release tag %s; reading every translation again to write the live ones\n", termtext.Plain(at, 0))
 		cursor = 0
 	}
 	from := cursor
@@ -1380,7 +1398,13 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// offline is why the server could not be reached, when it could not.
 	var offline error
 	for {
-		resp, err := c.client.Pull(ctx, cursor, locales, 1000)
+		var resp *apiclient.RichPullResponse
+		var err error
+		if pinned {
+			resp, err = c.client.PullAt(ctx, opts.At, cursor, locales, 1000)
+		} else {
+			resp, err = c.client.Pull(ctx, cursor, locales, 1000)
+		}
 		if err != nil {
 			if opts.DryRun || !unreachable(err) {
 				return nil, fmt.Errorf("pull: %w", err)
@@ -1414,20 +1438,24 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	}
 
 	if opts.DryRun {
+		level := venueconn.LevelLive
+		if pinned {
+			level = venueconn.LevelPinned
+		}
 		return &venueconn.PullResult{
 			BlocksPulled: totalPulled,
 			LocalesCount: len(locales),
-			Level:        venueconn.LevelLive,
+			Level:        level,
 		}, nil
 	}
 
 	// A server that could not be reached leaves the last known translations.
 	// What a page brought before the failure is set aside with the rest of
 	// the answer: the pull writes one consistent set.
-	lastKnown := c.lastKnownPath(opts.LastKnown)
+	lastKnown := c.lastKnownPath(opts.LastKnown, opts.At)
 	var lastKnownSaved time.Time
 	if offline != nil {
-		lk, err := readLastKnown(lastKnown, c.lastKnownOwnerOf())
+		lk, err := readLastKnown(lastKnown, c.lastKnownOwnerOf(opts.At))
 		if err != nil {
 			slog.WarnContext(ctx, "the last known translations could not be read; the files keep what they hold", "path", lastKnown, "error", err)
 		}
@@ -1644,6 +1672,37 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			len(writeErrs), errors.Join(writeErrs...))
 	}
 
+	// A pull at a release tag read the tag, not the stream, so it moves
+	// nothing the checkout holds about the stream: not the position and not
+	// the translations kept for the next pull. What it read is the last known
+	// translations of the tag, for a rebuild of it that cannot reach the
+	// server.
+	if pinned && offline == nil {
+		if filesWritten > 0 {
+			if c.cache.PinnedAt == nil {
+				c.cache.PinnedAt = map[string]string{}
+			}
+			c.cache.PinnedAt[heldStream(c.stream)] = opts.At
+			if err := c.cache.Save(c.project.Layout); err != nil {
+				return nil, fmt.Errorf("save sync cache: %w", err)
+			}
+			c.noteCache()
+		}
+		if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(opts.At), allBlocks, time.Now()); err != nil {
+			slog.WarnContext(ctx, "the last known translations could not be recorded", "path", lastKnown, "error", err)
+		}
+		return &venueconn.PullResult{
+			BlocksPulled: totalPulled,
+			LocalesCount: len(locales),
+			FilesWritten: filesWritten,
+			ItemsRetired: itemsRetired,
+			Unwritten:    held.unwritten(),
+			Held:         held.gated(),
+			Level:        venueconn.LevelPinned,
+			LevelReason:  "the translations release tag " + opts.At + " holds",
+		}, nil
+	}
+
 	// A pull from the last known translations read nothing from the server,
 	// so it moves nothing the checkout holds about it: not the position, not
 	// the translations kept for the next pull, not the last known file.
@@ -1693,6 +1752,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	}
 	c.refs.Touch(time.Now())
 
+	// The files hold the live translations again, if a pull at a tag had
+	// written them: this pull read the feed from its start (see cursor).
+	delete(c.cache.PinnedAt, heldStream(c.stream))
 	c.cache.LastSync = time.Now().UTC()
 	if err := c.cache.Save(c.project.Layout); err != nil {
 		return nil, fmt.Errorf("save sync cache: %w", err)
@@ -1706,7 +1768,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// What the server sent is the last known translations from here on. A
 	// file that cannot be written costs the next outage its fallback, not
 	// this pull its result.
-	if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(), allBlocks, time.Now()); err != nil {
+	if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(""), allBlocks, time.Now()); err != nil {
 		slog.WarnContext(ctx, "the last known translations could not be recorded", "path", lastKnown, "error", err)
 	}
 

@@ -44,11 +44,16 @@ type lastKnownOwner struct {
 	Server  string `json:"server"`
 	Project string `json:"project"`
 	Stream  string `json:"stream"`
+	// At is the release tag a pull at a tag read, and empty for the live
+	// stream. The translations of a tag are not the stream's, nor another
+	// tag's.
+	At string `json:"at,omitempty"`
 }
 
-// lastKnownOwnerOf is the owner of what c pulls.
-func (c *Connector) lastKnownOwnerOf() lastKnownOwner {
-	return lastKnownOwner{Server: c.refs.ServerURL, Project: c.refs.ProjectID, Stream: heldStream(c.stream)}
+// lastKnownOwnerOf is the owner of what c pulls, live or at the release tag
+// at.
+func (c *Connector) lastKnownOwnerOf(at string) lastKnownOwner {
+	return lastKnownOwner{Server: c.refs.ServerURL, Project: c.refs.ProjectID, Stream: heldStream(c.stream), At: at}
 }
 
 // lastKnownFile is what the last known file holds.
@@ -66,13 +71,18 @@ type lastKnownFile struct {
 
 // lastKnownPath is where the last known translations of stream are kept: the
 // path the pull was given, or a file in the checkout's sync state.
-func (c *Connector) lastKnownPath(given string) string {
+func (c *Connector) lastKnownPath(given, at string) string {
 	if given != "" {
 		return given
 	}
-	// One file per stream, so two branches of one checkout keep their own.
-	// The stream is escaped, so a branch name with a slash is one file name.
-	return filepath.Join(c.project.Layout.SyncDir(), "last-known", url.PathEscape(heldStream(c.stream))+".json.gz")
+	// One file per stream, so two branches of one checkout keep their own,
+	// and one per release tag of a stream. The names are escaped, so a branch
+	// name with a slash is one file name.
+	name := url.PathEscape(heldStream(c.stream))
+	if at != "" {
+		name += "@" + url.PathEscape(at)
+	}
+	return filepath.Join(c.project.Layout.SyncDir(), "last-known", name+".json.gz")
 }
 
 // readLastKnown reads the last known file at path for owner. A missing

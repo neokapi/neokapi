@@ -626,6 +626,10 @@ func (s *Server) HandleSyncPull(c *echo.Context) error {
 
 	stream := refParam(c)
 
+	if at := c.QueryParam("at"); at != "" {
+		return s.syncPullAt(c, projectID, stream, at, cursor, limit)
+	}
+
 	var locales []string
 	if raw := c.QueryParam("locales"); raw != "" {
 		for l := range strings.SplitSeq(raw, ",") {

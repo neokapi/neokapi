@@ -446,6 +446,11 @@ type StreamTag struct {
 	Metadata  map[string]string `json:"metadata,omitempty"`
 	CreatedBy string            `json:"created_by"`
 	CreatedAt time.Time         `json:"created_at"`
+	// Snapshot reports that the tag holds a copy of its stream's translated
+	// blocks as they stood when it was made (TagSnapshotStore), so a pull at
+	// the tag gives the same translations however the stream moves on. Only a
+	// release tag holds one.
+	Snapshot bool `json:"snapshot"`
 }
 
 // ErrStreamLocked is returned when a write operation is attempted on a locked stream.

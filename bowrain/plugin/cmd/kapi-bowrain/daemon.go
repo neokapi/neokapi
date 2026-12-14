@@ -517,6 +517,7 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		Force:     req.GetForce(),
 		DryRun:    req.GetDryRun(),
 		LastKnown: req.GetLastKnown(),
+		At:        req.GetAt(),
 	})
 	if err != nil {
 		return nil, err

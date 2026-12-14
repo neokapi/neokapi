@@ -36,7 +36,7 @@
           {"name": "token", "subcommands": ["create", "list", "delete"]}
         ]},
       {"name": "stream", "short": "Manage streams",
-        "subcommands": ["list", "create", "diff", "merge", "archive", "status"]},
+        "subcommands": ["list", "create", "diff", "merge", "archive", "status", "tag"]},
       {"name": "ui",     "short": "Launch the Bowrain desktop app"},
       {"name": "workspace", "short": "List and create workspaces on the server",
         "subcommands": ["list", "create"]}

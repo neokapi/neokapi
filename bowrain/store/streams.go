@@ -483,6 +483,10 @@ func (s *PostgresStore) CreateStreamTag(ctx context.Context, tag *platstore.Stre
 		return fmt.Errorf("marshal tag metadata: %w", err)
 	}
 
+	if tag.Kind == platstore.TagKindRelease {
+		return s.createReleaseTag(ctx, tag, string(metaJSON))
+	}
+
 	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO stream_tags (id, project_id, stream, name, kind, cursor, metadata, created_by, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
@@ -496,7 +500,7 @@ func (s *PostgresStore) CreateStreamTag(ctx context.Context, tag *platstore.Stre
 
 func (s *PostgresStore) ListStreamTags(ctx context.Context, projectID, stream string) ([]*platstore.StreamTag, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, project_id, stream, name, kind, cursor, metadata, created_by, created_at
+		`SELECT id, project_id, stream, name, kind, cursor, metadata, created_by, created_at, snapshot
 		 FROM stream_tags WHERE project_id = $1 AND stream = $2 ORDER BY created_at DESC`,
 		projectID, stream)
 	if err != nil {
@@ -508,7 +512,7 @@ func (s *PostgresStore) ListStreamTags(ctx context.Context, projectID, stream st
 
 func (s *PostgresStore) GetStreamTag(ctx context.Context, projectID, stream, tagName string) (*platstore.StreamTag, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, stream, name, kind, cursor, metadata, created_by, created_at
+		`SELECT id, project_id, stream, name, kind, cursor, metadata, created_by, created_at, snapshot
 		 FROM stream_tags WHERE project_id = $1 AND stream = $2 AND name = $3`,
 		projectID, stream, tagName)
 	return scanStreamTagPg(row)
@@ -532,11 +536,11 @@ func (s *PostgresStore) ListProjectTags(ctx context.Context, projectID string, k
 	var query string
 	var args []any
 	if kind != "" {
-		query = `SELECT id, project_id, stream, name, kind, cursor, metadata, created_by, created_at
+		query = `SELECT id, project_id, stream, name, kind, cursor, metadata, created_by, created_at, snapshot
 				 FROM stream_tags WHERE project_id = $1 AND kind = $2 ORDER BY created_at DESC`
 		args = []any{projectID, string(kind)}
 	} else {
-		query = `SELECT id, project_id, stream, name, kind, cursor, metadata, created_by, created_at
+		query = `SELECT id, project_id, stream, name, kind, cursor, metadata, created_by, created_at, snapshot
 				 FROM stream_tags WHERE project_id = $1 ORDER BY created_at DESC`
 		args = []any{projectID}
 	}
@@ -576,7 +580,7 @@ func scanStreamTagPg(row scanner) (*platstore.StreamTag, error) {
 	var tag platstore.StreamTag
 	var kindStr, metaStr string
 	err := row.Scan(&tag.ID, &tag.ProjectID, &tag.Stream, &tag.Name,
-		&kindStr, &tag.Cursor, &metaStr, &tag.CreatedBy, &tag.CreatedAt)
+		&kindStr, &tag.Cursor, &metaStr, &tag.CreatedBy, &tag.CreatedAt, &tag.Snapshot)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errors.New("stream tag not found")

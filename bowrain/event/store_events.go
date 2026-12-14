@@ -324,6 +324,16 @@ func (s *EventEmittingStore) CreateStreamTag(ctx context.Context, tag *store.Str
 	return nil
 }
 
+// ReadTagSnapshot reads a release tag's copied blocks from the wrapped store,
+// which must keep them (store.TagSnapshotStore).
+func (s *EventEmittingStore) ReadTagSnapshot(ctx context.Context, projectID, stream, tagName string, after int64, limit int) (*store.TagSnapshotPage, error) {
+	ts, ok := s.inner.(store.TagSnapshotStore)
+	if !ok {
+		return nil, fmt.Errorf("%w: content store %T keeps no release snapshots", store.ErrNoTagSnapshot, s.inner)
+	}
+	return ts.ReadTagSnapshot(ctx, projectID, stream, tagName, after, limit)
+}
+
 func (s *EventEmittingStore) ListStreamTags(ctx context.Context, projectID, stream string) ([]*store.StreamTag, error) {
 	return s.inner.ListStreamTags(ctx, projectID, stream)
 }

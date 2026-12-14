@@ -75,6 +75,12 @@ type SyncCache struct {
 	// again.
 	Pulled map[string][]PulledFile `json:"pulled,omitempty"`
 
+	// PinnedAt holds, per stream, the release tag a pull at a tag last wrote
+	// the target files from. Those files hold the tag's translations, not the
+	// ones the position says were read, so the next live pull reads the change
+	// feed from its start to write the live ones again, and clears the entry.
+	PinnedAt map[string]string `json:"pinned_at,omitempty"`
+
 	// GovernanceAgreed is the digest of the governance this checkout last
 	// agreed with the venue (core/projector.GovernanceDigest), and
 	// GovernanceHead the id of the venue's governance write that holds it. A
