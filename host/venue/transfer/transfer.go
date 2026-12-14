@@ -133,6 +133,11 @@ type PullResult struct {
 	// Held lists the translations the pull gate held back
 	// (connector.PullResult.Held). None of them fails the pull.
 	Held []connector.UnwrittenEdition
+
+	// Level says which translations the pull wrote (connector.LevelLive,
+	// LevelLastKnown or LevelSource), and LevelReason why it fell back.
+	Level       string
+	LevelReason string
 }
 
 // Push uploads proj's changed content to its venue and returns both the result
@@ -322,20 +327,22 @@ func settleParts(ctx context.Context, pr *PushResult, result *connector.PushResu
 // through conn, the connector the caller opened for its project and closes, so
 // a push that has just finished is pulled through without reconnecting.
 func Pull(ctx context.Context, conn *source.BowrainSourceConnector, locales []string, force, dryRun bool) (*PullResult, error) {
-	if conn == nil {
-		return nil, errors.New("pull: no connector")
-	}
-
 	modelLocales := make([]model.LocaleID, len(locales))
 	for i, l := range locales {
 		modelLocales[i] = model.LocaleID(l)
 	}
+	return PullWith(ctx, conn, connector.PullOptions{Locales: modelLocales, Force: force, DryRun: dryRun})
+}
 
-	result, err := conn.Pull(ctx, connector.PullOptions{
-		Locales: modelLocales,
-		Force:   force,
-		DryRun:  dryRun,
-	})
+// PullWith is Pull with every option the connector takes, such as the file
+// the last known translations are kept in.
+func PullWith(ctx context.Context, conn *source.BowrainSourceConnector, opts connector.PullOptions) (*PullResult, error) {
+	if conn == nil {
+		return nil, errors.New("pull: no connector")
+	}
+	dryRun := opts.DryRun
+
+	result, err := conn.Pull(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -351,10 +358,14 @@ func Pull(ctx context.Context, conn *source.BowrainSourceConnector, locales []st
 		GovernanceDivergence: result.GovernanceDivergence,
 		Unwritten:            result.Unwritten,
 		Held:                 result.Held,
+		Level:                result.Level,
+		LevelReason:          result.LevelReason,
 	}
+	// A pull that fell back read nothing from the server, which says nothing
+	// about whether the checkout is up to date with it.
 	if dryRun {
 		pr.DryRun = true
-	} else if result.BlocksPulled == 0 && result.DecisionsStaged == 0 {
+	} else if result.Level == connector.LevelLive && result.BlocksPulled == 0 && result.DecisionsStaged == 0 {
 		pr.UpToDate = true
 	}
 

@@ -234,7 +234,7 @@ func (f *fakeConnector) Push(_ context.Context, req *connectorpb.PushRequest) (*
 
 // Pull answers with the unwritten translations FAKE_DAEMON_UNWRITTEN holds
 // and the held ones FAKE_DAEMON_HELD holds, each as a JSON list, and with none
-// when it is not set.
+// when it is not set. FAKE_DAEMON_LEVEL sets the level it reports.
 func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*connectorpb.PullResponse, error) {
 	resp := &connectorpb.PullResponse{Stream: actedOn(req.GetStream())}
 	if raw := os.Getenv("FAKE_DAEMON_UNWRITTEN"); raw != "" {
@@ -246,6 +246,12 @@ func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*
 		if err := json.Unmarshal([]byte(raw), &resp.Held); err != nil {
 			return nil, err
 		}
+	}
+	// FAKE_DAEMON_LEVEL is the level the pull reports, with a reason that
+	// names the --last-known file it was asked for.
+	if lvl := os.Getenv("FAKE_DAEMON_LEVEL"); lvl != "" {
+		resp.Level = lvl
+		resp.LevelReason = "the server could not be reached; last known at " + req.GetLastKnown()
 	}
 	return resp, f.record(connectorCall{
 		RPC: "Pull", Root: req.GetProject().GetRoot(), Locales: req.GetLocales(), Force: req.GetForce(), DryRun: req.GetDryRun(),

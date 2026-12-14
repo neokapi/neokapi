@@ -1,0 +1,121 @@
+package source
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/model"
+	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
+)
+
+// TestPull_FallsBackToTheLastKnownTranslations pins the levels a pull uses. A
+// pull that reaches the server writes its translations and records them as the
+// last known. A pull that cannot reach it writes the last known ones, through
+// the same gate, and moves nothing it holds about the server. With nothing
+// recorded it writes nothing and reports the source level. None of it is an
+// error.
+func TestPull_FallsBackToTheLastKnownTranslations(t *testing.T) {
+	ctx := context.Background()
+	p := newGateProject(t)
+	p.serve(t, "msgs/en.json", "json", "nb", map[string][]model.Run{
+		"saved": {model.TextR("Lagret i {path}")},
+		"done":  {model.TextR("Ferdig")},
+	})
+	lastKnown := filepath.Join(t.TempDir(), "cache", "last-known.json.gz")
+	opts := bowrainconn.PullOptions{Locales: []model.LocaleID{"nb"}, LastKnown: lastKnown}
+
+	t.Run("with nothing recorded, an unreachable server leaves the source", func(t *testing.T) {
+		p.down = true
+		defer func() { p.down = false }()
+		res, err := p.conn.Pull(ctx, opts)
+		require.NoError(t, err)
+		assert.Equal(t, bowrainconn.LevelSource, res.Level)
+		assert.Contains(t, res.LevelReason, "could not be reached")
+		assert.NoFileExists(t, filepath.Join(p.root, "msgs", "nb.json"))
+	})
+
+	res, err := p.conn.Pull(ctx, opts)
+	require.NoError(t, err)
+	assert.Equal(t, bowrainconn.LevelLive, res.Level)
+	assert.JSONEq(t, `{"saved": "Lagret i {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
+	require.FileExists(t, lastKnown, "a pull that reached the server records what it brought")
+	position := p.conn.refs.Ref("main").Content
+
+	t.Run("an unreachable server leaves the last known translations", func(t *testing.T) {
+		require.NoError(t, os.Remove(filepath.Join(p.root, "msgs", "nb.json")))
+		p.down = true
+		defer func() { p.down = false }()
+		res, err := p.conn.Pull(ctx, opts)
+		require.NoError(t, err)
+		assert.Equal(t, bowrainconn.LevelLastKnown, res.Level)
+		assert.Contains(t, res.LevelReason, "last pull that reached it")
+		assert.JSONEq(t, `{"saved": "Lagret i {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
+		assert.Equal(t, position, p.conn.refs.Ref("main").Content, "the position does not move")
+	})
+
+	t.Run("a server that refuses is an error, not an outage", func(t *testing.T) {
+		p.status = http.StatusUnauthorized
+		defer func() { p.status = 0 }()
+		_, err := p.conn.Pull(ctx, opts)
+		require.Error(t, err)
+	})
+}
+
+// TestRecordLastKnown_MergesLanguagesAndBlocks pins what the last known file
+// keeps: a newer translation replaces the one of its language, and every other
+// language and block stays.
+func TestRecordLastKnown_MergesLanguagesAndBlocks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lk.json.gz")
+	seg := func(text string) []apiclient.SyncSegment {
+		return []apiclient.SyncSegment{{ID: "0", Runs: []apiclient.SyncRun{{Text: &apiclient.SyncTextRun{Text: text}}}}}
+	}
+	block := func(name, nb, ja string) apiclient.SyncBlock {
+		b := apiclient.SyncBlock{ItemName: "msgs/en.json", Name: name, SourceText: name, Targets: map[string][]apiclient.SyncSegment{}}
+		if nb != "" {
+			b.Targets["nb"] = seg(nb)
+		}
+		if ja != "" {
+			b.Targets["ja"] = seg(ja)
+		}
+		return b
+	}
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	require.NoError(t, recordLastKnown(path, "main", []apiclient.SyncBlock{block("a", "en", "ichi"), block("b", "to", "")}, now))
+	require.NoError(t, recordLastKnown(path, "main", []apiclient.SyncBlock{block("a", "ein", ""), block("c", "tre", "")}, now.Add(time.Hour)))
+
+	lk, err := readLastKnown(path)
+	require.NoError(t, err)
+	require.NotNil(t, lk)
+	assert.Equal(t, now.Add(time.Hour), lk.Saved)
+	got := map[string]string{}
+	for _, b := range lk.Blocks {
+		for loc, segs := range b.Targets {
+			got[b.Name+"/"+loc] = segs[0].Runs[0].Text.Text
+		}
+	}
+	assert.Equal(t, map[string]string{"a/nb": "ein", "a/ja": "ichi", "b/nb": "to", "c/nb": "tre"}, got)
+
+	missing, err := readLastKnown(filepath.Join(t.TempDir(), "none.json.gz"))
+	require.NoError(t, err)
+	assert.Nil(t, missing, "no file is no translations, and no error")
+}
+
+// TestUnreachable pins which failures a pull falls back on: no answer, or
+// the server failing. A refusal is an answer.
+func TestUnreachable(t *testing.T) {
+	assert.True(t, unreachable(&url.Error{Op: "Get", URL: "http://x", Err: errors.New("connection refused")}))
+	assert.True(t, unreachable(fmt.Errorf("pull: %w", apiclient.NewStatusError("pull", http.StatusBadGateway, nil))))
+	assert.False(t, unreachable(apiclient.NewStatusError("pull", http.StatusUnauthorized, nil)))
+	assert.False(t, unreachable(errors.New("decode pull response: unexpected EOF")))
+}

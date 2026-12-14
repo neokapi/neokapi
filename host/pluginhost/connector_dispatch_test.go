@@ -384,6 +384,62 @@ func TestPullRouteReportsTheHeldTranslations(t *testing.T) {
 	}
 }
 
+// TestPullRouteReportsTheLevel pins what `kapi pull` does with a pull that
+// fell back: it forwards --last-known, says which translations it wrote, and
+// fails only when it wrote none and --fail-on-unwritten asks for the failure.
+func TestPullRouteReportsTheLevel(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	const cache = "/cache/last-known.json.gz"
+
+	for _, tc := range []struct {
+		name    string
+		level   string
+		args    []string
+		json    bool
+		want    string
+		wantErr string
+	}{
+		{name: "a last known pull says so", level: connector.LevelLastKnown, args: []string{"--fail-on-unwritten"},
+			want: "Wrote the last known translations: the server could not be reached; last known at " + cache},
+		{name: "a source pull says so and succeeds", level: connector.LevelSource,
+			want: "Wrote no translations; every file keeps what it held"},
+		{name: "a source pull fails with --fail-on-unwritten", level: connector.LevelSource, args: []string{"--fail-on-unwritten"},
+			wantErr: "no translations were written"},
+		{name: "--json names the level", level: connector.LevelLastKnown, args: []string{"--json"}, json: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KAPI_NO_PROJECT", "")
+			t.Setenv("KAPI_PROJECT", "")
+			t.Setenv("FAKE_DAEMON_UNWRITTEN", "")
+			t.Setenv("FAKE_DAEMON_HELD", "")
+			t.Setenv("FAKE_DAEMON_LEVEL", tc.level)
+			r := newConnectorRoute(t)
+
+			var err error
+			out := stdoutOf(t, func() {
+				err = r.dispatch(t, "pull", append([]string{"-p", proj, "--last-known", cache}, tc.args...)...)
+			})
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			if !tc.json {
+				assert.Contains(t, out, tc.want)
+				return
+			}
+			var got struct {
+				Level       string `json:"level"`
+				LevelReason string `json:"level_reason"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+			assert.Equal(t, connector.LevelLastKnown, got.Level)
+			assert.Contains(t, got.LevelReason, cache)
+		})
+	}
+}
+
 // TestPullRouteListsTheUnwrittenTranslations pins what `kapi pull` does with
 // the translations the daemon could not write. It tells the daemon it prints
 // them, lists each one after the summary, and exits 0. --fail-on-unwritten

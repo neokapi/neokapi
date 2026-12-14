@@ -513,9 +513,10 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		locales = append(locales, model.LocaleID(l))
 	}
 	res, err := conn.Pull(ctx, bowrainconn.PullOptions{
-		Locales: locales,
-		Force:   req.GetForce(),
-		DryRun:  req.GetDryRun(),
+		Locales:   locales,
+		Force:     req.GetForce(),
+		DryRun:    req.GetDryRun(),
+		LastKnown: req.GetLastKnown(),
 	})
 	if err != nil {
 		return nil, err
@@ -529,6 +530,8 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		CollectionsObserved: int32(res.CollectionsObserved),
 		GovernanceDiverged:  res.GovernanceDiverged,
 		Stream:              conn.Stream(),
+		Level:               res.Level,
+		LevelReason:         res.LevelReason,
 	}
 	for _, u := range res.Unwritten {
 		resp.Unwritten = append(resp.Unwritten, &pb.UnwrittenEdition{File: u.File, Block: u.Block, Language: u.Language, Reason: u.Reason})
@@ -541,6 +544,13 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		// to the daemon's standard error, which kapi shows.
 		bowrainconn.WriteUnwritten(os.Stderr, res.Unwritten)
 		bowrainconn.WriteHeld(os.Stderr, res.Held)
+		bowrainconn.WriteLevel(os.Stderr, res.Level, res.LevelReason)
+	}
+
+	// A pull that could not reach the server reads nothing more from it: the
+	// terminology waits for the next pull that reaches it.
+	if res.Level != bowrainconn.LevelLive {
+		return resp, nil
 	}
 
 	// Terminology travels with the pull, as it does on the cobra route and as

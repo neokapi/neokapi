@@ -198,6 +198,10 @@ message PullRequest {
   // The stream to pull from, as `--stream` names it. Empty asks the daemon to
   // resolve the stream for this request from the project's checkout.
   string stream = 6;
+
+  // The file the last known translations are kept in, as `--last-known`
+  // names it. Empty keeps them in the checkout's sync state.
+  string last_known = 7;
 }
 
 message PullResponse {
@@ -251,6 +255,14 @@ message PullResponse {
   // source, so it was not written, and its block keeps what the file held.
   // Each names its rule. A held translation never fails the pull.
   repeated UnwrittenEdition held = 14;
+
+  // Which translations the pull wrote: "live" (the server's), "last-known"
+  // (the last pull that reached the server, when this one could not) or
+  // "source" (none: the server could not be reached and no pull had recorded
+  // any). level_reason says why a pull fell back. Empty from a plugin older
+  // than the field.
+  string level = 15;
+  string level_reason = 16;
 }
 
 // One translation a pull could not write into its file.

@@ -7,6 +7,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
@@ -19,6 +20,7 @@ var (
 	pullStream        string
 	pullConceptsOnly  bool
 	pullFailUnwritten bool
+	pullLastKnown     string
 )
 
 var pullCmd = &cobra.Command{
@@ -54,7 +56,14 @@ language uses, plus other. A translation that fails is held back: it is not
 written, its block keeps what the file held (the source, in a file no pull
 wrote before), and pull lists it with the rule and the reason under "held"
 in --json. A held translation never makes pull exit non-zero,
---fail-on-unwritten included.`,
+--fail-on-unwritten included.
+
+When the server cannot be reached, or answers with a 5xx error, pull writes
+the translations of the last pull that reached it, through the same checks.
+With none recorded it writes nothing and every file keeps what it held. Pull
+says which it wrote ("level" in --json: live, last-known or source) and exits
+0; --fail-on-unwritten makes a pull that wrote none exit 1. --last-known names
+the file the last known translations are kept in, for a build to cache.`,
 	RunE: runPull,
 }
 
@@ -97,7 +106,13 @@ func runPull(cmd *cobra.Command, args []string) error {
 		return output.Print(cmd, out)
 	}
 
-	result, err := transfer.Pull(cmd.Context(), conn, pullLocales, pullForce, pullDryRun)
+	locales := make([]model.LocaleID, len(pullLocales))
+	for i, l := range pullLocales {
+		locales[i] = model.LocaleID(l)
+	}
+	result, err := transfer.PullWith(cmd.Context(), conn, connector.PullOptions{
+		Locales: locales, Force: pullForce, DryRun: pullDryRun, LastKnown: pullLastKnown,
+	})
 	if err != nil {
 		return err
 	}
@@ -116,6 +131,20 @@ func runPull(cmd *cobra.Command, args []string) error {
 		GovernanceDivergence: result.GovernanceDivergence,
 		Unwritten:            result.Unwritten,
 		Held:                 result.Held,
+		Level:                result.Level,
+		LevelReason:          result.LevelReason,
+	}
+	// A pull that could not reach the server reports what it wrote, and
+	// nothing more is read from it: the terminology waits for the next pull
+	// that reaches it.
+	if result.Level != connector.LevelLive {
+		if err := output.Print(cmd, out); err != nil {
+			return err
+		}
+		if err := connector.LevelError(result.Level, result.LevelReason, pullFailUnwritten); err != nil {
+			return err
+		}
+		return connector.UnwrittenError(result.Unwritten, pullFailUnwritten)
 	}
 
 	// Fold the workspace's governed terminology into the pull: fetch the
@@ -154,7 +183,8 @@ func init() {
 	pullCmd.Flags().BoolVar(&pullForce, "force", false, "Re-download everything, even unchanged content")
 	pullCmd.Flags().BoolVar(&pullDryRun, "dry-run", false, "Show what would change without writing files")
 	pullCmd.Flags().StringVar(&pullStream, "stream", "", "Source stream (default: auto-detect from git/CI)")
-	pullCmd.Flags().BoolVar(&pullFailUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, instead of reporting it and writing the rest")
+	pullCmd.Flags().BoolVar(&pullFailUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, or when the server could not be reached and no last known translations were recorded")
+	pullCmd.Flags().StringVar(&pullLastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
 	pullCmd.Flags().BoolVar(&pullConceptsOnly, "concepts", false, "Sync only the workspace terminology (concepts + relations) into the local terms; no content transport, no automations")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pullCmd) })
 }

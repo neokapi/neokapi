@@ -51,7 +51,8 @@ kapi pull --concepts
 | `--dry-run`  | Show what would be pulled without changing files                            | `false` |
 | `--stream`   | Stream to pull from (default: auto-detected from git/CI)                    | `$auto` |
 | `--concepts` | Sync only the workspace terms (concepts + relations) into the local terms store; no content transport, no automations | `false` |
-| `--fail-on-unwritten` | Exit `1` when a translation could not be written, instead of reporting it and writing the rest | `false` |
+| `--fail-on-unwritten` | Exit `1` when a translation could not be written, or when the server could not be reached and no last known translations were recorded | `false` |
+| `--last-known` | File the last known translations are kept in, for a build to cache | the checkout's sync state |
 
 ## What pull writes
 
@@ -109,7 +110,14 @@ held back when it:
 - drops or adds an inline code, or the plural or select its source chooses by;
 - drops or adds a placeholder such as `{path}` or `%s`;
 - drops or adds a tag, a link, or a template action such as `{{.Link}}`;
-- no longer parses as an ICU message when its source is one.
+- no longer parses as an ICU message when its source is one;
+- was made from a source other than the one your checkout holds.
+
+Pull takes only the translated text from the server. Each inline code it
+writes is your source's own, so a code whose data differs from the source's,
+such as a link with another `href`, is held. Markup in the text is held
+unless the source's text holds the same tag, comment or template action. A tag
+may differ only in its `alt`, `title`, `aria-label` or `placeholder` value.
 
 A translation may open a plural on an argument that its source holds as a
 plain placeholder, as the editor's **Make plural** does. A plural may write
@@ -134,6 +142,41 @@ until the server sends a sound one.
 A held translation never makes pull exit non-zero, `--fail-on-unwritten`
 included. The language lags for that one string, which is ordinary pending
 work.
+
+## When the server cannot be reached
+
+A build pulls translations when it builds, and never fails because the server
+is down. When pull cannot reach the server, or the server answers with an
+error of its own (a `5xx` status), it falls back:
+
+1. **Last known.** Every pull that reaches the server records the
+   translations it brought. A pull that cannot reach it writes those, through
+   the same checks.
+2. **Source.** With nothing recorded, pull writes nothing, and every file
+   keeps what it held.
+
+A refusal is not an outage: an expired sign-in or a project that does not
+exist still fails the pull.
+
+Pull says which level it wrote, and `kapi pull --json` names it under
+`level` (`live`, `last-known` or `source`), with the reason under
+`level_reason`:
+
+```text
+Wrote the last known translations: the server could not be reached (...); wrote the translations of the last pull that reached it, at 2026-12-13T22:10:04Z
+```
+
+A pull that falls back moves nothing your checkout holds about the server, and
+pulls no governed terms. The next pull that reaches the server continues where
+the last one stopped.
+
+The last known translations are kept in your checkout's sync state. A CI
+runner starts empty, so name a file with `--last-known` and cache it between
+runs:
+
+```bash
+kapi pull --last-known .cache/kapi/last-known.json.gz
+```
 
 ## Unwritten translations
 
@@ -171,11 +214,12 @@ for it, and the next pull is sent the same changes again.
 
 - `0`: success (changes pulled or already up to date), unwritten and held
   translations reported
-- `1`: error (server unavailable, auth failed, a file that cannot be written,
+- `1`: error (auth failed, a file that cannot be written,
   and so on)
 - `--fail-on-unwritten` moves a pull that could not write a translation into
   `1`, for a pipeline that would rather stop than deliver the rest. A held
-  translation does not count
+  translation does not count, and neither does a pull that fell back to the
+  last known translations. A pull that fell back to the source does
 
 ## Related commands
 
