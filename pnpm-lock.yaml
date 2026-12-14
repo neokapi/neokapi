@@ -1171,6 +1171,9 @@ importers:
 
   packages/concept-ui:
     dependencies:
+      '@neokapi/i18n-react':
+        specifier: '*'
+        version: link:../i18n-react
       '@neokapi/ui-primitives':
         specifier: '*'
         version: link:../ui

@@ -30,10 +30,15 @@ import { ConceptNamingProvider, useConceptName } from "./naming";
 import { termsByLocale } from "./grouping";
 import { ConceptSection, EmptyHint, formatRelative } from "./atoms";
 import { useResource } from "./useResource";
+import { One, Other, Plural, t } from "@neokapi/i18n-react/runtime";
 
 const SOURCE_LABEL: Record<TermSource, string> = {
-  terminology: "Terminology",
-  brand_vocabulary: "Brand vocabulary",
+  get terminology() {
+    return t("Terminology", "where a concept comes from");
+  },
+  get brand_vocabulary() {
+    return t("Brand vocabulary", "where a concept comes from");
+  },
 };
 
 // ── Section-slot API ─────────────────────────────────────────────────────────
@@ -224,6 +229,7 @@ function ConceptHeader({
   onEdit?: () => void;
 }) {
   const name = useConceptName(concept);
+  const termCount = concept.terms.length;
   return (
     <header className="flex flex-col gap-3" data-testid="concept-header">
       {onBack && <BackButton onBack={onBack} />}
@@ -252,8 +258,26 @@ function ConceptHeader({
             </p>
           )}
           <div className="flex items-center gap-4 pt-0.5 text-xs text-muted-foreground">
-            <Stat value={concept.terms.length} unit="term" />
-            <Stat value={localeCount} unit="locale" />
+            <span>
+              <Plural count={termCount}>
+                <One>
+                  <span className="font-medium text-foreground">{termCount}</span> term
+                </One>
+                <Other>
+                  <span className="font-medium text-foreground">{termCount}</span> terms
+                </Other>
+              </Plural>
+            </span>
+            <span>
+              <Plural count={localeCount}>
+                <One>
+                  <span className="font-medium text-foreground">{localeCount}</span> locale
+                </One>
+                <Other>
+                  <span className="font-medium text-foreground">{localeCount}</span> locales
+                </Other>
+              </Plural>
+            </span>
           </div>
         </div>
         {onEdit && (
@@ -264,15 +288,6 @@ function ConceptHeader({
         )}
       </div>
     </header>
-  );
-}
-
-function Stat({ value, unit }: { value: number; unit: string }) {
-  return (
-    <span>
-      <span className="font-medium text-foreground">{value}</span> {unit}
-      {value === 1 ? "" : "s"}
-    </span>
   );
 }
 

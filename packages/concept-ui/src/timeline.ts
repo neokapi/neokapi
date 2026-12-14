@@ -5,6 +5,7 @@
 // ordering and bucketing rules are unit-tested directly.
 
 import type { Concept, TimelineEvent } from "./types";
+import { t } from "@neokapi/i18n-react/runtime";
 
 export interface TimelineDay {
   /** Stable calendar-day key, YYYY-MM-DD (or "undated"). */
@@ -78,10 +79,10 @@ export function buildTimeline(
 export function synthesizeTimeline(concept: Concept): TimelineEvent[] {
   const events: TimelineEvent[] = [];
   if (concept.createdAt) {
-    events.push({ kind: "create", at: concept.createdAt, summary: "Concept created" });
+    events.push({ kind: "create", at: concept.createdAt, summary: t("Concept created") });
   }
   if (concept.updatedAt && concept.updatedAt !== concept.createdAt) {
-    events.push({ kind: "revision", at: concept.updatedAt, summary: "Concept updated" });
+    events.push({ kind: "revision", at: concept.updatedAt, summary: t("Concept updated") });
   }
   const seen = new Set<string>();
   for (const term of concept.terms) {
@@ -93,7 +94,7 @@ export function synthesizeTimeline(concept: Concept): TimelineEvent[] {
     events.push({
       kind: "status",
       at: from,
-      summary: `${term.text} valid in ${term.locale}`,
+      summary: t("{term} valid in {locale}", { term: term.text, locale: term.locale }),
       ref: term.locale,
     });
   }

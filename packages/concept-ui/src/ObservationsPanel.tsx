@@ -8,14 +8,27 @@ import type { ConceptSectionProps } from "./ConceptView";
 import type { Observation } from "./types";
 import { ConceptSection, EmptyHint, ErrorHint, LocalePill, formatDate } from "./atoms";
 import { useResource } from "./useResource";
+import { t } from "@neokapi/i18n-react/runtime";
 
 const KIND_LABEL: Record<string, string> = {
-  competitor: "competitor",
-  customer: "customer",
-  style_guide: "style guide",
-  regulatory: "regulatory",
-  web: "web",
-  internal: "internal",
+  get competitor() {
+    return t("competitor", "kind of observation source");
+  },
+  get customer() {
+    return t("customer", "kind of observation source");
+  },
+  get style_guide() {
+    return t("style guide", "kind of observation source");
+  },
+  get regulatory() {
+    return t("regulatory", "kind of observation source");
+  },
+  get web() {
+    return t("web", "kind of observation source");
+  },
+  get internal() {
+    return t("internal", "kind of observation source");
+  },
 };
 
 export function ObservationsPanel({ concept, source, capabilities }: ConceptSectionProps) {

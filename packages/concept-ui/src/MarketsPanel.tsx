@@ -75,14 +75,16 @@ export function MarketsPanel({ concept, source, capabilities }: ConceptSectionPr
           {(anyBanned || anyPreferred) && (
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
               {anyPreferred && (
-                <LegendItem icon={<Star className="size-3 fill-success text-success" />}>
+                <span className="inline-flex items-center gap-1">
+                  <Star className="size-3 fill-success text-success" />
                   preferred wording
-                </LegendItem>
+                </span>
               )}
               {anyBanned && (
-                <LegendItem icon={<Ban className="size-3 text-destructive" />}>
+                <span className="inline-flex items-center gap-1">
+                  <Ban className="size-3 text-destructive" />
                   banned: do not use
-                </LegendItem>
+                </span>
               )}
             </div>
           )}
@@ -162,14 +164,5 @@ function TermRow({ term, locale }: { term: Term; locale?: string }) {
       </span>
       <StatusChip status={term.status} className="text-[10px]" />
     </div>
-  );
-}
-
-function LegendItem({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      {icon}
-      {children}
-    </span>
   );
 }
