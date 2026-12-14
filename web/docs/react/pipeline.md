@@ -133,9 +133,9 @@ Each catalog is a self-contained KBF `File` with:
 
 - `project`: id, source locale, declared target locales.
 - `documents`: one document for the source file, holding its `Block`s.
-- Optional targets / skeleton / annotation overlays (added by translators).
+- The translations for each target locale, once a translator or kapi adds them.
 
-See [C-01](/contribute/architecture/context/c-01-project-model) for the full schema.
+See [Content bundle](/reference/serialization/content-bundle) for the full schema.
 
 ### What becomes a block
 
@@ -149,7 +149,7 @@ The extractor writes one block for each:
 Each block carries:
 
 - `hash`: stable id computed from the source text + the element's own tag.
-- `source`: typed runs (text, placeholders, inline element tokens, plural/select wrappers).
+- `source`: the source text as a sequence of text, placeholders, inline element tokens and plural or select constructs.
 - `placeholders`: metadata about each `{name}` / `{=mN}` in the source.
 - `properties`: file + line + component name + `element` (the resolved tag) + optional translator note.
 
@@ -167,9 +167,9 @@ kapi translate i18n/ --target-lang de
 kapi translate i18n/ --target-lang ja
 ```
 
-Each run adds one target locale to the same `.kbf.json` files. The KBF writer is locale-additive: it adds or updates the requested locale and keeps the others. You need `-o` only to send the output somewhere else.
+Each run adds one target locale to the same `.kbf.json` files. It adds or updates the requested locale and keeps the others. You need `-o` only to send the output somewhere else.
 
-`kapi` works with the AI providers listed under [Translation](/framework/translation). It keeps placeholders, inline element tokens and plural/select structure intact, and wraps a provider that damages them with recovery logic.
+`kapi` works with the AI providers listed under [Translation](/framework/translation). It keeps placeholders, inline element tokens and plural/select structure intact in the translation.
 
 ### Path B: Pseudo-translate
 
@@ -193,7 +193,7 @@ A modern CAT tool shows the context each block carries: its file and line, its e
 
 ### In place, or redirected
 
-For KBF inputs, `kapi` tool commands write in place: `kapi pseudo-translate i18n/` reads and writes the same files, because the KBF writer adds or updates the requested locale and keeps the others. Pass `-o other-dir/` to write elsewhere and leave the originals untouched.
+For KBF inputs, `kapi` tool commands write in place: `kapi pseudo-translate i18n/` reads and writes the same files, adding or updating the requested locale and keeping the others. Pass `-o other-dir/` to write elsewhere and leave the originals untouched.
 
 Other formats (JSON, XLIFF, …) hold one locale per file, so kapi writes a new file in a locale-aware location:
 
@@ -210,11 +210,11 @@ There are two layouts:
 - **Locale-additive**: one `i18n/` tree where each block carries every target locale, filled in place. This is what `kapi translate i18n/ --target-lang …` produces. It is the simplest to version, because all translations stay together.
 - **Recipe-driven per-locale files**: the source catalogs live under `i18n/src/`, and kapi writes a separate file per locale under `i18n/{lang}/`. A `kapi.yaml` content entry maps one to the other (`path: i18n/src/**/*.kbf.json` → `target: i18n/{lang}/{path}.kbf.json`). `kapi init --framework neokapi-i18n` scaffolds this layout.
 
-Both keep everything under one `i18n/` directory. Because the source is stored under `i18n/src/`, the source glob never matches the generated `i18n/{lang}/` targets, and you need no sibling `i18n-<lang>/` trees. See [C-01](/contribute/architecture/context/c-01-project-model) for the project model and [Drive it from a project](./translating-with-kapi#drive-it-from-a-project) for the recipe.
+Both keep everything under one `i18n/` directory. Because the source is stored under `i18n/src/`, the source glob never matches the generated `i18n/{lang}/` targets, and you need no sibling `i18n-<lang>/` trees. See the [project file reference](/reference/project-file) and [Drive it from a project](./translating-with-kapi#drive-it-from-a-project) for the recipe.
 
 ### Project-driven flow with `kapi.yaml`
 
-For an app you translate every release, a [`kapi.yaml` recipe](/contribute/architecture/context/c-01-project-model) records the languages, the flow and the gates once, so you stop passing flags on every call. `kapi init --framework neokapi-i18n` writes one. Its collection reads the bundler's catalogs under `i18n/src/` and maps each to a per-locale target under `i18n/{lang}/`:
+For an app you translate every release, a [`kapi.yaml` recipe](/reference/project-file) records the languages, the flow and the gates once, so you stop passing flags on every call. `kapi init --framework neokapi-i18n` writes one. Its collection reads the bundler's catalogs under `i18n/src/` and maps each to a per-locale target under `i18n/{lang}/`:
 
 ```yaml title="kapi.yaml"
 version: v1

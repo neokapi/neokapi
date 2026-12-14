@@ -121,15 +121,14 @@ const n = cart.items.length;
 
 Not every language needs plurals for every string. Italian uses the same form for 1 vs many in some constructs, Japanese has only one form, while German might want a count form where English didn't.
 
-neokapi-i18n's editor UI (`<PluralTargetEditor>`, shipped with `@neokapi/ui-primitives`) lets translators **upgrade** a flat target into a per-form target without any source change. A translator's German target for `<p>You have {n} messages</p>` can become:
+A translator can give a flat message per-form plural translations without a source change. The German target for `<p>You have {n} messages</p>` can carry one form per German plural category:
 
 ```
-zero:  Keine Nachrichten
-one:   1 Nachricht
+one:   Sie haben 1 Nachricht
 other: Sie haben {n} Nachrichten
 ```
 
-while the English source stays flat. `@neokapi/kapi-format`'s `upgradeTargetToPlural` / `downgradePluralTarget` helpers implement the target-side data model. See [C-01](/contribute/architecture/context/c-01-project-model) for the on-disk shape.
+The English source stays flat, and your code does not change. The count is a placeholder the source already has, here `{n}`. `neokapi-i18n compile` accepts the per-form target, and at render time the runtime picks the form from the count and the active locale's plural rules.
 
 ## Runtime resolution
 

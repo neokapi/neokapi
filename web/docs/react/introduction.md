@@ -89,7 +89,7 @@ The source text is the identifier. When the copy changes, you change the JSX, an
 - **The `t()` escape hatch** for the few strings that belong in data.
 - **Two build modes**: inline (no runtime, one build per locale) and runtime (one bundle, dict loaded OTA).
 - **[In-context review](./in-context-review) on the running app**: ALT+click any string to see its source, edit its translation and write it back to the `.kbf.json`. Terms and check findings appear on the live text.
-- **An exchange format**, KBF (see [C-01](/contribute/architecture/context/c-01-project-model)), that carries structural context, placeholders, plural forms and annotation overlays. A flat key-value JSON holds none of these.
+- **An exchange format**, KBF (see [Content bundle](/reference/serialization/content-bundle)), that carries structural context, placeholders, plural forms and annotation overlays. A flat key-value JSON holds none of these.
 - **Integration with `kapi`** for pseudo-translation, AI translation, checks, content-memory leverage and terminology. kapi handles the archive with the same tools it uses for XLIFF, JSON, Markdown, HTML and its other formats.
 
 ## When neokapi-i18n isn't the right fit

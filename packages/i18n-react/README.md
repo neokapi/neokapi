@@ -171,18 +171,17 @@ npx neokapi-i18n extract
 
 This scans your `src/` directory and produces one `.kbf.json` file per
 source document under `i18n/` (override with `--out <dir>`). Each
-translatable JSX element becomes a `Block` with structured `Run[]`
-that preserves inline markup, variable tokens, and conditional
-placeholders:
+translatable JSX element becomes a block that keeps its inline markup,
+variable tokens and conditional placeholders:
 
 ```
 i18n/
   src/
-    App.kbf.json      # one .kbf.json per source file, Block[] with typed Runs
+    App.kbf.json      # one .kbf.json per source file, one block per string
     Sidebar.kbf.json
 ```
 
-Each `.kbf.json` is plain JSON — `jq . i18n/src/App.kbf.json` to inspect any
+Each `.kbf.json` is plain JSON. Run `jq . i18n/src/App.kbf.json` to inspect any
 block.
 
 The directory mirrors the files scanned. A catalog left there for a source
@@ -204,8 +203,8 @@ kapi pseudo-translate i18n/ --target-lang qps
 kapi translate i18n/ --target-lang fr
 kapi translate i18n/ --target-lang de
 
-# Or hand off to your TMS / translators → they add each language as an
-# edition of every block (block.editions["fr"]) in each .kbf.json.
+# Or hand the directory to your translators: each language they add is
+# written beside the source of every block in the same .kbf.json files.
 # Commit the directory and you're done.
 ```
 
@@ -300,9 +299,9 @@ runtime's CLDR plural rules pick the right form at render time, and
 `<strong>` etc. splice back in via `{=mN}` tokens so the final HTML
 is identical to whatever the untranslated source would render.
 
-Pivot variables (`count`, `value`) are marked in the extracted Block
-as `kind: 'icu-pivot'` so validators know they must not be dropped
-from any target locale.
+Pivot variables (`count`, `value`) are marked in the extracted block
+as `kind: 'icu-pivot'`, and a target that drops one is left out of the
+compiled dictionary, so the app shows the source text for it.
 
 ## Three Modes
 
@@ -958,13 +957,12 @@ neokapi({ mode: "runtime", review: true });
 - **Saving writes straight into the local `.kbf.json` file** — your
   review is a git diff — and the live UI repaints in place (no
   reload).
-- **terms/checks** in the floating toolbar paints terminology matches
-  and findings from stand-off annotation files (`*.overlays.jsonl`, e.g.
-  produced by `kapi run term-check` / `qa` over `i18n/`) onto the
-  live page via the CSS Custom Highlight API — zero DOM mutation,
-  no layout shift.
-- Edits broadcast over SSE, so every open browser window of the dev
-  server repaints together.
+- **terms/checks** in the floating toolbar marks terminology matches
+  and check findings on the live page (run `kapi exec term-check` or
+  `kapi exec qa` over `i18n/` to produce them). The marks change no
+  markup and cause no layout shift.
+- Every open browser window of the dev server repaints together after
+  an edit.
 
 The middleware serves the KBF tree at `reviewKbfDir` (default:
 `i18n`). Review mode needs `mode: "runtime"` for live repaint;
@@ -1122,12 +1120,10 @@ translate, content memory matching, checks, review — goes through the `kapi` C
 
 - **`--stream`: NDJSON block records on stdout.**
   `npx neokapi-i18n extract --stream` reads NUL-separated paths from
-  stdin and writes one JSON block record per line to stdout. The
-  wire form a `.kapi` project uses when it declares
-  `format: { name: exec, config: { command: "npx neokapi-i18n extract --stream" } }`.
+  stdin and writes one JSON block record per line to stdout, for a
+  consumer you write yourself.
 
-Both modes share the SWC walker — same hashes, same block content.
-`--stream` is just the inlined-pipe form of the default.
+Both modes produce the same hashes and the same block content.
 
 ### Compile accepts three inputs
 

@@ -242,8 +242,8 @@ the text between the tags is marked protected:
 </p>
 ```
 
-The block reads `"Say {=m0}json{/=m0} for the faithful readers."`, and its runs
-carry `json` with a do-not-translate flag. Translation, an AI pass and the `qps`
+The block reads `"Say {=m0}json{/=m0} for the faithful readers."`, and it marks
+`json` as do-not-translate. Translation, an AI pass and the `qps`
 pseudo-locale all leave it alone, so the reader gets the bytes you wrote while
 the prose around it is translated.
 

@@ -86,7 +86,7 @@ An unmapped component still extracts through the promotion rule, with a warning.
 
 Ship an `i18n-manifest.json` at the root of your component library so consumers don't need to maintain `componentMap` entries:
 
-```json title="packages/ui/i18n-manifest.json"
+```json title="i18n-manifest.json"
 {
   "components": {
     "Button": "button",
@@ -111,7 +111,7 @@ Ship an `i18n-manifest.json` at the root of your component library so consumers 
 - Values are the underlying HTML element name, or `null` to explicitly opt out of translation.
 - `aliases` map alternative export names onto canonical ones (useful for Radix-style namespace re-exports like `Tabs.Trigger`).
 
-The plugin loads this file when any file imports from the library. [`@neokapi/ui-primitives/i18n-manifest.json`](https://github.com/neokapi/neokapi/blob/main/packages/ui/i18n-manifest.json) is a manifest in production use.
+The plugin loads this file when any file imports from the library.
 
 ### `rules`
 
@@ -204,8 +204,8 @@ neokapi-i18n extract \
   --target-locale fr \
   --target-locale de
 
-# or stream mode for pipes into any kapi-aware consumer:
-neokapi-i18n extract --stream | any-kapi-tool
+# or stream NDJSON block records to a consumer you write:
+neokapi-i18n extract --stream | your-consumer
 
 # CI-friendly: fail on any recorded warning.
 neokapi-i18n extract --strict
@@ -493,5 +493,5 @@ compile`, or whatever script your project wires up).
 
 ## Related
 
-- [C-01 Kapi Project Model](/contribute/architecture/context/c-01-project-model): project layout and block store.
+- [Content bundle](/reference/serialization/content-bundle): the schema of the `.kbf.json` files.
 - [kapi CLI overview](/kapi/cli): translation commands that consume your `.kbf.json`.

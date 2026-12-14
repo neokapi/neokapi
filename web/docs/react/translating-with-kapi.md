@@ -31,7 +31,7 @@ Pseudo-translation shows you at a glance which strings were extracted and which 
 kapi pseudo-translate i18n/
 ```
 
-With no `-o`, the default for KBF inputs is in-place: the `qps` target is added to the same archive. Run again with `--target-lang fr` to add another locale; the writer is locale-additive and existing targets stay put.
+With no `-o`, the default for KBF inputs is in-place: the `qps` target is added to the same archive. Run again with `--target-lang fr` to add another locale. Each run adds or updates one locale and leaves the existing targets as they are.
 
 Source `Welcome to Acme` becomes `▒ Ŵéḷçőḿé tő Âçmé ▒`:
 
@@ -124,14 +124,14 @@ kapi exec term-check i18n/ --target-lang fr --termstore terms/fr.db   # terminol
 kapi memory import historical-translations.tmx -s en -t fr
 ```
 
-Then pre-fill matches before the AI pass: `kapi exec recycle` writes exact and high-scoring fuzzy matches into the target, and `kapi exec translate --skip-matched` translates only what's left:
+Then pre-fill matches before the AI pass: `kapi exec recycle` fills a target from an exact match, or from an approved translation whose source differs only in cosmetic ways such as case or punctuation, and `kapi exec translate --skip-matched` translates only what's left:
 
 ```bash
 kapi exec recycle i18n/ --target-lang fr   # fill targets from the project content memory
 kapi exec translate i18n/ --target-lang fr --skip-matched
 ```
 
-Pass `--memory <name-or-path>` to `kapi exec recycle` to draw on a specific content memory. See [Content memory](/framework/content-memory) for the match and fill thresholds.
+Pass `--memory <name-or-path>` to `kapi exec recycle` to draw on a specific content memory. See [Content memory](/framework/content-memory) and the [recycle tool reference](/reference/tools/recycle).
 
 ## Terminology consistency
 
@@ -164,7 +164,7 @@ A complete package-scripts setup for a multi-locale app:
 ## Drive it from a project
 
 The commands above take their flags on every call, which suits a quick run. For
-an app you translate every release, a [`kapi.yaml` project file](/contribute/architecture/context/c-01-project-model)
+an app you translate every release, a [`kapi.yaml` project file](/reference/project-file)
 records the content patterns, target languages, flows and defaults once. You then
 run named flows instead of repeating flags, and the project store keeps content
 memory and terminology across releases.
@@ -226,7 +226,7 @@ locale clears its ship gate or waits for review by a person. `kapi merge` writes
 per-locale catalogs the recipe maps. `kapi status` reports the coverage per
 locale without running anything, and `kapi run <flow>` runs one named flow for a
 single pass. See [Convergence](/kapi/convergence), [Flows](/framework/flows) and
-the [project model](/contribute/architecture/context/c-01-project-model).
+the [project file reference](/reference/project-file).
 
 ## Drive it from Claude
 
