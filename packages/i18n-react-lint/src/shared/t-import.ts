@@ -3,7 +3,8 @@ import type { ImportDeclaration, Node, Program } from "estree";
 
 /**
  * Walks an ESTree program and returns the set of local identifier
- * names bound to the `t` function from `@neokapi/i18n-react/runtime`.
+ * names bound to the `t` or `tx` function from `@neokapi/i18n-react/runtime`.
+ * `tx` takes the same arguments as `t`, so the same rules hold for it.
  *
  * Handles:
  *   import { t } from '@neokapi/i18n-react/runtime'
@@ -23,7 +24,7 @@ export function collectTLocalNames(context: Context): Set<string> {
       if (
         spec.type === "ImportSpecifier" &&
         spec.imported.type === "Identifier" &&
-        spec.imported.name === "t"
+        (spec.imported.name === "t" || spec.imported.name === "tx")
       ) {
         names.add(spec.local.name);
       }
