@@ -96,6 +96,31 @@ func TestVoiceStoreFlagsStillSelectAFile(t *testing.T) {
 	assert.NotEqual(t, root, sel.Path)
 }
 
+// A command whose own --local or --file means something else selects the
+// project's store: `kapi up --local` runs the loop on this machine, and
+// `kapi context redraft --file` names the document that holds a block. Read as
+// the resource flags, they sent the lookup to a voice.db in the working
+// directory, and the bound profile was not found.
+func TestVoiceStoreIgnoresHomonymFlags(t *testing.T) {
+	recipe, root := namedVoiceProject(t, "house-style")
+	a := &App{}
+
+	cmd := bindingsCmd(t, recipe)
+	cmd.Flags().Bool("local", false, "run the loop on this machine")
+	cmd.Flags().String("file", "", "the file that holds the block")
+	require.NoError(t, cmd.Flags().Set("local", "true"))
+	require.NoError(t, cmd.Flags().Set("file", "docs/guide.md"))
+
+	sel, err := a.ResolveVoiceStore(cmd)
+	require.NoError(t, err)
+	assert.Equal(t, root, sel.Root, "the project's store governs")
+	assert.Empty(t, sel.Path)
+
+	msel, err := a.ResolveMemoryStore(cmd)
+	require.NoError(t, err)
+	assert.Equal(t, root, msel.Root, "the content memory resolves the same way")
+}
+
 // TestVoiceLookupCreatesNoStore holds the line the old path held: resolving a
 // binding must not bring a voice.db into being in whatever directory the
 // command was typed. Outside a project there is nowhere to look, and that is an
