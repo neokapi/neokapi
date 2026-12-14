@@ -28,18 +28,20 @@
 #   http://localhost:8180            Keycloak (admin/admin)
 #   http://localhost:8025            Mailpit (sent emails)
 
-# Host ports. Every published port comes from an environment variable whose
-# default is the port above, so a second stack runs beside the first under its
-# own project name and ports:
+# Host ports. Every published port comes from an environment variable that
+# defaults to the port above. A second stack runs beside the first under its
+# own project name and ports. The URLs a browser or a host process follows use
+# the same variables: Keycloak's hostname, the OIDC public URL, pre-signed S3
+# URLs, ElasticMQ's queue URLs and the realms' redirect URIs.
+
+# The variables and their defaults:
 #   STACK_SERVER_PORT=8080    STACK_KEYCLOAK_PORT=8180  STACK_POSTGRES_PORT=5432
 #   STACK_REDIS_PORT=6379     STACK_S3_PORT=9000        STACK_SQS_PORT=9324
 #   STACK_SQS_UI_PORT=9325    STACK_MAILPIT_PORT=8025   STACK_SMTP_PORT=1025
-# For example:
+
+# A second stack, with every variable set:
 #   COMPOSE_PROJECT_NAME=bowrain-two STACK_SERVER_PORT=18080 ... \
 #     docker compose -f compose.full.yaml up -d --build --wait
-# The URLs a browser or a host process follows (Keycloak's hostname, the OIDC
-# public URL, pre-signed S3 URLs, ElasticMQ's queue URLs and the realms'
-# redirect URIs) follow the same variables.
 
 # Translation upstream (worker):
 #   BOWRAIN_PLATFORM_PROVIDER defaults to "demo" (offline, deterministic, no key)
