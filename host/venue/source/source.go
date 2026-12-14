@@ -1508,7 +1508,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// already written stay on disk and are overwritten next time).
 	var writeErrs []error
 
-	services := pullServices{}
+	services := newPullServices()
 	// done names each translation this pull wrote, or tried to: the ones
 	// followSources leaves to the writes below.
 	done := map[pulledItem]bool{}
@@ -1675,6 +1675,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	for _, err := range followErrs {
 		slog.WarnContext(ctx, "a translation could not follow its source; the file keeps what it holds", "error", err)
 	}
+	if note := services.uncheckedNote(); note != "" {
+		fmt.Fprintf(os.Stderr, "pull: %s\n", note)
+	}
 
 	// If any target file failed to write, do NOT advance or save the cursor:
 	// leaving it where it was means the next pull re-delivers these changes
@@ -1713,7 +1716,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			Unwritten:    held.unwritten(),
 			Held:         held.gated(),
 			Level:        venueconn.LevelPinned,
-			LevelReason:  "the translations release tag " + opts.At + " holds",
+			LevelReason:  withNote("the translations release tag "+opts.At+" holds", services.uncheckedNote()),
 		}, nil
 	}
 
@@ -1728,8 +1731,8 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			Unwritten:    held.unwritten(),
 			Held:         held.gated(),
 			Level:        venueconn.LevelLastKnown,
-			LevelReason: fmt.Sprintf("the server could not be reached (%v); wrote the translations of the last pull that reached it, at %s",
-				offline, lastKnownSaved.Format(time.RFC3339)),
+			LevelReason: withNote(fmt.Sprintf("the server could not be reached (%v); wrote the translations of the last pull that reached it, at %s",
+				offline, lastKnownSaved.Format(time.RFC3339)), services.uncheckedNote()),
 		}, nil
 	}
 
@@ -1799,6 +1802,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		Unwritten:            held.unwritten(),
 		Held:                 held.gated(),
 		Level:                venueconn.LevelLive,
+		LevelReason:          services.uncheckedNote(),
 	}, nil
 }
 

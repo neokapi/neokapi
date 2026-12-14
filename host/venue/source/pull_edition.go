@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -138,7 +139,53 @@ func (c *Connector) pullsAnEdition(itemName, outPath string) bool {
 
 // pullServices holds, for one pull, the change service each language's
 // translations are written through.
-type pullServices map[string]*change.Service
+//
+// A service's commit check reads the voice profile the recipe binds, to
+// fingerprint the governance a translation was written under. A machine whose
+// store does not hold that profile (a fresh runner, with the server that
+// shares the context down) would then refuse every write. A pull's own gate
+// needs no voice, so the pull writes on without the check and says so
+// (unchecked).
+type pullServices struct {
+	byLocale map[string]*change.Service
+	// unchecked is why the services check nothing, once the voice profile
+	// could not be read: empty while they check.
+	unchecked string
+}
+
+// uncheckedNote says that the pull wrote without the commit check and why,
+// or is empty when every write was checked.
+func (s *pullServices) uncheckedNote() string {
+	if s.unchecked == "" {
+		return ""
+	}
+	return "the voice profile was not available, so the translations were written without the commit check and no finding was recorded for them; " +
+		"the pull's gate still held each one to its source (" + s.unchecked + ")"
+}
+
+// withNote is reason with note after it, when there is one.
+func withNote(reason, note string) string {
+	if note == "" {
+		return reason
+	}
+	return reason + "; " + note
+}
+
+func newPullServices() *pullServices {
+	return &pullServices{byLocale: map[string]*change.Service{}}
+}
+
+// uncheck reports whether err is the commit check failing for a voice profile
+// this machine does not hold, and if so drops the services built so far, so
+// the next one is built without the check.
+func (s *pullServices) uncheck(err error) bool {
+	if s.unchecked != "" || !errors.Is(err, host.ErrVoiceProfileNotFound) {
+		return false
+	}
+	s.unchecked = err.Error()
+	clear(s.byLocale)
+	return true
+}
 
 // refusedEdition is one translation of a document the change service refused
 // to write, or the pull gate held back (pullGate).
@@ -163,8 +210,8 @@ func (r refusedEdition) why() string {
 // editionBlocks names the blocks of itemName that hold a translation into
 // locale, by the key the change service names each block by: the
 // translations a written file of that language holds.
-func (c *Connector) editionBlocks(ctx context.Context, services pullServices, itemName, locale string) ([]string, error) {
-	svc, err := c.pullService(ctx, services, locale)
+func (c *Connector) editionBlocks(ctx context.Context, services *pullServices, itemName, locale string) ([]string, error) {
+	svc, err := c.pullService(ctx, services, locale, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -180,19 +227,49 @@ func (c *Connector) editionBlocks(ctx context.Context, services pullServices, it
 }
 
 // pullService is the change service the translations into locale are
-// written through, built once per pull and kept in services.
-func (c *Connector) pullService(ctx context.Context, services pullServices, locale string) (*change.Service, error) {
-	if svc := services[locale]; svc != nil {
+// written through. media are the locale variants of a document's media, which
+// the writer substitutes as it writes; a document with none shares its
+// language's service, built once per pull and kept in services.
+func (c *Connector) pullService(ctx context.Context, services *pullServices, locale string, media []MediaReplacement) (*change.Service, error) {
+	if svc := services.byLocale[locale]; svc != nil && len(media) == 0 {
 		return svc, nil
 	}
-	svc, err := c.app.ChangeService(ctx, host.ChangeServiceOptions{
+	opts := host.ChangeServiceOptions{
 		Project: c.project.RecipePath(), Origin: history.OriginPull, TargetLocale: model.LocaleID(locale), Materialize: true,
-	})
+		Unchecked: services.unchecked != "",
+	}
+	if len(media) > 0 {
+		opts.WriterHook = func(w format.DataFormatWriter) {
+			if mrs, ok := w.(MediaReplacementSetter); ok {
+				for _, mr := range media {
+					mrs.SetMediaReplacement(mr.ZipPath, mr.Media)
+				}
+			}
+		}
+	}
+	svc, err := c.app.ChangeService(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
-	services[locale] = svc
+	if len(media) == 0 {
+		services.byLocale[locale] = svc
+	}
 	return svc, nil
+}
+
+// applyPull applies set to the translation into locale, through svc. When the
+// commit check cannot read the voice profile, it applies set again through a
+// service with no check (pullServices.uncheck).
+func (c *Connector) applyPull(ctx context.Context, services *pullServices, svc *change.Service, locale string, media []MediaReplacement, set change.Set) (*change.Result, error) {
+	as := host.WithChangeActor(host.WithStatedBases(ctx, set), pullActor)
+	res, err := svc.Apply(as, set, pullActor)
+	if err == nil || !services.uncheck(err) {
+		return res, err
+	}
+	if svc, err = c.pullService(ctx, services, locale, media); err != nil {
+		return nil, err
+	}
+	return svc.Apply(as, set, pullActor)
 }
 
 // pullEdition gives the translation of itemName into locale the runs targets
@@ -200,8 +277,7 @@ func (c *Connector) pullService(ctx context.Context, services pullServices, loca
 // change service applied any, and the ones it refused. A change set with a
 // refused operation writes nothing, so the refused operations are taken out
 // and the rest is sent again. media are the locale variants of the document's
-// media, which the writer substitutes as it writes; a document with none
-// shares its language's service in services.
+// media, which the writer substitutes as it writes (pullService).
 //
 // bases (pulledBases) says which source the venue made each translation
 // from. A translation made from the source this checkout holds is recorded
@@ -209,28 +285,10 @@ func (c *Connector) pullService(ctx context.Context, services pullServices, loca
 // moves. Any other is recorded with none (host.WithStatedBases): the venue
 // made it from wording this checkout does not hold, and the source the
 // checkout holds would claim it current.
-func (c *Connector) pullEdition(ctx context.Context, services pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
-	svc := services[locale]
-	if svc == nil || len(media) > 0 {
-		opts := host.ChangeServiceOptions{
-			Project: c.project.RecipePath(), Origin: history.OriginPull, TargetLocale: model.LocaleID(locale), Materialize: true,
-		}
-		if len(media) > 0 {
-			opts.WriterHook = func(w format.DataFormatWriter) {
-				if mrs, ok := w.(MediaReplacementSetter); ok {
-					for _, mr := range media {
-						mrs.SetMediaReplacement(mr.ZipPath, mr.Media)
-					}
-				}
-			}
-		}
-		var err error
-		if svc, err = c.app.ChangeService(ctx, opts); err != nil {
-			return false, nil, err
-		}
-		if len(media) == 0 {
-			services[locale] = svc
-		}
+func (c *Connector) pullEdition(ctx context.Context, services *pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
+	svc, err := c.pullService(ctx, services, locale, media)
+	if err != nil {
+		return false, nil, err
 	}
 	key := model.EditionKey{Locale: model.LocaleID(locale)}
 	// matches holds, for each operation, the match key of its translation.
@@ -239,7 +297,7 @@ func (c *Connector) pullEdition(ctx context.Context, services pullServices, item
 	// A translation the pull gate holds back is never sent, so the block
 	// keeps what the file holds for it.
 	var refused []refusedEdition
-	_, err := svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
+	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
 		match := targetMatchKey(b.Name, b.SourceText())
 		runs, ok := targets[match]
 		if !ok {
@@ -267,7 +325,7 @@ func (c *Connector) pullEdition(ctx context.Context, services pullServices, item
 	}
 	for len(ops) > 0 {
 		set := change.Set{Gate: change.GateReport, Note: "pull " + locale, Ops: ops}
-		res, err := svc.Apply(host.WithChangeActor(host.WithStatedBases(ctx, set), pullActor), set, pullActor)
+		res, err := c.applyPull(ctx, services, svc, locale, media, set)
 		if err != nil {
 			return false, nil, err
 		}

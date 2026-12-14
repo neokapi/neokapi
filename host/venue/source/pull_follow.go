@@ -9,7 +9,6 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/rootpath"
-	"github.com/neokapi/neokapi/host"
 )
 
 // A translation's file is written from the skeleton of its source. Every value
@@ -26,7 +25,7 @@ type pulledItem struct{ item, locale string }
 // followSources writes each existing translation of the recipe's items into
 // locales from its source's skeleton, except those in done, which this pull
 // wrote already. It returns the files it wrote.
-func (c *Connector) followSources(ctx context.Context, services pullServices, locales []string, done map[pulledItem]bool) (int, []error) {
+func (c *Connector) followSources(ctx context.Context, services *pullServices, locales []string, done map[pulledItem]bool) (int, []error) {
 	if c.app == nil {
 		return 0, nil
 	}
@@ -63,8 +62,8 @@ func (c *Connector) followSources(ctx context.Context, services pullServices, lo
 // followSource writes the translation of itemName into locale from the
 // source's skeleton, each block with the translation the file holds for it.
 // It reports whether the file was written.
-func (c *Connector) followSource(ctx context.Context, services pullServices, itemName, locale string) (bool, error) {
-	svc, err := c.pullService(ctx, services, locale)
+func (c *Connector) followSource(ctx context.Context, services *pullServices, itemName, locale string) (bool, error) {
+	svc, err := c.pullService(ctx, services, locale, nil)
 	if err != nil {
 		return false, err
 	}
@@ -93,7 +92,7 @@ func (c *Connector) followSource(ctx context.Context, services pullServices, ite
 	// changes no translation and states no basis: the record of each one
 	// stays as it was.
 	set := change.Set{Gate: change.GateReport, Note: "pull " + locale + ": follow the source", Ops: ops}
-	res, err := svc.Apply(host.WithChangeActor(host.WithStatedBases(ctx, set), pullActor), set, pullActor)
+	res, err := c.applyPull(ctx, services, svc, locale, nil, set)
 	if err != nil {
 		return false, err
 	}
