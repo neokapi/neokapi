@@ -11,11 +11,12 @@
  *   {when, time}  {when, time, short|medium|long|full}
  *   Nested token substitution within branches
  *
- * Formatting goes through Intl.PluralRules / Intl.NumberFormat /
- * Intl.DateTimeFormat (built into all modern engines, zero polyfill).
- * Still ~1.5KB minified — compare to @formatjs/intl-messageformat at
- * 20KB+. `#` inside plural branches is locale-number-formatted.
+ * Plural forms are chosen with the compiled CLDR rules in plural-rules.ts;
+ * numbers, dates and times are formatted with Intl.NumberFormat and
+ * Intl.DateTimeFormat. `#` inside plural branches is locale-number-formatted.
  */
+
+import { cldrPluralCategory } from "./plural-rules.ts";
 
 /**
  * What a call site may hand a placeholder.
@@ -249,25 +250,12 @@ function isDateTimeStyle(style: string): style is "short" | "medium" | "long" | 
 }
 
 /**
- * The CLDR plural category of `n` in `locale`, from `Intl.PluralRules`.
- *
- * Hermes, the engine React Native runs, has no `Intl.PluralRules`, and calling
- * it as a constructor there threw while the screen rendered. Without it the
- * answer is the English rule, as i18next gives in the same place: "one" for 1
- * and "other" for every other count, and "other" for every ordinal. An
- * application that ships a language with more categories loads a polyfill
- * such as `@formatjs/intl-pluralrules`, which this then uses.
+ * The CLDR plural category of `n` in `locale`, from the compiled CLDR rules
+ * (`plural-rules.ts`) rather than `Intl.PluralRules`, which Hermes, the engine
+ * React Native runs, does not have.
  */
 export function pluralCategory(n: number, locale: string, ordinal = false): string {
-  if (typeof Intl !== "undefined" && typeof Intl.PluralRules === "function") {
-    try {
-      return new Intl.PluralRules(locale, { type: ordinal ? "ordinal" : "cardinal" }).select(n);
-    } catch {
-      // A locale Intl does not know falls through to the English rule.
-    }
-  }
-  if (ordinal) return "other";
-  return n === 1 ? "one" : "other";
+  return cldrPluralCategory(n, locale, ordinal);
 }
 
 function formatNumber(n: number, style: string, locale: string): string {

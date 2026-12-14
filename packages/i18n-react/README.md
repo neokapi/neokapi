@@ -291,7 +291,7 @@ __tx(
 
 The compiled `translations/<locale>.json` keeps the same ICU shape —
 translators get per-form text with inline markup preserved. The
-runtime's `Intl.PluralRules` picks the right form at render time, and
+runtime's CLDR plural rules pick the right form at render time, and
 `<strong>` etc. splice back in via `{=mN}` tokens so the final HTML
 is identical to whatever the untranslated source would render.
 
@@ -664,8 +664,11 @@ Plurals and gender are **translator-driven**. The developer writes plain English
 }
 ```
 
-The runtime resolves ICU using `Intl.PluralRules` (built into all
-browsers, zero polyfill).
+The runtime chooses plural forms with the CLDR plural rules of every
+language, compiled into the runtime (`src/runtime/plural-rules.data.ts`,
+written by `scripts/gen-plural-rules.mjs`). It does not call
+`Intl.PluralRules`, so React Native's Hermes engine, which lacks it, chooses
+the same form as a browser and needs no polyfill.
 
 ### Inline mode and ICU
 

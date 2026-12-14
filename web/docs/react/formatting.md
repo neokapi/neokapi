@@ -110,7 +110,7 @@ new Intl.NumberFormat(locale, { notation: "compact", compactDisplay: "short" }).
 
 Three more `Intl` APIs are relevant to translated UI:
 
-- **`Intl.PluralRules`**: already used internally by neokapi-i18n's [`<Plural>`](./plurals-and-select) component. You don't need a third-party pluralizer.
+- **`Intl.PluralRules`**: neokapi-i18n's [`<Plural>`](./plurals-and-select) component applies the same CLDR rules with its own copy, so it works where `Intl.PluralRules` is missing (React Native's Hermes). You don't need a third-party pluralizer.
 - **`Intl.Collator`**: locale-correct string comparison. Use for sorting lists of translated names (`items.sort((a, b) => new Intl.Collator(locale).compare(a.name, b.name))`).
 - **`Intl.Segmenter`**: word / sentence / grapheme boundaries (useful when you want to cut a label mid-word correctly in CJK).
 
@@ -245,7 +245,7 @@ For a new app, use `Intl`. FormatJS ships its own runtime for features neokapi-i
 | Need                                                                      | Pick                                                                   | Notes                                                                             |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Currency, percent, date, time, relative time, list, unit, compact numbers | `Intl.*`                                                               | Already in the runtime. No imports.                                               |
-| Pluralization (count-aware copy)                                          | neokapi-i18n's [`<Plural>`](./plurals-and-select)                        | Uses `Intl.PluralRules`. No extra library.                                        |
+| Pluralization (count-aware copy)                                          | neokapi-i18n's [`<Plural>`](./plurals-and-select)                        | Carries the CLDR plural rules. No extra library.                                  |
 | Sorting translated names                                                  | `Intl.Collator`                                                        | `list.sort((a,b) => col.compare(a,b))`                                            |
 | Timezone-aware dates, heavy date math                                     | Luxon or date-fns(-tz)                                                 | Luxon is Intl-based; date-fns imports per function.                               |
 | Duration formatting ("3h 12m")                                            | Luxon `Duration.toHuman()` or `@formatjs/intl-durationformat` polyfill | `Intl.DurationFormat` exists in newer runtimes but isn't universally shipped yet. |
