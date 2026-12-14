@@ -631,13 +631,12 @@ func pseudoTranslate(text string, cfg *PseudoConfig) string {
 // equivalents, leaving every other rune untouched. Shared by the
 // string and runs paths so both produce identical glyphs.
 //
-// Content inside `{...}` placeholder markers is passed through
-// verbatim — the braces + identifier are keys the runtime uses for
-// parameter substitution; accenting them would break the lookup
-// (e.g. `{count}` → `{çöüñţ}` means replaceAll("{count}", …) no
-// longer matches). ICU-style pluralization patterns like
-// `{count, plural, one {# step} other {# steps}}` also come
-// through correctly since the outer braces guard the directive.
+// A `{...}` argument is passed through verbatim: its braces and name are keys
+// the runtime uses for parameter substitution, and accenting them would break
+// the lookup (`{count}` → `{çöüñţ}` no longer matches). An ICU plural,
+// selectordinal or select argument is the exception. Its name, keyword and
+// selectors stay as written and the message of each form is transformed, so an
+// untranslated form shows in the pseudo locale like any other text.
 //
 // A printf conversion is passed through the same way. A catalog read as plain
 // JSON carries `%d` as text rather than as a placeholder run, and the runtime
@@ -645,17 +644,20 @@ func pseudoTranslate(text string, cfg *PseudoConfig) string {
 func accentTransform(text string) string {
 	var b strings.Builder
 	b.Grow(len(text))
-	depth := 0
 	for i := 0; i < len(text); {
 		r, size := utf8.DecodeRuneInString(text[i:])
 		switch {
 		case r == '{':
-			depth++
-		case r == '}':
-			if depth > 0 {
-				depth--
+			end := closingBrace(text, i)
+			if end < 0 {
+				// The braces do not balance, so the rest is no argument a runtime
+				// reads. It is copied as written.
+				b.WriteString(text[i:])
+				return b.String()
 			}
-		case depth > 0:
+			b.WriteString(accentArgument(text[i : end+1]))
+			i = end + 1
+			continue
 		case r == '%':
 			if verb := printfVerb.FindString(text[i:]); verb != "" {
 				b.WriteString(verb)
@@ -677,6 +679,88 @@ func accentTransform(text string) string {
 		i += size
 	}
 	return b.String()
+}
+
+// closingBrace returns the index of the `}` that closes the `{` at open, or -1
+// when the braces do not balance.
+func closingBrace(text string, open int) int {
+	depth := 0
+	for i := open; i < len(text); i++ {
+		switch text[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// accentArgument transforms one `{...}` argument. A plural, selectordinal or
+// select argument keeps its name, keyword, offset and selectors, and the
+// message of each form is transformed. Any other argument (`{name}`,
+// `{n, number}`, `{{name}}`, a brace in a code sample) is returned unchanged.
+func accentArgument(arg string) string {
+	inner := arg[1 : len(arg)-1]
+	name, rest, ok := strings.Cut(inner, ",")
+	if !ok || strings.ContainsAny(name, "{}") {
+		return arg
+	}
+	kind, forms, ok := strings.Cut(rest, ",")
+	if !ok {
+		return arg
+	}
+	switch strings.TrimSpace(kind) {
+	case "plural", "selectordinal", "select":
+	default:
+		return arg
+	}
+	transformed, ok := accentForms(forms)
+	if !ok {
+		return arg
+	}
+	return "{" + name + "," + kind + "," + transformed + "}"
+}
+
+// accentForms transforms the `selector {message}` pairs of a plural or select
+// argument. Whitespace and selectors (`=0`, `one`, `offset:1`) are kept as
+// written. It reports false when the text is not a sequence of such pairs, and
+// the caller then leaves the argument alone.
+func accentForms(forms string) (string, bool) {
+	var b strings.Builder
+	b.Grow(len(forms))
+	sawForm := false
+	for i := 0; i < len(forms); {
+		switch c := forms[i]; c {
+		case ' ', '\t', '\n', '\r':
+			b.WriteByte(c)
+			i++
+		case '{':
+			end := closingBrace(forms, i)
+			if end < 0 {
+				return "", false
+			}
+			b.WriteByte('{')
+			b.WriteString(accentTransform(forms[i+1 : end]))
+			b.WriteByte('}')
+			sawForm = true
+			i = end + 1
+		case '}':
+			return "", false
+		default:
+			// A selector or an offset, up to the next space or brace.
+			j := i
+			for j < len(forms) && !strings.ContainsRune(" \t\n\r{}", rune(forms[j])) {
+				j++
+			}
+			b.WriteString(forms[i:j])
+			i = j
+		}
+	}
+	return b.String(), sawForm
 }
 
 // printfVerb matches one printf conversion at the start of a string: `%%`, a
