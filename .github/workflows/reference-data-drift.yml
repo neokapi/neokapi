@@ -136,6 +136,34 @@ jobs:
         with:
           packages: libicu-dev pkg-config
 
+      # The prose gates pull the repository's context from Bowrain into the
+      # isolated data dir (make import-dogfood-context). Restoring the last
+      # main run's copy makes that pull read only what was pushed since,
+      # where an empty dir reads every segment and blob of the log.
+      #
+      # The copy is private: it holds bowrain-hq's context as the prod token
+      # pulled it (decisions, review state, the workspace database). The
+      # repository is public, and a pull request from a fork can restore a
+      # cache saved on main without holding any secret. So only a push, or a
+      # pull request from a branch of this repository (which holds the token
+      # anyway), restores it; a fork's run pulls in full, or not at all
+      # without the token, as it did before the cache.
+      #
+      # The redaction vault and its predecessor cache hold withheld originals
+      # that never leave the machine, so neither is cached. The sync state
+      # stays in: it is what makes the next pull incremental.
+      - name: Restore the pulled context
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .kapi-iso/data/kapi
+            !.kapi-iso/data/kapi/checkouts/*/vault
+            !.kapi-iso/data/kapi/checkouts/*/work/cache/redaction
+          key: kapi-dogfood-context-v1-${{ github.run_id }}
+          restore-keys: |
+            kapi-dogfood-context-v1-
+
       - name: Check reference dossier prose
         run: make check-reference-prose
         env:
@@ -161,6 +189,18 @@ jobs:
         env:
           BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
           BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+
+      # Only a push to main saves the context, so every run that may restore
+      # it reads what main last pulled. The paths match the restore step's.
+      - name: Save the pulled context
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            .kapi-iso/data/kapi
+            !.kapi-iso/data/kapi/checkouts/*/vault
+            !.kapi-iso/data/kapi/checkouts/*/work/cache/redaction
+          key: kapi-dogfood-context-v1-${{ github.run_id }}
 
       - name: Check shared TS contract types for drift
         run: make check-contract-types
