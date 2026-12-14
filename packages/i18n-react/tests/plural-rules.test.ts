@@ -6,8 +6,8 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { pluralCategory, resolveICU } from "../src/runtime/icu.ts";
-import { pluralKeyFor } from "../src/runtime/plural.tsx";
-import { cldrPluralCategory } from "../src/runtime/plural-rules.ts";
+import { pluralKeyFor, pluralKeysFor } from "../src/runtime/plural.tsx";
+import { cldrPluralCategories, cldrPluralCategory } from "../src/runtime/plural-rules.ts";
 import { CARDINAL_LOCALES, ORDINAL_LOCALES } from "../src/runtime/plural-rules.data.ts";
 
 const realPluralRules = Intl.PluralRules;
@@ -70,6 +70,24 @@ describe("the compiled CLDR rules", () => {
     for (const n of SAMPLES.filter((s) => Number.isInteger(s))) {
       expect([n, cldrPluralCategory(n, locale, true)]).toEqual([n, reference.select(n)]);
     }
+  });
+
+  it.each(locales(CARDINAL_LOCALES))("name the cardinal categories of %s", (locale) => {
+    const reference = new realPluralRules(locale).resolvedOptions().pluralCategories;
+    expect([...cldrPluralCategories(locale)].sort()).toEqual([...reference].sort());
+  });
+
+  it.each(locales(ORDINAL_LOCALES))("name the ordinal categories of %s", (locale) => {
+    const reference = new realPluralRules(locale, { type: "ordinal" }).resolvedOptions()
+      .pluralCategories;
+    expect([...cldrPluralCategories(locale, true)].sort()).toEqual([...reference].sort());
+  });
+
+  it("lists categories in CLDR order with other last", () => {
+    expect(cldrPluralCategories("pl")).toEqual(["one", "few", "many", "other"]);
+    expect(cldrPluralCategories("ar")).toEqual(["zero", "one", "two", "few", "many", "other"]);
+    expect(cldrPluralCategories("ja")).toEqual(["other"]);
+    expect(cldrPluralCategories("nb-NO")).toEqual(["one", "other"]);
   });
 
   it("gives the root locale only the other form", () => {
@@ -149,6 +167,15 @@ describe("plural forms without Intl.PluralRules", () => {
             pluralCategory(n, locale),
           ]);
         }
+      }
+    });
+  });
+
+  it("names only forms pluralKeyFor can choose", () => {
+    withoutIntlPluralRules(() => {
+      for (const locale of ["en", "fr", "pl", "ar", "ja"]) {
+        const keys = pluralKeysFor(locale);
+        for (const n of SAMPLES) expect(keys).toContain(pluralKeyFor(n, locale));
       }
     });
   });
