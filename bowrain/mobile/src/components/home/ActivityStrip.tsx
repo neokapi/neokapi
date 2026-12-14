@@ -8,7 +8,7 @@ import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { Avatar } from "../feed/Avatar";
-import { actionOf, actorLabel, actorName, ageLabel, authorOf } from "../../lib/feed";
+import { actorLabel, actorName, ageLabel, authorOf, entrySentence } from "../../lib/feed";
 
 const MAX_AVATARS = 4;
 
@@ -31,7 +31,7 @@ export function ActivityStrip({ entries, onPress }: { entries: FeedEntry[]; onPr
   const latest = entries[0];
   if (!latest) return null;
   const actors = recentActors(entries);
-  const sentence = `${actorName(latest)} ${actionOf(latest, activeLocale())}`;
+  const sentence = entrySentence(latest, activeLocale());
   const age = ageLabel(latest.at, activeLocale());
   return (
     <Pressable
@@ -61,8 +61,11 @@ export function ActivityStrip({ entries, onPress }: { entries: FeedEntry[]; onPr
         </View>
         <View className="flex-1 gap-0.5">
           <Text className="text-foreground text-sm" numberOfLines={2}>
-            <Text className="font-semibold">{actorName(latest)}</Text>{" "}
-            {actionOf(latest, activeLocale())}
+            {entrySentence(
+              latest,
+              activeLocale(),
+              <Text className="font-semibold">{actorName(latest)}</Text>,
+            )}
           </Text>
           <Text className="text-muted-foreground text-xs">{age}</Text>
         </View>

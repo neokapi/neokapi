@@ -20,12 +20,12 @@ import { Preview } from "../../../../../components/feed/Preview";
 import { ReviewDecisions } from "../../../../../components/feed/ReviewDecisions";
 import { TOUCHED_KINDS, TouchedLink } from "../../../../../components/feed/TouchedLink";
 import {
-  actionOf,
   actorLabel,
   actorName,
   ageLabel,
   authorByline,
   authorOf,
+  entrySentence,
   countLabel,
   cachedEntry,
   deckLocaleOf,
@@ -276,7 +276,11 @@ export default function FeedEntryDetail() {
           <Avatar actor={authorOf(entry)} name={actorLabel(entry)} size={48} />
           <View className="min-w-0 flex-1 justify-center gap-0.5">
             <Text className="text-foreground text-[17px] leading-6">
-              <Text className="font-semibold">{actorName(entry)}</Text> {actionOf(entry, lang)}
+              {entrySentence(
+                entry,
+                lang,
+                <Text className="font-semibold">{actorName(entry)}</Text>,
+              )}
             </Text>
             <Text className="text-muted-foreground text-[13px]">
               {[forName, date, ageLabel(entry.at, lang)].filter(Boolean).join(" · ")}
