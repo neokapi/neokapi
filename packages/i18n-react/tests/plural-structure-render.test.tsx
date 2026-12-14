@@ -32,7 +32,7 @@ import { runCompile } from "../src/commands/compile.ts";
 import { extractDocument } from "../src/extract/index.ts";
 import { transform } from "../src/plugin/transform.ts";
 import { __tx, loadTranslations, setTranslations } from "../src/runtime/index.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -26,7 +26,7 @@ import {
 
 import { runCompile } from "../src/commands/compile.ts";
 import { runExtract } from "../src/commands/extract.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 const HEADING = "<h1>Welcome to the store</h1>;";
 

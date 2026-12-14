@@ -18,6 +18,8 @@
  * and the translator still sees one named placeholder they can move.
  */
 
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Block, Document, PlaceholderRun, Run, TextRun } from "@neokapi/kapi-format";
@@ -26,6 +28,7 @@ import { sourceRuns } from "@neokapi/kapi-format";
 import { extractDocument } from "../src/extract/index.ts";
 import { transform } from "../src/plugin/transform.ts";
 import type { PluginOptions } from "../src/types.ts";
+import { tempDir } from "./temp-dir.ts";
 
 function extract(code: string): Document | null {
   return extractDocument(code, { filename: "Test.tsx" });
@@ -156,16 +159,24 @@ describe("the runtime call a parameter-bearing block gets", () => {
 });
 
 describe("inline mode", () => {
-  const dict = { hjaLJYSFHe7: "Ŝàvé çĥàñĝéš {icon}" };
+  // The translation moves the placeholder after the text.
+  const translationsDir = tempDir("element-siblings");
+  writeFileSync(
+    join(translationsDir, "qps.json"),
+    JSON.stringify({ hjaLJYSFHe7: "Ŝàvé çĥàñĝéš {icon}" }),
+  );
+  const inline = { mode: "inline", locale: "qps", strict: false, translationsDir } as const;
 
   it("splices the expression back into the JSX", () => {
-    const out = t(ICON, { mode: "inline", locale: "qps", strict: false, dict });
+    const out = t(ICON, inline);
     expect(out).toContain("{icon}");
+    expect(out).toContain("Ŝàvé çĥàñĝéš");
     expect(out).not.toContain("__t");
   });
 
   it("follows the translator when they move the placeholder", () => {
-    const out = t(ICON, { mode: "inline", locale: "qps", strict: false, dict });
+    const out = t(ICON, inline);
+    expect(out.indexOf("Ŝàvé")).toBeGreaterThanOrEqual(0);
     expect(out.indexOf("{icon}")).toBeGreaterThan(out.indexOf("Ŝàvé"));
   });
 });

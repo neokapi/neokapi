@@ -21,7 +21,7 @@ import { runCompile } from "../src/commands/compile.ts";
 import { extractDocument } from "../src/extract/index.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 const SHOPPING_CART = `
 export default function ShoppingCart({ items }) {

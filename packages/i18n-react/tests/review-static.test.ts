@@ -13,7 +13,7 @@ import { transform } from "../src/plugin/transform.ts";
 import { hashKey } from "../src/plugin/hash.ts";
 import { unpluginFactory } from "../src/plugin/index.ts";
 import type { ReviewManifest } from "../src/review/manifest.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 const tmp: string[] = [];
 afterEach(() => {

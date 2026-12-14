@@ -6,7 +6,7 @@ import type { BlockV1, File } from "@neokapi/kapi-format";
 import { KindI18nReact, SchemaVersionV1, newFile, marshalFile } from "@neokapi/kapi-format";
 
 import { runCompile } from "../src/commands/compile.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 // A minimal block with both source + targets populated so compile
 // has real content to flatten.

@@ -15,7 +15,7 @@ import { Readable, Writable } from "node:stream";
 
 import type { File } from "@neokapi/kapi-format";
 import { runExtract } from "../src/commands/extract.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 function tempProject() {
   const dir = tempDir("i18n-react-extract");

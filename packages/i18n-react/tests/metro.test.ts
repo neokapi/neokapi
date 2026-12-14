@@ -58,7 +58,11 @@ describe("withNeokapi", () => {
 
   it("resolves react from the project for this package's modules only", () => {
     const seen: string[] = [];
-    const previous = (ctx: { originModulePath: string }, name: string) => {
+    const previous = (
+      ctx: { originModulePath: string },
+      name: string,
+      _platform: string | null,
+    ) => {
       seen.push(`${name} from ${ctx.originModulePath}`);
       return null;
     };
