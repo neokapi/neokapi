@@ -1552,6 +1552,31 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     64,
+		Description: "convergence stream activity",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 92; Apply creates the table and adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `
+				CREATE TABLE IF NOT EXISTS convergence_activity (
+					id         TEXT PRIMARY KEY,
+					project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+					stream     TEXT NOT NULL,
+					at         TEXT NOT NULL,
+					data       TEXT NOT NULL DEFAULT ''
+				)`); err != nil {
+				return fmt.Errorf("create convergence_activity: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx,
+				`CREATE INDEX IF NOT EXISTS idx_convergence_activity_stream ON convergence_activity (project_id, stream, at)`); err != nil {
+				return fmt.Errorf("index convergence_activity: %w", err)
+			}
+			return addMissingColumns(ctx, tx, "convergence_streams", []string{
+				"languages TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

@@ -437,6 +437,11 @@ context_sessions.project_id text NOT NULL
 context_sessions.reach jsonb NOT NULL DEFAULT '{}'::jsonb
 context_sessions.started_at timestamp with time zone NOT NULL DEFAULT now()
 context_sessions.user_id text NOT NULL
+convergence_activity.at text NOT NULL
+convergence_activity.data text NOT NULL DEFAULT ''::text
+convergence_activity.id text NOT NULL
+convergence_activity.project_id text NOT NULL
+convergence_activity.stream text NOT NULL
 convergence_run_events.payload text NOT NULL DEFAULT '{}'::text
 convergence_run_events.run_id text NOT NULL
 convergence_run_events.seq integer NOT NULL
@@ -458,6 +463,7 @@ convergence_runs.state text NOT NULL DEFAULT 'running'::text
 convergence_runs.stream text NOT NULL DEFAULT ''::text
 convergence_runs.trigger text NOT NULL DEFAULT 'manual'::text
 convergence_streams.full_pass_at text NOT NULL DEFAULT ''::text
+convergence_streams.languages text NOT NULL DEFAULT ''::text
 convergence_streams.last_active_at text NOT NULL DEFAULT ''::text
 convergence_streams.lease_owner text NOT NULL DEFAULT ''::text
 convergence_streams.lease_until text NOT NULL DEFAULT ''::text
@@ -1590,6 +1596,8 @@ context_session_holds context_session_holds_project_id_fkey FOREIGN KEY (project
 context_session_holds context_session_holds_session_id_fkey FOREIGN KEY (session_id) REFERENCES context_sessions(id) ON DELETE CASCADE
 context_sessions context_sessions_pkey PRIMARY KEY (id)
 context_sessions context_sessions_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+convergence_activity convergence_activity_pkey PRIMARY KEY (id)
+convergence_activity convergence_activity_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 convergence_run_events convergence_run_events_pkey PRIMARY KEY (run_id, seq)
 convergence_run_events convergence_run_events_run_id_fkey FOREIGN KEY (run_id) REFERENCES convergence_runs(id) ON DELETE CASCADE
 convergence_runs convergence_runs_pkey PRIMARY KEY (id)
@@ -1878,6 +1886,7 @@ CREATE INDEX idx_connector_configs_ws ON public.connector_configs USING btree (w
 CREATE INDEX idx_context_scan_jobs_processing_updated ON public.context_scan_jobs USING btree (updated_at) WHERE (status = 'processing'::text)
 CREATE INDEX idx_context_scan_jobs_status ON public.context_scan_jobs USING btree (status)
 CREATE INDEX idx_context_scan_jobs_workspace ON public.context_scan_jobs USING btree (workspace_slug, created_at DESC)
+CREATE INDEX idx_convergence_activity_stream ON public.convergence_activity USING btree (project_id, stream, at)
 CREATE INDEX idx_convergence_runs_project ON public.convergence_runs USING btree (project_id, created_at DESC)
 CREATE INDEX idx_convergence_work_held ON public.convergence_work USING btree (hold_reason, marked_at) WHERE (state = 'held'::text)
 CREATE INDEX idx_convergence_work_unread ON public.convergence_work USING btree (project_id, stream) WHERE (generation > read_generation)
@@ -2080,6 +2089,7 @@ CREATE UNIQUE INDEX context_scan_jobs_pkey ON public.context_scan_jobs USING btr
 CREATE UNIQUE INDEX context_scan_schema_migrations_pkey ON public.context_scan_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX context_session_holds_pkey ON public.context_session_holds USING btree (project_id, item_kind, item_profile, item_id)
 CREATE UNIQUE INDEX context_sessions_pkey ON public.context_sessions USING btree (id)
+CREATE UNIQUE INDEX convergence_activity_pkey ON public.convergence_activity USING btree (id)
 CREATE UNIQUE INDEX convergence_run_events_pkey ON public.convergence_run_events USING btree (run_id, seq)
 CREATE UNIQUE INDEX convergence_runs_pkey ON public.convergence_runs USING btree (id)
 CREATE UNIQUE INDEX convergence_streams_pkey ON public.convergence_streams USING btree (project_id, stream)

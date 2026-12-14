@@ -144,7 +144,7 @@ func TestConvergenceWork_CheckFailed(t *testing.T) {
 			// rechecked and then drafted.
 			cleared, err := rs.ClearWork(ctx, "proj-1", "main", read)
 			require.NoError(t, err)
-			assert.Equal(t, 2, cleared)
+			assert.Len(t, cleared, 2)
 
 			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "a.json", Source: true}}))
 			assert.True(t, scope("a.json", "fr").CheckFailed, "a source change keeps the failure")
@@ -179,7 +179,7 @@ func TestConvergenceWork_ReadMarks(t *testing.T) {
 			assert.Empty(t, unread())
 			cleared, err := rs.ClearWork(ctx, "proj-1", "main", read)
 			require.NoError(t, err)
-			assert.Zero(t, cleared, "marked again since the view read it")
+			assert.Empty(t, cleared, "marked again since the view read it")
 
 			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "a.json", Locale: "fr"}}))
 			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{approval}))

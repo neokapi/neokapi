@@ -167,18 +167,18 @@ func (s *ConvergenceRunStore) ReadWork(ctx context.Context, projectID, stream st
 // mark has changed it since the view read it (its generation is the one
 // read). A row that counts drafts which left its item owing work, or that
 // needs a person, stays: only a draft that answers the item, a source change
-// or ResolveNeedsPerson ends it. It returns how many rows it deleted.
-func (s *ConvergenceRunStore) ClearWork(ctx context.Context, projectID, stream string, rows []WorkRow) (int, error) {
+// or ResolveNeedsPerson ends it. It returns the rows it deleted.
+func (s *ConvergenceRunStore) ClearWork(ctx context.Context, projectID, stream string, rows []WorkRow) ([]WorkRow, error) {
 	if len(rows) == 0 {
-		return 0, nil
+		return nil, nil
 	}
 	stream = RunStream(stream)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, fmt.Errorf("clear work: %w", err)
+		return nil, fmt.Errorf("clear work: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	cleared := 0
+	var cleared []WorkRow
 	for _, r := range rows {
 		res, err := tx.ExecContext(ctx,
 			`DELETE FROM convergence_work
@@ -186,13 +186,14 @@ func (s *ConvergenceRunStore) ClearWork(ctx context.Context, projectID, stream s
 			   AND generation = $5 AND attempts = 0 AND state = $6`,
 			projectID, stream, r.Item, r.Locale, r.Generation, WorkNeedsWork)
 		if err != nil {
-			return 0, fmt.Errorf("clear work: %w", err)
+			return nil, fmt.Errorf("clear work: %w", err)
 		}
-		n, _ := res.RowsAffected()
-		cleared += int(n)
+		if n, _ := res.RowsAffected(); n > 0 {
+			cleared = append(cleared, r)
+		}
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("clear work: %w", err)
+		return nil, fmt.Errorf("clear work: %w", err)
 	}
 	return cleared, nil
 }

@@ -2785,4 +2785,26 @@ var Migrations = []storage.Migration{
 			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS check_failed BOOLEAN NOT NULL DEFAULT FALSE;
 		`,
 	},
+	{
+		Version:     92,
+		Description: "convergence stream activity",
+		SQL: `
+			-- What each view of a stream did, kept until the stream goes
+			-- quiet (#4398). The reconciler then publishes the stream's work,
+			-- item and language events and one summary for the whole quiet
+			-- period, and deletes the rows it summarized.
+			CREATE TABLE IF NOT EXISTS convergence_activity (
+				id         TEXT PRIMARY KEY,
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				at         TEXT NOT NULL,
+				data       TEXT NOT NULL DEFAULT ''
+			);
+			CREATE INDEX IF NOT EXISTS idx_convergence_activity_stream ON convergence_activity (project_id, stream, at);
+			-- Each target language's state on the stream when it last went
+			-- quiet, so the next summary says which languages passed and
+			-- which fell behind.
+			ALTER TABLE convergence_streams ADD COLUMN IF NOT EXISTS languages TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }
