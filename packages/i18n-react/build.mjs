@@ -52,6 +52,8 @@ const entryPoints = [
   "src/runtime/markers.ts",
   "src/runtime/keymarks.ts",
   "src/runtime/plural.tsx",
+  "src/runtime/plural-rules.ts",
+  "src/runtime/plural-rules.data.ts",
   "src/runtime/pseudo.ts",
   "src/runtime/hash.ts",
   "src/runtime/head.ts",

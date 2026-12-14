@@ -18,13 +18,14 @@
  * At build time the neokapi-i18n plugin rewrites these into `__tx()` calls
  * whose flat ICU template is what the runtime dictionary keys on —
  * that's the fast path. At dev time (no plugin, no build step) the
- * components fall back to `Intl.PluralRules` / string match here so
- * the UI renders the correct form without requiring a build.
+ * components choose the form here, with the same CLDR rules the ICU
+ * resolver uses, so the UI renders the correct form without a build.
  */
 
 import type { ReactElement, ReactNode } from "react";
 import { Children, isValidElement } from "react";
 
+import { pluralCategory } from "./icu.ts";
 import { activeLocale } from "./locale.ts";
 
 // ─── Plural ──────────────────────────────────────────────────
@@ -154,22 +155,13 @@ function componentDisplayName(el: ReactElement): string | undefined {
 // ─── CLDR plural-rule helper ─────────────────────────────────
 
 /**
- * Returns the ICU plural-rule form key (one of the six CLDR keywords)
- * for `n` under `locale`. Uses `Intl.PluralRules` when available;
- * falls back to a crude English rule otherwise.
+ * Returns the CLDR plural category for `n` under `locale`: the same rules,
+ * and so the same form, as an ICU `{n, plural, …}` template resolves to.
+ * English 0 is "other"; a `<Zero>` form is chosen only in a language whose
+ * rules have a zero category.
  */
 export function pluralKeyFor(n: number, locale?: string): PluralFormKey {
-  const loc = locale ?? inferLocale();
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rules = new (Intl as any).PluralRules(loc);
-    return rules.select(n) as PluralFormKey;
-  } catch {
-    // Minimal English fallback.
-    if (n === 0) return "zero";
-    if (n === 1) return "one";
-    return "other";
-  }
+  return pluralCategory(n, locale ?? inferLocale()) as PluralFormKey;
 }
 
 /**

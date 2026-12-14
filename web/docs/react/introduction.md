@@ -85,7 +85,7 @@ The source text is the identifier. When the copy changes, you change the JSX, an
 - **Automatic JSX extraction** with W3C HTML5 translatability rules: headings, paragraphs, buttons, labels, options, `<span>`, `<strong>`, `<em>`, links, ARIA-backed attributes.
 - **Defaults for idiomatic React**: `<div>Label</div>`, `<section>...</section>`, and unmapped components like `<TabsTrigger>General</TabsTrigger>` extract with a warning.
 - **Translatable props**: the HTML and ARIA set (`alt`, `title`, `placeholder`, `aria-label`, …) on any element, plus React's prop-name conventions (`subtitle`, `description`, `label`, `helpText`, …) on your own components. `<PageHeader title="Content Memory" />` extracts as written.
-- **`<Plural>` / `<Select>` authoring components** with CLDR plural rules through `Intl.PluralRules`, and ICU number, date and time formatting through `Intl`. A translator can write `{n, number}` or `{d, date, long}` into a target with no code change.
+- **`<Plural>` / `<Select>` authoring components** with the CLDR plural rules of every language built in, and ICU number, date and time formatting through `Intl`. A translator can write `{n, number}` or `{d, date, long}` into a target with no code change.
 - **The `t()` escape hatch** for the few strings that belong in data.
 - **Two build modes**: inline (no runtime, one build per locale) and runtime (one bundle, dict loaded OTA).
 - **[In-context review](./in-context-review) on the running app**: ALT+click any string to see its source, edit its translation and write it back to the `.kbf.json`. Terms and check findings appear on the live text.

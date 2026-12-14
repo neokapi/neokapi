@@ -25,7 +25,7 @@ import { Plural, Zero, One, Two, Few, Many, Other } from "@neokapi/i18n-react/ru
 </p>;
 ```
 
-At render time, `<Plural>` consults `Intl.PluralRules` for the active locale and picks the matching form. For English `n = 1` resolves to `<One>`, everything else to `<Other>`. For Arabic, `<Zero>`, `<One>`, `<Two>`, `<Few>`, `<Many>`, `<Other>` all have distinct rules.
+At render time, `<Plural>` applies the CLDR plural rules of the active locale and picks the matching form. For English `n = 1` resolves to `<One>`, everything else to `<Other>`. For Arabic, `<Zero>`, `<One>`, `<Two>`, `<Few>`, `<Many>`, `<Other>` all have distinct rules.
 
 ## Select: choice-based text
 
@@ -60,7 +60,7 @@ That form puts every source-language form inside one opaque string literal. neok
 
 The extractor writes the canonical ICU template for each plural or select block. You work in React, and translators work against ICU in their CAT tool.
 
-Move the count and change the locale to see which form `Intl.PluralRules` resolves (the same lookup `<Plural>` does at render time) next to the ICU template the extractor emits:
+Move the count and change the locale to see which form `Intl.PluralRules` resolves (the same CLDR rules `<Plural>` applies at render time) next to the ICU template the extractor emits:
 
 <PluralSelectExplorer />
 
@@ -133,7 +133,7 @@ while the English source stays flat. `@neokapi/kapi-format`'s `upgradeTargetToPl
 
 ## Runtime resolution
 
-`<Plural>` / `<Select>` are authoring components. At render time, a locale switch re-evaluates the form through `Intl.PluralRules` or the case map, without remounting them. `Intl.PluralRules` ships in every modern browser and in Node, so you need no polyfill.
+`<Plural>` / `<Select>` are authoring components. At render time, a locale switch re-evaluates the form through the plural rules or the case map, without remounting them. The runtime carries the CLDR plural rules of every language, so it needs no `Intl.PluralRules` and no polyfill, including on React Native's Hermes engine.
 
 The pivot (the count or the case value) is a runtime value, so the form cannot be chosen at build time. Plural and select blocks therefore keep a runtime call **in both modes**: inline mode bakes the translated ICU template in as the call's fallback, so the dictionary fetch disappears, but the ~2 kB ICU resolver stays. This is the one documented exception to inline mode's zero-runtime rule (see [Runtime vs. inline modes](./modes#the-icu-exception)).
 
