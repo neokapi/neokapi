@@ -46,7 +46,7 @@ type Project = bproject.Project
 // Recipe holds the kapi recipe and its Bowrain settings.
 type Recipe = bproject.Recipe
 
-// SyncCache records the server state used to build an incremental push.
+// SyncCache records the server state an incremental push is built from.
 type SyncCache = bproject.SyncCache
 
 // FileCache records the block and asset hashes for one file.
@@ -625,7 +625,7 @@ func (c *Connector) ObserveTermsRef(component string) {
 // Governance answers the status report's second axis: the governance
 // identities this project last observed, and the ones the venue publishes now.
 //
-// The venue's half is best-effort and returned as a pointer for that reason. An
+// The venue's half is best-effort, so it is a pointer. An
 // unreachable server, an unclaimed project, or a server too old for the
 // endpoint each leaves it nil. Nil is a report ("not checked") and never a
 // comparison against nothing. Reading a missing answer as an empty ref would say
@@ -1509,6 +1509,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	var writeErrs []error
 
 	services := pullServices{}
+	// done names each translation this pull wrote, or tried to: the ones
+	// followSources leaves to the writes below.
+	done := map[pulledItem]bool{}
 	if len(allBlocks) > 0 && len(locales) > 0 {
 		blocksByItem := map[string][]apiclient.SyncBlock{}
 		var unaddressed []string
@@ -1623,6 +1626,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 				wrote := true
 				var werr error
 				var refused []refusedEdition
+				done[pulledItem{itemName, loc}] = true
 				if c.pullsAnEdition(itemName, outPath) {
 					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, newPullGateFor(blocks, loc), pulledBases(blocks, loc, decisions), mediaRepl)
 				} else {
@@ -1660,6 +1664,16 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 				}
 			}
 		}
+	}
+
+	// Every other translation follows its source's skeleton too, so a value
+	// outside the blocks that changed in the source alone reaches it. A file
+	// this cannot write keeps what it held and loses no translation, so it
+	// is reported and holds nothing back.
+	followed, followErrs := c.followSources(ctx, services, locales, done)
+	filesWritten += followed
+	for _, err := range followErrs {
+		slog.WarnContext(ctx, "a translation could not follow its source; the file keeps what it holds", "error", err)
 	}
 
 	// If any target file failed to write, do NOT advance or save the cursor:

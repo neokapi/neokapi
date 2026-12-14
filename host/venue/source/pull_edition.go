@@ -164,26 +164,35 @@ func (r refusedEdition) why() string {
 // locale, by the key the change service names each block by: the
 // translations a written file of that language holds.
 func (c *Connector) editionBlocks(ctx context.Context, services pullServices, itemName, locale string) ([]string, error) {
-	svc := services[locale]
-	if svc == nil {
-		var err error
-		svc, err = c.app.ChangeService(ctx, host.ChangeServiceOptions{
-			Project: c.project.RecipePath(), Origin: history.OriginPull, TargetLocale: model.LocaleID(locale), Materialize: true,
-		})
-		if err != nil {
-			return nil, err
-		}
-		services[locale] = svc
+	svc, err := c.pullService(ctx, services, locale)
+	if err != nil {
+		return nil, err
 	}
 	key := model.EditionKey{Locale: model.LocaleID(locale)}
 	var keys []string
-	_, err := svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
+	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
 		if e, ok := b.Edition(key); ok && hasText(e.Runs) {
 			keys = append(keys, r.Ref.Block)
 		}
 		return nil
 	})
 	return keys, err
+}
+
+// pullService is the change service the translations into locale are
+// written through, built once per pull and kept in services.
+func (c *Connector) pullService(ctx context.Context, services pullServices, locale string) (*change.Service, error) {
+	if svc := services[locale]; svc != nil {
+		return svc, nil
+	}
+	svc, err := c.app.ChangeService(ctx, host.ChangeServiceOptions{
+		Project: c.project.RecipePath(), Origin: history.OriginPull, TargetLocale: model.LocaleID(locale), Materialize: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	services[locale] = svc
+	return svc, nil
 }
 
 // pullEdition gives the translation of itemName into locale the runs targets
