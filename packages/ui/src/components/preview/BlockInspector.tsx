@@ -10,6 +10,7 @@ import { runPosOf, runsPlainText } from "./anchor";
 import RunSequence from "./RunSequence";
 import { runSummary } from "./runSummary";
 import type { AnnotationView, ContentNode, OverlayView, Run, TargetMeta } from "./types";
+import { t } from "@neokapi/i18n-react/runtime";
 
 export interface BlockInspectorProps {
   node: ContentNode;
@@ -38,8 +39,8 @@ const OVERLAY_CLASS: Record<string, string> = {
 function wordCount(runs: Run[] | undefined): number {
   // The words a reader would count: `runsPlainText` is the same reading the
   // engine measures positions over, so a plural counts one form, not none.
-  const t = runsPlainText(runs).trim();
-  return t ? t.split(/\s+/).length : 0;
+  const text = runsPlainText(runs).trim();
+  return text ? text.split(/\s+/).length : 0;
 }
 
 // BlockInspector shows a translatable Block in full: its source run sequence,
@@ -256,7 +257,7 @@ function OverlayRow({
           <span className="font-mono text-muted-foreground">layer:{overlay.layer}</span>
         )}
         <span className="text-muted-foreground">
-          {overlay.spans.length} span{overlay.spans.length === 1 ? "" : "s"}
+          {t("{count, plural, one {# span} other {# spans}}", { count: overlay.spans.length })}
         </span>
       </div>
       {overlay.spans.length > 0 && (

@@ -439,7 +439,10 @@ export function ChecksPanel({
                     ? notRunSentence(result.did_not_run_cause)
                     : totalFindings === 0
                       ? "No findings"
-                      : `${totalFindings} finding${totalFindings === 1 ? "" : "s"} across ${filesWithFindings.length} file${filesWithFindings.length === 1 ? "" : "s"}`}
+                      : t(
+                          "{count, plural, one {# finding} other {# findings}} across {files, plural, one {# file} other {# files}}",
+                          { count: totalFindings, files: filesWithFindings.length },
+                        )}
                 </div>
               </div>
             </div>

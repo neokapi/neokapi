@@ -11,6 +11,7 @@ import { Button, ScrollArea, PanelHeader, SimpleTooltip, cn } from "@neokapi/ui-
 import type { FlowTrace, OverlaySnapshot, PartSnapshot } from "./traceTypes";
 import { partsThroughStep, snapshotDelta, type PartTransition } from "./traceSelectors";
 import { getPortType as portStyle } from "./portTypes";
+import { t } from "@neokapi/i18n-react/runtime";
 
 export interface RunInspectorPanelProps {
   trace: FlowTrace;
@@ -197,7 +198,7 @@ export function RunInspectorPanel({
   onClose,
 }: RunInspectorPanelProps) {
   const transitions = partsThroughStep(trace, stepToolCounts, stepIndex).filter(
-    (t) => t.before.type === "Block",
+    (tr) => tr.before.type === "Block",
   );
 
   return (
@@ -227,7 +228,8 @@ export function RunInspectorPanel({
           </div>
         </div>
         <div className="text-[10px] text-muted-foreground">
-          {stepLabel} · {transitions.length} block{transitions.length !== 1 ? "s" : ""}
+          {stepLabel} ·{" "}
+          {t("{count, plural, one {# block} other {# blocks}}", { count: transitions.length })}
         </div>
       </PanelHeader>
 
@@ -238,8 +240,8 @@ export function RunInspectorPanel({
               No blocks passed through this step in the last run.
             </div>
           )}
-          {transitions.map((t) => (
-            <TransitionRow key={t.partId} t={t} />
+          {transitions.map((tr) => (
+            <TransitionRow key={tr.partId} t={tr} />
           ))}
         </div>
       </ScrollArea>

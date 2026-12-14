@@ -22,6 +22,7 @@ import {
   SettingsRow,
   TagInput,
   VoiceBindingSelect,
+  formatList,
 } from "@neokapi/ui-primitives";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import { call } from "../hooks/useApi";
@@ -61,22 +62,7 @@ const NONE = "__none__";
 
 /** Items joined the way the UI language lists them: "A, B and C". */
 function listOf(items: string[], locale: string): string {
-  if (items.length <= 1) return items[0] ?? "";
-  // The project's lib predates Intl.ListFormat; every supported webview has it.
-  const ListFormat = (
-    Intl as unknown as {
-      ListFormat?: new (
-        locale: string,
-        opts: { type: "conjunction" },
-      ) => { format: (items: string[]) => string };
-    }
-  ).ListFormat;
-  try {
-    if (ListFormat) return new ListFormat(locale || "en", { type: "conjunction" }).format(items);
-  } catch {
-    // fall through
-  }
-  return items.join(", ");
+  return formatList(items, { uiLocale: locale });
 }
 
 export function GovernanceSettings({

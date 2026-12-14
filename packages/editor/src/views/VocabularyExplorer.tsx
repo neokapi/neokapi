@@ -186,7 +186,9 @@ export function VocabularyExplorer({
                 </div>
                 {!compact && (
                   <div className="text-[10px] text-muted-foreground leading-tight">
-                    {group.types.length} type{group.types.length !== 1 ? "s" : ""}
+                    {t("{count, plural, one {# type} other {# types}}", {
+                      count: group.types.length,
+                    })}
                   </div>
                 )}
               </div>

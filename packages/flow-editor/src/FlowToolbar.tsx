@@ -29,7 +29,7 @@ export function FlowToolbar({
 }: FlowToolbarProps) {
   return (
     <PanelHeader
-      title={`${stepCount} step${stepCount !== 1 ? "s" : ""}`}
+      title={t("{count, plural, one {# step} other {# steps}}", { count: stepCount })}
       className="py-1.5"
       actions={
         <>

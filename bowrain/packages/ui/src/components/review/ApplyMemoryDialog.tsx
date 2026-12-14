@@ -10,6 +10,7 @@ import {
 } from "@neokapi/ui-primitives";
 import type { AppliedMemory, BlockInfo } from "../../types/api";
 import { memoryScoreClass } from "@neokapi/editor";
+import { t } from "@neokapi/i18n-react/runtime";
 
 export interface ApplyMemoryDialogProps {
   /**
@@ -53,7 +54,10 @@ export function ApplyMemoryDialog({
           <DialogTitle>
             {count === 0
               ? "Nothing to apply"
-              : `Apply ${count} content-memory match${count === 1 ? "" : "es"}?`}
+              : t(
+                  "{count, plural, one {Apply # content-memory match?} other {Apply # content-memory matches?}}",
+                  { count },
+                )}
           </DialogTitle>
           <DialogDescription>
             {count === 0
