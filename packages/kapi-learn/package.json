@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@neokapi/engine": "*",
+    "@neokapi/i18n-react": "*",
     "@neokapi/kapi-playground": "*",
     "@neokapi/ui-primitives": "*",
     "@xterm/addon-fit": "^0.11.0",

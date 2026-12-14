@@ -24,6 +24,7 @@
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
     "@neokapi/flow-editor": "*",
+    "@neokapi/i18n-react": "*",
     "@neokapi/kapi-format": "*",
     "@neokapi/kapi-playground": "*",
     "@neokapi/reference-data": "*",

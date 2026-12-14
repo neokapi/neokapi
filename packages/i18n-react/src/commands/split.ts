@@ -24,6 +24,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 
 import { join, basename, extname } from "node:path";
 
 import type { TranslationsManifest } from "../plugin/chunk-manifest.ts";
+import { formatICU } from "../runtime/icu.ts";
 
 const usage = `
 Usage: neokapi-i18n split [options]
@@ -85,8 +86,15 @@ export async function runSplit(args: string[]) {
   }
 
   console.log(
-    `split: ${locales.length} locales × ${Object.keys(manifest.chunks).length} chunks ` +
-      `= ${totalChunks} files → ${parsed.outDir}`,
+    formatICU(
+      "split: {locales, plural, one {# locale} other {# locales}} × {chunks, plural, one {# chunk} other {# chunks}} = {files, plural, one {# file} other {# files}} → {out}",
+      {
+        locales: locales.length,
+        chunks: Object.keys(manifest.chunks).length,
+        files: totalChunks,
+        out: parsed.outDir,
+      },
+    ),
   );
 }
 

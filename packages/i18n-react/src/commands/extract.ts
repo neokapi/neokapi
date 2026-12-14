@@ -38,6 +38,7 @@ import { Ext, Kind, SchemaVersion, isKbfPath, marshalFile, trimKbfExt } from "@n
 import { createWarningCollector, extractDocument, formatWarning } from "../extract/index.ts";
 import type { Warning } from "../extract/index.ts";
 import type { PluginOptions } from "../types.ts";
+import { formatICU } from "../runtime/icu.ts";
 
 type ExtractConfig = Pick<PluginOptions, "componentMap" | "rules">;
 
@@ -83,7 +84,11 @@ export async function runExtract(args: string[], io: RunExtractIO = {}): Promise
   }
 
   if (!opts.stream) {
-    console.log(`Scanning ${files.length} files...`);
+    console.log(
+      formatICU("Scanning {count, plural, one {# file} other {# files}}...", {
+        count: files.length,
+      }),
+    );
   }
 
   const documents = extractAllDocuments(files, config, {
@@ -126,10 +131,20 @@ export async function runExtract(args: string[], io: RunExtractIO = {}): Promise
   const stale = pruneStaleCatalogs(opts.outDir, written);
   if (documents.length > 0) {
     const blockCount = documents.reduce((n, d) => n + d.blocks.length, 0);
-    console.log(`Extracted ${blockCount} blocks from ${documents.length} files → ${opts.outDir}/`);
+    console.log(
+      formatICU(
+        "Extracted {blocks, plural, one {# block} other {# blocks}} from {files, plural, one {# file} other {# files}} → {out}/",
+        { blocks: blockCount, files: documents.length, out: opts.outDir },
+      ),
+    );
   }
   if (stale.length > 0) {
-    console.log(`Removed ${stale.length} stale catalog(s) whose source is no longer scanned:`);
+    console.log(
+      formatICU(
+        "Removed {count, plural, one {# stale catalog whose source is} other {# stale catalogs whose source is}} no longer scanned:",
+        { count: stale.length },
+      ),
+    );
     for (const path of stale) console.log(`  ${path}`);
   }
 }
@@ -444,7 +459,10 @@ function extractAllDocuments(
   if (warningsJson) writeWarningsJson(warningsJson, list);
   if (strict && list.length > 0) {
     console.error(
-      `[neokapi] --strict: ${list.length} warning${list.length === 1 ? "" : "s"} treated as errors. Exiting non-zero.`,
+      formatICU(
+        "[neokapi] --strict: {count, plural, one {# warning} other {# warnings}} treated as errors. Exiting non-zero.",
+        { count: list.length },
+      ),
     );
     process.exit(1);
   }

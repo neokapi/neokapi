@@ -1,3 +1,4 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   FlowNode,
@@ -195,7 +196,13 @@ function describeDelta(
         continue;
       }
     }
-    phrases.push(`${n} ${n === 1 ? "part" : "parts"} ${verb(g.type)} ${labelOf(g.node)}`);
+    phrases.push(
+      t("{count, plural, one {# part} other {# parts}} {verb} {node}", {
+        count: n,
+        verb: verb(g.type),
+        node: labelOf(g.node),
+      }),
+    );
   }
   return phrases.join("; ");
 }

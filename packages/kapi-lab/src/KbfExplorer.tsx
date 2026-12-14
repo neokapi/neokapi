@@ -1,3 +1,4 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import React, { useEffect, useMemo, useState } from "react";
 import type { Block, BlockV1, File, Run } from "@neokapi/kapi-format";
 import { sourceRuns, targetKeys, upgradeBlock } from "@neokapi/kapi-format";
@@ -363,7 +364,7 @@ function BlockCard({
           <span className={`${styles.badge} ${styles.badgeOk}`}>valid</span>
         ) : (
           <span className={`${styles.badge} ${styles.badgeErr}`}>
-            {errors.length} {errors.length === 1 ? "issue" : "issues"}
+            {t("{count, plural, one {# issue} other {# issues}}", { count: errors.length })}
           </span>
         )}
       </div>
@@ -632,9 +633,14 @@ function describeResolution(r: Record<string, unknown>): string {
     case "run":
       return `run id ${String(r.runId)}`;
     case "range":
-      return `“${String(r.rangeText)}” across ${String(r.rangeRunCount)} run(s)`;
+      return t("“{text}” across {count, plural, one {# run} other {# runs}}", {
+        text: String(r.rangeText),
+        count: Number(r.rangeRunCount),
+      });
     case "form":
-      return `${String(r.formRunCount)} run(s) in the selected form`;
+      return t("{count, plural, one {# run} other {# runs}} in the selected form", {
+        count: Number(r.formRunCount),
+      });
     default:
       return "";
   }

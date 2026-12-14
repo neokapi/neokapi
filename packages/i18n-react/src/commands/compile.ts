@@ -38,7 +38,7 @@ import {
 } from "@neokapi/kapi-format";
 
 import { buildReviewManifest } from "../review/manifest.ts";
-import { hasICUSyntax } from "../runtime/icu.ts";
+import { formatICU, hasICUSyntax } from "../runtime/icu.ts";
 
 interface BlockRecord {
   block: Block;
@@ -343,13 +343,21 @@ export async function runCompile(args: string[]) {
     const outPath = join(outDir, `${locale}.json`);
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, `${JSON.stringify(dict, null, 2)}\n`);
-    console.log(`Compiled ${Object.keys(dict).length} entries → ${outPath}`);
+    console.log(
+      formatICU("Compiled {count, plural, one {# entry} other {# entries}} → {out}", {
+        count: Object.keys(dict).length,
+        out: outPath,
+      }),
+    );
     if (holes.length > 0) {
       // Named, not merely counted: this is a translation that exists and was
       // not shipped, which is a different thing from one nobody has written
       // yet, and the difference is only actionable if the keys are sayable.
       console.warn(
-        `  ${holes.length} target(s) left out of ${locale}: they do not carry their source's placeholders`,
+        formatICU(
+          "  {count, plural, one {# target left out of {locale}: it does not carry its source's placeholders} other {# targets left out of {locale}: they do not carry their source's placeholders}}",
+          { count: holes.length, locale },
+        ),
       );
       console.warn(`  ${holes.slice(0, 10).join(" ")}${holes.length > 10 ? " …" : ""}`);
     }
@@ -367,7 +375,12 @@ export async function runCompile(args: string[]) {
     const reviewPath = join(outDir, "review.json");
     mkdirSync(dirname(reviewPath), { recursive: true });
     writeFileSync(reviewPath, `${JSON.stringify(manifest, null, 2)}\n`);
-    console.log(`Review manifest: ${Object.keys(manifest).length} block(s) → ${reviewPath}`);
+    console.log(
+      formatICU("Review manifest: {count, plural, one {# block} other {# blocks}} → {out}", {
+        count: Object.keys(manifest).length,
+        out: reviewPath,
+      }),
+    );
   }
 }
 
