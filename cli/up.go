@@ -155,10 +155,12 @@ func runUpWithVenue(a *App, cmd *cobra.Command, projectPath string) error {
 	}
 
 	if dec.Venue == host.UpVenueServer {
-		if BoolFlag(cmd, "recycle-only") {
+		// --local dispatches to the plumbing too, which then runs this
+		// machine's loop: these two are refused only for a server run.
+		if BoolFlag(cmd, "recycle-only") && !local {
 			return errors.New("--recycle-only runs on this machine; add --local to run it in a server-connected project")
 		}
-		if BoolFlag(cmd, "pre-review") {
+		if BoolFlag(cmd, "pre-review") && !local {
 			return errors.New("--pre-review runs on this machine; add --local to run it in a server-connected project")
 		}
 		// A server run forwards only the flags the plumbing's manifest declares

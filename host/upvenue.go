@@ -145,10 +145,13 @@ func (a *App) RunUpDispatch(ctx context.Context, projectPath, sourceLang string,
 	if dec.Venue != UpVenueServer {
 		return a.RunUp(ctx, projectPath, sourceLang, opts)
 	}
-	if opts.RecycleOnly {
-		return nil, errors.New("a recycle-only pass runs locally; this project converges on its server")
+	// Local dispatches to the plumbing too, which then runs this machine's
+	// loop and reads the first two (venueArgs): they are refused only for a
+	// server run.
+	if opts.RecycleOnly && !opts.Local {
+		return nil, errors.New("a recycle-only pass runs locally; this project converges on its server, so pass local to run it here")
 	}
-	if opts.PreReview {
+	if opts.PreReview && !opts.Local {
 		return nil, errors.New("a pre-review runs locally; this project converges on its server, so pass local to run it here")
 	}
 	if len(opts.RunConfig) > 0 {
@@ -194,6 +197,12 @@ func venueArgs(route *pluginhost.CommandRoute, projectPath string, opts UpOption
 		args = append(args, "--materialize=true")
 	}
 	if opts.Local {
+		if opts.RecycleOnly {
+			args = append(args, "--recycle-only=true")
+		}
+		if opts.PreReview {
+			args = append(args, "--pre-review=true")
+		}
 		return append(args, "--local=true"), nil
 	}
 	declared, err := ServerRunFlags(route)
