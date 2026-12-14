@@ -4,12 +4,11 @@
 import type { ContextCard as Card } from "@neokapi/bowrain-client";
 import { useQuery } from "@tanstack/react-query";
 import { Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../lib/auth";
 
 export function RuleExamples({ card, ws, project }: { card: Card; ws: string; project: string }) {
-  const { t } = useTranslation();
   const { client } = useAuth();
   const profile = card.item.profile ?? "";
   const required = card.pattern?.list === "required";
@@ -24,13 +23,16 @@ export function RuleExamples({ card, ws, project }: { card: Card; ws: string; pr
 
   let body;
   if (q.isPending) {
-    body = <Text className="text-muted-foreground text-sm">{t("context.pattern.looking")}</Text>;
+    body = <Text className="text-muted-foreground text-sm">Looking through your content…</Text>;
   } else if (q.data.examples.length === 0) {
     body = (
       <Text testID="rule-examples-none" className="text-muted-foreground text-sm">
         {q.data.complete
-          ? t("context.pattern.noMatches")
-          : t("context.pattern.noMatchesYet", { count: q.data.scanned })}
+          ? t("Nothing in your content matches this rule.")
+          : t(
+              "{count, plural, one {No matches in the first {count} block.} other {No matches in the first {count} blocks.}}",
+              { count: q.data.scanned },
+            )}
       </Text>
     );
   } else {
@@ -54,7 +56,7 @@ export function RuleExamples({ card, ws, project }: { card: Card; ws: string; pr
   return (
     <View className="gap-2">
       <Text className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-        {t("context.pattern.inYourContent")}
+        In your content
       </Text>
       {body}
     </View>

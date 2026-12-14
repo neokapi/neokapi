@@ -87,7 +87,9 @@ reads. Read that note before changing a screen.
   transform (`metro.config.js`) turns both into lookups, and
   `src/lib/translations.ts` activates `translations/<lang>.json` before the
   first render. The moved screens are listed in the root Makefile
-  (`BOWRAIN_MOBILE_EXTRACT_SRC`); add a screen there when it moves. The rest
+  (`BOWRAIN_MOBILE_EXTRACT_SRC`); add a screen there when it moves. Text
+  that comes from the server (a term, a block, a collection's name) sits in
+  `<Text translate="no">`, so the extractor leaves it out. The rest
   still read keys from `i18n/en.json` through `src/lib/i18n.ts`. The dogfood
   recipe's `bowrain-mobile` collection writes the other languages of both.
   Never write a target catalog or dictionary by hand.

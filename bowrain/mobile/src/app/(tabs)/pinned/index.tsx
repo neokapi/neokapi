@@ -7,7 +7,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { KindIcon } from "../../../components/explore/parts";
@@ -32,10 +32,9 @@ function kindsOf(c: PinnedCollection): { kind: ShelfKind; count: number }[] {
 }
 
 function CollectionCard({ c, recent }: { c: PinnedCollection; recent: RecentProject }) {
-  const { t, i18n } = useTranslation();
   const muted = String(useCSSVariable("--color-muted-foreground"));
   const kinds = kindsOf(c);
-  const updated = c.updated_at ? new Date(c.updated_at).toLocaleDateString(i18n.language) : "";
+  const updated = c.updated_at ? new Date(c.updated_at).toLocaleDateString(activeLocale()) : "";
   return (
     <Pressable
       testID={`pinned-collection-${c.id}`}
@@ -56,7 +55,7 @@ function CollectionCard({ c, recent }: { c: PinnedCollection; recent: RecentProj
       </View>
       <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
         {kinds.length === 0 ? (
-          <Text className="text-muted-foreground text-sm">{t("pinned.empty")}</Text>
+          <Text className="text-muted-foreground text-sm">Nothing pinned yet</Text>
         ) : (
           kinds.map((k) => (
             <View key={k.kind} className="flex-row items-center gap-1">
@@ -72,7 +71,6 @@ function CollectionCard({ c, recent }: { c: PinnedCollection; recent: RecentProj
 }
 
 function NewCollection({ recent }: { recent: RecentProject }) {
-  const { t } = useTranslation();
   const muted = String(useCSSVariable("--color-muted-foreground"));
   const changes = usePinnedChanges({ workspace: recent.ws, project: recent.project });
   const [name, setName] = useState("");
@@ -88,9 +86,9 @@ function NewCollection({ recent }: { recent: RecentProject }) {
           testID="pinned-new-name"
           value={name}
           onChangeText={setName}
-          placeholder={t("pinned.namePlaceholder")}
+          placeholder="Collection name"
           placeholderTextColor={muted}
-          accessibilityLabel={t("pinned.newCollection")}
+          accessibilityLabel="New collection"
           returnKeyType="done"
           onSubmitEditing={create}
           className="bg-card border-border text-foreground min-h-11 flex-1 rounded-xl border px-3 text-base"
@@ -104,20 +102,17 @@ function NewCollection({ recent }: { recent: RecentProject }) {
             !name.trim() ? "opacity-40" : ""
           }`}
         >
-          <Text className="text-primary-foreground text-base font-semibold">
-            {t("pinned.create")}
-          </Text>
+          <Text className="text-primary-foreground text-base font-semibold">Create</Text>
         </Pressable>
       </View>
       {changes.create.isError ? (
-        <Text className="text-reject px-2 text-sm">{t("pinned.failed")}</Text>
+        <Text className="text-reject px-2 text-sm">That did not go through. Try again.</Text>
       ) : null}
     </View>
   );
 }
 
 function Collections({ recent }: { recent: RecentProject }) {
-  const { t } = useTranslation();
   const qc = useQueryClient();
   const scope = { workspace: recent.ws, project: recent.project };
   const pinned = usePinned(scope);
@@ -136,14 +131,16 @@ function Collections({ recent }: { recent: RecentProject }) {
       <ProjectButton
         testID="pinned-project"
         name={recent.name ?? recent.project}
-        hint={t("pinned.pickHint")}
+        hint="Shows the pinned collections of another project"
         onPress={openPicker}
       />
       {pinned.data ? (
         list.length === 0 ? (
           <View className="gap-1 px-5 py-4">
-            <Text className="text-foreground text-base font-semibold">{t("pinned.none")}</Text>
-            <Text className="text-muted-foreground text-base">{t("pinned.noneBody")}</Text>
+            <Text className="text-foreground text-base font-semibold">No pinned collections</Text>
+            <Text className="text-muted-foreground text-base">
+              Pin a block, a term or a feed item from its page, or start a collection here.
+            </Text>
           </View>
         ) : (
           list.map((c) => <CollectionCard key={c.id} c={c} recent={recent} />)
@@ -151,32 +148,25 @@ function Collections({ recent }: { recent: RecentProject }) {
       ) : (
         <QueryState query={pinned} />
       )}
-      <Text className="text-muted-foreground px-6 pt-2 text-sm uppercase">
-        {t("pinned.newCollection")}
-      </Text>
+      <Text className="text-muted-foreground px-6 pt-2 text-sm uppercase">New collection</Text>
       <NewCollection recent={recent} />
     </ScrollView>
   );
 }
 
 function NoProject() {
-  const { t } = useTranslation();
   const muted = String(useCSSVariable("--color-muted-foreground"));
   return (
     <View className="items-center gap-3 px-8 pt-24">
       <Ionicons name="pin-outline" size={44} color={muted} />
-      <Text className="text-foreground text-center text-lg font-semibold">
-        {t("activity.noProject")}
-      </Text>
+      <Text className="text-foreground text-center text-lg font-semibold">No project chosen</Text>
       <Pressable
         testID="pinned-pick"
         accessibilityRole="button"
         onPress={openPicker}
         className="bg-primary mt-2 min-h-11 justify-center rounded-full px-5 active:opacity-80"
       >
-        <Text className="text-primary-foreground text-base font-semibold">
-          {t("activity.pick")}
-        </Text>
+        <Text className="text-primary-foreground text-base font-semibold">Choose a project</Text>
       </Pressable>
     </View>
   );

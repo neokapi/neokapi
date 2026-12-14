@@ -194,11 +194,7 @@ function parseExpression(
     if (branches[`=${count}`] !== undefined) {
       selectedBranch = branches[`=${count}`];
     } else {
-      // Use Intl.PluralRules
-      const rules = new Intl.PluralRules(locale, {
-        type: type === "selectordinal" ? "ordinal" : "cardinal",
-      });
-      const category = rules.select(count);
+      const category = pluralCategory(count, locale, type === "selectordinal");
       selectedBranch = branches[category] ?? branches["other"] ?? "";
     }
     // Resolve # as the locale-formatted count value
@@ -250,6 +246,28 @@ function formatValue(
 
 function isDateTimeStyle(style: string): style is "short" | "medium" | "long" | "full" {
   return style === "short" || style === "medium" || style === "long" || style === "full";
+}
+
+/**
+ * The CLDR plural category of `n` in `locale`, from `Intl.PluralRules`.
+ *
+ * Hermes, the engine React Native runs, has no `Intl.PluralRules`, and calling
+ * it as a constructor there threw while the screen rendered. Without it the
+ * answer is the English rule, as i18next gives in the same place: "one" for 1
+ * and "other" for every other count, and "other" for every ordinal. An
+ * application that ships a language with more categories loads a polyfill
+ * such as `@formatjs/intl-pluralrules`, which this then uses.
+ */
+export function pluralCategory(n: number, locale: string, ordinal = false): string {
+  if (typeof Intl !== "undefined" && typeof Intl.PluralRules === "function") {
+    try {
+      return new Intl.PluralRules(locale, { type: ordinal ? "ordinal" : "cardinal" }).select(n);
+    } catch {
+      // A locale Intl does not know falls through to the English rule.
+    }
+  }
+  if (ordinal) return "other";
+  return n === 1 ? "one" : "other";
 }
 
 function formatNumber(n: number, style: string, locale: string): string {

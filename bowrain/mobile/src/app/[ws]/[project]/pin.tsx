@@ -6,7 +6,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { parseRef, refString } from "../../../lib/explore";
@@ -14,7 +14,6 @@ import { usePinned, usePinnedChanges } from "../../../lib/pinned";
 import { routeValue } from "../../../lib/routeParams";
 
 export default function PinSheet() {
-  const { t } = useTranslation();
   const [muted, primary] = useCSSVariable(["--color-muted-foreground", "--color-primary"]).map(
     String,
   );
@@ -52,10 +51,10 @@ export default function PinSheet() {
     >
       <View className="gap-1 px-6">
         <Text accessibilityRole="header" className="text-foreground text-xl font-semibold">
-          {t("pinned.pinTitle")}
+          Pin to a collection
         </Text>
         {subject?.label ? (
-          <Text className="text-muted-foreground text-base" numberOfLines={2}>
+          <Text translate="no" className="text-muted-foreground text-base" numberOfLines={2}>
             {subject.label}
           </Text>
         ) : null}
@@ -92,7 +91,9 @@ export default function PinSheet() {
                     {c.name}
                   </Text>
                   <Text className="text-muted-foreground text-sm">
-                    {t("pinned.items", { count: c.items.length })}
+                    {t("{count, plural, one {{count} item} other {{count} items}}", {
+                      count: c.items.length,
+                    })}
                   </Text>
                 </View>
               </Pressable>
@@ -101,17 +102,15 @@ export default function PinSheet() {
         </View>
       ) : null}
       <View className="gap-2 px-4">
-        <Text className="text-muted-foreground px-2 text-sm uppercase">
-          {t("pinned.newCollection")}
-        </Text>
+        <Text className="text-muted-foreground px-2 text-sm uppercase">New collection</Text>
         <View className="flex-row items-center gap-2">
           <TextInput
             testID="pin-new-name"
             value={name}
             onChangeText={setName}
-            placeholder={t("pinned.namePlaceholder")}
+            placeholder="Collection name"
             placeholderTextColor={muted}
-            accessibilityLabel={t("pinned.newCollection")}
+            accessibilityLabel="New collection"
             returnKeyType="done"
             onSubmitEditing={create}
             className="bg-card border-border text-foreground min-h-11 flex-1 rounded-xl border px-3 text-base"
@@ -125,15 +124,15 @@ export default function PinSheet() {
               !name.trim() || busy ? "opacity-40" : ""
             }`}
           >
-            <Text className="text-primary-foreground text-base font-semibold">
-              {t("pinned.create")}
-            </Text>
+            <Text className="text-primary-foreground text-base font-semibold">Create</Text>
           </Pressable>
         </View>
         {failed ? (
-          <Text className="text-reject px-2 text-sm">{t("pinned.failed")}</Text>
+          <Text className="text-reject px-2 text-sm">That did not go through. Try again.</Text>
         ) : (
-          <Text className="text-muted-foreground px-2 text-sm">{t("pinned.shared")}</Text>
+          <Text className="text-muted-foreground px-2 text-sm">
+            Everyone in the project sees the collections.
+          </Text>
         )}
       </View>
     </ScrollView>

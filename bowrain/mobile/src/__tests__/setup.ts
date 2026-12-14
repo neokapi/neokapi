@@ -52,3 +52,8 @@ jest.mock("react-native-webview", () => {
   });
   return { WebView };
 });
+
+// The app activates its dictionary before the first render, and a screen reads
+// the active locale to format dates and numbers. Tests start the same way: the
+// device above prefers English, so the source text is active.
+require("../lib/translations");

@@ -5,7 +5,7 @@ import type { ProjectScope, RelationSubject } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { Pressable, Text } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { refString } from "../../lib/explore";
@@ -34,7 +34,6 @@ export function PinButton({
   /** A smaller button, for a row of actions under a feed item. */
   compact?: boolean;
 }) {
-  const { t } = useTranslation();
   const primary = String(useCSSVariable("--color-primary"));
   const pinned = usePinned(scope);
   const holding = collectionsHolding(pinned.data, subject);
@@ -44,7 +43,14 @@ export function PinButton({
       testID="pin-button"
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
-      accessibilityLabel={on ? t("pinned.pinnedIn", { count: holding.length }) : t("pinned.pin")}
+      accessibilityLabel={
+        on
+          ? t(
+              "{count, plural, one {Pinned in {count} collection} other {Pinned in {count} collections}}",
+              { count: holding.length },
+            )
+          : t("Pin")
+      }
       onPress={() => openPinSheet(scope, subject)}
       className={`min-h-11 flex-row items-center gap-1.5 self-start rounded-full border px-3.5 active:opacity-70 ${
         on ? "border-primary bg-chip" : "border-border bg-card"
@@ -52,7 +58,7 @@ export function PinButton({
     >
       <Ionicons name={on ? "pin" : "pin-outline"} size={compact ? 15 : 17} color={primary} />
       <Text className={`text-primary font-semibold ${compact ? "text-sm" : "text-base"}`}>
-        {on ? t("pinned.pinned") : t("pinned.pin")}
+        {on ? t("Pinned") : t("Pin")}
       </Text>
     </Pressable>
   );

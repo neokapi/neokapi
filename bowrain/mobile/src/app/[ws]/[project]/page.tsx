@@ -11,7 +11,6 @@ import * as Haptics from "expo-haptics";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
 
 import { FixSheet } from "../../../components/FixSheet";
 import { InContextView, reviewContainerKey } from "../../../components/InContextView";
@@ -32,7 +31,6 @@ import {
 import { pageCard } from "../../../lib/pages";
 
 export default function PageScreen() {
-  const { t } = useTranslation();
   const { ws, project, locale, block, kind, title, collection } = useLocalSearchParams<{
     ws: string;
     project: string;
@@ -117,10 +115,12 @@ export default function PageScreen() {
           onPress={() => setCurrent(next)}
           className="bg-primary items-center rounded-full px-6 py-3 active:opacity-80"
         >
-          <Text className="text-primary-foreground text-base font-semibold">{t("pages.next")}</Text>
+          <Text className="text-primary-foreground text-base font-semibold">Next section</Text>
         </Pressable>
       ) : kind === "document" ? (
-        <Text className="text-muted-foreground text-center text-sm">{t("pages.finished")}</Text>
+        <Text className="text-muted-foreground text-center text-sm">
+          Nothing else waits in this document.
+        </Text>
       ) : null}
       <Pressable
         testID="page-done"
@@ -129,7 +129,7 @@ export default function PageScreen() {
         hitSlop={12}
         className="items-center py-2"
       >
-        <Text className="text-primary text-sm font-semibold">{t("pages.done")}</Text>
+        <Text className="text-primary text-sm font-semibold">Back to pages</Text>
       </Pressable>
     </View>
   ) : null;

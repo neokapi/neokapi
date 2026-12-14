@@ -7,7 +7,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { Cell, Section } from "./Grouped";
@@ -27,14 +27,13 @@ export function ProjectButton({
   onPress: () => void;
   testID: string;
 }) {
-  const { t } = useTranslation();
   const primary = String(useCSSVariable("--color-primary"));
   return (
     <View className="flex-row px-4 pt-2">
       <Pressable
         testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={t("activity.projectLabel", { name })}
+        accessibilityLabel={t("Project: {name}", { name })}
         accessibilityHint={hint}
         onPress={onPress}
         className="bg-card border-border min-h-11 max-w-full flex-row items-center gap-2 rounded-full border px-3.5 active:opacity-70"

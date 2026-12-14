@@ -9,7 +9,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { FeedList } from "../../../components/feed/FeedList";
@@ -23,15 +23,14 @@ function openPicker() {
 
 /** The button that names the feed's project and picks another. */
 function ProjectButton({ name }: { name: string }) {
-  const { t } = useTranslation();
   const [primary] = useCSSVariable(["--color-primary"]);
   return (
     <View className="flex-row px-4 pt-2 pb-1">
       <Pressable
         testID="activity-project"
         accessibilityRole="button"
-        accessibilityLabel={t("activity.projectLabel", { name })}
-        accessibilityHint={t("activity.pickHint")}
+        accessibilityLabel={t("Project: {name}", { name })}
+        accessibilityHint="Shows the activity of another project"
         onPress={openPicker}
         className="bg-card border-border max-w-full flex-row items-center gap-2 rounded-full border px-3.5 py-2 active:opacity-70"
       >
@@ -62,16 +61,13 @@ function ProjectFeed({ recent }: { recent: RecentProject }) {
 }
 
 function NoProject() {
-  const { t } = useTranslation();
   const muted = useCSSVariable("--color-muted-foreground");
   return (
     <View className="items-center gap-3 px-8 pt-24">
       <Ionicons name="time-outline" size={44} color={String(muted)} />
-      <Text className="text-foreground text-center text-lg font-semibold">
-        {t("activity.noProject")}
-      </Text>
+      <Text className="text-foreground text-center text-lg font-semibold">No project chosen</Text>
       <Text className="text-muted-foreground text-center text-base">
-        {t("activity.noProjectBody")}
+        Activity follows the project you open last. Choose one to see how it changed.
       </Text>
       <Pressable
         testID="activity-pick"
@@ -79,9 +75,7 @@ function NoProject() {
         onPress={openPicker}
         className="bg-primary mt-2 rounded-full px-5 py-3 active:opacity-80"
       >
-        <Text className="text-primary-foreground text-base font-semibold">
-          {t("activity.pick")}
-        </Text>
+        <Text className="text-primary-foreground text-base font-semibold">Choose a project</Text>
       </Pressable>
     </View>
   );

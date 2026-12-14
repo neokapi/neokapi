@@ -2,19 +2,18 @@
 // collection's items, the preview of a change to a pinned term, and the sheet
 // that picks the project.
 import { Stack } from "expo-router";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { tabRoot, useStackOptions } from "../../../components/stackOptions";
 
 export const unstable_settings = { anchor: "index" };
 
 export default function PinnedLayout() {
-  const { t } = useTranslation();
   return (
     <Stack screenOptions={useStackOptions()}>
-      <Stack.Screen name="index" options={{ ...tabRoot, title: t("pinned.title") }} />
+      <Stack.Screen name="index" options={{ ...tabRoot, title: t("Pinned") }} />
       <Stack.Screen name="[ws]/[project]/[cid]" options={{ title: "" }} />
-      <Stack.Screen name="[ws]/[project]/preview" options={{ title: t("pinned.preview.title") }} />
+      <Stack.Screen name="[ws]/[project]/preview" options={{ title: t("Preview a change") }} />
       <Stack.Screen
         name="pick"
         options={{

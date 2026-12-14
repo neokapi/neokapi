@@ -1514,8 +1514,50 @@ EMAILS_EXTRACT_SRC        := --src "src/*.tsx" --ignore "src/*.stories.tsx" --ig
 LANDING_EXTRACT_SRC       := --src "src/**/*.{tsx,jsx}"
 # The mobile app moves off react-i18next a few screens at a time (#4364). A
 # screen is listed here when it moves, so the catalog holds the strings the
-# Metro transform looks up and none that the app still reads by key.
-BOWRAIN_MOBILE_EXTRACT_SRC := --src "src/app/sign-in.tsx" --src "src/app/server.tsx"
+# Metro transform looks up and none that the app still reads by key. Each
+# entry is a glob: an Expo Router segment such as [ws] is spelled [[]ws[]],
+# since a bare [ws] is a character class and matches no file.
+BOWRAIN_MOBILE_EXTRACT_SRC := \
+	--src "src/app/(tabs)/(home)/[[]ws[]]/index.tsx" \
+	--src "src/app/(tabs)/(home)/_layout.tsx" \
+	--src "src/app/(tabs)/(home)/workspaces.tsx" \
+	--src "src/app/(tabs)/_layout.tsx" \
+	--src "src/app/(tabs)/activity/_layout.tsx" \
+	--src "src/app/(tabs)/activity/index.tsx" \
+	--src "src/app/(tabs)/activity/pick.tsx" \
+	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/document.tsx" \
+	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/period.tsx" \
+	--src "src/app/(tabs)/explore/_layout.tsx" \
+	--src "src/app/(tabs)/explore/pick.tsx" \
+	--src "src/app/(tabs)/pinned/[[]ws[]]/[[]project[]]/preview.tsx" \
+	--src "src/app/(tabs)/pinned/_layout.tsx" \
+	--src "src/app/(tabs)/pinned/index.tsx" \
+	--src "src/app/(tabs)/pinned/pick.tsx" \
+	--src "src/app/(tabs)/review/[[]ws[]]/[[]project[]]/[[]locale[]].tsx" \
+	--src "src/app/(tabs)/review/_layout.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/page.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/pin.tsx" \
+	--src "src/app/_layout.tsx" \
+	--src "src/app/account/name.tsx" \
+	--src "src/app/review-languages.tsx" \
+	--src "src/app/server.tsx" \
+	--src "src/app/sign-in.tsx" \
+	--src "src/components/ActionBar.tsx" \
+	--src "src/components/ContextSession.tsx" \
+	--src "src/components/List.tsx" \
+	--src "src/components/ProjectPicker.tsx" \
+	--src "src/components/RetryButton.tsx" \
+	--src "src/components/RuleExamples.tsx" \
+	--src "src/components/RunEditor.tsx" \
+	--src "src/components/SwipeCard.tsx" \
+	--src "src/components/UpdateBanner.tsx" \
+	--src "src/components/explore/DocumentView.tsx" \
+	--src "src/components/explore/PinButton.tsx" \
+	--src "src/components/explore/ShareActions.tsx" \
+	--src "src/components/explore/TermPage.tsx" \
+	--src "src/components/feed/TouchedLink.tsx" \
+	--src "src/components/home/AccountButton.tsx" \
+	--src "src/components/home/parts.tsx"
 
 # A surface whose own wrapper components render translatable text carries a
 # componentMap in a neokapi-i18n.config.json, and *both* halves of the pipeline

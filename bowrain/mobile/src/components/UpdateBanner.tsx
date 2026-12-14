@@ -4,10 +4,8 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTranslation } from "react-i18next";
 
 export function UpdateBanner({ onRestart }: { onRestart: () => void }) {
-  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [hidden, setHidden] = useState(false);
   if (hidden) return null;
@@ -19,7 +17,9 @@ export function UpdateBanner({ onRestart }: { onRestart: () => void }) {
       style={{ top: insets.top + 8 }}
     >
       <View className="bg-foreground mx-4 flex-row items-center gap-2 rounded-2xl py-2 pr-2 pl-4">
-        <Text className="text-background flex-1 text-sm font-semibold">{t("update.ready")}</Text>
+        <Text className="text-background flex-1 text-sm font-semibold">
+          A new version is ready.
+        </Text>
         <Pressable
           testID="update-later"
           accessibilityRole="button"
@@ -27,17 +27,17 @@ export function UpdateBanner({ onRestart }: { onRestart: () => void }) {
           hitSlop={8}
           className="rounded-full px-3 py-2 active:opacity-70"
         >
-          <Text className="text-background/70 text-sm">{t("update.later")}</Text>
+          <Text className="text-background/70 text-sm">Later</Text>
         </Pressable>
         <Pressable
           testID="update-restart"
           accessibilityRole="button"
-          accessibilityHint={t("update.restartHint")}
+          accessibilityHint="Restarts the app into the new version. Nothing you did is lost."
           onPress={onRestart}
           hitSlop={8}
           className="bg-background rounded-full px-4 py-2 active:opacity-80"
         >
-          <Text className="text-foreground text-sm font-bold">{t("update.restart")}</Text>
+          <Text className="text-foreground text-sm font-bold">Restart</Text>
         </Pressable>
       </View>
     </View>
