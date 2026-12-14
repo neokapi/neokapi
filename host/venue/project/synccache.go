@@ -68,6 +68,13 @@ type SyncCache struct {
 	// feed.
 	Unwritten map[string][]HeldEdition `json:"unwritten,omitempty"`
 
+	// Pulled holds, per stream, the target files pulls wrote (PulledFile). The
+	// position says which translations were read, not that their files are
+	// still here. A file in this list that is gone from the checkout makes the
+	// next pull read the change feed from its start, so the file is written
+	// again.
+	Pulled map[string][]PulledFile `json:"pulled,omitempty"`
+
 	// GovernanceAgreed is the digest of the governance this checkout last
 	// agreed with the venue (core/projector.GovernanceDigest), and
 	// GovernanceHead the id of the venue's governance write that holds it. A

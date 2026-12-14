@@ -1348,6 +1348,13 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		// with nothing at all.
 		cursor = 0
 		c.refs.Reset(c.stream)
+	} else if gone := c.missingTargets(locales); cursor > 0 && len(gone) > 0 {
+		// The server sends a translation once, so a file deleted since the
+		// pull that wrote it is written again only from a read of the whole
+		// feed. The position stands: the feed is read to where it already is.
+		fmt.Fprintf(os.Stderr, "pull: %s (%s)%s is gone from this checkout; reading every translation again to write it\n",
+			termtext.Path(gone[0].File), termtext.Plain(gone[0].Language, 0), andOthers(len(gone)-1))
+		cursor = 0
 	}
 	from := cursor
 
@@ -1459,6 +1466,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 
 	// Group pulled blocks by item name.
 	filesWritten := 0
+	var pulled []bproject.PulledFile
 	itemsRetired := 0
 
 	// Track the failures that stop a pull. A translation the change service
@@ -1620,6 +1628,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 				}
 				if wrote {
 					filesWritten++
+					pulled = append(pulled, bproject.PulledFile{File: outPath, Item: itemName, Language: loc})
 				}
 			}
 		}
@@ -1656,6 +1665,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// position is, so a pull that cannot keep them leaves the saved position
 	// where it was.
 	c.cache.SetUnwritten(heldStream(c.stream), held.kept())
+	c.cache.RecordPulled(heldStream(c.stream), locales, pulled, from == 0)
 
 	// Everything the pull brought down is on disk and in the store, or kept
 	// for the next pull, so the project's ref may move: the position to what
