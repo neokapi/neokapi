@@ -32,7 +32,7 @@ import (
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -78,9 +78,9 @@ func StreamOf(recipe *Recipe) string {
 	return recipe.Server.Stream
 }
 
-// BowrainSourceConnector implements bowrainconn.SourceConnector for local bowrain-cli projects.
-// It communicates with a Bowrain server via REST API.
-type BowrainSourceConnector struct {
+// Connector implements venueconn.SourceConnector for a local project connected
+// to a venue. It talks to the venue server over its REST API.
+type Connector struct {
 	// app is the host whose project stores this connector reads and writes
 	// through. Decisions live in the working-set schema of the project's one
 	// store, and the App memoizes a single handle for it. So a
@@ -90,7 +90,7 @@ type BowrainSourceConnector struct {
 	app *host.App
 
 	project   *Project
-	client    *apiclient.BowrainClient
+	client    *apiclient.Client
 	formatReg *registry.FormatRegistry
 	cache     *SyncCache
 	stream    string // resolved stream name
@@ -151,7 +151,7 @@ type itemBlock struct {
 // decision staging through it. The App memoizes one handle per project root,
 // and a connector that opened its own would be a second connection pool on
 // `work/store.db` in the checkout's state directory.
-func NewSourceConnector(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry) (*BowrainSourceConnector, error) {
+func NewSourceConnector(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry) (*Connector, error) {
 	return NewSourceConnectorOnStream(ctx, app, project, formatReg, "")
 }
 
@@ -161,7 +161,7 @@ func NewSourceConnector(ctx context.Context, app *host.App, project *Project, fo
 // A caller that serves many requests, such as the plugin daemon, names the
 // stream here and sets each request's own with SetStream, so a checkout whose
 // stream cannot be resolved still serves a request that names one.
-func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry, stream string) (*BowrainSourceConnector, error) {
+func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry, stream string) (*Connector, error) {
 	recipe := project.Recipe
 	if !recipe.HasServer() {
 		return nil, fmt.Errorf("no server configuration in the kapi recipe (add a `%s:` block)", schema.VenueKey)
@@ -213,7 +213,7 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	// belonging to another server or project rather than reconciling it.
 	refs := refcache.Load(project.Layout, serverURL, projectID)
 
-	var client *apiclient.BowrainClient
+	var client *apiclient.Client
 	switch {
 	case cache.ClaimToken != "":
 		client = apiclient.NewClaimTokenClient(serverURL, projectID, cache.ClaimToken)
@@ -225,7 +225,7 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 		if authServer := config.NormalizeServerURL(authInfo.ServerURL); authServer != "" && authServer != serverURL {
 			return nil, fmt.Errorf("auth token is for %s but project points to %s", authServer, serverURL)
 		}
-		client = apiclient.NewWorkspaceBowrainClient(serverURL, workspace, projectID, authInfo.AccessToken)
+		client = apiclient.NewWorkspaceClient(serverURL, workspace, projectID, authInfo.AccessToken)
 		if authInfo.RefreshToken != "" {
 			client.SetRefreshToken(authInfo.RefreshToken, func(newAccess, newRefresh string) {
 				authInfo.AccessToken = newAccess
@@ -259,7 +259,7 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	stream = schema.NormalizeStreamName(stream)
 	client.SetStream(stream)
 
-	return &BowrainSourceConnector{
+	return &Connector{
 		app:       app,
 		project:   project,
 		client:    client,
@@ -273,13 +273,13 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	}, nil
 }
 
-// NewLocalConnector creates a BowrainSourceConnector for local-only operations
+// NewLocalConnector creates a Connector for local-only operations
 // (listing files, scanning blocks) without requiring a server connection. It
 // takes the same App for the same reason: local-only is about the server, not
 // about the project's store.
-func NewLocalConnector(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry) (*BowrainSourceConnector, error) {
+func NewLocalConnector(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry) (*Connector, error) {
 	cache := LoadSyncCache(project.Layout)
-	return &BowrainSourceConnector{
+	return &Connector{
 		app:       app,
 		project:   project,
 		formatReg: formatReg,
@@ -301,7 +301,7 @@ type FileInfo struct {
 // ListFiles scans all tracked files and returns per-file stats.
 // It uses scanLocalBlocks for block extraction and compares against the
 // sync cache for dirty detection. Results are sorted by path.
-func (c *BowrainSourceConnector) ListFiles(ctx context.Context, paths []string) ([]FileInfo, error) {
+func (c *Connector) ListFiles(ctx context.Context, paths []string) ([]FileInfo, error) {
 	_, blockMap, err := c.scanLocalBlocks(ctx, paths)
 	if err != nil {
 		return nil, err
@@ -341,26 +341,26 @@ func (c *BowrainSourceConnector) ListFiles(ctx context.Context, paths []string) 
 }
 
 // ID returns the connector identifier.
-func (c *BowrainSourceConnector) ID() string {
+func (c *Connector) ID() string {
 	return "bowrain-source"
 }
 
 // Name returns a human-readable name.
-func (c *BowrainSourceConnector) Name() string {
+func (c *Connector) Name() string {
 	return "Bowrain Local Source"
 }
 
 // Category returns the connector category.
-func (c *BowrainSourceConnector) Category() bowrainconn.Category {
-	return bowrainconn.CategoryFile
+func (c *Connector) Category() venueconn.Category {
+	return venueconn.CategoryFile
 }
 
 // Status reports the sync state.
-func (c *BowrainSourceConnector) Status(ctx context.Context) (*bowrainconn.SyncStatus, error) {
+func (c *Connector) Status(ctx context.Context) (*venueconn.SyncStatus, error) {
 	// Count local changes by scanning files and comparing to cache.
 	hashMap, blockMap, err := c.scanLocalBlocks(ctx, nil)
 	if err != nil {
-		return &bowrainconn.SyncStatus{
+		return &venueconn.SyncStatus{
 			ConnectorID: c.ID(),
 			Errors:      []string{err.Error()},
 		}, nil
@@ -397,7 +397,7 @@ func (c *BowrainSourceConnector) Status(ctx context.Context) (*bowrainconn.SyncS
 		}
 	}
 
-	return &bowrainconn.SyncStatus{
+	return &venueconn.SyncStatus{
 		ConnectorID: c.ID(),
 		LastSync:    c.cache.LastSync,
 		ItemCount:   totalBlocks,
@@ -458,7 +458,7 @@ func (d *Diff) HasChanges() bool {
 //
 // It also queries the server for the count of pending remote changes, mirroring
 // Status, so the caller can surface "remote changes available to pull".
-func (c *BowrainSourceConnector) Diff(ctx context.Context, paths []string) (*Diff, error) {
+func (c *Connector) Diff(ctx context.Context, paths []string) (*Diff, error) {
 	hashMap, blockMap, err := c.scanLocalBlocks(ctx, paths)
 	if err != nil {
 		return nil, err
@@ -582,7 +582,7 @@ func previewText(s string) string {
 }
 
 // Configure is a no-op for the Bowrain CLI source connector (configured via the kapi recipe).
-func (c *BowrainSourceConnector) Configure(config map[string]string) error {
+func (c *Connector) Configure(config map[string]string) error {
 	return nil
 }
 
@@ -591,7 +591,7 @@ func (c *BowrainSourceConnector) Configure(config map[string]string) error {
 // Both, always: they record two halves of one contact with the server, and
 // writing one without the other leaves a project claiming content the server
 // holds at a position the server never issued.
-func (c *BowrainSourceConnector) Close() error {
+func (c *Connector) Close() error {
 	return c.saveSyncStateOnClose()
 }
 
@@ -602,7 +602,7 @@ func (c *BowrainSourceConnector) Close() error {
 // during the same pull. So a concept pull folded into a block pull cannot be
 // silently overwritten by the connector's own deferred Close(). A later concept
 // push reloads this baseline to diff local terms edits against it.
-func (c *BowrainSourceConnector) SetConceptBaseline(b *bproject.ConceptBaseline) {
+func (c *Connector) SetConceptBaseline(b *bproject.ConceptBaseline) {
 	c.cache.ConceptBaseline = b
 	c.baselineSet = true
 }
@@ -615,7 +615,7 @@ func (c *BowrainSourceConnector) SetConceptBaseline(b *bproject.ConceptBaseline)
 // An empty component is not recorded. A server too old to publish a ref says
 // nothing about terminology, and storing that silence as "no terminology" would
 // turn an old server into a permanent divergence report.
-func (c *BowrainSourceConnector) ObserveTermsRef(component string) {
+func (c *Connector) ObserveTermsRef(component string) {
 	if component == "" {
 		return
 	}
@@ -636,7 +636,7 @@ func (c *BowrainSourceConnector) ObserveTermsRef(component string) {
 // when it answered that it has no such endpoint (404, 405), which is a server
 // older than the ref and not one that could not be reached. The status report
 // shows it rather than counts it could not take.
-func (c *BowrainSourceConnector) Governance(ctx context.Context) (observed ref.Ref, venue *ref.Ref, observedAt time.Time, unreached error) {
+func (c *Connector) Governance(ctx context.Context) (observed ref.Ref, venue *ref.Ref, observedAt time.Time, unreached error) {
 	observed = c.refs.Ref(c.stream)
 	observedAt = c.refs.ObservedAt
 	if c.client == nil {
@@ -662,21 +662,21 @@ func (c *BowrainSourceConnector) Governance(ctx context.Context) (observed ref.R
 // Leaving it unset pushes content only. That is not the same as pushing an
 // empty context: a push that declares nothing would read as a recipe whose
 // collections were all removed.
-func (c *BowrainSourceConnector) SetPushContext(p *apiclient.PushContext) {
+func (c *Connector) SetPushContext(p *apiclient.PushContext) {
 	c.pushContext = p
 }
 
 // SetPushParts sets the terminology edits and the context ledger objects the
 // next push carries beside its content. The venue applies them in the push's
 // transaction, so a push carrying them commits even when no content changed.
-func (c *BowrainSourceConnector) SetPushParts(terms *apiclient.TermsEdits, ledger []apiclient.ContextObjectWire) {
+func (c *Connector) SetPushParts(terms *apiclient.TermsEdits, ledger []apiclient.ContextObjectWire) {
 	c.pushTerms = terms
 	c.pushLedger = ledger
 }
 
 // pushPartsPending reports whether the next push carries terminology edits or
 // ledger objects.
-func (c *BowrainSourceConnector) pushPartsPending() bool {
+func (c *Connector) pushPartsPending() bool {
 	return !c.pushTerms.Empty() || len(c.pushLedger) > 0
 }
 
@@ -685,7 +685,7 @@ func (c *BowrainSourceConnector) pushPartsPending() bool {
 // the context fast path: an unedited recipe is not worth a round trip, but a
 // recipe that gained a collection or changed a voice must reach the server even
 // when not one block of content moved.
-func (c *BowrainSourceConnector) PushContextChanged() bool {
+func (c *Connector) PushContextChanged() bool {
 	if c.pushContext == nil {
 		return false
 	}
@@ -694,7 +694,7 @@ func (c *BowrainSourceConnector) PushContextChanged() bool {
 
 // GovernanceAgreement returns the governance this checkout last agreed with
 // the venue, as the sync cache records it.
-func (c *BowrainSourceConnector) GovernanceAgreement() host.GovernanceAgreement {
+func (c *Connector) GovernanceAgreement() host.GovernanceAgreement {
 	return host.GovernanceAgreement{Digest: c.cache.GovernanceAgreed, Head: c.cache.GovernanceHead}
 }
 
@@ -702,12 +702,12 @@ func (c *BowrainSourceConnector) GovernanceAgreement() host.GovernanceAgreement 
 // venue once it lands. written says the push carries a governance write,
 // which is agreed only once the venue confirms it applied the push. Nil
 // records nothing.
-func (c *BowrainSourceConnector) SetGovernanceAgreement(a *host.GovernanceAgreement, written bool) {
+func (c *Connector) SetGovernanceAgreement(a *host.GovernanceAgreement, written bool) {
 	c.governanceAgreement, c.governanceWritten = a, written
 }
 
 // Push sends source content from local files to Bowrain.
-func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.PushOptions) (*bowrainconn.PushResult, error) {
+func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venueconn.PushResult, error) {
 	// Scan local files and extract blocks and media grouped by item. A file
 	// the scan cannot read stops the push before anything is sent (scanLocal).
 	scan, err := c.scanLocal(ctx, opts.Paths)
@@ -870,7 +870,7 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 	sendWrites := len(writes) > 0
 
 	if opts.DryRun {
-		return &bowrainconn.PushResult{
+		return &venueconn.PushResult{
 			BlocksPushed: len(changed),
 			FilesScanned: len(hashMap),
 			WordCount:    pushWords,
@@ -890,7 +890,7 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 	// cannot make that comparison and does not pretend to: it stays additive.
 	if len(changed) == 0 && !venueHoldsMoreThan(serverTree, localTree, scope) &&
 		!c.PushContextChanged() && !sendRecord && !sendWrites && !c.pushPartsPending() {
-		return &bowrainconn.PushResult{FilesScanned: len(hashMap)}, nil
+		return &venueconn.PushResult{FilesScanned: len(hashMap)}, nil
 	}
 
 	// Generate per-item editor metadata (BlockIndex + PreviewHTML) for changed items.
@@ -984,13 +984,13 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 	// carried it. An unconfirmed ingest clears the fold, so the next push sends
 	// the record again rather than trusting a write that may not have landed.
 	if sendRecord {
-		if ingest == bowrainconn.IngestApplied {
+		if ingest == venueconn.IngestApplied {
 			c.cache.DecisionsSynced = decisionsHash
 		} else {
 			c.cache.DecisionsSynced = ""
 		}
 	}
-	c.noteWritesSent(blockMap, current, writes, ingest == bowrainconn.IngestApplied)
+	c.noteWritesSent(blockMap, current, writes, ingest == venueconn.IngestApplied)
 
 	// Update cache with per-file hashes.
 	for itemName, fileHashes := range hashMap {
@@ -1025,7 +1025,7 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 	}
 	// The governance this push agreed with the venue. A governance write is
 	// agreed only once the venue applied the push that carried it.
-	if a := c.governanceAgreement; a != nil && (!c.governanceWritten || ingest == bowrainconn.IngestApplied) {
+	if a := c.governanceAgreement; a != nil && (!c.governanceWritten || ingest == venueconn.IngestApplied) {
 		c.cache.GovernanceAgreed, c.cache.GovernanceHead = a.Digest, a.Head
 	}
 	c.cache.LastSync = time.Now().UTC()
@@ -1041,7 +1041,7 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 		return nil, err
 	}
 
-	return &bowrainconn.PushResult{
+	return &venueconn.PushResult{
 		BlocksPushed:          totalStored,
 		BlocksUploaded:        blocksUploaded,
 		ChunkCount:            chunkCount,
@@ -1075,14 +1075,14 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 // If the push committed nothing, retain the reference returned by negotiation.
 // It still describes the server and can initialize governance for a project
 // that has never pulled.
-func (c *BowrainSourceConnector) recordGovernanceAfterPush(ctx context.Context, pushID, ingest string, negotiated *ref.Ref) {
+func (c *Connector) recordGovernanceAfterPush(ctx context.Context, pushID, ingest string, negotiated *ref.Ref) {
 	if pushID == "" || pushID == apiclient.PushUnchanged {
 		if negotiated != nil {
 			c.refs.Observe(c.stream, *negotiated)
 		}
 		return
 	}
-	if c.client != nil && ingest == bowrainconn.IngestApplied {
+	if c.client != nil && ingest == venueconn.IngestApplied {
 		if current, err := c.client.Ref(ctx); err == nil {
 			c.refs.Record(c.stream, current)
 			return
@@ -1110,7 +1110,7 @@ const ingestConfirmWindow = 6 * time.Second
 // conflicting block. That client would then write the sync cache saying the
 // server holds it. The next push diffs against that cache, finds nothing to
 // send, and the content is stranded until someone runs --force.
-func (c *BowrainSourceConnector) confirmIngest(ctx context.Context, pushID string) (string, *venue.PushGovernance, venue.PushParts, error) {
+func (c *Connector) confirmIngest(ctx context.Context, pushID string) (string, *venue.PushGovernance, venue.PushParts, error) {
 	var none venue.PushParts
 	// The unchanged sentinel is the init fast path's: nothing was committed, so
 	// there is no job and nothing to confirm.
@@ -1127,7 +1127,7 @@ func (c *BowrainSourceConnector) confirmIngest(ctx context.Context, pushID strin
 		// reported as unknown rather than refused. The alternative is refusing
 		// pushes that worked.
 		if err != nil {
-			return bowrainconn.IngestUnknown, nil, none, nil //nolint:nilerr // an unaskable server is unknown, not failed
+			return venueconn.IngestUnknown, nil, none, nil //nolint:nilerr // an unaskable server is unknown, not failed
 		}
 		// The aggregate status is safe to read this way because the ingest job
 		// is the FIRST job created for a push id. Convergence fans out
@@ -1147,7 +1147,7 @@ func (c *BowrainSourceConnector) confirmIngest(ctx context.Context, pushID strin
 					"the local sync record was left untouched so the next push sends this content again",
 				pushID, st.Failed)
 		case st.Completed > 0:
-			return bowrainconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft}, nil
+			return venueconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft}, nil
 		case st.Total == 0:
 			// No job exists for this push id. Either the deployment runs no
 			// worker or the job has not been recorded yet; keep waiting, and
@@ -1155,13 +1155,13 @@ func (c *BowrainSourceConnector) confirmIngest(ctx context.Context, pushID strin
 		}
 		if time.Now().After(deadline) {
 			if st.Total == 0 {
-				return bowrainconn.IngestUnknown, st.Governance, none, nil
+				return venueconn.IngestUnknown, st.Governance, none, nil
 			}
-			return bowrainconn.IngestQueued, st.Governance, none, nil
+			return venueconn.IngestQueued, st.Governance, none, nil
 		}
 		select {
 		case <-ctx.Done():
-			return bowrainconn.IngestUnknown, st.Governance, none, nil
+			return venueconn.IngestUnknown, st.Governance, none, nil
 		case <-time.After(interval):
 		}
 		if interval < time.Second {
@@ -1179,7 +1179,7 @@ func (c *BowrainSourceConnector) confirmIngest(ctx context.Context, pushID strin
 // failed report the same "assets: 0" as a push with no images, and the reader
 // of the translated page finds the pictures missing with nothing in the
 // transcript to explain it.
-func (c *BowrainSourceConnector) pushAssets(
+func (c *Connector) pushAssets(
 	ctx context.Context,
 	mediaHashMap map[string]map[string]string,
 	mediaMap map[string][]*model.Media,
@@ -1291,7 +1291,7 @@ func uploadToSASURL(ctx context.Context, sasURL string, data []byte, contentType
 }
 
 // Pull retrieves translated content from Bowrain.
-func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.PullOptions) (*bowrainconn.PullResult, error) {
+func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venueconn.PullResult, error) {
 	// Refresh server metadata so we have up-to-date target locales.
 	c.fetchAndCacheMetadata(ctx)
 
@@ -1407,10 +1407,10 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	}
 
 	if opts.DryRun {
-		return &bowrainconn.PullResult{
+		return &venueconn.PullResult{
 			BlocksPulled: totalPulled,
 			LocalesCount: len(locales),
-			Level:        bowrainconn.LevelLive,
+			Level:        venueconn.LevelLive,
 		}, nil
 	}
 
@@ -1425,9 +1425,9 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 			slog.WarnContext(ctx, "the last known translations could not be read; the files keep what they hold", "path", lastKnown, "error", err)
 		}
 		if lk == nil {
-			return &bowrainconn.PullResult{
+			return &venueconn.PullResult{
 				LocalesCount: len(locales),
-				Level:        bowrainconn.LevelSource,
+				Level:        venueconn.LevelSource,
 				LevelReason:  fmt.Sprintf("the server could not be reached (%v), and no pull has recorded last known translations at %s", offline, lastKnown),
 			}, nil
 		}
@@ -1639,13 +1639,13 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	// so it moves nothing the checkout holds about it: not the position, not
 	// the translations kept for the next pull, not the last known file.
 	if offline != nil {
-		return &bowrainconn.PullResult{
+		return &venueconn.PullResult{
 			LocalesCount: len(locales),
 			FilesWritten: filesWritten,
 			ItemsRetired: itemsRetired,
 			Unwritten:    held.unwritten(),
 			Held:         held.gated(),
-			Level:        bowrainconn.LevelLastKnown,
+			Level:        venueconn.LevelLastKnown,
 			LevelReason: fmt.Sprintf("the server could not be reached (%v); wrote the translations of the last pull that reached it, at %s",
 				offline, lastKnownSaved.Format(time.RFC3339)),
 		}, nil
@@ -1700,7 +1700,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 		slog.WarnContext(ctx, "the last known translations could not be recorded", "path", lastKnown, "error", err)
 	}
 
-	return &bowrainconn.PullResult{
+	return &venueconn.PullResult{
 		BlocksPulled:         totalPulled,
 		LocalesCount:         len(locales),
 		FilesWritten:         filesWritten,
@@ -1712,14 +1712,14 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 		GovernanceDivergence: contextResult.DivergedDetail,
 		Unwritten:            held.unwritten(),
 		Held:                 held.gated(),
-		Level:                bowrainconn.LevelLive,
+		Level:                venueconn.LevelLive,
 	}, nil
 }
 
 // scanLocalBlocks walks local source files, reads them with format readers,
 // and extracts blocks grouped by item (file path relative to project root).
 // Returns itemName→(blockID→hash) and itemName→blocks.
-func (c *BowrainSourceConnector) scanLocalBlocks(ctx context.Context, paths []string) (map[string]map[string]string, map[string][]*model.Block, error) {
+func (c *Connector) scanLocalBlocks(ctx context.Context, paths []string) (map[string]map[string]string, map[string][]*model.Block, error) {
 	scan, err := c.scanLocal(ctx, paths)
 	if err != nil {
 		return nil, nil, err
@@ -1745,7 +1745,7 @@ type localScan struct {
 // contentPaths lists the project-relative source files the recipe's content
 // items match, in the recipe's order. A file two items match is listed once,
 // for the first of them.
-func (c *BowrainSourceConnector) contentPaths() []string {
+func (c *Connector) contentPaths() []string {
 	recipe := c.project.Recipe
 	seen := map[string]bool{}
 	var out []string
@@ -1775,7 +1775,7 @@ func (c *BowrainSourceConnector) contentPaths() []string {
 // there would go. That is what a bundle written in a schema newer than the
 // reader, a format whose plugin is not installed, or a file that no longer
 // parses would otherwise cost.
-func (c *BowrainSourceConnector) scanLocal(ctx context.Context, paths []string) (*localScan, error) {
+func (c *Connector) scanLocal(ctx context.Context, paths []string) (*localScan, error) {
 	scan := &localScan{
 		hashes:      map[string]map[string]string{},
 		blocks:      map[string][]*model.Block{},
@@ -1917,13 +1917,13 @@ var globEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`
 // (venue.SourceRevision). A push sends every basis it carries under it
 // (venue.Basis), and the transfer hash folds that revision, so a push takes it
 // under the same language.
-func (c *BowrainSourceConnector) sourceLanguage() model.LocaleID {
+func (c *Connector) sourceLanguage() model.LocaleID {
 	return model.LocaleID(host.ResolveSourceLocale("", c.project.Recipe.Defaults.SourceLanguage))
 }
 
 // detectFormat determines the format for a file: the format the claiming
 // content item declares (itemFor), or the registry when it declares none.
-func (c *BowrainSourceConnector) detectFormat(absPath string) string {
+func (c *Connector) detectFormat(absPath string) string {
 	if item := c.itemFor(absPath); item != nil {
 		if formatName := coreproj.ResolveFormat(formatNameOf(item.Format)); formatName != "" {
 			return formatName
@@ -1941,7 +1941,7 @@ func (c *BowrainSourceConnector) detectFormat(absPath string) string {
 // projectContext builds a framework ProjectContext over the connector's recipe,
 // which embeds the framework KapiProject, so content-aware format detection
 // resolves exactly as it does for kapi's own hosts.
-func (c *BowrainSourceConnector) projectContext() *coreproj.ProjectContext {
+func (c *Connector) projectContext() *coreproj.ProjectContext {
 	recipePath := filepath.Join(c.project.Root, coreproj.RecipeFileName)
 	return coreproj.NewProjectContext(&c.project.Recipe.KapiProject, recipePath)
 }
@@ -1951,7 +1951,7 @@ func (c *BowrainSourceConnector) projectContext() *coreproj.ProjectContext {
 // whose glob matches it and that is not declared for comments alone. When no
 // other matches, it is the first comments-only item. detectFormat and the reader and
 // writer configuration ask here. nil when nothing claims it.
-func (c *BowrainSourceConnector) itemFor(absPath string) *coreproj.ContentItem {
+func (c *Connector) itemFor(absPath string) *coreproj.ContentItem {
 	relPath, err := c.project.RelativePath(absPath)
 	if err != nil {
 		return nil
@@ -1985,13 +1985,13 @@ func (c *BowrainSourceConnector) itemFor(absPath string) *coreproj.ContentItem {
 // the identifiers and slugs of a CMS export. The server has no second chance to
 // tell content from identity, so it translates what it is given and the venue
 // writes the result back over the source's structure.
-func (c *BowrainSourceConnector) configureReaderFor(reader format.DataFormatReader, formatName, absPath string) error {
+func (c *Connector) configureReaderFor(reader format.DataFormatReader, formatName, absPath string) error {
 	return c.projectContext().ConfigureReaderFor(reader, formatName, c.itemFor(absPath))
 }
 
 // configureWriterFor is configureReaderFor's other half: the recipe's encoding
 // and serialization keys for the item that claims absPath.
-func (c *BowrainSourceConnector) configureWriterFor(writer format.DataFormatWriter, formatName, absPath string) error {
+func (c *Connector) configureWriterFor(writer format.DataFormatWriter, formatName, absPath string) error {
 	return c.projectContext().ConfigureWriterFor(writer, formatName, c.itemFor(absPath))
 }
 
@@ -2009,7 +2009,7 @@ func (c *BowrainSourceConnector) configureWriterFor(writer format.DataFormatWrit
 // scanned is the push's read of each item, with each block's key resolved.
 // The preview marks each block by that key, which the venue stores as the
 // block's source id, so a surface finds a stored block in the preview.
-func (c *BowrainSourceConnector) buildItemMeta(ctx context.Context, changed []itemBlock, scanned map[string][]*model.Block) []apiclient.ItemMeta {
+func (c *Connector) buildItemMeta(ctx context.Context, changed []itemBlock, scanned map[string][]*model.Block) []apiclient.ItemMeta {
 	// Collect unique item names that have changes.
 	seen := map[string]bool{}
 	var itemNames []string
@@ -2107,7 +2107,7 @@ func carryResolvedKeys(blocks, scanned []*model.Block) {
 }
 
 // readBlocks reads a file and extracts blocks using the format reader.
-func (c *BowrainSourceConnector) readBlocks(ctx context.Context, filePath, formatName string) ([]*model.Block, error) {
+func (c *Connector) readBlocks(ctx context.Context, filePath, formatName string) ([]*model.Block, error) {
 	blocks, _, err := c.readBlocksAndMedia(ctx, filePath, formatName)
 	return blocks, err
 }
@@ -2119,7 +2119,7 @@ func (c *BowrainSourceConnector) readBlocks(ctx context.Context, filePath, forma
 // than left pointing into a document that is about to close. That is the one
 // consumer that needs the bytes; everything else on the read path
 // keeps them in the container.
-func (c *BowrainSourceConnector) readBlocksAndMedia(ctx context.Context, filePath, formatName string) ([]*model.Block, []*model.Media, error) {
+func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName string) ([]*model.Block, []*model.Media, error) {
 	reader, err := c.formatReg.NewReader(registry.FormatID(formatName))
 	if err != nil {
 		return nil, nil, fmt.Errorf("create reader for %s: %w", formatName, err)
@@ -2231,7 +2231,7 @@ func reportUnaddressedBlocks(ids []string) {
 // An item the recipe claims without a target template resolves to "", and the
 // pull writes nothing for it. Naming no target makes content source-only: a run
 // reads and checks it, and a translation the server holds for it stays there.
-func (c *BowrainSourceConnector) resolveTargetPath(itemName, locale string) string {
+func (c *Connector) resolveTargetPath(itemName, locale string) string {
 	recipe := c.project.Recipe
 	srcLang := string(recipe.Defaults.SourceLanguage)
 
@@ -2321,7 +2321,7 @@ func targetMatchKey(name, sourceText string) string {
 // than an edition of its source (pullsAnEdition): it reads the source, gives
 // each block the runs targets holds for it, and writes the output file with
 // the writer the output path's format names.
-func (c *BowrainSourceConnector) writeTranslatedFile(ctx context.Context, sourcePath, outputPath, formatName, locale string, targets map[string][]model.Run, gate *pullGateFor, mediaReplacements ...MediaReplacement) error {
+func (c *Connector) writeTranslatedFile(ctx context.Context, sourcePath, outputPath, formatName, locale string, targets map[string][]model.Run, gate *pullGateFor, mediaReplacements ...MediaReplacement) error {
 	// Read source.
 	reader, err := c.formatReg.NewReader(registry.FormatID(formatName))
 	if err != nil {
@@ -2471,7 +2471,7 @@ func (c *BowrainSourceConnector) writeTranslatedFile(ctx context.Context, source
 // with the pull keeps it close to its use: an expired URL is a variant silently
 // missing from a written file, so the gap between minting and downloading is
 // the thing worth keeping short.
-func (c *BowrainSourceConnector) listMediaVariants(ctx context.Context, assets []apiclient.SyncMedia) (map[string][]apiclient.AssetVariantResponse, []error) {
+func (c *Connector) listMediaVariants(ctx context.Context, assets []apiclient.SyncMedia) (map[string][]apiclient.AssetVariantResponse, []error) {
 	if c.client == nil || len(assets) == 0 {
 		return nil, nil
 	}
@@ -2499,7 +2499,7 @@ func (c *BowrainSourceConnector) listMediaVariants(ctx context.Context, assets [
 // a written file cannot show you. The errors join the write failures, so the
 // cursor is held and the next pull tries again. An unreadable format has the
 // same contract.
-func (c *BowrainSourceConnector) fetchMediaReplacements(
+func (c *Connector) fetchMediaReplacements(
 	ctx context.Context,
 	assets []apiclient.SyncMedia,
 	variantsByAsset map[string][]apiclient.AssetVariantResponse,
@@ -2582,7 +2582,7 @@ func (c *BowrainSourceConnector) fetchMediaReplacements(
 
 // fetchAndCacheMetadata fetches project metadata from the server and caches it.
 // Errors are non-fatal, because metadata is best-effort.
-func (c *BowrainSourceConnector) fetchAndCacheMetadata(ctx context.Context) {
+func (c *Connector) fetchAndCacheMetadata(ctx context.Context) {
 	if c.client == nil {
 		return
 	}
@@ -2600,7 +2600,7 @@ func (c *BowrainSourceConnector) fetchAndCacheMetadata(ctx context.Context) {
 
 // ServerTargetLocales returns target locales from the server cache.
 // Returns nil if no cached metadata is available.
-func (c *BowrainSourceConnector) ServerTargetLocales() []model.LocaleID {
+func (c *Connector) ServerTargetLocales() []model.LocaleID {
 	if c.cache.ServerMeta == nil || len(c.cache.ServerMeta.TargetLanguages) == 0 {
 		return nil
 	}
@@ -2626,7 +2626,7 @@ func (c *BowrainSourceConnector) ServerTargetLocales() []model.LocaleID {
 // push safe by construction rather than by nobody looking. The files outside
 // it are out of scope by the same rule that governs the rest, and the venue
 // enforces it.
-func (c *BowrainSourceConnector) pushScope(paths []string) venue.Scope {
+func (c *Connector) pushScope(paths []string) venue.Scope {
 	recipe := c.project.Recipe
 	claims := c.commentsOnly()
 
@@ -2688,7 +2688,7 @@ type commentsOnlyClaims struct {
 // commentsOnly resolves the recipe's content and collects its comments-only
 // claims. A recipe that does not resolve collects none, and an item's own
 // `comments.only` still decides for it.
-func (c *BowrainSourceConnector) commentsOnly() commentsOnlyClaims {
+func (c *Connector) commentsOnly() commentsOnlyClaims {
 	claims := commentsOnlyClaims{items: map[[2]int]bool{}, files: map[string]bool{}}
 	resolved, err := c.projectContext().ResolveContent(c.formatReg)
 	if err != nil {
@@ -2750,7 +2750,7 @@ func venueHoldsMoreThan(serverTree *apiclient.TreeResponse, localTree venue.Tree
 	return false
 }
 
-func (c *BowrainSourceConnector) lookupCachedHashForItem(itemName, blockID string) (string, bool) {
+func (c *Connector) lookupCachedHashForItem(itemName, blockID string) (string, bool) {
 	fc, ok := c.cache.Files[itemName]
 	if !ok {
 		return "", false
@@ -2760,25 +2760,25 @@ func (c *BowrainSourceConnector) lookupCachedHashForItem(itemName, blockID strin
 }
 
 // Stream returns the resolved stream name for this connector.
-func (c *BowrainSourceConnector) Stream() string {
+func (c *Connector) Stream() string {
 	return c.stream
 }
 
 // SetStream overrides the resolved stream (e.g. from --stream flag).
-func (c *BowrainSourceConnector) SetStream(stream string) {
+func (c *Connector) SetStream(stream string) {
 	c.stream = schema.NormalizeStreamName(stream)
 	if c.client != nil {
 		c.client.SetStream(c.stream)
 	}
 }
 
-// Client returns the underlying BowrainClient for direct API calls (e.g. PushStatus).
-func (c *BowrainSourceConnector) Client() *apiclient.BowrainClient {
+// Client returns the underlying Client for direct API calls (e.g. PushStatus).
+func (c *Connector) Client() *apiclient.Client {
 	return c.client
 }
 
-// Ensure BowrainSourceConnector implements SourceConnector at compile time.
-var _ bowrainconn.SourceConnector = (*BowrainSourceConnector)(nil)
+// Ensure Connector implements SourceConnector at compile time.
+var _ venueconn.SourceConnector = (*Connector)(nil)
 
 // allScannedBlocks flattens a scan's per-item blocks into one slice, for the
 // facts a push declares about itself rather than about its payload.

@@ -21,7 +21,7 @@ import (
 // alone, and whose comments-only items claim the YAML files under config/ and
 // notes/. The comments-only collection is listed first when commentsFirst is
 // set.
-func claimOrderConnector(t *testing.T, commentsFirst bool) *BowrainSourceConnector {
+func claimOrderConnector(t *testing.T, commentsFirst bool) *Connector {
 	t.Helper()
 	only := coreproj.ContentComments{Declared: true, Only: true}
 	collections := []coreproj.Collection{

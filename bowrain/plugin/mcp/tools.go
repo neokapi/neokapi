@@ -21,7 +21,7 @@ import (
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/source"
@@ -305,7 +305,7 @@ func handleProjectPull(ctx context.Context, a *cli.App, input MCPPullInput) (*mc
 		locales[i] = model.LocaleID(l)
 	}
 
-	result, err := conn.Pull(ctx, bowrainconn.PullOptions{
+	result, err := conn.Pull(ctx, venueconn.PullOptions{
 		Locales: locales,
 		Force:   input.Force,
 		DryRun:  input.DryRun,

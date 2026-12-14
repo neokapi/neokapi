@@ -322,7 +322,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 // recipe's post-pull automations. It returns the translations the project
 // could not take into their files. Those do not fail the pull: every other
 // one is written, and the result names the ones that were not.
-func pullServerResults(cmd *cobra.Command, proj *project.Project, conn *bconn.BowrainSourceConnector) ([]connector.UnwrittenEdition, error) {
+func pullServerResults(cmd *cobra.Command, proj *project.Project, conn *bconn.Connector) ([]connector.UnwrittenEdition, error) {
 	ctx := cmd.Context()
 	if !app.Quiet && !flagBool(cmd, "json") {
 		fmt.Fprintln(cmd.ErrOrStderr(), "Pulling results...")
@@ -358,7 +358,7 @@ func pullServerResults(cmd *cobra.Command, proj *project.Project, conn *bconn.Bo
 // landed is finished work. Under --fail-on-incomplete-watch it is not
 // (skipsPull): the caller asked for all of the run or nothing, so nothing is
 // written and the command fails.
-func concludeServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *apiclient.BowrainClient, run *apiclient.ConvergenceRun, acc *runAccumulator, watch watchOutcome, pull func() ([]connector.UnwrittenEdition, error)) error {
+func concludeServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *apiclient.Client, run *apiclient.ConvergenceRun, acc *runAccumulator, watch watchOutcome, pull func() ([]connector.UnwrittenEdition, error)) error {
 	var unwritten []connector.UnwrittenEdition
 	if !skipsPull(cmd, watch) {
 		var err error
@@ -407,7 +407,7 @@ func skipsPull(cmd *cobra.Command, watch watchOutcome) bool {
 // A watch that ended early is said when it ends, before the pull: as a
 // watch_ended record under --json, and on standard error in both modes, where
 // a person reading a log looks.
-func watchServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *apiclient.BowrainClient, run *apiclient.ConvergenceRun, acc *runAccumulator, timeout time.Duration) (watchOutcome, error) {
+func watchServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *apiclient.Client, run *apiclient.ConvergenceRun, acc *runAccumulator, timeout time.Duration) (watchOutcome, error) {
 	jsonOut := flagBool(cmd, "json")
 	quiet := app != nil && app.Quiet
 	stderr := cmd.ErrOrStderr()
@@ -595,7 +595,7 @@ const confirmAITokenThreshold = 50_000
 // and --json skip the prompt (assume yes), and a non-interactive terminal
 // without --yes proceeds rather than hanging CI. A best-effort estimate error
 // never blocks the run (the run itself is the source of truth).
-func confirmServerRun(cmd *cobra.Command, client *apiclient.BowrainClient, jsonOut bool) (bool, error) {
+func confirmServerRun(cmd *cobra.Command, client *apiclient.Client, jsonOut bool) (bool, error) {
 	stderr := cmd.ErrOrStderr()
 	est, err := client.EstimateConvergence(cmd.Context())
 	if err != nil {

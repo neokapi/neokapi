@@ -12,7 +12,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/ref/refcache"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 )
 
@@ -37,7 +37,7 @@ func (p *unwrittenProject) writeRefFile(t *testing.T, change func(*refcache.Cach
 }
 
 // loaded is a connector that read the checkout's state as it is now.
-func (p *unwrittenProject) loaded() *BowrainSourceConnector {
+func (p *unwrittenProject) loaded() *Connector {
 	return p.second(bproject.LoadSyncCache(p.conn.project.Layout))
 }
 
@@ -153,7 +153,7 @@ func TestPull_KeepsTheTermsIdentityAnotherConnectorRecorded(t *testing.T) {
 	older := p.loaded()
 
 	p.writeRefFile(t, func(f *refcache.Cache) { f.SetIdentity("main", ref.ComponentTerms, "newer") })
-	_, err := older.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err := older.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 
 	assert.Equal(t, "newer", p.refFile().Ref("main").Terms)
@@ -195,14 +195,14 @@ func TestSave_AnotherConnectorsRestartStands(t *testing.T) {
 	p := newUnwrittenProject(t)
 	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
 	p.cursor = 100
-	_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	_, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.Equal(t, int64(100), p.position())
 	older := p.loaded()
 
 	// The venue's feed is numbered again and ends at 50. A forced pull records it.
 	p.cursor = 50
-	_, err = p.conn.Pull(ctx, bowrainconn.PullOptions{Force: true})
+	_, err = p.conn.Pull(ctx, venueconn.PullOptions{Force: true})
 	require.NoError(t, err)
 	require.Equal(t, int64(50), p.position())
 
@@ -217,7 +217,7 @@ func TestSave_AnotherConnectorsRestartStands(t *testing.T) {
 	p.serve(t, "faq/en.json", map[string]string{"why": "Mais pourquoi ?"})
 	p.cursor = 60
 	p.asked = nil
-	res, err := p.loaded().Pull(ctx, bowrainconn.PullOptions{})
+	res, err := p.loaded().Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, []int64{50}, p.asked, "the next pull is asked from the restart's position")
 	assert.Equal(t, 1, res.BlocksPulled)
@@ -253,7 +253,7 @@ func TestClose_WritesNothingWhenNothingChanged(t *testing.T) {
 	ctx := context.Background()
 	p := newUnwrittenProject(t)
 	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
-	_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	_, err := p.conn.Pull(ctx, venueconn.PullOptions{})
 	require.NoError(t, err)
 	require.NoError(t, p.conn.saveSyncState(ctx), "the save a push makes")
 	// File times are coarse on some file systems: set them back so a write

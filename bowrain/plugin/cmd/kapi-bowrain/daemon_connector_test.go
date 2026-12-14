@@ -66,7 +66,7 @@ func TestDaemonPushNamesAMissingServerBlock(t *testing.T) {
 // checkout's branch.
 func TestDaemonTakesTheStreamFromTheProjectsCheckout(t *testing.T) {
 	daemonTestApp(t)
-	for _, key := range []string{"BOWRAIN_STREAM", "BOWRAIN_PROJECT_URL", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TRAVIS", "BUILDKITE"} {
+	for _, key := range []string{"KAPI_STREAM", "BOWRAIN_PROJECT_URL", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TRAVIS", "BUILDKITE"} {
 		t.Setenv(key, "")
 	}
 	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
@@ -139,7 +139,7 @@ func TestDaemonServesANamedStreamOnADetachedHEAD(t *testing.T) {
 func streamTestProject(t *testing.T) string {
 	t.Helper()
 	daemonTestApp(t)
-	for _, key := range []string{"BOWRAIN_STREAM", "BOWRAIN_PROJECT_URL", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TRAVIS", "BUILDKITE"} {
+	for _, key := range []string{"KAPI_STREAM", "BOWRAIN_PROJECT_URL", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TRAVIS", "BUILDKITE"} {
 		t.Setenv(key, "")
 	}
 	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")

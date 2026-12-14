@@ -13,5 +13,5 @@ import (
 // A push stages the context ledger of a project whose context is on Bowrain,
 // so the plugin binary has to carry the bowrain backend itself.
 func TestPluginRegistersBowrainContextBackend(t *testing.T) {
-	assert.True(t, host.HasContextRemote(project.ContextBackendBowrain))
+	assert.True(t, host.HasContextRemote(project.ContextBackendVenue))
 }

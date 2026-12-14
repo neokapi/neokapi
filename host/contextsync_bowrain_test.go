@@ -34,7 +34,7 @@ bowrain:
 `)
 	info, err := ResolveContextBackend(recipe)
 	require.NoError(t, err)
-	assert.Equal(t, project.ContextBackendBowrain, info.Kind)
+	assert.Equal(t, project.ContextBackendVenue, info.Kind)
 	assert.Equal(t, "recipe", info.From)
 	assert.Equal(t, "https://bowrain.example/acme/p123", info.Location)
 	require.NotNil(t, info.spec.Venue, "the opener reads the project from the resolved spec")
@@ -90,7 +90,7 @@ bowrain:
 // never the backend kind.
 func TestDescribeRemote_NamesBowrainForTheProduct(t *testing.T) {
 	assert.Equal(t, "Bowrain (https://bowrain.example/acme/p123)",
-		describeRemote(workspace.RemoteDescriptor{Kind: project.ContextBackendBowrain, Location: "https://bowrain.example/acme/p123"}))
+		describeRemote(workspace.RemoteDescriptor{Kind: project.ContextBackendVenue, Location: "https://bowrain.example/acme/p123"}))
 	assert.Equal(t, "folder the page's folder", describeRemote(workspace.RemoteDescriptor{Kind: "folder", Location: "the page's folder"}))
 }
 
@@ -107,9 +107,9 @@ bowrain:
 	app, _ := contextOpsApp(t)
 	res, err := app.Share(t.Context(), ShareRequest{Project: recipe, Status: true})
 	require.NoError(t, err)
-	assert.Equal(t, ShareRungBowrain, res.Rung)
+	assert.Equal(t, ShareRungVenue, res.Rung)
 	assert.Equal(t, "https://bowrain.example/acme/p123", res.Server)
 	require.NotNil(t, res.Backend)
-	assert.Equal(t, project.ContextBackendBowrain, res.Backend.Kind)
+	assert.Equal(t, project.ContextBackendVenue, res.Backend.Kind)
 	assert.Contains(t, shareText(t, res), "Managed on Bowrain · https://bowrain.example/acme/p123\n")
 }

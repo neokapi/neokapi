@@ -24,19 +24,19 @@ option go_package = "github.com/neokapi/neokapi/core/plugin/proto/v1;pluginv1";
 // right .kapi project. The daemon caches projects by their root path.
 service SourceConnectorService {
   // Status reports synchronization state (block counts, pending push/pull,
-  // last sync). Equivalent to bowrainconn.SourceConnector.Status.
+  // last sync). Equivalent to connector.SourceConnector.Status.
   rpc Status(StatusRequest) returns (StatusResponse);
 
   // ListFiles returns per-file stats (path, format, block count, dirty
-  // count). Equivalent to BowrainSourceConnector.ListFiles.
+  // count). Equivalent to source.Connector.ListFiles.
   rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
 
-  // Push uploads local changes to the Bowrain server. Equivalent to
-  // bowrainconn.SourceConnector.Push.
+  // Push uploads local changes to the venue server. Equivalent to
+  // venueconn.SourceConnector.Push.
   rpc Push(PushRequest) returns (PushResponse);
 
-  // Pull downloads translated content from the Bowrain server.
-  // Equivalent to bowrainconn.SourceConnector.Pull.
+  // Pull downloads translated content from the venue server.
+  // Equivalent to connector.SourceConnector.Pull.
   rpc Pull(PullRequest) returns (PullResponse);
 }
 

@@ -36,7 +36,7 @@ func TestConceptSync_DoNotTranslateTravelsGoverned(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	ctx := context.Background()
-	client := apiclient.NewWorkspaceBowrainClient(srv.URL, "acme", "proj1", "tok")
+	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	tb := newProjectTerms(t)
 
 	_, baseline, err := PullConcepts(ctx, client, tb, false)

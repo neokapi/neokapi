@@ -46,7 +46,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
 	"github.com/neokapi/neokapi/core/registry"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	cliconfig "github.com/neokapi/neokapi/host/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/schema"
@@ -186,7 +186,7 @@ type daemonService struct {
 
 type projectEntry struct {
 	project   *bproject.Project
-	connector *source.BowrainSourceConnector
+	connector *source.Connector
 	formatReg *registry.FormatRegistry
 	// connErr is why the server connector could not be built: no server in
 	// the recipe, no stream to take, auth for another server. connector is
@@ -341,7 +341,7 @@ func (d *daemonService) acquire(ctx context.Context, root, stream string) (req *
 
 // serverConnector is the request's connector for a route that needs the
 // server, or why it has none: no connection, or no stream to act on.
-func (r *projectRequest) serverConnector() (*source.BowrainSourceConnector, error) {
+func (r *projectRequest) serverConnector() (*source.Connector, error) {
 	conn, err := r.projectEntry.serverConnector()
 	if err != nil {
 		return nil, err
@@ -355,7 +355,7 @@ func (r *projectRequest) serverConnector() (*source.BowrainSourceConnector, erro
 // serverConnector is the entry's connector for a route that needs the server:
 // the reason it could not be built, rather than a local-only connector that
 // fails later with a message about a connection the recipe does name.
-func (e *projectEntry) serverConnector() (*source.BowrainSourceConnector, error) {
+func (e *projectEntry) serverConnector() (*source.Connector, error) {
 	if e.connErr != nil {
 		return nil, fmt.Errorf("connect to the server: %w", e.connErr)
 	}
@@ -512,7 +512,7 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	for _, l := range req.GetLocales() {
 		locales = append(locales, model.LocaleID(l))
 	}
-	res, err := conn.Pull(ctx, bowrainconn.PullOptions{
+	res, err := conn.Pull(ctx, venueconn.PullOptions{
 		Locales:   locales,
 		Force:     req.GetForce(),
 		DryRun:    req.GetDryRun(),
@@ -542,14 +542,14 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	if !req.GetListsUnwritten() {
 		// A kapi older than the field prints nothing of it, so the list goes
 		// to the daemon's standard error, which kapi shows.
-		bowrainconn.WriteUnwritten(os.Stderr, res.Unwritten)
-		bowrainconn.WriteHeld(os.Stderr, res.Held)
-		bowrainconn.WriteLevel(os.Stderr, res.Level, res.LevelReason)
+		venueconn.WriteUnwritten(os.Stderr, res.Unwritten)
+		venueconn.WriteHeld(os.Stderr, res.Held)
+		venueconn.WriteLevel(os.Stderr, res.Level, res.LevelReason)
 	}
 
 	// A pull that could not reach the server reads nothing more from it: the
 	// terminology waits for the next pull that reaches it.
-	if res.Level != bowrainconn.LevelLive {
+	if res.Level != venueconn.LevelLive {
 		return resp, nil
 	}
 

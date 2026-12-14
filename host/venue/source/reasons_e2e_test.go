@@ -19,7 +19,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 )
 
 // A reviewer rejects a server draft with reasons and a note. A checkout pulls
@@ -71,7 +71,7 @@ func TestRevisionE2E_RejectionReasonsSurviveAPullAndAPush(t *testing.T) {
 	require.Equal(t, "Too formal for a greeting.", rejected.Note)
 
 	// The checkout pulls the rejection, and its record holds the reasons.
-	_, err = c.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err = c.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	local, err := c.projectDecisions(context.Background())
 	require.NoError(t, err)

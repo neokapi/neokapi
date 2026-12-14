@@ -24,7 +24,7 @@ import (
 
 // committedProject writes a project's committed record and returns the
 // connector reading it.
-func committedProject(t *testing.T, a *host.App, units ...state.UnitState) (*BowrainSourceConnector, *state.WorkStore) {
+func committedProject(t *testing.T, a *host.App, units ...state.UnitState) (*Connector, *state.WorkStore) {
 	t.Helper()
 	c := newDecisionsConnector(t, a)
 	st, err := a.OpenProjectState(t.Context(), c.project.Root)
@@ -191,7 +191,7 @@ func TestRetireRefusedVerdicts_RestoresAKeptApproval(t *testing.T) {
 	}
 	// The project withdrew the approval: the ledger holds decisions only, so
 	// the unit is left with none.
-	withdrawnProject := func(t *testing.T, a *host.App) (*BowrainSourceConnector, *state.WorkStore) {
+	withdrawnProject := func(t *testing.T, a *host.App) (*Connector, *state.WorkStore) {
 		t.Helper()
 		c, st := committedProject(t, a, approved)
 		require.NoError(t, st.Delete(t.Context(), approved.Key()))

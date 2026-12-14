@@ -12,7 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/storage/filelock"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 )
@@ -40,7 +40,7 @@ func heldStream(stream string) string { return cmp.Or(stream, "main") }
 
 // lockSyncState takes the lock on the checkout's sync state and returns the
 // function that gives it back.
-func (c *BowrainSourceConnector) lockSyncState(ctx context.Context) (func(), error) {
+func (c *Connector) lockSyncState(ctx context.Context) (func(), error) {
 	return heldLock(filehome.Lock(ctx, bproject.SyncCachePathFor(c.project.Layout)))
 }
 
@@ -69,7 +69,7 @@ func heldLock(l *filelock.Lock, err error) (func(), error) {
 // them, and a pull reads them here first. The terms snapshot this connector
 // set is its own, because it belongs with the terms identity in the ref file.
 // Every field of the ref file is settled by its own rule (refcache.Merge).
-func (c *BowrainSourceConnector) readSyncState() {
+func (c *Connector) readSyncState() {
 	disk := bproject.LoadSyncCache(c.project.Layout)
 	merged := bproject.MergeSyncCache(c.cacheRead, c.cache, disk)
 	if c.baselineSet {
@@ -82,14 +82,14 @@ func (c *BowrainSourceConnector) readSyncState() {
 
 // noteCache records the sync cache as this connector holds it now, which is
 // what it has just read from the file or saved to it.
-func (c *BowrainSourceConnector) noteCache() {
+func (c *Connector) noteCache() {
 	c.cacheRead = c.cache.Clone()
 }
 
 // settleRefs replaces the refs this connector holds with the ones to save: a
 // field it did not change as the ref file holds it, and a field it changed by
 // that field's rule (refcache.Merge).
-func (c *BowrainSourceConnector) settleRefs() {
+func (c *Connector) settleRefs() {
 	if c.refs == nil {
 		return
 	}
@@ -100,12 +100,12 @@ func (c *BowrainSourceConnector) settleRefs() {
 
 // noteRefs records the refs as this connector holds them now, which is what
 // it has just read from the ref file or saved to it.
-func (c *BowrainSourceConnector) noteRefs() {
+func (c *Connector) noteRefs() {
 	c.refsRead = c.refs.Clone()
 }
 
 // saveSyncState saves the sync cache and the refs under the sync lock.
-func (c *BowrainSourceConnector) saveSyncState(ctx context.Context) error {
+func (c *Connector) saveSyncState(ctx context.Context) error {
 	unlock, err := c.lockSyncState(ctx)
 	if err != nil {
 		return err
@@ -119,7 +119,7 @@ func (c *BowrainSourceConnector) saveSyncState(ctx context.Context) error {
 // closeLockBound. A lock still held then is reported as a save that
 // did not happen: this connector's position is not recorded, so the next
 // pull or push starts from the position saved before it.
-func (c *BowrainSourceConnector) saveSyncStateOnClose() error {
+func (c *Connector) saveSyncStateOnClose() error {
 	unlock, err := heldLock(filehome.LockWithin(bproject.SyncCachePathFor(c.project.Layout), closeLockBound))
 	if errors.Is(err, filelock.ErrStillHeld) {
 		return fmt.Errorf("could not save the checkout's sync state: another kapi command held its lock for more than %s; "+
@@ -136,7 +136,7 @@ func (c *BowrainSourceConnector) saveSyncStateOnClose() error {
 // sync lock and is not a pull. It first brings this connector up to what the
 // files hold (readSyncState), so it saves what it changed and nothing it only
 // loaded.
-func (c *BowrainSourceConnector) saveLocked() error {
+func (c *Connector) saveLocked() error {
 	c.readSyncState()
 	if err := c.cache.Save(c.project.Layout); err != nil {
 		return fmt.Errorf("save sync cache: %w", err)
@@ -167,7 +167,7 @@ type heldEditions struct {
 	// it refused another translation of the file, and the file is missing.
 	// Each is written with the file once the refused one can be, so none is
 	// held.
-	withheld []bowrainconn.UnwrittenEdition
+	withheld []venueconn.UnwrittenEdition
 }
 
 // withhold reports the translation into locale of each block in keys as
@@ -185,7 +185,7 @@ func (h *heldEditions) withhold(keys []string, refused []refusedEdition, file, l
 		if slices.Contains(names, k) {
 			continue
 		}
-		h.withheld = append(h.withheld, bowrainconn.UnwrittenEdition{File: file, Block: k, Language: locale, Reason: reason})
+		h.withheld = append(h.withheld, venueconn.UnwrittenEdition{File: file, Block: k, Language: locale, Reason: reason})
 	}
 }
 
@@ -262,15 +262,15 @@ const lostReason = "; kept from an earlier pull without the block the server sen
 // file, block and language: the ones it refused, the ones it held and can no
 // longer try, and the other translations of a file it did not write. The ones
 // the pull gate held back are reported apart (gated).
-func (h *heldEditions) unwritten() []bowrainconn.UnwrittenEdition {
+func (h *heldEditions) unwritten() []venueconn.UnwrittenEdition {
 	out := slices.Clone(h.withheld)
 	for _, e := range h.refused {
 		if e.Rule == "" {
-			out = append(out, bowrainconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason})
+			out = append(out, venueconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason})
 		}
 	}
 	for _, e := range h.lost {
-		out = append(out, bowrainconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason + lostReason})
+		out = append(out, venueconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason + lostReason})
 	}
 	return sortedEditions(out)
 }
@@ -278,11 +278,11 @@ func (h *heldEditions) unwritten() []bowrainconn.UnwrittenEdition {
 // gated reports the translations the pull gate held back, in order of file,
 // block and language. Each is tried again on the next pull of its language,
 // and none makes the pull fail.
-func (h *heldEditions) gated() []bowrainconn.UnwrittenEdition {
-	var out []bowrainconn.UnwrittenEdition
+func (h *heldEditions) gated() []venueconn.UnwrittenEdition {
+	var out []venueconn.UnwrittenEdition
 	for _, e := range h.refused {
 		if e.Rule != "" {
-			out = append(out, bowrainconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason, Rule: e.Rule})
+			out = append(out, venueconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason, Rule: e.Rule})
 		}
 	}
 	return sortedEditions(out)
@@ -290,11 +290,11 @@ func (h *heldEditions) gated() []bowrainconn.UnwrittenEdition {
 
 // sortedEditions sorts out by file, block and language, and is nil when out
 // is empty.
-func sortedEditions(out []bowrainconn.UnwrittenEdition) []bowrainconn.UnwrittenEdition {
+func sortedEditions(out []venueconn.UnwrittenEdition) []venueconn.UnwrittenEdition {
 	if len(out) == 0 {
 		return nil
 	}
-	slices.SortFunc(out, func(a, b bowrainconn.UnwrittenEdition) int {
+	slices.SortFunc(out, func(a, b venueconn.UnwrittenEdition) int {
 		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Block, b.Block), cmp.Compare(a.Language, b.Language))
 	})
 	return out

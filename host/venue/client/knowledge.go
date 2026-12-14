@@ -21,7 +21,7 @@ import (
 // This file holds the read-only REST client for the brand knowledge graph
 // (Bowrain AD-021). The graph lives on the workspace content group
 // (/api/v1/:ws/...), not under a project, so every method here requires a
-// workspace-scoped client (NewWorkspaceBowrainClient). It mirrors the GET-with-
+// workspace-scoped client (NewWorkspaceClient). It mirrors the GET-with-
 // JSON-decode pattern of the rest of the client and lets kapi read the governed
 // vocabulary through the bowrain plugin — the concept pull folded into
 // `kapi pull`/`kapi sync` and the knowledge-graph MCP tools — so offline
@@ -355,7 +355,7 @@ type GraphParams struct {
 
 // ListConcepts searches the workspace's concepts, narrowing the page by the
 // optional facets in params (GET /api/v1/:ws/concepts).
-func (c *BowrainClient) ListConcepts(ctx context.Context, params ListConceptsParams) (*ConceptSearchResult, error) {
+func (c *Client) ListConcepts(ctx context.Context, params ListConceptsParams) (*ConceptSearchResult, error) {
 	q := url.Values{}
 	if params.Query != "" {
 		q.Set("q", params.Query)
@@ -397,7 +397,7 @@ func (c *BowrainClient) ListConcepts(ctx context.Context, params ListConceptsPar
 // ConceptStatusCounts returns the workspace's concept total and the number of
 // concepts carrying a term at each lifecycle status, from one grouped query
 // (GET /api/v1/:ws/concepts/status-counts).
-func (c *BowrainClient) ConceptStatusCounts(ctx context.Context) (*ConceptStatusCounts, error) {
+func (c *Client) ConceptStatusCounts(ctx context.Context) (*ConceptStatusCounts, error) {
 	var out ConceptStatusCounts
 	if err := c.getWorkspaceJSON(ctx, "/concepts/status-counts", nil, &out); err != nil {
 		return nil, err
@@ -407,7 +407,7 @@ func (c *BowrainClient) ConceptStatusCounts(ctx context.Context) (*ConceptStatus
 
 // ConceptLocaleCoverage returns per-locale concept coverage over every concept
 // in the workspace (GET /api/v1/:ws/concepts/locale-coverage).
-func (c *BowrainClient) ConceptLocaleCoverage(ctx context.Context) (*LocaleCoverageReport, error) {
+func (c *Client) ConceptLocaleCoverage(ctx context.Context) (*LocaleCoverageReport, error) {
 	var out LocaleCoverageReport
 	if err := c.getWorkspaceJSON(ctx, "/concepts/locale-coverage", nil, &out); err != nil {
 		return nil, err
@@ -417,7 +417,7 @@ func (c *BowrainClient) ConceptLocaleCoverage(ctx context.Context) (*LocaleCover
 
 // GetConceptStory returns a concept's merged chronological timeline
 // (GET /api/v1/:ws/concepts/:cid/story).
-func (c *BowrainClient) GetConceptStory(ctx context.Context, conceptID string) (*ConceptStory, error) {
+func (c *Client) GetConceptStory(ctx context.Context, conceptID string) (*ConceptStory, error) {
 	var out ConceptStory
 	if err := c.getWorkspaceJSON(ctx, "/concepts/"+url.PathEscape(conceptID)+"/story", nil, &out); err != nil {
 		return nil, err
@@ -430,7 +430,7 @@ func (c *BowrainClient) GetConceptStory(ctx context.Context, conceptID string) (
 // asOf (RFC3339) and market. It returns the framework's termtypes.ConceptRelation
 // directly so a `terms pull` caller can feed each value straight into
 // terms.Terminology.AddRelation.
-func (c *BowrainClient) ListConceptRelations(ctx context.Context, conceptID, asOf, market string) ([]termtypes.ConceptRelation, error) {
+func (c *Client) ListConceptRelations(ctx context.Context, conceptID, asOf, market string) ([]termtypes.ConceptRelation, error) {
 	q := url.Values{}
 	if asOf != "" {
 		q.Set("as_of", asOf)
@@ -447,7 +447,7 @@ func (c *BowrainClient) ListConceptRelations(ctx context.Context, conceptID, asO
 
 // GetGraph returns the concept graph as nodes and edges for a navigator canvas
 // (GET /api/v1/:ws/graph), scoped by the optional facets in params.
-func (c *BowrainClient) GetGraph(ctx context.Context, params GraphParams) (*GraphViz, error) {
+func (c *Client) GetGraph(ctx context.Context, params GraphParams) (*GraphViz, error) {
 	q := url.Values{}
 	if params.Focus != "" {
 		q.Set("focus", params.Focus)
@@ -476,7 +476,7 @@ func (c *BowrainClient) GetGraph(ctx context.Context, params GraphParams) (*Grap
 
 // ListChangesets lists the workspace's change-sets, newest first, optionally
 // filtered to a single status (GET /api/v1/:ws/changesets).
-func (c *BowrainClient) ListChangesets(ctx context.Context, status string) ([]ChangeSet, error) {
+func (c *Client) ListChangesets(ctx context.Context, status string) ([]ChangeSet, error) {
 	q := url.Values{}
 	if status != "" {
 		q.Set("status", status)
@@ -490,7 +490,7 @@ func (c *BowrainClient) ListChangesets(ctx context.Context, status string) ([]Ch
 
 // GetChangeset returns a change-set with its ops, reviews, and pilots
 // (GET /api/v1/:ws/changesets/:id).
-func (c *BowrainClient) GetChangeset(ctx context.Context, id string) (*ChangeSetDetail, error) {
+func (c *Client) GetChangeset(ctx context.Context, id string) (*ChangeSetDetail, error) {
 	var out ChangeSetDetail
 	if err := c.getWorkspaceJSON(ctx, "/changesets/"+url.PathEscape(id), nil, &out); err != nil {
 		return nil, err
@@ -500,7 +500,7 @@ func (c *BowrainClient) GetChangeset(ctx context.Context, id string) (*ChangeSet
 
 // ChangesetCounts returns the workspace's change-sets bucketed by lifecycle
 // status (GET /api/v1/:ws/changesets/counts).
-func (c *BowrainClient) ChangesetCounts(ctx context.Context) (*ChangeSetCounts, error) {
+func (c *Client) ChangesetCounts(ctx context.Context) (*ChangeSetCounts, error) {
 	var out ChangeSetCounts
 	if err := c.getWorkspaceJSON(ctx, "/changesets/counts", nil, &out); err != nil {
 		return nil, err
@@ -513,17 +513,17 @@ func (c *BowrainClient) ChangesetCounts(ctx context.Context) (*ChangeSetCounts, 
 // change-set answers from the summary computed at submit — totals only, with
 // Stored set and ComputedAt stamped. RefreshChangesetBlastRadius runs the live
 // walk instead, which is the only path carrying the breakdown and the samples.
-func (c *BowrainClient) GetChangesetBlastRadius(ctx context.Context, id string) (*ChangeSetImpact, error) {
+func (c *Client) GetChangesetBlastRadius(ctx context.Context, id string) (*ChangeSetImpact, error) {
 	return c.changesetBlastRadius(ctx, id, nil)
 }
 
 // RefreshChangesetBlastRadius walks a change-set's blast radius now, ignoring
 // any stored summary (GET .../blast-radius?fresh=1). Nothing is persisted.
-func (c *BowrainClient) RefreshChangesetBlastRadius(ctx context.Context, id string) (*ChangeSetImpact, error) {
+func (c *Client) RefreshChangesetBlastRadius(ctx context.Context, id string) (*ChangeSetImpact, error) {
 	return c.changesetBlastRadius(ctx, id, url.Values{"fresh": []string{"1"}})
 }
 
-func (c *BowrainClient) changesetBlastRadius(ctx context.Context, id string, q url.Values) (*ChangeSetImpact, error) {
+func (c *Client) changesetBlastRadius(ctx context.Context, id string, q url.Values) (*ChangeSetImpact, error) {
 	var out ChangeSetImpact
 	if err := c.getWorkspaceJSON(ctx, "/changesets/"+url.PathEscape(id)+"/blast-radius", q, &out); err != nil {
 		return nil, err
@@ -536,7 +536,7 @@ func (c *BowrainClient) changesetBlastRadius(ctx context.Context, id string, q u
 // check matchers raise under the live graph and under the graph the draft would
 // produce. No pilot need exist — a reviewer may ask what a draft would do to a
 // stream before binding it to one.
-func (c *BowrainClient) TrialFindings(ctx context.Context, id, projectID, stream string) (*TrialReport, error) {
+func (c *Client) TrialFindings(ctx context.Context, id, projectID, stream string) (*TrialReport, error) {
 	var out TrialReport
 	path := "/changesets/" + url.PathEscape(id) + "/pilots/" +
 		url.PathEscape(projectID) + "/" + url.PathEscape(stream) + "/findings"
@@ -665,7 +665,7 @@ type createChangeSetBody struct {
 
 // CreateConcept creates a concept through ordinary curation and returns the
 // stored concept (POST /api/v1/:ws/concepts).
-func (c *BowrainClient) CreateConcept(ctx context.Context, params CreateConceptParams) (*ConceptInfo, error) {
+func (c *Client) CreateConcept(ctx context.Context, params CreateConceptParams) (*ConceptInfo, error) {
 	var out ConceptInfo
 	if err := c.knowledgeWrite(ctx, http.MethodPost, "/concepts", params, &out); err != nil {
 		return nil, err
@@ -675,7 +675,7 @@ func (c *BowrainClient) CreateConcept(ctx context.Context, params CreateConceptP
 
 // UpdateConcept applies an ordinary concept edit (PUT /api/v1/:ws/concepts/:cid).
 // The server replies 204 No Content, so nothing is decoded.
-func (c *BowrainClient) UpdateConcept(ctx context.Context, conceptID string, params UpdateConceptParams) error {
+func (c *Client) UpdateConcept(ctx context.Context, conceptID string, params UpdateConceptParams) error {
 	return c.knowledgeWrite(ctx, http.MethodPut, "/concepts/"+url.PathEscape(conceptID), params, nil)
 }
 
@@ -684,13 +684,13 @@ func (c *BowrainClient) UpdateConcept(ctx context.Context, conceptID string, par
 // refuses this direct path with a 409 and a change-set hint; a concept-sync
 // push therefore deletes through a change-set rather than calling this. The
 // method is provided for completeness and mirrors the route.
-func (c *BowrainClient) DeleteConcept(ctx context.Context, conceptID string) error {
+func (c *Client) DeleteConcept(ctx context.Context, conceptID string) error {
 	return c.knowledgeWrite(ctx, http.MethodDelete, "/concepts/"+url.PathEscape(conceptID), nil, nil)
 }
 
 // AddRelation adds an ordinary typed relation from sourceID to params.TargetID
 // and returns the stored relation (POST /api/v1/:ws/concepts/:cid/relations).
-func (c *BowrainClient) AddRelation(ctx context.Context, sourceID string, params AddRelationParams) (*termtypes.ConceptRelation, error) {
+func (c *Client) AddRelation(ctx context.Context, sourceID string, params AddRelationParams) (*termtypes.ConceptRelation, error) {
 	var out termtypes.ConceptRelation
 	if err := c.knowledgeWrite(ctx, http.MethodPost, "/concepts/"+url.PathEscape(sourceID)+"/relations", params, &out); err != nil {
 		return nil, err
@@ -700,7 +700,7 @@ func (c *BowrainClient) AddRelation(ctx context.Context, sourceID string, params
 
 // RemoveRelation removes a relation by ID from a concept (DELETE
 // /api/v1/:ws/concepts/:cid/relations/:rid). The server replies 204.
-func (c *BowrainClient) RemoveRelation(ctx context.Context, sourceID, relationID string) error {
+func (c *Client) RemoveRelation(ctx context.Context, sourceID, relationID string) error {
 	return c.knowledgeWrite(ctx, http.MethodDelete,
 		"/concepts/"+url.PathEscape(sourceID)+"/relations/"+url.PathEscape(relationID), nil, nil)
 }
@@ -709,7 +709,7 @@ func (c *BowrainClient) RemoveRelation(ctx context.Context, sourceID, relationID
 // /api/v1/:ws/changesets). A non-empty origin marks an automated proposal:
 // the origin admits one open change-set, and submitting a new one supersedes
 // it (identical ops are idempotent — submit returns the open change-set).
-func (c *BowrainClient) CreateChangeset(ctx context.Context, name, description, origin string) (*ChangeSet, error) {
+func (c *Client) CreateChangeset(ctx context.Context, name, description, origin string) (*ChangeSet, error) {
 	var out ChangeSet
 	body := createChangeSetBody{Name: name, Description: description, Origin: origin}
 	if err := c.knowledgeWrite(ctx, http.MethodPost, "/changesets", body, &out); err != nil {
@@ -720,7 +720,7 @@ func (c *BowrainClient) CreateChangeset(ctx context.Context, name, description, 
 
 // AppendChangesetOp appends one validated op to a draft change-set and returns
 // the stored op (POST /api/v1/:ws/changesets/:id/ops).
-func (c *BowrainClient) AppendChangesetOp(ctx context.Context, changesetID string, op ChangeSetOpInput) (*ChangeSetOp, error) {
+func (c *Client) AppendChangesetOp(ctx context.Context, changesetID string, op ChangeSetOpInput) (*ChangeSetOp, error) {
 	var out ChangeSetOp
 	if err := c.knowledgeWrite(ctx, http.MethodPost, "/changesets/"+url.PathEscape(changesetID)+"/ops", op, &out); err != nil {
 		return nil, err
@@ -737,7 +737,7 @@ func (c *BowrainClient) AppendChangesetOp(ctx context.Context, changesetID strin
 // since makes the proposal a description of a state that no longer exists; the
 // server refuses it with a conflict rather than letting a reviewer approve it.
 // An empty value asserts nothing.
-func (c *BowrainClient) SubmitChangeset(ctx context.Context, changesetID, expectedTerms string) (*ChangeSet, error) {
+func (c *Client) SubmitChangeset(ctx context.Context, changesetID, expectedTerms string) (*ChangeSet, error) {
 	var out ChangeSet
 	path := "/changesets/" + url.PathEscape(changesetID) + "/submit"
 	if expectedTerms != "" {
@@ -760,9 +760,9 @@ func (c *BowrainClient) SubmitChangeset(ctx context.Context, changesetID, expect
 // none) and surfaces any other status as an error carrying the server body —
 // notably the 409 a governed edit draws on the direct path. It requires a
 // workspace-scoped client.
-func (c *BowrainClient) knowledgeWrite(ctx context.Context, method, path string, body, out any) error {
+func (c *Client) knowledgeWrite(ctx context.Context, method, path string, body, out any) error {
 	if c.workspace == "" {
-		return errors.New("knowledge graph requires a workspace-scoped client (use NewWorkspaceBowrainClient)")
+		return errors.New("knowledge graph requires a workspace-scoped client (use NewWorkspaceClient)")
 	}
 	u, err := url.Parse(c.wsPrefix() + path)
 	if err != nil {
@@ -811,16 +811,16 @@ func (c *BowrainClient) knowledgeWrite(ctx context.Context, method, path string,
 // wsPrefix returns the URL prefix for workspace content endpoints
 // (/api/v1/:ws). Unlike projectPrefix it carries no project segment — the
 // knowledge graph is workspace-scoped.
-func (c *BowrainClient) wsPrefix() string {
+func (c *Client) wsPrefix() string {
 	return fmt.Sprintf("%s/api/v1/%s", c.baseURL, url.PathEscape(c.workspace))
 }
 
 // getWorkspaceJSON issues a GET against a workspace-scoped path
 // (/api/v1/:ws/<path>) and decodes the JSON body into out. It requires a
 // workspace-scoped client — these surfaces sit above the project, not under it.
-func (c *BowrainClient) getWorkspaceJSON(ctx context.Context, path string, query url.Values, out any) error {
+func (c *Client) getWorkspaceJSON(ctx context.Context, path string, query url.Values, out any) error {
 	if c.workspace == "" {
-		return errors.New("workspace-scoped surface requires a workspace-scoped client (use NewWorkspaceBowrainClient)")
+		return errors.New("workspace-scoped surface requires a workspace-scoped client (use NewWorkspaceClient)")
 	}
 	u, err := url.Parse(c.wsPrefix() + path)
 	if err != nil {

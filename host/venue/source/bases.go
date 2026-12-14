@@ -21,7 +21,7 @@ import (
 
 // pushedSources finds the block a record names as the push reads it.
 type pushedSources struct {
-	c      *BowrainSourceConnector
+	c      *Connector
 	source model.LocaleID
 	// priors is the venue's tree the push resolved its blocks against, so an
 	// item read here for a record is keyed as the push keys it. Nil when the
@@ -44,7 +44,7 @@ type blockIndex struct {
 
 // pushedSources indexes the blocks the push scanned, under the key the venue
 // files each unit by and the key the block had before the push resolved it.
-func (c *BowrainSourceConnector) pushedSources(blockMap map[string][]*model.Block, local map[*model.Block]string, priors *host.Priors) *pushedSources {
+func (c *Connector) pushedSources(blockMap map[string][]*model.Block, local map[*model.Block]string, priors *host.Priors) *pushedSources {
 	s := &pushedSources{c: c, source: c.sourceLanguage(), priors: priors, items: map[string]blockIndex{}}
 	for item, blocks := range blockMap {
 		s.index(item, blocks, local)

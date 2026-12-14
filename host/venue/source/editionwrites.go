@@ -47,7 +47,7 @@ func localBlockKeys(blockMap map[string][]*model.Block) map[*model.Block]string 
 // finds, a translation the checkout no longer holds, and the document's own
 // edition are left out. A document whose translations cannot be read sends
 // none.
-func (c *BowrainSourceConnector) projectEditionWrites(ctx context.Context, blockMap map[string][]*model.Block, local map[*model.Block]string) ([]venue.EditionWrite, error) {
+func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[string][]*model.Block, local map[*model.Block]string) ([]venue.EditionWrite, error) {
 	if c.app == nil || len(blockMap) == 0 {
 		return nil, nil
 	}
@@ -142,7 +142,7 @@ func (c *BowrainSourceConnector) projectEditionWrites(ctx context.Context, block
 
 // unsentWrites returns the writes whose identity differs from what this
 // client last saw a venue apply for the same translation.
-func (c *BowrainSourceConnector) unsentWrites(writes []venue.EditionWrite) []venue.EditionWrite {
+func (c *Connector) unsentWrites(writes []venue.EditionWrite) []venue.EditionWrite {
 	var out []venue.EditionWrite
 	for _, w := range writes {
 		if c.cache.WritesSent[w.ItemName][w.Edition()] != w.Identity() {
@@ -156,7 +156,7 @@ func (c *BowrainSourceConnector) unsentWrites(writes []venue.EditionWrite) []ven
 // scanned item's record is the writes the push found for it, which forgets a
 // translation that has none any more. A push the venue did not confirm
 // forgets the writes it carried, so the next push sends them again.
-func (c *BowrainSourceConnector) noteWritesSent(blockMap map[string][]*model.Block, current, sent []venue.EditionWrite, applied bool) {
+func (c *Connector) noteWritesSent(blockMap map[string][]*model.Block, current, sent []venue.EditionWrite, applied bool) {
 	if !applied {
 		for _, w := range sent {
 			delete(c.cache.WritesSent[w.ItemName], w.Edition())

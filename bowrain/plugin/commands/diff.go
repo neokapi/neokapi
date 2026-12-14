@@ -47,7 +47,7 @@ func runDiff(cmd *cobra.Command, args []string) error {
 	// With a server: compute local deltas AND query the server for pending
 	// remote changes. Without a server: still compute local-vs-cache deltas
 	// so the command stays useful offline.
-	var conn *bconn.BowrainSourceConnector
+	var conn *bconn.Connector
 	if proj.Recipe.HasServer() {
 		conn, err = bconn.NewSourceConnector(cmd.Context(), app, proj, app.FormatReg)
 		if err != nil {

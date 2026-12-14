@@ -16,7 +16,7 @@ import (
 
 // newDecisionsConnector scaffolds a bare project and a local connector bound to
 // the given App, which is what reaches its store.
-func newDecisionsConnector(t *testing.T, a *host.App) *BowrainSourceConnector {
+func newDecisionsConnector(t *testing.T, a *host.App) *Connector {
 	t.Helper()
 	proj, err := bproject.InitProject(t.Context(), t.TempDir(), &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},

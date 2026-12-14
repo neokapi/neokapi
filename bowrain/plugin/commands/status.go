@@ -188,7 +188,7 @@ const timeRFC3339 = "2006-01-02T15:04:05Z07:00"
 
 // readLocalStanding fills in the counts a connector's status measures. The
 // push count compares this checkout with its sync cache, so it needs no server.
-func readLocalStanding(ctx context.Context, conn *bconn.BowrainSourceConnector, out *serverStatusJSON) {
+func readLocalStanding(ctx context.Context, conn *bconn.Connector, out *serverStatusJSON) {
 	status, err := conn.Status(ctx)
 	if err != nil {
 		return

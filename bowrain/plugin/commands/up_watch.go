@@ -66,7 +66,7 @@ func watchResult(err error) (watchOutcome, error) {
 // runStateNow re-reads the run so the record carries the state the server holds
 // rather than the last frame this client saw. It is bounded, and a failure
 // leaves the run as last seen and says so in the outcome.
-func runStateNow(ctx context.Context, client *apiclient.BowrainClient, run *apiclient.ConvergenceRun, watch *watchOutcome) *apiclient.ConvergenceRun {
+func runStateNow(ctx context.Context, client *apiclient.Client, run *apiclient.ConvergenceRun, watch *watchOutcome) *apiclient.ConvergenceRun {
 	if client == nil || run == nil {
 		return run
 	}

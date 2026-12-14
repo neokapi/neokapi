@@ -14,7 +14,7 @@ func TestContextBackendValidateTakesLocalAndBowrain(t *testing.T) {
 		nil,
 		{},
 		{Backend: ContextBackendLocal},
-		{Backend: ContextBackendBowrain},
+		{Backend: ContextBackendVenue},
 	} {
 		require.NoError(t, spec.Validate(), "%+v", spec)
 	}

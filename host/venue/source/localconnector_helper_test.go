@@ -10,7 +10,7 @@ import (
 )
 
 // mustLocalConnector is NewLocalConnector for a test, failing it on error.
-func mustLocalConnector(t *testing.T, app *host.App, proj *Project, reg *registry.FormatRegistry) *BowrainSourceConnector {
+func mustLocalConnector(t *testing.T, app *host.App, proj *Project, reg *registry.FormatRegistry) *Connector {
 	t.Helper()
 	conn, err := NewLocalConnector(t.Context(), app, proj, reg)
 	require.NoError(t, err)

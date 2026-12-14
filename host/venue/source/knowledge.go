@@ -33,7 +33,7 @@ var ErrNotWorkspaceClaimed = errors.New("project is not claimed into a workspace
 //
 // "Not claimed into a workspace" wraps ErrNotWorkspaceClaimed; everything else
 // is a plain error and callers must treat it as a failure.
-func NewKnowledgeClient(project *Project) (*apiclient.BowrainClient, error) {
+func NewKnowledgeClient(project *Project) (*apiclient.Client, error) {
 	recipe := project.Recipe
 	if !recipe.HasServer() {
 		return nil, fmt.Errorf("%w: no server configuration in the kapi recipe (add a `%s:` block)", ErrNotWorkspaceClaimed, schema.VenueKey)
@@ -62,7 +62,7 @@ func NewKnowledgeClient(project *Project) (*apiclient.BowrainClient, error) {
 		return nil, fmt.Errorf("auth token is for %s but project points to %s", authInfo.ServerURL, serverURL)
 	}
 
-	client := apiclient.NewWorkspaceBowrainClient(serverURL, workspace, projectID, authInfo.AccessToken)
+	client := apiclient.NewWorkspaceClient(serverURL, workspace, projectID, authInfo.AccessToken)
 	if authInfo.RefreshToken != "" {
 		client.SetRefreshToken(authInfo.RefreshToken, func(newAccess, newRefresh string) {
 			authInfo.AccessToken = newAccess

@@ -20,13 +20,13 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 // These tests drive a checkout against a live Bowrain server, worker and
 // PostgreSQL (the bowrain e2e stack at BOWRAIN_URL): the real change service,
-// a real flow, and BowrainSourceConnector's push and pull. The ARB catalog
+// a real flow, and Connector's push and pull. The ARB catalog
 // declares en and the recipe names en-US, so every basis the checkout records
 // is taken under another key than the one the server stamps.
 
@@ -136,7 +136,7 @@ func (s e2eSession) do(t *testing.T, req *http.Request) e2eResponse {
 //
 // Its pushes turn the server's own convergence off, so no draft the server
 // makes on its own lands between two steps of a test.
-func (s e2eSession) checkout(t *testing.T) *BowrainSourceConnector {
+func (s e2eSession) checkout(t *testing.T) *Connector {
 	t.Helper()
 	c := checkoutAt(t, s.url, "/"+s.ws+"/"+s.pid, s.pid, s.token, "en-US", map[string]string{
 		arbSource: `{"@@locale": "en", "greeting": "Hello {name}, read the guide", ` +
@@ -149,7 +149,7 @@ func (s e2eSession) checkout(t *testing.T) *BowrainSourceConnector {
 }
 
 // settle waits until the worker has applied the push pushID.
-func (s e2eSession) settle(t *testing.T, c *BowrainSourceConnector, pushID string) {
+func (s e2eSession) settle(t *testing.T, c *Connector, pushID string) {
 	t.Helper()
 	if pushID == "" || pushID == apiclient.PushUnchanged {
 		return
@@ -167,9 +167,9 @@ func (s e2eSession) settle(t *testing.T, c *BowrainSourceConnector, pushID strin
 
 // push pushes the checkout and requires the server to have applied it and
 // accepted every verdict it carried.
-func (s e2eSession) push(t *testing.T, c *BowrainSourceConnector) {
+func (s e2eSession) push(t *testing.T, c *Connector) {
 	t.Helper()
-	res, err := c.Push(context.Background(), bowrainconn.PushOptions{})
+	res, err := c.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	s.settle(t, c, res.PushID)
 	require.Nil(t, res.Governance, "the server accepted every verdict the push carried")
@@ -187,7 +187,7 @@ type platformUnit struct {
 	staleCount  int
 }
 
-func (s e2eSession) grade(t *testing.T, c *BowrainSourceConnector, key string) platformUnit {
+func (s e2eSession) grade(t *testing.T, c *Connector, key string) platformUnit {
 	t.Helper()
 	var u platformUnit
 	pr, err := c.client.Pull(context.Background(), 0, nil, 0)
@@ -281,7 +281,7 @@ func TestRevisionE2E_AServerDraftApprovedOnACheckoutIsCurrentOnTheServer(t *test
 	drafted := s.grade(t, c, "greeting")
 	require.Equal(t, model.TargetStatusDraft, drafted.rung, "the server holds its draft")
 
-	_, err := c.Pull(context.Background(), bowrainconn.PullOptions{})
+	_, err := c.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)
 	record := approveFrench(t, c, arbSource, "greeting")
 	assert.Equal(t, drafted.translation, record.Revision,

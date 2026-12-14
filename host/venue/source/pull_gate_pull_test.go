@@ -15,7 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/ref/refcache"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
@@ -69,7 +69,7 @@ const gateCatalog = `{
 // served.
 type gateProject struct {
 	root   string
-	conn   *BowrainSourceConnector
+	conn   *Connector
 	served []apiclient.SyncBlock
 	// down makes the server drop every pull without an answer; status
 	// makes it answer every pull with that status.
@@ -129,7 +129,7 @@ func newGateProject(t *testing.T) *gateProject {
 	require.NoError(t, err)
 	client := apiclient.NewProjectBearerClient(srv.URL, "proj123", "test-token")
 	client.SetStream("main")
-	p.conn = &BowrainSourceConnector{
+	p.conn = &Connector{
 		app: app, project: proj, client: client, formatReg: app.FormatReg,
 		cache: bproject.LoadSyncCache(proj.Layout), refs: refcache.Load(proj.Layout, config.NormalizeServerURL(srv.URL), "proj123"),
 		stream: "main", maxBatch: 1000,
@@ -195,7 +195,7 @@ func TestPull_GateHoldsBackAnUnsoundTranslation(t *testing.T) {
 		"done":  {model.TextR("Ferdig")},
 	})
 
-	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{Locales: []model.LocaleID{"nb"}})
+	res, err := p.conn.Pull(ctx, venueconn.PullOptions{Locales: []model.LocaleID{"nb"}})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"saved": "Saved to {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"),
 		"the held translation is not written and its source is used; the sound one is written")
@@ -206,10 +206,10 @@ func TestPull_GateHoldsBackAnUnsoundTranslation(t *testing.T) {
 	assert.Equal(t, "nb", res.Held[0].Language)
 	assert.Equal(t, gatePlaceholders, res.Held[0].Rule)
 	assert.Contains(t, res.Held[0].Reason, "{path}")
-	require.NoError(t, bowrainconn.UnwrittenError(res.Unwritten, true), "a held translation never fails a pull")
+	require.NoError(t, venueconn.UnwrittenError(res.Unwritten, true), "a held translation never fails a pull")
 
 	t.Run("the next pull reports it again", func(t *testing.T) {
-		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{Locales: []model.LocaleID{"nb"}})
+		res, err := p.conn.Pull(ctx, venueconn.PullOptions{Locales: []model.LocaleID{"nb"}})
 		require.NoError(t, err)
 		require.Len(t, res.Held, 1)
 		assert.Equal(t, "saved", res.Held[0].Block)
@@ -230,7 +230,7 @@ func TestPull_GateHoldsATranslationOfAnotherSource(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(p.root, "msgs", "en.json"),
 		[]byte(`{"saved": "Stored at {path}", "done": "Done"}`+"\n"), 0o644))
 
-	res, err := p.conn.Pull(context.Background(), bowrainconn.PullOptions{Locales: []model.LocaleID{"nb"}})
+	res, err := p.conn.Pull(context.Background(), venueconn.PullOptions{Locales: []model.LocaleID{"nb"}})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"saved": "Stored at {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
 	require.Len(t, res.Held, 1)
@@ -250,7 +250,7 @@ func TestPull_GateWritesAPluralMadeOverAFlatPlaceholder(t *testing.T) {
 	}}}}
 	p.serve(t, "app/i18n/Files.kbf.json", "kbf", "nb", map[string][]model.Run{" files": made})
 
-	res, err := p.conn.Pull(context.Background(), bowrainconn.PullOptions{Locales: []model.LocaleID{"nb"}})
+	res, err := p.conn.Pull(context.Background(), venueconn.PullOptions{Locales: []model.LocaleID{"nb"}})
 	require.NoError(t, err)
 	assert.Empty(t, res.Held)
 	assert.Empty(t, res.Unwritten)
@@ -272,7 +272,7 @@ func TestPull_GateWritesAJapanesePluralOfOtherAlone(t *testing.T) {
 	}}}}
 	p.serve(t, "app/i18n/Files.kbf.json", "kbf", "ja", map[string][]model.Run{" items": other})
 
-	res, err := p.conn.Pull(context.Background(), bowrainconn.PullOptions{Locales: []model.LocaleID{"ja"}})
+	res, err := p.conn.Pull(context.Background(), venueconn.PullOptions{Locales: []model.LocaleID{"ja"}})
 	require.NoError(t, err)
 	assert.Empty(t, res.Held)
 	assert.Empty(t, res.Unwritten)

@@ -52,7 +52,7 @@ func blockWithHeavyPayload(id string, payloadBytes int) *model.Block {
 // collectUploadedChunks runs Push against a test server that records every
 // uploaded chunk body and the proto SyncChunk it decodes to. needed lists the
 // block IDs the server asks for (all, here).
-func collectUploadedChunks(t *testing.T, c *BowrainClient, blocksByItem map[string][]*model.Block, items []ItemMeta) (bodies [][]byte, chunks []*pb.SyncChunk) {
+func collectUploadedChunks(t *testing.T, c *Client, blocksByItem map[string][]*model.Block, items []ItemMeta) (bodies [][]byte, chunks []*pb.SyncChunk) {
 	t.Helper()
 
 	// Server asks for every block of every item.

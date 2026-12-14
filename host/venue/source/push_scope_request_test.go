@@ -22,7 +22,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
@@ -104,7 +104,7 @@ func newScopeServer(t *testing.T, projectID string, stored []venue.TreeItem) *sc
 
 // scopeConnector is a project with one translated collection and one collection
 // declared for its comments alone, pointed at srv.
-func scopeConnector(t *testing.T, srv *httptest.Server, projectID string) *BowrainSourceConnector {
+func scopeConnector(t *testing.T, srv *httptest.Server, projectID string) *Connector {
 	t.Helper()
 	var only coreproj.ContentComments
 	require.NoError(t, yaml.Unmarshal([]byte("{only: true}"), &only))
@@ -130,7 +130,7 @@ func scopeConnector(t *testing.T, srv *httptest.Server, projectID string) *Bowra
 	}
 	client := apiclient.NewProjectBearerClient(srv.URL, projectID, "test-token")
 	client.SetStream("main")
-	conn := &BowrainSourceConnector{
+	conn := &Connector{
 		app:       testApp(t),
 		project:   proj,
 		client:    client,
@@ -150,7 +150,7 @@ func TestPushRequestDeclaresNoCommentsOnlyPattern(t *testing.T) {
 	srv := newScopeServer(t, "proj1", nil)
 	conn := scopeConnector(t, srv.Server, "proj1")
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 
 	require.NotEmpty(t, srv.treeScopes, "the push fetched the venue's tree")
@@ -175,7 +175,7 @@ func TestPushDeletesNothingUnderACommentsOnlyPattern(t *testing.T) {
 	})
 	conn := scopeConnector(t, srv.Server, "proj1")
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 
 	require.Len(t, srv.commits, 1, "the push committed")

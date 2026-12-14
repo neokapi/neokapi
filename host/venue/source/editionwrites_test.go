@@ -21,7 +21,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/venue"
-	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -41,7 +41,7 @@ func targetRev(text string) string {
 
 // applyFrench rewrites the French translation of the greeting through the
 // change service, as a person's kapi apply does.
-func applyFrench(t *testing.T, c *BowrainSourceConnector, text string) {
+func applyFrench(t *testing.T, c *Connector, text string) {
 	t.Helper()
 	ctx := context.Background()
 	svc, err := c.app.ChangeService(ctx, host.ChangeServiceOptions{Project: c.project.RecipePath(), SourceLocale: "en"})
@@ -72,16 +72,16 @@ func TestPush_SendsTheEditionWritesUntilTheVenueAppliedThem(t *testing.T) {
 	conn := translatedCheckout(t, srv)
 	up(t, conn)
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 2, srv.writesSent, "the translations the run wrote go with the push")
 
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 2, srv.writesSent, "the venue applied them, and nothing moved")
 
 	applyFrench(t, conn, "Salut tout le monde")
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 3, srv.writesSent, "the write that changed goes again, alone")
 }
@@ -110,7 +110,7 @@ func TestPush_SendsTheWriteOfTheTranslationTheCheckoutHolds(t *testing.T) {
 	// git checkout A.
 	require.NoError(t, os.WriteFile(en, enA, 0o644))
 	require.NoError(t, os.WriteFile(fr, frA, 0o644))
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 
 	var greeting *venue.EditionWrite
@@ -131,7 +131,7 @@ func TestPush_SendsTheWriteOfTheTranslationTheCheckoutHolds(t *testing.T) {
 
 // translatedCheckout is a checkout of proj1 on srv whose English catalog a
 // pseudo-translation flow translates into French.
-func translatedCheckout(t *testing.T, srv *refServer) *BowrainSourceConnector {
+func translatedCheckout(t *testing.T, srv *refServer) *Connector {
 	t.Helper()
 	return checkoutOf(t, srv, "en",
 		map[string]string{"locales/en.json": `{"greeting": "Hello world", "farewell": "Goodbye now"}` + "\n"},
@@ -141,14 +141,14 @@ func translatedCheckout(t *testing.T, srv *refServer) *BowrainSourceConnector {
 // checkoutOf is a checkout of proj1 on srv, written in source, holding files
 // and claiming them by collections, which a pseudo-translation flow
 // translates into French.
-func checkoutOf(t *testing.T, srv *refServer, source model.LocaleID, files map[string]string, collections ...coreproj.Collection) *BowrainSourceConnector {
+func checkoutOf(t *testing.T, srv *refServer, source model.LocaleID, files map[string]string, collections ...coreproj.Collection) *Connector {
 	t.Helper()
 	return checkoutAt(t, srv.URL, "/projects/proj1", "proj1", "test-token", source, files, collections...)
 }
 
 // checkoutAt is checkoutOf for the project at serverURL+projectPath, whose id
 // is projectID, reached with token.
-func checkoutAt(t *testing.T, serverURL, projectPath, projectID, token string, source model.LocaleID, files map[string]string, collections ...coreproj.Collection) *BowrainSourceConnector {
+func checkoutAt(t *testing.T, serverURL, projectPath, projectID, token string, source model.LocaleID, files map[string]string, collections ...coreproj.Collection) *Connector {
 	t.Helper()
 	devenvtest.DataRoot(t)
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
@@ -181,7 +181,7 @@ func checkoutAt(t *testing.T, serverURL, projectPath, projectID, token string, s
 	a := testApp(t)
 	a.InitRegistries()
 	a.SourceLang = string(source)
-	return &BowrainSourceConnector{
+	return &Connector{
 		app: a, project: proj, client: client, formatReg: reg,
 		cache:  bproject.LoadSyncCache(proj.Layout),
 		refs:   refcache.Load(proj.Layout, config.NormalizeServerURL(serverURL), projectID),
@@ -190,7 +190,7 @@ func checkoutAt(t *testing.T, serverURL, projectPath, projectID, token string, s
 }
 
 // up runs one convergence pass on the checkout, as kapi up does.
-func up(t *testing.T, c *BowrainSourceConnector) {
+func up(t *testing.T, c *Connector) {
 	t.Helper()
 	cmd := host.NewEnvCommand(context.Background(), "up")
 	cmd.SetOut(io.Discard)
@@ -260,7 +260,7 @@ func TestPull_RecordsTheBasisTheVenueGaveATranslation(t *testing.T) {
 				assert.Empty(t, read.Editions["fr"].Basis, "the checkout knows no source it was made from")
 			}
 
-			_, err = conn.Push(ctx, bowrainconn.PushOptions{})
+			_, err = conn.Push(ctx, venueconn.PushOptions{})
 			require.NoError(t, err)
 			require.Len(t, srv.writes, 1)
 			w := srv.writes[0]
@@ -370,7 +370,7 @@ func TestPush_CarriesHowEachTranslationWasWritten(t *testing.T) {
 	conn := translatedCheckout(t, srv)
 	up(t, conn)
 
-	_, err := conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	require.Len(t, srv.writes, 2, "one write for each translation the run produced")
 	sources := map[string]string{"greeting": "Hello world", "farewell": "Goodbye now"}
@@ -408,7 +408,7 @@ func TestPush_CarriesHowEachTranslationWasWritten(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
 
-	_, err = conn.Push(context.Background(), bowrainconn.PushOptions{})
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 	require.NoError(t, err)
 	require.Len(t, srv.writes, 1, "the venue applied the other write, which has not changed")
 	var greeting *venue.EditionWrite

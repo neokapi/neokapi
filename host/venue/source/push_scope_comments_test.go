@@ -26,7 +26,7 @@ import (
 // format reads, and an item declaring `comments: true` over YAML files a reader
 // parses, each with one file on disk, and an item declared for its comments
 // alone whose files are all gone.
-func commentsFixture(t *testing.T) *BowrainSourceConnector {
+func commentsFixture(t *testing.T) *Connector {
 	t.Helper()
 	spelled := func(s string) coreproj.ContentComments {
 		var c coreproj.ContentComments

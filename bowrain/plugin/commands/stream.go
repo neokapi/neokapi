@@ -55,7 +55,7 @@ var streamStatusCmd = &cobra.Command{
 ahead it is of its base/parent, how many remote changes are available to pull,
 and how many local blocks are pending push.
 
-With no argument, the active stream (resolved from --stream, BOWRAIN_STREAM,
+With no argument, the active stream (resolved from --stream, KAPI_STREAM,
 the recipe, or the current git branch) is used.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: runStreamStatus,

@@ -57,7 +57,7 @@ type TreeResponse struct {
 // patterns match that no format reads, and as a query string that passes the
 // 8 KB URL limit of the CDN in front of a hosted server. A server that predates
 // the POST route answers 404 or 405, and the scope is then sent as a query.
-func (c *BowrainClient) Tree(ctx context.Context, scope venue.Scope) (*TreeResponse, error) {
+func (c *Client) Tree(ctx context.Context, scope venue.Scope) (*TreeResponse, error) {
 	if c == nil {
 		return nil, errNotConnected()
 	}
@@ -87,7 +87,7 @@ func (c *BowrainClient) Tree(ctx context.Context, scope venue.Scope) (*TreeRespo
 	return c.fetchTree(ctx, http.MethodGet, c.streamPrefix()+"/tree?"+q.Encode(), nil)
 }
 
-func (c *BowrainClient) fetchTree(ctx context.Context, method, endpoint string, body []byte) (*TreeResponse, error) {
+func (c *Client) fetchTree(ctx context.Context, method, endpoint string, body []byte) (*TreeResponse, error) {
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)

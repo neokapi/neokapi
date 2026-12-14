@@ -76,7 +76,7 @@ func TestShareView_NoPlaceStandsOnThisMac(t *testing.T) {
 	assert.Equal(t, host.ShareRungMachine, view.Rung)
 	assert.Equal(t, &ProjectSharing{Kind: project.ContextBackendLocal, From: "default", Workspace: location}, view.Sharing)
 	assert.Nil(t, view.Rules, "a tab with no checkout counts no rules")
-	assert.False(t, view.BowrainPlugin, "nothing connects a project from a tab with no checkout")
+	assert.False(t, view.VenuePlugin, "nothing connects a project from a tab with no checkout")
 
 	_, err = app.ShareView("no-such-tab")
 	require.EqualError(t, err, `project tab "no-such-tab" not found`)
@@ -140,7 +140,7 @@ func TestShareView_ConnectedToBowrain(t *testing.T) {
 
 	view, err := app.ShareView(tab)
 	require.NoError(t, err)
-	assert.Equal(t, host.ShareRungBowrain, view.Rung)
+	assert.Equal(t, host.ShareRungVenue, view.Rung)
 	assert.Equal(t, "https://app.bowrain.cloud/acme/help", view.Sharing.VenueURL)
 	assert.Equal(t, "app.bowrain.cloud", view.Sharing.VenueHost)
 }
