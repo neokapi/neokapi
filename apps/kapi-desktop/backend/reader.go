@@ -19,6 +19,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/change"
@@ -32,7 +34,7 @@ import (
 // readerRead is one read of a file for the Reader, with the fixes its
 // findings carry.
 type readerRead struct {
-	dto *screens.ReaderFileDTO
+	dto *screentypes.ReaderFileDTO
 	// fixes maps a finding's id to its fix, kapi.change/v1 JSON; order lists
 	// the fixable findings in file order.
 	fixes map[string]string
@@ -48,7 +50,7 @@ type readerRead struct {
 // each, and the rules the context answer for it holds. relPath is
 // project-relative, or absolute inside the project. A file the project keeps
 // a translation in is refused: the Reader reads the source.
-func (a *App) ReaderFile(tabID, relPath string) (*screens.ReaderFileDTO, error) {
+func (a *App) ReaderFile(tabID, relPath string) (*screentypes.ReaderFileDTO, error) {
 	r, err := a.readerRead(tabID, relPath)
 	if err != nil {
 		return nil, err
@@ -59,14 +61,14 @@ func (a *App) ReaderFile(tabID, relPath string) (*screens.ReaderFileDTO, error) 
 // FixFinding applies one finding's fix through the change service, as the
 // person using the desktop, and answers with the file read again. A refusal
 // is in the answer's Refused, with the service's reason, and changes nothing.
-func (a *App) FixFinding(tabID, relPath, findingID string) (*screens.ReaderFileDTO, error) {
+func (a *App) FixFinding(tabID, relPath, findingID string) (*screentypes.ReaderFileDTO, error) {
 	r, err := a.readerRead(tabID, relPath)
 	if err != nil {
 		return nil, err
 	}
 	if _, ok := r.fixes[findingID]; !ok {
 		if !r.holds(findingID) {
-			r.dto.Refused = []screens.ReaderRefusalDTO{{FindingID: findingID, Reason: "This finding is no longer reported."}}
+			r.dto.Refused = []screentypes.ReaderRefusalDTO{{FindingID: findingID, Reason: "This finding is no longer reported."}}
 			return r.dto, nil
 		}
 		return nil, fmt.Errorf("finding %s has no fix", findingID)
@@ -77,7 +79,7 @@ func (a *App) FixFinding(tabID, relPath, findingID string) (*screens.ReaderFileD
 // FixFile applies every fix the file's findings carry as one change set and
 // answers with the file read again. A fix the service refuses is set aside
 // with its reason, and the rest are applied without it.
-func (a *App) FixFile(tabID, relPath string) (*screens.ReaderFileDTO, error) {
+func (a *App) FixFile(tabID, relPath string) (*screentypes.ReaderFileDTO, error) {
 	r, err := a.readerRead(tabID, relPath)
 	if err != nil {
 		return nil, err
@@ -98,14 +100,14 @@ func (r *readerRead) holds(id string) bool {
 			}
 		}
 	}
-	return slices.ContainsFunc(r.dto.Document, func(f screens.ReaderFindingDTO) bool { return f.ID == id })
+	return slices.ContainsFunc(r.dto.Document, func(f screentypes.ReaderFindingDTO) bool { return f.ID == id })
 }
 
 // applyReaderFixes applies the fixes of ids, in that order, as one change set
 // through host.ApplyDocFixes, the function behind kapi fix: a fix the change
 // service refuses is set aside with its reason and the rest land without it.
 // It answers with the file read again.
-func (a *App) applyReaderFixes(tabID, relPath string, r *readerRead, ids []string, note string) (*screens.ReaderFileDTO, error) {
+func (a *App) applyReaderFixes(tabID, relPath string, r *readerRead, ids []string, note string) (*screentypes.ReaderFileDTO, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()
 	svc, err := a.changeServiceFor(ctx, tabID, nil)
@@ -136,9 +138,9 @@ func (a *App) applyReaderFixes(tabID, relPath string, r *readerRead, ids []strin
 	if err != nil {
 		return nil, err
 	}
-	refused := make([]screens.ReaderRefusalDTO, 0, len(res.Refused))
+	refused := make([]screentypes.ReaderRefusalDTO, 0, len(res.Refused))
 	for _, rf := range res.Refused {
-		refused = append(refused, screens.ReaderRefusalDTO{FindingID: rf.ID, Reason: rf.Message()})
+		refused = append(refused, screentypes.ReaderRefusalDTO{FindingID: rf.ID, Reason: rf.Message()})
 	}
 	wrote := res.Result != nil && res.Result.Status == change.SetApplied
 
@@ -201,17 +203,17 @@ func (a *App) readerRead(tabID, relPath string) (*readerRead, error) {
 	}
 
 	out := &readerRead{
-		dto: &screens.ReaderFileDTO{
+		dto: &screentypes.ReaderFileDTO{
 			Path:      rel,
 			Abs:       rf.Path,
 			Format:    rf.Format,
-			Blocks:    make([]screens.ReaderBlockDTO, 0, len(blocks)),
-			Document:  []screens.ReaderFindingDTO{},
+			Blocks:    make([]screentypes.ReaderBlockDTO, 0, len(blocks)),
+			Document:  []screentypes.ReaderFindingDTO{},
 			Findings:  len(findings),
 			Verdict:   res.Verdict,
-			Rules:     []screens.ReaderRuleDTO{},
+			Rules:     []screentypes.ReaderRuleDTO{},
 			Attention: []string{},
-			Refused:   []screens.ReaderRefusalDTO{},
+			Refused:   []screentypes.ReaderRefusalDTO{},
 		},
 		fixes: map[string]string{},
 		run:   res,
@@ -288,8 +290,8 @@ func spellingKey(form string) string { return screens.SpellingKey(form) }
 // to say and what not, and the wordings a rule elsewhere leaves correct here.
 // The notes established at the file follow, and last the suggestions not
 // already stated as a rule.
-func readerRules(ans *host.ContextAnswer) ([]screens.ReaderRuleDTO, int) {
-	out := []screens.ReaderRuleDTO{}
+func readerRules(ans *host.ContextAnswer) ([]screentypes.ReaderRuleDTO, int) {
+	out := []screentypes.ReaderRuleDTO{}
 	if ans == nil {
 		return out, 0
 	}
@@ -312,7 +314,7 @@ func readerRules(ans *host.ContextAnswer) ([]screens.ReaderRuleDTO, int) {
 		}))
 	}
 	for _, e := range ans.Elsewhere {
-		out = append(out, screens.ReaderRuleDTO{
+		out = append(out, screentypes.ReaderRuleDTO{
 			Kind:   "keep",
 			Rule:   strings.Join(e.Keep, ", ") + ", not " + e.Instead,
 			Status: "established",
@@ -320,14 +322,14 @@ func readerRules(ans *host.ContextAnswer) ([]screens.ReaderRuleDTO, int) {
 		})
 	}
 	for _, n := range ans.EstablishedNotes {
-		out = append(out, screens.ReaderRuleDTO{Kind: "note", Rule: n.Text, Status: n.Status, By: n.SuggestedBy, At: n.At})
+		out = append(out, screentypes.ReaderRuleDTO{Kind: "note", Rule: n.Text, Status: n.Status, By: n.SuggestedBy, At: n.At})
 	}
 	for _, s := range ans.Suggestions {
 		if s.Kind != "note" && avoided[host.FoldWording(s.Term)] &&
 			(s.Replacement == "" || said[host.FoldWording(s.Replacement)]) {
 			continue
 		}
-		row := screens.ReaderRuleDTO{Status: s.Status, By: s.SuggestedBy, At: s.At}
+		row := screentypes.ReaderRuleDTO{Status: s.Status, By: s.SuggestedBy, At: s.At}
 		switch {
 		case s.Kind == "note":
 			row.Kind, row.Rule = "note", s.Text

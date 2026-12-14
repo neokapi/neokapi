@@ -41,7 +41,7 @@ import * as workspace$0 from "../core/workspace/models.js";
 import * as output$0 from "./output/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as screens$0 from "./screens/models.js";
+import * as screentypes$0 from "./screens/screentypes/models.js";
 
 /**
  * AIModelOrigin says which layer supplied the effective value.
@@ -2019,7 +2019,7 @@ export class ContextDigest {
              * Conflicts need a person: two rules disagree, or the evidence turned
              * against a rule.
              * @member
-             * @type {screens$0.DigestConflict[]}
+             * @type {screentypes$0.DigestConflict[]}
              */
             this["conflicts"] = [];
         }
@@ -2028,7 +2028,7 @@ export class ContextDigest {
              * Established are the rules that came into force, newest first: every one
              * since the marker, then a few from before it.
              * @member
-             * @type {screens$0.DigestItem[]}
+             * @type {screentypes$0.DigestItem[]}
              */
             this["established"] = [];
         }
@@ -4821,9 +4821,9 @@ export class DigestDrift {
         if (!("rule" in $$source)) {
             /**
              * @member
-             * @type {screens$0.DigestItem}
+             * @type {screentypes$0.DigestItem}
              */
-            this["rule"] = (new screens$0.DigestItem());
+            this["rule"] = (new screentypes$0.DigestItem());
         }
         if (!("line" in $$source)) {
             /**
@@ -4891,7 +4891,7 @@ export class DigestGroup {
         if (!("items" in $$source)) {
             /**
              * @member
-             * @type {screens$0.DigestItem[]}
+             * @type {screentypes$0.DigestItem[]}
              */
             this["items"] = [];
         }
@@ -6155,9 +6155,9 @@ const $$createType50 = AtlasRecord.createFrom;
 const $$createType51 = $Create.Array($$createType50);
 const $$createType52 = AtlasEvent.createFrom;
 const $$createType53 = $Create.Array($$createType52);
-const $$createType54 = screens$0.DigestConflict.createFrom;
+const $$createType54 = screentypes$0.DigestConflict.createFrom;
 const $$createType55 = $Create.Array($$createType54);
-const $$createType56 = screens$0.DigestItem.createFrom;
+const $$createType56 = screentypes$0.DigestItem.createFrom;
 const $$createType57 = $Create.Array($$createType56);
 const $$createType58 = DigestTheme.createFrom;
 const $$createType59 = $Create.Array($$createType58);

@@ -10,21 +10,22 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/host"
-	"github.com/neokapi/neokapi/host/screens"
 )
 
 // KeptRules lists the rules in force in the project a tab holds that the
 // operation log records a keeper for, in the order `kapi rules list` prints
 // them. A folder without a kapi.yaml has none.
-func (a *App) KeptRules(tabID string) ([]screens.KeptRuleDTO, error) {
+func (a *App) KeptRules(tabID string) ([]screentypes.KeptRuleDTO, error) {
 	op, err := a.decideTab(tabID)
 	if err != nil {
 		return nil, err
 	}
-	out := []screens.KeptRuleDTO{}
+	out := []screentypes.KeptRuleDTO{}
 	if op.unsaved.Load() {
 		return out, nil
 	}
@@ -45,17 +46,17 @@ func (a *App) KeptRules(tabID string) ([]screens.KeptRuleDTO, error) {
 }
 
 // keptRuleDTO shapes one line that names its keeper.
-func keptRuleDTO(l host.RuleLine) (screens.KeptRuleDTO, bool) {
+func keptRuleDTO(l host.RuleLine) (screentypes.KeptRuleDTO, bool) {
 	who, at, ok := l.Kept()
 	if !ok || l.Group == host.RulesGroupSuggested {
-		return screens.KeptRuleDTO{}, false
+		return screentypes.KeptRuleDTO{}, false
 	}
 	// The keeper's phrase is the last of From; the rest say where the rule is held.
 	from := l.From
 	if len(from) > 0 {
 		from = from[:len(from)-1]
 	}
-	return screens.KeptRuleDTO{
+	return screentypes.KeptRuleDTO{
 		Kind:    keptRuleKind(l),
 		Rule:    l.Sentence,
 		From:    strings.Join(from, ", "),

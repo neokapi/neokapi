@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/labstack/echo/v5"
@@ -364,12 +366,12 @@ func assignmentOf(d rulesview.Decision, assigned map[string]platstore.ContextAss
 
 // assigneeOf is the member a question is assigned to, by name, and the
 // member's user id, which tells a reader the questions that are theirs.
-func (s *Server) assigneeOf(ctx context.Context, d rulesview.Decision, assigned map[string]platstore.ContextAssignment) (*screens.ContextActorDTO, string) {
+func (s *Server) assigneeOf(ctx context.Context, d rulesview.Decision, assigned map[string]platstore.ContextAssignment) (*screentypes.ContextActorDTO, string) {
 	a, ok := assignmentOf(d, assigned)
 	if !ok {
 		return nil, ""
 	}
-	who := screens.ContextActorDTO{Kind: string(optypes.ActorPerson), Name: s.displayName(ctx, a.Assignee)}
+	who := screentypes.ContextActorDTO{Kind: string(optypes.ActorPerson), Name: s.displayName(ctx, a.Assignee)}
 	return &who, a.Assignee
 }
 
@@ -453,7 +455,7 @@ func decideError(c *echo.Context, err error) error {
 }
 
 // HandleRulesDecideView answers GET /:ws/:id/rules/:ref/decide with every
-// question waiting for a decision (screens.RulesDecideViewDTO), each option
+// question waiting for a decision (screentypes.RulesDecideViewDTO), each option
 // counted over the stream's blocks.
 func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -472,10 +474,10 @@ func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	out := screens.RulesDecideViewDTO{
+	out := screentypes.RulesDecideViewDTO{
 		Project:     string(st.key),
 		ProjectName: st.project.Name,
-		Decisions:   []screens.RuleDecisionDTO{},
+		Decisions:   []screentypes.RuleDecisionDTO{},
 	}
 	out.Rules, out.Suggested, out.Narrowed = st.counts()
 	for _, d := range questions {
@@ -569,7 +571,7 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 	if !ok {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("no suggestion %s waits for a decision", contextop.ShortID(req.ID))})
 	}
-	out := screens.RuleDecideResultDTO{Answer: req.Answer}
+	out := screentypes.RuleDecideResultDTO{Answer: req.Answer}
 	var plan []contextop.Record
 	switch req.Answer {
 	case ruleAnswerLater:
@@ -707,8 +709,8 @@ type ruleAssignRequest struct {
 
 // ruleAssignment is what an assignment holds now.
 type ruleAssignment struct {
-	ID       string                   `json:"id"`
-	Assignee *screens.ContextActorDTO `json:"assignee"`
+	ID       string                       `json:"id"`
+	Assignee *screentypes.ContextActorDTO `json:"assignee"`
 	// AssigneeID is the assigned member's user id.
 	AssigneeID string `json:"assignee_id,omitempty"`
 }
@@ -783,7 +785,7 @@ func (s *Server) HandleAssignRule(c *echo.Context) error {
 }
 
 // HandleKeptRules answers GET /:ws/:id/rules/:ref/kept with every rule in
-// force the project's ledger holds (screens.KeptRuleDTO), newest first, each
+// force the project's ledger holds (screentypes.KeptRuleDTO), newest first, each
 // with who put it in force and when, as the member sees them.
 func (s *Server) HandleKeptRules(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -795,14 +797,14 @@ func (s *Server) HandleKeptRules(c *echo.Context) error {
 	}
 	acts := rulesview.Acts(st.records, st.byID)
 	type kept struct {
-		dto screens.KeptRuleDTO
+		dto screentypes.KeptRuleDTO
 		at  time.Time
 	}
 	var rules []kept
 	for _, r := range st.established() {
 		who, at := keptBy(r, acts[r.ID])
 		applies, _ := st.places.Applies(r.Scope)
-		rules = append(rules, kept{at: at, dto: screens.KeptRuleDTO{
+		rules = append(rules, kept{at: at, dto: screentypes.KeptRuleDTO{
 			Kind:    keptKind(r.Subject),
 			Rule:    rulesview.Sentence(r.Subject),
 			From:    keptFrom(r),
@@ -812,7 +814,7 @@ func (s *Server) HandleKeptRules(c *echo.Context) error {
 		}})
 	}
 	slices.SortStableFunc(rules, func(a, b kept) int { return b.at.Compare(a.at) })
-	out := make([]screens.KeptRuleDTO, 0, len(rules))
+	out := make([]screentypes.KeptRuleDTO, 0, len(rules))
 	for _, k := range rules {
 		out = append(out, k.dto)
 	}
@@ -845,7 +847,7 @@ func keptKind(s optypes.Subject) string {
 
 // keptFrom is where a rule in force is held besides the ledger: the
 // workspace, for a rule that holds across it. The server holds every other
-// rule in the ledger alone, which screens.KeptRuleDTO leaves empty.
+// rule in the ledger alone, which screentypes.KeptRuleDTO leaves empty.
 func keptFrom(r contextop.Record) string {
 	if r.Scope.Level == contextop.LevelWorkspace {
 		return "workspace"

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/labstack/echo/v5"
@@ -23,7 +25,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/host/screens"
 	"github.com/neokapi/neokapi/terms"
 )
 
@@ -183,7 +184,7 @@ func TestOverviewReaderParity(t *testing.T) {
 	// Before a project-wide check, the Overview counts no findings. A tally left
 	// by an item the stream no longer lists is not counted.
 	require.NoError(t, cs.PutItemCheckTally(t.Context(), platstore.ItemCheckTally{ProjectID: pid, ItemID: "deleted-item", Findings: 9}))
-	var before screens.OverviewSummaryDTO
+	var before screentypes.OverviewSummaryDTO
 	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, pid, "/map/main", nil, &before))
 	assert.Nil(t, before.Findings, "a project not checked yet counts no findings")
 	assert.Empty(t, before.CheckedAt)
@@ -197,27 +198,27 @@ func TestOverviewReaderParity(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, left, 4, "the check removes the tally of the item no longer listed")
 
-	var got screens.OverviewSummaryDTO
+	var got screentypes.OverviewSummaryDTO
 	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, pid, "/map/main", nil, &got))
 	assert.NotEmpty(t, got.CheckedAt, "the Overview reports when the check ran")
 	for _, row := range got.FileRows {
 		assert.Equal(t, row.Relative, row.Path, "the server knows a file by its item name")
 	}
-	var wantMap screens.OverviewSummaryDTO
+	var wantMap screentypes.OverviewSummaryDTO
 	readGolden(t, "overview-summary.json", &wantMap)
 	gotMap := got
 	gotMap.ProjectKey, gotMap.ReadAt, gotMap.CheckedAt = "", "", ""
-	gotMap.FileRows = make([]screens.OverviewFileDTO, len(got.FileRows))
+	gotMap.FileRows = make([]screentypes.OverviewFileDTO, len(got.FileRows))
 	for i, r := range got.FileRows {
 		r.Path = ""
 		gotMap.FileRows[i] = r
 	}
 	assertSameJSON(t, wantMap, gotMap, "the Overview")
 
-	var reader screens.ReaderFileDTO
+	var reader screentypes.ReaderFileDTO
 	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, pid,
 		"/reader/main?item="+url.QueryEscape("site/locales/en/child.json"), nil, &reader))
-	var wantReader screens.ReaderFileDTO
+	var wantReader screentypes.ReaderFileDTO
 	readGolden(t, "reader-file.json", &wantReader)
 	assert.Empty(t, reader.Abs)
 	assert.Empty(t, reader.Refused, "the Reader writes nothing")
@@ -415,12 +416,12 @@ func TestReaderFix_FilesASourceProposal(t *testing.T) {
 	require.NoError(t, srv.ContentStore.SetBlockOrder(ctx, p.ID, "main", "docs/a.md", []string{"a-1", "a-2"}))
 
 	item := "?item=" + url.QueryEscape("docs/a.md")
-	var r screens.ReaderFileDTO
+	var r screentypes.ReaderFileDTO
 	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, p.ID, "/reader/main"+item, nil, &r))
 	require.Equal(t, 3, r.Findings)
 	require.Equal(t, 2, r.Fixable)
 	assert.Equal(t, "failed", r.Verdict)
-	var fixable, unfixable screens.ReaderFindingDTO
+	var fixable, unfixable screentypes.ReaderFindingDTO
 	for _, b := range r.Blocks {
 		for _, f := range b.Findings {
 			switch {
@@ -457,7 +458,7 @@ func TestReaderFix_FilesASourceProposal(t *testing.T) {
 	assert.Equal(t, storedID["a-1"], proposal.BlockID)
 
 	// The block is as it was: the proposal waits for a source owner.
-	var again screens.ReaderFileDTO
+	var again screentypes.ReaderFileDTO
 	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, p.ID, "/reader/main"+item, nil, &again))
 	assert.Equal(t, 3, again.Findings)
 
@@ -530,7 +531,7 @@ func TestReaderFix_KeepsInlineCodesThroughApproval(t *testing.T) {
 	require.NoError(t, s.ContentStore.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: "ui.json", Format: "json", ItemType: "file"}))
 	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, p.ID, "main", "ui.json", []*model.Block{block}))
 
-	var r screens.ReaderFileDTO
+	var r screentypes.ReaderFileDTO
 	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, p.ID, "/reader/main?item=ui.json", nil, &r))
 	require.Equal(t, 1, r.Fixable)
 	var fixed ReaderFixResult

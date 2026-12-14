@@ -1,4 +1,4 @@
-package screens
+package screentypes
 
 // KeptRuleDTO is one rule in force and who kept it, a line of Kept by on the
 // Rules screen.

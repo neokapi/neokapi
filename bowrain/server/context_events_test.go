@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,7 +20,6 @@ import (
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/host/screens"
 )
 
 // contextEventsServer is the full server over PostgreSQL with the audit
@@ -193,9 +194,9 @@ func TestContextEvents_DecideIsRecorded_Postgres(t *testing.T) {
 	route := base + "/api/v1/test/" + pid + "/rules/main/decide"
 	status, body := rawRequest(t, http.MethodGet, route, token, nil)
 	require.Equal(t, http.StatusOK, status, string(body))
-	var view screens.RulesDecideViewDTO
+	var view screentypes.RulesDecideViewDTO
 	require.NoError(t, json.Unmarshal(body, &view))
-	var name, note, side screens.RuleDecisionDTO
+	var name, note, side screentypes.RuleDecisionDTO
 	for _, d := range view.Decisions {
 		switch d.Kind {
 		case "name":

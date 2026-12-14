@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -20,7 +22,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
-	"github.com/neokapi/neokapi/host/screens"
 )
 
 // The Overview and Reader parity fixture: the sample samples/audience-context as
@@ -248,12 +249,12 @@ func TestOverviewReaderParity(t *testing.T) {
 // OverviewParityView is the Overview without the fields the server cannot know: the
 // paths on disk, the workspace key of a project the server has not bound,
 // when the files were read and checked, and the first steps.
-func OverviewParityView(m screens.OverviewSummaryDTO) screens.OverviewSummaryDTO {
+func OverviewParityView(m screentypes.OverviewSummaryDTO) screentypes.OverviewSummaryDTO {
 	m.ProjectKey, m.ReadAt, m.CheckedAt = "", "", ""
 	// The first steps read this machine: its assistants and what the person
 	// dismissed. A server answers none.
 	m.Steps = nil
-	rows := make([]screens.OverviewFileDTO, len(m.FileRows))
+	rows := make([]screentypes.OverviewFileDTO, len(m.FileRows))
 	for i, r := range m.FileRows {
 		r.Path = ""
 		rows[i] = r
@@ -263,7 +264,7 @@ func OverviewParityView(m screens.OverviewSummaryDTO) screens.OverviewSummaryDTO
 }
 
 // ReaderParityView is the Reader without the path on disk.
-func ReaderParityView(r screens.ReaderFileDTO) screens.ReaderFileDTO {
+func ReaderParityView(r screentypes.ReaderFileDTO) screentypes.ReaderFileDTO {
 	r.Abs = ""
 	return r
 }

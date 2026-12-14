@@ -6,11 +6,12 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/host/screens"
 	"github.com/neokapi/neokapi/host/venue/schema"
 	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
 )
@@ -129,7 +130,7 @@ func TestOverviewSummary_KapiMart(t *testing.T) {
 	assert.Equal(t, 2, got.Suggested)
 	assert.Equal(t, 2, got.Awaiting)
 	require.Len(t, got.Suggestions, 2)
-	ids := map[string]screens.MapSuggestionDTO{}
+	ids := map[string]screentypes.MapSuggestionDTO{}
 	for _, s := range got.Suggestions {
 		assert.Equal(t, "suggested", s.Group)
 		ids[s.Item.ID] = s
@@ -235,11 +236,11 @@ func TestOverviewSummary_Steps(t *testing.T) {
 	app := newWorkspaceApp(t)
 	tab, recipe := openSharingProject(t, app, "Steps")
 
-	steps := func() map[string]screens.OverviewStepDTO {
+	steps := func() map[string]screentypes.OverviewStepDTO {
 		t.Helper()
 		got, err := app.OverviewSummary(tab)
 		require.NoError(t, err)
-		out := map[string]screens.OverviewStepDTO{}
+		out := map[string]screentypes.OverviewStepDTO{}
 		for _, s := range got.Steps {
 			out[s.ID] = s
 		}
@@ -248,14 +249,14 @@ func TestOverviewSummary_Steps(t *testing.T) {
 
 	first := steps()
 	require.Len(t, first, 5)
-	assert.False(t, first[screens.StepCheck].Done, "no checks have run")
-	assert.False(t, first[screens.StepConnect].Done)
-	assert.False(t, first[screens.StepShare].Done, "the rules stay on this machine")
+	assert.False(t, first[screentypes.StepCheck].Done, "no checks have run")
+	assert.False(t, first[screentypes.StepConnect].Done)
+	assert.False(t, first[screentypes.StepShare].Done, "the rules stay on this machine")
 
 	data, err := os.ReadFile(recipe)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(recipe, append(data, []byte(schema.VenueKey+":\n  url: https://app.bowrain.cloud/acme/steps\n")...), 0o644))
-	assert.True(t, steps()[screens.StepShare].Done)
+	assert.True(t, steps()[screentypes.StepShare].Done)
 
 	require.NoError(t, app.DismissOverviewSteps(tab))
 	assert.Empty(t, steps(), "dismissed for this project")

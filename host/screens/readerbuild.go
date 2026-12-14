@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
@@ -79,12 +81,12 @@ func SortCheckedFindings(fs []CheckedFinding) {
 
 // ReaderToneRule is the margin's row for the voice at a file: its brief, as
 // coreprofile.RenderVoiceBrief writes it, held in the voice named name.
-func ReaderToneRule(brief, name string) (ReaderRuleDTO, bool) {
+func ReaderToneRule(brief, name string) (screentypes.ReaderRuleDTO, bool) {
 	brief = strings.TrimSpace(brief)
 	if brief == "" {
-		return ReaderRuleDTO{}, false
+		return screentypes.ReaderRuleDTO{}, false
 	}
-	row := ReaderRuleDTO{Kind: "tone", Rule: brief, Status: "established"}
+	row := screentypes.ReaderRuleDTO{Kind: "tone", Rule: brief, Status: "established"}
 	if name != "" {
 		row.From = "voice " + name
 	}
@@ -95,7 +97,7 @@ func ReaderToneRule(brief, name string) (ReaderRuleDTO, bool) {
 // or "Avoid avoided" for a rule that only bans, with the other admitted
 // wordings after it. A rule whose avoided wording is a spelling of the one
 // it asks for is a name.
-func ReaderWordRule(r rulesview.WordRule) ReaderRuleDTO {
+func ReaderWordRule(r rulesview.WordRule) screentypes.ReaderRuleDTO {
 	kind := "word"
 	for _, n := range r.Not {
 		if r.Say != "" && SpellingKey(n) == SpellingKey(r.Say) {
@@ -112,14 +114,14 @@ func ReaderWordRule(r rulesview.WordRule) ReaderRuleDTO {
 	if len(r.Also) > 0 {
 		text += " (also " + strings.Join(r.Also, ", ") + ")"
 	}
-	return ReaderRuleDTO{Kind: kind, Rule: text, Status: "established", From: strings.Join(r.From, ", ")}
+	return screentypes.ReaderRuleDTO{Kind: kind, Rule: text, Status: "established", From: strings.Join(r.From, ", ")}
 }
 
 // ReaderPlacement is a file's blocks with each finding set on its block, and
 // the fixes the findings carry.
 type ReaderPlacement struct {
-	Blocks   []ReaderBlockDTO
-	Document []ReaderFindingDTO
+	Blocks   []screentypes.ReaderBlockDTO
+	Document []screentypes.ReaderFindingDTO
 	Fixable  int
 	// Fixes maps a finding's id to its fix; Order lists the fixable findings
 	// in file order.
@@ -134,19 +136,19 @@ type ReaderPlacement struct {
 // block of the file is a document finding.
 func PlaceFindings(blocks []*model.Block, findings []CheckedFinding) ReaderPlacement {
 	out := ReaderPlacement{
-		Blocks:   make([]ReaderBlockDTO, 0, len(blocks)),
-		Document: []ReaderFindingDTO{},
+		Blocks:   make([]screentypes.ReaderBlockDTO, 0, len(blocks)),
+		Document: []screentypes.ReaderFindingDTO{},
 		Fixes:    map[string]string{},
 		From:     map[string]string{},
 	}
 	index := make(map[string]int, len(blocks))
 	for _, b := range blocks {
 		index[b.ID] = len(out.Blocks)
-		out.Blocks = append(out.Blocks, ReaderBlockDTO{ID: b.ID, Runs: b.SourceRuns(), Findings: []ReaderFindingDTO{}})
+		out.Blocks = append(out.Blocks, screentypes.ReaderBlockDTO{ID: b.ID, Runs: b.SourceRuns(), Findings: []screentypes.ReaderFindingDTO{}})
 	}
 	seen := map[string]int{}
 	for _, cf := range findings {
-		f := ReaderFindingDTO{
+		f := screentypes.ReaderFindingDTO{
 			BlockID:   cf.BlockID,
 			Position:  cf.Position,
 			Kind:      ReaderKind(cf),
@@ -177,7 +179,7 @@ func PlaceFindings(blocks []*model.Block, findings []CheckedFinding) ReaderPlace
 		out.Blocks[i].Findings = append(out.Blocks[i].Findings, f)
 	}
 	for i := range out.Blocks {
-		slices.SortStableFunc(out.Blocks[i].Findings, func(x, y ReaderFindingDTO) int {
+		slices.SortStableFunc(out.Blocks[i].Findings, func(x, y screentypes.ReaderFindingDTO) int {
 			return spanStart(x.Span) - spanStart(y.Span)
 		})
 		for _, f := range out.Blocks[i].Findings {
@@ -201,7 +203,7 @@ func FindingKey(cf CheckedFinding) string {
 
 // spanStart orders findings with a span by where it starts, and the others
 // after them.
-func spanStart(s *ReaderSpan) int {
+func spanStart(s *screentypes.ReaderSpan) int {
 	if s == nil {
 		return 1 << 30
 	}
@@ -211,7 +213,7 @@ func spanStart(s *ReaderSpan) int {
 // ReaderSpanOf is the code-point range of the block's own text that a run
 // range over its top-level runs covers. A range inside a plural or a select,
 // or one the runs do not hold, has none.
-func ReaderSpanOf(runs []model.Run, a model.Anchor) *ReaderSpan {
+func ReaderSpanOf(runs []model.Run, a model.Anchor) *screentypes.ReaderSpan {
 	if a.Kind != model.AnchorRange || len(a.Path) > 0 || !a.InBounds(runs) {
 		return nil
 	}
@@ -219,7 +221,7 @@ func ReaderSpanOf(runs []model.Run, a model.Anchor) *ReaderSpan {
 	if end <= start {
 		return nil
 	}
-	return &ReaderSpan{Start: start, End: end}
+	return &screentypes.ReaderSpan{Start: start, End: end}
 }
 
 // textOffset is the code-point offset of p into the text the runs hold

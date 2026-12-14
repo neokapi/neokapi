@@ -8,10 +8,10 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as optypes$0 from "../../core/contextop/optypes/models.js";
+import * as optypes$0 from "../../../core/contextop/optypes/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as model$0 from "../../core/model/models.js";
+import * as model$0 from "../../../core/model/models.js";
 
 /**
  * ContextActorDTO is who performed an operation.

@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -55,7 +57,7 @@ func (s *Server) registerOverviewReaderRoutes(g *echo.Group) {
 }
 
 // HandleOverviewSummary answers GET /:ws/:id/map/:ref with the Overview of the
-// project's stream (screens.OverviewSummaryDTO). Files are the stream's items,
+// project's stream (screentypes.OverviewSummaryDTO). Files are the stream's items,
 // each with its translatable block count and the findings its tally holds;
 // the rules are those in force at the project's own point; the suggestions
 // are the ledger's, as Decide reads them. Findings is nil, and CheckedAt
@@ -69,11 +71,11 @@ func (s *Server) HandleOverviewSummary(c *echo.Context) error {
 	if err != nil {
 		return decideError(c, err)
 	}
-	out := screens.OverviewSummaryDTO{
+	out := screentypes.OverviewSummaryDTO{
 		ProjectKey:      string(st.key),
 		TargetLanguages: []string{},
-		FileRows:        []screens.OverviewFileDTO{},
-		Suggestions:     []screens.MapSuggestionDTO{},
+		FileRows:        []screentypes.OverviewFileDTO{},
+		Suggestions:     []screentypes.MapSuggestionDTO{},
 	}
 	for _, l := range st.project.TargetLanguages {
 		out.TargetLanguages = append(out.TargetLanguages, string(l))
@@ -119,7 +121,7 @@ func (s *Server) HandleOverviewSummary(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 		path := itemSourcePath(it)
-		row := screens.OverviewFileDTO{
+		row := screentypes.OverviewFileDTO{
 			// The server knows an item by its name, which the Reader takes.
 			Path:       it.Name,
 			Relative:   path,
@@ -147,7 +149,7 @@ func (s *Server) HandleOverviewSummary(c *echo.Context) error {
 		for _, r := range st.records {
 			evidence[r.ID] = r.Evidence
 		}
-		conflicts := make([]screens.DigestConflict, len(digest.Conflicts))
+		conflicts := make([]screentypes.DigestConflict, len(digest.Conflicts))
 		for i, cf := range digest.Conflicts {
 			conflicts[i] = screens.DigestConflictFrom(cf)
 		}
@@ -305,7 +307,7 @@ func (s *Server) HandleCheckProject(c *echo.Context) error {
 // readerItem is one read of an item for the Reader, with the blocks it was
 // drawn from and the fixes its findings carry.
 type readerItem struct {
-	dto    *screens.ReaderFileDTO
+	dto    *screentypes.ReaderFileDTO
 	item   *platstore.Item
 	source model.LocaleID
 	// blocks holds each stored block by the id the Reader names it by.
@@ -376,7 +378,7 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string) (*reade
 			out.labels[f.ID] = f.Label
 		}
 	}
-	out.dto = &screens.ReaderFileDTO{
+	out.dto = &screentypes.ReaderFileDTO{
 		Path:      path,
 		Format:    item.Format,
 		Blocks:    placed.Blocks,
@@ -385,7 +387,7 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string) (*reade
 		Fixable:   placed.Fixable,
 		Verdict:   verdict,
 		Attention: []string{},
-		Refused:   []screens.ReaderRefusalDTO{},
+		Refused:   []screentypes.ReaderRefusalDTO{},
 	}
 	out.dto.Rules, out.dto.RulesTotal, err = s.readerRules(ctx, st, checks, path)
 	if err != nil {
@@ -428,8 +430,8 @@ func checkedFinding(b *model.Block, f jobs.ItemFinding, source model.LocaleID) s
 // (rulesview.SayThisNotThat), capped at readerTermsLimit. Last come the term
 // rules and notes the ledger holds established at the item's point, each with
 // who recorded it and when. The total counts every rule.
-func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.PointChecks, path string) ([]screens.ReaderRuleDTO, int, error) {
-	out := []screens.ReaderRuleDTO{}
+func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.PointChecks, path string) ([]screentypes.ReaderRuleDTO, int, error) {
+	out := []screentypes.ReaderRuleDTO{}
 	if checks.Voice != nil {
 		if row, ok := screens.ReaderToneRule(coreprofile.RenderVoiceBrief(checks.Voice), checks.Voice.Name); ok {
 			out = append(out, row)
@@ -452,7 +454,7 @@ func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.P
 		if r.Scope.Level != contextop.LevelWorkspace && !r.Scope.CoversIn(st.places.Space, point) {
 			continue
 		}
-		out = append(out, screens.ReaderRuleDTO{
+		out = append(out, screentypes.ReaderRuleDTO{
 			Kind:   keptKind(r.Subject),
 			Rule:   rulesview.Sentence(r.Subject),
 			Status: "established",
@@ -474,7 +476,7 @@ func readerError(c *echo.Context, err error) error {
 }
 
 // HandleReaderFile answers GET /:ws/:id/reader/:ref?item=<name> with one
-// item as the Reader draws it (screens.ReaderFileDTO). It writes nothing,
+// item as the Reader draws it (screentypes.ReaderFileDTO). It writes nothing,
 // so Refused is always empty.
 func (s *Server) HandleReaderFile(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -506,8 +508,8 @@ type readerFixRequest struct {
 // per block it changes, and the fixes that could not be proposed, each with
 // the reason.
 type ReaderFixResult struct {
-	Proposals []string                   `json:"proposals"`
-	Refused   []screens.ReaderRefusalDTO `json:"refused"`
+	Proposals []string                       `json:"proposals"`
+	Refused   []screentypes.ReaderRefusalDTO `json:"refused"`
 }
 
 // HandleReaderFix answers POST /:ws/:id/reader/:ref/fix {item, finding_id}:
@@ -553,7 +555,7 @@ func (s *Server) readerFix(c *echo.Context, whole bool) error {
 	if err != nil {
 		return readerError(c, err)
 	}
-	out := ReaderFixResult{Proposals: []string{}, Refused: []screens.ReaderRefusalDTO{}}
+	out := ReaderFixResult{Proposals: []string{}, Refused: []screentypes.ReaderRefusalDTO{}}
 	ids := r.order
 	if !whole {
 		if _, ok := r.fixes[req.FindingID]; !ok {
@@ -561,7 +563,7 @@ func (s *Server) readerFix(c *echo.Context, whole bool) error {
 			if _, held := r.labels[req.FindingID]; held {
 				reason = "This finding has no fix."
 			}
-			out.Refused = append(out.Refused, screens.ReaderRefusalDTO{FindingID: req.FindingID, Reason: reason})
+			out.Refused = append(out.Refused, screentypes.ReaderRefusalDTO{FindingID: req.FindingID, Reason: reason})
 			return c.JSON(http.StatusOK, out)
 		}
 		ids = []string{req.FindingID}
@@ -601,11 +603,11 @@ func (s *Server) readerFix(c *echo.Context, whole bool) error {
 // proposedSource applies the fixes of ids to a copy of the block, as one
 // set of operations, and returns the copy. When the change model refuses
 // them, it returns nil and each fix with the reason.
-func (r *readerItem) proposedSource(blockID string, ids []string) (*model.Block, []screens.ReaderRefusalDTO) {
-	refuse := func(reason string) []screens.ReaderRefusalDTO {
-		out := make([]screens.ReaderRefusalDTO, len(ids))
+func (r *readerItem) proposedSource(blockID string, ids []string) (*model.Block, []screentypes.ReaderRefusalDTO) {
+	refuse := func(reason string) []screentypes.ReaderRefusalDTO {
+		out := make([]screentypes.ReaderRefusalDTO, len(ids))
 		for i, id := range ids {
-			out[i] = screens.ReaderRefusalDTO{FindingID: id, Reason: reason}
+			out[i] = screentypes.ReaderRefusalDTO{FindingID: id, Reason: reason}
 		}
 		return out
 	}

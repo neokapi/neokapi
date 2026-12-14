@@ -32,6 +32,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
@@ -77,10 +79,10 @@ type ContextDigest struct {
 	Since time.Time `json:"since,omitzero"`
 	// Conflicts need a person: two rules disagree, or the evidence turned
 	// against a rule.
-	Conflicts []screens.DigestConflict `json:"conflicts"`
+	Conflicts []screentypes.DigestConflict `json:"conflicts"`
 	// Established are the rules that came into force, newest first: every one
 	// since the marker, then a few from before it.
-	Established []screens.DigestItem `json:"established"`
+	Established []screentypes.DigestItem `json:"established"`
 	// Suggested are the suggestions still waiting, grouped by theme.
 	Suggested []DigestTheme `json:"suggested"`
 	// Drift is content moving away from an established rule.
@@ -104,13 +106,13 @@ type DigestTheme struct {
 type DigestGroup struct {
 	// Collection is empty for suggestions whose evidence sits in no
 	// collection, and for a theme whose suggestions all sit in one.
-	Collection string               `json:"collection,omitempty"`
-	Items      []screens.DigestItem `json:"items"`
+	Collection string                   `json:"collection,omitempty"`
+	Items      []screentypes.DigestItem `json:"items"`
 }
 
 // DigestDrift is content moving away from an established rule.
 type DigestDrift struct {
-	Rule screens.DigestItem `json:"rule"`
+	Rule screentypes.DigestItem `json:"rule"`
 	// Line says what moved: `docs/ says "Quick cast" 3 times and "Quickcast"
 	// 11 times`.
 	Line string `json:"line"`
@@ -552,7 +554,7 @@ func (d ContextDigest) FormatText(w io.Writer) error {
 	}
 	if len(d.Established) > 0 {
 		b.WriteString("\nEstablished\n")
-		writeNewThenEarlier(&b, d.Established, "  ", func(it screens.DigestItem) {
+		writeNewThenEarlier(&b, d.Established, "  ", func(it screentypes.DigestItem) {
 			writeDigestItem(&b, it, "  ")
 		})
 	}
@@ -566,7 +568,7 @@ func (d ContextDigest) FormatText(w io.Writer) error {
 					fmt.Fprintf(&b, "    in %s\n", g.Collection)
 					indent = "      "
 				}
-				writeNewThenEarlier(&b, g.Items, indent, func(it screens.DigestItem) { writeDigestItem(&b, it, indent) })
+				writeNewThenEarlier(&b, g.Items, indent, func(it screentypes.DigestItem) { writeDigestItem(&b, it, indent) })
 			}
 		}
 	}
@@ -598,7 +600,7 @@ func (d ContextDigest) FormatText(w io.Writer) error {
 }
 
 // writeNewThenEarlier writes the new items, then the rest under "Earlier".
-func writeNewThenEarlier(b *strings.Builder, items []screens.DigestItem, indent string, write func(screens.DigestItem)) {
+func writeNewThenEarlier(b *strings.Builder, items []screentypes.DigestItem, indent string, write func(screentypes.DigestItem)) {
 	earlier := false
 	for _, it := range items {
 		if it.New {
@@ -618,7 +620,7 @@ func writeNewThenEarlier(b *strings.Builder, items []screens.DigestItem, indent 
 }
 
 // writeDigestItem writes one item's lines.
-func writeDigestItem(b *strings.Builder, it screens.DigestItem, indent string) {
+func writeDigestItem(b *strings.Builder, it screentypes.DigestItem, indent string) {
 	fmt.Fprintf(b, "%s%s  %s\n", indent, it.Short, it.Sentence)
 	if it.Quote != nil && (it.Quote.Quote != "" || it.Quote.Path != "") {
 		line := it.Quote.Path
@@ -658,12 +660,12 @@ func buildDigest(records []contextop.Record, key workspace.ProjectKey, since, no
 }
 
 // digestItem renders one subject-bearing operation (rulesview.NewItem).
-func digestItem(r contextop.Record, collectionFor func(string) string) screens.DigestItem {
+func digestItem(r contextop.Record, collectionFor func(string) string) screentypes.DigestItem {
 	return digestItemFrom(rulesview.NewItem(r, collectionFor))
 }
 
 // digestUsage says how the content writes a rule's forms (rulesview.NewUsage).
-func digestUsage(preferred string, rejected []string, preferredCount, rejectedCount int, within string) *screens.DigestUsage {
+func digestUsage(preferred string, rejected []string, preferredCount, rejectedCount int, within string) *screentypes.DigestUsage {
 	return digestUsageFrom(rulesview.NewUsage(preferred, rejected, preferredCount, rejectedCount, within))
 }
 
@@ -684,7 +686,7 @@ func digestFrom(d rulesview.Digest) ContextDigest {
 		Project:     d.Project,
 		ProjectName: d.ProjectName,
 		Since:       d.Since,
-		Conflicts:   make([]screens.DigestConflict, len(d.Conflicts)),
+		Conflicts:   make([]screentypes.DigestConflict, len(d.Conflicts)),
 		Established: digestItemsFrom(d.Established),
 		Suggested:   make([]DigestTheme, len(d.Suggested)),
 		Drift:       make([]DigestDrift, len(d.Drift)),
@@ -707,16 +709,16 @@ func digestFrom(d rulesview.Digest) ContextDigest {
 }
 
 // digestItemsFrom converts a list of items (screens.DigestItemsFrom).
-func digestItemsFrom(items []rulesview.Item) []screens.DigestItem {
+func digestItemsFrom(items []rulesview.Item) []screentypes.DigestItem {
 	return screens.DigestItemsFrom(items)
 }
 
 // digestItemFrom converts one item (screens.DigestItemFrom).
-func digestItemFrom(it rulesview.Item) screens.DigestItem { return screens.DigestItemFrom(it) }
+func digestItemFrom(it rulesview.Item) screentypes.DigestItem { return screens.DigestItemFrom(it) }
 
 // digestUsageFrom converts a usage count, whose two shapes are one.
-func digestUsageFrom(u *rulesview.Usage) *screens.DigestUsage {
-	return (*screens.DigestUsage)(u)
+func digestUsageFrom(u *rulesview.Usage) *screentypes.DigestUsage {
+	return (*screentypes.DigestUsage)(u)
 }
 
 func pluralWord(n int, one, many string) string {

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/stretchr/testify/assert"
@@ -17,7 +19,6 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/host/screens"
 	"github.com/neokapi/neokapi/host/venue/contextremote"
 )
 
@@ -66,12 +67,12 @@ func TestContextActorE2E(t *testing.T) {
 	// the reader's own work with no name, and never the colleague.
 	resp = apiRequest(t, http.MethodGet, "/api/v1/"+wsSlug+"/"+projectID+"/rules/main/decide", token, "")
 	require.Equal(t, http.StatusOK, resp.StatusCode)
-	var view screens.RulesDecideViewDTO
+	var view screentypes.RulesDecideViewDTO
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&view))
 	resp.Body.Close()
 	require.Len(t, view.Decisions, 2, "%+v", view.Decisions)
 	for _, d := range view.Decisions {
-		assert.Equal(t, screens.ContextActorDTO{Kind: "person"}, d.RecordedBy,
+		assert.Equal(t, screentypes.ContextActorDTO{Kind: "person"}, d.RecordedBy,
 			"%q reads as the pusher's own work, whatever name it records", d.Sentence)
 	}
 	before, err := remote.List(ctx, workspace.RemoteLogDir)

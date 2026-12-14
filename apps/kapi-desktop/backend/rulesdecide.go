@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/screens"
@@ -27,15 +29,15 @@ const rulesDecideTimeout = 2 * time.Minute
 
 // RulesDecideView reads the questions about the project a tab holds. A folder
 // without a kapi.yaml has nothing recorded and answers with no question.
-func (a *App) RulesDecideView(tabID string) (*screens.RulesDecideViewDTO, error) {
+func (a *App) RulesDecideView(tabID string) (*screentypes.RulesDecideViewDTO, error) {
 	op, err := a.decideTab(tabID)
 	if err != nil {
 		return nil, err
 	}
-	out := &screens.RulesDecideViewDTO{
+	out := &screentypes.RulesDecideViewDTO{
 		Project:     string(op.workspaceKey),
 		ProjectName: projectDisplayName(op.Project, op.Path),
-		Decisions:   []screens.RuleDecisionDTO{},
+		Decisions:   []screentypes.RuleDecisionDTO{},
 	}
 	if op.unsaved.Load() {
 		return out, nil
@@ -67,7 +69,7 @@ func (a *App) RulesDecideView(tabID string) (*screens.RulesDecideViewDTO, error)
 // which records nothing. id names the suggestion, or for a disagreement the
 // side a keep chooses. Keeping is the first act that gives a folder opened
 // without a recipe its kapi.yaml.
-func (a *App) DecideRule(tabID, id, answer, form string) (*screens.RuleDecideResultDTO, error) {
+func (a *App) DecideRule(tabID, id, answer, form string) (*screentypes.RuleDecideResultDTO, error) {
 	op, err := a.decideTab(tabID)
 	if err != nil {
 		return nil, err
@@ -92,7 +94,7 @@ func (a *App) DecideRule(tabID, id, answer, form string) (*screens.RuleDecideRes
 	if err != nil {
 		return nil, err
 	}
-	out := &screens.RuleDecideResultDTO{Answer: res.Answer, Later: len(res.Later)}
+	out := &screentypes.RuleDecideResultDTO{Answer: res.Answer, Later: len(res.Later)}
 	if r := res.Review; r != nil {
 		out.Kept, out.Dropped = len(r.Kept), len(r.Dropped)
 		if r.Chosen != nil {
@@ -141,6 +143,6 @@ func (a *App) decideTab(tabID string) (*openProject, error) {
 
 // ruleDecisionDTO shapes one question for the screen, its options the most
 // used first.
-func ruleDecisionDTO(d host.RuleDecision) screens.RuleDecisionDTO {
+func ruleDecisionDTO(d host.RuleDecision) screentypes.RuleDecisionDTO {
 	return screens.RuleDecisionFrom(d.Model())
 }
