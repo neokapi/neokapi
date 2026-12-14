@@ -11,6 +11,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { ReviewRuns } from "./ReviewRuns";
+import { entryOf } from "../lib/labels";
 import type { Reading } from "../lib/reading";
 import { fileName } from "../lib/where";
 
@@ -29,7 +30,7 @@ const REASONS: Record<string, () => string> = {
  */
 export function reasonText(card: DeckCard): string | null {
   if (card.group !== "closer" && card.group !== "desk") return null;
-  return (card.reasonCode && REASONS[card.reasonCode]?.()) || null;
+  return (card.reasonCode && entryOf(REASONS, card.reasonCode)?.()) || null;
 }
 
 /** The card's lift off the page; the border carries the edge in dark mode. */

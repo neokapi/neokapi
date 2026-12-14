@@ -7,8 +7,17 @@ import { t } from "@neokapi/i18n-react/runtime";
 
 type Phrases = Record<string, () => string>;
 
+/**
+ * The entry a table holds for a value the server sent, or undefined. Only the
+ * table's own keys count: a value such as "constructor" or "__proto__" would
+ * otherwise reach a function of Object.prototype.
+ */
+export function entryOf<T>(table: Record<string, T>, value: string): T | undefined {
+  return Object.hasOwn(table, value) ? table[value] : undefined;
+}
+
 function phrase(phrases: Phrases, value: string): string {
-  return phrases[value]?.() ?? value;
+  return entryOf(phrases, value)?.() ?? value;
 }
 
 const KINDS: Phrases = {
@@ -91,7 +100,7 @@ type Counted = Record<string, (count: number) => string>;
 
 /** A count with the unit `value` names; an unknown unit is the number alone. */
 function counted(units: Counted, value: string, count: number): string {
-  return units[value]?.(count) ?? String(count);
+  return entryOf(units, value)?.(count) ?? String(count);
 }
 
 const LENSES: Phrases = {
@@ -431,7 +440,7 @@ const FEED_KINDS: Phrases = {
 
 /** A feed entry's kind: Push, Run, Review. An unknown kind is a change. */
 export function feedKindLabel(kind: string): string {
-  return FEED_KINDS[kind]?.() ?? t("Change");
+  return entryOf(FEED_KINDS, kind)?.() ?? t("Change");
 }
 
 const FEED_STATES: Phrases = {
@@ -590,7 +599,7 @@ const UNITS: Counted = {
 
 /** A feed count with its unit: "40 blocks", "6 term rules". An unknown unit is the number. */
 export function unitLabel(unit: string, count: number, locale: string): string {
-  return UNITS[unit]?.(count) ?? new Intl.NumberFormat(locale).format(count);
+  return entryOf(UNITS, unit)?.(count) ?? new Intl.NumberFormat(locale).format(count);
 }
 
 const OPS: Counted = {
@@ -640,7 +649,7 @@ const OPS: Counted = {
 
 /** A change to the terms store, by operation, with its count. Undefined for an unknown one. */
 export function termsOpLabel(op: string, count: number): string | undefined {
-  return OPS[op]?.(count);
+  return entryOf(OPS, op)?.(count);
 }
 
 const LANGUAGES: Phrases = {
@@ -685,7 +694,7 @@ const LANGUAGES: Phrases = {
  * catalog does not name.
  */
 export function catalogLanguageName(code: string): string | undefined {
-  return (LANGUAGES[code] ?? LANGUAGES[code.split(/[-_]/)[0]])?.();
+  return (entryOf(LANGUAGES, code) ?? entryOf(LANGUAGES, code.split(/[-_]/)[0]))?.();
 }
 
 /** Which words a context card's actions use: an item's, a proposed term's, a proposed translation's. */
@@ -759,7 +768,7 @@ const REFUSED: Phrases = {
 
 /** Why the server refused a decision on a context card. Undefined for a code the app does not know. */
 export function contextRefusedText(code: string): string | undefined {
-  return REFUSED[code]?.();
+  return entryOf(REFUSED, code)?.();
 }
 
 /** Who decided a context card before the reader's decision arrived, and how. */
