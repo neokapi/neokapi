@@ -1,3 +1,4 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Play } from "lucide-react";
 import { Button, ToggleGroup, ToggleGroupItem } from "@neokapi/ui-primitives";
@@ -132,8 +133,8 @@ export default function BatchExplorer({
           onClick={() => void run()}
           disabled={!runtime.ready || busy || selected.length === 0}
         >
-          <Play /> Run on {selected.length} file
-          {selected.length === 1 ? "" : "s"}
+          <Play />{" "}
+          {t("Run on {count, plural, one {# file} other {# files}}", { count: selected.length })}
         </Button>
       </div>
 

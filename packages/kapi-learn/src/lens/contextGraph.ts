@@ -8,6 +8,7 @@
 // record. A command that fails leaves its part of the graph empty rather than
 // failing the build, so the lens draws what the project has at that moment.
 
+import { t } from "@neokapi/i18n-react/runtime";
 import type {
   Coverage,
   EdgeKind,
@@ -203,7 +204,10 @@ export async function buildContextGraph(
     id: "project",
     kind: "project",
     label: projectName,
-    sub: `${files.length} file${files.length === 1 ? "" : "s"}, ${ls?.blocks ?? 0} blocks`,
+    sub: t(
+      "{files, plural, one {# file} other {# files}}, {blocks, plural, one {# block} other {# blocks}}",
+      { files: files.length, blocks: ls?.blocks ?? 0 },
+    ),
     detail: [
       ["files", String(files.length)],
       ["blocks", String(ls?.blocks ?? 0)],
@@ -310,7 +314,10 @@ export async function buildContextGraph(
       id: "terms",
       kind: "terms",
       label: "Terms",
-      sub: `${concepts.length} concept${concepts.length === 1 ? "" : "s"}, ${ctx?.rules?.length ?? 0} word rules`,
+      sub: t(
+        "{concepts, plural, one {# concept} other {# concepts}}, {rules, plural, one {# word rule} other {# word rules}}",
+        { concepts: concepts.length, rules: ctx?.rules?.length ?? 0 },
+      ),
       count: concepts.length,
     });
     edge("point", "terms", "applies");
@@ -350,7 +357,12 @@ export async function buildContextGraph(
       if (n > 0) {
         edge(`concept:${c.id}`, sourceId, "uses", { label: `${n}`, weight: n });
         const cn = nodes.find((x) => x.id === `concept:${c.id}`);
-        if (cn) cn.detail?.push(["used in", `${n} block${n === 1 ? "" : "s"}`]);
+        if (cn) {
+          cn.detail?.push([
+            "used in",
+            t("{count, plural, one {# block} other {# blocks}}", { count: n }),
+          ]);
+        }
       }
     }
   }
@@ -361,7 +373,7 @@ export async function buildContextGraph(
       id: "memory",
       kind: "memory",
       label: "Content memory",
-      sub: `${memory.entries} entr${memory.entries === 1 ? "y" : "ies"}`,
+      sub: t("{count, plural, one {# entry} other {# entries}}", { count: memory.entries ?? 0 }),
       count: memory.entries,
       detail: Object.entries(pairs).map(([l, n]) => [l, `${n}`] as [string, string]),
     });
@@ -462,12 +474,18 @@ export async function buildContextGraph(
 
   const n = (kind: NodeKind) => nodes.filter((x) => x.kind === kind).length;
   const parts = [
-    `${ls?.blocks ?? 0} source blocks`,
-    `${n("edition")} edition${n("edition") === 1 ? "" : "s"}`,
-    `${n("concept")} concept${n("concept") === 1 ? "" : "s"}`,
-    `${memory?.entries ?? 0} memory entries`,
-    `${ops.length} recorded operation${ops.length === 1 ? "" : "s"}`,
-    ...(decided > 0 ? [`${decided} block decision${decided === 1 ? "" : "s"}`] : []),
+    t("{count, plural, one {# source block} other {# source blocks}}", { count: ls?.blocks ?? 0 }),
+    t("{count, plural, one {# edition} other {# editions}}", { count: n("edition") }),
+    t("{count, plural, one {# concept} other {# concepts}}", { count: n("concept") }),
+    t("{count, plural, one {# memory entry} other {# memory entries}}", {
+      count: memory?.entries ?? 0,
+    }),
+    t("{count, plural, one {# recorded operation} other {# recorded operations}}", {
+      count: ops.length,
+    }),
+    ...(decided > 0
+      ? [t("{count, plural, one {# block decision} other {# block decisions}}", { count: decided })]
+      : []),
   ];
   return {
     nodes,

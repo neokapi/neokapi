@@ -105,6 +105,19 @@ export function resolveICU(
   return parseAndResolve(text, params, locale || "en");
 }
 
+/**
+ * An ICU message resolved to finished text, for a surface with no catalog: the
+ * CLI's console output and the hosted review panel. Each plural takes the form
+ * the language's CLDR rules choose, rather than an English "s" appended by hand.
+ */
+export function formatICU(
+  text: string,
+  params: Record<string, ICUParamValue>,
+  locale = "en",
+): string {
+  return unliteral(resolveICU(text, params, locale));
+}
+
 function parseAndResolve(
   text: string,
   params: Record<string, ICUParamValue>,

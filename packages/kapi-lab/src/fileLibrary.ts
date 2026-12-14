@@ -1,3 +1,4 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { SAMPLES } from "./samples";
 import { matchGlob } from "./glob";
@@ -232,9 +233,12 @@ export function selectionSummary(sel: FileSelection, lib: FileLibrary): string {
   const files = resolveSelection(sel, lib);
   if (sel.mode === "glob") {
     const pat = sel.pattern?.trim() || "(no pattern)";
-    return `${pat} · ${files.length} match${files.length === 1 ? "" : "es"}`;
+    return t("{pattern} · {count, plural, one {# match} other {# matches}}", {
+      pattern: pat,
+      count: files.length,
+    });
   }
   if (files.length === 0) return "No file selected";
   if (files.length === 1) return files[0].name;
-  return `${files.length} files`;
+  return t("{count, plural, one {# file} other {# files}}", { count: files.length });
 }

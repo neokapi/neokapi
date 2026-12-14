@@ -1642,6 +1642,9 @@ importers:
       '@neokapi/flow-editor':
         specifier: '*'
         version: link:../flow-editor
+      '@neokapi/i18n-react':
+        specifier: '*'
+        version: link:../i18n-react
       '@neokapi/kapi-format':
         specifier: '*'
         version: link:../kapi-format
@@ -1694,6 +1697,9 @@ importers:
       '@neokapi/engine':
         specifier: '*'
         version: link:../engine
+      '@neokapi/i18n-react':
+        specifier: '*'
+        version: link:../i18n-react
       '@neokapi/kapi-playground':
         specifier: '*'
         version: link:../kapi-playground
