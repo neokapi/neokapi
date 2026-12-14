@@ -487,21 +487,6 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// this one ran waited; it starts once this one has ended.
 	defer enqueueQueuedDraftSiblings(context.WithoutCancel(ctx), deps, job)
 
-	// A job a convergence run queued does not outlive the run: a canceled,
-	// failed or paused run's next run queues its own, from the state then.
-	if job.RunID != "" {
-		ended, err := deps.JobStore.RunEnded(ctx, job.RunID)
-		if err != nil {
-			slog.WarnContext(ctx, "reading the run of a job failed; running the job", "job_id", jobID, "run", job.RunID, "error", err)
-		} else if ended {
-			if _, err := deps.JobStore.FailJob(ctx, jobID, epoch, runEndedSkip); err != nil {
-				slog.WarnContext(ctx, "closing the job of an ended run failed", "job_id", jobID, "error", err)
-			}
-			slog.InfoContext(ctx, "job skipped: its convergence run has ended", "job_id", jobID, "run", job.RunID)
-			return nil
-		}
-	}
-
 	// Check the monthly token quota before starting. This is the internal abuse
 	// cap (see jobs.QuotaStore), a hard ceiling to bound runaway usage, not the
 	// user-facing credit ledger (bowrain/billing). It applies to platform and BYO
@@ -912,11 +897,10 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		end := min(i+progressChunk, totalBlocks)
 		chunk := storedBlocks[i:end]
 
-		// A block whose source moved since the job read it, because a push
-		// landed meanwhile, or that the push removed, is not sent: its draft
-		// would not land (the commit requires the source it was read at), and
-		// the block stays owed for the next pass, which drafts the source as
-		// it is then.
+		// A block whose source a push moved or removed since the job read it
+		// is not sent. Its draft would not land, because the commit requires
+		// the source it was read at, and the block stays owed for the next
+		// pass.
 		chunk, err = currentSourceOnly(ctx, deps.ContentStore, query, chunk)
 		if err != nil {
 			return fmt.Errorf("re-read chunk %d-%d: %w", i, end, err)

@@ -106,7 +106,12 @@ export function RunsRoute() {
 
   const startRun = useMutation({
     mutationFn: (scope: ConvergenceRunScope) =>
-      api.startConvergenceRun(ws, projectId ?? "", { trigger: "manual", scope, confirmed: true }),
+      api.startConvergenceRun(ws, projectId ?? "", {
+        trigger: "manual",
+        stream,
+        scope,
+        confirmed: true,
+      }),
     onSuccess: (run, scope) => {
       capture(AnalyticsEvents.convergenceRunStarted, {
         scope,

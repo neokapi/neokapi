@@ -1496,6 +1496,37 @@ var storeMigrations = []storage.Migration{
 			return nil
 		},
 	},
+	{
+		Version:     61,
+		Description: "convergence stream leases",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 89; Apply creates the table, adds the column and marks the main streams.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `
+				CREATE TABLE IF NOT EXISTS convergence_streams (
+					project_id     TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+					stream         TEXT NOT NULL,
+					lease_owner    TEXT NOT NULL DEFAULT '',
+					lease_until    TEXT NOT NULL DEFAULT '',
+					last_active_at TEXT NOT NULL DEFAULT '',
+					PRIMARY KEY (project_id, stream)
+				)`); err != nil {
+				return fmt.Errorf("create convergence_streams: %w", err)
+			}
+			if err := addMissingColumns(ctx, tx, "convergence_runs", []string{
+				"locales TEXT NOT NULL DEFAULT ''",
+			}); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation)
+				SELECT id, 'main', '', '', 'check', 1, 0 FROM projects WHERE converge_policy <> 'manual'
+				ON CONFLICT (project_id, stream, item, locale) DO NOTHING`); err != nil {
+				return fmt.Errorf("mark the main streams: %w", err)
+			}
+			return nil
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

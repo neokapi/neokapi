@@ -11,31 +11,20 @@ import (
 
 // Draft jobs and their scope.
 //
-// A draft job translates one item of a project's stream into one language
-// (TranslationJob with no RedraftBlock and an item name that is a file's). It
-// reads the item's blocks when it runs and drafts only what the language
-// still owes, so one queued job covers every request made while it waits:
+// A draft job drafts what one language still owes for one item of a stream,
+// read when it runs, so one queued job covers every request meanwhile:
 //
-//   - A project, stream, item and language have at most one queued draft job.
-//     A new request joins the queued job, and the newest request's push, run,
-//     step, provider and model win (QueueDraftJob).
-//   - Two draft jobs of one scope never translate at once. A claim waits while
-//     another job of the scope is processing (ClaimJob), and the worker of that
-//     job enqueues the waiting one when it ends. By then the work it would
-//     have done is done, and it sends nothing to the AI service for it.
-//   - A job sent back to the queue (a retry, a deferral, the stale sweep) while
-//     a newer job of its scope is queued is closed as superseded instead.
-//   - A job queued for a convergence run that has ended does not run
-//     (RunEnded): the run's next pass, or the next run, queues its own.
+//   - A scope (project, stream, item, language) has at most one queued draft
+//     job. A new request joins it, and the newest request's push, step,
+//     provider and model win (QueueDraftJob).
+//   - Two jobs of one scope never translate at once: a claim waits while
+//     another of the scope is processing (ClaimJob).
+//   - A job sent back to the queue while a newer job of its scope is queued
+//     is closed.
 
 // supersededDraft is the error a draft job is closed with when a queued job of
 // the same scope covers it.
 const supersededDraft = "superseded by a queued job for the same item and language"
-
-// runEndedSkip is the error a job is closed with when its run ended before the
-// job ran. The skipped: prefix marks it as never started
-// (DeleteUnstartedPushJobs).
-const runEndedSkip = "skipped: the convergence run that queued it has ended"
 
 // draftJob is the SQL condition that a translation_jobs row is a draft job.
 var draftJob = `(translation_jobs.redraft_block = '' AND translation_jobs.item_name NOT IN ('` +
@@ -78,8 +67,8 @@ func (s *jobStore) QueueDraftJob(ctx context.Context, job *TranslationJob) (bool
 	var joinedID string
 	err = tx.QueryRowContext(ctx,
 		`UPDATE translation_jobs
-		 SET push_id = $5, run_id = $6, step_id = $7, provider_config_id = $8, model = $9,
-		     workspace_slug = $10, workspace_id = $11, created_by = $12, updated_at = NOW()
+		 SET push_id = $5, step_id = $6, provider_config_id = $7, model = $8,
+		     workspace_slug = $9, workspace_id = $10, created_by = $11, updated_at = NOW()
 		 WHERE id = (SELECT id FROM translation_jobs
 		             WHERE project_id = $1 AND item_name = $3 AND target_locale = $4
 		               AND COALESCE(NULLIF(stream, ''), 'main') = $2
@@ -87,7 +76,7 @@ func (s *jobStore) QueueDraftJob(ctx context.Context, job *TranslationJob) (bool
 		             ORDER BY created_at DESC LIMIT 1)
 		 RETURNING id`,
 		job.ProjectID, streamOrMain(job.Stream), job.ItemName, job.TargetLocale,
-		job.PushID, job.RunID, job.StepID, job.ProviderConfigID, job.Model,
+		job.PushID, job.StepID, job.ProviderConfigID, job.Model,
 		job.WorkspaceSlug, job.WorkspaceID, job.CreatedBy).Scan(&joinedID)
 	switch {
 	case err == nil:
@@ -132,20 +121,6 @@ func (s *jobStore) QueuedDraftSiblings(ctx context.Context, job *TranslationJob)
 	return ids, rows.Err()
 }
 
-// RunEnded reads the run's state from convergence_runs, in the same database.
-// A run deleted by retention has ended.
-func (s *jobStore) RunEnded(ctx context.Context, runID string) (bool, error) {
-	var state string
-	err := s.db.QueryRowContext(ctx, `SELECT state FROM convergence_runs WHERE id = $1`, runID).Scan(&state)
-	if errors.Is(err, sql.ErrNoRows) {
-		return true, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("read run state: %w", err)
-	}
-	return state != "running", nil
-}
-
 func streamOrMain(stream string) string {
 	if stream == "" {
 		return "main"
@@ -188,4 +163,25 @@ func enqueueQueuedDraftSiblings(ctx context.Context, deps *WorkerDeps, job *Tran
 func supersededMeanwhile(ctx context.Context, deps *WorkerDeps, jobID string) bool {
 	j, err := deps.JobStore.GetJob(ctx, jobID)
 	return err == nil && j.Status == StatusCompleted && j.Error == supersededDraft
+}
+
+// QueuedDrafts counts the draft jobs waiting in the queue. The PostgreSQL job
+// store implements it.
+type QueuedDrafts interface {
+	// QueuedDraftCount returns how many draft jobs of the project's stream
+	// are queued and not yet started.
+	QueuedDraftCount(ctx context.Context, projectID, stream string) (int, error)
+}
+
+// QueuedDraftCount implements QueuedDrafts.
+func (s *jobStore) QueuedDraftCount(ctx context.Context, projectID, stream string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT count(*) FROM translation_jobs
+		 WHERE project_id = $1 AND COALESCE(NULLIF(stream, ''), 'main') = $2 AND status = $3 AND `+draftJob,
+		projectID, streamOrMain(stream), string(StatusQueued)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count queued draft jobs: %w", err)
+	}
+	return n, nil
 }

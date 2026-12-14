@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -99,18 +98,32 @@ type convergenceOrchestrator struct {
 	// not drive the run has nothing to report anyway.
 	tokens map[string]int // runID → AI tokens used
 
-	// instanceID names this process on the runs it drives (the run row's
-	// owner). Each orchestrator draws its own, so two tasks, or two tasks of a
-	// rolling deploy, never mistake each other's runs for their own.
+	// instanceID names this process on the stream leases it holds. Each
+	// orchestrator draws its own, so two tasks, or two tasks of a rolling
+	// deploy, never mistake each other's leases for their own.
 	instanceID string
-	// heartbeatInterval is how often the process renews its runs' heartbeat,
-	// and runLease how long a heartbeat holds before a sweep may fail its run.
+	// heartbeatInterval is how often the process renews the leases of the
+	// streams it works, and runLease how long a lease holds before another
+	// server may take the stream.
 	heartbeatInterval time.Duration
 	runLease          time.Duration
-	// stopHeartbeat ends the heartbeat loop, and heartbeatDone closes when it
-	// has ended. Both are nil until StartHeartbeat.
-	stopHeartbeat context.CancelFunc
-	heartbeatDone chan struct{}
+	// markSettle is how old a mark must be before the reconciler takes it.
+	markSettle time.Duration
+
+	// The reconciler (convergence_reconciler.go). stopReconciler ends its
+	// loop and the views it drives, and reconcilerDone closes when the loop
+	// has ended; both are nil until StartReconciler. working holds the
+	// streams this server works, workers counts their goroutines, and nudges
+	// wakes the loop.
+	reconcileEvery time.Duration
+	stopReconciler context.CancelCauseFunc
+	reconcilerDone chan struct{}
+	nudges         chan struct{}
+	working        map[streamKey]bool
+	workers        sync.WaitGroup
+	// funcsFor, when set, gives the IO the reconciler drives a view with in
+	// place of the block store and job queue (loopFuncs). Tests set it.
+	funcsFor func(*bstore.ConvergenceRun) convergence.LoopFuncs
 
 	// outage drives the platform's AI outage and the release of held work:
 	// the operator alert, the recovery probe, the paced release of the work
@@ -122,10 +135,10 @@ type convergenceOrchestrator struct {
 	outageDone chan struct{}
 }
 
-// The run lease: a process renews the heartbeat of every run it drives each
-// runHeartbeatInterval, and a run whose heartbeat is older than runLeaseTTL is
-// taken to have no live loop. The lease spans several renewals, so one slow
-// database round trip does not cost a live run.
+// The stream lease: a process renews the lease of every stream it works each
+// runHeartbeatInterval, and a lease not renewed for runLeaseTTL may be taken
+// by another server. The lease spans several renewals, so one slow database
+// round trip does not cost a live run.
 const (
 	runHeartbeatInterval = 20 * time.Second
 	runLeaseTTL          = 90 * time.Second
@@ -144,6 +157,10 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		instanceID:        id.New(),
 		heartbeatInterval: runHeartbeatInterval,
 		runLease:          runLeaseTTL,
+		markSettle:        markSettleAge,
+		reconcileEvery:    reconcileInterval,
+		nudges:            make(chan struct{}, 1),
+		working:           map[streamKey]bool{},
 		outage:            defaultOutageSettings(),
 	}
 }
@@ -185,8 +202,8 @@ const convergeOnPushGroup = "convergence-onpush"
 // A durable consumer group preserves its acknowledged position across restarts
 // and assigns each event to one instance. Each event starts at most one run: the
 // start is claimed by event id, so a redelivery after the run has ended starts
-// no second one (whose completion would deliver to the forge again). StartRun's
-// active-run guard joins an existing run when two events race.
+// no second one (whose completion would deliver to the forge again). A stream
+// has one open view, so two events that race join the same one.
 func (s *Server) subscribeConvergeOnPush() {
 	if s.EventBus == nil || s.convergence == nil {
 		return
@@ -252,8 +269,8 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	// The push event names the stream its content landed on; the run it
 	// triggers derives and produces on that same stream.
 	return s.actOnce(convergeOnPushGroup, ev, func() error {
-		// Marked before the start: a run already running is joined, and a
-		// mark it has not read starts a follow-up when it ends.
+		// Marked before the start: an open view is joined, and a mark its
+		// derive has not read makes the reconciler take the stream again.
 		s.convergence.markWork(ctx, ev.ProjectID, ev.Data["stream"], pushWork(ev.Data)...)
 		_, _, err := s.convergence.StartRun(ctx, ev.ProjectID, ev.Data["stream"], trigger, nil)
 		if err != nil {
@@ -263,163 +280,62 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	})
 }
 
-// SweepInterruptedRuns fails the runs no process drives any more: running
-// runs whose heartbeat has expired, left behind by a process that crashed or
-// was killed. A run another process still renews is left alone, so a second
-// task, or the next task of a rolling deploy, does not fail the live runs of
-// the first. Runs at startup and on every heartbeat, so a dead row does not
-// hold the one-run guard for longer than the lease (F3).
-//
-// A swept run's loop died with its process, so the follow-up a run starts when
-// it ends never ran. The sweep starts it instead, for each project it freed: a
-// mark made after its last derive is converged now rather than at the next
-// change. The sweep also releases the work the swept run had read, so the
-// follow-up derives what the dead run left unfinished.
-func (o *convergenceOrchestrator) SweepInterruptedRuns(ctx context.Context) {
-	if o.server.ConvergenceRunStore == nil {
-		return
-	}
-	swept, err := o.server.ConvergenceRunStore.FailExpiredRuns(ctx, "interrupted: the server driving the run stopped",
-		time.Now().Add(-o.runLease))
-	if err != nil {
-		slog.Warn("convergence: sweep of interrupted runs failed", "error", err)
-		return
-	}
-	if len(swept) == 0 {
-		return
-	}
-	slog.Info("convergence: swept interrupted runs", "count", len(swept))
-	freed := map[string]bool{}
-	for _, run := range swept {
-		if freed[run.ProjectID] {
-			continue
-		}
-		freed[run.ProjectID] = true
-		o.startFollowUpRun(context.WithoutCancel(ctx), run.ProjectID)
-	}
-}
-
-// StartHeartbeat starts the loop that renews the heartbeat of the runs this
-// process drives, stops a run that was ended elsewhere, and sweeps runs whose
-// heartbeat expired. Close stops it.
-func (o *convergenceOrchestrator) StartHeartbeat() {
-	if o.server.ConvergenceRunStore == nil || o.stopHeartbeat != nil {
-		return
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	o.stopHeartbeat = cancel
-	o.heartbeatDone = make(chan struct{})
-	go func() {
-		defer close(o.heartbeatDone)
-		ticker := time.NewTicker(o.heartbeatInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				o.heartbeat(ctx)
-			}
-		}
-	}()
-}
-
-// heartbeat renews this process's runs, stops each local loop whose run is no
-// longer running in the database, and sweeps runs whose heartbeat expired.
-//
-// A cancel that reached another process persisted the canceled state on the
-// row (Cancel); this is how the loop driving the run hears of it. The row is
-// read rather than a message passed, so the cancel holds even when the two
-// processes share nothing but the database.
-func (o *convergenceOrchestrator) heartbeat(ctx context.Context) {
-	// The loops to check are the ones registered before the read. A run
-	// StartRun registers after it began may have been inserted after the read
-	// too, and its absence from the answer would mean nothing.
-	o.mu.Lock()
-	local := maps.Clone(o.cancels)
-	o.mu.Unlock()
-
-	live, err := o.server.ConvergenceRunStore.RenewOwnedRuns(ctx, o.instanceID, time.Now())
-	if err != nil {
-		slog.Warn("convergence: renewing run heartbeats failed", "error", err)
-	} else {
-		for runID, cancel := range local {
-			if !live[runID] {
-				slog.Info("convergence: run ended elsewhere; stopping its loop", "run", runID)
-				cancel()
-			}
-		}
-	}
-	o.SweepInterruptedRuns(ctx)
-}
-
-// StartAwaitedFollowUps starts the follow-up run of every project with work
-// no run has derived and that has no running run. A server that stops fails
-// its runs (Close) and starts no follow-up for them, so the next server to
-// start starts it, and pending work is never left without a run.
-func (o *convergenceOrchestrator) StartAwaitedFollowUps(ctx context.Context) {
-	if o.server.ConvergenceRunStore == nil {
-		return
-	}
-	projects, err := o.server.ConvergenceRunStore.ProjectsAwaitingAFollowUp(ctx)
-	if err != nil {
-		slog.Warn("convergence: reading projects awaiting a follow-up run failed", "error", err)
-		return
-	}
-	for _, projectID := range projects {
-		o.startFollowUpRun(ctx, projectID)
-	}
-}
-
-// Close stops the heartbeat and fails the runs this process drives: their
-// loops end with the process, and failing them now frees each stream's
-// one-run guard at once rather than when the lease expires.
+// Close stops the reconciler and the hold monitor. The views this server
+// drives stay open and their leases are given up, so another server adopts
+// them at once. It waits for the drives to end until ctx ends.
 func (o *convergenceOrchestrator) Close(ctx context.Context) {
 	if o.stopOutage != nil {
 		o.stopOutage()
 		<-o.outageDone
 	}
-	if o.stopHeartbeat != nil {
-		o.stopHeartbeat()
-		<-o.heartbeatDone
-	}
-	if o.server.ConvergenceRunStore == nil {
+	if o.stopReconciler == nil {
 		return
 	}
-	failed, err := o.server.ConvergenceRunStore.FailOwnedRuns(ctx, o.instanceID, "interrupted by server shutdown")
-	if err != nil {
-		slog.Warn("convergence: failing this server's runs at shutdown failed", "error", err)
-		return
-	}
-	if len(failed) > 0 {
-		slog.Info("convergence: failed this server's runs at shutdown", "count", len(failed))
+	o.stopReconciler(errServerStopping)
+	<-o.reconcilerDone
+	drained := make(chan struct{})
+	go func() {
+		o.workers.Wait()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-ctx.Done():
+		slog.Warn("convergence: the server stopped before its runs did; their leases expire instead")
 	}
 }
 
-// StartRun starts, or returns the already-running, convergence run of one
-// stream of a project. An empty stream means main. Each stream has its own
-// run, so a run on a branch neither waits for main nor holds it. The returned
-// bool reports whether a NEW run was started (false when an existing running
-// run was returned, so the handler can answer 200 vs 201).
+// StartRun opens a run view of one stream of a project, a converge-now, or
+// returns the stream's open view. An empty stream means main. The reconciler
+// takes the stream and drives the view, ahead of streams that only have
+// marked work. The returned bool reports whether a NEW view was opened
+// (false when an open one was returned, so the handler can answer 200 vs
+// 201).
 func (o *convergenceOrchestrator) StartRun(ctx context.Context, projectID, stream, trigger string, locales []string) (*bstore.ConvergenceRun, bool, error) {
+	run, opened, err := o.openView(ctx, projectID, stream, trigger, locales)
+	if err == nil {
+		o.nudge()
+	}
+	return run, opened, err
+}
+
+// openView opens a run view of the stream, or returns the open one. One view
+// is open per stream: the partial unique index on running runs refuses a
+// second, and the loser returns the winner's.
+func (o *convergenceOrchestrator) openView(ctx context.Context, projectID, stream, trigger string, locales []string) (*bstore.ConvergenceRun, bool, error) {
 	store := o.server.ConvergenceRunStore
 	if store == nil {
 		return nil, false, errors.New("convergence runs not configured")
 	}
 	stream = runStream(stream)
-	// Fast path: an already-running run short-circuits before the insert.
 	if active, err := store.ActiveRun(ctx, projectID, stream); err != nil {
 		return nil, false, err
 	} else if active != nil {
 		return active, false, nil
 	}
-
-	// The DB's partial unique index is the real guard against a concurrent
-	// push-event + CLI start both passing the check above; the loser's insert
-	// is rejected and it joins the winner's run (F8).
 	run := &bstore.ConvergenceRun{
 		ProjectID: projectID, Stream: stream, Trigger: trigger, State: bstore.ConvergenceRunRunning,
-		Owner: o.instanceID,
+		Locales: locales,
 	}
 	if err := store.CreateRunGuarded(ctx, run); err != nil {
 		if errors.Is(err, bstore.ErrActiveRunExists) {
@@ -429,25 +345,15 @@ func (o *convergenceOrchestrator) StartRun(ctx context.Context, projectID, strea
 		}
 		return nil, false, err
 	}
-
-	// The run outlives the request: drive it on a background context we can
-	// cancel from the cancel endpoint.
-	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	o.mu.Lock()
-	o.cancels[run.ID] = cancel
-	o.mu.Unlock()
-
 	o.trackRunStarted(ctx, run)
-	go o.drive(runCtx, run, locales)
 	return run, true, nil
 }
 
-// Cancel stops a run. It signals the in-process loop when this replica owns it,
-// and otherwise persists the canceled state on the DB row when the run is
-// still running. The replica that drives the run reads that state on its next
-// heartbeat and stops its loop, and a run orphaned by a restart is reconciled
-// rather than left 'running' (F3). The bool reports whether a live loop was
-// signaled.
+// Cancel stops a run. It signals the in-process loop when this server drives
+// the view, and otherwise persists the canceled state on the view when it is
+// still running. The server that drives the view reads that state when it
+// next renews the stream's lease, and stops its loop. The bool reports
+// whether a live loop was signaled.
 func (o *convergenceOrchestrator) Cancel(ctx context.Context, run *bstore.ConvergenceRun) (bool, error) {
 	o.mu.Lock()
 	cancel := o.cancels[run.ID]
@@ -467,15 +373,6 @@ func (o *convergenceOrchestrator) Cancel(ctx context.Context, run *bstore.Conver
 		}
 	}
 	return false, nil
-}
-
-// drive runs one server-venue run: it builds the server-backed LoopFuncs
-// (block-store coverage + job-queue production) and drives the loop.
-func (o *convergenceOrchestrator) drive(ctx context.Context, run *bstore.ConvergenceRun, localeFilter []string) {
-	o.driveWith(ctx, run, convergence.LoopFuncs{
-		Derive:  o.deriveFunc(run.ProjectID, run.Stream, localeFilter),
-		Produce: o.produceFunc(run.ProjectID, run.Stream, run.ID),
-	})
 }
 
 // pushApplyPollInterval and pushApplyWaitLimit bound how long a run waits for
@@ -627,7 +524,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		}
 		o.hub.broadcast(run.ID, convergenceFrame{seq: seq, data: payload})
 		// Persist the run-row rollup at pass boundaries (cheap, keeps ListRuns
-		// and the active-run guard current without a write per unit_progress).
+		// current without a write per unit_progress).
 		// The loop-position columns ride the same boundary write.
 		if ev.Type == convergence.EventPassDone || ev.Type == convergence.EventLocaleDone {
 			run.Passes = standing.Passes()
@@ -659,6 +556,21 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		MaxPasses: 5,
 		Jobs:      4, // per-pass locale concurrency
 	}, funcs, emit)
+
+	// A server that stops, or lost the stream's lease, leaves the view open
+	// for the server that takes the stream next. That server drives it from
+	// the start, so the work this one read stays read and nothing is
+	// announced.
+	if errors.Is(context.Cause(ctx), errServerStopping) {
+		run.Passes = standing.Passes()
+		run.FailingChecks = standing.FailingChecks()
+		run.Standing = standing.Locales()
+		if err := store.UpdateRun(context.WithoutCancel(ctx), run); err != nil {
+			slog.WarnContext(ctx, "convergence: recording a run left for another server failed", "run", run.ID, "error", err)
+		}
+		slog.InfoContext(ctx, "convergence: left the run open for another server", "run", run.ID)
+		return
+	}
 
 	// Terminal state.
 	finished := time.Now().UTC()
@@ -739,9 +651,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 
 	run.Standing = standing.Locales()
 	// The last write the run makes, and the one that moves it out of "running".
-	// Losing it leaves the row running forever, and the active-run guard then
-	// refuses every new run for that project, a silent stop, not a slow one.
-	// Nothing here can retry it, but it must not go unrecorded.
+	// Losing it leaves the view open, and the reconciler drives it again.
 	if err := store.UpdateRun(context.WithoutCancel(ctx), run); err != nil {
 		slog.ErrorContext(ctx, "convergence: failed to write the final run row; the run may stay marked running",
 			"run", run.ID, "project", run.ProjectID, "state", run.State, "error", err)
@@ -782,11 +692,9 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	o.server.announceShipGatesForProject(context.WithoutCancel(ctx), run.ProjectID, run.Stream)
 
 	// The run answered the work it read. A mark made after its last derive
-	// joined it and started nothing; the run no longer holds its stream's
-	// guard, so a follow-up run can start now. Held work stays for its
-	// release.
+	// stays unread, and the reconciler takes the stream again for it. Held
+	// work stays for its release.
 	o.clearReadWork(context.WithoutCancel(ctx), run)
-	defer o.startFollowUpRun(context.WithoutCancel(ctx), run.ProjectID)
 
 	// A run whose work the platform's AI outage held announces nothing:
 	// announcing it would put the platform's outage in the workspace's
@@ -1162,12 +1070,17 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 		itemNames = producible
 
+		// A branch's drafts queue behind main's.
+		if err := o.awaitMainDrafts(ctx, projectID, stream, emit); err != nil {
+			return convergence.PassProduction{}, err
+		}
+
 		pushID := id.New()
 		// A gate that refuses (credits, the monthly AI quota, the platform's
 		// AI outage) returns a hold: the items are held in the needs-work set
 		// with its reason, nothing is queued, and driveWith parks the run with
 		// the reason as its stall_reason (theme C). Work so far is untouched.
-		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "", runID)
+		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "")
 		var hold *stallError
 		if errors.As(err, &hold) && hold.hold {
 			o.holdWork(ctx, projectID, stream, locale, itemNames, hold.reason)
@@ -1191,11 +1104,11 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// instead of attributing everything to AI.
 		translated := 0
 		// A run that stops while its jobs wait (canceled, failed in a
-		// sibling locale, or held on the AI outage) takes back the jobs
-		// that never started rather than leave them for the worker. The run
-		// that comes next derives its own work from the state then. A job
-		// that escapes this, because the server stopped first, is skipped by
-		// the worker once its run has ended (jobs.TranslationJob.RunID).
+		// sibling locale, held on the AI outage, or left for another server)
+		// takes back the jobs that never started rather than leave them for
+		// the worker. The run that comes next derives its own work from the
+		// state then. A job that escapes this, because the server crashed
+		// first, runs and drafts what its item still owes.
 		defer func() {
 			if ctx.Err() != nil {
 				o.holdUnstartedJobs(ctx, pushID)

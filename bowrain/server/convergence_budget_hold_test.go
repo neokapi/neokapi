@@ -73,9 +73,9 @@ func TestHold_CreditsHoldWorkUntilTheWorkspaceHasCredits(t *testing.T) {
 	assert.ElementsMatch(t, []string{"a.json/fr", "b.json/fr"}, h.held(p, StallNeedsCredits))
 	assert.Zero(t, h.jobsOf(p), "no job is queued while the work is held")
 	assert.Equal(t, calls, theOutageFake.total(), "nothing reaches the AI service")
-	streams, err := h.runs.StreamsWithUnreadWork(ctx, p)
+	streams, err := unreadStreams(ctx, h.runs, p)
 	require.NoError(t, err)
-	assert.Empty(t, streams, "held work starts no follow-up")
+	assert.Empty(t, streams, "held work opens no view")
 
 	h.s.convergence.releaseBudgetHolds(ctx, "")
 	h.s.releaseWorkspaceBudgetHolds(ctx, "ws-credits")

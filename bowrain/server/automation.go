@@ -416,7 +416,7 @@ func (s *Server) triggerAutoTranslate(ctx context.Context, projectID string, ite
 	// error instead. See createTranslationJobs.
 	// The automation trigger predates stream scoping and fires for main-line
 	// pushes; jobs it spawns keep writing to main.
-	jobIDs, _ := s.createTranslationJobs(ctx, proj, "main", itemNames, locales, pushID, wsSlug, stepID, "")
+	jobIDs, _ := s.createTranslationJobs(ctx, proj, "main", itemNames, locales, pushID, wsSlug, stepID)
 
 	// Register spawned jobs on the automation step for visibility tracking.
 	//
@@ -453,7 +453,7 @@ func (s *Server) triggerAutoTranslate(ctx context.Context, projectID string, ite
 // its monthly AI usage limit is refused the same way, with
 // errStallQuotaExceeded. The automation caller discards the error: a refusal
 // there is a legitimate no-op.
-func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project, stream string, itemNames, locales []string, pushID, wsSlug, stepID, runID string) ([]string, error) {
+func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project, stream string, itemNames, locales []string, pushID, wsSlug, stepID string) ([]string, error) {
 	if s.JobStore == nil || s.JobQueue == nil {
 		return nil, nil
 	}
@@ -516,7 +516,6 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 				Model:            model,
 				PushID:           pushID,
 				StepID:           stepID,
-				RunID:            runID,
 				Status:           jobs.StatusQueued,
 			}
 			// A job already queued for the item and language reads the

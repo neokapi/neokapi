@@ -236,7 +236,29 @@ func newOutageHarness(t *testing.T) *outageHarness {
 		})
 	}()
 	t.Cleanup(func() { cancel(); <-done })
+	// The harness's server reconciles: it takes the streams with work and
+	// drives their views. A test that drives a view by hand holds its
+	// stream (driveByHand).
+	h.s.convergence.StartReconciler()
+	t.Cleanup(func() { h.s.convergence.Close(context.Background()) })
 	return h
+}
+
+// driveByHand drives the view with funcs on the harness's server, holding the
+// stream's lease so the reconciler leaves the view to the test.
+func (h *outageHarness) driveByHand(run *bstore.ConvergenceRun, funcs convergence.LoopFuncs) {
+	h.t.Helper()
+	ctx := context.Background()
+	o := h.s.convergence
+	key := streamKey{run.ProjectID, runStream(run.Stream)}
+	o.setWorking(key, true)
+	defer o.setWorking(key, false)
+	now := time.Now()
+	took, err := h.runs.TakeStream(ctx, key.projectID, key.stream, o.instanceID, now.Add(time.Hour), now)
+	require.NoError(h.t, err)
+	require.True(h.t, took, "the test holds the stream")
+	defer func() { require.NoError(h.t, h.runs.ReleaseStream(ctx, key.projectID, key.stream, o.instanceID)) }()
+	o.driveWith(ctx, run, funcs)
 }
 
 // server builds a server over the harness's database: the first one, or a
@@ -247,6 +269,7 @@ func (h *outageHarness) server(queue jobs.Queue, bus platev.EventBus) *Server {
 		ConvergenceRunStore: h.runs, AIOutage: h.outage, EventBus: bus,
 	}
 	s.convergence = newConvergenceOrchestrator(s)
+	s.convergence.reconcileEvery = 25 * time.Millisecond
 	s.convergence.outage.alertAfter = 0
 	s.convergence.outage.probeBase = 0
 	s.convergence.outage.releaseEvery = time.Hour // one slot per test
@@ -358,6 +381,13 @@ func (h *outageHarness) held(projectID string, reason convergence.StallReason) [
 // after `after`, to end, and returns it.
 func (h *outageHarness) awaitRelease(projectID, after string) *bstore.ConvergenceRun {
 	h.t.Helper()
+	return h.awaitNext(projectID, after, triggerHoldReleased)
+}
+
+// awaitNext waits for the project's run after `after`, opened with trigger,
+// to end, and returns it.
+func (h *outageHarness) awaitNext(projectID, after, trigger string) *bstore.ConvergenceRun {
+	h.t.Helper()
 	var next string
 	require.Eventually(h.t, func() bool {
 		r := h.latestRun(projectID)
@@ -368,7 +398,7 @@ func (h *outageHarness) awaitRelease(projectID, after string) *bstore.Convergenc
 		return true
 	}, 30*time.Second, 50*time.Millisecond, "no run started for project %s", projectID)
 	r := h.await(next)
-	assert.Equal(h.t, triggerHoldReleased, r.Trigger)
+	assert.Equal(h.t, trigger, r.Trigger)
 	return r
 }
 
@@ -573,12 +603,13 @@ func TestAIOutage_APushDuringTheOutageHoldsAgain(t *testing.T) {
 	// holds it again.
 	require.NoError(t, h.runs.MarkWork(ctx, p, "main", []bstore.WorkMark{{Item: "a.json", Kind: bstore.WorkDraft, Source: true}}))
 	assert.Equal(t, []string{"b.json/fr"}, h.held(p, StallAIUnavailable), "a mark returns a held row to needs_work")
-	newer := h.await(h.start(h.s, p).ID)
+	// The mark opens the stream's next view.
+	newer := h.awaitNext(p, first.ID, triggerReconcile)
 	require.Equal(t, StallAIUnavailable, newer.StallReason)
 	assert.Len(t, h.held(p, StallAIUnavailable), 2, "the newer run holds the stream's work again")
-	streams, err := h.runs.StreamsWithUnreadWork(ctx, p)
+	streams, err := unreadStreams(ctx, h.runs, p)
 	require.NoError(t, err)
-	assert.Empty(t, streams, "held work starts no follow-up")
+	assert.Empty(t, streams, "held work opens no view")
 
 	// The suspicion clears and the service answers.
 	_, cleared, err := h.outage.ClaimConfirm(ctx, 0)

@@ -31,7 +31,7 @@ func TestConvergenceWork_Holds(t *testing.T) {
 			}
 			unread := func(project string) []string {
 				t.Helper()
-				s, err := rs.StreamsWithUnreadWork(ctx, project)
+				s, err := unreadStreams(ctx, rs, project)
 				require.NoError(t, err)
 				return s
 			}
@@ -45,7 +45,7 @@ func TestConvergenceWork_Holds(t *testing.T) {
 			assert.Empty(t, unread("proj-1"), "held work starts no run")
 			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
 			assert.Len(t, held("proj-1", "main")["needs_credits"], 2, "a run's clear keeps held work")
-			awaiting, err := rs.ProjectsAwaitingAFollowUp(ctx)
+			awaiting, err := projectsWithWork(ctx, rs)
 			require.NoError(t, err)
 			assert.NotContains(t, awaiting, "proj-1")
 

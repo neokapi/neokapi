@@ -5,19 +5,18 @@ import (
 	"log/slog"
 	"strings"
 
-	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
-// A change that needs machine work marks the needs-work set (markWork) before
-// it starts or joins a run. Each derive reads the stream's marks (readWork),
-// and a run that ends clears what it read (clearReadWork) and starts a
-// follow-up run for each stream with a mark no derive has read
-// (startFollowUpRun), main first. The stream's one-run guard keeps that to
-// one run per stream.
+// A change that needs machine work marks the needs-work set (markWork). The
+// reconciler takes a stream with marks no derive has read, when its project
+// converges on push (convergence_reconciler.go). Each derive reads the
+// stream's marks (readWork), and a run that ends clears what it read
+// (clearReadWork); a mark made after its last derive makes the stream a
+// candidate again.
 
 // markWork marks the needs-work set of the project's stream. A failure is
-// logged: the change still starts or joins a run.
+// logged: the change still opens or joins a view where it asks for one.
 func (o *convergenceOrchestrator) markWork(ctx context.Context, projectID, stream string, marks ...bstore.WorkMark) {
 	store := o.server.ConvergenceRunStore
 	if store == nil {
@@ -74,42 +73,5 @@ func (o *convergenceOrchestrator) clearReadWork(ctx context.Context, run *bstore
 	}
 	if err := store.ClearReadWork(ctx, run.ProjectID, runStream(run.Stream)); err != nil {
 		slog.WarnContext(ctx, "convergence: clearing the work a run read failed", "run", run.ID, "error", err)
-	}
-}
-
-// startFollowUpRun starts a run for each of the project's streams with work
-// no derive has read, main first. A run already running on a stream is
-// joined, and reads the work itself.
-func (o *convergenceOrchestrator) startFollowUpRun(ctx context.Context, projectID string) {
-	store := o.server.ConvergenceRunStore
-	if store == nil {
-		return
-	}
-	streams, err := store.StreamsWithUnreadWork(ctx, projectID)
-	if err != nil {
-		slog.WarnContext(ctx, "convergence: reading work no run has read failed", "project", projectID, "error", err)
-		return
-	}
-	if len(streams) == 0 {
-		return
-	}
-	// A project switched to manual since the push converges on demand only.
-	if cs := o.server.ContentStore; cs != nil {
-		proj, err := cs.GetProject(ctx, projectID)
-		if err != nil || platstore.NormalizeConvergePolicy(proj.ConvergePolicy) != platstore.ConvergePolicyOnPush {
-			return
-		}
-	}
-	for _, stream := range streams {
-		run, started, err := o.StartRun(ctx, projectID, stream, "push", nil)
-		if err != nil {
-			slog.WarnContext(ctx, "convergence: starting a follow-up run failed",
-				"project", projectID, "stream", stream, "error", err)
-			continue
-		}
-		if started {
-			slog.InfoContext(ctx, "convergence: work was marked after the last derive; started a follow-up run",
-				"project", projectID, "stream", stream, "run", run.ID)
-		}
 	}
 }

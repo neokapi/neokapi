@@ -10,20 +10,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A run on a branch stream holds that stream only. A push to main starts
-// main's own run, which converges the pushed content while the branch run is
-// still running.
+// A view on a branch stream holds that stream only. A push to main opens
+// main's own view, which converges the pushed content while another server
+// still works the branch.
 func TestRunPerStream_ABranchRunLeavesMainFree(t *testing.T) {
 	h := newOutageHarness(t)
 	ctx := context.Background()
 	p := h.project("branch-and-main")
-	o := h.s.convergence
 
 	branch := &bstore.ConvergenceRun{
 		ProjectID: p, Stream: "feature", Trigger: "push",
-		State: bstore.ConvergenceRunRunning, Owner: o.instanceID,
+		State: bstore.ConvergenceRunRunning,
 	}
 	require.NoError(t, h.runs.CreateRunGuarded(ctx, branch))
+	now := time.Now()
+	took, err := h.runs.TakeStream(ctx, p, "feature", "another-server", now.Add(time.Hour), now)
+	require.NoError(t, err)
+	require.True(t, took)
 
 	h.addItem(p, "c.json", "Charlie", 3)
 	require.NoError(t, h.s.startOnPushRun(pushEvent(p), "push"))
@@ -41,20 +44,25 @@ func TestRunPerStream_ABranchRunLeavesMainFree(t *testing.T) {
 	assert.Equal(t, bstore.ConvergenceRunRunning, still.State, "main's run left the branch run alone")
 }
 
-// The follow-up starts a run for every stream with work no run has read,
-// main first, rather than one stream at a time.
-func TestRunPerStream_FollowUpStartsEveryStreamMainFirst(t *testing.T) {
+// The reconciler opens a view for every stream with work no view has read,
+// main first, rather than one stream at a time. The marks are made with the
+// reconciler stopped, and one pass by hand sees both.
+func TestRunPerStream_EveryStreamWithWorkMainFirst(t *testing.T) {
 	h := newOutageHarness(t)
 	ctx := context.Background()
 	p := h.project("two-streams")
-	o := h.s.convergence
+	h.s.convergence.Close(ctx)
+	o := h.server(h.s.JobQueue, nil).convergence
+	o.markSettle = 0
+	t.Cleanup(func() { o.Close(context.Background()) })
 
 	o.markWork(ctx, p, "feature", bstore.WorkMark{})
 	o.markWork(ctx, p, "main", bstore.WorkMark{})
-	o.startFollowUpRun(ctx, p)
+	o.reconcile(ctx)
 
+	require.Eventually(t, func() bool { return len(h.runsOf(p)) == 2 }, 30*time.Second, 25*time.Millisecond,
+		"one view per stream")
 	runs := h.runsOf(p)
-	require.Len(t, runs, 2, "one follow-up run per stream")
 	byStream := map[string]*bstore.ConvergenceRun{}
 	for _, r := range runs {
 		byStream[r.Stream] = r

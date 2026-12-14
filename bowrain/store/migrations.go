@@ -2736,4 +2736,29 @@ var Migrations = []storage.Migration{
 			DROP INDEX IF EXISTS idx_convergence_runs_paused;
 		`,
 	},
+	{
+		Version:     89,
+		Description: "convergence stream leases",
+		SQL: `
+			-- One server at a time works a stream of a project (#4398): it
+			-- holds the stream's lease while it works, and the next server
+			-- takes an expired lease and adopts the run view left open.
+			CREATE TABLE IF NOT EXISTS convergence_streams (
+				project_id     TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream         TEXT NOT NULL,
+				lease_owner    TEXT NOT NULL DEFAULT '',
+				lease_until    TEXT NOT NULL DEFAULT '',
+				last_active_at TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, stream)
+			);
+			-- The target languages a converge-now asked for, so the server
+			-- that works the view converges those.
+			ALTER TABLE convergence_runs ADD COLUMN IF NOT EXISTS locales TEXT NOT NULL DEFAULT '';
+			-- The reconciler rederives every main stream that converges on
+			-- push once.
+			INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation)
+			SELECT id, 'main', '', '', 'check', 1, 0 FROM projects WHERE converge_policy <> 'manual'
+			ON CONFLICT (project_id, stream, item, locale) DO NOTHING;
+		`,
+	},
 }

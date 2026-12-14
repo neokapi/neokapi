@@ -20,10 +20,10 @@ type TranslationJob struct {
 	ProjectID     string `json:"project_id"`
 	ItemName      string `json:"item_name"`
 	// Stream scopes the job's reads and writes (targets are per-stream
-	// overlays). Empty means "main" — the worker defaults it, so an old row
-	// or a stream-naive caller keeps today's behavior. Distinct from the
-	// __sync_push__ convention of carrying the stream in TargetLocale, which
-	// was display-only punning; content-affecting code reads this field.
+	// overlays). Empty means "main": the worker defaults it, so an old row
+	// or a stream-naive caller works on main. The __sync_push__ row carries
+	// the stream in TargetLocale for display only; content-affecting code
+	// reads this field.
 	Stream           string `json:"stream,omitempty"`
 	TargetLocale     string `json:"target_locale"`
 	ProviderConfigID string `json:"provider_config_id"`
@@ -39,15 +39,11 @@ type TranslationJob struct {
 	// answer it holds: the draft is made with its prior version and the
 	// governance in force now, and lands in review like any draft. Empty for
 	// every other translation job.
-	RedraftBlock string `json:"redraft_block,omitempty"`
-	// RunID names the convergence run whose pass queued the job, and is
-	// empty for a job no run waits on. A job whose run has ended does not
-	// run: the run that comes next queues its own.
-	RunID       string    `json:"run_id,omitempty"`
-	Status      JobStatus `json:"status"`
-	Progress    int       `json:"progress"` // 0-100
-	TotalBlocks int       `json:"total_blocks"`
-	DoneBlocks  int       `json:"done_blocks"`
+	RedraftBlock string    `json:"redraft_block,omitempty"`
+	Status       JobStatus `json:"status"`
+	Progress     int       `json:"progress"` // 0-100
+	TotalBlocks  int       `json:"total_blocks"`
+	DoneBlocks   int       `json:"done_blocks"`
 	// ViaMemory and ViaAI count blocks reused from content memory and sent to AI.
 	// Convergence sums them across jobs for each locale.
 	ViaMemory   int    `json:"via_memory"`

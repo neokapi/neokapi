@@ -114,7 +114,7 @@ func TestCreateTranslationJobsProviderChoice(t *testing.T) {
 			proj := &platstore.Project{ID: "proj-1", WorkspaceID: "ws-1", Properties: tc.props}
 
 			ids, err := s.createTranslationJobs(context.Background(), proj, "main",
-				[]string{"en.json"}, []string{"nb", "de"}, "push-1", "acme", "", "")
+				[]string{"en.json"}, []string{"nb", "de"}, "push-1", "acme", "")
 
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)

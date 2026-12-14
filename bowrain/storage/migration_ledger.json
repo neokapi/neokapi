@@ -374,6 +374,11 @@
       "identity": "219909819aee59da51ce94ea3ba913da",
       "names": ["convergence work holds replace paused runs"]
     },
+    "61": {
+      "description": "convergence stream leases",
+      "identity": "1e913228a278ebc1a63f456039bc45dd",
+      "names": ["convergence stream leases"]
+    },
     "7": {
       "description": "source-first convergence: blocked-on-source count on a run",
       "identity": "d591829db0dfbd06f9719a945518418e",
@@ -712,6 +717,11 @@
       "description": "convergence work holds replace paused runs",
       "identity": "59beff61bcde2aeadc5a887d4eb41ba8",
       "names": ["convergence work holds replace paused runs"]
+    },
+    "89": {
+      "description": "convergence stream leases",
+      "identity": "72a60fe795e7b67278f86f1af74fea2e",
+      "names": ["convergence stream leases"]
     }
   },
   "tb_schema_migrations": {

@@ -1311,6 +1311,8 @@ export interface ApiAdapter {
     opts?: {
       trigger?: string;
       locales?: string[];
+      /** The stream to converge; the server converges main when it is omitted. */
+      stream?: string;
       scope?: ConvergenceRunScope;
       confirmed?: boolean;
     },
