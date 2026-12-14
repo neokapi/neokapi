@@ -816,8 +816,8 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5
       uniwind:
-        specifier: ^1.14.0
-        version: 1.14.0(@expo/metro-config@58.0.25(expo@58.1.1)(supports-color@8.1.1)(typescript@7.0.2))(metro-cache@0.88.1(supports-color@8.1.1))(metro-transform-worker@0.87.3(supports-color@8.1.1))(metro@0.88.1(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(tailwindcss@4.3.5)
+        specifier: ^1.14.1
+        version: 1.14.1(@expo/metro-config@58.0.25(expo@58.1.1)(supports-color@8.1.1)(typescript@7.0.2))(metro-cache@0.88.1(supports-color@8.1.1))(metro-transform-worker@0.88.1(supports-color@8.1.1))(metro@0.88.1(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(tailwindcss@4.3.5)
     devDependencies:
       '@testing-library/react-native':
         specifier: ^14.1.1
@@ -14952,8 +14952,8 @@ packages:
     resolution: {integrity: sha512-gptHNQghINnc/vTGIk0SOFGFNXw7JVrlRUtConJRlvaw6DuX0wO5Jeko9sWrMBhh+PsYAZ7oXAiOnf/UKogyiw==}
     engines: {node: '>= 10.0.0'}
 
-  uniwind@1.14.0:
-    resolution: {integrity: sha512-/BPPRlsV3Nvs9rQs2WCdzU28xmL9fzjWN+M3zsYviLcNYAtB00GSx59sN2TlTonWSU8I+H3xf2txrIT4OaGxCA==}
+  uniwind@1.14.1:
+    resolution: {integrity: sha512-7Gs/V56sggDyPhfsrRt2mJgL/v22sGDU6tfEESrkfvb+/KL0y/jTXOM2tk5Op5TxQb8J5c5hAtbH5cELWmAiAg==}
     hasBin: true
     peerDependencies:
       '@expo/metro-config': '*'
@@ -21758,7 +21758,7 @@ snapshots:
       jiti: 2.7.0
       lightningcss: 1.32.0
       magic-string: 0.30.21
-      source-map-js: 1.2.2
+      source-map-js: 1.3.0
       tailwindcss: 4.3.3
 
   '@tailwindcss/node@4.3.5':
@@ -30880,7 +30880,7 @@ snapshots:
 
   universalify@2.0.1: {}
 
-  uniwind@1.14.0(@expo/metro-config@58.0.25(expo@58.1.1)(supports-color@8.1.1)(typescript@7.0.2))(metro-cache@0.88.1(supports-color@8.1.1))(metro-transform-worker@0.87.3(supports-color@8.1.1))(metro@0.88.1(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(tailwindcss@4.3.5):
+  uniwind@1.14.1(@expo/metro-config@58.0.25(expo@58.1.1)(supports-color@8.1.1)(typescript@7.0.2))(metro-cache@0.88.1(supports-color@8.1.1))(metro-transform-worker@0.88.1(supports-color@8.1.1))(metro@0.88.1(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(tailwindcss@4.3.5):
     dependencies:
       '@tailwindcss/node': 4.3.3
       '@tailwindcss/oxide': 4.3.3
@@ -30893,7 +30893,7 @@ snapshots:
       tailwindcss: 4.3.5
     optionalDependencies:
       '@expo/metro-config': 58.0.25(expo@58.1.1)(supports-color@8.1.1)(typescript@7.0.2)
-      metro-transform-worker: 0.87.3(supports-color@8.1.1)
+      metro-transform-worker: 0.88.1(supports-color@8.1.1)
 
   unpipe@1.0.0: {}
 
