@@ -174,9 +174,10 @@ function sourceRuns(block: EditorBlock): readonly Run[] {
 
 /**
  * The anchor of a span of a block's source text, from offsets into the text a
- * surface shows (`block.source`, string indexes) to run positions: a run index
- * and a code-point offset into that run, counted the way the engine flattens a
- * run sequence (model.RangeAnchor), so the anchor resolves to the same words.
+ * surface shows (`block.source`, string indexes) to run positions. A position
+ * is a run index and a code-point offset into that run, counted the way the
+ * engine flattens a run sequence (model.RangeAnchor), so the anchor resolves to
+ * the same words.
  */
 export function textRangeAnchor(
   runs: readonly Run[],

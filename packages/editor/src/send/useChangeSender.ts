@@ -125,8 +125,8 @@ export interface ChangeSender {
  * Sends change sets for one surface and holds what came back. A change that
  * lands calls onApplied. One refused because its revision moved is held with
  * the edition as it now stands, so the surface can show it and ask before
- * sending it again; one a rule in force refused is held with the findings, so
- * the person can save it anyway; any other refusal is an error sentence. A
+ * sending it again. One a rule in force refused is held with the findings, so
+ * the person can save it anyway. Any other refusal is an error sentence. A
  * gated refusal sets the sentence too, for a surface that offers no override.
  *
  * Overriding a rule is a person's call on their own wording, so a change
