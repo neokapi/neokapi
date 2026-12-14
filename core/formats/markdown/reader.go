@@ -131,6 +131,10 @@ type Reader struct {
 	naming    *NamingState
 	ownNaming NamingState
 
+	// headingIDs, set through KeepHeadingIDs, reads a heading's trailing
+	// `{#id}` as markup that stays in the skeleton.
+	headingIDs bool
+
 	// nonTranslatableDepth, when >0, marks every Block emitted as
 	// Translatable:false. It is raised while walking a sub-tree whose
 	// content is contextual rather than translatable (e.g. a blockquote
@@ -195,6 +199,57 @@ func (r *Reader) ShareNaming(state *NamingState) {
 	if state != nil {
 		r.naming = state
 	}
+}
+
+// KeepHeadingIDs makes the reader keep a heading's trailing explicit id
+// (`## Title {#title}`) in the skeleton, out of the heading's block. The id is
+// the heading's anchor: a translation keeps it as written, and the block holds
+// only the words a reader sees. MDX turns it on, because in an MDX document
+// `{#id}` after a heading can only be a heading id.
+func (r *Reader) KeepHeadingIDs() { r.headingIDs = true }
+
+// headingIDRE matches an explicit heading id at the end of a heading's text,
+// with the whitespace before it, as Docusaurus reads one.
+var headingIDRE = regexp.MustCompile(`\s*\{#[\w-]+\}$`)
+
+// splitHeadingID takes the trailing explicit id off a heading block's runs and
+// returns it, with the whitespace before it, as the source spells it. It
+// returns "" and leaves the block as it is when the heading has no id, when
+// its last run is not the text the id ends, or when the id is all it holds.
+func splitHeadingID(block *model.Block, line []byte) string {
+	loc := headingIDRE.FindIndex(line)
+	if loc == nil {
+		return ""
+	}
+	suffix := string(line[loc[0]:])
+	runs := block.SourceRuns()
+	if len(runs) == 0 {
+		return ""
+	}
+	last := runs[len(runs)-1].Text
+	if last == nil || !strings.HasSuffix(last.Text, suffix) {
+		return ""
+	}
+	kept := strings.TrimSuffix(last.Text, suffix)
+	runs = slices.Clone(runs[:len(runs)-1])
+	if kept != "" {
+		runs = append(runs, model.TextR(kept))
+	}
+	if !hasWords(runs) {
+		return ""
+	}
+	block.SetSourceRuns(runs)
+	return suffix
+}
+
+// hasWords reports whether runs hold text other than whitespace.
+func hasWords(runs []model.Run) bool {
+	for _, r := range runs {
+		if r.Text == nil || strings.TrimSpace(r.Text.Text) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // MarkdownConfig returns the reader's markdown-specific config for customization.
@@ -1262,13 +1317,20 @@ func (r *Reader) emitHeading(ctx context.Context, ch chan<- model.PartResult, n 
 	blockID := fmt.Sprintf("tu%d", r.blockCounter)
 	textContent := r.extractInlineText(n, source)
 	block := model.NewBlock(blockID, textContent)
+	r.addInlineRuns(block, n, source)
+	var headingID string
+	if r.headingIDs {
+		lineStart, lineEnd := nodeAbsRange(n, source, baseOffset)
+		if headingID = splitHeadingID(block, r.source[lineStart:lineEnd]); headingID != "" {
+			textContent = strings.TrimSuffix(textContent, headingID)
+		}
+	}
 	// The heading opens the section that addresses everything under it, so the
 	// trail advances here, before any of those blocks are named.
 	block.Name = r.naming.Heading(n.Level, textContent)
 	block.Type = "heading"
 	block.Properties["level"] = strconv.Itoa(n.Level)
 	block.SetSemanticRole(model.RoleHeading, n.Level)
-	r.addInlineRuns(block, n, source)
 	if markupOnly(block.SourceRuns()) || whitespaceParagraph(n, source) {
 		// A heading that is one autolink has nothing to translate, and
 		// neither has one whose text is whitespace, as a paragraph's rule
@@ -1296,6 +1358,8 @@ func (r *Reader) emitHeading(ctx context.Context, ch chan<- model.PartResult, n 
 	r.skelText(string(r.source[absStart:lineStart]))
 	// Emit block ref for the inline content
 	r.skelRef(blockID)
+	// The heading's explicit id follows its text on the same line.
+	r.skelText(headingID)
 	// Advance cursor past the lines. An ATX heading's optional closing
 	// sequence (CommonMark 4.2: whitespace, one or more `#`, then optional
 	// whitespace) follows the content the parser hands back, and the gap
