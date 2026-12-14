@@ -397,16 +397,16 @@ func TestConvergenceRunStore_FailingARunReleasesItsReads(t *testing.T) {
 			rs := store.NewConvergenceRunStore(be.db)
 			stale := time.Now().Add(-5 * time.Minute)
 
-			// readByRun starts the run, records a push to its project's main
+			// readByRun starts the run, marks work on its project's main
 			// stream, and has the run read it.
 			readByRun := func(run *store.ConvergenceRun) {
 				t.Helper()
 				require.NoError(t, rs.CreateRunGuarded(ctx, run))
-				require.NoError(t, rs.RecordPush(ctx, run.ProjectID, "main"))
-				require.NoError(t, rs.MarkPushesDerived(ctx, run.ProjectID, "main"))
-				streams, err := rs.StreamsWithUnderivedPushes(ctx, run.ProjectID)
+				require.NoError(t, rs.MarkWork(ctx, run.ProjectID, "main", []store.WorkMark{{Item: "a.json"}}))
+				require.NoError(t, rs.ReadWork(ctx, run.ProjectID, "main"))
+				streams, err := rs.StreamsWithUnreadWork(ctx, run.ProjectID)
 				require.NoError(t, err)
-				require.Empty(t, streams, "the run has read the push")
+				require.Empty(t, streams, "the run has read the work")
 			}
 
 			swept := &store.ConvergenceRun{ProjectID: "swept", Stream: "main", Trigger: "push", Owner: "task-that-died", HeartbeatAt: &stale}
@@ -435,7 +435,7 @@ func TestConvergenceRunStore_FailingARunReleasesItsReads(t *testing.T) {
 				"shut-down":     {"main"},
 				"completed":     nil,
 			} {
-				streams, err := rs.StreamsWithUnderivedPushes(ctx, project)
+				streams, err := rs.StreamsWithUnreadWork(ctx, project)
 				require.NoError(t, err)
 				assert.Equal(t, want, streams, "project %s", project)
 			}
@@ -445,7 +445,7 @@ func TestConvergenceRunStore_FailingARunReleasesItsReads(t *testing.T) {
 
 			// The follow-up's derive reads them, and nothing awaits any more.
 			for _, p := range awaiting {
-				require.NoError(t, rs.MarkPushesDerived(ctx, p, "main"))
+				require.NoError(t, rs.ReadWork(ctx, p, "main"))
 			}
 			awaiting, err = rs.ProjectsAwaitingAFollowUp(ctx)
 			require.NoError(t, err)
@@ -486,6 +486,67 @@ func TestConvergenceRunStore_OneRunPerStream(t *testing.T) {
 			got, err = rs.ActiveRun(ctx, "proj-1", "other")
 			require.NoError(t, err)
 			assert.Nil(t, got)
+		})
+	}
+}
+
+// TestConvergenceWork_AMarkAfterTheReadOutlivesTheRun: a run clears only the
+// rows it read unchanged. A mark that lands after the read bumps the row's
+// generation, so the row stays and the stream gets a follow-up; a draft mark
+// is not weakened by a later check mark.
+func TestConvergenceWork_AMarkAfterTheReadOutlivesTheRun(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			be.newProject(t, "proj-1")
+			rs := store.NewConvergenceRunStore(be.db)
+			kindOf := func(item string) string {
+				t.Helper()
+				var kind string
+				require.NoError(t, be.db.QueryRowContext(ctx,
+					`SELECT kind FROM convergence_work WHERE project_id = $1 AND item = $2`, "proj-1", item).Scan(&kind))
+				return kind
+			}
+
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "", []store.WorkMark{
+				{Item: "a.json"}, {Item: "b.json", Kind: store.WorkCheck},
+			}))
+			streams, err := rs.StreamsWithUnreadWork(ctx, "proj-1")
+			require.NoError(t, err)
+			assert.Equal(t, []string{"main"}, streams, "a mark that names no stream is on main")
+
+			require.NoError(t, rs.ReadWork(ctx, "proj-1", "main"))
+			streams, err = rs.StreamsWithUnreadWork(ctx, "proj-1")
+			require.NoError(t, err)
+			assert.Empty(t, streams, "the derive read every mark")
+
+			// While the run works, a push changes a.json again and a review
+			// marks it for a check.
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "a.json", Kind: store.WorkCheck}}))
+			assert.Equal(t, store.WorkDraft, kindOf("a.json"), "a check mark does not weaken a draft mark")
+
+			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
+			streams, err = rs.StreamsWithUnreadWork(ctx, "proj-1")
+			require.NoError(t, err)
+			assert.Equal(t, []string{"main"}, streams, "the mark after the read waits for a follow-up")
+			var left []string
+			rows, err := be.db.QueryContext(ctx, `SELECT item FROM convergence_work WHERE project_id = $1 ORDER BY item`, "proj-1")
+			require.NoError(t, err)
+			for rows.Next() {
+				var item string
+				require.NoError(t, rows.Scan(&item))
+				left = append(left, item)
+			}
+			require.NoError(t, rows.Close())
+			assert.Equal(t, []string{"a.json"}, left, "the row read unchanged is cleared")
+
+			// The follow-up reads and clears it.
+			require.NoError(t, rs.ReadWork(ctx, "proj-1", "main"))
+			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
+			streams, err = rs.StreamsWithUnreadWork(ctx, "proj-1")
+			require.NoError(t, err)
+			assert.Empty(t, streams)
 		})
 	}
 }

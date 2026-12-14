@@ -24,8 +24,8 @@ func (h *outageHarness) readByDeadRun(o *convergenceOrchestrator, run *bstore.Co
 	h.addItem(run.ProjectID, word+".json", word, 3)
 	require.NoError(h.t, h.s.startOnPushRun(pushEvent(run.ProjectID), "push"))
 	require.Len(h.t, h.runsOf(run.ProjectID), 1, "the push joined the run that holds the guard")
-	o.markPushesDerived(ctx, run)
-	streams, err := h.runs.StreamsWithUnderivedPushes(ctx, run.ProjectID)
+	o.readWork(ctx, run)
+	streams, err := h.runs.StreamsWithUnreadWork(ctx, run.ProjectID)
 	require.NoError(h.t, err)
 	require.Empty(h.t, streams, "the run has read the push")
 }

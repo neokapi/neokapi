@@ -1428,6 +1428,30 @@ var storeMigrations = []storage.Migration{
 				ON convergence_runs(project_id, stream) WHERE state = 'running';
 		`,
 	},
+	{
+		Version:     58,
+		Description: "the needs-work set of server convergence",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 85.
+			CREATE TABLE IF NOT EXISTS convergence_work (
+				project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream          TEXT NOT NULL,
+				item            TEXT NOT NULL DEFAULT '',
+				locale          TEXT NOT NULL DEFAULT '',
+				kind            TEXT NOT NULL DEFAULT 'draft',
+				generation      INTEGER NOT NULL DEFAULT 1,
+				read_generation INTEGER NOT NULL DEFAULT 0,
+				marked_at       TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (project_id, stream, item, locale)
+			);
+			CREATE INDEX IF NOT EXISTS idx_convergence_work_unread
+				ON convergence_work(project_id, stream) WHERE generation > read_generation;
+			INSERT INTO convergence_work (project_id, stream, item, locale, kind)
+				SELECT project_id, stream, '', '', 'draft' FROM convergence_pushes WHERE pushed > derived
+				ON CONFLICT DO NOTHING;
+			DROP TABLE IF EXISTS convergence_pushes;
+		`,
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

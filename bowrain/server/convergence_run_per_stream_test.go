@@ -41,7 +41,7 @@ func TestRunPerStream_ABranchRunLeavesMainFree(t *testing.T) {
 	assert.Equal(t, bstore.ConvergenceRunRunning, still.State, "main's run left the branch run alone")
 }
 
-// The follow-up starts a run for every stream with a push no run has read,
+// The follow-up starts a run for every stream with work no run has read,
 // main first, rather than one stream at a time.
 func TestRunPerStream_FollowUpStartsEveryStreamMainFirst(t *testing.T) {
 	h := newOutageHarness(t)
@@ -49,8 +49,8 @@ func TestRunPerStream_FollowUpStartsEveryStreamMainFirst(t *testing.T) {
 	p := h.project("two-streams")
 	o := h.s.convergence
 
-	o.recordPush(ctx, p, "feature")
-	o.recordPush(ctx, p, "main")
+	o.markWork(ctx, p, "feature", bstore.WorkMark{})
+	o.markWork(ctx, p, "main", bstore.WorkMark{})
 	o.startFollowUpRun(ctx, p)
 
 	runs := h.runsOf(p)
@@ -66,4 +66,18 @@ func TestRunPerStream_FollowUpStartsEveryStreamMainFirst(t *testing.T) {
 		h.await(r.ID)
 	}
 	require.Eventually(t, func() bool { return h.frenchTargets(p, "Alpha") == 3 }, 30*time.Second, 50*time.Millisecond)
+}
+
+// pushWork marks each item a push changed in every language, every item for a
+// push that names none, and every item in each language a project update
+// added.
+func TestPushWork(t *testing.T) {
+	assert.Equal(t, []bstore.WorkMark{
+		{Item: "a.json", Kind: bstore.WorkDraft}, {Item: "b.json", Kind: bstore.WorkDraft},
+	}, pushWork(map[string]string{"items": "a.json, b.json,"}))
+	assert.Equal(t, []bstore.WorkMark{{Kind: bstore.WorkDraft}},
+		pushWork(map[string]string{"repo": "acme/site"}), "a forge ingest names no items")
+	assert.Equal(t, []bstore.WorkMark{
+		{Locale: "de", Kind: bstore.WorkDraft}, {Locale: "ja", Kind: bstore.WorkDraft},
+	}, pushWork(map[string]string{"new_locales": "de,ja"}))
 }
