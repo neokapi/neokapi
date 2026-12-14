@@ -3114,8 +3114,12 @@ export class RestApiAdapter implements ApiAdapter {
   async estimateConvergence(
     workspaceSlug: string,
     projectId: string,
+    stream?: string,
   ): Promise<ConvergenceEstimate> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/convergence/estimate`);
+    const query = stream ? `?stream=${encodeURIComponent(stream)}` : "";
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/estimate${query}`,
+    );
   }
 
   async getLoopRollup(workspaceSlug: string): Promise<LoopRollup> {

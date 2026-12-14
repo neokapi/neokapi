@@ -45,7 +45,7 @@ func TestEstimateConvergence_SkipsLookupsTheMemoryCannotAnswer(t *testing.T) {
 		HintSrcLang: "en",
 	}))
 	counting := &lookupCountingMemory{Store: other}
-	est, err := EstimateConvergence(ctx, f.cs, counting, nil, proj)
+	est, err := EstimateConvergence(ctx, f.cs, counting, nil, proj, "")
 	require.NoError(t, err)
 	require.Len(t, est.Locales, 1)
 	assert.Equal(t, 1, est.Locales[0].ViaAI)
@@ -55,7 +55,7 @@ func TestEstimateConvergence_SkipsLookupsTheMemoryCannotAnswer(t *testing.T) {
 	paired := fwmemory.NewInMemoryStore()
 	seedMemoryEntry(t, paired, basisStaleSource, "Sélecteur de couleurs")
 	counting = &lookupCountingMemory{Store: paired}
-	est, err = EstimateConvergence(ctx, f.cs, counting, nil, proj)
+	est, err = EstimateConvergence(ctx, f.cs, counting, nil, proj, "")
 	require.NoError(t, err)
 	require.Len(t, est.Locales, 1)
 	assert.Equal(t, 1, est.Locales[0].ViaMemory, "the memory holds the pair and answers the unit")
@@ -75,7 +75,7 @@ func TestEstimateConvergence_CancelledPassIsNotAnEstimate(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancelling := &cancelOnLookupMemory{Store: paired, cancel: cancel}
 
-	_, err = EstimateConvergence(ctx, f.cs, cancelling, nil, proj)
+	_, err = EstimateConvergence(ctx, f.cs, cancelling, nil, proj, "")
 	require.ErrorIs(t, err, context.Canceled)
 }
 
@@ -94,4 +94,28 @@ func (m *cancelOnLookupMemory) Lookup(ctx context.Context, source *model.Block, 
 func (m *cancelOnLookupMemory) LookupText(ctx context.Context, source string, src, tgt model.LocaleID, opts fwmemory.LookupOptions) ([]fwmemory.Match, error) {
 	m.cancel()
 	return nil, ctx.Err()
+}
+
+// The estimate reads the blocks of the stream it is asked for, as the
+// stream's translation jobs do. A block pushed to another stream is owed work
+// there, and main's estimate does not count it.
+func TestEstimateConvergence_ReadsTheStreamItIsAskedFor(t *testing.T) {
+	f := newBasisFixture(t)
+	ctx := t.Context()
+	proj, err := f.cs.GetProject(ctx, f.projectID)
+	require.NoError(t, err)
+
+	branchOnly := model.NewBlock("branch-only", "Export the report")
+	branchOnly.SourceLocale = "en"
+	require.NoError(t, f.cs.StoreBlocksForItem(ctx, f.projectID, "feature", "branch.json", []*model.Block{branchOnly}))
+
+	onMain, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
+	require.NoError(t, err)
+	onBranch, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "feature")
+	require.NoError(t, err)
+
+	assert.Equal(t, 3, onMain.Source.Total, "main holds the fixture's three blocks")
+	assert.Equal(t, 1, onBranch.Source.Total, "the stream holds its one block")
+	require.Len(t, onBranch.Locales, 1)
+	assert.Equal(t, 1, onBranch.Locales[0].Pending, "the block is owed a French draft on its stream")
 }

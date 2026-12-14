@@ -38,7 +38,7 @@ func TestConvergenceEstimate_SourceHeldVsReady(t *testing.T) {
 	proj, err := cs.GetProject(t.Context(), "p")
 	require.NoError(t, err)
 
-	view, err := s.convergence.buildConvergenceEstimate(t.Context(), proj)
+	view, err := s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
 	require.NoError(t, err)
 
 	// Source readiness: 3 total, 2 ready, 1 held on the default `written` gate.
@@ -76,7 +76,7 @@ func TestConvergenceEstimate_GateNone_NoHold(t *testing.T) {
 	proj, err := cs.GetProject(t.Context(), "p")
 	require.NoError(t, err)
 
-	view, err := s.convergence.buildConvergenceEstimate(t.Context(), proj)
+	view, err := s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
 	require.NoError(t, err)
 
 	assert.Equal(t, model.TranslateAfterNone, view.Source.Gate)
@@ -100,7 +100,7 @@ func TestConvergenceEstimate_AllHeld_NoTranslationWork(t *testing.T) {
 	proj, err := cs.GetProject(t.Context(), "p")
 	require.NoError(t, err)
 
-	view, err := s.convergence.buildConvergenceEstimate(t.Context(), proj)
+	view, err := s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
 	require.NoError(t, err)
 
 	assert.Equal(t, 2, view.Source.Held)
@@ -128,7 +128,7 @@ func TestConvergenceEstimate_ExcludesTranslatedReady(t *testing.T) {
 	proj, err := cs.GetProject(t.Context(), "p")
 	require.NoError(t, err)
 
-	view, err := s.convergence.buildConvergenceEstimate(t.Context(), proj)
+	view, err := s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
 	require.NoError(t, err)
 
 	assert.Equal(t, 2, view.Source.Ready)
@@ -156,7 +156,7 @@ func TestConvergenceEstimate_Credits(t *testing.T) {
 
 	// Balance below the estimated cost → partial coverage.
 	s.BillingStore = balanceBillingStore{mockBillingStore: &mockBillingStore{}, balance: 1}
-	view, err := s.convergence.buildConvergenceEstimate(t.Context(), proj)
+	view, err := s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
 	require.NoError(t, err)
 	require.NotNil(t, view.Credits, "billing configured → a credit line is returned")
 	assert.Equal(t, int64(1), view.Credits.Balance)
@@ -165,7 +165,7 @@ func TestConvergenceEstimate_Credits(t *testing.T) {
 
 	// A generous balance covers everything.
 	s.BillingStore = balanceBillingStore{mockBillingStore: &mockBillingStore{}, balance: 1_000_000}
-	view, err = s.convergence.buildConvergenceEstimate(t.Context(), proj)
+	view, err = s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
 	require.NoError(t, err)
 	require.NotNil(t, view.Credits)
 	assert.True(t, view.Credits.CoversAllAI)

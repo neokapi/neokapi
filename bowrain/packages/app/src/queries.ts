@@ -117,17 +117,19 @@ export const convergenceRunsQueryOptions = (
     refetchInterval: 30_000,
   });
 
-// The provider-free pre-flight estimate for a project's next convergence run
-// (epic 019): fetched when the run-now consent dialog opens. Short staleTime so a
-// re-open reflects a freshly-settled source or an added credit pack.
+// The provider-free pre-flight estimate for the next convergence run of one
+// stream of a project (epic 019): fetched when the run-now consent dialog opens,
+// for the stream the dialog starts a run of. Short staleTime so a re-open
+// reflects a freshly-settled source or an added credit pack.
 export const convergenceEstimateQueryOptions = (
   api: ApiAdapter,
   workspaceSlug: string,
   projectId: string,
+  stream?: string,
 ) =>
   queryOptions({
-    queryKey: ["convergenceEstimate", workspaceSlug, projectId],
-    queryFn: () => api.estimateConvergence(workspaceSlug, projectId),
+    queryKey: ["convergenceEstimate", workspaceSlug, projectId, stream ?? "main"],
+    queryFn: () => api.estimateConvergence(workspaceSlug, projectId, stream),
     staleTime: 5_000,
   });
 

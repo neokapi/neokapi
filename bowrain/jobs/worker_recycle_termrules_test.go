@@ -97,7 +97,7 @@ func TestWorkerRecycle_TermRulesDecideWhatIsRecycled(t *testing.T) {
 		// The estimate is read before the run changes anything.
 		proj, err := cs.GetProject(ctx, projectID)
 		require.NoError(t, err)
-		est, err := EstimateConvergence(ctx, cs, tm, tb, proj)
+		est, err := EstimateConvergence(ctx, cs, tm, tb, proj, "")
 		require.NoError(t, err)
 		require.Equal(t, 3, est.Source.Ready, "every block is priced")
 		require.Len(t, est.Locales, 1)

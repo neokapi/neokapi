@@ -95,7 +95,7 @@ func TestWorkerRecycle_DoNotTranslateDecidesWhatIsRecycled(t *testing.T) {
 
 	proj, err := cs.GetProject(ctx, projectID)
 	require.NoError(t, err)
-	est, err := EstimateConvergence(ctx, cs, tm, pgTerms, proj)
+	est, err := EstimateConvergence(ctx, cs, tm, pgTerms, proj, "")
 	require.NoError(t, err)
 	require.Len(t, est.Locales, 1)
 

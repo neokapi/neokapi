@@ -68,13 +68,14 @@ type EstimateTotals struct {
 const estimateNote = "Source readiness is evaluated against defaults.translate_after; only the ready source is estimated for translation. Content-memory leverage counts exact matches and cosmetic edits of an approved source; the token estimate is source chars / 4 for the AI remainder. No AI provider is called and no run is started."
 
 // EstimateConvergence computes the side-effect-free pre-flight estimate for a
-// project's convergence run. It loads the project's source blocks once, holds
+// run of one stream of a project ("" is main), the stream a run started from
+// the same surface converges. It loads the stream's source blocks once, holds
 // them by source status against the project's translate_after level, and for the ready source
 // estimates per-locale pending/content memory/AI work. tm may be nil (no content-memory leverage: every
 // pending unit reads as AI work). It never writes to the store and never calls
 // an AI provider. tb is the workspace terms: a match that breaks one of its
 // rules is priced as AI work, as the run drafts it. tb may be nil.
-func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.Store, tb terms.Terminology, proj *store.Project) (ConvergenceEstimate, error) {
+func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.Store, tb terms.Terminology, proj *store.Project, stream string) (ConvergenceEstimate, error) {
 	est := ConvergenceEstimate{Note: estimateNote}
 	if proj == nil {
 		return est, nil
@@ -83,7 +84,10 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	gate := store.TranslateAfterFor(proj)
 	est.Source.Gate = gate
 
-	blocks, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: proj.ID, Stream: "main"})
+	if stream == "" {
+		stream = "main"
+	}
+	blocks, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: proj.ID, Stream: stream})
 	if err != nil {
 		return est, err
 	}
@@ -91,7 +95,7 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	// The stream's recorded bases, read once for every locale. The pending
 	// predicate is the run's own (decisionLedger.needsDraft), so a stale unit is
 	// priced here exactly because the run will re-draft it.
-	ledger := loadDecisionLedger(ctx, cs, proj.ID, "main")
+	ledger := loadDecisionLedger(ctx, cs, proj.ID, stream)
 
 	// Partition source blocks by the gate. A disabled gate (none) admits every
 	// block, so Ready == Total and nothing is held. The estimate then covers the

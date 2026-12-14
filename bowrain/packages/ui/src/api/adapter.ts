@@ -1319,11 +1319,16 @@ export interface ApiAdapter {
   ): Promise<ConvergenceRun | null>;
   cancelConvergenceRun(workspaceSlug: string, projectId: string, runId: string): Promise<void>;
   /**
-   * The provider-free pre-flight estimate for a project's next run (epic 019):
-   * source readiness first, then per-locale content memory/AI work and credit cost for the
-   * ready source, then the workspace balance. Starts no run.
+   * The provider-free pre-flight estimate for the next run of one stream of a
+   * project (main when `stream` is omitted, as for a started run): source
+   * readiness first, then per-locale content memory/AI work and credit cost
+   * for the ready source, then the workspace balance. Starts no run.
    */
-  estimateConvergence(workspaceSlug: string, projectId: string): Promise<ConvergenceEstimate>;
+  estimateConvergence(
+    workspaceSlug: string,
+    projectId: string,
+    stream?: string,
+  ): Promise<ConvergenceEstimate>;
 
   /**
    * The workspace home's loop rollup: the most recent convergence run across
