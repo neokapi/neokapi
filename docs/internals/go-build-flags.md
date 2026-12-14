@@ -83,3 +83,11 @@ account. Either one is your choice; the repository sets neither for you.
   packages through `go list`, which reports absolute file paths either way.
 - **cgo** passes `-trimpath` through to the C compiler as a file prefix map, so
   C objects are shared between checkouts as well.
+- **cgo's generated Go files** are shared too, but their `//line` directives
+  keep the absolute path of the checkout that generated them
+  ([golang.org/issue/36072](https://go.dev/issue/36072)). When that checkout
+  is removed, the cgocall analyzer of `go vet` and `golangci-lint` fails with
+  `can't parse raw cgo file: open <deleted checkout>/core/internal/icu/icu.go`.
+  `scripts/tagmatrix`, which `make lint` and `make vet` run, removes such a
+  cached file before each run, so the next load generates it again. A bare
+  `go vet` or `golangci-lint run` does not, so run `make vet` once first.
