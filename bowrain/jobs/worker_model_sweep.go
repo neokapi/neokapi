@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
@@ -84,7 +83,7 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 		return fmt.Errorf("get project: %w", err)
 	}
 
-	// The standing brand context — resolved through the same #1334 binding the
+	// The standing voice context, resolved through the same #1334 binding the
 	// translation worker applies to every AI job.
 	sc := resolveSweepContext(ctx, deps, job, proj)
 	if sc.Empty() {
@@ -93,16 +92,10 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 		return nil
 	}
 
-	translatable := true
-	blocks, err := deps.ContentStore.GetBlocks(ctx, store.BlockQuery{
-		ProjectID:    job.ProjectID,
-		Stream:       "main",
-		Translatable: &translatable,
-	})
+	fixtures, err := sweepFixturesFromStore(ctx, deps.ContentStore, job.ProjectID, "main", sc)
 	if err != nil {
-		return fmt.Errorf("get blocks: %w", err)
+		return fmt.Errorf("select sweep fixtures: %w", err)
 	}
-	fixtures := DeriveSweepFixtures(blocks, sc)
 	if len(fixtures) == 0 {
 		slog.InfoContext(ctx, "model sweep: no trap segments found; nothing to measure",
 			"job_id", job.ID, "project", job.ProjectID, "locale", job.TargetLocale)
@@ -111,7 +104,7 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 	digest := SweepFixtureDigest(job.ProjectID, job.TargetLocale, fixtures, sc)
 
 	// The platform provider config is the base every candidate model runs on
-	// (recommendation sweeps use the platform machinery — never a BYO key).
+	// (recommendation sweeps use the platform machinery, never a BYO key).
 	platform := activePlatform(ctx, job.WorkspaceID, deps.Platform, deps.PlatformResolver)
 	if platform == nil {
 		return errors.New("model sweep: platform provider not configured")
@@ -151,7 +144,7 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 		}
 		limiter := rate.NewLimiter(providerRateLimit(ptype), 1)
 
-		// Arm 1 — full context: the project's voice profile, term rules, and
+		// Arm 1, full context: the project's voice profile, term rules, and
 		// enforced DNT terms, exactly as jobTranslateConfig binds them.
 		ctxArm, ctxTokens, err := runSweepArm(ctx, prov, limiter, fixtures, aitools.AITranslateConfig{
 			SourceLocale: srcLocale,
@@ -164,7 +157,7 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 			return fmt.Errorf("model %q context arm: %w", candidate, err)
 		}
 
-		// Arm 2 — bare: the same fixtures with no context at all. The delta is
+		// Arm 2, bare: the same fixtures with no context at all. The delta is
 		// the measured steerability lift.
 		bareArm, bareTokens, err := runSweepArm(ctx, prov, limiter, fixtures, aitools.AITranslateConfig{
 			SourceLocale: srcLocale,
@@ -243,7 +236,7 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 
 // runSweepArm translates the fixture set once under the given config and
 // scores the result deterministically. Fixture blocks are constructed fresh
-// per arm (plain-text source), so no arm — and no sweep — ever writes into the
+// per arm (plain-text source), so no arm and no sweep ever writes into the
 // project's stored content: the translations exist only to be measured.
 func runSweepArm(ctx context.Context, prov aiprovider.LLMProvider, limiter *rate.Limiter, fixtures []SweepFixture, cfg aitools.AITranslateConfig, locale model.LocaleID, sc *SweepContext) (sweepArmScore, aiprovider.TokenUsage, error) {
 	if err := limiter.Wait(ctx); err != nil {

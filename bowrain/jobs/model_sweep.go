@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -141,82 +142,137 @@ func DeriveSweepFixtures(blocks []*venue.StoredBlock, sc *SweepContext) []SweepF
 	if sc == nil {
 		return nil
 	}
-	// Deterministic visit order.
 	sorted := make([]*venue.StoredBlock, 0, len(blocks))
 	for _, sb := range blocks {
-		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
+		if sb == nil || sb.Block == nil {
 			continue
 		}
 		sorted = append(sorted, sb)
 	}
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Block.ID < sorted[j].Block.ID })
 
+	sel := newSweepSelector(sc)
+	sel.visit(sorted)
+	return sel.fixtures()
+}
+
+// sweepSelector picks the sweep's fixtures from blocks handed to it in ID
+// order, a batch at a time, so a walk over the whole stream holds one batch
+// and the fixtures rather than the stream.
+//
+// The choice is two passes over the ID order: first each trap kind up to its
+// quota, then the traps the quotas turned away, in ID order, until the budget
+// is full. The selector makes both in one walk by keeping the turned-away
+// traps it might need, which is never more than the budget.
+type sweepSelector struct {
+	sc         *SweepContext
+	ruledTerms []string
+
+	counts map[string]int
+	chosen []SweepFixture
+	spare  []SweepFixture
+}
+
+func newSweepSelector(sc *SweepContext) *sweepSelector {
 	ruledTerms := make([]string, 0, len(sc.TermRules))
 	for _, r := range sc.TermRules {
 		ruledTerms = append(ruledTerms, r.Term)
 	}
 	sort.Strings(ruledTerms)
+	return &sweepSelector{sc: sc, ruledTerms: ruledTerms, counts: map[string]int{}}
+}
 
-	// A block's terms are looked for as `kapi check` looks for them: in its
-	// search text, where a character reference stands for its character.
-	classify := func(b *model.Block) string {
-		text, runs := b.SourceText(), b.SourceRuns()
-		search := coreprofile.NewSearchText(text, runs).Text
-		switch {
-		case containsAnyTerm(search, ruledTerms):
-			return "terms"
-		case isVoiceTrap(text, runs, sc.Profile):
-			return "voice"
-		case containsAnyTerm(search, sc.DNT):
-			return "dnt"
-		}
-		return ""
+// full reports whether the quotas alone have filled the budget, which ends
+// the walk: no later block can be chosen.
+func (s *sweepSelector) full() bool { return len(s.chosen) >= maxSweepFixtures }
+
+// classify says which trap a block is, if any. A block's terms are looked for
+// as `kapi check` looks for them: in its search text, where a character
+// reference stands for its character.
+func (s *sweepSelector) classify(b *model.Block) string {
+	text, runs := b.SourceText(), b.SourceRuns()
+	search := coreprofile.NewSearchText(text, runs).Text
+	switch {
+	case containsAnyTerm(search, s.ruledTerms):
+		return "terms"
+	case isVoiceTrap(text, runs, s.sc.Profile):
+		return "voice"
+	case containsAnyTerm(search, s.sc.DNT):
+		return "dnt"
 	}
+	return ""
+}
 
-	// Pass 1, balanced quotas per trap kind.
+// visit takes the next blocks in ID order.
+func (s *sweepSelector) visit(blocks []*venue.StoredBlock) {
 	quota := map[string]int{"terms": sweepTermsQuota, "voice": sweepVoiceQuota, "dnt": sweepDNTQuota}
-	counts := map[string]int{}
-	selected := map[string]bool{}
-	var fixtures []SweepFixture
-	for _, sb := range sorted {
-		text := sb.Block.SourceText()
-		if strings.TrimSpace(text) == "" || len(text) > sweepMaxSourceLen {
-			continue
+	for _, sb := range blocks {
+		if s.full() {
+			return
 		}
-		trap := classify(sb.Block)
-		if trap == "" || counts[trap] >= quota[trap] {
-			continue
-		}
-		counts[trap]++
-		selected[sb.Block.ID] = true
-		fixtures = append(fixtures, SweepFixture{BlockID: sb.Block.ID, SourceText: text, Trap: trap})
-		if len(fixtures) >= maxSweepFixtures {
-			return fixtures
-		}
-	}
-
-	// Pass 2, refill spare capacity from the leftover traps (still in block-ID
-	// order), so a project rich in one trap kind fills the whole budget.
-	for _, sb := range sorted {
-		if len(fixtures) >= maxSweepFixtures {
-			break
-		}
-		if selected[sb.Block.ID] {
+		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
 			continue
 		}
 		text := sb.Block.SourceText()
 		if strings.TrimSpace(text) == "" || len(text) > sweepMaxSourceLen {
 			continue
 		}
-		trap := classify(sb.Block)
+		trap := s.classify(sb.Block)
 		if trap == "" {
 			continue
 		}
-		selected[sb.Block.ID] = true
-		fixtures = append(fixtures, SweepFixture{BlockID: sb.Block.ID, SourceText: text, Trap: trap})
+		fixture := SweepFixture{BlockID: sb.Block.ID, SourceText: text, Trap: trap}
+		if s.counts[trap] < quota[trap] {
+			s.counts[trap]++
+			s.chosen = append(s.chosen, fixture)
+			continue
+		}
+		// The refill takes turned-away traps in ID order and never more than
+		// the budget, so the ones past the budget can never be chosen.
+		if len(s.spare) < maxSweepFixtures {
+			s.spare = append(s.spare, fixture)
+		}
 	}
-	return fixtures
 }
+
+// fixtures is the selection: the quota choices, then the turned-away traps
+// that fit the budget.
+func (s *sweepSelector) fixtures() []SweepFixture {
+	out := s.chosen
+	for _, f := range s.spare {
+		if len(out) >= maxSweepFixtures {
+			break
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// sweepFixturesFromStore selects the fixtures from a stream's translatable
+// blocks, walking them in ID order a batch at a time.
+func sweepFixturesFromStore(ctx context.Context, cs store.ContentStore, projectID, stream string, sc *SweepContext) ([]SweepFixture, error) {
+	if sc == nil {
+		return nil, nil
+	}
+	translatable := true
+	sel := newSweepSelector(sc)
+	err := store.EachBlockBatch(ctx, cs, store.BlockQuery{
+		ProjectID: projectID, Stream: stream, Translatable: &translatable,
+	}, 0, func(batch []*venue.StoredBlock) error {
+		sel.visit(batch)
+		if sel.full() {
+			return errSweepFull
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errSweepFull) {
+		return nil, err
+	}
+	return sel.fixtures(), nil
+}
+
+// errSweepFull ends a fixture walk whose quotas have filled the budget.
+var errSweepFull = errors.New("sweep fixtures full")
 
 // containsAnyTerm reports whether text contains any of the terms as a whole
 // word (check.FindTerm, the same Unicode-aware matcher every checker uses).
