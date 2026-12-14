@@ -20,6 +20,7 @@ import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { METRO_SETTINGS_ENV, type MetroSettings } from "./metro.ts";
+import { transformsFile } from "./files.ts";
 import { transform as rewrite } from "./transform.ts";
 
 /** The arguments Metro passes a Babel transformer, narrowed to what is read. */
@@ -58,24 +59,14 @@ function upstream(path: string): BabelTransformer {
   return transformer;
 }
 
-/** The module a `t()` call has to be imported from for the transform to rewrite it. */
-const RUNTIME_MODULE = "@neokapi/i18n-react/runtime";
-
 /**
- * Whether a file is the application's own source to rewrite. Metro passes
+ * Whether a file is the application's own source to rewrite: a file the
+ * transform rewrites (`transformsFile`), below the project root. Metro passes
  * `filename` relative to the project root; a workspace package linked from
  * source sits outside it and is left to its own surface's catalog.
- *
- * A JSX or TSX file is always rewritten, since its JSX text is. A `.ts` or
- * `.js` file holds no JSX, so the only thing to rewrite in one is a `t()` call,
- * and the transform rewrites only calls bound to the runtime: a file that does
- * not name the runtime is passed on without being parsed. A declaration file
- * holds no code.
  */
 export function rewritesFile(filename: string, projectRoot: string, src?: string): boolean {
-  if (/\.d\.[cm]?ts$/.test(filename)) return false;
-  if (!/\.[cm]?[jt]sx?$/.test(filename)) return false;
-  if (!filename.endsWith("x") && !src?.includes(RUNTIME_MODULE)) return false;
+  if (!transformsFile(filename, src ?? "")) return false;
   const rel = isAbsolute(filename) ? relative(projectRoot, filename) : filename;
   if (rel.startsWith("..") || isAbsolute(rel)) return false;
   return !rel.split(/[\\/]/).includes("node_modules");

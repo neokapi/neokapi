@@ -9,6 +9,7 @@
  */
 
 import { createUnplugin } from "unplugin";
+import { transformsFile } from "./files.ts";
 import { transform } from "./transform.ts";
 import { buildChunkManifest, type BundleLike } from "./chunk-manifest.ts";
 import type { PluginOptions } from "../types.ts";
@@ -115,14 +116,18 @@ export const unpluginFactory = (rawOptions: PluginOptions = {}) => {
       reviewByHash.clear();
     },
 
+    // Every JSX and TSX file, and a .ts or .js file that imports `t` from the
+    // runtime: one holding the words for values a server sends, say. Which
+    // one imports it is known only from its source, in `transform`.
     transformInclude(id: string) {
-      return /\.[jt]sx$/.test(id);
+      return transformsFile(id);
     },
 
     transform(code: string, id: string) {
       // No-op unless there's work: a locale (inline), runtime mode, or
       // review (which stamps + records a manifest in any mode).
       if (!options.locale && options.mode !== "runtime" && !options.review) return null;
+      if (!transformsFile(id, code)) return null;
       const result = transform(code, id, options);
       if (!result) return null;
       if (options.mode === "runtime" && result.hashes.length > 0) {

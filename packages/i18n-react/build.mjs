@@ -40,6 +40,7 @@ const entryPoints = [
   "src/plugin/native-defaults.ts",
   "src/plugin/rollup.ts",
   "src/plugin/esbuild.ts",
+  "src/plugin/files.ts",
   "src/plugin/transform.ts",
   "src/plugin/defaults.ts",
   "src/plugin/hash.ts",

@@ -1498,20 +1498,20 @@ LANDING_DIR           := bowrain/web/landing
 # What the set excludes is fixtures — tests and stories. Their strings are not
 # product copy: extracted, they ship in the runtime catalogs and reach the
 # translate stage as if a human had written them for users.
-src-ignores = --ignore "$(1)**/*.stories.tsx" --ignore "$(1)**/*.test.tsx" --ignore "$(1)**/__tests__/**" --ignore "$(1)**/stories/**"
+src-ignores = --ignore "$(1)**/*.stories.tsx" --ignore "$(1)**/*.test.tsx" --ignore "$(1)**/*.test.ts" --ignore "$(1)**/*.d.ts" --ignore "$(1)**/__tests__/**" --ignore "$(1)**/stories/**"
 # The bowrain surfaces also keep their `demo/` fixture trees out.
 bowrain-ui-ignores = $(call src-ignores,$(1)) --ignore "$(1)**/demo/**"
 
 # One variable per surface, and the extract targets below run exactly these —
 # so `l10n-extract-globs` can hand the whole set to the fixture guard and be
 # checking what the pipeline actually scans.
-KAPI_DESKTOP_EXTRACT_SRC := --src "src/**/*.{tsx,jsx}" --src "../../../packages/ui/src/**/*.tsx" --src "../../../packages/flow-editor/src/**/*.tsx" --src "../../../packages/status-views/src/**/*.tsx" --src "../../../packages/context-explorer/src/**/*.tsx" --src "../../../packages/context-atlas/src/**/*.tsx" --src "../../../packages/project-screens/src/**/*.tsx" --src "../../../packages/editor/src/**/*.tsx" --src "../../../packages/review/src/**/*.tsx" $(call src-ignores,) $(call src-ignores,../../../)
+KAPI_DESKTOP_EXTRACT_SRC := --src "src/**/*.{ts,tsx,jsx}" --src "../../../packages/ui/src/**/*.{ts,tsx}" --src "../../../packages/flow-editor/src/**/*.{ts,tsx}" --src "../../../packages/status-views/src/**/*.{ts,tsx}" --src "../../../packages/context-explorer/src/**/*.{ts,tsx}" --src "../../../packages/context-atlas/src/**/*.{ts,tsx}" --src "../../../packages/project-screens/src/**/*.{ts,tsx}" --src "../../../packages/editor/src/**/*.{ts,tsx}" --src "../../../packages/review/src/**/*.{ts,tsx}" $(call src-ignores,) $(call src-ignores,../../../)
 BOWRAIN_UI_IGNORES        := $(call bowrain-ui-ignores,)
-BOWRAIN_APP_EXTRACT_SRC   := --src "src/**/*.{tsx,jsx}" --src "../ui/src/**/*.tsx" --src "../../apps/web/src/**/*.tsx" --src "../../apps/bowrain/frontend/src/**/*.tsx" --src "../../../packages/ui/src/**/*.tsx" --src "../../../packages/context-explorer/src/**/*.tsx" --src "../../../packages/project-screens/src/**/*.tsx" --src "../../../packages/editor/src/**/*.tsx" --src "../../../packages/review/src/**/*.tsx" $(BOWRAIN_UI_IGNORES) $(call bowrain-ui-ignores,../) $(call bowrain-ui-ignores,../../) $(call src-ignores,../../../)
+BOWRAIN_APP_EXTRACT_SRC   := --src "src/**/*.{ts,tsx,jsx}" --src "../ui/src/**/*.{ts,tsx}" --src "../../apps/web/src/**/*.{ts,tsx}" --src "../../apps/bowrain/frontend/src/**/*.{ts,tsx}" --src "../../../packages/ui/src/**/*.{ts,tsx}" --src "../../../packages/context-explorer/src/**/*.{ts,tsx}" --src "../../../packages/project-screens/src/**/*.{ts,tsx}" --src "../../../packages/editor/src/**/*.{ts,tsx}" --src "../../../packages/review/src/**/*.{ts,tsx}" $(BOWRAIN_UI_IGNORES) $(call bowrain-ui-ignores,../) $(call bowrain-ui-ignores,../../) $(call src-ignores,../../../)
 # ctrl and pulse each scan only their own src/, so the unprefixed set is whole.
-BOWRAIN_SHELL_EXTRACT_SRC := --src "src/**/*.{tsx,jsx}" $(BOWRAIN_UI_IGNORES)
+BOWRAIN_SHELL_EXTRACT_SRC := --src "src/**/*.{ts,tsx,jsx}" $(BOWRAIN_UI_IGNORES)
 EMAILS_EXTRACT_SRC        := --src "src/*.tsx" --ignore "src/*.stories.tsx" --ignore "src/storybook-decorator.tsx"
-LANDING_EXTRACT_SRC       := --src "src/**/*.{tsx,jsx}"
+LANDING_EXTRACT_SRC       := --src "src/**/*.{ts,tsx,jsx}" $(call src-ignores,)
 # The mobile app moves off react-i18next a few screens at a time (#4364). A
 # screen is listed here when it moves, so the catalog holds the strings the
 # Metro transform looks up and none that the app still reads by key. Each
