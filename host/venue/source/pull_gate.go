@@ -64,7 +64,7 @@ func pullGate(source, target []model.Run, locale model.LocaleID) *gateHold {
 		return &gateHold{Rule: gateCodes, Detail: d}
 	}
 	srcText, tgtText := model.RunsText(held), model.RunsText(target)
-	if problems := coretools.PlaceholderParityProblems(locale, srcText, tgtText); len(problems) > 0 {
+	if problems := coretools.PlaceholderParityProblems(locale, srcText, parityText(source, target)); len(problems) > 0 {
 		return &gateHold{Rule: gatePlaceholders, Detail: strings.Join(problems, "; ")}
 	}
 	if d := markupDelta(model.RenderRunsWithData(held), model.RenderRunsWithData(target)); d != "" {
@@ -275,6 +275,50 @@ func madePivots(source, target []model.Run) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// parityText is the text of target the placeholder comparison reads. It is
+// model.RunsText, except that a plural or select the target opens on an argument
+// the flat source holds as text ({count}) is spelled as the ICU message it
+// stands for, {count, plural, one {...} other {...}}, so the comparison reads
+// the made picker as carrying the argument, as it reads one the translation
+// wrote as text. RunsText reads the other branch alone, which has lost it.
+func parityText(source, target []model.Run) string {
+	if len(madePivots(source, target)) == 0 {
+		return model.RunsText(target)
+	}
+	textArgs := map[string]bool{}
+	for _, m := range braced.FindAllStringSubmatch(model.RunsText(source), -1) {
+		textArgs[m[1]] = true
+	}
+	var b strings.Builder
+	writeParityText(&b, target, textArgs)
+	return b.String()
+}
+
+func writeParityText(b *strings.Builder, runs []model.Run, textArgs map[string]bool) {
+	for _, r := range runs {
+		switch {
+		case r.Plural != nil && textArgs[r.Plural.Pivot]:
+			b.WriteString("{" + r.Plural.Pivot + ", plural,")
+			for _, f := range sortedForms(r.Plural.Forms) {
+				b.WriteString(" " + string(f) + " {")
+				writeParityText(b, r.Plural.Forms[f], textArgs)
+				b.WriteString("}")
+			}
+			b.WriteString("}")
+		case r.Select != nil && textArgs[r.Select.Pivot]:
+			b.WriteString("{" + r.Select.Pivot + ", select,")
+			for _, c := range sortedKeys(r.Select.Cases) {
+				b.WriteString(" " + c + " {")
+				writeParityText(b, r.Select.Cases[c], textArgs)
+				b.WriteString("}")
+			}
+			b.WriteString("}")
+		default:
+			b.WriteString(model.RunsText([]model.Run{r}))
+		}
+	}
 }
 
 // braced is an interpolation argument in text: {count}.

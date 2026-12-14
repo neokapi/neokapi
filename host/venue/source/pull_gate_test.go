@@ -143,6 +143,46 @@ func TestPullGate(t *testing.T) {
 			rule: gateCodes,
 		},
 		{
+			// A source that holds {count} as text, as an ICU message file does.
+			name:   "a plural made in text over a text placeholder is written",
+			source: []model.Run{model.TextR("{count} files")},
+			locale: "nb",
+			target: []model.Run{model.TextR("{count, plural, one {# fil} other {# filer}}")},
+		},
+		{
+			name:   "a plural made in runs over a text placeholder is written",
+			source: []model.Run{model.TextR("{count} files")},
+			locale: "nb",
+			target: []model.Run{gatePlural("count", map[model.PluralForm][]model.Run{
+				"one":   {model.TextR("# fil")},
+				"other": {model.TextR("# filer")},
+			})},
+		},
+		{
+			name:   "a plural made in text still owes the other placeholders",
+			source: []model.Run{model.TextR("{count} files for {user}")},
+			locale: "nb",
+			target: []model.Run{model.TextR("{count, plural, one {# fil} other {# filer}}")},
+			rule:   gatePlaceholders,
+		},
+		{
+			name:   "a plural made in runs still owes the other placeholders",
+			source: []model.Run{model.TextR("{count} files for {user}")},
+			locale: "nb",
+			target: []model.Run{gatePlural("count", map[model.PluralForm][]model.Run{
+				"one":   {model.TextR("# fil")},
+				"other": {model.TextR("# filer")},
+			})},
+			rule: gatePlaceholders,
+		},
+		{
+			name:   "a plural made in text on an argument the source does not hold is held",
+			source: []model.Run{model.TextR("{count} files")},
+			locale: "nb",
+			target: []model.Run{model.TextR("{total, plural, other {{count} filer}}")},
+			rule:   gatePlaceholders,
+		},
+		{
 			name:   "a Japanese plural that writes only other is written",
 			source: pluralSource,
 			locale: "ja",
