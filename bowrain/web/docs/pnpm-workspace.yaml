@@ -8,3 +8,8 @@ packages: []
 # install with ERR_PNPM_IGNORED_BUILDS, and the site never builds.
 allowBuilds:
   core-js: false
+
+# A pnpm of another version than package.json#packageManager stops instead of
+# switching to the pinned one, which would rewrite pnpm-lock.yaml. See the
+# root pnpm-workspace.yaml.
+pmOnFail: error
