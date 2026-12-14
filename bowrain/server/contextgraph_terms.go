@@ -5,12 +5,14 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/core/id"
 )
 
 // contextGraphTermsGroup is the durable consumer-group name for the
@@ -55,6 +57,10 @@ type termsGraphRefresher struct {
 	// workspaces maps each marked workspace's id to its slug, empty when the
 	// mark did not carry one.
 	workspaces map[string]string
+	// concepts holds, for each marked workspace, the concepts its events
+	// named. A nil set means an event named none, so the change may reach
+	// any concept of the workspace.
+	concepts map[string]map[string]bool
 	// slugs are workspaces an event named by slug alone.
 	slugs map[string]struct{}
 	wake  chan struct{}
@@ -73,7 +79,7 @@ func (s *Server) startTermsGraphRefresh(g *platgraph.SQLGraphStore, quiet time.D
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &termsGraphRefresher{
 		s: s, g: g, quiet: quiet,
-		workspaces: map[string]string{}, slugs: map[string]struct{}{},
+		workspaces: map[string]string{}, concepts: map[string]map[string]bool{}, slugs: map[string]struct{}{},
 		wake:   make(chan struct{}, 1),
 		cancel: cancel, done: make(chan struct{}),
 	}
@@ -89,7 +95,7 @@ func (s *Server) startTermsGraphRefresh(g *platgraph.SQLGraphStore, quiet time.D
 // as a rebuild of the rows from the logs.
 func (s *Server) touchTermsGraph(workspaceID string) {
 	if r := s.termsGraph; r != nil {
-		r.touch(workspaceID, "")
+		r.touch(workspaceID, "", "")
 	}
 }
 
@@ -108,7 +114,11 @@ func (r *termsGraphRefresher) Close() {
 // hear marks the workspace a terms event names. It always acknowledges.
 func (r *termsGraphRefresher) hear(ev platev.Event) error {
 	if termsGraphEvents[ev.Type] || changesTerms(ev) {
-		r.touch(ev.WorkspaceID, ev.Data["workspace_slug"])
+		concept := ""
+		if strings.HasPrefix(string(ev.Type), "concept.") {
+			concept = ev.Data["concept_id"]
+		}
+		r.touch(ev.WorkspaceID, ev.Data["workspace_slug"], concept)
 	}
 	return nil
 }
@@ -124,7 +134,9 @@ func changesTerms(ev platev.Event) bool {
 	return c.ItemKind == platev.ContextItemTerm || len(c.Counts[platev.ContextItemTerm]) > 0
 }
 
-func (r *termsGraphRefresher) touch(workspaceID, slug string) {
+// touch marks a workspace whose terms changed. conceptID names the concept
+// the change touched, or is empty when the change names none.
+func (r *termsGraphRefresher) touch(workspaceID, slug, conceptID string) {
 	if workspaceID == "" && slug == "" {
 		return
 	}
@@ -132,6 +144,15 @@ func (r *termsGraphRefresher) touch(workspaceID, slug string) {
 	if workspaceID != "" {
 		if slug != "" || r.workspaces[workspaceID] == "" {
 			r.workspaces[workspaceID] = slug
+		}
+		named, marked := r.concepts[workspaceID]
+		switch {
+		case conceptID == "":
+			r.concepts[workspaceID] = nil
+		case !marked:
+			r.concepts[workspaceID] = map[string]bool{conceptID: true}
+		case named != nil:
+			named[conceptID] = true
 		}
 	} else {
 		r.slugs[slug] = struct{}{}
@@ -161,11 +182,12 @@ func (r *termsGraphRefresher) run(ctx context.Context) {
 	}
 }
 
-// flush rebuilds the graph of every project in each marked workspace.
+// flush rebuilds the graph of every project in each marked workspace, then
+// publishes the workspace's terms change (EventTermsChanged).
 func (r *termsGraphRefresher) flush(ctx context.Context) {
 	r.mu.Lock()
-	workspaces, slugs := r.workspaces, r.slugs
-	r.workspaces, r.slugs = map[string]string{}, map[string]struct{}{}
+	workspaces, concepts, slugs := r.workspaces, r.concepts, r.slugs
+	r.workspaces, r.concepts, r.slugs = map[string]string{}, map[string]map[string]bool{}, map[string]struct{}{}
 	r.mu.Unlock()
 	for slug := range slugs {
 		if r.s.AuthStore == nil {
@@ -177,6 +199,7 @@ func (r *termsGraphRefresher) flush(ctx context.Context) {
 			continue
 		}
 		workspaces[ws.ID] = slug
+		concepts[ws.ID] = nil
 	}
 	for _, wsID := range slices.Sorted(maps.Keys(workspaces)) {
 		if ctx.Err() != nil {
@@ -195,5 +218,30 @@ func (r *termsGraphRefresher) flush(ctx context.Context) {
 			// another, and the one navigation reads by default.
 			r.s.materializeContextGraph(ctx, r.g, proj, pushedStream("", proj), workspaces[wsID])
 		}
+		r.s.publishTermsChanged(wsID, workspaces[wsID], concepts[wsID])
 	}
+}
+
+// publishTermsChanged publishes that the workspace's terms changed and its
+// projects' graphs were rebuilt against them. A nil concepts set names no
+// concept.
+func (s *Server) publishTermsChanged(workspaceID, slug string, concepts map[string]bool) {
+	if s.EventBus == nil {
+		return
+	}
+	data := map[string]string{}
+	if slug != "" {
+		data["workspace_slug"] = slug
+	}
+	if len(concepts) > 0 {
+		data["concept_ids"] = strings.Join(slices.Sorted(maps.Keys(concepts)), ",")
+	}
+	s.EventBus.Publish(platev.Event{
+		ID:          id.New(),
+		Type:        platev.EventTermsChanged,
+		Source:      "terms",
+		WorkspaceID: workspaceID,
+		Data:        data,
+		Timestamp:   time.Now().UTC(),
+	})
 }

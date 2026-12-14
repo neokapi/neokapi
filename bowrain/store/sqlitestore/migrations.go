@@ -1541,6 +1541,17 @@ var storeMigrations = []storage.Migration{
 			return dropColumns(ctx, tx, "convergence_runs", "owner", "heartbeat_at")
 		},
 	},
+	{
+		Version:     63,
+		Description: "convergence work rows a recheck failed",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 91; Apply adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "convergence_work", []string{
+				"check_failed BOOLEAN NOT NULL DEFAULT FALSE",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

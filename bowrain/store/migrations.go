@@ -2774,4 +2774,15 @@ var Migrations = []storage.Migration{
 			ALTER TABLE convergence_runs DROP COLUMN IF EXISTS heartbeat_at;
 		`,
 	},
+	{
+		Version:     91,
+		Description: "convergence work rows a recheck failed",
+		SQL: `
+			-- A check mark whose recheck failed becomes a draft mark
+			-- (#4398), and check_failed says so: the draft job of the item
+			-- and language redrafts the targets that fail the checks at their
+			-- point, beside the ones it owes for any other reason.
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS check_failed BOOLEAN NOT NULL DEFAULT FALSE;
+		`,
+	},
 }

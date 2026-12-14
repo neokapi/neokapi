@@ -246,6 +246,34 @@ func VoiceFindings(ctx context.Context, block *model.Block, checks PointChecks) 
 	return nil, nil
 }
 
+// FailsChecks reports whether a block's target for checks.TargetLocale fails
+// the checks at its point: the standard set and the voice, with any finding
+// that fails and is not merely suggested, and the terminology bound there
+// (BlockTermVerdict). A check that cannot run counts as failing, so a target
+// nothing could vouch for is never read as passing.
+func FailsChecks(ctx context.Context, block *model.Block, checks PointChecks) bool {
+	if checks.SourceLocale != "" && (checks.Terms != nil || checks.Voice != nil) {
+		verdict, _ := BlockTermVerdict(ctx, block, checks.SourceLocale, checks.TargetLocale, checks.Terms, checks.Voice, nil)
+		if verdict == store.TermComplianceViolation {
+			return true
+		}
+	}
+	standard, err := StandardFindings(ctx, block, checks)
+	if err != nil {
+		return true
+	}
+	voice, err := VoiceFindings(ctx, block, checks)
+	if err != nil {
+		return true
+	}
+	for _, f := range append(standard, voice...) {
+		if f.Fails && !f.Suggested {
+			return true
+		}
+	}
+	return false
+}
+
 // VoiceFamily names the family of a voice finding as `kapi check` reports
 // it: a word rule's finding is a terms finding, and every other the voice's.
 func VoiceFamily(f check.Finding) string {

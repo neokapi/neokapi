@@ -1,0 +1,97 @@
+package server
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	platgraph "github.com/neokapi/neokapi/bowrain/graph"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/model"
+)
+
+// A change to the context marks the items it reaches with a check mark. The
+// reconciler rechecks them with the checks at their point and no AI: an item
+// that passes is cleared, and only the target that fails is drafted again.
+func TestRecheck_OnlyTheFailingItemRedrafts(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	p := h.project("recheck")
+
+	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
+	first := h.awaitView(p)
+	require.Equal(t, bstore.ConvergenceRunConverged, first.State)
+	h.awaitSettled(p)
+
+	// One of b.json's translations drops "Bravo", and the project then makes
+	// "Bravo" a term that must stay as it is.
+	blocks, err := h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p, Stream: "main", ItemName: "b.json"})
+	require.NoError(t, err)
+	var stored []*model.Block
+	for _, sb := range blocks {
+		if sb.Block.SourceText() == "Bravo sentence number 1" {
+			sb.Block.SetTargetText(model.LocaleFrench, "Phrase numéro 1")
+		}
+		stored = append(stored, sb.Block)
+	}
+	require.NoError(t, h.cs.StoreBlocksForItem(ctx, p, "main", "b.json", stored))
+	proj, err := h.cs.GetProject(ctx, p)
+	require.NoError(t, err)
+	proj.Properties = map[string]string{"dnt_terms": "Bravo"}
+	require.NoError(t, h.cs.UpdateProject(ctx, proj))
+
+	var jobsBefore int
+	require.NoError(t, h.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM translation_jobs WHERE project_id = $1`, p).Scan(&jobsBefore))
+	callsBefore := theOutageFake.total()
+
+	// The change reaches both items.
+	h.s.convergence.markReach(ctx, []platgraph.ReachedItem{
+		{ProjectID: p, Stream: "main", Item: "a.json"},
+		{ProjectID: p, Stream: "main", Item: "b.json"},
+	}, false)
+	recheck := h.awaitView(p, first.ID)
+	assert.Equal(t, triggerReconcile, recheck.Trigger)
+	assert.Equal(t, bstore.ConvergenceRunConverged, recheck.State)
+	h.awaitSettled(p)
+
+	var jobs []string
+	rows, err := h.db.QueryContext(ctx,
+		`SELECT item_name FROM translation_jobs WHERE project_id = $1 ORDER BY created_at OFFSET $2`, p, jobsBefore)
+	require.NoError(t, err)
+	for rows.Next() {
+		var item string
+		require.NoError(t, rows.Scan(&item))
+		jobs = append(jobs, item)
+	}
+	require.NoError(t, rows.Close())
+	assert.Equal(t, []string{"b.json"}, jobs, "a.json passed its recheck and was not drafted")
+	assert.Positive(t, theOutageFake.callsWith("Bravo sentence number 1"))
+	assert.Equal(t, theOutageFake.callsWith("Bravo sentence number 1"), theOutageFake.total()-callsBefore,
+		"only the failing translation is sent to the AI service")
+
+	blocks, err = h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p, Stream: "main", ItemName: "b.json"})
+	require.NoError(t, err)
+	for _, sb := range blocks {
+		assert.Contains(t, sb.Block.TargetText(model.LocaleFrench), "Bravo", "every translation keeps the term")
+	}
+}
+
+// The rows a recheck that fails turns into draft marks.
+func TestViewWork_RecheckFailures(t *testing.T) {
+	vw := &viewWork{rows: map[workKey]bstore.WorkRow{
+		{"a.json", ""}:   {Item: "a.json", Kind: bstore.WorkCheck},
+		{"b.json", "fr"}: {Item: "b.json", Locale: "fr", Kind: bstore.WorkCheck},
+		{"c.json", "fr"}: {Item: "c.json", Locale: "fr", Kind: bstore.WorkDraft},
+	}}
+	got := vw.recheckFailures(map[string]map[string]int{
+		"fr": {"a.json": 1, "b.json": 2, "c.json": 1, "d.json": 1},
+		"de": {"a.json": 1, "b.json": 1},
+	})
+	assert.Equal(t, []bstore.WorkRow{
+		{Item: "a.json", Locale: "de"}, {Item: "a.json", Locale: "fr"}, {Item: "b.json", Locale: "fr"},
+	}, got, "a check mark of the item, in the language or in every language; a draft mark is left as it is")
+}

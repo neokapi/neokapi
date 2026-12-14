@@ -147,7 +147,7 @@ func TestReconciler_ACancelElsewhereStopsTheDrive(t *testing.T) {
 	started := make(chan struct{}, 1)
 	driver := h.server(h.s.JobQueue, nil)
 	driver.convergence.funcsFor = func(*bstore.ConvergenceRun) convergence.LoopFuncs { return blockingFuncs(started) }
-	driver.convergence.heartbeatInterval = 50 * time.Millisecond
+	driver.convergence.leaseRenewEvery = 50 * time.Millisecond
 	driver.convergence.StartReconciler()
 	t.Cleanup(func() { driver.convergence.Close(context.Background()) })
 

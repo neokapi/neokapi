@@ -464,6 +464,7 @@ convergence_streams.lease_until text NOT NULL DEFAULT ''::text
 convergence_streams.project_id text NOT NULL
 convergence_streams.stream text NOT NULL
 convergence_work.attempts integer NOT NULL DEFAULT 0
+convergence_work.check_failed boolean NOT NULL DEFAULT false
 convergence_work.generation bigint NOT NULL DEFAULT 1
 convergence_work.hold_reason text NOT NULL DEFAULT ''::text
 convergence_work.item text NOT NULL DEFAULT ''::text

@@ -734,6 +734,11 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// whether or not the project has a content memory: a job with no corpus to
 	// recycle from still pays only for the units that are genuinely owed work.
 	ledger := loadDecisionLedger(ctx, deps.ContentStore, job.ProjectID, jobStream)
+	// A recheck that failed on the item and language (a change to the
+	// terms, the voice or the decisions) owes a draft of each target that
+	// fails the checks at its point, beside what the ledger owes.
+	scope, scoped := readDraftScope(ctx, deps, job, jobStream)
+	recheck := newRecheckDrafts(ctx, deps, job, jobStream, tgtLocale, scope)
 	unitByBlockID := make(map[string]*venue.StoredBlock, len(storedBlocks))
 	owed := make([]*venue.StoredBlock, 0, len(storedBlocks))
 	for _, sb := range storedBlocks {
@@ -742,7 +747,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		}
 		// A re-draft is a person's request for a new draft of a block whose
 		// decision may say it owes none.
-		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) {
+		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) && !recheck.owes(ctx, sb) {
 			continue
 		}
 		unitByBlockID[sb.Block.ID] = sb
@@ -753,12 +758,17 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// An item and language whose drafts kept leaving it owing work is left to
 	// a person: this job drafts nothing. Otherwise the job is one attempt,
 	// recorded when it has drafted (attempt.finish).
-	attempt := beginDraftAttempt(ctx, deps, job, jobStream, len(owed))
+	attempt := beginDraftAttempt(deps, job, jobStream, scope, scoped, len(owed))
 	if attempt.needsPerson {
 		emitLog(deps, job.StepID, "info",
 			"This file is left for a person to translate in this language, so no draft was made.",
 			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
 		return nil
+	}
+	if n := len(recheck.failing); n > 0 {
+		emitLog(deps, job.StepID, "info",
+			fmt.Sprintf("%d translations fail the checks after a change to the terms, the voice or the decisions, so they are drafted again.", n),
+			map[string]string{"rechecked": strconv.Itoa(n)})
 	}
 
 	// The drafts this job writes go through the stream's change service, as
@@ -820,7 +830,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			// only genuinely-new segments cost credits. StoredBlock carries more
 			// than the Block, so re-query the remainder by ID to keep the slice
 			// shape (StoredBlock) the chunk loop expects.
-			storedBlocks = filterStoredByRemainder(storedBlocks, res.remainder)
+			// The targets a failed recheck owes are no recycle candidates:
+			// they go to the translator as they are.
+			storedBlocks = append(filterStoredByRemainder(storedBlocks, res.remainder), recheck.only(storedBlocks)...)
 			totalBlocks = len(storedBlocks)
 		}
 	}
@@ -891,6 +903,8 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// internal batching + concurrency; we chunk for progress updates.
 	const progressChunk = translationProgressChunk
 	totalTokensUsed := 0
+	// Drafts of rechecked targets that fail the checks again.
+	failingAgain := 0
 	prevUsage := translateTool.TotalUsage()
 
 	for i := resumeFrom; i < totalBlocks; i += progressChunk {
@@ -1006,6 +1020,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			// not drafted, and stays owed.
 			recordDraftMarks(ctx, deps.ContentStore, job.ProjectID, jobStream, ledger, unitByBlockID,
 				withoutFailedDrafts(repeats.without(blocks, unitByBlockID, tgtLocale), translateTool.FailedDrafts()), tgtLocale)
+			failingAgain += recheck.stillFailing(ctx, blocks)
 			// Score the AI drafts against the standing voice profile (deterministic
 			// vocabulary check, zero AI) so the dashboard's compliance rate is
 			// voice-informed for every drafted block.
@@ -1049,7 +1064,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// Update total token usage on the job.
 	job.TokensUsed = totalTokensUsed
 
-	attempt.finish(ctx, len(translateTool.FailedDrafts())+repeats.count() > 0)
+	attempt.finish(ctx, len(translateTool.FailedDrafts())+repeats.count()+failingAgain > 0)
 	return nil
 }
 

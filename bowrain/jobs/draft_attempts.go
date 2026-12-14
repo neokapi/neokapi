@@ -30,19 +30,29 @@ type draftAttempt struct {
 	needsPerson bool
 }
 
-// beginDraftAttempt reads the job's scope. Only a draft job with units to
-// draft is an attempt: a re-draft is a person's request, and a job with
-// nothing owed drafts nothing. A row that cannot be read counts nothing and
-// stops nothing.
-func beginDraftAttempt(ctx context.Context, deps *WorkerDeps, job *TranslationJob, stream string, owed int) *draftAttempt {
-	a := &draftAttempt{deps: deps, job: job, stream: stream}
-	if deps.DraftWork == nil || owed == 0 || !isDraftJob(job) {
-		return a
+// readDraftScope reads the row of a draft job's item and language before the
+// job picks the units it owes: whether a recheck failed there, and the
+// attempts so far. A re-draft is a person's request and reads none. A row
+// that cannot be read reads as none, which counts nothing and stops nothing.
+func readDraftScope(ctx context.Context, deps *WorkerDeps, job *TranslationJob, stream string) (bstore.DraftScope, bool) {
+	if deps.DraftWork == nil || !isDraftJob(job) {
+		return bstore.DraftScope{}, false
 	}
 	scope, err := deps.DraftWork.ReadDraftScope(ctx, job.ProjectID, stream, job.ItemName, job.TargetLocale)
 	if err != nil {
 		slog.WarnContext(ctx, "reading the item's draft attempts failed; drafting without counting",
 			"job_id", job.ID, "error", err)
+		return bstore.DraftScope{}, false
+	}
+	return scope, true
+}
+
+// beginDraftAttempt starts the job's attempt over the scope it read
+// (readDraftScope). Only a draft job with units to draft is an attempt: a
+// job with nothing owed drafts nothing.
+func beginDraftAttempt(deps *WorkerDeps, job *TranslationJob, stream string, scope bstore.DraftScope, scoped bool, owed int) *draftAttempt {
+	a := &draftAttempt{deps: deps, job: job, stream: stream}
+	if !scoped || owed == 0 {
 		return a
 	}
 	a.scope = scope

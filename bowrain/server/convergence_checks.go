@@ -1,0 +1,146 @@
+package server
+
+import (
+	"cmp"
+	"context"
+	"log/slog"
+	"slices"
+	"sync"
+
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/terms"
+)
+
+// The checks a derive holds a target to (#4398 stage 4): the checks in force
+// at the target's point, which are the standard set, the voice and the terms
+// bound there, resolved as the editor's check endpoints and the draft jobs
+// resolve them (jobs.ResolvePointChecks). A change to the terms, the voice or
+// the decisions changes what a target is held to, so it marks the items it
+// reaches with a check mark (convergence_context.go), and a recheck that
+// fails turns the row into a draft mark of the failing item and language
+// (recheckFailures).
+
+// derivePointChecks resolves the checks at each item's point once per derive.
+type derivePointChecks struct {
+	s         *Server
+	projectID string
+	stream    string
+	workspace string
+	slug      string
+
+	mu     sync.Mutex
+	at     map[[2]string]jobs.PointChecks
+	warned bool
+	// terms is the project's terms as an in-memory snapshot, read once per
+	// derive, so no block's check reads the database.
+	terms     terms.Terminology
+	termsRead bool
+}
+
+// newDerivePointChecks starts the checks of one derive of the project's
+// stream.
+func (o *convergenceOrchestrator) newDerivePointChecks(ctx context.Context, proj *platstore.Project, stream string) *derivePointChecks {
+	return &derivePointChecks{
+		s: o.server, projectID: proj.ID, stream: runStream(stream),
+		workspace: proj.WorkspaceID, slug: o.workspaceSlugFor(ctx, proj.WorkspaceID),
+		at: map[[2]string]jobs.PointChecks{},
+	}
+}
+
+// fails reports whether the block's target for the locale fails the checks at
+// the item's point. Checks that cannot be resolved fall back to the standard
+// set, and the failure to resolve them is logged once per derive.
+func (c *derivePointChecks) fails(ctx context.Context, item string, block *model.Block, loc model.LocaleID) bool {
+	if c == nil {
+		return blockFailsChecks(ctx, block, loc)
+	}
+	return jobs.FailsChecks(ctx, block, c.checks(ctx, item, loc))
+}
+
+func (c *derivePointChecks) checks(ctx context.Context, item string, loc model.LocaleID) jobs.PointChecks {
+	key := [2]string{item, string(loc)}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if pc, ok := c.at[key]; ok {
+		return pc
+	}
+	pc, err := jobs.ResolvePointChecks(ctx, c.s.checkBinding(c.slug), c.projectID, c.stream, item, c.workspace, loc)
+	if err != nil {
+		if !c.warned {
+			slog.WarnContext(ctx, "convergence: resolving the checks at an item's point failed; checking with the standard set",
+				"project", c.projectID, "stream", c.stream, "item", item, "error", err)
+			c.warned = true
+		}
+		pc = jobs.PointChecks{TargetLocale: loc}
+	}
+	if pc.Terms != nil {
+		if !c.termsRead {
+			c.termsRead = true
+			if tb, err := c.s.projectTermsByID(ctx, c.workspace, c.projectID); err == nil && tb != nil {
+				c.terms, _ = c.s.termSnapshots.snapshot(ctx, termSnapshotKey(c.workspace, c.projectID), tb)
+			}
+		}
+		if c.terms != nil {
+			pc.Terms = c.terms
+		}
+	}
+	c.at[key] = pc
+	return pc
+}
+
+// recheckFailures returns the items and languages a derive found failing the
+// checks whose rows in the view are check marks: a mark of the item in the
+// language, or of the item in every language. failing counts the failing
+// blocks by language and item.
+func (vw *viewWork) recheckFailures(failing map[string]map[string]int) []bstore.WorkRow {
+	if vw == nil {
+		return nil
+	}
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	var out []bstore.WorkRow
+	for locale, items := range failing {
+		for item, n := range items {
+			if n == 0 || item == "" {
+				continue
+			}
+			if r, ok := vw.rows[workKey{item, locale}]; ok && r.Kind == bstore.WorkCheck {
+				out = append(out, bstore.WorkRow{Item: item, Locale: locale})
+				continue
+			}
+			if r, ok := vw.rows[workKey{item, ""}]; ok && r.Kind == bstore.WorkCheck {
+				out = append(out, bstore.WorkRow{Item: item, Locale: locale})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b bstore.WorkRow) int {
+		if a.Item != b.Item {
+			return cmp.Compare(a.Item, b.Item)
+		}
+		return cmp.Compare(a.Locale, b.Locale)
+	})
+	return out
+}
+
+// markRecheckFailures turns the check marks a derive found failing into draft
+// marks of the failing items and languages, so the view drafts them.
+func (o *convergenceOrchestrator) markRecheckFailures(ctx context.Context, vw *viewWork, failing map[string]map[string]int) {
+	failed := vw.recheckFailures(failing)
+	runs := o.server.ConvergenceRunStore
+	if len(failed) == 0 || runs == nil {
+		return
+	}
+	n, err := runs.MarkCheckFailed(ctx, vw.projectID, vw.stream, failed)
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: marking failed rechecks failed",
+			"project", vw.projectID, "stream", vw.stream, "error", err)
+		return
+	}
+	if n > 0 {
+		slog.InfoContext(ctx, "convergence: rechecks failed; the failing items are drafted",
+			"project", vw.projectID, "stream", vw.stream, "rows", n)
+	}
+}

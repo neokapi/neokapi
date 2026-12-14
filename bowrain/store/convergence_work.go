@@ -14,10 +14,14 @@ import (
 // (ClearWork). A row marked later stays, and the reconciler takes the stream
 // again. A row still owed stays read, for the next view of the stream to
 // derive. Generations are compared with each other only.
-//
-// After MaxDraftAttempts drafts that left the item owing work
+
+// Draft attempts, holds and rechecks. After MaxDraftAttempts drafts that left the item owing work
 // (RecordDraftAttempt), a row is needs_person. A gate that refuses a draft
 // holds the rows with its reason (HoldWork) until a release (ReleaseHeld).
+//
+// A check mark asks for a recheck alone. A recheck that passes deletes the row
+// like any other current row; one that fails turns it into a draft mark of
+// the failing item and language (MarkCheckFailed).
 
 // Work kinds. A draft mark wins over a check mark on the same row.
 const (
@@ -49,12 +53,15 @@ const MaxDraftAttempts = 3
 // of the stream, and an empty Locale every target language of the project.
 // Source says the mark comes from a change to the source (a push, an
 // accepted source proposal): it resets the draft attempts
-// of every row it covers, and returns a needs_person row to needs_work.
+// of every row it covers, and returns a needs_person row to needs_work. Read
+// writes the mark as read: it opens no view of its own, and the stream's next
+// view derives it.
 type WorkMark struct {
 	Item   string
 	Locale string
 	Kind   string
 	Source bool
+	Read   bool
 }
 
 // MarkWork marks each row as needing work on the project's stream, in one
@@ -88,15 +95,17 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation, marked_at, updated_at)
-			 VALUES ($1, $2, $3, $4, $5, 1, 0, $6, $6)
+			 VALUES ($1, $2, $3, $4, $5, 1, CASE WHEN $9 THEN 1 ELSE 0 END, $6, $6)
 			 ON CONFLICT (project_id, stream, item, locale) DO UPDATE SET
 				generation = convergence_work.generation + 1,
+				read_generation = CASE WHEN $9 AND convergence_work.read_generation = convergence_work.generation
+					THEN convergence_work.generation + 1 ELSE convergence_work.read_generation END,
 				kind = CASE WHEN convergence_work.kind = 'draft' THEN 'draft' ELSE excluded.kind END,
 				state = CASE WHEN convergence_work.state = $7 THEN $8 ELSE convergence_work.state END,
 				hold_reason = '',
 				marked_at = excluded.marked_at,
 				updated_at = excluded.updated_at`,
-			projectID, stream, m.Item, m.Locale, kind, now, WorkHeld, WorkNeedsWork); err != nil {
+			projectID, stream, m.Item, m.Locale, kind, now, WorkHeld, WorkNeedsWork, m.Read); err != nil {
 			return fmt.Errorf("mark work: %w", err)
 		}
 	}
@@ -117,7 +126,7 @@ type WorkRow struct {
 }
 
 // ReadWork records that a view is about to derive the project's stream, so
-// every row marked so far is read by that derive, and returns the rows the
+// every row marked so far is read by that derive. It returns the rows the
 // derive answers for: the needs_work and needs_person rows, read before or
 // now, at most limit of them. more reports that the stream has rows past
 // limit. Held rows wait for their release and are not returned.
@@ -221,12 +230,56 @@ func (s *ConvergenceRunStore) RecordOwedWork(ctx context.Context, projectID, str
 	return nil
 }
 
+// MarkCheckFailed records that a recheck of each item and language found
+// targets failing the checks at their point: the row becomes a draft mark with
+// check_failed set, so the item's draft job redrafts those targets. The row is
+// written as read and keeps its generation, so the view that rechecked it
+// drafts it, and clears it once a derive finds it current. A held row, or one
+// that needs a person, is left as it is. It returns how many rows it marked.
+func (s *ConvergenceRunStore) MarkCheckFailed(ctx context.Context, projectID, stream string, failed []WorkRow) (int, error) {
+	if len(failed) == 0 {
+		return 0, nil
+	}
+	stream = RunStream(stream)
+	now := workStamp()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("mark check failed: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	marked := 0
+	for _, r := range failed {
+		if r.Item == "" || r.Locale == "" {
+			continue
+		}
+		res, err := tx.ExecContext(ctx,
+			`INSERT INTO convergence_work (project_id, stream, item, locale, kind, check_failed, generation, read_generation, marked_at, updated_at)
+			 VALUES ($1, $2, $3, $4, $5, TRUE, 1, 1, $6, $6)
+			 ON CONFLICT (project_id, stream, item, locale) DO UPDATE SET
+				kind = excluded.kind, check_failed = TRUE, updated_at = excluded.updated_at
+			 WHERE convergence_work.state = $7 AND NOT convergence_work.check_failed`,
+			projectID, stream, r.Item, r.Locale, WorkDraft, now, WorkNeedsWork)
+		if err != nil {
+			return 0, fmt.Errorf("mark check failed: %w", err)
+		}
+		n, _ := res.RowsAffected()
+		marked += int(n)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("mark check failed: %w", err)
+	}
+	return marked, nil
+}
+
 // DraftScope is one item and language's row as a draft job reads it before it
 // drafts: its state, and the source generation its attempts belong to.
 type DraftScope struct {
 	State            string
 	SourceGeneration int64
 	Attempts         int
+	// CheckFailed says a recheck of the row failed (MarkCheckFailed): the
+	// targets that fail the checks at their point are owed a draft.
+	CheckFailed bool
 }
 
 // ReadDraftScope returns the row of the item and language on the project's
@@ -235,9 +288,9 @@ type DraftScope struct {
 func (s *ConvergenceRunStore) ReadDraftScope(ctx context.Context, projectID, stream, item, locale string) (DraftScope, error) {
 	d := DraftScope{State: WorkNeedsWork}
 	err := s.db.QueryRowContext(ctx,
-		`SELECT state, source_generation, attempts FROM convergence_work
+		`SELECT state, source_generation, attempts, check_failed FROM convergence_work
 		 WHERE project_id = $1 AND stream = $2 AND item = $3 AND locale = $4`,
-		projectID, RunStream(stream), item, locale).Scan(&d.State, &d.SourceGeneration, &d.Attempts)
+		projectID, RunStream(stream), item, locale).Scan(&d.State, &d.SourceGeneration, &d.Attempts, &d.CheckFailed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DraftScope{State: WorkNeedsWork}, nil
 	}

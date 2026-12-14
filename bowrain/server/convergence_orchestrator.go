@@ -103,11 +103,11 @@ type convergenceOrchestrator struct {
 	// orchestrator draws its own, so two tasks, or two tasks of a rolling
 	// deploy, never mistake each other's leases for their own.
 	instanceID string
-	// heartbeatInterval is how often the process renews the leases of the
+	// leaseRenewEvery is how often the process renews the leases of the
 	// streams it works, and runLease how long a lease holds before another
 	// server may take the stream.
-	heartbeatInterval time.Duration
-	runLease          time.Duration
+	leaseRenewEvery time.Duration
+	runLease        time.Duration
 	// markSettle is how old a mark must be before the reconciler takes it.
 	markSettle time.Duration
 	// fullPassEvery is how long a stream goes without a view that derives
@@ -140,12 +140,12 @@ type convergenceOrchestrator struct {
 }
 
 // The stream lease: a process renews the lease of every stream it works each
-// runHeartbeatInterval, and a lease not renewed for runLeaseTTL may be taken
+// streamLeaseRenewEvery, and a lease not renewed for streamLeaseTTL may be taken
 // by another server. The lease spans several renewals, so one slow database
 // round trip does not cost a live run.
 const (
-	runHeartbeatInterval = 20 * time.Second
-	runLeaseTTL          = 90 * time.Second
+	streamLeaseRenewEvery = 20 * time.Second
+	streamLeaseTTL        = 90 * time.Second
 )
 
 // runStream normalizes a run's stream scope: an empty stream is main.
@@ -158,15 +158,15 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		cancels: map[string]context.CancelFunc{},
 		tokens:  map[string]int{},
 
-		instanceID:        id.New(),
-		heartbeatInterval: runHeartbeatInterval,
-		runLease:          runLeaseTTL,
-		markSettle:        markSettleAge,
-		fullPassEvery:     fullPassEvery,
-		reconcileEvery:    reconcileInterval,
-		nudges:            make(chan struct{}, 1),
-		working:           map[streamKey]bool{},
-		outage:            defaultOutageSettings(),
+		instanceID:      id.New(),
+		leaseRenewEvery: streamLeaseRenewEvery,
+		runLease:        streamLeaseTTL,
+		markSettle:      markSettleAge,
+		fullPassEvery:   fullPassEvery,
+		reconcileEvery:  reconcileInterval,
+		nudges:          make(chan struct{}, 1),
+		working:         map[streamKey]bool{},
+		outage:          defaultOutageSettings(),
 	}
 }
 
@@ -239,6 +239,10 @@ func (s *Server) subscribeConvergeOnPush() {
 				return nil // only a locale addition warrants a run
 			}
 			return s.startOnPushRun(ev, "push")
+		case platev.EventTermsChanged:
+			// A terms change marks the items it reaches for a recheck
+			// (convergence_context.go).
+			return s.markTermsReach(ev)
 		}
 		return nil
 	})
@@ -876,9 +880,10 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		// A view of some items derives those items alone. Blocks stored
 		// without an item are seen only by a whole-stream derive.
 		vw := viewWorkFrom(ctx)
+		checks := o.newDerivePointChecks(ctx, proj, stream)
 		if !wholeOrNil(vw) {
 			if stats.TranslatableBlocks > 0 {
-				return o.deriveItems(ctx, projectID, stream, vw, stats, basis, needsPerson, locales, allLocales)
+				return o.deriveItems(ctx, projectID, stream, vw, checks, stats, basis, needsPerson, locales, allLocales)
 			}
 			vw.makeWhole()
 		}
@@ -914,7 +919,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				toCheck = append(toCheck, loc)
 			}
 		}
-		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, needsPerson.skip)
+		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, needsPerson.skip, checks)
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
@@ -945,6 +950,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			}
 		}
 		if vw != nil {
+			o.markRecheckFailures(ctx, vw, failing.byLocaleName())
 			owed, unnamed := owedItems(pending, stats, basis, failing.byItem)
 			vw.derivedAs(true, localeNames(locales), allLocales, owed, unnamed)
 		}
@@ -1004,6 +1010,7 @@ func (o *convergenceOrchestrator) deriveItems(
 	ctx context.Context,
 	projectID, stream string,
 	vw *viewWork,
+	checks *derivePointChecks,
 	stats *platstore.TranslationDashboardStats,
 	basis basisRollup,
 	needsPerson needsPersonSet,
@@ -1069,7 +1076,7 @@ func (o *convergenceOrchestrator) deriveItems(
 						continue
 					}
 					for _, loc := range toCheck[item] {
-						if blockFailsChecks(ctx, sb.Block, loc) {
+						if checks.fails(ctx, item, sb.Block, loc) {
 							l := string(loc)
 							if failing[l] == nil {
 								failing[l] = map[string]int{}
@@ -1106,6 +1113,7 @@ func (o *convergenceOrchestrator) deriveItems(
 			pending = append(pending, l)
 		}
 	}
+	o.markRecheckFailures(ctx, vw, failing)
 	vw.derivedAs(false, localeNames(locales), allLocales, owed, false)
 	return convergence.PassState{
 		Pending:       pending,
@@ -1186,6 +1194,7 @@ func countFailingBlocks(
 	projectID, stream string,
 	locales []model.LocaleID,
 	excluded func(item string, loc model.LocaleID) bool,
+	checks *derivePointChecks,
 ) (failingCounts, error) {
 	out := failingCounts{
 		byLocale: make(map[model.LocaleID]int, len(locales)),
@@ -1213,7 +1222,7 @@ func countFailingBlocks(
 					if excluded != nil && excluded(sb.ItemName, loc) {
 						continue
 					}
-					if blockFailsChecks(ctx, sb.Block, loc) {
+					if checks.fails(ctx, sb.ItemName, sb.Block, loc) {
 						out.byLocale[loc]++
 						if out.byItem[loc] == nil {
 							out.byItem[loc] = map[string]int{}
@@ -1234,6 +1243,15 @@ func countFailingBlocks(
 type failingCounts struct {
 	byLocale map[model.LocaleID]int
 	byItem   map[model.LocaleID]map[string]int
+}
+
+// byLocaleName is byItem keyed by the locale's name.
+func (f failingCounts) byLocaleName() map[string]map[string]int {
+	out := make(map[string]map[string]int, len(f.byItem))
+	for loc, items := range f.byItem {
+		out[string(loc)] = items
+	}
+	return out
 }
 
 // produceFunc builds the server venue's Produce: enqueue the missing-block
@@ -1272,9 +1290,12 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 		// An item that needs a person in this language gets no job.
 		itemNames = o.withoutNeedsPerson(ctx, projectID, stream, locale, itemNames)
-		// A view of some items drafts those items alone.
+		// A view of some items drafts those of them its last derive found
+		// owing work: an item whose recheck passed gets no job.
 		if vw := viewWorkFrom(ctx); !wholeOrNil(vw) {
-			itemNames = slices.DeleteFunc(itemNames, func(name string) bool { return !vw.covers(name, locale) })
+			itemNames = slices.DeleteFunc(itemNames, func(name string) bool {
+				return !vw.covers(name, locale) || !vw.owes(name, locale)
+			})
 		}
 		if len(itemNames) == 0 {
 			return convergence.PassProduction{}, nil
