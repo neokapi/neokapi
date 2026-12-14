@@ -30,6 +30,25 @@ import { cldrPluralCategory } from "./plural-rules.ts";
  */
 export type ICUParamValue = string | number | Date | boolean | null | undefined;
 
+// A value's braces, held as private-use stand-ins while the message is
+// assembled. A parameter's value is text from somewhere else (a file name, a
+// name from the server), and every pass after substitution reads braces as
+// tokens: the {name} of a node parameter, an element marker, a later
+// parameter. Held this way, a value can never become a token, and the
+// stand-ins turn back into braces when the output is drawn.
+const LITERAL_OPEN = "\uE000";
+const LITERAL_CLOSE = "\uE001";
+
+/** A substituted value with its braces held, so no later pass reads them. */
+export function literal(text: string): string {
+  return text.replace(/[{}]/g, (c) => (c === "{" ? LITERAL_OPEN : LITERAL_CLOSE));
+}
+
+/** Text with every held brace given back. */
+export function unliteral(text: string): string {
+  return text.replace(/[\uE000\uE001]/g, (c) => (c === LITERAL_OPEN ? "{" : "}"));
+}
+
 /**
  * A placeholder's text, with React's own rendering semantics: the values React
  * drops from a tree contribute nothing here either.
@@ -74,6 +93,8 @@ export function hasICUSyntax(text: string): boolean {
  * Resolve an ICU MessageFormat string with the given parameters.
  * Returns the resolved string with all plural/select branches
  * evaluated and number/date/time arguments formatted for `locale`.
+ * Each value comes back with its braces held (`literal`); the caller
+ * gives them back with `unliteral` once the message is assembled.
  */
 export function resolveICU(
   text: string,
@@ -128,8 +149,8 @@ function parseExpression(
     const value =
       varName === "#"
         ? paramText(params._count, locale)
-        : varName in params
-          ? paramText(params[varName], locale)
+        : Object.prototype.hasOwnProperty.call(params, varName)
+          ? literal(paramText(params[varName], locale))
           : `{${varName}}`;
     return { value, end: i + 1 };
   }
@@ -154,7 +175,7 @@ function parseExpression(
     if (text[i] === "}") i++;
     const raw = params[varName];
     if (raw === undefined) return { value: `{${varName}}`, end: i };
-    return { value: formatValue(type, raw, style, locale), end: i };
+    return { value: literal(formatValue(type, raw, style, locale)), end: i };
   }
 
   if (text[i] === ",") i++; // skip comma before branches

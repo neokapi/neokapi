@@ -30,7 +30,14 @@ import {
   useSyncExternalStore,
   useCallback,
 } from "react";
-import { hasICUSyntax, paramText, resolveICU, type ICUParamValue } from "./icu.ts";
+import {
+  hasICUSyntax,
+  literal,
+  paramText,
+  resolveICU,
+  unliteral,
+  type ICUParamValue,
+} from "./icu.ts";
 import {
   collectMarkerTokens,
   collectTokens,
@@ -340,13 +347,26 @@ function lookupText(
 
   // Substitute {param} tokens
   if (params) {
-    for (const [key, value] of Object.entries(params)) {
-      warnOnElementParam(hash, key, value);
-      text = text.replaceAll(`{${key}}`, paramText(value, currentLocale));
-    }
+    for (const [key, value] of Object.entries(params)) warnOnElementParam(hash, key, value);
+    text = substituteParams(text, params);
   }
 
-  return text;
+  return unliteral(text);
+}
+
+/**
+ * Substitutes the `{name}` tokens the message itself carries, in one pass over
+ * it. A value goes in with its braces held (`literal`), so neither a later
+ * parameter, a node parameter's token nor an element marker can be read out of
+ * a value: a name sent as "{actor}" stays that text. A token with no bound
+ * value keeps its braces.
+ */
+function substituteParams(text: string, params: Record<string, ICUParamValue>): string {
+  return text.replace(/\{([^{}]+)\}/g, (token, name: string) =>
+    Object.prototype.hasOwnProperty.call(params, name)
+      ? literal(paramText(params[name], currentLocale))
+      : token,
+  );
 }
 
 /**
@@ -477,9 +497,7 @@ function renderTx(
   if (stringTransform) text = stringTransform(text, { markers });
 
   // Substitute text params first (not element markers, not node params)
-  for (const [key, value] of Object.entries(textParams)) {
-    text = text.replaceAll(`{${key}}`, paramText(value, currentLocale));
-  }
+  text = substituteParams(text, textParams);
 
   // Tokens come in three shapes:
   //   `{=mN}`   — open of a paired pair (when a matching `{/=mN}`
@@ -511,7 +529,7 @@ function renderTx(
     while (i <= tokTo && i < tokens.length) {
       const tok = tokens[i];
       if (tok.start >= charEnd) break;
-      if (tok.start > cursor) out.push(text.slice(cursor, tok.start));
+      if (tok.start > cursor) out.push(unliteral(text.slice(cursor, tok.start)));
 
       if (tok.kind === "value") {
         out.push(nodeParams[tok.key]);
@@ -557,7 +575,7 @@ function renderTx(
       }
       i++;
     }
-    if (cursor < charEnd) out.push(text.slice(cursor, charEnd));
+    if (cursor < charEnd) out.push(unliteral(text.slice(cursor, charEnd)));
     return out;
   }
 
@@ -729,11 +747,8 @@ export function t(
   // in a build the developer is looking at — Storybook and the packages that
   // test without the transform take this one — and a plural that renders as its
   // own source template in one of them is a plural nobody trusts.
-  let out = hasICUSyntax(text) ? resolveICU(text, actualParams, currentLocale) : text;
-  for (const [k, v] of Object.entries(actualParams)) {
-    out = out.replaceAll(`{${k}}`, paramText(v, currentLocale));
-  }
-  return out;
+  const out = hasICUSyntax(text) ? resolveICU(text, actualParams, currentLocale) : text;
+  return unliteral(substituteParams(out, actualParams));
 }
 
 /** A `tx()` parameter: text, a number, or a React node such as a bold name. */
