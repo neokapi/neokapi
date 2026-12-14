@@ -349,6 +349,11 @@
       "identity": "089b3c492b686b5a31982eb9b13ad43f",
       "names": ["the pushes a project's runs have derived from"]
     },
+    "57": {
+      "description": "one running convergence run per project and stream",
+      "identity": "bedcb38dfabc8e900c25f6e63a905c0d",
+      "names": ["one running convergence run per project and stream"]
+    },
     "6": {
       "description": "convergence run loop-observability columns (stall_reason, stage, activity)",
       "identity": "bd4d529a53d9684a37f615b6158ca7c0",
@@ -667,6 +672,11 @@
       "description": "the pushes a project's runs have derived from",
       "identity": "dfc5a5e556bb7c95c63e6da790e64ab6",
       "names": ["the pushes a project's runs have derived from"]
+    },
+    "84": {
+      "description": "one running convergence run per project and stream",
+      "identity": "bedcb38dfabc8e900c25f6e63a905c0d",
+      "names": ["one running convergence run per project and stream"]
     }
   },
   "tb_schema_migrations": {

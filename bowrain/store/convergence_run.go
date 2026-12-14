@@ -25,7 +25,7 @@ const (
 	ConvergenceRunFailed    = convergence.RunFailed
 
 	// ConvergenceRunPaused is a run the platform's AI outage stopped. It
-	// holds no project's one-run guard, and it resumes on its own when the
+	// holds no stream's one-run guard, and it resumes on its own when the
 	// outage ends (ResumePausedRun). No wire equivalent: like running, it is
 	// a server-side state between a start and an end.
 	ConvergenceRunPaused = "paused"
@@ -132,6 +132,7 @@ func (s *ConvergenceRunStore) CreateRun(ctx context.Context, run *ConvergenceRun
 	if run.State == "" {
 		run.State = ConvergenceRunRunning
 	}
+	run.Stream = RunStream(run.Stream)
 	// A run with an owner starts with a live heartbeat, so a sweep that runs
 	// before the owner's first renewal leaves it alone.
 	heartbeat := ""
@@ -162,18 +163,26 @@ func (s *ConvergenceRunStore) CreateRun(ctx context.Context, run *ConvergenceRun
 }
 
 // ErrActiveRunExists is returned by CreateRun when the one-running-run-per-
-// project unique constraint rejects a second concurrent run. Callers treat it
+// stream unique constraint rejects a second concurrent run. Callers treat it
 // as "join the existing run" rather than an error.
-var ErrActiveRunExists = errors.New("a convergence run is already active for this project")
+var ErrActiveRunExists = errors.New("a convergence run is already active for this stream")
+
+// RunStream normalizes a run's stream: an empty stream is main.
+func RunStream(stream string) string {
+	if stream == "" {
+		return "main"
+	}
+	return stream
+}
 
 // CreateRunGuarded inserts a run and maps the unique-constraint violation from
-// the partial index (one running run per project) to ErrActiveRunExists, so a
-// racing starter can fall back to the in-flight run. The mapping is driver-
-// agnostic: on any insert error it re-checks ActiveRun and, if one now exists,
-// reports the conflict.
+// the partial index (one running run per project and stream) to
+// ErrActiveRunExists, so a racing starter can fall back to the in-flight run.
+// The mapping is driver-agnostic: on any insert error it re-checks ActiveRun
+// and, if one now exists, reports the conflict.
 func (s *ConvergenceRunStore) CreateRunGuarded(ctx context.Context, run *ConvergenceRun) error {
 	if err := s.CreateRun(ctx, run); err != nil {
-		if active, aerr := s.ActiveRun(ctx, run.ProjectID); aerr == nil && active != nil {
+		if active, aerr := s.ActiveRun(ctx, run.ProjectID, run.Stream); aerr == nil && active != nil {
 			return ErrActiveRunExists
 		}
 		return err
@@ -265,7 +274,7 @@ func (s *ConvergenceRunStore) FailExpiredRuns(ctx context.Context, reason string
 
 // FailOwnedRuns marks failed, with the given reason, every running run owner
 // drives, and returns them. A process calls it as it shuts down: its loops end
-// with it, and failing their runs at once frees each project's one-run guard
+// with it, and failing their runs at once frees each stream's one-run guard
 // without waiting for the heartbeat to expire. The pushes each failed run had
 // read count as unread again (releasePushReads).
 func (s *ConvergenceRunStore) FailOwnedRuns(ctx context.Context, owner, reason string) ([]*ConvergenceRun, error) {
@@ -417,13 +426,14 @@ func (s *ConvergenceRunStore) HasRunBefore(ctx context.Context, projectIDs []str
 	return true, nil
 }
 
-// ActiveRun returns the project's currently-running run, or (nil, nil) when
-// none is in flight. It is the guard a start uses to avoid a second concurrent run.
-func (s *ConvergenceRunStore) ActiveRun(ctx context.Context, projectID string) (*ConvergenceRun, error) {
+// ActiveRun returns the running run of the project's stream, or (nil, nil)
+// when none is in flight. It is the guard a start uses to avoid a second
+// concurrent run on the stream. An empty stream means main.
+func (s *ConvergenceRunStore) ActiveRun(ctx context.Context, projectID, stream string) (*ConvergenceRun, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, project_id, stream, trigger, state, passes, standing, failing_checks, error, stall_reason, current_stage, current_locale, last_activity, blocked_on_source, created_at, finished_at
-		 FROM convergence_runs WHERE project_id = $1 AND state = $2 ORDER BY created_at DESC LIMIT 1`,
-		projectID, ConvergenceRunRunning)
+		 FROM convergence_runs WHERE project_id = $1 AND stream = $2 AND state = $3 ORDER BY created_at DESC LIMIT 1`,
+		projectID, RunStream(stream), ConvergenceRunRunning)
 	run, err := scanConvergenceRun(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

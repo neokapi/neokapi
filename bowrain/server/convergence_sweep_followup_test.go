@@ -67,7 +67,7 @@ func TestSweepInterruptedRuns_StartsNothingWhenNothingWaits(t *testing.T) {
 
 	o.SweepInterruptedRuns(ctx)
 
-	active, err := h.runs.ActiveRun(ctx, p)
+	active, err := h.runs.ActiveRun(ctx, p, "main")
 	require.NoError(t, err)
 	assert.Nil(t, active, "no push waits, so no run starts")
 	assert.Len(t, h.runsOf(p), 1)

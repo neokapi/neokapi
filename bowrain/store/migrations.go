@@ -2609,4 +2609,17 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     84,
+		Description: "one running convergence run per project and stream",
+		SQL: `
+			-- A run converges one stream, so the one-run guard is per stream:
+			-- a run on a branch leaves main and every other branch free. Rows
+			-- written before runs were scoped carry '' for main.
+			UPDATE convergence_runs SET stream = 'main' WHERE stream = '';
+			DROP INDEX IF EXISTS idx_convergence_runs_one_active;
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_convergence_runs_one_active_stream
+				ON convergence_runs(project_id, stream) WHERE state = 'running';
+		`,
+	},
 }

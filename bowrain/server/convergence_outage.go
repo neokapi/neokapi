@@ -19,34 +19,15 @@ import (
 
 // Pause and resume on the platform's AI outage.
 //
-// The platform calls its AI service on its own account. When a job fails for
-// good on a typed account-level refusal of the platform's key
-// (resilience.FailurePlatformAI: an exhausted quota or spend limit, rate
-// limiting past the retries, refused credentials), its run pauses instead of
-// failing:
+// A job that fails for good on an account-level refusal of the platform's AI
+// key (resilience.FailurePlatformAI) pauses its run instead of failing it. The
+// run's unstarted jobs are taken back (DeleteUnstartedPushJobs), and the
+// worker records a suspected outage (jobs.AIOutageStore).
 //
-//   - its unstarted jobs are taken back (DeleteUnstartedPushJobs), so they
-//     neither reach the service nor count as failed work;
-//   - the job that met the failure is not announced to the workspace
-//     (jobs.announceJobFailure), and the run shows the paused state;
-//   - the worker records a suspected outage in the shared ai_outage row
-//     (jobs.AIOutageStore).
-//
-// A suspicion pauses no other workspace. Every server runs the outage
-// monitor, and on its next tick one of them probes the service: only a probe
-// the service refuses on the account the same way opens the outage, which
-// then pauses every run that starts. One tenant's request or content cannot
-// pause the platform. A probe the service answers clears the suspicion, and
-// the paused run resumes.
-//
-// On each tick one server, chosen by a conditional update on the row, may
-// confirm a suspicion, alert the operators (once per outage), probe the open
-// outage (with backoff), or resume one paused run (one per interval across
-// the platform). A resumed run is the paused row driven
-// again: it derives the project's pending work from the current state, so
-// what was translated before the pause is not translated again. A paused run
-// that a newer run of its project and stream replaced is marked superseded
-// and starts nothing.
+// On each tick one server confirms a suspicion with a probe, alerts the
+// operators once per outage, probes an open outage with backoff, or resumes
+// one paused run. A resumed run derives its pending work from the current
+// state. A paused run that a newer run of its stream replaced is superseded.
 
 // StallAIUnavailable is the stall reason of a run paused on the platform's AI
 // outage. The wire value is fixed: it is carried on run events and persisted
@@ -338,9 +319,10 @@ func (o *convergenceOrchestrator) resumePaused(ctx context.Context) {
 type pausedScope struct{ project, stream string }
 
 // resumeOne resumes at most one run, and settles every scope a newer run has
-// replaced on the way. Scopes go longest paused first; in each, a newer run
-// since the pause supersedes every paused run, and otherwise the newest paused
-// run is the one to resume and the older ones are superseded. Superseding
+// replaced on the way. Main streams go first, then the scopes paused longest.
+// In each, a newer run since the pause supersedes every paused run, and
+// otherwise the newest paused run is the one to resume and the older ones are
+// superseded. Superseding
 // sends nothing to the AI service, so it is not paced. It returns the run it
 // resumed, or nil.
 func (o *convergenceOrchestrator) resumeOne(ctx context.Context, paused []*bstore.ConvergenceRun) *bstore.ConvergenceRun {
@@ -353,8 +335,9 @@ func (o *convergenceOrchestrator) resumeOne(ctx context.Context, paused []*bstor
 	for k := range groups {
 		scopes = append(scopes, k)
 	}
-	// The scope paused longest goes first, which spreads the resumption over
-	// the workspaces in the order the outage reached them.
+	// A main stream goes before any branch: it is the stream a project ships
+	// from. Among them, the scope paused longest goes first, which spreads the
+	// resumption over the workspaces in the order the outage reached them.
 	pausedAt := func(k pausedScope) time.Time {
 		var at time.Time
 		for _, r := range groups[k] {
@@ -364,7 +347,15 @@ func (o *convergenceOrchestrator) resumeOne(ctx context.Context, paused []*bstor
 		}
 		return at
 	}
-	slices.SortFunc(scopes, func(a, b pausedScope) int { return pausedAt(a).Compare(pausedAt(b)) })
+	slices.SortFunc(scopes, func(a, b pausedScope) int {
+		if am, bm := a.stream == "main", b.stream == "main"; am != bm {
+			if am {
+				return -1
+			}
+			return 1
+		}
+		return pausedAt(a).Compare(pausedAt(b))
+	})
 
 	var resumed *bstore.ConvergenceRun
 	for _, k := range scopes {
@@ -395,17 +386,14 @@ func (o *convergenceOrchestrator) resumeOne(ctx context.Context, paused []*bstor
 
 // resumeRun moves one paused run back to running on this server and drives
 // it. It returns the run, or nil when another server moved it first or a
-// running run of the project holds the guard.
+// running run of the stream holds the guard.
 func (o *convergenceOrchestrator) resumeRun(ctx context.Context, k pausedScope, paused *bstore.ConvergenceRun) *bstore.ConvergenceRun {
 	runs := o.server.ConvergenceRunStore
 	ok, err := runs.ResumePausedRun(ctx, paused.ID, o.instanceID, time.Now())
 	if errors.Is(err, bstore.ErrActiveRunExists) {
-		// Another run of the project is running. On this stream it is newer
-		// than the paused one and replaces it; on another stream the paused
-		// run waits for the next slot.
-		if active, aerr := runs.ActiveRun(ctx, k.project); aerr == nil && active != nil && runStream(active.Stream) == k.stream {
-			o.supersede(ctx, paused)
-		}
+		// Another run of the stream is running. It started after the pause,
+		// derives from the same current state, and replaces the paused run.
+		o.supersede(ctx, paused)
 		return nil
 	}
 	if err != nil {

@@ -32,8 +32,9 @@ import (
 type ConvergenceRun struct {
 	ID            string                      `json:"id"`
 	ProjectID     string                      `json:"project_id"`
-	Trigger       string                      `json:"trigger"` // cli | push | manual
-	State         string                      `json:"state"`   // running | converged | parked | canceled | failed
+	Stream        string                      `json:"stream,omitempty"` // the stream the run converges
+	Trigger       string                      `json:"trigger"`          // cli | push | manual
+	State         string                      `json:"state"`            // running | converged | parked | canceled | failed
 	Passes        int                         `json:"passes"`
 	Locales       []ConvergenceLocaleStanding `json:"locales,omitempty"`
 	FailingChecks int                         `json:"failing_checks,omitempty"`
@@ -62,6 +63,9 @@ type ConvergenceLocaleStanding = convergence.LocaleStanding
 type StartConvergenceRunRequest struct {
 	Trigger string   `json:"trigger"`           // cli | push | manual (defaults to manual server-side)
 	Locales []string `json:"locales,omitempty"` // limit to these locales; empty = all pending
+	// Stream is the stream the run converges. Empty means the client's own
+	// stream, the one its pushes land on.
+	Stream string `json:"stream,omitempty"`
 	// Scope is the epic-019 pre-flight consent scope: all | ready-only | none.
 	// Empty defaults to "all". "none" is transport-only (no run started).
 	Scope string `json:"scope,omitempty"`
@@ -151,11 +155,15 @@ func (c *Client) convergencePrefix() string {
 }
 
 // StartConvergenceRun asks the server to start (or reuse) a convergence run for
-// the project. When a run is already in flight the server returns that run
-// (HTTP 200) rather than starting a second; a fresh run returns 201.
+// one stream of the project, the client's own unless the request names
+// another. When a run of the stream is already in flight the server returns
+// that run (HTTP 200) rather than starting a second; a fresh run returns 201.
 func (c *Client) StartConvergenceRun(ctx context.Context, req StartConvergenceRunRequest) (*ConvergenceRun, error) {
 	if c == nil {
 		return nil, errors.New("bowrain: project is not connected to a server")
+	}
+	if req.Stream == "" {
+		req.Stream = c.Stream()
 	}
 	body, err := json.Marshal(req)
 	if err != nil {

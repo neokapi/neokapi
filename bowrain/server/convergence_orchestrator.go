@@ -130,13 +130,8 @@ const (
 	runLeaseTTL          = 90 * time.Second
 )
 
-// runStream normalizes a run's stream scope: pre-stream rows carry "".
-func runStream(stream string) string {
-	if stream == "" {
-		return "main"
-	}
-	return stream
-}
+// runStream normalizes a run's stream scope: an empty stream is main.
+func runStream(stream string) string { return bstore.RunStream(stream) }
 
 func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 	return &convergenceOrchestrator{
@@ -376,7 +371,7 @@ func (o *convergenceOrchestrator) StartAwaitedFollowUps(ctx context.Context) {
 }
 
 // Close stops the heartbeat and fails the runs this process drives: their
-// loops end with the process, and failing them now frees each project's
+// loops end with the process, and failing them now frees each stream's
 // one-run guard at once rather than when the lease expires.
 func (o *convergenceOrchestrator) Close(ctx context.Context) {
 	if o.stopOutage != nil {
@@ -400,18 +395,19 @@ func (o *convergenceOrchestrator) Close(ctx context.Context) {
 	}
 }
 
-// StartRun starts (or returns the already-running) convergence run for a
-// project. The returned bool reports whether a NEW run was started (false when
-// an existing running run was returned, so the handler can answer 200 vs 201).
-// StartRun starts (or joins) a run scoped to one stream. An empty stream means
-// "main", the pre-stream behavior every existing caller keeps.
+// StartRun starts, or returns the already-running, convergence run of one
+// stream of a project. An empty stream means main. Each stream has its own
+// run, so a run on a branch neither waits for main nor holds it. The returned
+// bool reports whether a NEW run was started (false when an existing running
+// run was returned, so the handler can answer 200 vs 201).
 func (o *convergenceOrchestrator) StartRun(ctx context.Context, projectID, stream, trigger string, locales []string) (*bstore.ConvergenceRun, bool, error) {
 	store := o.server.ConvergenceRunStore
 	if store == nil {
 		return nil, false, errors.New("convergence runs not configured")
 	}
+	stream = runStream(stream)
 	// Fast path: an already-running run short-circuits before the insert.
-	if active, err := store.ActiveRun(ctx, projectID); err != nil {
+	if active, err := store.ActiveRun(ctx, projectID, stream); err != nil {
 		return nil, false, err
 	} else if active != nil {
 		return active, false, nil
@@ -420,16 +416,13 @@ func (o *convergenceOrchestrator) StartRun(ctx context.Context, projectID, strea
 	// The DB's partial unique index is the real guard against a concurrent
 	// push-event + CLI start both passing the check above; the loser's insert
 	// is rejected and it joins the winner's run (F8).
-	if stream == "" {
-		stream = "main"
-	}
 	run := &bstore.ConvergenceRun{
 		ProjectID: projectID, Stream: stream, Trigger: trigger, State: bstore.ConvergenceRunRunning,
 		Owner: o.instanceID,
 	}
 	if err := store.CreateRunGuarded(ctx, run); err != nil {
 		if errors.Is(err, bstore.ErrActiveRunExists) {
-			if active, aerr := store.ActiveRun(ctx, projectID); aerr == nil && active != nil {
+			if active, aerr := store.ActiveRun(ctx, projectID, stream); aerr == nil && active != nil {
 				return active, false, nil
 			}
 		}
@@ -794,7 +787,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	}
 
 	// A push that landed after the run's last derive joined it and started
-	// nothing. The run no longer holds the project's guard, so a follow-up
+	// nothing. The run no longer holds its stream's guard, so a follow-up
 	// run can start now.
 	defer o.startFollowUpRun(context.WithoutCancel(ctx), run.ProjectID)
 

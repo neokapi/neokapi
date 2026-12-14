@@ -70,7 +70,7 @@ func TestConvergenceRunStore_Lifecycle(t *testing.T) {
 			assert.Equal(t, store.ConvergenceRunRunning, run.State)
 
 			// ActiveRun finds the running run.
-			active, err := rs.ActiveRun(ctx, "proj-1")
+			active, err := rs.ActiveRun(ctx, "proj-1", "main")
 			require.NoError(t, err)
 			require.NotNil(t, active)
 			assert.Equal(t, run.ID, active.ID)
@@ -96,7 +96,7 @@ func TestConvergenceRunStore_Lifecycle(t *testing.T) {
 			require.NotNil(t, got.FinishedAt)
 
 			// No longer active.
-			active, err = rs.ActiveRun(ctx, "proj-1")
+			active, err = rs.ActiveRun(ctx, "proj-1", "main")
 			require.NoError(t, err)
 			assert.Nil(t, active)
 
@@ -143,7 +143,7 @@ func TestConvergenceRunStore_GuardAndSweep(t *testing.T) {
 			// With no running run, a new run starts cleanly.
 			third := &store.ConvergenceRun{ProjectID: "proj-1", Trigger: "cli"}
 			require.NoError(t, rs.CreateRunGuarded(ctx, third))
-			active, err := rs.ActiveRun(ctx, "proj-1")
+			active, err := rs.ActiveRun(ctx, "proj-1", "main")
 			require.NoError(t, err)
 			require.NotNil(t, active)
 			assert.Equal(t, third.ID, active.ID)
@@ -450,6 +450,42 @@ func TestConvergenceRunStore_FailingARunReleasesItsReads(t *testing.T) {
 			awaiting, err = rs.ProjectsAwaitingAFollowUp(ctx)
 			require.NoError(t, err)
 			assert.Empty(t, awaiting)
+		})
+	}
+}
+
+// TestConvergenceRunStore_OneRunPerStream: the guard holds one running run per
+// project and stream. A run on a branch leaves main free, a second run on the
+// same stream is refused, and a run that names no stream is a run on main.
+func TestConvergenceRunStore_OneRunPerStream(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			be.newProject(t, "proj-1")
+			rs := store.NewConvergenceRunStore(be.db)
+
+			branch := &store.ConvergenceRun{ProjectID: "proj-1", Stream: "feature", Trigger: "push"}
+			require.NoError(t, rs.CreateRunGuarded(ctx, branch))
+
+			main := &store.ConvergenceRun{ProjectID: "proj-1", Trigger: "push"}
+			require.NoError(t, rs.CreateRunGuarded(ctx, main), "a branch run leaves main free")
+			assert.Equal(t, "main", main.Stream, "a run that names no stream runs on main")
+
+			again := &store.ConvergenceRun{ProjectID: "proj-1", Stream: "main", Trigger: "cli"}
+			require.ErrorIs(t, rs.CreateRunGuarded(ctx, again), store.ErrActiveRunExists)
+
+			got, err := rs.ActiveRun(ctx, "proj-1", "feature")
+			require.NoError(t, err)
+			require.NotNil(t, got)
+			assert.Equal(t, branch.ID, got.ID)
+			got, err = rs.ActiveRun(ctx, "proj-1", "")
+			require.NoError(t, err)
+			require.NotNil(t, got)
+			assert.Equal(t, main.ID, got.ID)
+			got, err = rs.ActiveRun(ctx, "proj-1", "other")
+			require.NoError(t, err)
+			assert.Nil(t, got)
 		})
 	}
 }

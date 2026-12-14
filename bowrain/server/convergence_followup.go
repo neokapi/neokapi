@@ -8,18 +8,12 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
-// A push to an on-push project that finds a run of the project running joins
-// that run and starts nothing. The run reads the pushed content on its next
-// derive, but a push can land after the run's last derive: while the final
-// derive reads the project, or between it and the run's end. Without a
-// follow-up, that content would wait for the next push or a manual run.
-//
-// So a push is recorded before it starts or joins a run (recordPush), each
-// derive marks the pushes recorded so far as read (markPushesDerived), and a
-// run that has ended starts one follow-up run for a stream with a push no
-// derive has read (startFollowUpRun). The project's one-run guard makes that
-// one run however many pushes joined; a push after the run ended starts its
-// own run, which the follow-up then joins.
+// A push that finds a run of its stream running joins that run. A push can
+// land after the run's last derive, so each push is recorded (recordPush),
+// each derive marks the recorded pushes read (markPushesDerived), and a run
+// that ends starts a follow-up run for each stream with an unread push
+// (startFollowUpRun), main first. The stream's one-run guard keeps that to one
+// run per stream.
 
 // recordPush counts a completed push to the project's stream. A failure is
 // logged: the push still starts or joins a run.
@@ -44,9 +38,9 @@ func (o *convergenceOrchestrator) markPushesDerived(ctx context.Context, run *bs
 	}
 }
 
-// startFollowUpRun starts a run for the first of the project's streams that
-// received a push no derive has read. That run, when it ends, starts the next.
-// A run already running for the project is joined, and reads the push itself.
+// startFollowUpRun starts a run for each of the project's streams that
+// received a push no derive has read, main first. A run already running on a
+// stream is joined, and reads the push itself.
 func (o *convergenceOrchestrator) startFollowUpRun(ctx context.Context, projectID string) {
 	store := o.server.ConvergenceRunStore
 	if store == nil {
@@ -67,13 +61,16 @@ func (o *convergenceOrchestrator) startFollowUpRun(ctx context.Context, projectI
 			return
 		}
 	}
-	run, started, err := o.StartRun(ctx, projectID, streams[0], "push", nil)
-	if err != nil {
-		slog.WarnContext(ctx, "convergence: starting a follow-up run failed", "project", projectID, "error", err)
-		return
-	}
-	if started {
-		slog.InfoContext(ctx, "convergence: a push landed after the last derive; started a follow-up run",
-			"project", projectID, "stream", streams[0], "run", run.ID)
+	for _, stream := range streams {
+		run, started, err := o.StartRun(ctx, projectID, stream, "push", nil)
+		if err != nil {
+			slog.WarnContext(ctx, "convergence: starting a follow-up run failed",
+				"project", projectID, "stream", stream, "error", err)
+			continue
+		}
+		if started {
+			slog.InfoContext(ctx, "convergence: a push landed after the last derive; started a follow-up run",
+				"project", projectID, "stream", stream, "run", run.ID)
+		}
 	}
 }

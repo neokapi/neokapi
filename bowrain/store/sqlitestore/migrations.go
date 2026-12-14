@@ -1417,6 +1417,17 @@ var storeMigrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     57,
+		Description: "one running convergence run per project and stream",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 84.
+			UPDATE convergence_runs SET stream = 'main' WHERE stream = '';
+			DROP INDEX IF EXISTS idx_convergence_runs_one_active;
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_convergence_runs_one_active_stream
+				ON convergence_runs(project_id, stream) WHERE state = 'running';
+		`,
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table
