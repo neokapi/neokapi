@@ -80,7 +80,7 @@ export function syncWroteRulesFiles(result: ContextSyncResult): boolean {
 
 export interface SharePanelProps {
   tabID: string;
-  /** The open project's name, which leads the page title. */
+  /** The open project's name, which the preview sheet shows. */
   projectName?: string;
   /** A pre-loaded page for Storybook and tests, which reach no backend. */
   view?: ShareView;
