@@ -42,8 +42,8 @@ function sameEdits(a: EditionEdit[], b: EditionEdit[]): boolean {
  *
  * Save sends a set_content for each edit with the revision the editor was
  * given, so a change made to the content after it was read is never
- * overwritten unseen: the change service refuses it as stale, and the panel
- * shows the text as it stands and asks before applying the edit over it. A
+ * overwritten unseen. The change service refuses such an edit as stale, and
+ * the panel shows the text as it stands and asks before applying the edit. A
  * save a rule in force refuses shows what the check found, and the person may
  * save that change anyway until they change its wording. Revert starts the
  * editor over from what was read.

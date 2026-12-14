@@ -23,13 +23,12 @@ export function storybookHost(preview: PreviewHost | undefined): string | undefi
  * The embed origin this deployment frames previews through.
  *
  * A build-time constant rather than something the server answers, because it is
- * the twin of the application's own content policy: the policy names this origin
- * in frame-src (in the deployment's infrastructure) and the two
- * have to agree, or the frame is refused and there is nothing in the interface
- * to read that from. Set VITE_EMBED_ORIGIN where the app is built.
+ * the twin of the application's own content policy. The policy names this
+ * origin in frame-src (in the deployment's infrastructure). The two have to
+ * agree, or the frame is refused and the interface shows nothing about why. Set VITE_EMBED_ORIGIN where the app is built.
  *
- * Empty in development and in the desktop app, where no such origin exists — so
- * in-context reading is not offered there rather than offered and broken.
+ * Empty in development and in the desktop app, where no such origin exists, so
+ * those surfaces leave in-context reading out rather than offer a broken one.
  */
 export function embedOrigin(): string {
   const configured = (import.meta.env?.VITE_EMBED_ORIGIN ?? "") as string;

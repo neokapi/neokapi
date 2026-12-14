@@ -93,8 +93,8 @@ function wholePlural(structures: StructureRead[] | undefined): StructureRead | u
  * How the editor holds the edition. `as-read` edits what the read lists: flat
  * text, or each branch of its plurals and selects. `flat` is flat text the
  * person returned to. `draft` writes the whole edition as one plural or
- * select on `pivot`: a plural in the language's own categories, a select in
- * the source's cases; `other` is seeded with `seed`.
+ * select on `pivot`. A plural takes the language's own categories, a select
+ * the source's cases, and `other` is seeded with `seed`.
  */
 type Shape =
   | { kind: "as-read" }
@@ -110,8 +110,8 @@ type Shape =
 /** The shape an edition opens in. */
 function openingShape(content: EditionContent, source: StructureRead | undefined): Shape {
   if ((content.structures ?? []).length > 0 || !source) return { kind: "as-read" };
-  // The source is a plural or select and the translation is not one yet: it
-  // is written in branches, never as flat text.
+  // The source is a plural or select and the translation is flat so far:
+  // the editor writes it in branches.
   return source.kind === "select"
     ? {
         kind: "draft",
@@ -163,22 +163,20 @@ type Bind = ReturnType<typeof useFields>;
 /**
  * The editor of one edition, over the change contract's read.
  *
- * Flat content (text with inline codes) is edited in the inline-code editor,
- * each code a chip that keeps its place, its type and its constraints; the
- * text goes back as the read's own placeholder form, so a code the edit kept
- * is the code the edition holds. A plural or select is edited a branch at a
- * time, each changed branch an edit of its own addressed by the path the read
- * lists, so the structure is never rewritten as text.
+ * Flat content is edited in the inline-code editor, each code a chip that
+ * keeps its place, type and constraints. The text goes back in the read's own
+ * placeholder form, so a kept code is the code the edition holds. A plural or
+ * select is edited a branch at a time, each changed branch an edit addressed
+ * by the path the read lists.
  *
- * A translation's structure follows its source. Where the source is a plural,
- * a translation that is not one yet (the first translation) is written in the
- * plural categories of its own language, on the source's pivot. Where the
- * source is flat, Make plural writes the translation as a plural on one of
- * the source's placeholders, and Flatten back undoes that. A change of
- * structure is one edit carrying the whole edition as runs.
+ * A translation's structure follows its source. Under a plural source, a first
+ * translation is written in its own language's plural categories, on the
+ * source's pivot. Under a flat source, Make plural writes the translation as a
+ * plural on a source placeholder, and Flatten back undoes that. A change of
+ * structure is one edit: the whole edition as runs.
  *
- * The editor is uncontrolled: a host that wants it to start over (a revert, a
- * new revision) gives it a new React key.
+ * The editor is uncontrolled: to start it over (a revert, a new revision), a
+ * host gives it a new key.
  */
 export function EditionEditor({
   content,
