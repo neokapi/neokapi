@@ -1,4 +1,4 @@
-import { Badge, cn } from "@neokapi/ui-primitives";
+import { Badge, cn, When } from "@neokapi/ui-primitives";
 import { useState } from "react";
 import type { TaskInfo, CreateTaskRequest, TaskStatus, TaskPriority } from "../types/api";
 import { TaskBoardSkeleton } from "./skeletons";
@@ -50,18 +50,6 @@ const typeLabels: Record<string, string> = {
   custom: "Custom",
 };
 
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString();
-}
-
 function TaskCard({
   task,
   onComplete,
@@ -108,10 +96,12 @@ function TaskCard({
         </Badge>
         {isOverdue && <span className="text-[10px] text-destructive font-medium">Overdue</span>}
         {task.due_at && !isOverdue && isActive && (
-          <span className="text-[10px] text-muted-foreground">Due {timeAgo(task.due_at)}</span>
+          <span className="text-[10px] text-muted-foreground">
+            Due <When iso={task.due_at} relative />
+          </span>
         )}
         <span className="text-[10px] text-muted-foreground ml-auto">
-          {timeAgo(task.created_at)}
+          <When iso={task.created_at} relative />
         </span>
       </div>
       {isActive && (onComplete || onCancel) && (

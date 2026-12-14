@@ -1,4 +1,4 @@
-import { Badge, Button, Card, cn } from "@neokapi/ui-primitives";
+import { Badge, Button, Card, cn, When } from "@neokapi/ui-primitives";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
@@ -40,17 +40,6 @@ const stepStatusColor: Record<StepStatus, string> = {
   failed: "text-destructive",
   skipped: "text-muted-foreground",
 };
-
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const secs = Math.floor(diff / 1000);
-  if (secs < 60) return `${secs}s ago`;
-  const mins = Math.floor(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
 
 function duration(startedAt: string, endedAt?: string): string {
   const start = new Date(startedAt).getTime();
@@ -230,7 +219,9 @@ export function AutomationRunsPage({ projectId, live = false }: AutomationRunsPa
           >
             <div className="flex items-center justify-between mb-1">
               <Badge className={cn("text-[10px]", runStatusColor[run.status])}>{run.status}</Badge>
-              <span className="text-[10px] text-muted-foreground">{timeAgo(run.started_at)}</span>
+              <span className="text-[10px] text-muted-foreground">
+                <When iso={run.started_at} relative />
+              </span>
             </div>
             <p className="text-xs font-medium truncate">{triggerLabel(run.trigger_type)}</p>
             <p className="text-[10px] text-muted-foreground mt-0.5">

@@ -1,4 +1,4 @@
-import { Badge, Card, CardContent, cn } from "@neokapi/ui-primitives";
+import { Badge, Card, CardContent, cn, When, relativeTime } from "@neokapi/ui-primitives";
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
 import type { ReactNode } from "react";
 import {
@@ -104,18 +104,6 @@ export interface LoopStatusRowProps {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** Compute relative time string from an ISO timestamp. */
-function relativeTime(iso: string): string {
-  const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
-}
 
 /** Human labels for the run lifecycle states. */
 const RUN_STATE_LABELS: Record<string, string> = {
@@ -239,7 +227,7 @@ export function LoopStatusRow({
           <div className="space-y-1.5">
             <p className="line-clamp-2 text-sm leading-relaxed">{latestActivity.summary}</p>
             <p className="text-xs text-muted-foreground">
-              {relativeTime(latestActivity.created_at)}
+              <When iso={latestActivity.created_at} relative />
             </p>
           </div>
         ) : (

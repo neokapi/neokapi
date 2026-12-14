@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { t, tx, useNeokapi } from "@neokapi/i18n-react/runtime";
 import type { ActivityInfo } from "../types/api";
-import { cn } from "@neokapi/ui-primitives";
+import { cn, formatWhen } from "@neokapi/ui-primitives";
 import { ActivityFeedSkeleton } from "./skeletons";
 
 export interface ActivityFeedProps {
@@ -128,25 +128,6 @@ function truncateSummary(summary: string): string {
   return summary.slice(0, SUMMARY_MAX).trimEnd() + "…";
 }
 
-/** How long ago an activity happened, worded by the UI language. */
-function timeAgo(dateStr: string, locale: string): string {
-  const at = new Date(dateStr);
-  const mins = Math.floor((Date.now() - at.getTime()) / 60000);
-  if (mins < 1) return t("just now");
-  let rtf: Intl.RelativeTimeFormat;
-  try {
-    rtf = new Intl.RelativeTimeFormat(locale || "en", { numeric: "auto", style: "narrow" });
-  } catch {
-    rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto", style: "narrow" });
-  }
-  if (mins < 60) return rtf.format(-mins, "minute");
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return rtf.format(-hours, "hour");
-  const days = Math.floor(hours / 24);
-  if (days < 30) return rtf.format(-days, "day");
-  return at.toLocaleDateString(locale || undefined);
-}
-
 export function ActivityFeed({
   activities,
   loading,
@@ -175,7 +156,7 @@ export function ActivityFeed({
       {activities.map((activity) => {
         const isAgent = isAgentActivity(activity.type);
         const actor = <span className="font-medium text-foreground">{actorName(activity)}</span>;
-        const when = timeAgo(activity.created_at, locale);
+        const when = formatWhen(activity.created_at, { relative: true, uiLocale: locale }).text;
         const navigable = !!onActivityClick && (canNavigate ? canNavigate(activity) : true);
 
         return (

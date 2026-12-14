@@ -1,3 +1,4 @@
+import { When } from "@neokapi/ui-primitives";
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { NotificationInfo } from "../types/api";
 import { Bell, Check, Trash2 } from "./icons";
@@ -32,18 +33,6 @@ function typeColor(type: string): string {
     default:
       return "text-muted-foreground";
   }
-}
-
-/** Format relative time. */
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
 }
 
 export function NotificationCenter({
@@ -135,7 +124,7 @@ export function NotificationCenter({
                       </div>
                     )}
                     <div className="text-[10px] text-muted-foreground/60 mt-1">
-                      {timeAgo(n.created_at)}
+                      <When iso={n.created_at} relative />
                     </div>
                   </div>
 

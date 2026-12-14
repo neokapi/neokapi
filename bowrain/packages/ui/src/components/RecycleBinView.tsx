@@ -1,4 +1,4 @@
-import { Badge, Button, Card } from "@neokapi/ui-primitives";
+import { Badge, Button, Card, When } from "@neokapi/ui-primitives";
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
 import type { ArchivedProject } from "../types/api";
 import { Trash2, ArrowLeft } from "./icons";
@@ -16,17 +16,6 @@ export interface RecycleBinViewProps {
    * enforced server-side.
    */
   retentionDays?: number | null;
-}
-
-function relativeTime(dateStr?: string): string {
-  if (!dateStr) return "";
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (diffDays === 0) return "today";
-  if (diffDays === 1) return "yesterday";
-  return `${diffDays} days ago`;
 }
 
 function daysRemaining(archivedAt?: string, retentionDays = 30): number {
@@ -88,7 +77,9 @@ export function RecycleBinView({
                       </Badge>
                     </div>
                     <div className="flex items-center gap-2 mt-1 text-[12px] text-muted-foreground/60">
-                      <span>Archived {relativeTime(project.archived_at)}</span>
+                      <span>
+                        Archived <When iso={project.archived_at} relative />
+                      </span>
                       {remaining !== null && (
                         <>
                           <span>·</span>

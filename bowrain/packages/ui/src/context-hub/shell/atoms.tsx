@@ -2,7 +2,7 @@
 // relation labels, an empty-state, and date helpers. Kept in the shell so every
 // section renders the same vocabulary consistently.
 import type { ReactNode } from "react";
-import { Badge, cn } from "@neokapi/ui-primitives";
+import { Badge, cn, formatWhen, relativeTime } from "@neokapi/ui-primitives";
 import type { TermStatus, RelationType, ChangeSetStatus } from "../../types/brand-graph";
 
 // ── Term status ─────────────────────────────────────────────────────────────
@@ -126,26 +126,21 @@ export function EmptyState({
 
 // ── Date helpers ────────────────────────────────────────────────────────────
 
-/** Compact absolute date, e.g. "13 Jun 2026". Empty/invalid input renders "—". */
+/** A date in the UI language, or "·" when there is none. */
 export function formatDate(iso?: string): string {
-  if (!iso) return "·";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "·";
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const when = formatWhen(iso, { timeStyle: "none" });
+  return when.valid ? when.text : "·";
 }
 
-/** Relative time ("3h ago", "just now"); falls back to absolute date past a week. */
+const WEEK_MS = 7 * 86_400_000;
+
+/**
+ * How long ago, in the UI language ("3 hours ago", "yesterday"); the date
+ * itself once it is more than a week old.
+ */
 export function formatRelative(iso?: string): string {
-  if (!iso) return "·";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "·";
-  const secs = Math.round((Date.now() - d.getTime()) / 1000);
-  if (secs < 45) return "just now";
-  const mins = Math.round(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return formatDate(iso);
+  const when = formatWhen(iso, { timeStyle: "none" });
+  if (!when.valid) return "·";
+  if (Date.now() - new Date(when.iso).getTime() >= WEEK_MS) return when.text;
+  return relativeTime(iso);
 }
