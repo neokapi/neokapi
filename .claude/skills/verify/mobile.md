@@ -70,15 +70,19 @@ service: never verify with them.
 make -C bowrain stack-up-e2e     # stack, password sign-in, user e2e-reviewer@example.com
 ```
 
-The same compose files under another project name came up in 2.5 minutes; the
-target itself was not run, because another stack held its ports. If yours
-must run beside another, use `docker compose -p <name> -f compose.full.yaml -f
-compose.e2e.yaml -f <override>`, where the override moves every published port,
-sets `KC_HOSTNAME`, `BOWRAIN_OIDC_PUBLIC_URL` and `S3_PUBLIC_ENDPOINT` to
-match, and gives the server and worker their own `image:` tags. Then run its
-`keycloak-e2e` service. The realm redirects to `localhost:8080` only, so add
-your port inside your Keycloak container: `kcadm.sh update clients/<id> -r
-bowrain -s 'redirectUris=["http://localhost:<port>/*"]'`.
+If yours must run beside another stack, give it a project name and host ports
+of its own. Every published port comes from a `STACK_*_PORT` variable (listed
+at the top of `bowrain/compose.full.yaml`), and the URLs the app follows
+(Keycloak, the OIDC public URL, S3 and the realm's redirect URIs) follow them:
+
+```bash
+COMPOSE_PROJECT_NAME=bowrain-mobile STACK_SERVER_PORT=18080 STACK_KEYCLOAK_PORT=18180 \
+  STACK_POSTGRES_PORT=15432 STACK_REDIS_PORT=16379 STACK_S3_PORT=19000 \
+  STACK_SQS_PORT=19324 STACK_SQS_UI_PORT=19325 STACK_MAILPIT_PORT=18025 \
+  STACK_SMTP_PORT=11025 make -C bowrain stack-up-e2e
+```
+
+Then point the app at `http://localhost:18080`.
 
 ## Run and drive the app
 
