@@ -70,13 +70,13 @@ export const NothingRecorded: Story = {
 export const ContextOnlyDecide: Story = { args: { contextOnly: true } };
 
 /** Assistants: each assistant and its connection, then the sessions recorded here. */
-export const Assistants: Story = { args: { section: "agent" } };
+export const Assistants: Story = { args: { group: "connect", section: "agent" } };
 
 /** Sessions, reached from Assistants: the project's own, with a reset that can be taken back. */
-export const Sessions: Story = { args: { section: "history" } };
+export const Sessions: Story = { args: { group: "connect", section: "history" } };
 
 /** How far the project's context reaches, on this Mac for now. */
-export const Share: Story = { args: { section: "share" } };
+export const Share: Story = { args: { group: "connect", section: "share" } };
 
 /** A project with no checkout here: the sections that read files are left out. */
 export const ContextOnly: Story = { args: { contextOnly: true, section: "share" } };
