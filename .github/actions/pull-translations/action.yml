@@ -54,6 +54,9 @@ runs:
         version: 1.5.0-rc4
         plugins: bowrain@1.5.0-rc4
         auth-token: ${{ env.BOWRAIN_AUTH_TOKEN }}
+        # setup-kapi saves the parse cache on whatever ref runs it, and only
+        # main may save a cache, so the pull parses without one.
+        parse-cache: "false"
 
     # Every step from here on continues on error: the action falls back to
     # the committed translations rather than failing the build it serves.
