@@ -457,3 +457,34 @@ func TestConvergeAISetup_FollowsTheVenue(t *testing.T) {
 		})
 	}
 }
+
+// A recycle-only pass and a pre-review run on this machine. In a connected
+// project the embedded dispatch refuses them for a server run, and with Local
+// it forwards them to the plumbing, which runs this machine's loop.
+func TestRunUpDispatch_LocalRunsTheLocalOnlyOptions(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts UpOptions
+		flag string
+	}{
+		{"recycle-only", UpOptions{RecycleOnly: true}, "--recycle-only=true"},
+		{"pre-review", UpOptions{PreReview: true}, "--pre-review=true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recipe := newVenueTestProject(t, true)
+			stub := newServerUpStub(t)
+			a := &App{PluginHost: stub.host}
+
+			_, err := a.RunUpDispatch(t.Context(), recipe, "", tc.opts)
+			require.ErrorContains(t, err, "pass local to run it here")
+			assert.Nil(t, stub.dispatchedArgs(t), "a server run is refused before dispatch")
+
+			local := tc.opts
+			local.Local = true
+			_, err = a.RunUpDispatch(t.Context(), recipe, "", local)
+			require.NoError(t, err)
+			assert.Contains(t, stub.dispatchedArgs(t), tc.flag)
+			assert.Contains(t, stub.dispatchedArgs(t), "--local=true")
+		})
+	}
+}

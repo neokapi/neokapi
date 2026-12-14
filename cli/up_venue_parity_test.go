@@ -300,3 +300,26 @@ func TestUpVenue_APluginWithNoDeclarationIsRefusedWithTheUpdate(t *testing.T) {
 	require.NoError(t, runUpWithVenue(a, cmd, recipe))
 	assert.Contains(t, stubArgs(t, ph), "--jobs=2")
 }
+
+// --recycle-only and --pre-review run on this machine. A server run refuses
+// them and names --local, and under --local they reach the plumbing, which
+// runs this machine's loop.
+func TestUpVenue_LocalRunsTheLocalOnlyFlags(t *testing.T) {
+	recipe := venueParityProject(t)
+	for _, flag := range []string{"--recycle-only", "--pre-review"} {
+		t.Run(flag, func(t *testing.T) {
+			a := &App{}
+			ph := venuePluginHost(t, serverRunFlags...)
+			a.PluginHost = ph
+
+			cmd := NewUpCmd(a)
+			require.NoError(t, cmd.ParseFlags([]string{flag}))
+			require.ErrorContains(t, runUpWithVenue(a, cmd, recipe), "add --local")
+
+			cmd = NewUpCmd(a)
+			require.NoError(t, cmd.ParseFlags([]string{"--local", flag}))
+			require.NoError(t, runUpWithVenue(a, cmd, recipe))
+			assert.Contains(t, stubArgs(t, ph), flag+"=true")
+		})
+	}
+}
