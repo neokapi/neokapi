@@ -15,7 +15,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/neokapi/neokapi/host/screens"
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	"github.com/neokapi/neokapi/host/venue/schema"
@@ -43,11 +44,11 @@ const (
 // or the server's refusal. Exactly one of the part fields is set when
 // Refusal is nil.
 type BowrainPreviewAnswer struct {
-	Overview *screens.OverviewSummaryDTO `json:"overview,omitempty"`
-	Reader   *screens.ReaderFileDTO      `json:"reader,omitempty"`
-	Decide   *screens.RulesDecideViewDTO `json:"decide,omitempty"`
-	Kept     []screens.KeptRuleDTO       `json:"kept,omitempty"`
-	Refusal  *PreviewRefusal             `json:"refusal,omitempty"`
+	Overview *screentypes.OverviewSummaryDTO `json:"overview,omitempty"`
+	Reader   *screentypes.ReaderFileDTO      `json:"reader,omitempty"`
+	Decide   *screentypes.RulesDecideViewDTO `json:"decide,omitempty"`
+	Kept     []screentypes.KeptRuleDTO       `json:"kept,omitempty"`
+	Refusal  *PreviewRefusal                 `json:"refusal,omitempty"`
 }
 
 // PreviewRefusal is why the server, or this Mac, read nothing.

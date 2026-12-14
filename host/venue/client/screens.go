@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/neokapi/neokapi/host/screens"
+	"github.com/neokapi/neokapi/host/screens/screentypes"
 )
 
 // The project screens a Bowrain server draws: the Overview, the Reader, the
@@ -21,8 +21,8 @@ func (c *BowrainClient) screenPath(route string) string {
 }
 
 // OverviewSummary reads the project's Overview: GET /:ws/:id/map/:ref.
-func (c *BowrainClient) OverviewSummary(ctx context.Context) (*screens.OverviewSummaryDTO, error) {
-	var out screens.OverviewSummaryDTO
+func (c *BowrainClient) OverviewSummary(ctx context.Context) (*screentypes.OverviewSummaryDTO, error) {
+	var out screentypes.OverviewSummaryDTO
 	if err := c.DoJSON(ctx, http.MethodGet, c.screenPath("map/"+c.ref()), nil, nil, &out); err != nil {
 		return nil, err
 	}
@@ -31,8 +31,8 @@ func (c *BowrainClient) OverviewSummary(ctx context.Context) (*screens.OverviewS
 
 // ReaderFile reads one item of the project in the Reader:
 // GET /:ws/:id/reader/:ref?item=<name>.
-func (c *BowrainClient) ReaderFile(ctx context.Context, item string) (*screens.ReaderFileDTO, error) {
-	var out screens.ReaderFileDTO
+func (c *BowrainClient) ReaderFile(ctx context.Context, item string) (*screentypes.ReaderFileDTO, error) {
+	var out screentypes.ReaderFileDTO
 	q := url.Values{"item": {item}}
 	if err := c.DoJSON(ctx, http.MethodGet, c.screenPath("reader/"+c.ref()), q, nil, &out); err != nil {
 		return nil, err
@@ -42,8 +42,8 @@ func (c *BowrainClient) ReaderFile(ctx context.Context, item string) (*screens.R
 
 // RulesDecideView reads the questions waiting for a decision:
 // GET /:ws/:id/rules/:ref/decide.
-func (c *BowrainClient) RulesDecideView(ctx context.Context) (*screens.RulesDecideViewDTO, error) {
-	var out screens.RulesDecideViewDTO
+func (c *BowrainClient) RulesDecideView(ctx context.Context) (*screentypes.RulesDecideViewDTO, error) {
+	var out screentypes.RulesDecideViewDTO
 	if err := c.DoJSON(ctx, http.MethodGet, c.screenPath("rules/"+c.ref()+"/decide"), nil, nil, &out); err != nil {
 		return nil, err
 	}
@@ -52,8 +52,8 @@ func (c *BowrainClient) RulesDecideView(ctx context.Context) (*screens.RulesDeci
 
 // KeptRules reads the rules in force and who kept each:
 // GET /:ws/:id/rules/:ref/kept.
-func (c *BowrainClient) KeptRules(ctx context.Context) ([]screens.KeptRuleDTO, error) {
-	out := []screens.KeptRuleDTO{}
+func (c *BowrainClient) KeptRules(ctx context.Context) ([]screentypes.KeptRuleDTO, error) {
+	out := []screentypes.KeptRuleDTO{}
 	if err := c.DoJSON(ctx, http.MethodGet, c.screenPath("rules/"+c.ref()+"/kept"), nil, nil, &out); err != nil {
 		return nil, err
 	}

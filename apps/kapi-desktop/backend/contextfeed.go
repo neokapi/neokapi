@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
@@ -96,12 +98,12 @@ type ContextFeedEntry struct {
 	Status string `json:"status"`
 	// ContestedBy names the operations on the other side of a disagreement,
 	// for a contested entry.
-	ContestedBy []string                     `json:"contested_by"`
-	Actor       screens.ContextActorDTO      `json:"actor"`
-	Subject     ContextSubjectDTO            `json:"subject"`
-	Correction  *ContextCorrectionDTO        `json:"correction,omitempty"`
-	Evidence    []screens.ContextEvidenceDTO `json:"evidence"`
-	Scope       ContextScopeDTO              `json:"scope"`
+	ContestedBy []string                         `json:"contested_by"`
+	Actor       screentypes.ContextActorDTO      `json:"actor"`
+	Subject     ContextSubjectDTO                `json:"subject"`
+	Correction  *ContextCorrectionDTO            `json:"correction,omitempty"`
+	Evidence    []screentypes.ContextEvidenceDTO `json:"evidence"`
+	Scope       ContextScopeDTO                  `json:"scope"`
 	// Target is the operation this one acts on, and Before the first
 	// operation a reset set aside.
 	Target string `json:"target,omitempty"`
@@ -158,8 +160,8 @@ type ContextFeedGroup struct {
 	// ID addresses the group on screen and stays the same across refreshes.
 	ID string `json:"id"`
 	// Session is the agent session id, empty for a person's or a tool's work.
-	Session string                  `json:"session,omitempty"`
-	Actor   screens.ContextActorDTO `json:"actor"`
+	Session string                      `json:"session,omitempty"`
+	Actor   screentypes.ContextActorDTO `json:"actor"`
 	// Day is the local date a person's or a tool's group covers, RFC3339 date
 	// only. Empty for an agent session.
 	Day string `json:"day,omitempty"`
@@ -1101,7 +1103,7 @@ func contextFeedEntry(r contextop.Record, projectName, recipe string) ContextFee
 		ContestedBy: contextop.ShortIDs(r.ContestedBy),
 		Actor:       recordActorDTO(r),
 		Subject:     subjectDTO(r.Subject),
-		Evidence:    []screens.ContextEvidenceDTO{},
+		Evidence:    []screentypes.ContextEvidenceDTO{},
 		Scope:       scopeDTO(r.Scope),
 		Target:      contextop.ShortID(r.Target),
 		Before:      contextop.ShortID(r.Before),
@@ -1116,7 +1118,7 @@ func contextFeedEntry(r contextop.Record, projectName, recipe string) ContextFee
 		out.Correction = &ContextCorrectionDTO{From: r.Correction.From, To: r.Correction.To}
 	}
 	for _, e := range r.Evidence {
-		out.Evidence = append(out.Evidence, screens.ContextEvidenceDTO{Path: e.Path, Unit: e.Unit, Quote: e.Quote})
+		out.Evidence = append(out.Evidence, screentypes.ContextEvidenceDTO{Path: e.Path, Unit: e.Unit, Quote: e.Quote})
 	}
 	out.Droppable = out.Decidable
 	if r.Established && r.Kind.Bears() {
@@ -1156,13 +1158,13 @@ func voiceWrite(r contextop.Record) bool {
 
 // actorDTO renders an actor, splitting a "<client>@<host>" name so a reader
 // sees which machine an agent ran on.
-func actorDTO(a optypes.Actor) screens.ContextActorDTO {
+func actorDTO(a optypes.Actor) screentypes.ContextActorDTO {
 	return screens.ActorFrom(a)
 }
 
 // recordActorDTO is who performed an operation, with the agent host a person
 // recorded it from, read beside the note (contextop.Record.Said).
-func recordActorDTO(r contextop.Record) screens.ContextActorDTO {
+func recordActorDTO(r contextop.Record) screentypes.ContextActorDTO {
 	out := screens.ActorFrom(r.Actor)
 	_, out.AgentHost = r.Said()
 	return out

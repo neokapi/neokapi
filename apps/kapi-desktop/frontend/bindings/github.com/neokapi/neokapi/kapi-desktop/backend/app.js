@@ -43,7 +43,7 @@ import * as host$0 from "../../host/models.js";
 import * as output$0 from "../../host/output/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as screens$0 from "../../host/screens/models.js";
+import * as screentypes$0 from "../../host/screens/screentypes/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as memory$0 from "../../memory/models.js";
@@ -789,7 +789,7 @@ export function CreateTerms(path) {
  * @param {string} id
  * @param {string} answer
  * @param {string} form
- * @returns {$CancellablePromise<screens$0.RuleDecideResultDTO | null>}
+ * @returns {$CancellablePromise<screentypes$0.RuleDecideResultDTO | null>}
  */
 export function DecideRule(tabID, id, answer, form) {
     return $Call.ByID(85811686, tabID, id, answer, form).then(/** @type {($result: any) => any} */(($result) => {
@@ -1060,7 +1060,7 @@ export function DropContextSuggestion(req) {
  * with its reason, and the rest are applied without it.
  * @param {string} tabID
  * @param {string} relPath
- * @returns {$CancellablePromise<screens$0.ReaderFileDTO | null>}
+ * @returns {$CancellablePromise<screentypes$0.ReaderFileDTO | null>}
  */
 export function FixFile(tabID, relPath) {
     return $Call.ByID(2480297165, tabID, relPath).then(/** @type {($result: any) => any} */(($result) => {
@@ -1075,7 +1075,7 @@ export function FixFile(tabID, relPath) {
  * @param {string} tabID
  * @param {string} relPath
  * @param {string} findingID
- * @returns {$CancellablePromise<screens$0.ReaderFileDTO | null>}
+ * @returns {$CancellablePromise<screentypes$0.ReaderFileDTO | null>}
  */
 export function FixFinding(tabID, relPath, findingID) {
     return $Call.ByID(2954525752, tabID, relPath, findingID).then(/** @type {($result: any) => any} */(($result) => {
@@ -1929,7 +1929,7 @@ export function KeepContextSuggestion(req) {
  * operation log records a keeper for, in the order `kapi rules list` prints
  * them. A folder without a kapi.yaml has none.
  * @param {string} tabID
- * @returns {$CancellablePromise<screens$0.KeptRuleDTO[]>}
+ * @returns {$CancellablePromise<screentypes$0.KeptRuleDTO[]>}
  */
 export function KeptRules(tabID) {
     return $Call.ByID(2897889887, tabID).then(/** @type {($result: any) => any} */(($result) => {
@@ -2412,7 +2412,7 @@ export function OpenWorkspaceContext(key) {
  * with no recipe on disk, or holding a project's context alone, answers with
  * zeros.
  * @param {string} tabID
- * @returns {$CancellablePromise<screens$0.OverviewSummaryDTO | null>}
+ * @returns {$CancellablePromise<screentypes$0.OverviewSummaryDTO | null>}
  */
 export function OverviewSummary(tabID) {
     return $Call.ByID(2431996517, tabID).then(/** @type {($result: any) => any} */(($result) => {
@@ -2547,7 +2547,7 @@ export function Read(tabID, request) {
  * a translation in is refused: the Reader reads the source.
  * @param {string} tabID
  * @param {string} relPath
- * @returns {$CancellablePromise<screens$0.ReaderFileDTO | null>}
+ * @returns {$CancellablePromise<screentypes$0.ReaderFileDTO | null>}
  */
 export function ReaderFile(tabID, relPath) {
     return $Call.ByID(950445157, tabID, relPath).then(/** @type {($result: any) => any} */(($result) => {
@@ -2820,7 +2820,7 @@ export function RulesDecideConsequence(tabID, id, form) {
  * RulesDecideView reads the questions about the project a tab holds. A folder
  * without a kapi.yaml has nothing recorded and answers with no question.
  * @param {string} tabID
- * @returns {$CancellablePromise<screens$0.RulesDecideViewDTO | null>}
+ * @returns {$CancellablePromise<screentypes$0.RulesDecideViewDTO | null>}
  */
 export function RulesDecideView(tabID) {
     return $Call.ByID(1041405458, tabID).then(/** @type {($result: any) => any} */(($result) => {
@@ -3633,14 +3633,14 @@ const $$createType50 = $models.ContextWidenPreview.createFrom;
 const $$createType51 = $Create.Nullable($$createType50);
 const $$createType52 = $models.TabInfo.createFrom;
 const $$createType53 = $Create.Nullable($$createType52);
-const $$createType54 = screens$0.RuleDecideResultDTO.createFrom;
+const $$createType54 = screentypes$0.RuleDecideResultDTO.createFrom;
 const $$createType55 = $Create.Nullable($$createType54);
 const $$createType56 = $models.DeeperLookDTO.createFrom;
 const $$createType57 = $Create.Nullable($$createType56);
 const $$createType58 = $models.DeeperLookModelDTO.createFrom;
 const $$createType59 = $Create.Nullable($$createType58);
 const $$createType60 = $models.AIDetectionResult.createFrom;
-const $$createType61 = screens$0.ReaderFileDTO.createFrom;
+const $$createType61 = screentypes$0.ReaderFileDTO.createFrom;
 const $$createType62 = $Create.Nullable($$createType61);
 const $$createType63 = $models.AIActivityResult.createFrom;
 const $$createType64 = locale$0.LocaleInfo.createFrom;
@@ -3699,7 +3699,7 @@ const $$createType116 = $Create.Nullable($$createType115);
 const $$createType117 = $models.UserFlowDetail.createFrom;
 const $$createType118 = $Create.Nullable($$createType117);
 const $$createType119 = $models.VersionInfo.createFrom;
-const $$createType120 = screens$0.KeptRuleDTO.createFrom;
+const $$createType120 = screentypes$0.KeptRuleDTO.createFrom;
 const $$createType121 = $Create.Array($$createType120);
 const $$createType122 = $models.CheckRunResult.createFrom;
 const $$createType123 = $Create.Nullable($$createType122);
@@ -3744,7 +3744,7 @@ const $$createType161 = $models.MemoryMatchDTO.createFrom;
 const $$createType162 = $Create.Array($$createType161);
 const $$createType163 = $models.FileMatch.createFrom;
 const $$createType164 = $Create.Array($$createType163);
-const $$createType165 = screens$0.OverviewSummaryDTO.createFrom;
+const $$createType165 = screentypes$0.OverviewSummaryDTO.createFrom;
 const $$createType166 = $Create.Nullable($$createType165);
 const $$createType167 = host$0.CheckoutStateNotice.createFrom;
 const $$createType168 = $Create.Array($$createType167);
@@ -3766,7 +3766,7 @@ const $$createType183 = $Create.Nullable($$createType182);
 const $$createType184 = $models.ReviewAIActionResult.createFrom;
 const $$createType185 = $Create.Nullable($$createType184);
 const $$createType186 = convergence$0.ReviewQueue.createFrom;
-const $$createType187 = screens$0.RulesDecideViewDTO.createFrom;
+const $$createType187 = screentypes$0.RulesDecideViewDTO.createFrom;
 const $$createType188 = $Create.Nullable($$createType187);
 const $$createType189 = $models.RulesFileView.createFrom;
 const $$createType190 = $Create.Array($$createType189);

@@ -9,12 +9,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/output"
-	"github.com/neokapi/neokapi/host/screens"
 )
 
 // `kapi context review`: the decisions a person makes about what was
@@ -164,10 +165,10 @@ var reviewInteractive = func(cmd *cobra.Command) bool {
 // reviewStep is one thing review asks about: a disagreement (several sides), a
 // suggestion, or a rule that came into force since the person last looked.
 type reviewStep struct {
-	sides    []screens.DigestItem
+	sides    []screentypes.DigestItem
 	evidence bool // a rule contested by evidence alone
 	reason   string
-	item     screens.DigestItem
+	item     screentypes.DigestItem
 	rule     bool // a rule in force
 }
 
@@ -315,7 +316,7 @@ func ask(w io.Writer, in *bufio.Reader, prompt string) string {
 }
 
 // writeReviewFacts writes where an item was seen and who suggested it.
-func writeReviewFacts(w io.Writer, it screens.DigestItem, indent string) {
+func writeReviewFacts(w io.Writer, it screentypes.DigestItem, indent string) {
 	if it.Quote != nil && (it.Quote.Quote != "" || it.Quote.Path != "") {
 		line := it.Quote.Path
 		if it.Quote.Quote != "" {

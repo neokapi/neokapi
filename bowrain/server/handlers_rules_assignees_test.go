@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/host/screens"
 )
 
 // The members a question can be assigned to are those whose permissions on
@@ -95,7 +96,7 @@ func TestRuleAssignees_FollowTheProjectsResolvedPermissions(t *testing.T) {
 	require.Len(t, me, 1, "the caller is marked once")
 	assert.Equal(t, "PM Admin", me[0].Name)
 
-	var view screens.RulesDecideViewDTO
+	var view screentypes.RulesDecideViewDTO
 	require.Equal(t, http.StatusOK, call(http.MethodGet, "/rules/main/decide", nil, &view))
 	require.NotEmpty(t, view.Decisions)
 	question := view.Decisions[0].ID

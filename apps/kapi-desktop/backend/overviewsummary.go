@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/blockstore"
@@ -169,16 +171,16 @@ func (op *openProject) mapReads() (time.Time, *mapCheckTally) {
 // OverviewSummary answers the Overview of the project a tab holds in one call. A tab
 // with no recipe on disk, or holding a project's context alone, answers with
 // zeros.
-func (a *App) OverviewSummary(tabID string) (*screens.OverviewSummaryDTO, error) {
+func (a *App) OverviewSummary(tabID string) (*screentypes.OverviewSummaryDTO, error) {
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
-	out := &screens.OverviewSummaryDTO{
+	out := &screentypes.OverviewSummaryDTO{
 		ProjectKey:      string(op.workspaceKey),
 		TargetLanguages: []string{},
-		FileRows:        []screens.OverviewFileDTO{},
-		Suggestions:     []screens.MapSuggestionDTO{},
+		FileRows:        []screentypes.OverviewFileDTO{},
+		Suggestions:     []screentypes.MapSuggestionDTO{},
 	}
 	if op.contextOnly || op.Project == nil || op.Path == "" {
 		return out, nil
@@ -225,7 +227,7 @@ func (a *App) OverviewSummary(tabID string) (*screens.OverviewSummaryDTO, error)
 			continue
 		}
 		seen[rel] = true
-		row := screens.OverviewFileDTO{
+		row := screentypes.OverviewFileDTO{
 			Path:       rf.Path,
 			Relative:   rel,
 			Format:     rf.Format,
@@ -259,7 +261,7 @@ func (a *App) OverviewSummary(tabID string) (*screens.OverviewSummaryDTO, error)
 // overviewSteps reads the first project's steps for the Overview: none for a project
 // the workspace does not hold or whose steps the person dismissed. A state it
 // cannot read counts as a step not taken, so the step stays on the list.
-func (a *App) overviewSteps(ctx context.Context, op *openProject, out *screens.OverviewSummaryDTO, check *mapCheckTally) []screens.OverviewStepDTO {
+func (a *App) overviewSteps(ctx context.Context, op *openProject, out *screentypes.OverviewSummaryDTO, check *mapCheckTally) []screentypes.OverviewStepDTO {
 	if op.workspaceKey == "" || a.overviewStepsDismissed(string(op.workspaceKey)) {
 		return nil
 	}
@@ -352,7 +354,7 @@ func (a *App) mapRuleCount(ctx context.Context, op *openProject) (int, error) {
 // mapSuggestions fills the items awaiting a decision from the project's
 // digest, the same read the Decide view makes, with each item's evidence
 // counted from the operation that carries it.
-func (a *App) mapSuggestions(ctx context.Context, op *openProject, out *screens.OverviewSummaryDTO) error {
+func (a *App) mapSuggestions(ctx context.Context, op *openProject, out *screentypes.OverviewSummaryDTO) error {
 	if !op.onDisk() {
 		// Suggestions are recorded against a recipe; a folder without one
 		// has none yet.
@@ -373,7 +375,7 @@ func (a *App) mapSuggestions(ctx context.Context, op *openProject, out *screens.
 	for _, r := range log.Operations {
 		evidence[r.ID] = r.Evidence
 	}
-	var suggested []screens.DigestItem
+	var suggested []screentypes.DigestItem
 	for _, theme := range digest.Suggested {
 		for _, g := range theme.Groups {
 			suggested = append(suggested, g.Items...)

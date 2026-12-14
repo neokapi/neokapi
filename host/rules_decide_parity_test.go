@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/stretchr/testify/assert"
@@ -89,8 +91,8 @@ func TestDecideParity(t *testing.T) {
 	require.NoError(t, err)
 
 	// The view as the desktop's RulesDecideView shapes it.
-	out := screens.RulesDecideViewDTO{
-		Project: string(key), ProjectName: proj.Name, Decisions: []screens.RuleDecisionDTO{},
+	out := screentypes.RulesDecideViewDTO{
+		Project: string(key), ProjectName: proj.Name, Decisions: []screentypes.RuleDecisionDTO{},
 		Rules: view.Counts.Rules, Suggested: view.Counts.Suggested, Narrowed: view.Counts.Narrowed,
 	}
 	for _, d := range view.Decisions {

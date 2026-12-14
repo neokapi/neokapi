@@ -3,12 +3,14 @@ package host
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/host/screens"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestLookNext(t *testing.T) {
-	steps := func(s screens.OverviewStepState) []screens.OverviewStepDTO {
+	steps := func(s screens.OverviewStepState) []screentypes.OverviewStepDTO {
 		s.Checked = true
 		return screens.OverviewSteps(s)
 	}

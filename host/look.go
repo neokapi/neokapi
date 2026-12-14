@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/check"
@@ -69,7 +71,7 @@ type LookProject struct {
 	// Steps are the first project's steps with what each has left, as the
 	// desktop's Overview lists them. Empty for a project with no content read
 	// and for one that has taken the steps that stay done.
-	Steps []screens.OverviewStepDTO `json:"steps,omitempty"`
+	Steps []screentypes.OverviewStepDTO `json:"steps,omitempty"`
 	// Next is the command to run next: the first step not done, or
 	// `kapi check` once every step is.
 	Next string `json:"next"`
@@ -372,11 +374,11 @@ func resolutionDigest(resolved []project.ResolvedFile) string {
 
 // lookStepCommands is the command that takes each step.
 var lookStepCommands = map[string]string{
-	screens.StepDecide:  "kapi rules",
-	screens.StepCheck:   "kapi check",
-	screens.StepFix:     "kapi fix",
-	screens.StepConnect: "kapi connect",
-	screens.StepShare:   "kapi share",
+	screentypes.StepDecide:  "kapi rules",
+	screentypes.StepCheck:   "kapi check",
+	screentypes.StepFix:     "kapi fix",
+	screentypes.StepConnect: "kapi connect",
+	screentypes.StepShare:   "kapi share",
 }
 
 // lookNext is the Overview's next command: adding content for a project with none

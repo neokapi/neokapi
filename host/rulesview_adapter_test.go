@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/stretchr/testify/assert"
@@ -16,7 +18,6 @@ import (
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/host/screens"
 )
 
 // TestRulesviewShapesMatch: the digest and decide types the desktop binds hold
@@ -26,9 +27,9 @@ import (
 func TestRulesviewShapesMatch(t *testing.T) {
 	pairs := []struct{ host, model any }{
 		{ContextDigest{}, rulesview.Digest{}},
-		{screens.DigestItem{}, rulesview.Item{}},
-		{screens.DigestUsage{}, rulesview.Usage{}},
-		{screens.DigestConflict{}, rulesview.Conflict{}},
+		{screentypes.DigestItem{}, rulesview.Item{}},
+		{screentypes.DigestUsage{}, rulesview.Usage{}},
+		{screentypes.DigestConflict{}, rulesview.Conflict{}},
 		{DigestTheme{}, rulesview.Theme{}},
 		{DigestGroup{}, rulesview.Group{}},
 		{DigestDrift{}, rulesview.Drift{}},

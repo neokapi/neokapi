@@ -1,4 +1,4 @@
-package screens
+package screentypes
 
 // OverviewSummaryDTO is everything the Overview renders.
 type OverviewSummaryDTO struct {

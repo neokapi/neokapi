@@ -6,13 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/host"
-	"github.com/neokapi/neokapi/host/screens"
 )
 
 // TestKeptRules_NamesWhoKeptEachRule: a suggestion an agent made and a person
@@ -34,7 +35,7 @@ func TestKeptRules_NamesWhoKeptEachRule(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, kept, len(before)+1, "the kept suggestion lists; the waiting one does not")
 
-	var found *screens.KeptRuleDTO
+	var found *screentypes.KeptRuleDTO
 	for i, k := range kept {
 		assert.NotContains(t, k.Rule, "purchase", "a suggestion still waiting is not kept")
 		if strings.Contains(k.Rule, "studio") && strings.Contains(k.Rule, "business") {
@@ -44,7 +45,7 @@ func TestKeptRules_NamesWhoKeptEachRule(t *testing.T) {
 	require.NotNil(t, found, "the kept word rule lists: %+v", kept)
 	assert.Equal(t, "word", found.Kind)
 	assert.NotEmpty(t, found.Applies, "where the rule holds")
-	assert.Equal(t, screens.ContextActorDTO{Kind: "person"}, found.KeptBy, "kept by the person, not the agent that suggested it")
+	assert.Equal(t, screentypes.ContextActorDTO{Kind: "person"}, found.KeptBy, "kept by the person, not the agent that suggested it")
 	at, err := time.Parse(time.RFC3339, found.KeptAt)
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now(), at, time.Hour)

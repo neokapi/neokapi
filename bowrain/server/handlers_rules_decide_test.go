@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +22,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/host/screens"
 )
 
 // decideParityDir is the fixture host's TestDecideParity holds the desktop's
@@ -265,16 +266,16 @@ func TestRulesDecide_ASyncedKeepIsThePushersKeep_SQLite(t *testing.T) {
 	obj := pushUnnamedKeep(t, e, pid, note)
 
 	caller.userID = "member-b"
-	var kept []screens.KeptRuleDTO
+	var kept []screentypes.KeptRuleDTO
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodGet, pid, "/rules/main/kept", nil, &kept))
-	var found *screens.KeptRuleDTO
+	var found *screentypes.KeptRuleDTO
 	for i := range kept {
 		if kept[i].Rule == "Help pages address a reader who is stuck." {
 			found = &kept[i]
 		}
 	}
 	require.NotNil(t, found, "the synced keep puts the note in force")
-	assert.Equal(t, screens.ContextActorDTO{Kind: "person", Name: "member-a"}, found.KeptBy)
+	assert.Equal(t, screentypes.ContextActorDTO{Kind: "person", Name: "member-a"}, found.KeptBy)
 	for _, d := range readDecideView(t, e, pid).Decisions {
 		assert.NotEqual(t, note, d.ID, "a kept note waits for no decision")
 	}
@@ -307,15 +308,15 @@ func decideRoute(t *testing.T, e *echo.Echo, method, pid, route string, body, ou
 }
 
 // readDecideView reads the project's Decide view.
-func readDecideView(t *testing.T, e *echo.Echo, pid string) screens.RulesDecideViewDTO {
+func readDecideView(t *testing.T, e *echo.Echo, pid string) screentypes.RulesDecideViewDTO {
 	t.Helper()
-	var view screens.RulesDecideViewDTO
+	var view screentypes.RulesDecideViewDTO
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodGet, pid, "/rules/main/decide", nil, &view))
 	return view
 }
 
 // decisionOf returns the question of the kind given.
-func decisionOf(t *testing.T, view screens.RulesDecideViewDTO, kind string) screens.RuleDecisionDTO {
+func decisionOf(t *testing.T, view screentypes.RulesDecideViewDTO, kind string) screentypes.RuleDecisionDTO {
 	t.Helper()
 	for _, d := range view.Decisions {
 		if d.Kind == kind {
@@ -323,7 +324,7 @@ func decisionOf(t *testing.T, view screens.RulesDecideViewDTO, kind string) scre
 		}
 	}
 	require.Failf(t, "no question", "the view asks no %s question", kind)
-	return screens.RuleDecisionDTO{}
+	return screentypes.RuleDecisionDTO{}
 }
 
 const decideAll = platauth.PermViewContent | platauth.PermManageTerms | platauth.PermManageVoice | platauth.PermManageMemory
@@ -363,10 +364,10 @@ func TestRulesDecide_RecordsOneAnswerAtATime_SQLite(t *testing.T) {
 	note := decisionOf(t, view, "note")
 	side := decisionOf(t, view, "disagreement")
 
-	var res screens.RuleDecideResultDTO
+	var res screentypes.RuleDecideResultDTO
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
 		ruleDecideRequest{ID: note.ID, Answer: "later"}, &res))
-	assert.Equal(t, screens.RuleDecideResultDTO{Answer: "later", Later: 1}, res)
+	assert.Equal(t, screentypes.RuleDecideResultDTO{Answer: "later", Later: 1}, res)
 	assert.Len(t, readDecideView(t, e, pid).Decisions, len(view.Decisions), "later records nothing")
 
 	var consequence ruleConsequence
@@ -378,21 +379,21 @@ func TestRulesDecide_RecordsOneAnswerAtATime_SQLite(t *testing.T) {
 		}
 	}
 
-	res = screens.RuleDecideResultDTO{}
+	res = screentypes.RuleDecideResultDTO{}
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
 		ruleDecideRequest{ID: name.ID, Answer: "keep", Form: "Sign In"}, &res))
-	assert.Equal(t, screens.RuleDecideResultDTO{Answer: "keep", Kept: 1}, res)
+	assert.Equal(t, screentypes.RuleDecideResultDTO{Answer: "keep", Kept: 1}, res)
 
 	employ := side.Options[len(side.Options)-1]
-	res = screens.RuleDecideResultDTO{}
+	res = screentypes.RuleDecideResultDTO{}
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
 		ruleDecideRequest{ID: employ.ID, Answer: "keep"}, &res))
-	assert.Equal(t, screens.RuleDecideResultDTO{Answer: "keep", Kept: 1, Dropped: 1}, res, "choosing a side drops the other")
+	assert.Equal(t, screentypes.RuleDecideResultDTO{Answer: "keep", Kept: 1, Dropped: 1}, res, "choosing a side drops the other")
 
-	res = screens.RuleDecideResultDTO{}
+	res = screentypes.RuleDecideResultDTO{}
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
 		ruleDecideRequest{ID: note.ID, Answer: "drop"}, &res))
-	assert.Equal(t, screens.RuleDecideResultDTO{Answer: "drop", Dropped: 1}, res)
+	assert.Equal(t, screentypes.RuleDecideResultDTO{Answer: "drop", Dropped: 1}, res)
 
 	after := readDecideView(t, e, pid)
 	assert.Empty(t, after.Decisions, "every question is answered")
@@ -402,10 +403,10 @@ func TestRulesDecide_RecordsOneAnswerAtATime_SQLite(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
 		ruleDecideRequest{ID: name.ID, Answer: "keep"}, &refusal), "a decided suggestion is not answered twice")
 
-	var kept []screens.KeptRuleDTO
+	var kept []screentypes.KeptRuleDTO
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodGet, pid, "/rules/main/kept", nil, &kept))
 	require.Len(t, kept, 3)
-	byRule := map[string]screens.KeptRuleDTO{}
+	byRule := map[string]screentypes.KeptRuleDTO{}
 	for _, k := range kept {
 		byRule[k.Rule] = k
 	}
@@ -414,10 +415,10 @@ func TestRulesDecide_RecordsOneAnswerAtATime_SQLite(t *testing.T) {
 	assert.Equal(t, "name", signIn.Kind)
 	assert.Empty(t, signIn.From, "the server holds the rule in the ledger alone")
 	assert.Equal(t, "docs", signIn.Applies)
-	assert.Equal(t, screens.ContextActorDTO{Kind: "person"}, signIn.KeptBy, "what the reader kept reads as theirs")
+	assert.Equal(t, screentypes.ContextActorDTO{Kind: "person"}, signIn.KeptBy, "what the reader kept reads as theirs")
 	widget, ok := byRule["Write widget, not gadget."]
 	require.True(t, ok)
-	assert.Equal(t, screens.ContextActorDTO{Kind: "person", Name: "asgeir"}, widget.KeptBy, "another person's keep carries their name")
+	assert.Equal(t, screentypes.ContextActorDTO{Kind: "person", Name: "asgeir"}, widget.KeptBy, "another person's keep carries their name")
 	assert.Equal(t, "word", widget.Kind)
 	chosen, ok := byRule[employ.Sentence]
 	require.True(t, ok, "%v", kept)
@@ -439,7 +440,7 @@ func TestRulesDecide_PermissionAndReach_SQLite(t *testing.T) {
 	suggestions := func() int { return len(suggestedOps(t, cs, pid)) }
 	caller.perms = platauth.PermViewContent | platauth.PermManageTerms
 	var refusal ErrorResponse
-	var answered screens.RuleDecideResultDTO
+	var answered screentypes.RuleDecideResultDTO
 	before := suggestions()
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
 		ruleDecideRequest{ID: note.ID, Answer: "keep"}, &answered))
@@ -450,7 +451,7 @@ func TestRulesDecide_PermissionAndReach_SQLite(t *testing.T) {
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
 		ruleDecideRequest{ID: name.ID, Answer: "drop"}, &answered))
 	assert.Equal(t, before+1, suggestions(), "a name rule needs PermManageTerms")
-	var res screens.RuleDecideResultDTO
+	var res screentypes.RuleDecideResultDTO
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
 		ruleDecideRequest{ID: note.ID, Answer: "keep"}, &res), "a note needs PermManageVoice alone")
 	assert.Equal(t, 1, res.Kept)
@@ -483,13 +484,13 @@ func TestRulesDecide_AssignAndQueue_SQLite(t *testing.T) {
 	var assigned ruleAssignment
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/assign",
 		ruleAssignRequest{ID: name.ID, UserID: new("member-b")}, &assigned))
-	assert.Equal(t, ruleAssignment{ID: name.ID, Assignee: &screens.ContextActorDTO{Kind: "person", Name: "member-b"}, AssigneeID: "member-b"}, assigned)
+	assert.Equal(t, ruleAssignment{ID: name.ID, Assignee: &screentypes.ContextActorDTO{Kind: "person", Name: "member-b"}, AssigneeID: "member-b"}, assigned)
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/assign",
 		ruleAssignRequest{ID: side.Options[0].ID, UserID: new("member-a")}, &assigned))
 
 	view = readDecideView(t, e, pid)
-	assert.Equal(t, &screens.ContextActorDTO{Kind: "person", Name: "member-b"}, decisionOf(t, view, "name").Assignee)
-	assert.Equal(t, &screens.ContextActorDTO{Kind: "person", Name: "member-a"}, decisionOf(t, view, "disagreement").Assignee,
+	assert.Equal(t, &screentypes.ContextActorDTO{Kind: "person", Name: "member-b"}, decisionOf(t, view, "name").Assignee)
+	assert.Equal(t, &screentypes.ContextActorDTO{Kind: "person", Name: "member-a"}, decisionOf(t, view, "disagreement").Assignee,
 		"a question assigned to the reader names the reader")
 	assert.Nil(t, decisionOf(t, view, "note").Assignee)
 	// The member's id comes with the name, for a picker that shows who holds
@@ -550,7 +551,7 @@ func pushSuggestions(t *testing.T, e *echo.Echo, pid string) {
 }
 
 // sideOf returns the option of a disagreement whose sentence is sentence.
-func sideOf(t *testing.T, d screens.RuleDecisionDTO, sentence string) screens.RuleOptionDTO {
+func sideOf(t *testing.T, d screentypes.RuleDecisionDTO, sentence string) screentypes.RuleOptionDTO {
 	t.Helper()
 	for _, o := range d.Options {
 		if o.Sentence == sentence {
@@ -558,11 +559,11 @@ func sideOf(t *testing.T, d screens.RuleDecisionDTO, sentence string) screens.Ru
 		}
 	}
 	require.Failf(t, "no side", "the disagreement has no side %q", sentence)
-	return screens.RuleOptionDTO{}
+	return screentypes.RuleOptionDTO{}
 }
 
 // leverageQuestion is the disagreement pushSuggestions records.
-func leverageQuestion(t *testing.T, view screens.RulesDecideViewDTO) screens.RuleDecisionDTO {
+func leverageQuestion(t *testing.T, view screentypes.RulesDecideViewDTO) screentypes.RuleDecisionDTO {
 	t.Helper()
 	for _, d := range view.Decisions {
 		if d.Kind == "disagreement" && d.Label == "leverage" {
@@ -570,7 +571,7 @@ func leverageQuestion(t *testing.T, view screens.RulesDecideViewDTO) screens.Rul
 		}
 	}
 	require.Fail(t, "the view asks nothing about leverage")
-	return screens.RuleDecisionDTO{}
+	return screentypes.RuleDecisionDTO{}
 }
 
 // A collection the workspace owns declares no point: it does not stop a rule
@@ -610,7 +611,7 @@ func TestRulesDecide_AnAnswerIsWrittenWhole_SQLite(t *testing.T) {
 		ruleAssignRequest{ID: narrow.ID, UserID: new("member-b")}, &refusal),
 		"the side asked by is in reach, the other side is not")
 	before := loggedOps(t, cs, pid)
-	var bounded screens.RuleDecideResultDTO
+	var bounded screentypes.RuleDecideResultDTO
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
 		ruleDecideRequest{ID: wide.ID, Answer: "keep"}, &bounded))
 	var written []string
@@ -629,7 +630,7 @@ func TestRulesDecide_AnAnswerIsWrittenWhole_SQLite(t *testing.T) {
 	assert.Positive(t, keptAsSuggestion, "the keep of the brand-wide side, outside docs, is a suggestion")
 
 	caller.reach = nil
-	var res screens.RuleDecideResultDTO
+	var res screentypes.RuleDecideResultDTO
 	status := decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide", ruleDecideRequest{ID: wide.ID, Answer: "keep"}, &res)
 	require.Equal(t, http.StatusOK, status)
 	assert.Equal(t, "keep", res.Answer)

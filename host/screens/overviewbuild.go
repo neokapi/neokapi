@@ -3,6 +3,8 @@ package screens
 import (
 	"sort"
 
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/rulesview"
@@ -10,8 +12,8 @@ import (
 
 // DigestItemFrom shapes one digest item for a screen. The two shapes hold
 // the same fields.
-func DigestItemFrom(it rulesview.Item) DigestItem {
-	return DigestItem{
+func DigestItemFrom(it rulesview.Item) screentypes.DigestItem {
+	return screentypes.DigestItem{
 		ID:            it.ID,
 		Short:         it.Short,
 		Status:        it.Status,
@@ -21,7 +23,7 @@ func DigestItemFrom(it rulesview.Item) DigestItem {
 		Quote:         it.Quote,
 		Collection:    it.Collection,
 		Standing:      it.Standing,
-		Usage:         (*DigestUsage)(it.Usage),
+		Usage:         (*screentypes.DigestUsage)(it.Usage),
 		RecordedBy:    it.RecordedBy,
 		At:            it.At,
 		New:           it.New,
@@ -37,11 +39,11 @@ func DigestItemFrom(it rulesview.Item) DigestItem {
 
 // DigestItemsFrom shapes a list of digest items, keeping a nil list nil and
 // an empty one empty.
-func DigestItemsFrom(items []rulesview.Item) []DigestItem {
+func DigestItemsFrom(items []rulesview.Item) []screentypes.DigestItem {
 	if items == nil {
 		return nil
 	}
-	out := make([]DigestItem, len(items))
+	out := make([]screentypes.DigestItem, len(items))
 	for i, it := range items {
 		out[i] = DigestItemFrom(it)
 	}
@@ -49,14 +51,14 @@ func DigestItemsFrom(items []rulesview.Item) []DigestItem {
 }
 
 // DigestConflictFrom shapes one disagreement for a screen.
-func DigestConflictFrom(c rulesview.Conflict) DigestConflict {
-	return DigestConflict{Sides: DigestItemsFrom(c.Sides), ByEvidence: c.ByEvidence, Reason: c.Reason}
+func DigestConflictFrom(c rulesview.Conflict) screentypes.DigestConflict {
+	return screentypes.DigestConflict{Sides: DigestItemsFrom(c.Sides), ByEvidence: c.ByEvidence, Reason: c.Reason}
 }
 
 // MapSuggestions are the rows the Overview lists as awaiting a decision, with
 // their counts.
 type MapSuggestions struct {
-	Rows      []MapSuggestionDTO
+	Rows      []screentypes.MapSuggestionDTO
 	Conflicts int
 	Suggested int
 }
@@ -65,11 +67,11 @@ type MapSuggestions struct {
 // under its first side, then each suggestion, in the order given. evidence
 // holds each operation's evidence by its id, which the rows count blocks and
 // files from.
-func MapSuggestionRows(conflicts []DigestConflict, suggested []DigestItem, evidence map[string][]optypes.Evidence) MapSuggestions {
-	out := MapSuggestions{Rows: []MapSuggestionDTO{}}
-	row := func(group string, item DigestItem, conflict *DigestConflict) MapSuggestionDTO {
+func MapSuggestionRows(conflicts []screentypes.DigestConflict, suggested []screentypes.DigestItem, evidence map[string][]optypes.Evidence) MapSuggestions {
+	out := MapSuggestions{Rows: []screentypes.MapSuggestionDTO{}}
+	row := func(group string, item screentypes.DigestItem, conflict *screentypes.DigestConflict) screentypes.MapSuggestionDTO {
 		blocks, files := EvidenceCounts(evidence[item.ID])
-		return MapSuggestionDTO{Group: group, Item: item, Conflict: conflict, Blocks: blocks, Files: files}
+		return screentypes.MapSuggestionDTO{Group: group, Item: item, Conflict: conflict, Blocks: blocks, Files: files}
 	}
 	for i := range conflicts {
 		c := conflicts[i]
@@ -88,8 +90,8 @@ func MapSuggestionRows(conflicts []DigestConflict, suggested []DigestItem, evide
 
 // DigestSuggestedItems are the suggestions of a digest's themes, in the order
 // the digest lists them.
-func DigestSuggestedItems(themes []rulesview.Theme) []DigestItem {
-	var out []DigestItem
+func DigestSuggestedItems(themes []rulesview.Theme) []screentypes.DigestItem {
+	var out []screentypes.DigestItem
 	for _, theme := range themes {
 		for _, g := range theme.Groups {
 			for _, item := range g.Items {
@@ -128,7 +130,7 @@ func EvidenceCounts(ev []optypes.Evidence) (blocks, files int) {
 
 // SortOverviewFiles orders the Overview's file rows the most findings first, then by
 // path.
-func SortOverviewFiles(rows []OverviewFileDTO) {
+func SortOverviewFiles(rows []screentypes.OverviewFileDTO) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		if rows[i].Findings != rows[j].Findings {
 			return rows[i].Findings > rows[j].Findings

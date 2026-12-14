@@ -38,7 +38,7 @@ import * as workspace$0 from "../../core/workspace/models.js";
 import * as host$0 from "../../host/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as screens$0 from "../../host/screens/models.js";
+import * as screentypes$0 from "../../host/screens/screentypes/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as aiprovider$0 from "../../providers/ai/models.js";
@@ -1252,9 +1252,9 @@ export class AssistantSession {
         if (!("actor" in $$source)) {
             /**
              * @member
-             * @type {screens$0.ContextActorDTO}
+             * @type {screentypes$0.ContextActorDTO}
              */
-            this["actor"] = (new screens$0.ContextActorDTO());
+            this["actor"] = (new screentypes$0.ContextActorDTO());
         }
         if (!("last" in $$source)) {
             /**
@@ -1566,28 +1566,28 @@ export class BowrainPreviewAnswer {
         if (/** @type {any} */(false)) {
             /**
              * @member
-             * @type {screens$0.OverviewSummaryDTO | null | undefined}
+             * @type {screentypes$0.OverviewSummaryDTO | null | undefined}
              */
             this["overview"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
              * @member
-             * @type {screens$0.ReaderFileDTO | null | undefined}
+             * @type {screentypes$0.ReaderFileDTO | null | undefined}
              */
             this["reader"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
              * @member
-             * @type {screens$0.RulesDecideViewDTO | null | undefined}
+             * @type {screentypes$0.RulesDecideViewDTO | null | undefined}
              */
             this["decide"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
              * @member
-             * @type {screens$0.KeptRuleDTO[] | undefined}
+             * @type {screentypes$0.KeptRuleDTO[] | undefined}
              */
             this["kept"] = undefined;
         }
@@ -2822,9 +2822,9 @@ export class ContextFeedEntry {
         if (!("actor" in $$source)) {
             /**
              * @member
-             * @type {screens$0.ContextActorDTO}
+             * @type {screentypes$0.ContextActorDTO}
              */
-            this["actor"] = (new screens$0.ContextActorDTO());
+            this["actor"] = (new screentypes$0.ContextActorDTO());
         }
         if (!("subject" in $$source)) {
             /**
@@ -2843,7 +2843,7 @@ export class ContextFeedEntry {
         if (!("evidence" in $$source)) {
             /**
              * @member
-             * @type {screens$0.ContextEvidenceDTO[]}
+             * @type {screentypes$0.ContextEvidenceDTO[]}
              */
             this["evidence"] = [];
         }
@@ -3019,9 +3019,9 @@ export class ContextFeedGroup {
         if (!("actor" in $$source)) {
             /**
              * @member
-             * @type {screens$0.ContextActorDTO}
+             * @type {screentypes$0.ContextActorDTO}
              */
-            this["actor"] = (new screens$0.ContextActorDTO());
+            this["actor"] = (new screentypes$0.ContextActorDTO());
         }
         if (/** @type {any} */(false)) {
             /**
@@ -12336,18 +12336,18 @@ const $$createType16 = EntityPatternRequest.createFrom;
 const $$createType17 = $Create.Array($$createType16);
 const $$createType18 = CustomLocale.createFrom;
 const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = screens$0.ContextActorDTO.createFrom;
+const $$createType20 = screentypes$0.ContextActorDTO.createFrom;
 const $$createType21 = AssistantHostView.createFrom;
 const $$createType22 = $Create.Array($$createType21);
 const $$createType23 = AssistantSession.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = screens$0.OverviewSummaryDTO.createFrom;
+const $$createType25 = screentypes$0.OverviewSummaryDTO.createFrom;
 const $$createType26 = $Create.Nullable($$createType25);
-const $$createType27 = screens$0.ReaderFileDTO.createFrom;
+const $$createType27 = screentypes$0.ReaderFileDTO.createFrom;
 const $$createType28 = $Create.Nullable($$createType27);
-const $$createType29 = screens$0.RulesDecideViewDTO.createFrom;
+const $$createType29 = screentypes$0.RulesDecideViewDTO.createFrom;
 const $$createType30 = $Create.Nullable($$createType29);
-const $$createType31 = screens$0.KeptRuleDTO.createFrom;
+const $$createType31 = screentypes$0.KeptRuleDTO.createFrom;
 const $$createType32 = $Create.Array($$createType31);
 const $$createType33 = PreviewRefusal.createFrom;
 const $$createType34 = $Create.Nullable($$createType33);
@@ -12369,7 +12369,7 @@ const $$createType49 = $Create.Array($$createType48);
 const $$createType50 = ContextSubjectDTO.createFrom;
 const $$createType51 = ContextCorrectionDTO.createFrom;
 const $$createType52 = $Create.Nullable($$createType51);
-const $$createType53 = screens$0.ContextEvidenceDTO.createFrom;
+const $$createType53 = screentypes$0.ContextEvidenceDTO.createFrom;
 const $$createType54 = $Create.Array($$createType53);
 const $$createType55 = ContextScopeDTO.createFrom;
 const $$createType56 = ContextVoiceEditDTO.createFrom;

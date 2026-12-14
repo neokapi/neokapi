@@ -1,4 +1,4 @@
-package screens
+package screentypes
 
 import "github.com/neokapi/neokapi/core/model"
 

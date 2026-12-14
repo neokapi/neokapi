@@ -7,9 +7,9 @@ import (
 	"io"
 	"slices"
 
-	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/host/screens/screentypes"
 
-	"github.com/neokapi/neokapi/host/screens"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 )
 
 // Reviewing a project's context (AD C-11): the decisions a person makes about
@@ -214,7 +214,7 @@ func (d ContextDigest) OnlySession(session string) ContextDigest {
 	if session == "" {
 		return d
 	}
-	mine := func(it screens.DigestItem) bool { return it.RecordedBy.Session == session }
+	mine := func(it screentypes.DigestItem) bool { return it.RecordedBy.Session == session }
 	out := d
 	out.Conflicts = nil
 	for _, c := range d.Conflicts {
