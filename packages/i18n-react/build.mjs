@@ -34,6 +34,10 @@ const entryPoints = [
   "src/plugin/webpack.ts",
   // The plain-loader entry, for hosts that cannot load the unplugin adapter.
   "src/plugin/loader.ts",
+  // The Metro adapter and the Babel transformer it installs (React Native).
+  "src/plugin/metro.ts",
+  "src/plugin/metro-transformer.ts",
+  "src/plugin/native-defaults.ts",
   "src/plugin/rollup.ts",
   "src/plugin/esbuild.ts",
   "src/plugin/transform.ts",
@@ -42,6 +46,8 @@ const entryPoints = [
   "src/plugin/manifests.ts",
   "src/plugin/chunk-manifest.ts",
   "src/runtime/index.ts",
+  "src/runtime/locale.ts",
+  "src/runtime/bundle.ts",
   "src/runtime/icu.ts",
   "src/runtime/markers.ts",
   "src/runtime/keymarks.ts",

@@ -81,9 +81,16 @@ reads. Read that note before changing a screen.
   its on-device persistence, the offline decision queue (`decisions.ts`),
   and what the device keeps for the person: appearance, the last project
   opened, and the profile.
-- `i18n/en.json`: the English UI catalog. The dogfood recipe's
-  `bowrain-mobile` collection writes the other languages beside it. Never
-  write a target catalog by hand.
+- UI text: the app is moving from react-i18next to `@neokapi/i18n-react`
+  (#4364). A moved screen writes its English in the JSX, and `t("…")` with
+  the text itself outside it (an alert, a navigation title); the Metro
+  transform (`metro.config.js`) turns both into lookups, and
+  `src/lib/translations.ts` activates `translations/<lang>.json` before the
+  first render. The moved screens are listed in the root Makefile
+  (`BOWRAIN_MOBILE_EXTRACT_SRC`); add a screen there when it moves. The rest
+  still read keys from `i18n/en.json` through `src/lib/i18n.ts`. The dogfood
+  recipe's `bowrain-mobile` collection writes the other languages of both.
+  Never write a target catalog or dictionary by hand.
 - `e2e/`: Maestro flows, run against a development build and the local stack.
 
 ## Commands

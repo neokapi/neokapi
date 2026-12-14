@@ -130,6 +130,21 @@ await build({
 </details>
 
 <details>
+<summary><strong>React Native (Metro, Expo)</strong></summary>
+
+```js
+// metro.config.js
+const { getDefaultConfig } = require("expo/metro-config");
+const { withNeokapi } = require("@neokapi/i18n-react/metro");
+
+module.exports = withNeokapi(getDefaultConfig(__dirname));
+```
+
+Metro runs in runtime mode only: the application carries a dictionary per language and chooses one on the device. `withNeokapi` puts the transform in front of the Babel transformer the config already names, and rewrites the JSX of files below the project root, outside `node_modules`. The components imported from `react-native` need no `componentMap`: `Text` is inline text, the views are containers, and `TextInput`'s `placeholder`, `Button`'s `title`, `accessibilityLabel` and `accessibilityHint` are extracted. See [React Native](#react-native) for choosing the locale and validating a dictionary on the device.
+
+</details>
+
+<details>
 <summary><strong>Rspack</strong></summary>
 
 ```js
@@ -550,6 +565,34 @@ function detectLocale(): string {
 
 The plugin intentionally doesn't detect locale automatically — locale detection varies by framework, deployment, and business logic. The plugin's job is to translate; your app's job is to decide which language.
 
+### React Native
+
+The runtime reads no `document` or `navigator`. Choose the locale from the device's preferences with `negotiateLocale`, and activate the dictionary with `acceptTranslations`, which validates it first:
+
+```ts
+import { acceptTranslations, negotiateLocale } from "@neokapi/i18n-react/runtime";
+import { getLocales } from "expo-localization";
+import Storage from "expo-sqlite/kv-store";
+
+const dictionaries = { nb: require("./translations/nb.json") };
+const locale = negotiateLocale(
+  getLocales().map((l) => l.languageTag),
+  ["en", ...Object.keys(dictionaries)],
+  "en",
+);
+const result = acceptTranslations(locale, dictionaries[locale], {
+  syncDocumentLocale: false,
+  store: {
+    read: (l) => Storage.getItemSync(`translations.${l}`),
+    write: (l, json) => Storage.setItemSync(`translations.${l}`, json),
+  },
+});
+```
+
+`acceptTranslations` activates a dictionary only when it is an object of block hash to text whose braces balance; `validateTranslations` runs the same check on its own. With a `store`, the last dictionary that passed is kept, and a later one that fails is replaced by it. A dictionary that arrives over the air, or one an update carries, then cannot stop the application from rendering. Pass `knownKeys` to also refuse a dictionary that shares no key with the build.
+
+A `<Plural>` with no `locale` prop picks its form by the active locale.
+
 ## Fallback Locale Chain
 
 When a translation is missing in the primary locale, fall back through a chain of related locales before showing source text:
@@ -627,11 +670,11 @@ browsers, zero polyfill).
 ### Inline mode and ICU
 
 In inline mode, ICU-bearing blocks keep a tiny runtime call with the
-**translated template baked in** — the plural pivot is a runtime value,
+**translated template baked in**. The plural pivot is a runtime value,
 so the form choice can't happen at build time, but no dictionary is
-fetched and everything else on the page stays pure JSX. If your app
-uses no plurals and no ICU formats, inline mode ships nothing; if it
-uses one, it ships the ~2 kB resolver.
+fetched and everything else on the page stays pure JSX. Without plurals
+or ICU formats, inline mode ships nothing; with one, it ships the ~2 kB
+resolver.
 
 ## Number, Date, and Time Formatting
 
@@ -663,7 +706,7 @@ context (`data-i18n-note`, `t(text, context)`).
 
 Mapping a component **itself** in `componentMap` (e.g. `Hint → p`)
 changes that element's descriptor — the plugin warns when an unmapped
-component has translatable text so you map it before translating, not
+component holds text, so you map it before translating, not
 after.
 
 ## Translatability Rules
@@ -1105,7 +1148,7 @@ npx neokapi-i18n compile i18n/
 LOCALE=qps npm run dev   # (or set the locale via your UI language picker)
 ```
 
-All translatable text becomes `[àccéntéd ànd pàddéd]` — instantly
+All text becomes `[àccéntéd ànd pàddéd]` — instantly
 visible in the UI. Placeholders like `{user.name}` and inline elements
 like `<a>here</a>` are preserved through every step.
 

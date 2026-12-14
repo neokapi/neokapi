@@ -41,6 +41,8 @@ import {
   type MarkerTranslate,
 } from "./markers.ts";
 import { KEY_MARK_CLOSE, keyMarkOpen } from "./keymarks.ts";
+import { setActiveLocale } from "./locale.ts";
+import { validateTranslations, type AcceptOptions, type AcceptResult } from "./bundle.ts";
 
 // ─── Translation store ───────────────────────────────────────
 
@@ -118,6 +120,7 @@ export function setTranslations(
   }
   const localeChanged = locale !== currentLocale;
   currentLocale = locale;
+  setActiveLocale(locale);
   dict = translations;
   if (localeChanged) {
     // Drop any in-flight chunk loads for the previous locale —
@@ -245,9 +248,11 @@ function isRTL(locale: string): boolean {
  * invoke it without also swapping the dict (unusual).
  */
 export function syncDocumentLocale(locale: string): void {
+  // React Native and server rendering have no document; a test environment
+  // can have one without an element tree. Each is a no-op.
   if (typeof document === "undefined") return;
   const html = document.documentElement;
-  if (!html) return;
+  if (!html || typeof html.setAttribute !== "function") return;
   html.setAttribute("lang", locale);
   html.setAttribute("dir", isRTL(locale) ? "rtl" : "ltr");
 }
@@ -734,5 +739,69 @@ export function t(
 // ─── Plural / Select authoring components ────────────────────
 
 export { Plural, Select, Case, Zero, One, Two, Few, Many, Other, pluralKeyFor } from "./plural.tsx";
+
+// ─── Locale choice and bundle validation ─────────────────────
+
+export { activeLocale, negotiateLocale } from "./locale.ts";
+export {
+  validateTranslations,
+  type AcceptOptions,
+  type AcceptResult,
+  type LastGoodStore,
+  type ValidateOptions,
+  type ValidationResult,
+} from "./bundle.ts";
+
+/**
+ * Validates a dictionary and activates it, or keeps the last good one.
+ *
+ * A payload that passes `validateTranslations` is activated and, with a
+ * `store`, recorded as the last good dictionary for `locale`. One that fails
+ * is not activated: the last good dictionary for the locale is, when the store
+ * holds one that still passes, and otherwise the runtime keeps what it had.
+ * Nothing here throws, a store that fails to read or write included, so a
+ * caller can run it before the first render without a guard.
+ *
+ *     const result = acceptTranslations("nb", bundled.nb, { store });
+ *     if (result.source !== "loaded") report(result.reason);
+ */
+export function acceptTranslations(
+  locale: string,
+  payload: unknown,
+  options: AcceptOptions = {},
+): AcceptResult {
+  const { store, syncDocumentLocale: sync, knownKeys } = options;
+  const set = { syncDocumentLocale: sync };
+  const checked = validateTranslations(payload, { knownKeys });
+  if (checked.ok) {
+    setTranslations(locale, checked.translations, set);
+    try {
+      store?.write(locale, JSON.stringify(checked.translations));
+    } catch {
+      // The dictionary is active; only the fallback for a later start is lost.
+    }
+    return { source: "loaded" };
+  }
+  let kept: string | null = null;
+  try {
+    kept = store?.read(locale) ?? null;
+  } catch {
+    kept = null;
+  }
+  if (kept !== null) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(kept);
+    } catch {
+      parsed = undefined;
+    }
+    const last = validateTranslations(parsed, { knownKeys });
+    if (last.ok) {
+      setTranslations(locale, last.translations, set);
+      return { source: "last-good", reason: checked.reason };
+    }
+  }
+  return { source: "none", reason: checked.reason };
+}
 
 export type { PluralProps, PluralFormKey, SelectProps, CaseProps } from "./plural.tsx";
