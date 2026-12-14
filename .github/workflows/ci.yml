@@ -123,15 +123,10 @@ jobs:
           # A baseline edit is the one change that can take production down
           # while every PR check passes, so it gets its own filter.
           check_paths migrations '^bowrain/[a-z_]+/migrations\.go$' '^bowrain/migrations/'
-          # kapi: anything under kapi/
-          if echo "$CHANGED" | grep -E '^kapi/' | grep -q .; then
-            echo "kapi=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "kapi=false" >> "$GITHUB_OUTPUT"
-          fi
+          check_paths kapi '^kapi/'
           check_paths bowrain_plugin '^bowrain/plugin/'
           # bowrain: anything under bowrain/ except frontend app dirs, packages/, bowrain/core/, bowrain/plugin/, docker/, and deploy/
-          if echo "$CHANGED" | grep -E '^bowrain/' | grep -vE '^bowrain/(apps/(web|bowrain/frontend|keycloak-theme|ctrl|pulse)|packages/|emails/|core/|plugin/|docker/|deploy/)' | grep -q .; then
+          if grep -E '^bowrain/' <<< "$CHANGED" | grep -vE '^bowrain/(apps/(web|bowrain/frontend|keycloak-theme|ctrl|pulse)|packages/|emails/|core/|plugin/|docker/|deploy/)' >/dev/null; then
             echo "bowrain=true" >> "$GITHUB_OUTPUT"
           else
             echo "bowrain=false" >> "$GITHUB_OUTPUT"

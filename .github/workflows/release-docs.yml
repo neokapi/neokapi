@@ -87,7 +87,7 @@ jobs:
           # Defensive: repository_dispatch client_payload is caller-supplied, so
           # reject any tag outside a safe git-tag charset before it reaches a
           # shell command (it is only ever passed quoted, but fail loud anyway).
-          if printf '%s' "$tag" | grep -qE '[^A-Za-z0-9._-]'; then
+          if grep -qE '[^A-Za-z0-9._-]' <<< "$tag"; then
             echo "::error::refusing suspicious tag '$tag'"; exit 1
           fi
 
