@@ -463,8 +463,8 @@ consistency, optional LLM review) is documented under
 Checks are tools, so they compose in a [flow](/framework/flows) like
 translation or transform stages, usually as the last stage after translation.
 In CI, gate on the exit code. In an editor or assistant, surface the findings
-and apply the fixes they carry through the change service. A check changes no
-content itself.
+and apply the fixes they carry as change sets, as `kapi apply` does. A check
+changes no content itself.
 
 In a project, `kapi check --ship` (and each pass of `kapi up`) runs the bound
 gates over what was produced. The project-gate response groups findings by gate:

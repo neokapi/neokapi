@@ -334,6 +334,20 @@ interface WebShot {
   crop?: string;
   /** A signed-out page. */
   anonymous?: boolean;
+  /**
+   * The document title the page sets, for a screen whose ready selector does
+   * not name it alone. A shot whose page has another title fails the run.
+   */
+  title?: RegExp;
+}
+
+/** Fail when the page shows another screen than the one the shot names. */
+async function assertWebShows(page: Page, shot: WebShot): Promise<void> {
+  if (!shot.title) return;
+  const title = await page.title();
+  if (!shot.title.test(title)) {
+    throw new Error(`${shot.name}: the page title is "${title}", not ${String(shot.title)}`);
+  }
 }
 
 const MAIN = "main";
@@ -454,7 +468,8 @@ const WEB_SHOTS: WebShot[] = [
   },
   {
     name: "members",
-    open: (c) => go(c, "/settings/members", MAIN),
+    open: (c) => go(c, "/settings/members", '[data-testid="invite-manager"]'),
+    title: /^Members · /,
   },
   {
     name: "automations",
@@ -469,7 +484,8 @@ const WEB_SHOTS: WebShot[] = [
   },
   {
     name: "settings",
-    open: (c) => go(c, "/settings", MAIN),
+    open: (c) => go(c, "/settings", '[data-testid="settings-heading"]'),
+    title: /^Settings · /,
   },
 ];
 
@@ -516,6 +532,7 @@ async function shootBowrain(outRoot: string, only?: string[]): Promise<void> {
         const c: WebCtx = { page, theme, ws: `${BASE()}/${slug}`, pid };
         await shot.open(c);
         await waitSettled(page, shot.name);
+        await assertWebShows(page, shot);
         await shoot(page, path.join(outRoot, theme, `${shot.name}.png`), shot.crop ?? (shot.anonymous ? undefined : MAIN));
         await context.close();
       }

@@ -113,7 +113,7 @@ Field-by-field, the Report is documented in [Checks](/framework/checks); the fla
 A finding of a word rule that has a replacement includes its fix: the
 `replace_text` operation that puts the replacement in place of the words. `kapi
 fix` runs the same check and applies those fixes, one change set per file,
-through the change service `kapi apply` uses, so each file keeps its formatting.
+the way `kapi apply` writes a change set, so each file keeps its formatting.
 
 ```bash
 kapi fix                       # the project's declared content
@@ -135,7 +135,7 @@ kapi check: 1 failing finding remains (voice)
 finding about tone or style, a rule with no replacement, words inside a code
 span, and words that contain a link, a formatting span or a placeholder have no
 automatic fix, and kapi lists them for you to edit. A finding that only reports
-stays as it is. A fix the change service rejects is listed with the reason, and
+stays as it is. A fix that kapi refuses to write is listed with the reason, and
 the file's other fixes are applied. After writing, `kapi fix` checks the files it
 wrote again and prints how many failing findings remain.
 
