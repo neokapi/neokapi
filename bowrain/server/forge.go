@@ -339,14 +339,14 @@ func (s *Server) forgeConfigByID(ctx context.Context, configID string) (bstore.C
 // resume position on the Redis bus is keyed by this name.
 const forgeDeliveryGroup = "forge-delivery"
 
-// subscribeForgeDelivery wires the delivery tier: when a convergence run ends
-// converged or parked, every forge connector bound to the project publishes
-// the produced translations as a pull/merge request. Failed and canceled runs
-// deliver nothing.
+// subscribeForgeDelivery wires the delivery tier: when main goes quiet after
+// an item converged (a summary with deliver set, convergence_activity.go),
+// every forge connector bound to the project publishes the translations as a
+// pull/merge request, reporting the languages that passed and those behind.
 //
-// A run-completed event missed during a deploy would leave the translations
-// off the forge, so delivery is a durable consumer group, handled by one
-// instance per event.
+// A summary missed during a deploy would leave the translations off the
+// forge, so delivery is a durable consumer group, handled by one instance per
+// event.
 //
 // Each event delivers once. A delivery commits, force-pushes the delivery
 // branch and edits the pull request, and repeating it pushes a new commit that
@@ -364,15 +364,11 @@ func (s *Server) subscribeForgeDelivery() {
 	s.EventBus.SubscribeGroup(forgeDeliveryGroup, s.handleForgeDelivery)
 }
 
-// handleForgeDelivery claims a delivering run completion and starts its
-// delivery in the background.
+// handleForgeDelivery claims a delivering summary and starts its delivery in
+// the background.
 func (s *Server) handleForgeDelivery(ev platev.Event) error {
-	if ev.Type != platev.EventConvergenceRunCompleted {
-		return nil // group handlers see every event; only run completions matter here
-	}
-	state := ev.Data["state"]
-	if state != bstore.ConvergenceRunConverged && state != bstore.ConvergenceRunParked {
-		return nil
+	if ev.Type != platev.EventConvergenceActivitySummarized || ev.Data["deliver"] != "true" {
+		return nil // group handlers see every event; only a quiet main that converged delivers
 	}
 	ctx := context.WithoutCancel(context.Background())
 	ok, err := event.ClaimEvent(ctx, s.eventClaims(), forgeDeliveryGroup, ev)
@@ -391,9 +387,9 @@ func (s *Server) handleForgeDelivery(ev platev.Event) error {
 // Fetch), so main's content is what its pull request carries.
 const forgeStream = "main"
 
-// deliverToForges materializes the translated content of the stream the run
-// converged and hands it to each bound forge connector as per-locale target
-// files. A run on another stream delivers nothing: the forge's pull request
+// deliverToForges materializes the translated content of the stream that went
+// quiet and hands it to each bound forge connector as per-locale target
+// files. Another stream delivers nothing: the forge's pull request
 // is against the branch main is fetched from. It answers the failures, one per
 // connector that did not take the delivery.
 func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
@@ -443,7 +439,7 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 			continue
 		}
 		err = conn.Publish(ctx, items, platconn.PublishOptions{
-			Message: fmt.Sprintf("chore: update translations (run %s)", ev.Data["run_id"]),
+			Message: "chore: update translations",
 			Metadata: map[string]string{
 				"pr_title": title,
 				"pr_body":  bodyText,
@@ -454,7 +450,8 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 			failed = append(failed, fmt.Errorf("connector %s: %w", cfg.ID, err))
 			continue
 		}
-		slog.Info("forge delivery: delivered", "connector", cfg.ID, "project", ev.ProjectID, "run", ev.Data["run_id"])
+		slog.Info("forge delivery: delivered", "connector", cfg.ID, "project", ev.ProjectID,
+			"passed", ev.Data["languages_passed"], "behind", ev.Data["languages_behind"])
 	}
 	return errors.Join(failed...)
 }
@@ -567,22 +564,28 @@ func targetPathFor(sourcePath, sourceLang, lang string) string {
 
 // forgeDeliveryReport renders the PR/MR title and body for a completed run.
 func forgeDeliveryReport(ev platev.Event, proj *platstore.Project) (title, body string) {
-	state := ev.Data["state"]
+	passed, behind := ev.Data["languages_passed"], ev.Data["languages_behind"]
 	title = "Update translations"
-	if state == bstore.ConvergenceRunParked {
+	if behind != "" {
 		title = "Update translations (partial, review needed)"
+	}
+	none := func(v string) string {
+		if v == "" {
+			return "none"
+		}
+		return strings.ReplaceAll(v, ",", ", ")
 	}
 
 	var b strings.Builder
 	b.WriteString("<!-- bowrain-convergence-report -->\n")
 	b.WriteString("## kapi up report\n\n")
-	fmt.Fprintf(&b, "| | |\n|---|---|\n| Outcome | **%s** |\n| Passes | %s |\n| Project | %s |\n",
-		state, ev.Data["passes"], proj.Name)
+	fmt.Fprintf(&b, "| | |\n|---|---|\n| Languages that passed | %s |\n| Languages behind | %s |\n| Project | %s |\n",
+		none(passed), none(behind), proj.Name)
 	b.WriteString("\nProduced by the kapi loop running on Bowrain. ")
-	if state == bstore.ConvergenceRunParked {
-		b.WriteString("Some work waits for review by a person. It is in the project's review queue and will arrive in a later delivery once approved.")
+	if behind != "" {
+		b.WriteString("Some languages still owe work, or wait for a person. It is in the project's review queue and will arrive in a later delivery.")
 	} else {
-		b.WriteString("Every gated locale cleared its ship gate.")
+		b.WriteString("Every language passed its checks.")
 	}
 	return title, b.String()
 }

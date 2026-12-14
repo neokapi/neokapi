@@ -35,8 +35,11 @@ const (
 	// correlatable end-to-end by run_id; completed carries the outcome and the
 	// machine-readable stall_reason so fleet-wide "where do runs stall" is
 	// answerable.
-	EventConvergenceRunStarted   = "convergence_run_started"
-	EventConvergenceRunCompleted = "convergence_run_completed"
+	EventConvergenceRunStarted = "convergence_run_started"
+	// EventConvergenceActivitySummarized summarizes a stream's convergence
+	// activity for one quiet period, capped at an hour (#4398). It replaced
+	// convergence_run_completed, which is no longer sent.
+	EventConvergenceActivitySummarized = "convergence_activity_summarized"
 	// EventConvergenceEstimateComputed fires whenever the server computes a
 	// pre-flight estimate (the ESTIMATE endpoint), whichever surface asked —
 	// the web run-now dialog, `kapi up`'s confirm, or any API client. It is the

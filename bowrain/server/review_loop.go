@@ -19,8 +19,8 @@ import (
 // last pending review continues the loop straight through to delivery with no
 // extra user action:
 //
-//	approve last block ──▶ review.completed ──▶ completing convergence run
-//	                                              ──▶ run.completed(converged)
+//	approve last block ──▶ review.completed ──▶ check marks, rechecked
+//	                                              ──▶ item.converged, main goes quiet
 //	                                              ──▶ forge delivery (approved content)
 //
 // The helpers here are shared by the decide operations a stream's change

@@ -1011,9 +1011,13 @@ func NewServer(cfg Config) *Server {
 	// starts it rather than waiting for someone to ask.
 	s.subscribeTermScanOnPush()
 	s.subscribeReachOnPush()
-	// A run that drafted translations is followed by the review plan's
-	// settle pass, when the policy in force leaves them to the checks.
+	// A stream that drafted translations and went quiet is followed by the
+	// review plan's settle pass, when the policy in force leaves them to the
+	// checks.
 	s.subscribeSettleAfterRun()
+	// The stream activity events create review tasks and announce ship
+	// gates (convergence_consumers.go).
+	s.subscribeConvergenceConsumers()
 	// The review plan and the review inbox read a snapshot of each
 	// project's counts, recomputed in the background after changes.
 	s.startPlanSnapshots(defaultPlanSnapshotConfig)

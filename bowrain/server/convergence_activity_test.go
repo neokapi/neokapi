@@ -163,3 +163,20 @@ func TestActivity_TheCapSummarizesABusyStreamAndDeliveryWaitsForQuiet(t *testing
 	assert.Len(t, got.of(platev.EventWorkDrafted), 1, "the quiet summary repeats nothing the cap published")
 	assert.Zero(t, h.activityRows(p))
 }
+
+// Each summary announces the ship gates once: on item.converged, or on its
+// first language event when no item converged.
+func TestActivity_ShipGatesAnnounceOncePerSummary(t *testing.T) {
+	ev := func(typ platev.EventType, data map[string]string) platev.Event {
+		return platev.Event{Type: typ, ProjectID: "p", Data: data}
+	}
+	assert.True(t, announcesShipGates(ev(platev.EventItemConverged, nil)))
+	converged := map[string]string{"converged_count": "2", "also_passed": "true"}
+	assert.False(t, announcesShipGates(ev(platev.EventLanguagePassedCheck, converged)), "item.converged announced")
+	assert.False(t, announcesShipGates(ev(platev.EventLanguageFellBehind, converged)))
+	none := map[string]string{"converged_count": "0", "also_passed": "true"}
+	assert.True(t, announcesShipGates(ev(platev.EventLanguagePassedCheck, none)))
+	assert.False(t, announcesShipGates(ev(platev.EventLanguageFellBehind, none)), "language.passed_check announced")
+	assert.True(t, announcesShipGates(ev(platev.EventLanguageFellBehind, map[string]string{"converged_count": "0", "also_passed": "false"})))
+	assert.False(t, announcesShipGates(ev(platev.EventWorkDrafted, nil)))
+}

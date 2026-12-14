@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/analytics"
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
@@ -87,7 +89,7 @@ func viewActivityRecord(run *bstore.ConvergenceRun, vw *viewWork, cleared []bsto
 	a := bstore.StreamActivity{
 		At: time.Now(), Views: 1, Passes: run.Passes, Tokens: tokens,
 		BlockedOnSource: run.BlockedOnSource, NeedsPerson: needsPerson,
-		State: run.State, StallReason: run.StallReason,
+		RunID: run.ID, State: run.State, StallReason: run.StallReason,
 	}
 	switch run.State {
 	case bstore.ConvergenceRunFailed:
@@ -292,9 +294,10 @@ func (o *convergenceOrchestrator) publishActivity(ctx context.Context, projectID
 	if held := sum.HeldCount(); held > 0 {
 		raw, _ := json.Marshal(sum.Held)
 		publish(platev.EventWorkHeld, map[string]string{
-			"reasons":    strings.Join(slices.Sorted(maps.Keys(sum.Held)), ","),
-			"held_count": strconv.Itoa(held),
-			"held":       string(raw),
+			"reasons":           strings.Join(slices.Sorted(maps.Keys(sum.Held)), ","),
+			"held_count":        strconv.Itoa(held),
+			"held":              string(raw),
+			"blocked_on_source": strconv.Itoa(sum.BlockedOnSource),
 		})
 	}
 	if sum.NeedsPerson > 0 {
@@ -308,16 +311,26 @@ func (o *convergenceOrchestrator) publishActivity(ctx context.Context, projectID
 			"all_items":   strconv.FormatBool(sum.ConvergedAll),
 		})
 	}
+	// The language events say how many rows converged beside them, so a
+	// consumer of both kinds can act once per summary.
+	converged := strconv.Itoa(sum.ConvergedCount)
 	if len(newlyPassed) > 0 {
-		publish(platev.EventLanguagePassedCheck, map[string]string{"locales": strings.Join(newlyPassed, ",")})
+		publish(platev.EventLanguagePassedCheck, map[string]string{"locales": strings.Join(newlyPassed, ","), "converged_count": converged})
 	}
 	if len(fellBehind) > 0 {
-		publish(platev.EventLanguageFellBehind, map[string]string{"locales": strings.Join(fellBehind, ",")})
+		publish(platev.EventLanguageFellBehind, map[string]string{
+			"locales": strings.Join(fellBehind, ","), "converged_count": converged,
+			"also_passed": strconv.FormatBool(len(newlyPassed) > 0),
+		})
 	}
 
 	deliver := ended == endedQuiet && sum.Deliver
 	if sum.Empty() && !deliver {
 		return
+	}
+	if !sum.Empty() {
+		o.server.trackEvent(convergenceDistinctID(wsID, projectID), analytics.EventConvergenceActivitySummarized,
+			activitySummarizedProps(sum, wsID, projectID, stream, ended, len(passed), len(behind), now))
 	}
 	locales := sum.DraftedLocales()
 	for _, l := range behind {
@@ -327,6 +340,8 @@ func (o *convergenceOrchestrator) publishActivity(ctx context.Context, projectID
 	}
 	slices.Sort(locales)
 	publish(platev.EventConvergenceActivitySummarized, map[string]string{
+		"run_id":            sum.RunID,
+		"standing":          languageStandingJSON(passed, behind, sum.State),
 		"views":             strconv.Itoa(sum.Views),
 		"failed":            strconv.Itoa(sum.Failed),
 		"canceled":          strconv.Itoa(sum.Canceled),
@@ -349,4 +364,57 @@ func (o *convergenceOrchestrator) publishActivity(ctx context.Context, projectID
 		"languages_behind":  strings.Join(behind, ","),
 		"deliver":           strconv.FormatBool(deliver),
 	})
+}
+
+// activitySummarizedProps builds the convergence_activity_summarized payload:
+// the period's outcome, its magnitude, what it spent and how much of its work
+// content memory covered. Every size is bucketed and nothing carries content.
+func activitySummarizedProps(sum bstore.StreamActivity, workspaceID, projectID, stream, ended string, passed, behind int, until time.Time) map[string]any {
+	props := analytics.Props(workspaceID, projectID)
+	props["outcome"] = sum.State
+	props["stall_reason"] = sum.StallReason
+	props["ended"] = ended
+	props["main_stream"] = runStream(stream) == mainStream
+	props["passes"] = sum.Passes
+	props["views"] = analytics.CountBucket(sum.Views)
+	props["failed_views"] = analytics.CountBucket(sum.Failed)
+	props["via_memory"] = analytics.CountBucket(sum.ViaMemory)
+	props["via_ai"] = analytics.CountBucket(sum.ViaAI)
+	props["drafted"] = analytics.CountBucket(sum.DraftedCount)
+	props["converged"] = analytics.CountBucket(sum.ConvergedCount)
+	props["check_failed"] = analytics.CountBucket(sum.CheckFailed)
+	props["held"] = analytics.CountBucket(sum.HeldCount())
+	props["needs_person"] = analytics.CountBucket(sum.NeedsPerson)
+	props["blocked_on_source"] = analytics.CountBucket(sum.BlockedOnSource)
+	props["languages_passed"] = analytics.CountBucket(passed)
+	props["languages_behind"] = analytics.CountBucket(behind)
+	duration := time.Duration(0)
+	if !sum.Since.IsZero() && until.After(sum.Since) {
+		duration = until.Sub(sum.Since)
+	}
+	props["duration_bucket"] = analytics.DurationBucket(duration)
+	// Grant sizing: what the period's drafts cost (1 token is about 1
+	// credit) and the share of its work content memory covered.
+	props[analytics.PropConsumedCreditsBucket] = analytics.CreditBucket(billing.TokensToCredits(sum.Tokens))
+	props[analytics.PropMemoryLeveragePctBucket] = analytics.SharePercentBucket(sum.ViaMemory, sum.ViaMemory+sum.ViaAI)
+	return props
+}
+
+// languageStandingJSON renders each language's state on a quiet stream as the
+// per-language standing the feed shows: a language that passed is
+// shippable, one behind is pending, or parked when the last view parked.
+// "" when the stream was not quiet.
+func languageStandingJSON(passed, behind []string, state string) string {
+	var standing []bstore.ConvergenceLocaleStanding
+	for _, l := range passed {
+		standing = append(standing, bstore.ConvergenceLocaleStanding{Locale: l, State: "shippable"})
+	}
+	behindState := "pending"
+	if state == bstore.ConvergenceRunParked {
+		behindState = "parked"
+	}
+	for _, l := range behind {
+		standing = append(standing, bstore.ConvergenceLocaleStanding{Locale: l, State: behindState})
+	}
+	return standingJSON(standing)
 }

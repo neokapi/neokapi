@@ -161,13 +161,7 @@ const (
 	// and scans. Data carries stream, push_id and source_proposed.
 	EventPushSentForReview EventType = "connector.push.sent_for_review"
 
-	// EventConvergenceRunCompleted fires when a server-side convergence run
-	// reaches a terminal state. Data carries run_id, state (converged | parked
-	// | canceled | failed), and passes; ProjectID is the converged project.
-	// The forge delivery tier subscribes to it to publish produced
-	// translations as a pull/merge request.
-	EventConvergenceRunCompleted EventType = "convergence.run.completed"
-	EventSyncCompleted           EventType = "connector.sync.completed"
+	EventSyncCompleted EventType = "connector.sync.completed"
 
 	// Convergence state events (#4398). The reconciler publishes them once
 	// per stream when the stream goes quiet, or when its oldest unsummarized
@@ -181,7 +175,7 @@ const (
 	// EventWorkCheckFailed: rechecks failed and became drafts. count.
 	EventWorkCheckFailed EventType = "work.check_failed"
 	// EventWorkHeld: a gate held work. reasons (comma-separated hold
-	// reasons), held_count, held (JSON rows by reason).
+	// reasons), held_count, held (JSON rows by reason), blocked_on_source.
 	EventWorkHeld EventType = "work.held"
 	// EventWorkNeedsPerson: drafts kept leaving work owed, and the rows are
 	// left to a person. count.
@@ -190,14 +184,16 @@ const (
 	// rows_count, all_items (the whole stream).
 	EventItemConverged EventType = "item.converged"
 	// EventLanguagePassedCheck: languages that owe no work on the stream,
-	// and owed some, or had no state, when it last went quiet. locales.
-	// Published only when the stream goes quiet.
+	// and owed some, or had no state, when it last went quiet. locales,
+	// converged_count (the rows item.converged counts beside it). Published
+	// only when the stream goes quiet.
 	EventLanguagePassedCheck EventType = "language.passed_check"
 	// EventLanguageFellBehind: languages that had passed owe work again.
-	// locales. Published only when the stream goes quiet.
+	// locales, converged_count. Published only when the stream goes quiet.
 	EventLanguageFellBehind EventType = "language.fell_behind"
 	// EventConvergenceActivitySummarized summarizes a stream's views since
-	// its last summary: views, state, stall_reason, passes, produced_count,
+	// its last summary: views, run_id, state and stall_reason (the last
+	// view's), standing (each language's state, JSON), passes, produced_count,
 	// locales, locales_count, the counts of the events above,
 	// languages_passed, languages_behind, and deliver ("true" when an item
 	// of main converged since main last went quiet, and main is quiet now).

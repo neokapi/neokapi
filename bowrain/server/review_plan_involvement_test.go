@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/host/reviewdeck"
@@ -261,7 +262,7 @@ func TestSettleAfterRun_NeverSettlesUnderAnEveryOverride(t *testing.T) {
 	putOverrides(t, s, wsID, projID, owner, `{"overrides":[{"coordinates":{"product":"app","channel":"ui"},"involvement":"every"}]}`)
 	require.Equal(t, settlePolicy, readPlanAs(t, s, wsID, projID).Policy.Settle)
 
-	runCompleted(t, s, projID, 1)
+	streamEvent(t, s, projID, platev.EventWorkDrafted)
 
 	plan := readPlanAs(t, s, wsID, projID)
 	require.NotNil(t, plan.Policy.Last)

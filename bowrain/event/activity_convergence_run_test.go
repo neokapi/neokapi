@@ -9,20 +9,21 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
-// A finished convergence run is the loop's own headline in the feed. It takes
-// both a recorder case for convergence.run.completed and a workspace on the
-// event: the orchestrator's frame names only the project, so a mapped event
-// with no workspace lands under none.
+// A stream's convergence summary is the loop's own headline in the feed. It
+// takes both a recorder case for convergence.activity.summarized and a
+// workspace on the event: the reconciler's summary names only the project, so
+// a mapped event with no workspace lands under none.
 
-func TestMapEventToActivity_ConvergenceRunCompleted(t *testing.T) {
+func TestMapEventToActivity_ConvergenceActivitySummarized(t *testing.T) {
 	r := &ActivityRecorder{}
 	a := r.mapEventToActivity(platev.Event{
-		Type:      platev.EventConvergenceRunCompleted,
+		Type:      platev.EventConvergenceActivitySummarized,
 		ProjectID: "proj-1",
 		Data: map[string]string{
 			"workspace_slug": "acme",
 			"workspace_id":   "ws-1",
 			"run_id":         "run-7",
+			"views":          "1",
 			"state":          "converged",
 			"passes":         "2",
 			"locales":        "fr,de,ja",
@@ -48,10 +49,11 @@ func TestMapEventToActivity_ConvergenceRunCompleted(t *testing.T) {
 func TestMapEventToActivity_ConvergenceRunFallsBackToWorkspaceID(t *testing.T) {
 	r := &ActivityRecorder{}
 	a := r.mapEventToActivity(platev.Event{
-		Type:      platev.EventConvergenceRunCompleted,
+		Type:      platev.EventConvergenceActivitySummarized,
 		ProjectID: "proj-1",
 		Data: map[string]string{
 			"workspace_id": "ws-1",
+			"views":        "1",
 			"run_id":       "run-8",
 			"state":        "converged",
 		},
@@ -66,10 +68,11 @@ func TestMapEventToActivity_ConvergenceRunFallsBackToWorkspaceID(t *testing.T) {
 func TestMapEventToActivity_ConvergenceRunFailed(t *testing.T) {
 	r := &ActivityRecorder{}
 	a := r.mapEventToActivity(platev.Event{
-		Type:      platev.EventConvergenceRunCompleted,
+		Type:      platev.EventConvergenceActivitySummarized,
 		ProjectID: "proj-1",
 		Data: map[string]string{
 			"workspace_slug": "acme",
+			"views":          "1",
 			"run_id":         "run-9",
 			"state":          "failed",
 		},
@@ -78,6 +81,17 @@ func TestMapEventToActivity_ConvergenceRunFailed(t *testing.T) {
 		assert.Equal(t, bstore.ActivityFlowFailed, a.Type)
 		assert.Equal(t, "convergence run failed", a.Summary)
 	}
+}
+
+// A summary of no run, which carries only a delivery owed, files nothing.
+func TestMapEventToActivity_ConvergenceSummaryOfNoRun(t *testing.T) {
+	r := &ActivityRecorder{}
+	a := r.mapEventToActivity(platev.Event{
+		Type:      platev.EventConvergenceActivitySummarized,
+		ProjectID: "proj-1",
+		Data:      map[string]string{"workspace_slug": "acme", "views": "0", "deliver": "true"},
+	})
+	assert.Nil(t, a)
 }
 
 func TestConvergenceRunSummary(t *testing.T) {
@@ -115,6 +129,11 @@ func TestConvergenceRunSummary(t *testing.T) {
 			name: "large counts are grouped, never enumerated",
 			data: map[string]string{"state": "converged", "locales_count": "12", "produced_count": "20345"},
 			want: "convergence run converged: 12 languages · 20,345 translations produced",
+		},
+		{
+			name: "a quiet period of several runs counts them",
+			data: map[string]string{"state": "converged", "views": "3", "locales_count": "1", "produced_count": "9"},
+			want: "convergence run converged: 3 runs · 1 language · 9 translations produced",
 		},
 		{
 			name: "an event with no state still reads as an outcome",

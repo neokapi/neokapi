@@ -30,7 +30,7 @@ const (
 // classifies each translation waiting for review into the deck's groups, as
 // a deck request does for the part it reaches, so the counts a reviewer
 // sees settle without anyone opening the deck. It sweeps on a timer and
-// shortly after a push or a convergence run completes. Deck requests still
+// shortly after a push or after a stream that drafted goes quiet. Deck requests still
 // classify what the sorter has not reached.
 type deckSorter struct {
 	s    *Server
@@ -52,7 +52,7 @@ func (s *Server) startDeckSorter(db *sql.DB) *deckSorter {
 		done: make(chan struct{}),
 	}
 	if s.EventBus != nil {
-		for _, t := range []platev.EventType{platev.EventPushCompleted, platev.EventConvergenceRunCompleted} {
+		for _, t := range []platev.EventType{platev.EventPushCompleted, platev.EventWorkDrafted} {
 			d.subs = append(d.subs, s.EventBus.Subscribe(t, func(platev.Event) { d.nudge() }))
 		}
 	}

@@ -463,12 +463,12 @@ the answer arrives. A term that declares forms already is not asked about.
 The concept's revision time stays as the keep left it, so the context deck
 does not deal the concept again.
 
-### The settle pass runs after a run
+### The settle pass runs after a stream drafts
 
-The server subscribes to `convergence.run.completed` (consumer group
-`review-settle-after-run`, `bowrain/server/review_plan_autosettle.go`). For a
-run on the plan's stream that converged or parked after at least one
-production pass, it runs the settle step's own code (`settleReviewPlan`) when
+The server subscribes to `work.drafted` (consumer group
+`review-settle-after-run`, `bowrain/server/review_plan_autosettle.go`), which
+the reconciler publishes once per stream when a stream that drafted goes
+quiet. For the plan's stream, it runs the settle step's own code (`settleReviewPlan`) when
 `policy.settle` is `first_pass` or `policy`, over every target language the
 credited person may review.
 

@@ -4,8 +4,10 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
@@ -256,6 +258,12 @@ func TestDrive_HoldsOnSource(t *testing.T) {
 	// the whole locale is held on source.
 	mkProject(t, cs, "p", map[string]string{"translate_after": "established"})
 	storeSourceBlock(t, cs, "p", "a.json", "b1", "A well-formed sentence.", model.SourceStatusNew)
+	// The source review tasks follow work.held, which the stream's activity
+	// summary publishes.
+	bus := event.NewChannelEventBus()
+	t.Cleanup(bus.Close)
+	s.EventBus = bus
+	s.subscribeConvergenceConsumers()
 
 	run := &bstore.ConvergenceRun{ProjectID: "p", Trigger: "push", State: bstore.ConvergenceRunRunning}
 	require.NoError(t, runStore.CreateRun(t.Context(), run))
@@ -271,14 +279,17 @@ func TestDrive_HoldsOnSource(t *testing.T) {
 	assert.Equal(t, convergence.StallSourceNotReady, got.StallReason)
 	assert.Equal(t, 1, got.BlockedOnSource)
 
-	// A source-review task was created for the held source. Count directly (the
-	// TaskStore.List readback scans timestamps in a driver-specific way); the
-	// row's existence is what matters.
-	var sourceReview int
-	require.NoError(t, cs.DB().QueryRowContext(t.Context(),
-		`SELECT COUNT(*) FROM tasks WHERE project_id=$1 AND type=$2`,
-		"p", string(bstore.TaskSourceReview)).Scan(&sourceReview))
-	assert.GreaterOrEqual(t, sourceReview, 1, "a source-review task must be created on hold")
+	// Once the stream is quiet, a source-review task is created for the held
+	// source. Count directly (the TaskStore.List readback scans timestamps in
+	// a driver-specific way); the row's existence is what matters.
+	summarizeNow(s)
+	require.Eventually(t, func() bool {
+		var sourceReview int
+		require.NoError(t, cs.DB().QueryRowContext(t.Context(),
+			`SELECT COUNT(*) FROM tasks WHERE project_id=$1 AND type=$2`,
+			"p", string(bstore.TaskSourceReview)).Scan(&sourceReview))
+		return sourceReview >= 1
+	}, 10*time.Second, 20*time.Millisecond, "a source-review task must be created on hold")
 }
 
 // TestParkedStallReason_NeverSourceNotReady locks the finding-#1 fix: an

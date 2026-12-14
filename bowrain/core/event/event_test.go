@@ -134,7 +134,6 @@ func pinnedEventTypes() []struct {
 		{event.EventPullCompleted, "connector.pull.completed"},
 		{event.EventPushCompleted, "connector.push.completed"},
 		{event.EventPushSentForReview, "connector.push.sent_for_review"},
-		{event.EventConvergenceRunCompleted, "convergence.run.completed"},
 		{event.EventWorkDrafted, "work.drafted"},
 		{event.EventWorkCheckFailed, "work.check_failed"},
 		{event.EventWorkHeld, "work.held"},

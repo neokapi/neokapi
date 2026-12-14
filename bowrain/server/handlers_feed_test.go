@@ -92,10 +92,10 @@ func TestProjectFeed_EveryKind(t *testing.T) {
 		},
 	})
 	bus.Publish(platev.Event{
-		ID: "ev-run", Type: platev.EventConvergenceRunCompleted, Source: "convergence", ProjectID: "p-feed",
+		ID: "ev-run", Type: platev.EventConvergenceActivitySummarized, Source: "convergence", ProjectID: "p-feed",
 		Timestamp: at.Add(time.Minute),
 		Data: map[string]string{
-			"run_id": "run-1", "state": "parked", "stall_reason": "no_progress", "passes": "2", "locales": "nb,de",
+			"run_id": "run-1", "views": "2", "state": "parked", "stall_reason": "no_progress", "passes": "2", "locales": "nb,de",
 			"locales_count": "2", "produced_count": "40", "workspace_id": "test-ws", "workspace_slug": "test",
 			"standing": `[{"locale":"nb","state":"shippable","units":30,"produced":30},{"locale":"de","state":"pending","units":20,"produced":10}]`,
 		},
