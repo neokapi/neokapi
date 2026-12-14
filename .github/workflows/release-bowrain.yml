@@ -962,7 +962,7 @@ jobs:
           BUILD_LDFLAGS: ${{ steps.meta.outputs.LDFLAGS }}
         run: |
           go mod tidy
-          wails3 generate bindings -f "-tags production,fts5 -trimpath -buildvcs=false -ldflags=\"${BUILD_LDFLAGS}\"" -clean=true
+          wails3 generate bindings -f "-tags production -trimpath -buildvcs=false -ldflags=\"${BUILD_LDFLAGS}\"" -clean=true
           # shellcheck disable=SC2016
           sed -i.bak 's/= $0\./= store$0./g' frontend/bindings/github.com/neokapi/neokapi/bowrain/apps/bowrain/backend/app.js
           rm -f frontend/bindings/github.com/neokapi/neokapi/bowrain/apps/bowrain/backend/app.js.bak
@@ -1037,7 +1037,7 @@ jobs:
           GOOS: linux
           CGO_ENABLED: "1"
           BUILD_LDFLAGS: ${{ steps.meta.outputs.LDFLAGS }}
-        run: go build -tags production,fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o bin/Bowrain
+        run: go build -tags production -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o bin/Bowrain
 
       # cgo build under MSYS2 mingw with statically-linked ICU, so the Windows
       # desktop app uses the same native SQLite + ICU framework as macOS/Linux
@@ -1064,7 +1064,7 @@ jobs:
           PCDIR=$(ICU_LIBDIR="$(cygpath -m "$MROOT/lib")" ICU_INCLUDEDIR="$(cygpath -m "$MROOT/include")" bash "${GITHUB_WORKSPACE}/scripts/gen-icu-static-pc.sh")
           export PKG_CONFIG_PATH="$(cygpath -m "$PCDIR")"
           ( cd "${GITHUB_WORKSPACE}" && go run ./core/i18n/gen/catalogs )
-          go build -tags production,fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS} -H windowsgui" -o bin/Bowrain.exe
+          go build -tags production -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS} -H windowsgui" -o bin/Bowrain.exe
           rm -f ./*.syso
 
       - name: Build Bowrain (macOS arm64)
@@ -1078,7 +1078,7 @@ jobs:
           BUILD_LDFLAGS: ${{ steps.meta.outputs.LDFLAGS }}
         run: |
           set -o pipefail
-          GOOS=darwin GOARCH=arm64 go build -tags production,fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o bin/Bowrain 2>&1 | tee build.log
+          GOOS=darwin GOARCH=arm64 go build -tags production -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o bin/Bowrain 2>&1 | tee build.log
           # Every object records the macOS minimum the app declares.
           ../../../scripts/check-macho-minimum.sh --log build.log bin/Bowrain "$HOME"/icu-static/lib/libicu*.a
 
