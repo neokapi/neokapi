@@ -5,7 +5,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RelationSubject } from "@neokapi/bowrain-client";
 import { Linking, Platform, Pressable, Share, View } from "react-native";
-import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
 import { useAuth } from "../../lib/auth";
@@ -20,7 +19,6 @@ export interface ShareActionsProps {
 }
 
 export function ShareActions({ ws, project, node, title }: ShareActionsProps) {
-  const { t } = useTranslation();
   const { session } = useAuth();
   const primary = useCSSVariable("--color-primary");
   if (!session) return null;
@@ -40,7 +38,7 @@ export function ShareActions({ ws, project, node, title }: ShareActionsProps) {
       <Pressable
         testID="explore-share"
         accessibilityRole="button"
-        accessibilityLabel={t("explore.share")}
+        accessibilityLabel="Share"
         hitSlop={6}
         onPress={share}
         className="size-11 items-center justify-center active:opacity-70"
@@ -50,7 +48,7 @@ export function ShareActions({ ws, project, node, title }: ShareActionsProps) {
       <Pressable
         testID="explore-open-web"
         accessibilityRole="link"
-        accessibilityLabel={t("explore.openOnWeb")}
+        accessibilityLabel="Open on web"
         hitSlop={6}
         onPress={openOnWeb}
         className="size-11 items-center justify-center active:opacity-70"

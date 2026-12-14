@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vite-plus/test";
+import { afterEach, describe, it, expect, vi } from "vite-plus/test";
 import { resolveICU } from "../src/runtime/icu.ts";
 
 describe("ICU resolver", () => {
@@ -58,6 +58,23 @@ describe("ICU resolver", () => {
   describe("no params", () => {
     it("returns text as-is when no params", () => {
       expect(resolveICU("Hello", undefined, "en")).toBe("Hello");
+    });
+  });
+
+  // Hermes, React Native's engine, carries Intl without PluralRules.
+  describe("without Intl.PluralRules", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("picks the English rule rather than throwing", () => {
+      vi.stubGlobal("Intl", { ...Intl, PluralRules: undefined });
+      const text = "{count, plural, one {{name}: 1 block} other {{name}: {count} blocks}}";
+      expect(resolveICU(text, { count: 1, name: "a" }, "nb")).toBe("a: 1 block");
+      expect(resolveICU(text, { count: 0, name: "a" }, "nb")).toBe("a: 0 blocks");
+      expect(resolveICU(text, { count: 3, name: "a" }, "nb")).toBe("a: 3 blocks");
+      const ordinal = "{n, selectordinal, one {#st} other {#th}}";
+      expect(resolveICU(ordinal, { n: 4 }, "en")).toBe("4th");
     });
   });
 });

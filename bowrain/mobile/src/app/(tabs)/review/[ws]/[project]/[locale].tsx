@@ -11,7 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { QueryState } from "../../../../../components/List";
@@ -39,22 +39,27 @@ const CollectionRow = memo(function CollectionRow({
   start?: boolean;
   onPress: () => void;
 }) {
-  const { t } = useTranslation();
   const muted = useCSSVariable("--color-muted-foreground");
   const approve = useCSSVariable("--color-approve");
   const done = item.waiting === 0;
-  const progress = t("collections.progress", { decided: item.decided, total: item.translations });
-  const groups = t("languages.groups", { fast: item.fast, desk: item.desk });
+  const progress = t("{decided} of {total} reviewed", {
+    decided: item.decided,
+    total: item.translations,
+  });
+  const groups = t("{fast} quick, {desk} for the desk", { fast: item.fast, desk: item.desk });
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={t("collections.rowLabel", {
-        name,
-        count: item.waiting,
-        decided: item.decided,
-        total: item.translations,
-      })}
+      accessibilityLabel={t(
+        "{count, plural, one {{name}, 1 card waiting, {decided} of {total} reviewed} other {{name}, {count, number} cards waiting, {decided} of {total} reviewed}}",
+        {
+          name,
+          count: item.waiting,
+          decided: item.decided,
+          total: item.translations,
+        },
+      )}
       disabled={done}
       onPress={onPress}
       className="bg-card border-border gap-2 border-b px-4 py-3.5 active:opacity-70"
@@ -67,15 +72,11 @@ const CollectionRow = memo(function CollectionRow({
             </Text>
             {start ? (
               <View testID={`${testID}-start`} className="bg-chip rounded-full px-2 py-0.5">
-                <Text className="text-chip-foreground text-xs font-semibold">
-                  {t("collections.start")}
-                </Text>
+                <Text className="text-chip-foreground text-xs font-semibold">Start here</Text>
               </View>
             ) : !done && item.priority === "low" ? (
               <View testID={`${testID}-low`} className="bg-muted rounded-full px-2 py-0.5">
-                <Text className="text-muted-foreground text-xs font-semibold">
-                  {t("collections.low")}
-                </Text>
+                <Text className="text-muted-foreground text-xs font-semibold">Low priority</Text>
               </View>
             ) : null}
           </View>
@@ -107,7 +108,6 @@ const CollectionRow = memo(function CollectionRow({
 });
 
 export default function LanguageCollections() {
-  const { t, i18n } = useTranslation();
   const { ws, project, locale } = useLocalSearchParams<{
     ws: string;
     project: string;
@@ -149,7 +149,7 @@ export default function LanguageCollections() {
   }, [list.isSuccess, list.data, ws, project, locale]);
 
   const nameOf = useCallback(
-    (c: DeckCollection) => (c.collection_id === "" ? t("collections.none") : c.name),
+    (c: DeckCollection) => (c.collection_id === "" ? t("Not in a collection") : c.name),
     [t],
   );
   const data = list.data;
@@ -169,7 +169,7 @@ export default function LanguageCollections() {
 
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen options={{ title: languageLabel(locale, i18n.language) }} />
+      <Stack.Screen options={{ title: languageLabel(locale, activeLocale()) }} />
       <FlatList
         testID="collection-list"
         contentInsetAdjustmentBehavior="automatic"
@@ -183,7 +183,7 @@ export default function LanguageCollections() {
             <View className="pb-4">
               <CollectionRow
                 item={data.all}
-                name={t("collections.all")}
+                name={t("All collections")}
                 testID="collection-all"
                 onPress={() => openDeck()}
               />
@@ -193,7 +193,9 @@ export default function LanguageCollections() {
         ListEmptyComponent={
           <QueryState
             query={list}
-            empty={list.isSuccess && data ? t("collections.empty") : false}
+            empty={
+              list.isSuccess && data ? t("Nothing in this language is waiting for review.") : false
+            }
           />
         }
       />

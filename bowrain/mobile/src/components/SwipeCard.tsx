@@ -20,7 +20,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 export type SwipeAction = "approve" | "reject" | "fix" | "later" | "context";
 
@@ -79,7 +79,6 @@ export function SwipeCard({
   progress,
   ref,
 }: SwipeCardProps) {
-  const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const offX = width * 1.5;
@@ -249,11 +248,11 @@ export function SwipeCard({
       <Animated.View
         style={[{ flex: 1 }, cardStyle]}
         accessibilityActions={[
-          ...(canApprove ? [{ name: "approve", label: t("actions.approve") }] : []),
-          ...(canReject ? [{ name: "reject", label: t("actions.reject") }] : []),
-          ...(canFix ? [{ name: "fix", label: t("actions.fix") }] : []),
-          { name: "later", label: t("actions.later") },
-          { name: "context", label: t("actions.context") },
+          ...(canApprove ? [{ name: "approve", label: t("Approve") }] : []),
+          ...(canReject ? [{ name: "reject", label: t("Reject") }] : []),
+          ...(canFix ? [{ name: "fix", label: t("Fix") }] : []),
+          { name: "later", label: t("Later") },
+          { name: "context", label: t("Show in context") },
         ]}
         onAccessibilityAction={onAccessibilityAction}
       >
@@ -270,7 +269,7 @@ export function SwipeCard({
         />
         <Stamp
           testID="stamp-approve"
-          label={stamps?.approve ?? t("swipe.approve")}
+          label={stamps?.approve ?? t("Approve")}
           className="border-approve left-5"
           textClassName="text-approve"
           rotate="-14deg"
@@ -278,7 +277,7 @@ export function SwipeCard({
         />
         <Stamp
           testID="stamp-reject"
-          label={stamps?.reject ?? t("swipe.reject")}
+          label={stamps?.reject ?? t("Reject")}
           className="border-reject right-5"
           textClassName="text-reject"
           rotate="14deg"
@@ -291,7 +290,7 @@ export function SwipeCard({
         >
           <View className="border-muted-foreground rounded-xl border-4 px-4 py-1">
             <Text className="text-muted-foreground text-2xl font-extrabold tracking-widest uppercase">
-              {t("swipe.later")}
+              Later
             </Text>
           </View>
         </Animated.View>

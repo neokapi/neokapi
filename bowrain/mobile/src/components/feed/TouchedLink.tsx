@@ -2,7 +2,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { Pressable, Text } from "react-native";
-import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
 /** The feed entries the server lists what they touched for. */
@@ -23,7 +22,6 @@ export function TouchedLink({
   project: string;
   entry: string;
 }) {
-  const { t } = useTranslation();
   const muted = String(useCSSVariable("--color-muted-foreground"));
   return (
     <Pressable
@@ -37,7 +35,7 @@ export function TouchedLink({
       }
       className="bg-card border-border mx-4 mt-4 min-h-12 flex-row items-center justify-between rounded-2xl border px-4 py-3 active:opacity-70"
     >
-      <Text className="text-primary text-base font-semibold">{t("feed.touched.link")}</Text>
+      <Text className="text-primary text-base font-semibold">Everything it touched</Text>
       <Ionicons name="chevron-forward" size={18} color={muted} />
     </Pressable>
   );

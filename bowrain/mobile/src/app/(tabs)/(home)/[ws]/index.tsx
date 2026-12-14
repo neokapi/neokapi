@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo } from "react";
 import { FlatList, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { QueryState } from "../../../../components/List";
 import { ProjectCard } from "../../../../components/home/HomeCards";
@@ -36,7 +36,6 @@ export default function Projects() {
 }
 
 function ProjectList({ ws }: { ws: string }) {
-  const { t } = useTranslation();
   const { client } = useAuth();
   const qc = useQueryClient();
   const projects = useQuery({
@@ -105,7 +104,7 @@ function ProjectList({ ws }: { ws: string }) {
 
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen options={{ title: wsName ?? t("projects.title"), headerLargeTitle: true }} />
+      <Stack.Screen options={{ title: wsName ?? t("Projects"), headerLargeTitle: true }} />
       <FlatList
         testID="project-list"
         contentInsetAdjustmentBehavior="automatic"
@@ -119,7 +118,7 @@ function ProjectList({ ws }: { ws: string }) {
           settling ? (
             <SkeletonCards testID="projects-loading" />
           ) : projects.isSuccess ? (
-            <EmptyState icon="folder-open-outline" title={t("projects.empty")} />
+            <EmptyState icon="folder-open-outline" title="This workspace has no projects." />
           ) : (
             <QueryState query={projects} />
           )

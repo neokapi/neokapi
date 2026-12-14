@@ -1,7 +1,7 @@
 // The Home tab: workspaces, then a workspace's projects, then a project's
 // languages. A language opens its deck over the tabs.
 import { Stack } from "expo-router";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { AccountButton } from "../../../components/home/AccountButton";
 import { tabRoot, useStackOptions } from "../../../components/stackOptions";
@@ -10,15 +10,14 @@ import { tabRoot, useStackOptions } from "../../../components/stackOptions";
 export const unstable_settings = { anchor: "workspaces" };
 
 export default function HomeLayout() {
-  const { t } = useTranslation();
   return (
     <Stack screenOptions={useStackOptions()}>
       <Stack.Screen
         name="workspaces"
-        options={{ ...tabRoot, title: t("workspaces.title"), headerRight: () => <AccountButton /> }}
+        options={{ ...tabRoot, title: t("Workspaces"), headerRight: () => <AccountButton /> }}
       />
-      <Stack.Screen name="[ws]/index" options={{ title: t("projects.title") }} />
-      <Stack.Screen name="[ws]/[project]/index" options={{ title: t("languages.title") }} />
+      <Stack.Screen name="[ws]/index" options={{ title: t("Projects") }} />
+      <Stack.Screen name="[ws]/[project]/index" options={{ title: t("Languages") }} />
     </Stack>
   );
 }

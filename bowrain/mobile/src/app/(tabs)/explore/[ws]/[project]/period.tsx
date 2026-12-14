@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
 import { Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { FeedList } from "../../../../../components/feed/FeedList";
 import { periodFeedKey, usePeriodFeed } from "../../../../../lib/feed";
@@ -13,7 +13,6 @@ import { readCoordinates } from "../../../../../lib/lens";
 import { routeValue } from "../../../../../lib/routeParams";
 
 export default function PeriodScreen() {
-  const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const params = useLocalSearchParams<{
     ws: string;
@@ -44,7 +43,7 @@ export default function PeriodScreen() {
   const first = new Date(period.since);
   const label = Number.isNaN(first.getTime())
     ? (routeValue(params.label) ?? period.since)
-    : new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeZone: "UTC" }).format(
+    : new Intl.DateTimeFormat(activeLocale(), { dateStyle: "medium", timeZone: "UTC" }).format(
         first,
       );
 
@@ -57,18 +56,18 @@ export default function PeriodScreen() {
         project={project}
         feed={feed}
         reload={() => qc.invalidateQueries({ queryKey: periodFeedKey(ws, project, period) })}
-        empty={t("explore.period.empty")}
+        empty={t("Nothing happened in this period")}
         header={
           narrowed.length > 0 || wider.length > 0 ? (
             <View className="gap-1 px-5 pt-2">
               {narrowed.length > 0 ? (
                 <Text className="text-muted-foreground text-sm" testID="explore-period-at">
-                  {t("explore.period.at", { values: values(narrowed) })}
+                  {t("At {values}", { values: values(narrowed) })}
                 </Text>
               ) : null}
               {wider.length > 0 ? (
                 <Text className="text-muted-foreground text-sm" testID="explore-period-wider">
-                  {t("explore.period.wider", { values: values(wider) })}
+                  {t("Not narrowed by {values}", { values: values(wider) })}
                 </Text>
               ) : null}
             </View>

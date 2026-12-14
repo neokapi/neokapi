@@ -2,16 +2,15 @@
 // language opens its collections, and a collection opens its deck over the
 // tabs.
 import { Stack } from "expo-router";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { tabRoot, useStackOptions } from "../../../components/stackOptions";
 
 export default function ReviewLayout() {
-  const { t } = useTranslation();
   return (
     <Stack screenOptions={useStackOptions()}>
-      <Stack.Screen name="index" options={{ ...tabRoot, title: t("inbox.title") }} />
-      <Stack.Screen name="[ws]/[project]/[locale]" options={{ title: t("collections.title") }} />
+      <Stack.Screen name="index" options={{ ...tabRoot, title: t("Review") }} />
+      <Stack.Screen name="[ws]/[project]/[locale]" options={{ title: t("Collections") }} />
     </Stack>
   );
 }
