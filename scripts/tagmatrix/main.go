@@ -167,6 +167,9 @@ func main() {
 				}
 			default:
 				fmt.Printf("tagmatrix: %s [%s] tags=%s %s\n", dir, r.cfg.Name, r.cfg.Tags, summarize(r.patterns))
+				if err := dropStaleCgoOutputs(modDir, env, r.cfg.Tags, r.patterns); err != nil {
+					fail(fmt.Errorf("%s [%s]: %w", dir, r.cfg.Name, err))
+				}
 				first := buildconfigs.Index(r.cfg.Name) == 0
 				if err := analyze(*tool, modDir, env, r.cfg.Tags, first, r.patterns); err != nil {
 					failed = append(failed, fmt.Sprintf("%s [%s]", dir, r.cfg.Name))
