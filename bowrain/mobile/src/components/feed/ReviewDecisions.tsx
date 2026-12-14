@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
 import {
@@ -35,7 +35,6 @@ export function ReviewDecisions({
   project: string;
   entry: string;
 }) {
-  const { t, i18n } = useTranslation();
   const { client } = useAuth();
   const qc = useQueryClient();
   const decisions = useQuery({
@@ -72,21 +71,25 @@ export function ReviewDecisions({
   if (decisions.isPending) return <ActivityIndicator className="py-6" />;
   if (decisions.isError) {
     return (
-      <Text className="text-muted-foreground px-4 py-4 text-sm">{t("common.loadFailed")}</Text>
+      <Text className="text-muted-foreground px-4 py-4 text-sm">
+        Could not load this. Check your connection.
+      </Text>
     );
   }
   const { decisions: list, bulkApproved } = decisions.data;
   return (
     <View testID="feed-decisions" className="gap-3 px-4 pt-4">
       <Text accessibilityRole="header" className="text-foreground text-base font-semibold">
-        {t("feed.decisions.title", { count: list.length })}
+        {t("{count, plural, one {{count, number} decision} other {{count, number} decisions}}", {
+          count: list.length,
+        })}
       </Text>
       {list.map((d) => (
         <DecisionRow
           key={`${d.card.blockId}:${d.at}`}
           testID={`feed-decision-${d.card.blockId}`}
           kind={KINDS[d.decision] ?? "withdraw"}
-          status={`${d.current ? "" : `${t("feed.decisions.changed")} · `}${ageLabel(d.at, t, i18n.language)}`}
+          status={`${d.current ? "" : `${t("Changed since")} · `}${ageLabel(d.at, activeLocale())}`}
           target={d.card.target}
           source={d.card.source}
           dimmed={!d.current}
@@ -99,7 +102,10 @@ export function ReviewDecisions({
       ))}
       {bulkApproved > 0 ? (
         <Text className="text-muted-foreground text-sm">
-          {t("feed.decisions.bulk", { count: bulkApproved })}
+          {t(
+            "{count, plural, one {{count, number} more was approved in one pass and is not listed.} other {{count, number} more were approved in one pass and are not listed.}}",
+            { count: bulkApproved },
+          )}
         </Text>
       ) : null}
     </View>

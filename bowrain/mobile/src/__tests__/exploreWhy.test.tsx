@@ -8,7 +8,7 @@ import {
 } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import i18n from "../lib/i18n";
+import "../lib/i18n";
 import NodeScreen from "../app/(tabs)/explore/[ws]/[project]/node";
 import WhySheet from "../app/[ws]/[project]/why";
 import { whyRows } from "../components/explore/WhyRows";
@@ -110,7 +110,7 @@ beforeEach(() => jest.clearAllMocks());
 
 describe("the Why rows", () => {
   it("say what governs, each opening that thing, and leave out what the server cannot answer", () => {
-    const rows = whyRows(explain, block, i18n.t, "en");
+    const rows = whyRows(explain, block, "en");
     expect(rows.map((r) => [r.key, r.value])).toEqual([
       ["voice", "kapimart"],
       ["term:km-001", "cart"],
@@ -122,12 +122,12 @@ describe("the Why rows", () => {
   });
 
   it("show the terms store when the block is known only by its file", () => {
-    const rows = whyRows(explain, undefined, i18n.t, "en");
+    const rows = whyRows(explain, undefined, "en");
     expect(rows.map((r) => r.key)).toEqual(["voice", "terms", "length"]);
   });
 
   it("never use the word Connected", () => {
-    const text = JSON.stringify(whyRows(explain, block, i18n.t, "en"));
+    const text = JSON.stringify(whyRows(explain, block, "en"));
     expect(text).not.toMatch(/connected/i);
   });
 });

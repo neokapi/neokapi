@@ -86,3 +86,699 @@ const CONTEXT_STATUSES: Phrases = {
 export function contextStatusLabel(status: string): string {
   return phrase(CONTEXT_STATUSES, status);
 }
+
+type Counted = Record<string, (count: number) => string>;
+
+/** A count with the unit `value` names; an unknown unit is the number alone. */
+function counted(units: Counted, value: string, count: number): string {
+  return units[value]?.(count) ?? String(count);
+}
+
+const LENSES: Phrases = {
+  places: () => t("Places"),
+  terms: () => t("Terms"),
+  voices: () => t("Voices"),
+  people: () => t("People"),
+  time: () => t("Time"),
+};
+
+/** The name of an Explore lens. */
+export function lensLabel(lens: string): string {
+  return phrase(LENSES, lens);
+}
+
+const AXES: Phrases = {
+  product: () => t("Product"),
+  channel: () => t("Channel"),
+  collection: () => t("Collection"),
+  file: () => t("File"),
+};
+
+/** The app's name for a coordinate axis it knows. */
+export function axisLabel(axis: string): string {
+  return phrase(AXES, axis);
+}
+
+const ACTOR_KINDS: Phrases = {
+  person: () => t("Person"),
+  agent: () => t("Agent"),
+  tool: () => t("Tool"),
+};
+
+/** Who acted, by kind: a person, an agent or a tool. */
+export function actorKindLabel(kind: string): string {
+  return phrase(ACTOR_KINDS, kind);
+}
+
+const TERM_GROUPS: Phrases = {
+  approved: () => t("Approved"),
+  suggested: () => t("Suggested"),
+  forbidden: () => t("Forbidden"),
+  never_translate: () => t("Kept as is"),
+};
+
+/** The heading of a group of terms in the terms lens. */
+export function termGroupLabel(status: string): string {
+  return phrase(TERM_GROUPS, status);
+}
+
+const TERM_STATUSES: Phrases = {
+  preferred: () => t("Preferred"),
+  admitted: () => t("Admitted"),
+  approved: () => t("Approved"),
+  proposed: () => t("Proposed"),
+  deprecated: () => t("Deprecated"),
+  forbidden: () => t("Forbidden"),
+};
+
+/** A term's status in the terms store. */
+export function termStatusLabel(status: string): string {
+  return phrase(TERM_STATUSES, status);
+}
+
+const CONTEXT_FLAGS: Phrases = {
+  fails: () => t("Fails"),
+  advisory: () => t("Reports"),
+  competitor: () => t("Competitor"),
+  do_not_translate: () => t("Do not translate"),
+  rate: () => t("Ceiling"),
+};
+
+/** A flag on a context change: whether a rule fails a check, and how. */
+export function contextFlagLabel(flag: string): string {
+  return phrase(CONTEXT_FLAGS, flag);
+}
+
+const PATTERN_LISTS: Phrases = {
+  prohibited: () => t("Never write"),
+  required: () => t("Always write"),
+};
+
+/** Which list a voice pattern is on. */
+export function patternListLabel(list: string): string {
+  return phrase(PATTERN_LISTS, list);
+}
+
+const DECISION_STATUSES: Phrases = {
+  approved: () => t("Approved"),
+  rejected: () => t("Sent back"),
+  established: () => t("Approved"),
+  translated: () => t("Translated"),
+  draft: () => t("Draft"),
+};
+
+/** The state a decision left a translation in. */
+export function decisionStatusLabel(status: string): string {
+  return phrase(DECISION_STATUSES, status);
+}
+
+const DECIDED: Phrases = {
+  approve: () => t("Approved"),
+  reject: () => t("Rejected"),
+  fix: () => t("Corrected"),
+  withdraw: () => t("Withdrawn"),
+};
+
+/** A decision in the undo list, by what it did. */
+export function decidedLabel(kind: string): string {
+  return phrase(DECIDED, kind);
+}
+
+const FIX_KINDS: Phrases = {
+  term: () => t("Term fix"),
+  memory: () => t("From the content memory"),
+  ai: () => t("AI rewrite"),
+};
+
+/** Where a suggested fix comes from. */
+export function fixKindLabel(kind: string): string {
+  return phrase(FIX_KINDS, kind);
+}
+
+const STANDINGS: Phrases = {
+  shippable: () => t("Ready"),
+  pending: () => t("In progress"),
+  parked: () => t("Ready for review"),
+  stopped: () => t("Stopped"),
+};
+
+/** How far a language got in a run. */
+export function standingLabel(state: string): string {
+  return phrase(STANDINGS, state);
+}
+
+const PLAN_STEPS: Phrases = {
+  coordinates: () => t("Coordinates"),
+  context: () => t("Context"),
+  exceptions: () => t("Exceptions"),
+  interfaces: () => t("Pages to read"),
+  policy: () => t("Settle the rest"),
+};
+
+/** A step of the review plan, by its short name. */
+export function planStepLabel(level: string): string {
+  return phrase(PLAN_STEPS, level);
+}
+
+const PLAN_TITLES: Phrases = {
+  coordinates: () => t("Confirm the coordinates"),
+  context: () => t("Review context"),
+  exceptions: () => t("Review the exceptions"),
+  interfaces: () => t("Read the pages"),
+  policy: () => t("Settle the rest"),
+};
+
+/** A step of the review plan, as the next thing to do. */
+export function planStepTitle(level: string): string {
+  return phrase(PLAN_TITLES, level);
+}
+
+const APPEARANCES: Phrases = {
+  system: () => t("System"),
+  light: () => t("Light"),
+  dark: () => t("Dark"),
+};
+
+/** An appearance setting: the system's, light or dark. */
+export function appearanceLabel(appearance: string): string {
+  return phrase(APPEARANCES, appearance);
+}
+
+const LENS_EMPTY: Phrases = {
+  terms: () => t("No term is used here"),
+  voices: () => t("No voice profile governs these files"),
+  people: () => t("No one has decided anything here"),
+  time: () => t("Nothing happened here yet"),
+};
+
+/** What a lens says when it has nothing to show. */
+export function lensEmptyLabel(lens: string): string {
+  return phrase(LENS_EMPTY, lens);
+}
+
+const LENS_WAITING: Phrases = {
+  terms: () => t("Open suggestions"),
+  voices: () => t("Open suggestions"),
+  people: () => t("Waiting or suggested"),
+  time: () => t("Open suggestions"),
+};
+
+/** The key's entry for the tiles that wait, in a lens. */
+export function lensWaitingLabel(lens: string): string {
+  return phrase(LENS_WAITING, lens);
+}
+
+const SIZED_BY: Phrases = {
+  blocks: () => t("Sized by the blocks each one is in"),
+  decisions: () => t("Sized by the decisions each one made"),
+  operations: () => t("Sized by the changes in each period"),
+};
+
+/** What a lens's tiles are sized by. */
+export function sizedByLabel(size: string): string {
+  return phrase(SIZED_BY, size);
+}
+
+const LENS_SIZES: Counted = {
+  blocks: (count) => t("{count, plural, one {{count} block} other {{count} blocks}}", { count }),
+  decisions: (count) =>
+    t("{count, plural, one {{count} decision} other {{count} decisions}}", { count }),
+  operations: (count) =>
+    t("{count, plural, one {{count} change} other {{count} changes}}", { count }),
+};
+
+/** A tile's size, with what it counts: "40 blocks". */
+export function lensSizeLabel(size: string, count: number): string {
+  return counted(LENS_SIZES, size, count);
+}
+
+const MEASURES: Counted = {
+  breaks: (count) => t("{count, plural, one {{count} break} other {{count} breaks}}", { count }),
+  suggestions: (count) =>
+    t("{count, plural, one {{count} suggestion} other {{count} suggestions}}", { count }),
+  findings: (count) =>
+    t("{count, plural, one {{count} finding} other {{count} findings}}", { count }),
+  failing_tone: (count) =>
+    t("{count, plural, one {{count} failing tone rule} other {{count} failing tone rules}}", {
+      count,
+    }),
+  waiting: (count) =>
+    t("{count, plural, one {{count} waiting} other {{count} waiting}}", { count }),
+};
+
+/** One of a tile's measures, with its count: "3 breaks". */
+export function measureLabel(measure: string, count: number): string {
+  return counted(MEASURES, measure, count);
+}
+
+const UNANSWERED: Phrases = {
+  breaks: () => t("Breaks: not answered"),
+  suggestions: () => t("Suggestions: not answered"),
+  findings: () => t("Findings: not answered"),
+  failing_tone: () => t("Failing tone rules: not answered"),
+  waiting: () => t("Waiting: not answered"),
+};
+
+/** A measure the server did not answer for a tile. */
+export function unansweredLabel(measure: string): string {
+  return phrase(UNANSWERED, measure);
+}
+
+const OP_KIND_NAMES: Phrases = {
+  decision: () => t("Decisions"),
+  rule: () => t("Rule changes"),
+  suggestion: () => t("Suggestions"),
+  check: () => t("Checks"),
+  push: () => t("Pushes"),
+};
+
+/** A kind of change in the time lens, by name. */
+export function opKindName(kind: string): string {
+  return phrase(OP_KIND_NAMES, kind);
+}
+
+const OP_KINDS: Counted = {
+  decision: (count) =>
+    t("{count, plural, one {{count} decision} other {{count} decisions}}", { count }),
+  rule: (count) =>
+    t("{count, plural, one {{count} rule change} other {{count} rule changes}}", { count }),
+  suggestion: (count) =>
+    t("{count, plural, one {{count} suggestion} other {{count} suggestions}}", { count }),
+  check: (count) => t("{count, plural, one {{count} check} other {{count} checks}}", { count }),
+  push: (count) => t("{count, plural, one {{count} push} other {{count} pushes}}", { count }),
+};
+
+/** A kind of change in the time lens, with its count: "3 pushes". */
+export function opKindCount(kind: string, count: number): string {
+  return counted(OP_KINDS, kind, count);
+}
+
+const SHELVES: Phrases = {
+  uses_term: () => t("Terms in it"),
+  used_in: () => t("Used in"),
+  used_with: () => t("Often used with"),
+  sits_at: () => t("Shown on"),
+  in_collection: () => t("In collection"),
+  same_document: () => t("Next to it in the file"),
+  blessed_by: () => t("Decided"),
+  blesses: () => t("Decides"),
+  decided_by: () => t("Decided by"),
+  decided: () => t("Decisions"),
+  holds: () => t("Holds"),
+  binds: () => t("Voice profile"),
+  governs: () => t("Governs"),
+  previous_versions: () => t("Previous versions"),
+};
+
+/** A shelf's title, from the relation the server names. A term's places read "Where it's used". */
+export function shelfLabel(relation: string, subjectIsTerm = false): string {
+  if (relation === "sits_at" && subjectIsTerm) return t("Where it's used");
+  return phrase(SHELVES, relation);
+}
+
+const MIX: Counted = {
+  fast: (count) =>
+    t("{count, plural, one {{count, number} quick} other {{count, number} quick}}", { count }),
+  closer: (count) =>
+    t(
+      "{count, plural, one {{count, number} to look closer} other {{count, number} to look closer}}",
+      { count },
+    ),
+  desk: (count) =>
+    t("{count, plural, one {{count, number} for the desk} other {{count, number} for the desk}}", {
+      count,
+    }),
+  unclassified: (count) =>
+    t("{count, plural, one {{count, number} being sorted} other {{count, number} being sorted}}", {
+      count,
+    }),
+};
+
+/** One group of the review mix, with its count: "4 quick". */
+export function mixLabel(group: string, count: number): string {
+  return counted(MIX, group, count);
+}
+
+const FEED_KINDS: Phrases = {
+  push: () => t("Push"),
+  convergence_run: () => t("Run"),
+  review_summary: () => t("Review"),
+  recipe_change: () => t("Recipe"),
+  context_change: () => t("Context"),
+  change_set: () => t("Change set"),
+  coverage_milestone: () => t("Coverage"),
+};
+
+/** A feed entry's kind: Push, Run, Review. An unknown kind is a change. */
+export function feedKindLabel(kind: string): string {
+  return FEED_KINDS[kind]?.() ?? t("Change");
+}
+
+const FEED_STATES: Phrases = {
+  converged: () => t("converged"),
+  parked: () => t("waiting for review"),
+  stopped: () => t("stopped"),
+  failed: () => t("failed"),
+  canceled: () => t("canceled"),
+  submitted: () => t("submitted"),
+  approved: () => t("approved"),
+  rejected: () => t("rejected"),
+  merged: () => t("merged"),
+  created: () => t("opened"),
+  abandoned: () => t("abandoned"),
+  superseded: () => t("superseded"),
+};
+
+/** A run's outcome or a change set's step; an unknown one as sent. */
+export function feedStateLabel(state: string): string {
+  return phrase(FEED_STATES, state);
+}
+
+const UNITS: Counted = {
+  files: (count) =>
+    t("{count, plural, one {{count, number} file} other {{count, number} files}}", { count }),
+  blocks: (count) =>
+    t("{count, plural, one {{count, number} block} other {{count, number} blocks}}", { count }),
+  passes: (count) =>
+    t("{count, plural, one {{count, number} pass} other {{count, number} passes}}", { count }),
+  locales: (count) =>
+    t("{count, plural, one {{count, number} language} other {{count, number} languages}}", {
+      count,
+    }),
+  produced: (count) =>
+    t("{count, plural, one {{count, number} translation} other {{count, number} translations}}", {
+      count,
+    }),
+  decisions: (count) =>
+    t("{count, plural, one {{count, number} decision} other {{count, number} decisions}}", {
+      count,
+    }),
+  approved: (count) =>
+    t("{count, plural, one {{count, number} approved} other {{count, number} approved}}", {
+      count,
+    }),
+  rejected: (count) =>
+    t("{count, plural, one {{count, number} rejected} other {{count, number} rejected}}", {
+      count,
+    }),
+  unreviewed: (count) =>
+    t("{count, plural, one {{count, number} sent back} other {{count, number} sent back}}", {
+      count,
+    }),
+  fixed: (count) =>
+    t("{count, plural, one {{count, number} fixed} other {{count, number} fixed}}", { count }),
+  bulk_approved: (count) =>
+    t(
+      "{count, plural, one {{count, number} approved in bulk} other {{count, number} approved in bulk}}",
+      { count },
+    ),
+  source_proposed: (count) =>
+    t(
+      "{count, plural, one {{count, number} source approval sent for review} other {{count, number} source approvals sent for review}}",
+      { count },
+    ),
+  source_accepted: (count) =>
+    t(
+      "{count, plural, one {{count, number} source approval accepted} other {{count, number} source approvals accepted}}",
+      { count },
+    ),
+  source_declined: (count) =>
+    t(
+      "{count, plural, one {{count, number} source approval declined} other {{count, number} source approvals declined}}",
+      { count },
+    ),
+  collections_added: (count) =>
+    t(
+      "{count, plural, one {{count, number} collection added} other {{count, number} collections added}}",
+      { count },
+    ),
+  collections_removed: (count) =>
+    t(
+      "{count, plural, one {{count, number} collection removed} other {{count, number} collections removed}}",
+      { count },
+    ),
+  coordinates_changed: (count) =>
+    t(
+      "{count, plural, one {{count, number} collection moved} other {{count, number} collections moved}}",
+      { count },
+    ),
+  targets_added: (count) =>
+    t(
+      "{count, plural, one {{count, number} language added} other {{count, number} languages added}}",
+      { count },
+    ),
+  targets_removed: (count) =>
+    t(
+      "{count, plural, one {{count, number} language removed} other {{count, number} languages removed}}",
+      { count },
+    ),
+  settings_changed: (count) =>
+    t(
+      "{count, plural, one {{count, number} setting changed} other {{count, number} settings changed}}",
+      { count },
+    ),
+  term: (count) =>
+    t("{count, plural, one {{count, number} term} other {{count, number} terms}}", { count }),
+  term_rule: (count) =>
+    t("{count, plural, one {{count, number} term rule} other {{count, number} term rules}}", {
+      count,
+    }),
+  voice_rule: (count) =>
+    t("{count, plural, one {{count, number} voice rule} other {{count, number} voice rules}}", {
+      count,
+    }),
+  voice_profile: (count) =>
+    t(
+      "{count, plural, one {{count, number} voice profile} other {{count, number} voice profiles}}",
+      { count },
+    ),
+  note: (count) =>
+    t("{count, plural, one {{count, number} note} other {{count, number} notes}}", { count }),
+  decision: (count) =>
+    t("{count, plural, one {{count, number} decision} other {{count, number} decisions}}", {
+      count,
+    }),
+  memory: (count) =>
+    t("{count, plural, one {{count, number} memory pair} other {{count, number} memory pairs}}", {
+      count,
+    }),
+  binding: (count) =>
+    t("{count, plural, one {{count, number} binding} other {{count, number} bindings}}", {
+      count,
+    }),
+  items: (count) =>
+    t("{count, plural, one {{count, number} item} other {{count, number} items}}", { count }),
+  add: (count) =>
+    t("{count, plural, one {{count, number} added} other {{count, number} added}}", { count }),
+  edit: (count) =>
+    t("{count, plural, one {{count, number} edited} other {{count, number} edited}}", { count }),
+  retire: (count) =>
+    t("{count, plural, one {{count, number} retired} other {{count, number} retired}}", {
+      count,
+    }),
+  keep: (count) =>
+    t("{count, plural, one {{count, number} kept} other {{count, number} kept}}", { count }),
+  drop: (count) =>
+    t("{count, plural, one {{count, number} dropped} other {{count, number} dropped}}", {
+      count,
+    }),
+  attest: (count) =>
+    t("{count, plural, one {{count, number} reviewed} other {{count, number} reviewed}}", {
+      count,
+    }),
+};
+
+/** A feed count with its unit: "40 blocks", "6 term rules". An unknown unit is the number. */
+export function unitLabel(unit: string, count: number, locale: string): string {
+  return UNITS[unit]?.(count) ?? new Intl.NumberFormat(locale).format(count);
+}
+
+const OPS: Counted = {
+  concept_create: (count) =>
+    t(
+      "{count, plural, one {{count, number} concept added} other {{count, number} concepts added}}",
+      { count },
+    ),
+  concept_update: (count) =>
+    t(
+      "{count, plural, one {{count, number} concept edited} other {{count, number} concepts edited}}",
+      { count },
+    ),
+  concept_delete: (count) =>
+    t(
+      "{count, plural, one {{count, number} concept removed} other {{count, number} concepts removed}}",
+      { count },
+    ),
+  term_add: (count) =>
+    t("{count, plural, one {{count, number} term added} other {{count, number} terms added}}", {
+      count,
+    }),
+  term_update: (count) =>
+    t("{count, plural, one {{count, number} term edited} other {{count, number} terms edited}}", {
+      count,
+    }),
+  term_remove: (count) =>
+    t("{count, plural, one {{count, number} term removed} other {{count, number} terms removed}}", {
+      count,
+    }),
+  term_status: (count) =>
+    t(
+      "{count, plural, one {{count, number} status change} other {{count, number} status changes}}",
+      { count },
+    ),
+  relation_add: (count) =>
+    t(
+      "{count, plural, one {{count, number} relation added} other {{count, number} relations added}}",
+      { count },
+    ),
+  relation_remove: (count) =>
+    t(
+      "{count, plural, one {{count, number} relation removed} other {{count, number} relations removed}}",
+      { count },
+    ),
+};
+
+/** A change to the terms store, by operation, with its count. Undefined for an unknown one. */
+export function termsOpLabel(op: string, count: number): string | undefined {
+  return OPS[op]?.(count);
+}
+
+const LANGUAGES: Phrases = {
+  ar: () => t("Arabic"),
+  cs: () => t("Czech"),
+  da: () => t("Danish"),
+  de: () => t("German"),
+  el: () => t("Greek"),
+  en: () => t("English"),
+  es: () => t("Spanish"),
+  fi: () => t("Finnish"),
+  fr: () => t("French"),
+  he: () => t("Hebrew"),
+  hi: () => t("Hindi"),
+  hu: () => t("Hungarian"),
+  id: () => t("Indonesian"),
+  is: () => t("Icelandic"),
+  it: () => t("Italian"),
+  ja: () => t("Japanese"),
+  ko: () => t("Korean"),
+  nb: () => t("Norwegian Bokmål"),
+  nl: () => t("Dutch"),
+  nn: () => t("Norwegian Nynorsk"),
+  pl: () => t("Polish"),
+  pt: () => t("Portuguese"),
+  "pt-BR": () => t("Brazilian Portuguese"),
+  ro: () => t("Romanian"),
+  ru: () => t("Russian"),
+  sv: () => t("Swedish"),
+  th: () => t("Thai"),
+  tr: () => t("Turkish"),
+  uk: () => t("Ukrainian"),
+  vi: () => t("Vietnamese"),
+  zh: () => t("Chinese"),
+  "zh-Hans": () => t("Simplified Chinese"),
+  "zh-Hant": () => t("Traditional Chinese"),
+};
+
+/**
+ * A common language's name from the catalog, for a runtime without
+ * Intl.DisplayNames: the whole code, then its language. Undefined for one the
+ * catalog does not name.
+ */
+export function catalogLanguageName(code: string): string | undefined {
+  return (LANGUAGES[code] ?? LANGUAGES[code.split(/[-_]/)[0]])?.();
+}
+
+/** Which words a context card's actions use: an item's, a proposed term's, a proposed translation's. */
+export type ContextCopyKind = "item" | "candidate" | "translation";
+
+/** The words of a context card's two actions. */
+export interface ContextCopy {
+  keep: string;
+  keepHint: string;
+  retire: string;
+  retireHint: string;
+  retireTitle: string;
+}
+
+/** The actions' words for an item, a proposed term, or a proposed translation. */
+export function contextCopy(kind: ContextCopyKind): ContextCopy {
+  switch (kind) {
+    case "candidate":
+      return {
+        keep: t("Keep as a term"),
+        keepHint: t("Keeps it as a term of this project. Same as swiping right."),
+        retire: t("Not a term"),
+        retireHint: t("Removes the proposal, and later scans skip it. Same as swiping left."),
+        retireTitle: t("Not a term?"),
+      };
+    case "translation":
+      return {
+        keep: t("Keep"),
+        keepHint: t("Adds this term to the concept in this language. Same as swiping right."),
+        retire: t("Not this term"),
+        retireHint: t("Removes the proposal, and it is not proposed again. Same as swiping left."),
+        retireTitle: t("Not this term?"),
+      };
+    default:
+      return {
+        keep: t("Keep"),
+        keepHint: t("Records that you reviewed this. Same as swiping right."),
+        retire: t("Retire"),
+        retireHint: t("Retires the item. Same as swiping left."),
+        retireTitle: t("Retire this item?"),
+      };
+  }
+}
+
+const KEEP_REFUSED: Phrases = {
+  own_work: () => t("You wrote this, so another person keeps it."),
+  unknown_author: () =>
+    t(
+      "Nobody is recorded as writing this, so no one can keep it. You can still retire it. In a workspace with one member, that member can keep it.",
+    ),
+  no_permission: () => t("You can't decide this in this project."),
+  contested: () => t("People disagree about this. It can be kept once that is settled."),
+};
+
+/** Why a card offers no keep, from the reason the server sends. */
+export function keepRefusedText(reason: string): string {
+  return phrase(KEEP_REFUSED, reason);
+}
+
+const REFUSED: Phrases = {
+  stale: () => t("This item changed. It is back at the end of the deck."),
+  update_app: () => t("Update the app, then open the deck again to decide on this item."),
+  not_pending: () => t("Someone reviewed this item already."),
+  action_not_offered: () => t("You cannot do that with this item."),
+  retire_needs_approval: () => t("Retiring this needs a second person's approval."),
+  edit_needs_approval: () =>
+    t("Keeping this in your own wording needs a second person's approval."),
+  no_context_key: () => t("Push this project from kapi before you keep items."),
+  held: () => t("Someone else's session holds this item."),
+};
+
+/** Why the server refused a decision on a context card. Undefined for a code the app does not know. */
+export function contextRefusedText(code: string): string | undefined {
+  return REFUSED[code]?.();
+}
+
+/** Who decided a context card before the reader's decision arrived, and how. */
+export function decidedByText(action: string, name: string): string {
+  return action === "reject"
+    ? t("{name} rejected this item before your decision arrived.", { name })
+    : t("{name} kept this item before your decision arrived.", { name });
+}
+
+const REASONS: Phrases = {
+  wrong_term: () => t("Wrong term"),
+  meaning: () => t("Meaning"),
+  tone: () => t("Tone"),
+  placeholder: () => t("Placeholder"),
+  grammar: () => t("Grammar"),
+  review_policy: () => t("Cleared the review policy"),
+};
+
+/** A decision's reason code as a phrase; a code with no phrase as recorded. */
+export function reasonLabel(code: string): string {
+  return phrase(REASONS, code);
+}

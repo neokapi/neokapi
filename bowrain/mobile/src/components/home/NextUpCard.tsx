@@ -7,7 +7,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
+import { planStepTitle } from "../../lib/labels";
 import { useCSSVariable } from "uniwind";
 
 import { languageLabel } from "../../lib/feed";
@@ -44,7 +45,6 @@ export function NextUpCard({
   onOpen: () => void;
   onMore?: () => void;
 }) {
-  const { t, i18n } = useTranslation();
   const [primaryForeground, primary] = useCSSVariable([
     "--color-primary-foreground",
     "--color-primary",
@@ -52,32 +52,35 @@ export function NextUpCard({
   const p = next.project;
   const where = showWorkspace ? `${p.projectName} · ${p.workspaceName}` : p.projectName;
 
-  let eyebrow = t("home.next.step");
+  let eyebrow = t("Next step");
   let title: string;
   let fact: string | null = null;
   let button: string | null;
   let label: string;
   switch (next.kind) {
     case "deck":
-      eyebrow = t("home.next.eyebrow");
-      title = languageLabel(next.entry.locale, i18n.language);
-      button = t("home.next.start");
-      label = t("home.next.languageLabel", { language: title, where, count: next.entry.waiting });
+      eyebrow = t("Continue reviewing");
+      title = languageLabel(next.entry.locale, activeLocale());
+      button = t("Start reviewing");
+      label = t(
+        "{count, plural, one {{language}, {where}, 1 translation waiting} other {{language}, {where}, {count, number} translations waiting}}",
+        { language: title, where, count: next.entry.waiting },
+      );
       break;
     case "setup":
-      title = t("home.next.setupTitle");
-      fact = t("home.next.setupFact");
-      button = t("planCard.setup");
+      title = t("Set up review");
+      fact = t("Choose the languages you review in this project");
+      button = t("Choose your languages");
       label = `${title}, ${where}`;
       break;
     case "step":
-      title = t(`planCard.titles.${next.step.level}`);
-      fact = stepFact(next.step, t, i18n.language);
-      button = next.step.level === "coordinates" ? t("planCard.openMap") : t("planCard.open");
+      title = planStepTitle(next.step.level);
+      fact = stepFact(next.step, activeLocale());
+      button = next.step.level === "coordinates" ? t("Open the map") : t("Open");
       label = `${title}, ${where}, ${fact}`;
       break;
     case "waiting":
-      title = t("home.next.waitingTitle");
+      title = t("Nothing to decide yet");
       button = null;
       label = `${title}, ${where}`;
       break;
@@ -123,9 +126,9 @@ export function NextUpCard({
           {next.kind === "deck" ? (
             <View className="items-end">
               <Text className="text-foreground text-3xl font-bold tabular-nums">
-                {formatCount(next.entry.waiting, i18n.language)}
+                {formatCount(next.entry.waiting, activeLocale())}
               </Text>
-              <Text className="text-muted-foreground text-xs">{t("home.waiting")}</Text>
+              <Text className="text-muted-foreground text-xs">waiting</Text>
             </View>
           ) : null}
         </View>
@@ -141,7 +144,7 @@ export function NextUpCard({
             testID="home-next-open"
             accessibilityRole="button"
             accessibilityLabel={label}
-            accessibilityHint={next.kind === "deck" ? t("home.next.hint") : undefined}
+            accessibilityHint={next.kind === "deck" ? t("Opens the review deck.") : undefined}
             onPress={onOpen}
             className="bg-primary min-h-[50px] flex-row items-center justify-center gap-2 rounded-2xl px-4 py-3 active:opacity-80"
           >
@@ -159,8 +162,14 @@ export function NextUpCard({
         >
           <Text className="text-primary text-sm font-medium">
             {next.kind === "deck"
-              ? t("home.next.more", { count: next.more })
-              : t("home.next.decks", { count: next.more })}
+              ? t(
+                  "{count, plural, one {{count, number} more deck waiting} other {{count, number} more decks waiting}}",
+                  { count: next.more },
+                )
+              : t(
+                  "{count, plural, one {{count, number} deck waiting} other {{count, number} decks waiting}}",
+                  { count: next.more },
+                )}
           </Text>
           <Ionicons name="chevron-forward" size={16} color={String(primary)} />
         </Pressable>
@@ -171,7 +180,6 @@ export function NextUpCard({
 
 /** The first card on Home when nothing waits anywhere. */
 export function CaughtUpCard() {
-  const { t } = useTranslation();
   const approve = useCSSVariable("--color-approve");
   return (
     <View
@@ -187,8 +195,10 @@ export function CaughtUpCard() {
         <Ionicons name="checkmark-done" size={26} color={String(approve)} />
       </View>
       <View className="flex-1 gap-0.5">
-        <Text className="text-foreground text-lg font-semibold">{t("inbox.emptyTitle")}</Text>
-        <Text className="text-muted-foreground text-sm">{t("inbox.emptyBody")}</Text>
+        <Text className="text-foreground text-lg font-semibold">All caught up</Text>
+        <Text className="text-muted-foreground text-sm">
+          Nothing is waiting for your review in any project.
+        </Text>
       </View>
     </View>
   );

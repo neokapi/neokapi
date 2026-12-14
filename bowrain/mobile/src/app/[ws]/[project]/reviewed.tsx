@@ -8,7 +8,7 @@ import * as Haptics from "expo-haptics";
 import { useLocalSearchParams } from "expo-router";
 import { useSyncExternalStore } from "react";
 import { FlatList, Text } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { DecisionRow } from "../../../components/DecisionRow";
 import { SafeAreaView } from "../../../components/SafeArea";
@@ -23,28 +23,28 @@ import {
 import { ageLabel, languageLabel } from "../../../lib/feed";
 
 /** Where a decision is, in the reader's words. */
-export function statusKey(e: LoggedDecision, online: boolean): string {
+export function statusText(e: LoggedDecision, online: boolean): string {
   switch (e.phase) {
     case "held":
-      return "reviewed.status.held";
+      return t("Not sent yet");
     case "queued":
-      return online ? "reviewed.status.sending" : "reviewed.status.offline";
+      return online ? t("Sending") : t("Waits for a connection");
     case "undoing":
-      return "reviewed.status.undoing";
+      return t("Undoing");
     case "undone":
-      return "reviewed.status.undone";
+      return t("Undone");
     case "done":
       switch (e.result?.outcome) {
         case "held":
-          return "reviewed.status.secondReview";
+          return t("Waits for a second reviewer");
         case "stale":
-          return "reviewed.status.stale";
+          return t("The text changed first");
         case "partial":
-          return "reviewed.status.partial";
+          return t("Recorded where the text matches");
         case "refused":
-          return "reviewed.status.refused";
+          return t("Not accepted");
         default:
-          return e.vars.kind === "fix" ? "reviewed.status.fixLanded" : "reviewed.status.sent";
+          return e.vars.kind === "fix" ? t("Sent. Edit the text again to change it") : t("Sent");
       }
   }
 }
@@ -57,7 +57,6 @@ function useOnline(): boolean {
 }
 
 export default function ReviewedScreen() {
-  const { t, i18n } = useTranslation();
   const { ws, project, locale } = useLocalSearchParams<{
     ws: string;
     project: string;
@@ -96,20 +95,22 @@ export default function ReviewedScreen() {
         ListHeaderComponent={
           locale ? (
             <Text className="text-muted-foreground pb-1 text-sm">
-              {t("reviewed.lead", { language: languageLabel(locale, i18n.language) })}
+              {t("Your decisions in {language} on this device, newest first.", {
+                language: languageLabel(locale, activeLocale()),
+              })}
             </Text>
           ) : undefined
         }
         ListEmptyComponent={
           <Text testID="reviewed-empty" className="text-muted-foreground py-10 text-center">
-            {t("reviewed.empty")}
+            No decisions on this device yet.
           </Text>
         }
         renderItem={({ item }) => (
           <DecisionRow
             testID={`reviewed-${item.vars.id}`}
             kind={item.vars.kind}
-            status={`${t(statusKey(item, online))} · ${ageLabel(new Date(item.vars.madeAt).toISOString(), t, i18n.language)}`}
+            status={`${statusText(item, online)} · ${ageLabel(new Date(item.vars.madeAt).toISOString(), activeLocale())}`}
             target={
               item.vars.kind === "fix" && item.vars.runs ? item.vars.runs : item.vars.card.target
             }

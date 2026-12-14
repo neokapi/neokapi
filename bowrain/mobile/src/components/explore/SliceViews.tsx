@@ -8,41 +8,41 @@
 import type { MapAxis, MapTile } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { tileTone } from "@neokapi/context-explorer/explore/model.ts";
-import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { KNOWN_AXES, placeGroups, placeName, rangeBounds, type SliceFilter } from "../../lib/slice";
+import { axisLabel, toneLabel } from "../../lib/labels";
 import { ExploreMap, tileFill, toneOutline, useToneColors } from "./ExploreMap";
 import { Chip } from "./parts";
 
 /** An axis's name: the recipe's label, the app's name for a known axis, or the axis itself, capitalised. */
-export function axisName(name: string, axes: readonly MapAxis[] | undefined, t: TFunction): string {
+export function axisName(name: string, axes: readonly MapAxis[] | undefined): string {
   const label = axes?.find((a) => a.name === name)?.label;
   if (label) return label;
-  if ((KNOWN_AXES as readonly string[]).includes(name)) return t(`explore.axis.${name}`);
+  if ((KNOWN_AXES as readonly string[]).includes(name)) return axisLabel(name);
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /** A range value as a person reads it: 13–17, 18 and over, up to 12. */
-export function rangeName(value: string, t: TFunction): string {
+export function rangeName(value: string): string {
   const { lo, hi } = rangeBounds(value);
-  if (lo && hi) return lo === hi ? lo : t("explore.range.between", { lo, hi });
-  if (lo) return t("explore.range.from", { lo });
-  if (hi) return t("explore.range.upTo", { hi });
+  if (lo && hi) return lo === hi ? lo : t("{lo}–{hi}", { lo, hi });
+  if (lo) return t("{lo} and over", { lo });
+  if (hi) return t("Up to {hi}", { hi });
   return value;
 }
 
 /** A slice tile's name: a file by its last segment, a place by its name, Not set for the empty value. */
-export function valueName(tile: MapTile, axis: MapAxis | undefined, t: TFunction): string {
+export function valueName(tile: MapTile, axis: MapAxis | undefined): string {
   if (tile.ref.kind === "document") return tile.ref.id.split("/").pop() ?? tile.ref.id;
   const value = tile.value ?? tile.ref.id;
-  if (value === "") return t("explore.notSet");
+  if (value === "") return t("Not set");
   if (tile.place?.name) return tile.place.name;
   if (tile.ref.label) return tile.ref.label;
-  if (axis?.kind === "range") return rangeName(value, t);
+  if (axis?.kind === "range") return rangeName(value);
   return value;
 }
 
@@ -56,10 +56,9 @@ export function AxisPicker({
   selected: string | undefined;
   onSelect: (axis: string) => void;
 }) {
-  const { t } = useTranslation();
   return (
     <View className="gap-1.5">
-      <Text className="text-muted-foreground px-5 text-sm font-medium">{t("explore.groupBy")}</Text>
+      <Text className="text-muted-foreground px-5 text-sm font-medium">Group by</Text>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -70,7 +69,7 @@ export function AxisPicker({
           <Chip
             key={a.name}
             testID={`explore-axis-${a.name}`}
-            label={axisName(a.name, axes, t)}
+            label={axisName(a.name, axes)}
             selected={a.name === selected}
             onPress={() => onSelect(a.name)}
           />
@@ -90,13 +89,12 @@ function FilterChip({
   onRemove: () => void;
   testID: string;
 }) {
-  const { t } = useTranslation();
   const ink = useCSSVariable("--color-foreground");
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={t("explore.removeFilter", { filter: label })}
+      accessibilityLabel={t("Remove the filter {filter}", { filter: label })}
       onPress={onRemove}
       className="bg-card border-primary min-h-11 flex-row items-center gap-1.5 rounded-full border px-3.5 active:opacity-70"
     >
@@ -124,7 +122,6 @@ export function FilterTrail({
   onRemove: (axis: string) => void;
   onClear: () => void;
 }) {
-  const { t } = useTranslation();
   const muted = useCSSVariable("--color-muted-foreground");
   if (filters.length === 0) return null;
   return (
@@ -134,14 +131,14 @@ export function FilterTrail({
       contentContainerClassName="items-center gap-1 px-4"
       testID="explore-filters"
     >
-      <Chip testID="explore-filters-clear" label={t("explore.wholeProject")} onPress={onClear} />
+      <Chip testID="explore-filters-clear" label="Whole project" onPress={onClear} />
       {filters.map((f) => (
         <View key={f.axis} className="flex-row items-center gap-1">
           <Ionicons name="chevron-forward" size={14} color={String(muted)} />
           <FilterChip
             testID={`explore-filter-${f.axis}`}
-            label={t("explore.filterChip", {
-              axis: axisName(f.axis, axes, t),
+            label={t("{axis}: {value}", {
+              axis: axisName(f.axis, axes),
               value: f.label || f.value,
             })}
             onRemove={() => onRemove(f.axis)}
@@ -163,20 +160,20 @@ interface DrawProps {
 
 /** The accessibility label of a tile drawn outside the treemap. */
 function useTileLabel() {
-  const { t } = useTranslation();
   return (tile: MapTile, name: string) => {
-    const blocks = t("explore.blocks", { count: tile.blocks });
-    const state = t(`explore.tone.${tileTone(tile)}`);
-    return t("explore.tileLabel", { name, blocks, state });
+    const blocks = t("{count, plural, one {{count} block} other {{count} blocks}}", {
+      count: tile.blocks,
+    });
+    const state = toneLabel(tileTone(tile));
+    return t("{name}, {blocks}, {state}", { name, blocks, state });
   };
 }
 
 /** An ordered axis: its values as steps in declared order, each with a bar for its blocks. */
 export function SequenceView({ tiles, nameOf, onOpen, isDisabled }: DrawProps) {
-  const { i18n } = useTranslation();
   const c = useToneColors();
   const label = useTileLabel();
-  const fmt = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
+  const fmt = useMemo(() => new Intl.NumberFormat(activeLocale()), [activeLocale()]);
   const largest = tiles.reduce((m, tile) => Math.max(m, tile.blocks), 0);
   return (
     <View testID="explore-sequence" className="gap-0">
@@ -246,10 +243,9 @@ const BAND_MIN = 48;
 
 /** A range axis: one band per range, lowest first, its height following its blocks. */
 export function BandsView({ tiles, width, height, nameOf, onOpen, isDisabled }: DrawProps) {
-  const { i18n } = useTranslation();
   const c = useToneColors();
   const label = useTileLabel();
-  const fmt = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
+  const fmt = useMemo(() => new Intl.NumberFormat(activeLocale()), [activeLocale()]);
   const total = tiles.reduce((s, tile) => s + tile.blocks, 0);
   const largest = tiles.reduce((m, tile) => Math.max(m, tile.blocks), 0);
   const spare = Math.max(height - BAND_MIN * tiles.length, 0);
@@ -304,7 +300,6 @@ const PATH_SHOWN = 3;
  * takes a height in step with its blocks.
  */
 export function PlaceGroupsView({ tiles, width, height, nameOf, onOpen, isDisabled }: DrawProps) {
-  const { t } = useTranslation();
   const groups = placeGroups(tiles);
   const total = tiles.reduce((s, tile) => s + tile.blocks, 0);
   return (
@@ -319,7 +314,7 @@ export function PlaceGroupsView({ tiles, width, height, nameOf, onOpen, isDisabl
             ? shown.join(" › ")
             : g.tiles.some((tile) => tile.place?.path?.length)
               ? ""
-              : t("explore.noPlace");
+              : t("No place");
         const h = Math.min(
           height,
           Math.max(72, total > 0 ? Math.round((height * g.blocks) / total) : 72),

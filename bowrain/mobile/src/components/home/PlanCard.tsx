@@ -11,13 +11,13 @@ import {
   type ReviewInboxProject,
 } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import type { TFunction } from "i18next";
 import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { languageLabel, listOf } from "../../lib/feed";
+import { planStepLabel, planStepTitle } from "../../lib/labels";
 import { Monogram } from "./Monogram";
 
 /**
@@ -27,7 +27,6 @@ import { Monogram } from "./Monogram";
  */
 export function contextScanFact(
   scan: PlanStep["scan"],
-  t: TFunction,
   language: string,
   opts: { progress?: number; quotaResetsAt?: string } = {},
 ): string {
@@ -35,22 +34,24 @@ export function contextScanFact(
     case "queued":
     case "processing":
       return opts.progress
-        ? t("plan.context.readingProgress", { progress: opts.progress })
-        : t("plan.context.reading");
+        ? t("Reading your content, {progress}% done", { progress: opts.progress })
+        : t("Reading your content");
     case "failed":
-      return t("plan.context.scanFailed");
+      return t("Reading your content failed. The next push tries again.");
     case "waiting_quota":
       return opts.quotaResetsAt
-        ? t("plan.context.waitsForQuota", { date: resetDate(opts.quotaResetsAt, language) })
-        : t("plan.context.waitsForQuotaSoon");
+        ? t("Waits for the AI limit to reset on {date}", {
+            date: resetDate(opts.quotaResetsAt, language),
+          })
+        : t("Waits for the AI limit to reset");
     case "waiting_credits":
-      return t("plan.context.waitsForCredits");
+      return t("Waits for AI credits: this workspace has none left");
     case "no_ai":
-      return t("plan.context.waitsForProvider");
+      return t("Waits for an AI provider: this server has none set up");
     case "waiting_push":
-      return t("plan.context.waitsForPush");
+      return t("Starts with the next push");
     default:
-      return t("plan.context.waitsForContent");
+      return t("Starts when content arrives");
   }
 }
 
@@ -61,22 +62,23 @@ export function contextScanFact(
  */
 export function contextProposalsFact(
   proposals: PlanStep["proposals"],
-  t: TFunction,
   language: string,
   quotaResetsAt?: string,
 ): string | null {
   switch (proposals) {
     case "queued":
     case "processing":
-      return t("plan.context.proposing");
+      return t("Proposing terms in your target languages");
     case "waiting_quota":
       return quotaResetsAt
-        ? t("plan.context.proposalsWaitForQuota", { date: resetDate(quotaResetsAt, language) })
-        : t("plan.context.proposalsWaitForQuotaSoon");
+        ? t("Term proposals wait for the AI limit to reset on {date}", {
+            date: resetDate(quotaResetsAt, language),
+          })
+        : t("Term proposals wait for the AI limit to reset");
     case "waiting_credits":
-      return t("plan.context.proposalsWaitForCredits");
+      return t("Term proposals wait for AI credits: this workspace has none left");
     case "no_ai":
-      return t("plan.context.proposalsWaitForProvider");
+      return t("Term proposals wait for an AI provider: this server has none set up");
     default:
       return null;
   }
@@ -90,58 +92,81 @@ function resetDate(iso: string, language: string): string {
 }
 
 /** The step's one fact for the Next card. */
-export function stepFact(step: PlanStep, t: TFunction, language = "en"): string {
+export function stepFact(step: PlanStep, language = "en"): string {
   switch (step.state) {
     case "done":
-      return t("planCard.fact.done");
+      return t("Done");
     case "attention":
-      return t("planCard.fact.changed", { count: step.changed });
+      return t(
+        "{count, plural, one {{count, number} change since the last confirmation} other {{count, number} changes since the last confirmation}}",
+        { count: step.changed },
+      );
     case "not_started":
       if (step.level === "context") {
-        return contextScanFact(step.scan, t, language, { quotaResetsAt: step.quotaResetsAt });
+        return contextScanFact(step.scan, language, { quotaResetsAt: step.quotaResetsAt });
       }
-      return t("planCard.fact.notStarted");
+      return t("Not started");
   }
   switch (step.level) {
     case "coordinates":
-      return t("planCard.fact.coordinatesOpen");
+      return t("Not confirmed yet");
     case "policy":
       return step.settle === "held"
-        ? t("planCard.fact.policyWaits")
-        : t("planCard.fact.policy", { count: step.count });
+        ? t("Waits for the context")
+        : t(
+            "{count, plural, one {{count, number} translation clears every check} other {{count, number} translations clear every check}}",
+            { count: step.count },
+          );
     case "context":
       // The Next card is the person's step: their own count, which an
       // older cached step does not carry.
-      return t("planCard.fact.context", { count: step.mine ?? step.count });
+      return t(
+        "{count, plural, one {{count, number} context card} other {{count, number} context cards}}",
+        { count: step.mine ?? step.count },
+      );
+    case "exceptions":
+      return t(
+        "{count, plural, one {{count, number} to review} other {{count, number} to review}}",
+        { count: step.count },
+      );
+    case "interfaces":
+      return t(
+        "{count, plural, one {{count, number} page to read} other {{count, number} pages to read}}",
+        { count: step.count },
+      );
     default:
-      return t(`planCard.fact.${step.level}`, { count: step.count });
+      return t("{count, number}", { count: step.count });
   }
 }
 
 /** What one step that only waits is waiting for. */
-export function waitFact(w: PlanWait, t: TFunction, language: string): string {
+export function waitFact(w: PlanWait, language: string): string {
   if (w.reason === "other_languages") {
     const names = (w.locales ?? []).map((l) => languageLabel(l, language));
     return names.length > 0
-      ? t("plan.context.otherLanguages", { languages: listOf(names, t, language) })
-      : t("plan.context.otherLanguagesUnnamed");
+      ? t("Terms missing in {languages}, reviewed by others", {
+          languages: listOf(names, language),
+        })
+      : t("Terms missing in languages reviewed by others");
   }
-  return contextScanFact(w.reason, t, language, { quotaResetsAt: w.quotaResetsAt });
+  return contextScanFact(w.reason, language, { quotaResetsAt: w.quotaResetsAt });
 }
 
 /** The step's one count or state word for the list of later steps. */
-export function stepValue(step: PlanStep, t: TFunction): string {
+export function stepValue(step: PlanStep): string {
   switch (step.state) {
     case "done":
-      return t("planCard.state.done");
+      return t("Done");
     case "not_started":
-      return t("planCard.state.not_started");
+      return t("Not started");
     case "attention":
-      return t("planCard.state.attention", { count: step.changed });
+      return t("{count, plural, one {{count, number} change} other {{count, number} changes}}", {
+        count: step.changed,
+      });
   }
-  if (step.level === "coordinates") return t("planCard.state.toConfirm");
-  if (step.level === "policy" && step.settle === "held") return t("planCard.state.waits");
-  return t("planCard.count", { count: step.count });
+  if (step.level === "coordinates") return t("To confirm");
+  if (step.level === "policy" && step.settle === "held") return t("Waits");
+  return t("{count, number}", { count: step.count });
 }
 
 /**
@@ -150,7 +175,6 @@ export function stepValue(step: PlanStep, t: TFunction): string {
  * it beside the next step.
  */
 export function PlanWaitingNote({ waiting, testID }: { waiting: PlanWait[]; testID: string }) {
-  const { t, i18n } = useTranslation();
   if (!waiting?.length) return null;
   return (
     <View testID={testID} className="gap-1">
@@ -162,10 +186,10 @@ export function PlanWaitingNote({ waiting, testID }: { waiting: PlanWait[]; test
           className="flex-row items-start gap-2"
         >
           <Text className="text-muted-foreground text-sm font-semibold">
-            {t(`planCard.steps.${w.level}`)}
+            {planStepLabel(w.level)}
           </Text>
           <Text className="text-muted-foreground flex-1 text-sm">
-            {waitFact(w, t, i18n.language)}
+            {waitFact(w, activeLocale())}
           </Text>
         </View>
       ))}
@@ -183,15 +207,14 @@ function StepRow({
   onPress: () => void;
   testID: string;
 }) {
-  const { t } = useTranslation();
-  const name = t(`planCard.steps.${step.level}`);
-  const value = stepValue(step, t);
+  const name = planStepLabel(step.level);
+  const value = stepValue(step);
   const muted = step.state === "done" || step.state === "not_started";
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={t("planCard.rowLabel", { step: name, value })}
+      accessibilityLabel={t("{step}, {value}", { step: name, value })}
       onPress={onPress}
       className="flex-row items-center py-1.5 active:opacity-70"
     >
@@ -227,7 +250,6 @@ export const PlanCard = memo(function PlanCard({
   onStep: (p: ReviewInboxProject, level: PlanLevel) => void;
   onSetup: (p: ReviewInboxProject) => void;
 }) {
-  const { t, i18n } = useTranslation();
   const [primaryForeground] = useCSSVariable(["--color-primary-foreground"]);
   const plan = project.plan;
   const next = plan ? nextPlanStep(plan.steps, plan.next) : undefined;
@@ -256,27 +278,31 @@ export const PlanCard = memo(function PlanCard({
             className="text-muted-foreground text-xs"
           >
             {next
-              ? t("planCard.stepOf", { n: index + 1, total: plan.steps.length })
+              ? t("Step {n} of {total}", { n: index + 1, total: plan.steps.length })
               : (plan.waiting?.length ?? 0) > 0
-                ? t("planCard.state.waits")
-                : t("planCard.allDone")}
+                ? t("Waits")
+                : t("Every step is done")}
           </Text>
         ) : null}
       </View>
 
-      {!plan ? <Text className="text-muted-foreground text-sm">{t("planCard.noPlan")}</Text> : null}
+      {!plan ? (
+        <Text className="text-muted-foreground text-sm">
+          Nothing waits in the languages you follow
+        </Text>
+      ) : null}
 
       {next ? (
         <View className="bg-primary/10 border-primary gap-1 rounded-2xl border p-3.5">
-          <Text className="text-primary text-xs font-semibold uppercase">{t("planCard.next")}</Text>
+          <Text className="text-primary text-xs font-semibold uppercase">Next</Text>
           <Text className="text-foreground text-[17px] font-semibold">
-            {t(`planCard.titles.${next.level}`)}
+            {planStepTitle(next.level)}
           </Text>
           <Text
             testID={`plan-card-${project.project}-fact`}
             className="text-muted-foreground text-sm"
           >
-            {stepFact(next, t, i18n.language)}
+            {stepFact(next, activeLocale())}
           </Text>
           <Pressable
             testID={`plan-card-${project.project}-next`}
@@ -285,7 +311,7 @@ export const PlanCard = memo(function PlanCard({
             className="bg-primary mt-2 flex-row items-center justify-center gap-1 rounded-xl py-2.5 active:opacity-80"
           >
             <Text className="text-primary-foreground text-sm font-semibold">
-              {next.level === "coordinates" ? t("planCard.openMap") : t("planCard.open")}
+              {next.level === "coordinates" ? t("Open the map") : t("Open")}
             </Text>
             <Ionicons name="chevron-forward" size={14} color={String(primaryForeground)} />
           </Pressable>
@@ -318,7 +344,10 @@ export const PlanCard = memo(function PlanCard({
           testID={`plan-card-${project.project}-held-${h.locale}`}
           className="text-muted-foreground text-sm"
         >
-          {t("planCard.held", { count: h.count, language: languageLabel(h.locale, i18n.language) })}
+          {t(
+            "{count, plural, one {{count, number} {language} translation is held until the context is decided.} other {{count, number} {language} translations are held until the context is decided.}}",
+            { count: h.count, language: languageLabel(h.locale, activeLocale()) },
+          )}
         </Text>
       ))}
 
@@ -330,7 +359,7 @@ export const PlanCard = memo(function PlanCard({
           className="bg-primary items-center rounded-xl py-2.5 active:opacity-80"
         >
           <Text className="text-primary-foreground text-sm font-semibold">
-            {t("planCard.setup")}
+            Choose your languages
           </Text>
         </Pressable>
       ) : null}

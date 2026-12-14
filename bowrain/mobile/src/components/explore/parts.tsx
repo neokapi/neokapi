@@ -9,13 +9,13 @@ import type {
   ShelfKind,
 } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import type { TFunction } from "i18next";
 import type { ComponentProps, ReactNode } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { itemTitle, pointName } from "../../lib/explore";
+import { kindLabel, shelfLabel } from "../../lib/labels";
 import { useLargeText } from "../../lib/textScale";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
@@ -114,7 +114,7 @@ export function Trail({ steps }: { steps: TrailChip[] }) {
 }
 
 /** What a card says under its title: where the node sits and how it relates. */
-function itemFacts(item: NavItem, t: TFunction): string {
+function itemFacts(item: NavItem): string {
   const facts: string[] = [];
   if (item.ref.kind === "block") {
     if (item.kind) facts.push(item.kind);
@@ -126,16 +126,20 @@ function itemFacts(item: NavItem, t: TFunction): string {
     facts.push(item.status);
   }
   if (item.ref.kind !== "point" && item.point) {
-    facts.push(pointName(item.point, t("explore.projectDefault")));
+    facts.push(pointName(item.point, t("Project default")));
   }
   // What a weight counts depends on the kind: a term's occurrences, the
   // blocks a collection or a file holds. A place's weight counts blocks or
   // collections depending on the shelf, and a block's (shared
   // terms, matched words) only orders the shelf.
   if (item.weight && item.ref.kind === "concept") {
-    facts.push(t("explore.weight", { count: item.weight }));
+    facts.push(
+      t("{count, plural, one {{count} use} other {{count} uses}}", { count: item.weight }),
+    );
   } else if (item.weight && ["collection", "document"].includes(item.ref.kind)) {
-    facts.push(t("explore.blocks", { count: item.weight }));
+    facts.push(
+      t("{count, plural, one {{count} block} other {{count} blocks}}", { count: item.weight }),
+    );
   }
   return facts.join(" · ");
 }
@@ -150,10 +154,9 @@ export function ItemCard({
   onOpen: (ref: RelationSubject) => void;
   width: number;
 }) {
-  const { t } = useTranslation();
   const { large, lines } = useLargeText();
-  const title = itemTitle(item, t("explore.projectDefault"));
-  const facts = itemFacts(item, t);
+  const title = itemTitle(item, t("Project default"));
+  const facts = itemFacts(item);
   // A previous version is listed, never stepped to: its translation, then
   // the source it translated.
   if ((item.ref.kind as ShelfKind) === "version") {
@@ -167,7 +170,7 @@ export function ItemCard({
         <View className="flex-row items-center gap-1.5">
           <KindIcon kind="version" />
           <Text className="text-muted-foreground text-xs uppercase">
-            {[t("explore.kind.version"), item.locale].filter(Boolean).join(" · ")}
+            {[t("Previous version"), item.locale].filter(Boolean).join(" · ")}
           </Text>
         </View>
         <Text className="text-foreground text-base" numberOfLines={large ? lines + 1 : 3}>
@@ -192,9 +195,7 @@ export function ItemCard({
     >
       <View className="flex-row items-center gap-1.5">
         <KindIcon kind={item.ref.kind} />
-        <Text className="text-muted-foreground text-xs uppercase">
-          {t(`explore.kind.${item.ref.kind}`)}
-        </Text>
+        <Text className="text-muted-foreground text-xs uppercase">{kindLabel(item.ref.kind)}</Text>
       </View>
       <Text className="text-foreground text-base" numberOfLines={large ? lines + 1 : 3}>
         {title}
@@ -208,14 +209,9 @@ export function ItemCard({
   );
 }
 
-/** A shelf's title from the subject's side, as the catalog words it. */
-export function shelfTitle(relation: string, subject: NodeKind, t: TFunction): string {
-  if (relation === "sits_at") {
-    return subject === "concept" ? t("explore.shelf.sits_at_term") : t("explore.shelf.sits_at");
-  }
-  const key = `explore.shelf.${relation}`;
-  const label = t(key);
-  return label === key ? relation : label;
+/** A shelf's title from the subject's side; an unknown relation reads as sent. */
+export function shelfTitle(relation: string, subject: NodeKind): string {
+  return shelfLabel(relation, subject === "concept");
 }
 
 /**
@@ -248,9 +244,8 @@ export function Shelf({
   children?: ReactNode;
   testID?: string;
 }) {
-  const { t } = useTranslation();
   const items = [...shelf.items, ...(more ?? [])];
-  const count = shelf.floor ? t("explore.atLeast", { count: shelf.total }) : String(shelf.total);
+  const count = shelf.floor ? t("{count}+", { count: shelf.total }) : String(shelf.total);
   return (
     <View className="gap-2.5 py-3" testID={testID}>
       <View className="flex-row items-baseline gap-2 px-5">
@@ -271,7 +266,7 @@ export function Shelf({
       {children ??
         (items.length === 0 ? (
           <Text className="text-muted-foreground px-5 text-base">
-            {empty ?? t("explore.emptyShelf")}
+            {empty ?? t("Nothing here yet")}
           </Text>
         ) : (
           <FlatList

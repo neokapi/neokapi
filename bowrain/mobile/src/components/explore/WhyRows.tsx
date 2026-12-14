@@ -14,14 +14,14 @@ import type {
 } from "@neokapi/bowrain-client";
 import { shelfOf } from "@neokapi/context-explorer/explore/model.ts";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import type { TFunction } from "i18next";
 import type { ComponentProps } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { languageLabel } from "../../lib/feed";
 import { pointName } from "../../lib/explore";
+import { decisionStatusLabel } from "../../lib/labels";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -45,11 +45,11 @@ function aspectOf(ans: ExplainAnswer | undefined, name: ExplainAspect["aspect"])
 }
 
 /** The place a winning layer names, as a row's detail and target. */
-function placeOf(aspect: ExplainAspect | undefined, t: TFunction) {
+function placeOf(aspect: ExplainAspect | undefined) {
   const layer = winner(aspect);
   if (!layer) return {};
   return {
-    detail: pointName(layer.point, t("explore.projectDefault")),
+    detail: pointName(layer.point, t("Project default")),
     open: { kind: "point" as const, id: layer.point },
   };
 }
@@ -60,35 +60,34 @@ function lastDecision(items: readonly NavItem[]): NavItem | undefined {
 }
 
 /** A decision's status in the reader's words; a status a newer server adds reads as it is. */
-export function statusLabel(status: string, t: TFunction): string {
-  return t(`decision.status.${status}`, { defaultValue: status });
+export function statusLabel(status: string): string {
+  return decisionStatusLabel(status);
 }
 
 /** The rows for a block or a file, in the order the sheet draws them. */
 export function whyRows(
   explain: ExplainAnswer | undefined,
   node: NeighboursAnswer | undefined,
-  t: TFunction,
   uiLanguage: string,
 ): WhyRow[] {
   const rows: WhyRow[] = [];
-  const unavailable = t("why.unavailable");
+  const unavailable = t("Not available here");
 
   const voice = aspectOf(explain, "voice");
   if (voice?.status === "resolved" && voice.binding) {
     rows.push({
       key: "voice",
       icon: "chatbubble-ellipses-outline",
-      label: t("why.voice"),
+      label: t("Voice"),
       value: voice.binding,
-      detail: placeOf(voice, t).detail,
+      detail: placeOf(voice).detail,
       open: { kind: "voice", id: voice.binding },
     });
   } else if (voice?.status === "unavailable") {
     rows.push({
       key: "voice",
       icon: "chatbubble-ellipses-outline",
-      label: t("why.voice"),
+      label: t("Voice"),
       value: unavailable,
     });
   }
@@ -99,7 +98,7 @@ export function whyRows(
       rows.push({
         key: `term:${item.ref.id}`,
         icon: "pricetag-outline",
-        label: t("why.term"),
+        label: t("Term"),
         value: item.ref.label || item.ref.id,
         open: item.ref,
       });
@@ -107,11 +106,11 @@ export function whyRows(
   } else {
     const store = aspectOf(explain, "terms");
     if (store?.status === "resolved" && store.binding) {
-      const place = placeOf(store, t);
+      const place = placeOf(store);
       rows.push({
         key: "terms",
         icon: "pricetag-outline",
-        label: t("why.terms"),
+        label: t("Terms"),
         value: store.binding,
         detail: place.detail,
         open: place.open,
@@ -122,12 +121,14 @@ export function whyRows(
   const limits = aspectOf(explain, "constraints");
   const max = limits?.status === "resolved" ? limits.constraint?.max_chars : undefined;
   if (max !== undefined) {
-    const place = placeOf(limits, t);
+    const place = placeOf(limits);
     rows.push({
       key: "length",
       icon: "resize-outline",
-      label: t("why.length"),
-      value: t("why.upTo", { count: max }),
+      label: t("Length"),
+      value: t("{count, plural, one {Up to {count} character} other {Up to {count} characters}}", {
+        count: max,
+      }),
       detail: place.detail,
       open: place.open,
     });
@@ -135,11 +136,11 @@ export function whyRows(
 
   const kept = aspectOf(explain, "span_rules");
   if (kept?.status === "resolved" && kept.binding) {
-    const place = placeOf(kept, t);
+    const place = placeOf(kept);
     rows.push({
       key: "kept",
       icon: "lock-closed-outline",
-      label: t("why.kept"),
+      label: t("Kept as is"),
       value: kept.binding,
       detail: place.detail,
       open: place.open,
@@ -152,9 +153,9 @@ export function whyRows(
     rows.push({
       key: "last",
       icon: "checkmark-done-outline",
-      label: t("why.lastTime"),
+      label: t("Last time"),
       value: [
-        last.status && statusLabel(last.status, t),
+        last.status && statusLabel(last.status),
         last.locale && languageLabel(last.locale, uiLanguage),
       ]
         .filter(Boolean)
@@ -175,13 +176,14 @@ export function WhyRowList({
   onOpen: (ref: RelationSubject) => void;
 }) {
   const muted = String(useCSSVariable("--color-muted-foreground"));
-  const { t } = useTranslation();
   if (rows.length === 0) {
-    return <Text className="text-muted-foreground px-5 text-base">{t("why.nothing")}</Text>;
+    return (
+      <Text className="text-muted-foreground px-5 text-base">Nothing governs this block yet</Text>
+    );
   }
   return (
     <View className="bg-card mx-4 overflow-hidden rounded-2xl" testID="why-rows">
-      {rows.map((r, i) => (
+      {rows.map(({ label, ...r }, i) => (
         <Pressable
           key={r.key}
           testID={`why-row-${r.key}`}
@@ -194,7 +196,7 @@ export function WhyRowList({
         >
           <Ionicons name={r.icon} size={20} color={muted} />
           <View className="min-w-0 flex-1">
-            <Text className="text-muted-foreground text-xs uppercase">{r.label}</Text>
+            <Text className="text-muted-foreground text-xs uppercase">{label}</Text>
             <Text className="text-foreground text-base" numberOfLines={2}>
               {r.value}
             </Text>

@@ -1523,6 +1523,8 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/app/(tabs)/(home)/_layout.tsx" \
 	--src "src/app/(tabs)/(home)/workspaces.tsx" \
 	--src "src/app/(tabs)/_layout.tsx" \
+	--src "src/app/(tabs)/activity/[[]ws[]]/[[]project[]]/[[]entry[]].tsx" \
+	--src "src/app/(tabs)/activity/[[]ws[]]/[[]project[]]/touched.tsx" \
 	--src "src/app/(tabs)/activity/_layout.tsx" \
 	--src "src/app/(tabs)/activity/index.tsx" \
 	--src "src/app/(tabs)/activity/pick.tsx" \
@@ -1530,6 +1532,7 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/node.tsx" \
 	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/period.tsx" \
 	--src "src/app/(tabs)/explore/_layout.tsx" \
+	--src "src/app/(tabs)/explore/index.tsx" \
 	--src "src/app/(tabs)/explore/pick.tsx" \
 	--src "src/app/(tabs)/pinned/[[]ws[]]/[[]project[]]/[[]cid[]].tsx" \
 	--src "src/app/(tabs)/pinned/[[]ws[]]/[[]project[]]/preview.tsx" \
@@ -1540,11 +1543,16 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/app/(tabs)/review/_layout.tsx" \
 	--src "src/app/(tabs)/review/index.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/[[]locale[]].tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/context.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/coordinates.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/languages.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/page.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/pin.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/plan.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/reviewed.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/why.tsx" \
 	--src "src/app/_layout.tsx" \
+	--src "src/app/account/index.tsx" \
 	--src "src/app/account/name.tsx" \
 	--src "src/app/review-languages.tsx" \
 	--src "src/app/server.tsx" \
@@ -1552,10 +1560,16 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/ActionBar.tsx" \
 	--src "src/components/CoAuthoredToggle.tsx" \
 	--src "src/components/CodeChip.tsx" \
+	--src "src/components/ContextCard.tsx" \
 	--src "src/components/ContextSession.tsx" \
 	--src "src/components/ContextSheet.tsx" \
+	--src "src/components/CoordinatesTreemap.tsx" \
+	--src "src/components/DecisionRow.tsx" \
+	--src "src/components/FixSheet.tsx" \
 	--src "src/components/InContextView.tsx" \
 	--src "src/components/List.tsx" \
+	--src "src/components/LivePreview.tsx" \
+	--src "src/components/OriginSheet.tsx" \
 	--src "src/components/PagesList.tsx" \
 	--src "src/components/ProjectPicker.tsx" \
 	--src "src/components/ReadingToggle.tsx" \
@@ -1569,14 +1583,34 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/UndoSnackbar.tsx" \
 	--src "src/components/UpdateBanner.tsx" \
 	--src "src/components/explore/BlockPage.tsx" \
+	--src "src/components/explore/DecisionPage.tsx" \
 	--src "src/components/explore/DocumentView.tsx" \
 	--src "src/components/explore/ExploreMap.tsx" \
+	--src "src/components/explore/LensView.tsx" \
+	--src "src/components/explore/NodeShelves.tsx" \
 	--src "src/components/explore/PinButton.tsx" \
 	--src "src/components/explore/ShareActions.tsx" \
+	--src "src/components/explore/SliceViews.tsx" \
 	--src "src/components/explore/TermPage.tsx" \
+	--src "src/components/explore/VoicePage.tsx" \
+	--src "src/components/explore/WhyRows.tsx" \
+	--src "src/components/explore/parts.tsx" \
+	--src "src/components/feed/FeedCard.tsx" \
+	--src "src/components/feed/FeedList.tsx" \
+	--src "src/components/feed/Preview.tsx" \
+	--src "src/components/feed/ReviewDecisions.tsx" \
 	--src "src/components/feed/TouchedLink.tsx" \
 	--src "src/components/home/AccountButton.tsx" \
+	--src "src/components/home/ActivityStrip.tsx" \
+	--src "src/components/home/HomeCards.tsx" \
+	--src "src/components/home/NextUpCard.tsx" \
+	--src "src/components/home/PlanCard.tsx" \
+	--src "src/components/home/ReviewMix.tsx" \
 	--src "src/components/home/parts.tsx" \
+	--src "src/components/review/ContextChangeCard.tsx" \
+	--src "src/components/review/ContextChanges.tsx" \
+	--src "src/lib/contextOrigin.ts" \
+	--src "src/lib/feed.ts" \
 	--src "src/lib/labels.ts" \
 	--src "src/lib/languages.ts"
 

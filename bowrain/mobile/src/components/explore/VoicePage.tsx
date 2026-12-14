@@ -13,7 +13,7 @@ import type {
 import { shelfOf } from "@neokapi/context-explorer/explore/model.ts";
 import type { ReactElement } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useShelfPages } from "../../lib/explore";
 import { ageLabel } from "../../lib/feed";
@@ -36,7 +36,6 @@ function SectionHeader({ title, count }: { title: string; count?: number }) {
 
 /** A rule of the voice: what it names, its value, and whether a match fails a check. */
 function RuleRow({ item, first }: { item: NavItem; first: boolean }) {
-  const { t } = useTranslation();
   const fails = item.status === "fails";
   return (
     <View
@@ -51,7 +50,7 @@ function RuleRow({ item, first }: { item: NavItem; first: boolean }) {
         <Text
           className={`text-xs font-semibold uppercase ${fails ? "text-reject" : "text-muted-foreground"}`}
         >
-          {t(fails ? "explore.voice.fails" : "explore.voice.reports")}
+          {fails ? t("Fails") : t("Reports")}
         </Text>
       </View>
       {item.text ? (
@@ -65,10 +64,9 @@ function RuleRow({ item, first }: { item: NavItem; first: boolean }) {
 
 /** A revision or a suggestion: what it changes, who recorded it and when. */
 function OperationRow({ item, first }: { item: NavItem; first: boolean }) {
-  const { t, i18n } = useTranslation();
   const meta = [
     item.actor,
-    item.at ? ageLabel(item.at, t, i18n.language) : undefined,
+    item.at ? ageLabel(item.at, activeLocale()) : undefined,
     item.document?.split("/").pop(),
   ]
     .filter(Boolean)
@@ -115,7 +113,6 @@ function ListedShelf({
   empty: string;
   row: (p: { item: NavItem; first: boolean }) => ReactElement;
 }) {
-  const { t } = useTranslation();
   const first = (shelf.offset ?? 0) + shelf.items.length;
   const pages = useShelfPages(scope, node, shelf.relation, first, shelf.total);
   const items = [...shelf.items, ...(pages.data?.pages ?? []).flatMap((p) => p.items)];
@@ -146,7 +143,9 @@ function ListedShelf({
             className="min-h-11 justify-center self-start px-5 active:opacity-70"
           >
             <Text className="text-primary text-base font-semibold">
-              {t("explore.voice.more", { count: shelf.total - items.length })}
+              {t("{count, plural, one {Show {count} more} other {Show {count} more}}", {
+                count: shelf.total - items.length,
+              })}
             </Text>
           </Pressable>
         )
@@ -165,7 +164,6 @@ function FindingRow({
   first: boolean;
   onOpen: (ref: RelationSubject) => void;
 }) {
-  const { t } = useTranslation();
   const fails = item.status === "fails";
   return (
     <Pressable
@@ -181,7 +179,9 @@ function FindingRow({
         {item.ref.id.split("/").pop() ?? item.ref.id}
       </Text>
       <Text className={`text-sm tabular-nums ${fails ? "text-reject" : "text-muted-foreground"}`}>
-        {t("explore.measure.findings", { count: item.weight ?? 0 })}
+        {t("{count, plural, one {{count} finding} other {{count} findings}}", {
+          count: item.weight ?? 0,
+        })}
       </Text>
     </Pressable>
   );
@@ -198,7 +198,6 @@ export function VoicePage({
   answer: NeighboursAnswer;
   onOpen: (ref: RelationSubject) => void;
 }) {
-  const { t } = useTranslation();
   const subject = answer.subject;
   const governs = shelfOf(answer.shelves, "governs");
   const rules = shelfOf(answer.shelves, "rules");
@@ -214,7 +213,7 @@ export function VoicePage({
       >
         <View className="flex-row items-center gap-1.5">
           <KindIcon kind="voice" />
-          <Text className="text-muted-foreground text-xs uppercase">{t("explore.kind.voice")}</Text>
+          <Text className="text-muted-foreground text-xs uppercase">Voice profile</Text>
         </View>
         <Text className="text-foreground text-2xl font-semibold">{name}</Text>
         <View className="flex-row gap-6">
@@ -222,14 +221,14 @@ export function VoicePage({
             <Text className="text-foreground text-xl font-semibold tabular-nums">
               {subject.weight ?? 0}
             </Text>
-            <Text className="text-muted-foreground text-sm">{t("explore.statBlocks")}</Text>
+            <Text className="text-muted-foreground text-sm">blocks</Text>
           </View>
           {governs ? (
             <View>
               <Text className="text-foreground text-xl font-semibold tabular-nums">
                 {governs.total}
               </Text>
-              <Text className="text-muted-foreground text-sm">{t("explore.statPlaces")}</Text>
+              <Text className="text-muted-foreground text-sm">places</Text>
             </View>
           ) : null}
         </View>
@@ -242,8 +241,8 @@ export function VoicePage({
           subject="voice"
           shelf={governs}
           onOpen={onOpen}
-          title={t("explore.voice.governs")}
-          empty={t("explore.voice.governsNone")}
+          title="Governs"
+          empty={t("Governs no place yet")}
         />
       ) : null}
       {rules ? (
@@ -251,8 +250,8 @@ export function VoicePage({
           scope={scope}
           node={node}
           shelf={rules}
-          title={t("explore.voice.rules")}
-          empty={rules.note ? t("explore.voice.notAnswered") : t("explore.voice.rulesNone")}
+          title="Rules"
+          empty={rules.note ? t("Not answered here") : t("No rules")}
           row={RuleRow}
         />
       ) : null}
@@ -261,8 +260,8 @@ export function VoicePage({
           scope={scope}
           node={node}
           shelf={findings}
-          title={t("explore.voice.findings")}
-          empty={t("explore.voice.findingsNone")}
+          title="Findings"
+          empty={t("The last checks found nothing")}
           row={(p) => <FindingRow {...p} onOpen={onOpen} />}
         />
       ) : null}
@@ -271,8 +270,8 @@ export function VoicePage({
           scope={scope}
           node={node}
           shelf={revisions}
-          title={t("explore.voice.revisions")}
-          empty={t("explore.voice.revisionsNone")}
+          title="Revisions"
+          empty={t("Not revised yet")}
           row={OperationRow}
         />
       ) : null}
@@ -281,8 +280,8 @@ export function VoicePage({
           scope={scope}
           node={node}
           shelf={suggestions}
-          title={t("explore.voice.suggestions")}
-          empty={t("explore.voice.suggestionsNone")}
+          title="Suggestions"
+          empty={t("No open suggestion")}
           row={OperationRow}
         />
       ) : null}

@@ -11,7 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { Avatar } from "../../../../../components/feed/Avatar";
@@ -50,7 +50,6 @@ function Section({
   rows: ReactNode[];
   testID?: string;
 }) {
-  const { t } = useTranslation();
   const primary = useCSSVariable("--color-primary");
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, SECTION_ROWS);
@@ -75,7 +74,7 @@ function Section({
             className="border-border flex-row items-center justify-center gap-1 border-t py-3 active:opacity-60"
           >
             <Text className="text-primary text-sm font-medium">
-              {all ? t("feed.showLess") : t("feed.detail.showAll", { count: rows.length })}
+              {all ? t("Show less") : t("Show all {count, number}", { count: rows.length })}
             </Text>
             <Ionicons
               name={all ? "chevron-up" : "chevron-down"}
@@ -91,7 +90,6 @@ function Section({
 
 /** A collection and where it sits, or how its place changed. */
 function CollectionRow({ c }: { c: FeedCollectionChange }) {
-  const { t } = useTranslation();
   const before = c.before ?? {};
   const after = c.after ?? {};
   let chips: ReactNode[];
@@ -101,7 +99,7 @@ function CollectionRow({ c }: { c: FeedCollectionChange }) {
       .filter((a) => before[a] !== after[a])
       .map((a) => (
         <Chip key={a} tone="accent">
-          {`${a}: ${before[a] ?? t("feed.detail.none")} → ${after[a] ?? t("feed.detail.none")}`}
+          {`${a}: ${before[a] ?? t("none")} → ${after[a] ?? t("none")}`}
         </Chip>
       ));
   } else {
@@ -118,7 +116,7 @@ function CollectionRow({ c }: { c: FeedCollectionChange }) {
       {chips.length > 0 ? (
         <ChipRow>{chips}</ChipRow>
       ) : (
-        <Text className="text-muted-foreground text-sm">{t("feed.detail.noCoordinates")}</Text>
+        <Text className="text-muted-foreground text-sm">No coordinates</Text>
       )}
     </View>
   );
@@ -133,7 +131,6 @@ function LanguageRow({
   added: boolean;
   onOpen?: () => void;
 }) {
-  const { i18n } = useTranslation();
   const [approve, reject, muted] = useCSSVariable([
     "--color-approve",
     "--color-reject",
@@ -152,7 +149,7 @@ function LanguageRow({
         color={String(added ? approve : reject)}
       />
       <Text className="text-foreground flex-1 text-[15px]">
-        {languageLabel(locale, i18n.language)}
+        {languageLabel(locale, activeLocale())}
       </Text>
       {onOpen ? <Ionicons name="chevron-forward" size={16} color={String(muted)} /> : null}
     </Pressable>
@@ -166,12 +163,11 @@ function RecipeChanges({
   entry: FeedEntry;
   onOpenLanguage: (locale: string) => void;
 }) {
-  const { t } = useTranslation();
   const collections = entry.diff?.collections ?? [];
   const groups: { key: FeedCollectionChange["change"]; title: string }[] = [
-    { key: "added", title: t("feed.detail.collectionsAdded") },
-    { key: "coordinates", title: t("feed.detail.collectionsMoved") },
-    { key: "removed", title: t("feed.detail.collectionsRemoved") },
+    { key: "added", title: t("Collections added") },
+    { key: "coordinates", title: t("Collections moved") },
+    { key: "removed", title: t("Collections removed") },
   ];
   const { added, removed } = targetChanges(entry);
   const settings = entry.diff?.settings ?? [];
@@ -180,7 +176,7 @@ function RecipeChanges({
       {added.length + removed.length > 0 ? (
         <Section
           testID="detail-languages"
-          title={t("feed.detail.targets")}
+          title="Target languages"
           count={added.length + removed.length}
           rows={[
             ...added.map((l) => (
@@ -207,14 +203,14 @@ function RecipeChanges({
       {settings.length > 0 ? (
         <Section
           testID="detail-settings"
-          title={t("feed.detail.settings")}
+          title="Settings"
           count={settings.length}
           rows={settings.map((s) => (
             <View key={s.name} className="gap-1 px-4 py-3">
               <Text className="text-foreground text-[15px] font-medium">{s.name}</Text>
               <ChipRow>
-                <Chip tone="removed">{s.before || t("feed.detail.none")}</Chip>
-                <Chip tone="added">{s.after || t("feed.detail.none")}</Chip>
+                <Chip tone="removed">{s.before || t("none")}</Chip>
+                <Chip tone="added">{s.after || t("none")}</Chip>
               </ChipRow>
             </View>
           ))}
@@ -225,7 +221,6 @@ function RecipeChanges({
 }
 
 export default function FeedEntryDetail() {
-  const { t, i18n } = useTranslation();
   const {
     ws,
     project,
@@ -245,12 +240,14 @@ export default function FeedEntryDetail() {
   if (!entry) {
     return (
       <View className="bg-background flex-1 items-center p-8">
-        <Text className="text-muted-foreground text-base">{t("feed.notFound")}</Text>
+        <Text className="text-muted-foreground text-base">
+          This entry is no longer in the feed.
+        </Text>
       </View>
     );
   }
 
-  const lang = i18n.language;
+  const lang = activeLocale();
   const openLanguage = (locale: string) =>
     router.push({ pathname: "/[ws]/[project]/[locale]", params: { ws, project, locale } });
   const deckLocale = deckLocaleOf(entry);
@@ -261,7 +258,7 @@ export default function FeedEntryDetail() {
   const counts = countsOf(entry).filter(
     (c) => entry.kind !== "coverage_milestone" || c.key !== "percent",
   );
-  const forName = authorByline(entry, t);
+  const forName = authorByline(entry);
   const icon = (name: "git-branch-outline" | "terminal-outline" | "location-outline") => (
     <Ionicons name={name} size={13} color={String(muted)} />
   );
@@ -272,18 +269,17 @@ export default function FeedEntryDetail() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerClassName="pt-2 pb-32"
     >
-      <Stack.Screen options={{ title: entryTitle(entry, t, lang) }} />
+      <Stack.Screen options={{ title: entryTitle(entry, lang) }} />
 
       <View testID="detail-header" className={`${CARD} gap-4`}>
         <View className="flex-row gap-3">
-          <Avatar actor={authorOf(entry)} name={actorLabel(entry, t)} size={48} />
+          <Avatar actor={authorOf(entry)} name={actorLabel(entry)} size={48} />
           <View className="min-w-0 flex-1 justify-center gap-0.5">
             <Text className="text-foreground text-[17px] leading-6">
-              <Text className="font-semibold">{actorName(entry, t)}</Text>{" "}
-              {actionOf(entry, t, lang)}
+              <Text className="font-semibold">{actorName(entry)}</Text> {actionOf(entry, lang)}
             </Text>
             <Text className="text-muted-foreground text-[13px]">
-              {[forName, date, ageLabel(entry.at, t, lang)].filter(Boolean).join(" · ")}
+              {[forName, date, ageLabel(entry.at, lang)].filter(Boolean).join(" · ")}
             </Text>
           </View>
         </View>
@@ -292,7 +288,7 @@ export default function FeedEntryDetail() {
           <ChipRow>
             {counts.map((c) => (
               <Chip key={c.key} tone="accent">
-                {countLabel(t, c)}
+                {countLabel(c, lang)}
               </Chip>
             ))}
           </ChipRow>
@@ -338,7 +334,7 @@ export default function FeedEntryDetail() {
           className="bg-primary mx-4 mt-6 min-h-[50px] flex-row items-center justify-center gap-2 rounded-2xl px-4 py-3 active:opacity-80"
         >
           <Text className="text-primary-foreground text-base font-semibold">
-            {t("feed.openDeck")}
+            Open the review deck
           </Text>
           <Ionicons name="arrow-forward" size={18} color={String(primaryForeground)} />
         </Pressable>

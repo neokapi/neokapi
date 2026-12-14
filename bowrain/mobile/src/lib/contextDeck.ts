@@ -147,30 +147,29 @@ export function contextDeckView<T extends ContextCard>(
 }
 
 /**
- * The i18n prefix of a card's action labels: a proposed translation of a term
- * and a candidate term each say what keep and reject do to them, and every
- * other card uses the plain wording.
+ * Which words a card's actions use (`contextCopy` in labels.ts): a proposed
+ * translation of a term and a candidate term each say what keep and reject do
+ * to them, and every other card uses the plain wording.
  */
-export function contextCopyPrefix(
+export function contextCopyKind(
   card: Pick<ContextCard, "kind" | "proposed"> | undefined,
-): "context.translation" | "context.candidate" | "context" {
-  if (card?.kind === "term_translation") return "context.translation";
-  if (card?.proposed) return "context.candidate";
-  return "context";
+): "translation" | "candidate" | "item" {
+  if (card?.kind === "term_translation") return "translation";
+  if (card?.proposed) return "candidate";
+  return "item";
 }
 
 /**
- * The catalog key of the sentence that says why a card offers no keep, from
+ * Why a card offers no keep (`keepRefusedText` in labels.ts words it), from
  * the reason the server sends (`keep_refused`). A server older than the
  * reason sends none; a card the reader wrote by hand still says so. Undefined
  * when the card offers a keep, or no reason is known.
  */
-export function keepRefusedKey(
+export function keepRefusedReason(
   card: Pick<ContextCard, "actions" | "keep_refused" | "own_work"> | undefined,
 ): string | undefined {
   if (!card || card.actions.includes("keep")) return undefined;
-  const reason = card.keep_refused ?? (card.own_work ? "own_work" : undefined);
-  return reason ? `context.keepRefused.${reason}` : undefined;
+  return card.keep_refused ?? (card.own_work ? "own_work" : undefined);
 }
 
 /**
@@ -181,8 +180,8 @@ export function keepRefusedKey(
 export function keepRefusedShown(
   card: Pick<ContextCard, "actions" | "keep_refused" | "own_work">,
 ): boolean {
-  const key = keepRefusedKey(card);
-  return key !== undefined && key !== "context.keepRefused.no_permission";
+  const reason = keepRefusedReason(card);
+  return reason !== undefined && reason !== "no_permission";
 }
 
 /** The refusal code a failed decision carries, or "failed" when it carries none. */
