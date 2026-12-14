@@ -16,7 +16,7 @@ import (
 // converges on push.
 func unreadStreams(ctx context.Context, rs *store.ConvergenceRunStore, projectID string) ([]string, error) {
 	now := time.Now()
-	all, err := rs.StreamsWithWork(ctx, now, now, now, 100)
+	all, err := rs.StreamsWithWork(ctx, now, now, 100)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +33,7 @@ func unreadStreams(ctx context.Context, rs *store.ConvergenceRunStore, projectID
 // take now.
 func projectsWithWork(ctx context.Context, rs *store.ConvergenceRunStore) ([]string, error) {
 	now := time.Now()
-	all, err := rs.StreamsWithWork(ctx, now, now, now, 100)
+	all, err := rs.StreamsWithWork(ctx, now, now, 100)
 	if err != nil {
 		return nil, err
 	}
@@ -102,14 +102,13 @@ func TestConvergenceStreams_Leases(t *testing.T) {
 // TestConvergenceStreams_WhatTheReconcilerTakes: marked work on an on-push
 // project, and open views, are taken in order: main first, then streams with
 // an open view, then the oldest mark. Held work, a person's work, work read by
-// a derive, a manual project's marks, a leased stream and a view a server
-// before stream leases still drives are left out.
+// a derive, a manual project's marks and a leased stream are left out.
 func TestConvergenceStreams_WhatTheReconcilerTakes(t *testing.T) {
 	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
 		be := mk(t)
 		t.Run(be.name, func(t *testing.T) {
 			ctx := context.Background()
-			for _, p := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+			for _, p := range []string{"a", "b", "c", "d", "e", "f"} {
 				be.newProject(t, p)
 			}
 			rs := store.NewConvergenceRunStore(be.db)
@@ -127,15 +126,16 @@ func TestConvergenceStreams_WhatTheReconcilerTakes(t *testing.T) {
 			mark("e", "main")
 			require.NoError(t, rs.HoldWork(ctx, "e", "main", "", []string{"x.json"}, "needs_credits"))
 			mark("f", "main")
-			require.NoError(t, rs.ReadWork(ctx, "f", "main"))
+			_, _, err := rs.ReadWork(ctx, "f", "main", 10)
+			require.NoError(t, err)
 
 			now := time.Now()
-			all, err := rs.StreamsWithWork(ctx, now, now.Add(-time.Hour), now.Add(-90*time.Second), 100)
+			all, err := rs.StreamsWithWork(ctx, now, now.Add(-time.Hour), 100)
 			require.NoError(t, err)
 			assert.Equal(t, []store.StreamCandidate{{ProjectID: "d", Stream: "feature", OpenView: true}}, all,
 				"a fresh mark waits for the change that made it to open a view")
 
-			all, err = rs.StreamsWithWork(ctx, now, now, now.Add(-90*time.Second), 100)
+			all, err = rs.StreamsWithWork(ctx, now, now, 100)
 			require.NoError(t, err)
 			assert.Equal(t, []store.StreamCandidate{
 				{ProjectID: "c", Stream: "main"},
@@ -151,24 +151,18 @@ func TestConvergenceStreams_WhatTheReconcilerTakes(t *testing.T) {
 			took, err := rs.TakeStream(ctx, "c", "main", "task-a", now.Add(90*time.Second), now)
 			require.NoError(t, err)
 			require.True(t, took)
-			// g's view is driven by a server that predates stream leases.
-			_, err = be.db.ExecContext(ctx,
-				`INSERT INTO convergence_runs (id, project_id, stream, trigger, state, created_at, owner, heartbeat_at)
-				 VALUES ('legacy', 'g', 'main', 'push', 'running', $1, 'old-task', $1)`,
-				now.UTC().Format("2006-01-02T15:04:05.000000000Z07:00"))
-			require.NoError(t, err)
 
-			all, err = rs.StreamsWithWork(ctx, now, now, now.Add(-90*time.Second), 100)
+			all, err = rs.StreamsWithWork(ctx, now, now, 100)
 			require.NoError(t, err)
 			assert.Equal(t, []store.StreamCandidate{
 				{ProjectID: "d", Stream: "feature", OpenView: true},
 				{ProjectID: "a", Stream: "feature"},
 			}, all)
 
-			// Once the old server stops renewing it, its view is adopted.
-			all, err = rs.StreamsWithWork(ctx, now.Add(5*time.Minute), now, now.Add(3*time.Minute), 100)
+			// Once the lease expires, the stream is anyone's.
+			all, err = rs.StreamsWithWork(ctx, now.Add(5*time.Minute), now, 100)
 			require.NoError(t, err)
-			assert.Contains(t, all, store.StreamCandidate{ProjectID: "g", Stream: "main", OpenView: true})
+			assert.Contains(t, all, store.StreamCandidate{ProjectID: "c", Stream: "main"})
 
 			unread, err := rs.HasUnreadWork(ctx, "a", "feature")
 			require.NoError(t, err)
@@ -180,9 +174,9 @@ func TestConvergenceStreams_WhatTheReconcilerTakes(t *testing.T) {
 	}
 }
 
-// TestConvergenceStreams_RenewView: a view's renewal reports whether it is
+// TestConvergenceStreams_ViewRunning: a view's driver learns whether it is
 // still running, and a terminal state written elsewhere is final.
-func TestConvergenceStreams_RenewView(t *testing.T) {
+func TestConvergenceStreams_ViewRunning(t *testing.T) {
 	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
 		be := mk(t)
 		t.Run(be.name, func(t *testing.T) {
@@ -195,7 +189,7 @@ func TestConvergenceStreams_RenewView(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, []string{"fr", "de"}, got.Locales, "the languages a converge-now asked for")
 
-			running, err := rs.RenewView(ctx, view.ID, time.Now())
+			running, err := rs.ViewRunning(ctx, view.ID)
 			require.NoError(t, err)
 			assert.True(t, running)
 
@@ -213,9 +207,48 @@ func TestConvergenceStreams_RenewView(t *testing.T) {
 			assert.Equal(t, store.ConvergenceRunCanceled, got.State)
 			assert.Equal(t, 0, got.Passes)
 
-			running, err = rs.RenewView(ctx, view.ID, time.Now())
+			running, err = rs.ViewRunning(ctx, view.ID)
 			require.NoError(t, err)
 			assert.False(t, running, "the driver sees the cancel on its next renewal")
+		})
+	}
+}
+
+// TestConvergenceStreams_FullPass: a stream no view has derived whole is due
+// a full pass, and a recorded pass holds until it is older than the cutoff.
+func TestConvergenceStreams_FullPass(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			be.newProject(t, "proj-1")
+			rs := store.NewConvergenceRunStore(be.db)
+			now := time.Now()
+
+			due, err := rs.FullPassDue(ctx, "proj-1", "main", now.Add(-time.Hour))
+			require.NoError(t, err)
+			assert.True(t, due, "no view has worked the stream")
+
+			// A leased stream with no pass recorded is due too.
+			took, err := rs.TakeStream(ctx, "proj-1", "main", "task-a", now.Add(time.Minute), now)
+			require.NoError(t, err)
+			require.True(t, took)
+			due, err = rs.FullPassDue(ctx, "proj-1", "main", now.Add(-time.Hour))
+			require.NoError(t, err)
+			assert.True(t, due)
+
+			require.NoError(t, rs.RecordFullPass(ctx, "proj-1", "", now))
+			due, err = rs.FullPassDue(ctx, "proj-1", "main", now.Add(-time.Hour))
+			require.NoError(t, err)
+			assert.False(t, due, "a pass within the hour")
+			due, err = rs.FullPassDue(ctx, "proj-1", "main", now.Add(time.Second))
+			require.NoError(t, err)
+			assert.True(t, due, "a pass older than the cutoff")
+
+			// Recording a pass leaves the lease as it is.
+			renewed, err := rs.RenewStream(ctx, "proj-1", "main", "task-a", now.Add(time.Minute))
+			require.NoError(t, err)
+			assert.True(t, renewed)
 		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -109,6 +110,9 @@ type convergenceOrchestrator struct {
 	runLease          time.Duration
 	// markSettle is how old a mark must be before the reconciler takes it.
 	markSettle time.Duration
+	// fullPassEvery is how long a stream goes without a view that derives
+	// the whole of it (convergence_scope.go).
+	fullPassEvery time.Duration
 
 	// The reconciler (convergence_reconciler.go). stopReconciler ends its
 	// loop and the views it drives, and reconcilerDone closes when the loop
@@ -158,6 +162,7 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		heartbeatInterval: runHeartbeatInterval,
 		runLease:          runLeaseTTL,
 		markSettle:        markSettleAge,
+		fullPassEvery:     fullPassEvery,
 		reconcileEvery:    reconcileInterval,
 		nudges:            make(chan struct{}, 1),
 		working:           map[streamKey]bool{},
@@ -436,13 +441,18 @@ func (o *convergenceOrchestrator) awaitPushApplies(ctx context.Context, run *bst
 // row so the UI can render "N segments need source review" without a second
 // round-trip. A settlement error is non-fatal: the run degrades to the
 // `translate_after: none` behavior rather than failing on a source-check hiccup.
-func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bstore.ConvergenceRun, emit *convergence.Emitter) settleResult {
+//
+// A view settles the items it derives (items), or the whole stream (all).
+func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bstore.ConvergenceRun, emit *convergence.Emitter, items []string, all bool) settleResult {
+	if !all && len(items) == 0 {
+		return settleResult{Level: model.TranslateAfterNone}
+	}
 	// Announce the phase BEFORE the work: first-run settlement over a large
 	// corpus reads and rewrites every source block, which can take tens of
 	// minutes, and a run whose current_stage stays empty for that long is
 	// indistinguishable from a dead one. The level is resolved up front only to
 	// keep an opted-out project event-free.
-	if cs := o.server.ContentStore; cs != nil {
+	if cs := o.server.ContentStore; cs != nil && all {
 		if proj, perr := cs.GetProject(ctx, run.ProjectID); perr == nil && translateAfterFor(proj) != model.TranslateAfterNone {
 			emit.Emit(convergence.Event{
 				Type:    convergence.EventLog,
@@ -452,7 +462,15 @@ func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bsto
 		}
 	}
 	settleStart := time.Now()
-	res, err := o.settleSource(ctx, run.ProjectID, run.Stream)
+	var (
+		res settleResult
+		err error
+	)
+	if all {
+		res, err = o.settleSource(ctx, run.ProjectID, run.Stream)
+	} else {
+		res, err = o.settleItems(ctx, run.ProjectID, run.Stream, items)
+	}
 	if d := time.Since(settleStart); d > 30*time.Second {
 		slog.Info("convergence: source settlement finished", "run", run.ID, "duration", d.Round(time.Second),
 			"total", res.Total, "settled", res.Settled, "blocked", res.BlockedOnSource)
@@ -464,14 +482,22 @@ func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bsto
 	if res.Level == model.TranslateAfterNone {
 		return res // opt-out: no settle event, no hold
 	}
-	run.BlockedOnSource = res.BlockedOnSource
+	message := fmt.Sprintf("Settled source: %d block(s) checked, %d below translate_after %q.",
+		res.Total, res.BlockedOnSource, res.Level)
+	if all {
+		run.BlockedOnSource = res.BlockedOnSource
+	} else {
+		// A view settles the items it derives as it reads them.
+		run.BlockedOnSource += res.BlockedOnSource
+		message = fmt.Sprintf("Settled the source of %d item(s): %d block(s) checked, %d below translate_after %q.",
+			len(items), res.Total, res.BlockedOnSource, res.Level)
+	}
 	emit.Emit(convergence.Event{
 		Type:            convergence.EventLog,
 		Stage:           convergence.StageSettleSource,
 		SettledSource:   res.Settled,
 		BlockedOnSource: res.BlockedOnSource,
-		Message: fmt.Sprintf("Settled source: %d block(s) checked, %d below translate_after %q.",
-			res.Total, res.BlockedOnSource, res.Level),
+		Message:         message,
 	})
 	return res
 }
@@ -534,7 +560,13 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		}
 	})
 
-	// Source-first phase (epic 019): settle the source ONCE before any target
+	// The view derives the items its stream's needs-work rows name, or the
+	// whole stream (convergence_scope.go). The derive and production read
+	// that from ctx.
+	vw := o.newViewWork(ctx, run.ProjectID, run.Stream)
+	ctx = withViewWork(ctx, vw)
+
+	// Source-first phase (epic 019): settle the source before any target
 	// locale is produced, stamp each block's source status, and record how many
 	// blocks are held below the translate_after level. The hold itself is enforced per block in
 	// produceFunc (a partially-ready item translates only its ready blocks) and
@@ -542,12 +574,15 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// producible. Settlement is a no-op when the block store is absent (the
 	// in-memory driveWith tests) or the level is `none`.
 	o.awaitPushApplies(ctx, run, emit)
-	o.runSettleSource(ctx, run, emit)
+	items, all := vw.read(ctx)
+	o.runSettleSource(ctx, run, emit, items, all)
 
-	// Each derive reads every mark made before it began.
+	// Each derive reads every mark made before it began, and settles the
+	// source of the items it adds.
 	derive := funcs.Derive
 	funcs.Derive = func(ctx context.Context) (convergence.PassState, error) {
-		o.readWork(ctx, run)
+		items, all := vw.read(ctx)
+		o.runSettleSource(ctx, run, emit, items, all)
 		return derive(ctx)
 	}
 
@@ -691,10 +726,11 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// announce the gates whose result changed, whatever state the run ended in.
 	o.server.announceShipGatesForProject(context.WithoutCancel(ctx), run.ProjectID, run.Stream)
 
-	// The run answered the work it read. A mark made after its last derive
-	// stays unread, and the reconciler takes the stream again for it. Held
-	// work stays for its release.
-	o.clearReadWork(context.WithoutCancel(ctx), run)
+	// The view answered the work its last derive found current. Work still
+	// owed stays for the stream's next view, and a mark made after the last
+	// derive stays unread, so the reconciler takes the stream again for it.
+	// Held work stays for its release.
+	vw.finish(context.WithoutCancel(ctx))
 
 	// A run whose work the platform's AI outage held announces nothing:
 	// announcing it would put the platform's outage in the workspace's
@@ -791,9 +827,12 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 
 		// The locales this derive is answering for.
 		var locales []model.LocaleID
+		allLocales := true
 		for _, loc := range proj.TargetLanguages {
 			if len(filter) == 0 || filter[string(loc)] {
 				locales = append(locales, loc)
+			} else {
+				allLocales = false
 			}
 		}
 
@@ -834,6 +873,16 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		// lacks, but their targets are a person's to check.
 		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis)
 
+		// A view of some items derives those items alone. Blocks stored
+		// without an item are seen only by a whole-stream derive.
+		vw := viewWorkFrom(ctx)
+		if !wholeOrNil(vw) {
+			if stats.TranslatableBlocks > 0 {
+				return o.deriveItems(ctx, projectID, stream, vw, stats, basis, needsPerson, locales, allLocales)
+			}
+			vw.makeWhole()
+		}
+
 		// Resolve each locale's totals, then check only the fully covered ones,
 		// a check pass is pointless below full coverage, the locale is pending
 		// regardless.
@@ -865,10 +914,11 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				toCheck = append(toCheck, loc)
 			}
 		}
-		failingByLocale, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, needsPerson.skip)
+		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, needsPerson.skip)
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
+		failingByLocale := failing.byLocale
 
 		var pending []string
 		produced := 0
@@ -894,6 +944,10 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				pending = append(pending, l)
 			}
 		}
+		if vw != nil {
+			owed, unnamed := owedItems(pending, stats, basis, failing.byItem)
+			vw.derivedAs(true, localeNames(locales), allLocales, owed, unnamed)
+		}
 		return convergence.PassState{
 			Pending:       pending,
 			Produced:      produced,
@@ -901,6 +955,164 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			UnitTotals:    unitTotals,
 		}, nil
 	}
+}
+
+// localeNames spells locales as strings.
+func localeNames(locales []model.LocaleID) []string {
+	out := make([]string, 0, len(locales))
+	for _, loc := range locales {
+		out = append(out, string(loc))
+	}
+	return out
+}
+
+// owedItems names the items a whole-stream derive found owing work in each
+// pending language: a target missing, owed a draft, or failing a check. A
+// pending language whose shortfall no item accounts for (blocks stored
+// without an item) is reported as unnamed.
+func owedItems(pending []string, stats *platstore.TranslationDashboardStats, basis basisRollup, failingByItem map[model.LocaleID]map[string]int) (map[string]map[string]bool, bool) {
+	owed := map[string]map[string]bool{}
+	unnamed := false
+	for _, l := range pending {
+		named := false
+		for _, it := range stats.ItemStats {
+			for _, ls := range it.Locales {
+				if ls.Locale != l {
+					continue
+				}
+				translated := ls.TranslatedBlocks - basis.forItem(it.ItemName, l).owed()
+				if translated < ls.TotalBlocks || failingByItem[model.LocaleID(l)][it.ItemName] > 0 {
+					if owed[l] == nil {
+						owed[l] = map[string]bool{}
+					}
+					owed[l][it.ItemName] = true
+					named = true
+				}
+			}
+		}
+		if !named {
+			unnamed = true
+		}
+	}
+	return owed, unnamed
+}
+
+// deriveItems is the derive of a view that derives some items: each item's
+// coverage in each language its rows name, then the checks over the items a
+// language covers. A language none of the items names is not reported.
+func (o *convergenceOrchestrator) deriveItems(
+	ctx context.Context,
+	projectID, stream string,
+	vw *viewWork,
+	stats *platstore.TranslationDashboardStats,
+	basis basisRollup,
+	needsPerson needsPersonSet,
+	locales []model.LocaleID,
+	allLocales bool,
+) (convergence.PassState, error) {
+	type itemLocale struct{ total, translated int }
+	byItem := map[string]map[string]platstore.LocaleTranslationStats{}
+	for _, it := range stats.ItemStats {
+		for _, ls := range it.Locales {
+			if byItem[it.ItemName] == nil {
+				byItem[it.ItemName] = map[string]platstore.LocaleTranslationStats{}
+			}
+			byItem[it.ItemName][ls.Locale] = ls
+		}
+	}
+
+	owed := map[string]map[string]bool{}
+	addOwed := func(item, l string) {
+		if owed[l] == nil {
+			owed[l] = map[string]bool{}
+		}
+		owed[l][item] = true
+	}
+	counts := map[string]map[string]itemLocale{} // locale → item → counts
+	toCheck := map[string][]model.LocaleID{}     // item → covered locales to check
+	for _, loc := range locales {
+		l := string(loc)
+		for _, item := range vw.items(l) {
+			ls, ok := byItem[item][l]
+			if !ok {
+				continue // no translatable block in the language: nothing owed
+			}
+			c := itemLocale{total: ls.TotalBlocks, translated: max(ls.TranslatedBlocks-basis.forItem(item, l).owed(), 0)}
+			if counts[l] == nil {
+				counts[l] = map[string]itemLocale{}
+			}
+			counts[l][item] = c
+			if c.translated < c.total {
+				addOwed(item, l)
+				continue
+			}
+			if !needsPerson.skip(item, loc) {
+				toCheck[item] = append(toCheck[item], loc)
+			}
+		}
+	}
+
+	// The checks, one item's blocks at a time.
+	failing := map[string]map[string]int{} // locale → item → failing blocks
+	items := make([]string, 0, len(toCheck))
+	for item := range toCheck {
+		items = append(items, item)
+	}
+	slices.Sort(items)
+	for _, item := range items {
+		err := platstore.EachBlockBatch(ctx, o.server.ContentStore,
+			platstore.BlockQuery{ProjectID: projectID, Stream: runStream(stream), ItemName: item},
+			platstore.DefaultBlockBatch,
+			func(batch []*venue.StoredBlock) error {
+				for _, sb := range batch {
+					if sb == nil || sb.Block == nil || !sb.Block.Translatable {
+						continue
+					}
+					for _, loc := range toCheck[item] {
+						if blockFailsChecks(ctx, sb.Block, loc) {
+							l := string(loc)
+							if failing[l] == nil {
+								failing[l] = map[string]int{}
+							}
+							failing[l][item]++
+						}
+					}
+				}
+				return nil
+			})
+		if err != nil {
+			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
+		}
+	}
+
+	var pending []string
+	produced, failingTotal := 0, 0
+	unitTotals := map[string]int{}
+	for _, loc := range locales {
+		l := string(loc)
+		if len(counts[l]) == 0 {
+			continue
+		}
+		for item, c := range counts[l] {
+			unitTotals[l] += c.total
+			f := failing[l][item]
+			failingTotal += f
+			produced += max(c.translated-f, 0)
+			if f > 0 {
+				addOwed(item, l)
+			}
+		}
+		if len(owed[l]) > 0 {
+			pending = append(pending, l)
+		}
+	}
+	vw.derivedAs(false, localeNames(locales), allLocales, owed, false)
+	return convergence.PassState{
+		Pending:       pending,
+		Produced:      produced,
+		FailingChecks: failingTotal,
+		UnitTotals:    unitTotals,
+	}, nil
 }
 
 // coverageCounts is one locale's block-derived coverage: how many blocks are
@@ -966,25 +1178,28 @@ func blockCoverage(
 // gate must demote. At full coverage every translatable block has a target for
 // the locale, so the check tool always reads a real translation.
 //
-// Batched, and every locale answered in the one walk: a count per locale is all
-// that outlives a batch.
+// Batched, and every locale answered in the one walk: the counts per locale and
+// per item are all that outlives a batch.
 func countFailingBlocks(
 	ctx context.Context,
 	cs platstore.ContentStore,
 	projectID, stream string,
 	locales []model.LocaleID,
 	excluded func(item string, loc model.LocaleID) bool,
-) (map[model.LocaleID]int, error) {
-	out := make(map[model.LocaleID]int, len(locales))
+) (failingCounts, error) {
+	out := failingCounts{
+		byLocale: make(map[model.LocaleID]int, len(locales)),
+		byItem:   map[model.LocaleID]map[string]int{},
+	}
 	if len(locales) == 0 {
 		return out, nil
 	}
 	for _, loc := range locales {
-		out[loc] = 0
+		out.byLocale[loc] = 0
 	}
 	skip, err := sourceOnlyItems(ctx, cs, projectID, stream)
 	if err != nil {
-		return nil, err
+		return failingCounts{}, err
 	}
 	err = platstore.EachBlockBatch(ctx, cs,
 		platstore.BlockQuery{ProjectID: projectID, Stream: stream},
@@ -999,16 +1214,26 @@ func countFailingBlocks(
 						continue
 					}
 					if blockFailsChecks(ctx, sb.Block, loc) {
-						out[loc]++
+						out.byLocale[loc]++
+						if out.byItem[loc] == nil {
+							out.byItem[loc] = map[string]int{}
+						}
+						out.byItem[loc][sb.ItemName]++
 					}
 				}
 			}
 			return nil
 		})
 	if err != nil {
-		return nil, err
+		return failingCounts{}, err
 	}
 	return out, nil
+}
+
+// failingCounts is how many blocks fail the checks, per locale and per item.
+type failingCounts struct {
+	byLocale map[model.LocaleID]int
+	byItem   map[model.LocaleID]map[string]int
 }
 
 // produceFunc builds the server venue's Produce: enqueue the missing-block
@@ -1047,6 +1272,10 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 		// An item that needs a person in this language gets no job.
 		itemNames = o.withoutNeedsPerson(ctx, projectID, stream, locale, itemNames)
+		// A view of some items drafts those items alone.
+		if vw := viewWorkFrom(ctx); !wholeOrNil(vw) {
+			itemNames = slices.DeleteFunc(itemNames, func(name string) bool { return !vw.covers(name, locale) })
+		}
 		if len(itemNames) == 0 {
 			return convergence.PassProduction{}, nil
 		}
@@ -1183,11 +1412,25 @@ func reconcileSplit(total, viaMemory int) (tm, ai int) {
 }
 
 // localeTranslatedBlocks returns the current translated-block count for a
-// locale from the lightweight dashboard stats (0 on error).
+// locale: of the whole stream, or of the items a view derives.
 func (o *convergenceOrchestrator) localeTranslatedBlocks(ctx context.Context, proj *platstore.Project, stream, locale string) int {
 	stats, err := editorGetDashboardStats(ctx, o.server.ContentStore, proj, runStream(stream))
 	if err != nil {
 		return 0
+	}
+	if vw := viewWorkFrom(ctx); !wholeOrNil(vw) {
+		n := 0
+		for _, it := range stats.ItemStats {
+			if !vw.covers(it.ItemName, locale) {
+				continue
+			}
+			for _, ls := range it.Locales {
+				if ls.Locale == locale {
+					n += ls.TranslatedBlocks
+				}
+			}
+		}
+		return n
 	}
 	for _, ls := range stats.LocaleStats {
 		if ls.Locale == locale {

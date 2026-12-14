@@ -447,11 +447,9 @@ convergence_runs.current_stage text NOT NULL DEFAULT ''::text
 convergence_runs.error text NOT NULL DEFAULT ''::text
 convergence_runs.failing_checks integer NOT NULL DEFAULT 0
 convergence_runs.finished_at text NOT NULL DEFAULT ''::text
-convergence_runs.heartbeat_at text NOT NULL DEFAULT ''::text
 convergence_runs.id text NOT NULL
 convergence_runs.last_activity text NOT NULL DEFAULT ''::text
 convergence_runs.locales text NOT NULL DEFAULT ''::text
-convergence_runs.owner text NOT NULL DEFAULT ''::text
 convergence_runs.passes integer NOT NULL DEFAULT 0
 convergence_runs.project_id text NOT NULL
 convergence_runs.stall_reason text NOT NULL DEFAULT ''::text
@@ -459,6 +457,7 @@ convergence_runs.standing text NOT NULL DEFAULT '{}'::text
 convergence_runs.state text NOT NULL DEFAULT 'running'::text
 convergence_runs.stream text NOT NULL DEFAULT ''::text
 convergence_runs.trigger text NOT NULL DEFAULT 'manual'::text
+convergence_streams.full_pass_at text NOT NULL DEFAULT ''::text
 convergence_streams.last_active_at text NOT NULL DEFAULT ''::text
 convergence_streams.lease_owner text NOT NULL DEFAULT ''::text
 convergence_streams.lease_until text NOT NULL DEFAULT ''::text
@@ -1237,7 +1236,6 @@ translation_jobs.project_id text NOT NULL
 translation_jobs.provider_config_id text NOT NULL DEFAULT ''::text
 translation_jobs.push_id text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_block text NOT NULL DEFAULT ''::text
-translation_jobs.run_id text NOT NULL DEFAULT ''::text
 translation_jobs.status text NOT NULL DEFAULT 'queued'::text
 translation_jobs.step_id text NOT NULL DEFAULT ''::text
 translation_jobs.stream text NOT NULL DEFAULT ''::text

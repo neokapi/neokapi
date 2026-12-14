@@ -42,7 +42,7 @@ func TestSettleSource_ABranchRunSettlesItsOwnStream(t *testing.T) {
 	o := s.convergence
 
 	run := &bstore.ConvergenceRun{ID: "run-branch", ProjectID: projectID, Stream: branch}
-	res := o.runSettleSource(t.Context(), run, convergence.NewEmitter(nil))
+	res := o.runSettleSource(t.Context(), run, convergence.NewEmitter(nil), nil, true)
 	assert.Equal(t, 1, res.Total, "the run settles the branch's one source block")
 	assert.Zero(t, res.BlockedOnSource, "the branch's source clears the gate")
 	assert.Zero(t, run.BlockedOnSource)
@@ -64,7 +64,7 @@ func TestSettleSource_ABranchRunSettlesItsOwnStream(t *testing.T) {
 
 	// Main, settled by a run of its own, holds its unsettled source.
 	mainRun := &bstore.ConvergenceRun{ID: "run-main", ProjectID: projectID, Stream: "main"}
-	res = o.runSettleSource(t.Context(), mainRun, convergence.NewEmitter(nil))
+	res = o.runSettleSource(t.Context(), mainRun, convergence.NewEmitter(nil), nil, true)
 	assert.Equal(t, 1, res.Total)
 	assert.Equal(t, 1, res.BlockedOnSource, "main's blank source is held")
 	producible, held, err = o.gateItemsBySource(t.Context(), projectID, "main", []string{"held.json"})

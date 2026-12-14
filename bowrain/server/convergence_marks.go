@@ -10,10 +10,10 @@ import (
 
 // A change that needs machine work marks the needs-work set (markWork). The
 // reconciler takes a stream with marks no derive has read, when its project
-// converges on push (convergence_reconciler.go). Each derive reads the
-// stream's marks (readWork), and a run that ends clears what it read
-// (clearReadWork); a mark made after its last derive makes the stream a
-// candidate again.
+// converges on push (convergence_reconciler.go). Each derive of a view reads
+// the stream's marks, and a view that ends clears the work it found current
+// (convergence_scope.go); a mark made after its last derive makes the stream
+// a candidate again.
 
 // markWork marks the needs-work set of the project's stream. A failure is
 // logged: the change still opens or joins a view where it asks for one.
@@ -50,28 +50,4 @@ func pushWork(data map[string]string) []bstore.WorkMark {
 		return []bstore.WorkMark{{Kind: bstore.WorkDraft, Source: true}}
 	}
 	return marks
-}
-
-// readWork records that the run is about to derive its stream.
-func (o *convergenceOrchestrator) readWork(ctx context.Context, run *bstore.ConvergenceRun) {
-	store := o.server.ConvergenceRunStore
-	if store == nil {
-		return
-	}
-	if err := store.ReadWork(ctx, run.ProjectID, runStream(run.Stream)); err != nil {
-		slog.WarnContext(ctx, "convergence: reading the needs-work set failed", "run", run.ID, "error", err)
-	}
-}
-
-// clearReadWork deletes the work the run read and no mark has changed since.
-// A failure leaves the rows read: the next run of the stream reads and clears
-// them.
-func (o *convergenceOrchestrator) clearReadWork(ctx context.Context, run *bstore.ConvergenceRun) {
-	store := o.server.ConvergenceRunStore
-	if store == nil {
-		return
-	}
-	if err := store.ClearReadWork(ctx, run.ProjectID, runStream(run.Stream)); err != nil {
-		slog.WarnContext(ctx, "convergence: clearing the work a run read failed", "run", run.ID, "error", err)
-	}
 }

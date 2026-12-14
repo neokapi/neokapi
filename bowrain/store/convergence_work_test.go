@@ -45,7 +45,7 @@ func TestConvergenceWork_DraftAttempts(t *testing.T) {
 			streams, err := unreadStreams(ctx, rs, "proj-1")
 			require.NoError(t, err)
 			assert.Empty(t, streams, "a draft is no mark")
-			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
+			clearRead(t, rs, "proj-1", "main")
 			assert.Equal(t, 2, scope().Attempts, "a run's clear keeps the count")
 			attempt(0, false)
 			assert.Equal(t, 0, scope().Attempts)
@@ -56,7 +56,7 @@ func TestConvergenceWork_DraftAttempts(t *testing.T) {
 			assert.Equal(t, store.WorkNeedsPerson, attempt(0, true))
 			assert.Equal(t, store.DraftScope{State: store.WorkNeedsPerson, Attempts: 3}, scope())
 			assert.Empty(t, attempt(0, true), "a row that needs a person counts nothing more")
-			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
+			clearRead(t, rs, "proj-1", "main")
 			left, err := rs.NeedsPerson(ctx, "proj-1", "main")
 			require.NoError(t, err)
 			assert.Equal(t, map[string]map[string]bool{"fr": {"a.json": true}}, left, "a run's clear keeps it")
@@ -84,4 +84,20 @@ func TestConvergenceWork_DraftAttempts(t *testing.T) {
 			assert.Empty(t, left)
 		})
 	}
+}
+
+// readWork reads the stream's needs-work rows, as a view's derive does.
+func readWork(t *testing.T, rs *store.ConvergenceRunStore, project, stream string) []store.WorkRow {
+	t.Helper()
+	rows, _, err := rs.ReadWork(t.Context(), project, stream, 1000)
+	require.NoError(t, err)
+	return rows
+}
+
+// clearRead clears every row a view reads, as a view whose last derive found
+// all of them current does.
+func clearRead(t *testing.T, rs *store.ConvergenceRunStore, project, stream string) {
+	t.Helper()
+	_, err := rs.ClearWork(t.Context(), project, stream, readWork(t, rs, project, stream))
+	require.NoError(t, err)
 }

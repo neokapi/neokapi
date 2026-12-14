@@ -89,6 +89,11 @@
       "description": "the convergence run a translation job was queued for",
       "identity": "c5b55d77d6219bd1545cfbb523ce7811",
       "names": ["the convergence run a translation job was queued for"]
+    },
+    "18": {
+      "description": "drop the convergence run of a translation job",
+      "identity": "bfa4e94b52666c331caa2a39cb754cc0",
+      "names": ["drop the convergence run of a translation job"]
     }
   },
   "knowledge_schema_migrations": {
@@ -378,6 +383,11 @@
       "description": "convergence stream leases",
       "identity": "1e913228a278ebc1a63f456039bc45dd",
       "names": ["convergence stream leases"]
+    },
+    "62": {
+      "description": "convergence stream full passes; drop the run heartbeat",
+      "identity": "52169a40100c88622cf81715730ebff3",
+      "names": ["convergence stream full passes; drop the run heartbeat"]
     },
     "7": {
       "description": "source-first convergence: blocked-on-source count on a run",
@@ -722,6 +732,11 @@
       "description": "convergence stream leases",
       "identity": "72a60fe795e7b67278f86f1af74fea2e",
       "names": ["convergence stream leases"]
+    },
+    "90": {
+      "description": "convergence stream full passes; drop the run heartbeat",
+      "identity": "e2b32970ce862b6e5073d57cc8837e22",
+      "names": ["convergence stream full passes; drop the run heartbeat"]
     }
   },
   "tb_schema_migrations": {

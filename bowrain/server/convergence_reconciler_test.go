@@ -39,7 +39,7 @@ func blockingFuncs(started chan<- struct{}) convergence.LoopFuncs {
 // marked work now.
 func unreadStreams(ctx context.Context, rs *bstore.ConvergenceRunStore, projectID string) ([]string, error) {
 	now := time.Now()
-	all, err := rs.StreamsWithWork(ctx, now, now, now, 100)
+	all, err := rs.StreamsWithWork(ctx, now, now, 100)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +203,7 @@ func TestReconciler_MarkedWorkOpensAViewMainFirst(t *testing.T) {
 
 	// The views answered the marks: the reconciler has nothing left to take.
 	future := time.Now().Add(time.Hour)
-	left, err := h.runs.StreamsWithWork(ctx, time.Now(), future, time.Now(), 100)
+	left, err := h.runs.StreamsWithWork(ctx, time.Now(), future, 100)
 	require.NoError(t, err)
 	for _, c := range left {
 		assert.NotEqual(t, p, c.ProjectID, "stream %s still has work", c.Stream)

@@ -1,0 +1,315 @@
+package server
+
+import (
+	"cmp"
+	"context"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+)
+
+// What a view derives (#4398). A view of a stream settles, derives and checks
+// the items its needs-work rows name, in the languages they name, and drafts
+// those alone. It derives the whole stream instead when:
+//
+//   - a row names every item (a forge ingest, a review queue emptying, the
+//     deploy's seed);
+//   - the stream has more rows than maxScopeRows;
+//   - the stream has no rows at all (a converge-now with nothing marked);
+//   - no view of the stream has derived the whole of it for fullPassEvery.
+//     This is the slow safety net for work no mark names: a lost mark, or a
+//     change that marks nothing.
+//
+// A view that ends deletes the rows its last derive found current. An item
+// and language still owed keeps its row, read, so the next view of the
+// stream derives it again; a whole-stream derive writes a row for each item
+// and language it found owed (bstore.RecordOwedWork). Owed work it cannot
+// name by item, or more of it than maxScopeRows, keeps a row that names
+// every item, so the stream's views stay whole until it converges.
+
+const (
+	// maxScopeRows is the most rows of the needs-work set a view derives item
+	// by item.
+	maxScopeRows = 1000
+	// fullPassEvery is how long a stream goes without a view that derives
+	// the whole of it.
+	fullPassEvery = 6 * time.Hour
+)
+
+// workKey names one row of the needs-work set: an item and a language.
+type workKey struct{ item, locale string }
+
+// viewWork is what one view derives, and what its last derive found.
+type viewWork struct {
+	o         *convergenceOrchestrator
+	projectID string
+	stream    string
+
+	mu sync.Mutex
+	// full says the view derives the whole stream. Once whole, a view stays
+	// whole.
+	full bool
+	// rows are the needs-work rows the view has read, at the generation
+	// read last.
+	rows map[workKey]bstore.WorkRow
+	// settled are the items the view has settled the source of; settledAll
+	// says it settled the whole stream.
+	settled    map[string]bool
+	settledAll bool
+
+	// The last derive's answer. derived says there was one; allLocales says
+	// it answered for every target language of the project; locales are the
+	// languages it answered for; owed the items it found owing work, by
+	// language; unnamed says it found owed work no item names; derivedFull
+	// says it derived the whole stream.
+	derived     bool
+	derivedFull bool
+	allLocales  bool
+	locales     map[string]bool
+	owed        map[string]map[string]bool
+	unnamed     bool
+}
+
+type viewWorkKey struct{}
+
+// withViewWork carries the view's work to the derive and production the loop
+// calls.
+func withViewWork(ctx context.Context, vw *viewWork) context.Context {
+	return context.WithValue(ctx, viewWorkKey{}, vw)
+}
+
+// viewWorkFrom returns the view's work, or nil outside a view: a derive or a
+// production called on its own works the whole stream.
+func viewWorkFrom(ctx context.Context) *viewWork {
+	vw, _ := ctx.Value(viewWorkKey{}).(*viewWork)
+	return vw
+}
+
+// newViewWork starts the work of a view of the stream. A store that cannot say
+// when the stream last had a whole pass gives it one.
+func (o *convergenceOrchestrator) newViewWork(ctx context.Context, projectID, stream string) *viewWork {
+	vw := &viewWork{
+		o: o, projectID: projectID, stream: runStream(stream),
+		rows: map[workKey]bstore.WorkRow{}, settled: map[string]bool{},
+	}
+	runs := o.server.ConvergenceRunStore
+	if runs == nil {
+		vw.full = true
+		return vw
+	}
+	due, err := runs.FullPassDue(ctx, projectID, vw.stream, time.Now().Add(-o.fullPassEvery))
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: reading a stream's last full pass failed; deriving the whole stream",
+			"project", projectID, "stream", vw.stream, "error", err)
+		due = true
+	}
+	vw.full = due
+	return vw
+}
+
+// read reads the stream's needs-work rows before a derive, and returns the
+// items to settle before it: nil with all set when the view derives the whole
+// stream and has not settled it yet.
+func (vw *viewWork) read(ctx context.Context) (items []string, all bool) {
+	runs := vw.o.server.ConvergenceRunStore
+	var (
+		rows []bstore.WorkRow
+		more bool
+		err  error
+	)
+	if runs != nil {
+		rows, more, err = runs.ReadWork(ctx, vw.projectID, vw.stream, maxScopeRows)
+		if err != nil {
+			slog.WarnContext(ctx, "convergence: reading the needs-work set failed; deriving the whole stream",
+				"project", vw.projectID, "stream", vw.stream, "error", err)
+		}
+	}
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	if err != nil || more || (len(rows) == 0 && len(vw.rows) == 0) {
+		vw.full = true
+	}
+	for _, r := range rows {
+		vw.rows[workKey{r.Item, r.Locale}] = r
+		if r.Item == "" {
+			vw.full = true
+		}
+	}
+	if vw.full {
+		if vw.settledAll {
+			return nil, false
+		}
+		vw.settledAll = true
+		return nil, true
+	}
+	for k := range vw.rows {
+		if !vw.settled[k.item] {
+			vw.settled[k.item] = true
+			items = append(items, k.item)
+		}
+	}
+	slices.Sort(items)
+	return items, false
+}
+
+// whole reports whether the view derives the whole stream.
+func (vw *viewWork) whole() bool {
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	return vw.full
+}
+
+// makeWhole makes the view derive the whole stream from its next settle on.
+func (vw *viewWork) makeWhole() {
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	vw.full = true
+}
+
+// wholeOrNil reports whether a derive or production with vw works the whole
+// stream: outside a view it does.
+func wholeOrNil(vw *viewWork) bool { return vw == nil || vw.whole() }
+
+// items returns the items the view derives in the language, sorted.
+func (vw *viewWork) items(locale string) []string {
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	seen := map[string]bool{}
+	var out []string
+	for k := range vw.rows {
+		if (k.locale == "" || k.locale == locale) && !seen[k.item] {
+			seen[k.item] = true
+			out = append(out, k.item)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// covers reports whether the view derives the item in the language.
+func (vw *viewWork) covers(item, locale string) bool {
+	if wholeOrNil(vw) {
+		return true
+	}
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	_, one := vw.rows[workKey{item, locale}]
+	_, every := vw.rows[workKey{item, ""}]
+	return one || every
+}
+
+// derivedAs records a derive's answer: the languages it answered for, whether
+// those are all the project's, the items it found owing work by language, and
+// whether it found owed work no item names.
+func (vw *viewWork) derivedAs(full bool, locales []string, allLocales bool, owed map[string]map[string]bool, unnamed bool) {
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	vw.derived = true
+	vw.derivedFull = full
+	vw.allLocales = allLocales
+	vw.locales = map[string]bool{}
+	for _, l := range locales {
+		vw.locales[l] = true
+	}
+	vw.owed = owed
+	vw.unnamed = unnamed
+}
+
+// finish settles the needs-work set when the view ends: it deletes the rows
+// the last derive found current, writes a read row for each item and language
+// a whole-stream derive found owed, and records a whole-stream derive's time.
+func (vw *viewWork) finish(ctx context.Context) {
+	runs := vw.o.server.ConvergenceRunStore
+	if runs == nil {
+		return
+	}
+	vw.mu.Lock()
+	if !vw.derived {
+		vw.mu.Unlock()
+		return
+	}
+	answered, owed := vw.settle()
+	full := vw.derivedFull
+	vw.mu.Unlock()
+
+	if err := runs.RecordOwedWork(ctx, vw.projectID, vw.stream, owed); err != nil {
+		slog.WarnContext(ctx, "convergence: recording owed work failed",
+			"project", vw.projectID, "stream", vw.stream, "error", err)
+		// Nothing a whole-stream row covered is cleared without its owed
+		// rows: the stream stays whole.
+		answered = slices.DeleteFunc(answered, func(r bstore.WorkRow) bool { return r.Item == "" })
+	}
+	if _, err := runs.ClearWork(ctx, vw.projectID, vw.stream, answered); err != nil {
+		slog.WarnContext(ctx, "convergence: clearing the work a view answered failed",
+			"project", vw.projectID, "stream", vw.stream, "error", err)
+	}
+	if full {
+		if err := runs.RecordFullPass(ctx, vw.projectID, vw.stream, time.Now()); err != nil {
+			slog.WarnContext(ctx, "convergence: recording a stream's full pass failed",
+				"project", vw.projectID, "stream", vw.stream, "error", err)
+		}
+	}
+}
+
+// settle returns the rows the last derive answered and the owed rows to
+// write. vw.mu is held.
+func (vw *viewWork) settle() (answered, owed []bstore.WorkRow) {
+	owedIn := func(item, locale string) bool { return vw.owed[locale][item] }
+	owedAnywhere := func(item string) bool {
+		for _, items := range vw.owed {
+			if items[item] {
+				return true
+			}
+		}
+		return false
+	}
+
+	// The items and languages owed that no row of their own names.
+	for locale, items := range vw.owed {
+		for item := range items {
+			if item == "" {
+				continue
+			}
+			if _, ok := vw.rows[workKey{item, locale}]; !ok {
+				owed = append(owed, bstore.WorkRow{Item: item, Locale: locale, Kind: bstore.WorkDraft})
+			}
+		}
+	}
+	slices.SortFunc(owed, func(a, b bstore.WorkRow) int {
+		if a.Item != b.Item {
+			return cmp.Compare(a.Item, b.Item)
+		}
+		return cmp.Compare(a.Locale, b.Locale)
+	})
+	// Too much owed work to name, or work no item names, keeps the stream
+	// whole: a row that names every item stays, or is written.
+	keepWhole := vw.unnamed || len(vw.rows)+len(owed) > maxScopeRows
+	if keepWhole {
+		owed = []bstore.WorkRow{{Kind: bstore.WorkDraft}}
+	}
+
+	for k, r := range vw.rows {
+		if r.State != bstore.WorkNeedsWork {
+			continue
+		}
+		switch {
+		case k.item == "":
+			if !vw.derivedFull || keepWhole {
+				continue
+			}
+		case k.locale == "":
+			if !vw.allLocales || owedAnywhere(k.item) {
+				continue
+			}
+		default:
+			if !vw.locales[k.locale] || owedIn(k.item, k.locale) {
+				continue
+			}
+		}
+		answered = append(answered, r)
+	}
+	return answered, owed
+}

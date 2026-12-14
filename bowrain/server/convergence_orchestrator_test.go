@@ -478,7 +478,7 @@ func TestCountFailingBlocks(t *testing.T) {
 
 	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr}, nil)
 	require.NoError(t, err)
-	assert.Equal(t, 1, failing[fr])
+	assert.Equal(t, 1, failing.byLocale[fr])
 }
 
 // The walk answers every locale from one pass, and answers each of them the
@@ -499,8 +499,8 @@ func TestCountFailingBlocks_AllLocalesInOneWalk(t *testing.T) {
 
 	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de}, nil)
 	require.NoError(t, err)
-	assert.Equal(t, 1, failing[fr], "French dropped the placeholder")
-	assert.Zero(t, failing[de], "German kept it")
+	assert.Equal(t, 1, failing.byLocale[fr], "French dropped the placeholder")
+	assert.Zero(t, failing.byLocale[de], "German kept it")
 }
 
 // Coverage is derived from the blocks themselves, for every locale at once.
@@ -535,7 +535,8 @@ func TestBlockCoverage_NoLocalesReadsNothing(t *testing.T) {
 
 	failing, err := countFailingBlocks(t.Context(), nil, "p1", "main", nil, nil)
 	require.NoError(t, err)
-	assert.Empty(t, failing)
+	assert.Empty(t, failing.byLocale)
+	assert.Empty(t, failing.byItem)
 }
 
 func convergenceEventTypes(t *testing.T, payloads [][]byte) []string {

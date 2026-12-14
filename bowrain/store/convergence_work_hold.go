@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -50,15 +51,15 @@ func (s *ConvergenceRunStore) ReleaseHeldItems(ctx context.Context, projectID, s
 	if len(items) == 0 {
 		return nil
 	}
-	args := []any{projectID, RunStream(stream), locale, WorkNeedsWork, workStamp(), WorkHeld}
-	for _, item := range items {
-		args = append(args, item)
-	}
-	//nolint:gosec // the IN list is $N tokens from placeholderList; every value binds through args
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE convergence_work SET state = $4, hold_reason = '', updated_at = $5
+	query := `UPDATE convergence_work SET state = $4, hold_reason = '', updated_at = $5
+		 WHERE project_id = $1 AND stream = $2 AND locale = $3 AND state = $6 AND item = ANY($7)`
+	if !s.pg {
+		query = `UPDATE convergence_work SET state = $4, hold_reason = '', updated_at = $5
 		 WHERE project_id = $1 AND stream = $2 AND locale = $3 AND state = $6
-		   AND item IN (`+placeholderList("pg", 7, len(items))+`)`, args...)
+		   AND item IN (SELECT value FROM json_each($7))`
+	}
+	_, err := s.db.ExecContext(ctx, query,
+		projectID, RunStream(stream), locale, WorkNeedsWork, workStamp(), WorkHeld, s.listArg(items))
 	if err != nil {
 		return fmt.Errorf("release held items: %w", err)
 	}
@@ -82,17 +83,19 @@ func (s *ConvergenceRunStore) HeldStreams(ctx context.Context, reasons []string,
 	if limit <= 0 {
 		limit = 200
 	}
-	args := []any{WorkHeld, limit}
-	for _, r := range reasons {
-		args = append(args, r)
-	}
-	//nolint:gosec // the IN list is $N tokens from placeholderList; every value binds through args
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT project_id, stream, hold_reason FROM convergence_work
-		 WHERE state = $1 AND hold_reason IN (`+placeholderList("pg", 3, len(reasons))+`)
+	query := `SELECT project_id, stream, hold_reason FROM convergence_work
+		 WHERE state = $1 AND hold_reason = ANY($3)
 		 GROUP BY project_id, stream, hold_reason
 		 ORDER BY CASE WHEN stream = 'main' THEN 0 ELSE 1 END, MAX(marked_at) DESC, project_id, stream
-		 LIMIT $2`, args...)
+		 LIMIT $2`
+	if !s.pg {
+		query = `SELECT project_id, stream, hold_reason FROM convergence_work
+		 WHERE state = $1 AND hold_reason IN (SELECT value FROM json_each($3))
+		 GROUP BY project_id, stream, hold_reason
+		 ORDER BY CASE WHEN stream = 'main' THEN 0 ELSE 1 END, MAX(marked_at) DESC, project_id, stream
+		 LIMIT $2`
+	}
+	rows, err := s.db.QueryContext(ctx, query, WorkHeld, limit, s.listArg(reasons))
 	if err != nil {
 		return nil, fmt.Errorf("held streams: %w", err)
 	}
@@ -116,14 +119,14 @@ func (s *ConvergenceRunStore) ReleaseHeld(ctx context.Context, projectID, stream
 	if len(reasons) == 0 {
 		return 0, nil
 	}
-	args := []any{projectID, RunStream(stream), WorkNeedsWork, workStamp(), WorkHeld}
-	for _, r := range reasons {
-		args = append(args, r)
+	query := `UPDATE convergence_work SET state = $3, hold_reason = '', read_generation = 0, updated_at = $4
+		 WHERE project_id = $1 AND stream = $2 AND state = $5 AND hold_reason = ANY($6)`
+	if !s.pg {
+		query = `UPDATE convergence_work SET state = $3, hold_reason = '', read_generation = 0, updated_at = $4
+		 WHERE project_id = $1 AND stream = $2 AND state = $5 AND hold_reason IN (SELECT value FROM json_each($6))`
 	}
-	//nolint:gosec // the IN list is $N tokens from placeholderList; every value binds through args
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE convergence_work SET state = $3, hold_reason = '', read_generation = 0, updated_at = $4
-		 WHERE project_id = $1 AND stream = $2 AND state = $5 AND hold_reason IN (`+placeholderList("pg", 6, len(reasons))+`)`, args...)
+	res, err := s.db.ExecContext(ctx, query,
+		projectID, RunStream(stream), WorkNeedsWork, workStamp(), WorkHeld, s.listArg(reasons))
 	if err != nil {
 		return 0, fmt.Errorf("release held work: %w", err)
 	}
@@ -153,6 +156,20 @@ func (s *ConvergenceRunStore) HeldWork(ctx context.Context, projectID, stream st
 	return out, rows.Err()
 }
 
+// listArg binds values as one parameter: an array on PostgreSQL, which a
+// query matches with `= ANY($n)`, and a JSON array on SQLite, which a query
+// matches with `IN (SELECT value FROM json_each($n))`.
+func (s *ConvergenceRunStore) listArg(values []string) any {
+	if s.pg {
+		return values
+	}
+	if values == nil {
+		values = []string{}
+	}
+	b, _ := json.Marshal(values)
+	return string(b)
+}
+
 // workStamp is the time a row of the needs-work set is marked or changed, in
 // the fixed-width layout, so that ordering by the text orders by time.
-func workStamp() string { return heartbeatText(time.Now()) }
+func workStamp() string { return stampText(time.Now()) }
