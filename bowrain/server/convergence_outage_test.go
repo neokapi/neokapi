@@ -43,6 +43,9 @@ type outageFake struct {
 	// before, when set, runs at the start of every call with the call's
 	// text, outside the lock, so a test can act while a job is translating.
 	before func(text string)
+	// blanking, when set, empties the translation of every text that
+	// contains it.
+	blanking string
 }
 
 var (
@@ -54,7 +57,22 @@ var (
 func (f *outageFake) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.refusing, f.echo, f.calls, f.before = "", false, nil, nil
+	f.refusing, f.echo, f.calls, f.before, f.blanking = "", false, nil, nil, ""
+}
+
+// blank makes every translation of a text that contains text come back
+// empty, a reply the translate tool refuses as a draft.
+func (f *outageFake) blank(text string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.blanking = text
+}
+
+// blanks reports whether a translation of text comes back empty.
+func (f *outageFake) blanks(text string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.blanking != "" && strings.Contains(text, f.blanking)
 }
 
 // onCall sets the function run at the start of every call.
@@ -126,8 +144,12 @@ type fakeLLM struct {
 func (p *fakeLLM) Name() aiprovider.ProviderID { return outageFakeProvider }
 
 func (p *fakeLLM) Translate(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
-	if err := p.fake.call(fmt.Sprintf("%v", req)); err != nil {
+	text := fmt.Sprintf("%v", req)
+	if err := p.fake.call(text); err != nil {
 		return nil, err
+	}
+	if p.fake.blanks(text) {
+		return &aiprovider.TranslateResponse{Translation: ""}, nil
 	}
 	return p.LLMProvider.Translate(ctx, req)
 }
@@ -140,8 +162,14 @@ func (p *fakeLLM) Chat(ctx context.Context, messages []aiprovider.Message) (*aip
 }
 
 func (p *fakeLLM) ChatStructured(ctx context.Context, messages []aiprovider.Message, schema aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
-	if err := p.fake.call(fmt.Sprintf("%v", messages)); err != nil {
+	text := fmt.Sprintf("%v", messages)
+	if err := p.fake.call(text); err != nil {
 		return nil, err
+	}
+	if p.fake.blanks(text) {
+		// A batch reply that holds no translation: the tool drafts each block
+		// on its own (Translate), where the blank reply is refused.
+		return &aiprovider.ChatResponse{Content: `{"translations":[]}`}, nil
 	}
 	return p.LLMProvider.ChatStructured(ctx, messages, schema)
 }
@@ -203,6 +231,7 @@ func newOutageHarness(t *testing.T) *outageHarness {
 			Platform:     &jobs.PlatformProviderConfig{Provider: string(outageFakeProvider)},
 			Outage:       h.outage,
 			EventBus:     bus,
+			DraftWork:    h.runs,
 		})
 	}()
 	t.Cleanup(func() { cancel(); <-done })

@@ -359,6 +359,11 @@
       "identity": "22479c09ac1d63d0f6e300a1cfb623f9",
       "names": ["the needs-work set of server convergence"]
     },
+    "59": {
+      "description": "convergence work states and draft attempts",
+      "identity": "f8fd9b61e6ef49a7decc843c9d848eb5",
+      "names": ["convergence work states and draft attempts"]
+    },
     "6": {
       "description": "convergence run loop-observability columns (stall_reason, stage, activity)",
       "identity": "bd4d529a53d9684a37f615b6158ca7c0",
@@ -692,6 +697,11 @@
       "description": "the translations a release tag pins",
       "identity": "d25bbaa348eb72f8b775fae93622723c",
       "names": ["the translations a release tag pins"]
+    },
+    "87": {
+      "description": "convergence work states and draft attempts",
+      "identity": "b12e9b6093f48b1e1427384b8f227a95",
+      "names": ["convergence work states and draft attempts"]
     }
   },
   "tb_schema_migrations": {

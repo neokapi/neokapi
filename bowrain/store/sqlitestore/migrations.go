@@ -1452,6 +1452,20 @@ var storeMigrations = []storage.Migration{
 			DROP TABLE IF EXISTS convergence_pushes;
 		`,
 	},
+	{
+		Version:     59,
+		Description: "convergence work states and draft attempts",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 87; Apply adds the columns.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "convergence_work", []string{
+				"state TEXT NOT NULL DEFAULT 'needs_work'",
+				"attempts INTEGER NOT NULL DEFAULT 0",
+				"source_generation INTEGER NOT NULL DEFAULT 0",
+				"updated_at TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

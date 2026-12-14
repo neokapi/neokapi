@@ -139,6 +139,7 @@ const STALL_REASON_LABELS: Record<string, string> = {
   no_progress: "no progress",
   checks_failing: "checks failing",
   source_not_ready: "source not ready",
+  needs_person: "needs a person",
 };
 
 // ---------------------------------------------------------------------------

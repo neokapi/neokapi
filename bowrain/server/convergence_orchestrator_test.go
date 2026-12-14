@@ -473,7 +473,7 @@ func TestCountFailingBlocks(t *testing.T) {
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main",
 		[]*model.Block{dropped, clean, nonTranslatable}))
 
-	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr})
+	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, failing[fr])
 }
@@ -494,7 +494,7 @@ func TestCountFailingBlocks_AllLocalesInOneWalk(t *testing.T) {
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main", []*model.Block{b}))
 
-	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de})
+	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, failing[fr], "French dropped the placeholder")
 	assert.Zero(t, failing[de], "German kept it")
@@ -530,7 +530,7 @@ func TestBlockCoverage_NoLocalesReadsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, cov)
 
-	failing, err := countFailingBlocks(t.Context(), nil, "p1", "main", nil)
+	failing, err := countFailingBlocks(t.Context(), nil, "p1", "main", nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, failing)
 }

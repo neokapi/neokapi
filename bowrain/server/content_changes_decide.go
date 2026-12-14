@@ -10,6 +10,7 @@ import (
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -213,6 +214,12 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 		d.s.emitReviewDecisionAudit(d.c, d.proj.ID, d.stream, row.Block.ID, locale, out.From, out.Status, req.Reviewed, req.Note, req.Reasons)
 	}
 	d.applied++
+	if body.Outcome == change.OutcomeReject && (out.Changed || out.Recorded) && d.s.convergence != nil {
+		// A rejected target owes a draft. The mark starts no run: the
+		// stream's next run, or the one that follows the review, drafts it.
+		d.s.convergence.markWork(context.WithoutCancel(ctx), d.proj.ID, d.stream,
+			bstore.WorkMark{Item: target.Doc.Doc, Locale: locale, Kind: bstore.WorkDraft})
+	}
 	if out.Approval {
 		if d.approved == nil {
 			d.approved = map[model.LocaleID]bool{}

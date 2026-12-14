@@ -44,11 +44,11 @@ func pushWork(data map[string]string) []bstore.WorkMark {
 	var marks []bstore.WorkMark
 	for item := range strings.SplitSeq(data["items"], ",") {
 		if item = strings.TrimSpace(item); item != "" {
-			marks = append(marks, bstore.WorkMark{Item: item, Kind: bstore.WorkDraft})
+			marks = append(marks, bstore.WorkMark{Item: item, Kind: bstore.WorkDraft, Source: true})
 		}
 	}
 	if len(marks) == 0 {
-		return []bstore.WorkMark{{Kind: bstore.WorkDraft}}
+		return []bstore.WorkMark{{Kind: bstore.WorkDraft, Source: true}}
 	}
 	return marks
 }

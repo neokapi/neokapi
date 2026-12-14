@@ -2695,4 +2695,19 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     87,
+		Description: "convergence work states and draft attempts",
+		SQL: `
+			-- A row of the needs-work set is needs_work or needs_person
+			-- (#4398). attempts counts the drafts of an item and language that
+			-- left it owing work, against the source it holds now: a mark from
+			-- a source change bumps source_generation and resets them. After
+			-- three the row is needs_person, and runs leave it to a person.
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS state TEXT NOT NULL DEFAULT 'needs_work';
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS source_generation BIGINT NOT NULL DEFAULT 0;
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS updated_at TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }

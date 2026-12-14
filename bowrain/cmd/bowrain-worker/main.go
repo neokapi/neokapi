@@ -253,6 +253,9 @@ func runWorker(dbURL string) error {
 		// A job the platform's AI service refused opens the outage the
 		// server pauses runs on, alerts on once, and probes for recovery.
 		Outage: jobs.NewAIOutageStore(pgdb),
+		// Draft jobs count the drafts that leave an item owing work, and
+		// leave an item to a person after too many (#4398).
+		DraftWork: bstore.NewConvergenceRunStore(pgdb.DB),
 	}
 
 	// Auth store: consulted for the workspace-level default voice profile

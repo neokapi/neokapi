@@ -712,6 +712,12 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	case len(res.Final.Pending) > 0:
 		run.State = bstore.ConvergenceRunParked
 		run.StallReason = parkedStallReason(res.Final)
+		// A run that stopped making progress with items left to a person
+		// waits on that person.
+		if run.StallReason == convergence.StallNoProgress &&
+			o.streamNeedsPerson(context.WithoutCancel(ctx), run.ProjectID, run.Stream) {
+			run.StallReason = StallNeedsPerson
+		}
 	default:
 		run.State = bstore.ConvergenceRunConverged
 	}
@@ -917,6 +923,11 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			return convergence.PassState{}, fmt.Errorf("grade decision basis: %w", err)
 		}
 
+		// The items whose drafts kept leaving them owing work need a person.
+		// Their shortfall still counts, so the language reports what it
+		// lacks, but their targets are a person's to check.
+		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis)
+
 		// Resolve each locale's totals, then check only the fully covered ones,
 		// a check pass is pointless below full coverage, the locale is pending
 		// regardless.
@@ -948,7 +959,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				toCheck = append(toCheck, loc)
 			}
 		}
-		failingByLocale, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck)
+		failingByLocale, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, needsPerson.skip)
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
@@ -1056,6 +1067,7 @@ func countFailingBlocks(
 	cs platstore.ContentStore,
 	projectID, stream string,
 	locales []model.LocaleID,
+	excluded func(item string, loc model.LocaleID) bool,
 ) (map[model.LocaleID]int, error) {
 	out := make(map[model.LocaleID]int, len(locales))
 	if len(locales) == 0 {
@@ -1077,6 +1089,9 @@ func countFailingBlocks(
 					continue
 				}
 				for _, loc := range locales {
+					if excluded != nil && excluded(sb.ItemName, loc) {
+						continue
+					}
 					if blockFailsChecks(ctx, sb.Block, loc) {
 						out[loc]++
 					}
@@ -1124,6 +1139,8 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		for _, it := range items {
 			itemNames = append(itemNames, it.Name)
 		}
+		// An item that needs a person in this language gets no job.
+		itemNames = o.withoutNeedsPerson(ctx, projectID, stream, locale, itemNames)
 		if len(itemNames) == 0 {
 			return convergence.PassProduction{}, nil
 		}
