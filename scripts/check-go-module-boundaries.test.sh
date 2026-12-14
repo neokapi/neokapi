@@ -30,6 +30,42 @@ MOD
   fi
 }
 
+# check_sqlite builds a module whose package at pkg imports, or does not
+# import, a stand-in for github.com/mattn/go-sqlite3 (behind build tag tags,
+# when given) and expects the check to allow or deny it.
+check_sqlite() {
+  local module=$1 pkg=$2 links=$3 tags=$4 expected=$5 output dependency=github.com/mattn/go-sqlite3
+  rm -rf "$module" sqlite
+  mkdir -p "$module/$pkg" sqlite
+  printf 'module %s\n\ngo 1.25\n' "$dependency" > sqlite/go.mod
+  printf 'package sqlite3\n' > sqlite/lib.go
+  cat > "$module/go.mod" <<MOD
+module example.org/app
+
+go 1.25
+
+require $dependency v1.14.0
+replace $dependency => "$fixture/sqlite"
+MOD
+  if [[ $links == yes ]]; then
+    { [[ -n $tags ]] && printf '//go:build %s\n\n' "$tags"; printf 'package main\nimport _ "%s"\n' "$dependency"; } > "$module/$pkg/store.go"
+  fi
+  printf 'package main\nfunc main() {}\n' > "$module/$pkg/main.go"
+
+  if output=$(scripts/check-go-module-boundaries.sh "$module" 2>&1); then
+    [[ $expected == allow ]] || { echo "unexpectedly allowed $module/$pkg linking SQLite (tags: ${tags:-none})" >&2; return 1; }
+  else
+    [[ $expected == deny && $output == *"links $dependency"* ]] || { echo "$output" >&2; return 1; }
+  fi
+}
+
+check_sqlite host venue/client yes "" deny
+check_sqlite host venue/client no "" allow
+check_sqlite bowrain apps/bowrain yes production deny
+check_sqlite bowrain apps/bowrain/backend yes "" deny
+check_sqlite bowrain apps/bowrain no "" allow
+check_sqlite kapi venue/client yes "" allow
+
 check_import . github.com/wailsapp/wails/v3 v3.0.0 deny
 check_import . github.com/labstack/echo/v5 v5.0.0 deny
 check_import . github.com/coreos/go-oidc/v3 v3.0.0 deny
