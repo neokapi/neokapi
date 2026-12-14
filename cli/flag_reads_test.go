@@ -321,21 +321,45 @@ func upFixture(edit func(t *testing.T, dir string, p *project.KapiProject)) func
 	}
 }
 
+// The longest a probe's first block waits for a second block to join it. A
+// run expected to overlap blocks gets long enough that only a run unable to
+// overlap them reaches it. A run expected to handle one block at a time gets
+// a window in which an ignored flag would show as a second block.
+const (
+	overlapWait = 30 * time.Second
+	serialWait  = 250 * time.Millisecond
+)
+
 // concurrencyProbe registers a tool under name that records the most blocks
-// it handles at once, and returns that peak.
-func concurrencyProbe(a *App, name string) *atomic.Int32 {
+// it handles at once, and returns that peak. The first block holds until a
+// second one is in flight or wait passes, so a run able to handle two blocks
+// at once always does, however the scheduler spaces their arrival.
+func concurrencyProbe(a *App, name string, wait time.Duration) *atomic.Int32 {
 	var active, peak atomic.Int32
+	var held atomic.Bool
+	joined := make(chan struct{})
+	var join sync.Once
 	a.ToolReg.Register(registry.ToolID(name), func() tool.Tool {
 		return &tool.BaseTool{ToolName: name, Annotate: func(tool.BlockView) error {
 			cur := active.Add(1)
+			defer active.Add(-1)
 			for {
 				old := peak.Load()
 				if cur <= old || peak.CompareAndSwap(old, cur) {
 					break
 				}
 			}
-			time.Sleep(20 * time.Millisecond)
-			active.Add(-1)
+			if cur > 1 {
+				join.Do(func() { close(joined) })
+			}
+			if held.CompareAndSwap(false, true) {
+				timer := time.NewTimer(wait)
+				defer timer.Stop()
+				select {
+				case <-joined:
+				case <-timer.C:
+				}
+			}
 			return nil
 		}}
 	})
@@ -343,7 +367,9 @@ func concurrencyProbe(a *App, name string) *atomic.Int32 {
 }
 
 // probePeak runs newCmd over a probe fixture with args and returns the peak.
-func probePeak(t *testing.T, newCmd func(*App) *cobra.Command, f fixture, probe string, args []string) int32 {
+// wait is overlapWait when the run should overlap blocks, serialWait when it
+// should not.
+func probePeak(t *testing.T, newCmd func(*App) *cobra.Command, f fixture, probe string, wait time.Duration, args []string) int32 {
 	t.Helper()
 	a := processOnlyApp(t)
 	cmd := newCmd(a)
@@ -357,7 +383,7 @@ func probePeak(t *testing.T, newCmd func(*App) *cobra.Command, f fixture, probe 
 		if err := a.Init(); err != nil {
 			return err
 		}
-		peak = concurrencyProbe(a, probe)
+		peak = concurrencyProbe(a, probe, wait)
 		return nil
 	}
 	t.Chdir(f.dir)
@@ -450,7 +476,7 @@ func fileRows(files func(...string) []string, flowName string) []flagRow {
 // number of blocks in flight. The probe is registered as probeTool; with a
 // project, the recipe's "probe" flow runs it.
 func concurrencyRows(newCmd func(*App) *cobra.Command, prefix []string, probeTool string, withProject bool) []flagRow {
-	run := func(t *testing.T, extra ...string) int32 {
+	run := func(t *testing.T, wait time.Duration, extra ...string) int32 {
 		dir, files := probeFiles(t)
 		args := slices.Clone(prefix)
 		if withProject {
@@ -464,16 +490,16 @@ func concurrencyRows(newCmd func(*App) *cobra.Command, prefix []string, probeToo
 		}
 		args = append(args, "--input", files[0], "--input", files[1], "--target-lang", "fr",
 			"--output", filepath.Join(dir, "out")+"/")
-		return probePeak(t, newCmd, fixture{dir: dir}, probeTool, append(args, extra...))
+		return probePeak(t, newCmd, fixture{dir: dir}, probeTool, wait, append(args, extra...))
 	}
 	return []flagRow{
 		{flag: "concurrency", check: func(t *testing.T) {
-			assert.Equal(t, int32(1), run(t, "--concurrency", "1", "--parallel-blocks", "1"))
-			assert.Greater(t, run(t, "--concurrency", "2", "--parallel-blocks", "1"), int32(1))
+			assert.Equal(t, int32(1), run(t, serialWait, "--concurrency", "1", "--parallel-blocks", "1"))
+			assert.Greater(t, run(t, overlapWait, "--concurrency", "2", "--parallel-blocks", "1"), int32(1))
 		}},
 		{flag: "parallel-blocks", check: func(t *testing.T) {
-			assert.Equal(t, int32(1), run(t, "--concurrency", "1", "--parallel-blocks", "1"))
-			assert.Greater(t, run(t, "--concurrency", "1", "--parallel-blocks", "4"), int32(1))
+			assert.Equal(t, int32(1), run(t, serialWait, "--concurrency", "1", "--parallel-blocks", "1"))
+			assert.Greater(t, run(t, overlapWait, "--concurrency", "1", "--parallel-blocks", "4"), int32(1))
 		}},
 	}
 }
@@ -534,18 +560,21 @@ func TestUpFlagsEachHaveAnEffect(t *testing.T) {
 		plugins := venuePluginHost(t, serverRunFlags...)
 		return fixture{dir: filepath.Dir(recipe), setup: func(_ *testing.T, a *App) { a.PluginHost = plugins }}
 	}
-	probe := func(t *testing.T, flag, low, high string, edit func(*project.KapiProject)) {
-		peak := func(value string) int32 {
+	// probe runs up at --flag low and --flag high. pin sets the other
+	// parallelism flag to 1, so only flag can put a second block in flight.
+	probe := func(t *testing.T, flag, low, high string, pin []string, edit func(*project.KapiProject)) {
+		peak := func(value string, wait time.Duration) int32 {
 			f := upFixture(func(_ *testing.T, _ string, pr *project.KapiProject) {
 				pr.Defaults.Flow = "probe"
 				pr.Defaults.TranslateAfter = "none"
 				pr.Flows["probe"] = &flow.StepsSpec{Steps: []flow.FlowStep{{Tool: "concurrency-probe"}}}
 				edit(pr)
 			})(t)
-			return probePeak(t, NewUpCmd, f, "concurrency-probe", []string{"--project", "app.kapi", "--passes", "1", "--" + flag, value})
+			args := append([]string{"--project", "app.kapi", "--passes", "1", "--" + flag, value}, pin...)
+			return probePeak(t, NewUpCmd, f, "concurrency-probe", wait, args)
 		}
-		one := peak(low)
-		assert.Greater(t, peak(high), one, "--%s %s runs more blocks at once than --%s %s", flag, high, flag, low)
+		assert.Equal(t, int32(1), peak(low, serialWait), "--%s %s runs one block at a time", flag, low)
+		assert.Greater(t, peak(high, overlapWait), int32(1), "--%s %s runs more than one block at a time", flag, high)
 	}
 	rows := aiRows(builtin, p)
 	rows = append(rows, []flagRow{
@@ -561,12 +590,12 @@ func TestUpFlagsEachHaveAnEffect(t *testing.T) {
 			pr.ShipGate = gate.Gate{"established": {Pct: 100}}
 		}), base: p, with: []string{"--passes", "1"}},
 		{flag: "jobs", check: func(t *testing.T) {
-			probe(t, "jobs", "1", "3", func(pr *project.KapiProject) {
+			probe(t, "jobs", "1", "3", []string{"--concurrency", "1"}, func(pr *project.KapiProject) {
 				pr.Defaults.TargetLanguages = []model.LocaleID{"fr-FR", "de-DE", "nb-NO"}
 			})
 		}},
 		{flag: "concurrency", check: func(t *testing.T) {
-			probe(t, "concurrency", "1", "2", func(*project.KapiProject) {})
+			probe(t, "concurrency", "1", "2", []string{"--jobs", "1"}, func(*project.KapiProject) {})
 		}},
 		{flag: "no-extract", fx: fx, base: p, with: []string{"--no-extract"}},
 		{flag: "no-checks", fx: identical, base: append(slices.Clone(p), "--recycle-only"), with: []string{"--no-checks"}},
