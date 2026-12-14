@@ -23,13 +23,14 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { Block, BlockV1, ModelRunSpec, Run } from "@neokapi/kapi-format";
+import type { Block, BlockV1, Run } from "@neokapi/kapi-format";
 import {
   editionRuns,
   flattenRuns,
   isKbfPath,
   isLanguageKey,
   parseFile,
+  pluralCategoriesOf,
   projectRuns,
   sourceRuns,
   targetKeys,
@@ -75,31 +76,37 @@ function tokenCounts(text: string): Map<string, number> {
  */
 const PICKER_HEAD = /\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*,\s*(?:plural|select|selectordinal)\b/g;
 
-/** The forms of the first plural a run sequence opens, or null when it opens none. */
-const PLURAL_FORMS: ModelRunSpec<string[] | null> = {
-  text: () => null,
-  ph: () => null,
-  pcOpen: () => null,
-  pcClose: () => null,
-  sub: () => null,
-  plural: ({ plural }) => Object.keys(plural.forms),
-  select: () => null,
-  fallback: () => null,
-};
+/**
+ * The plural categories a locale's language has, and other, or null when
+ * CLDR, as the runtime's Intl carries it, does not describe the language.
+ */
+function languageForms(locale: string): Set<string> | null {
+  let known: string[] = [];
+  try {
+    known = Intl.PluralRules.supportedLocalesOf([locale.replaceAll("_", "-")]);
+  } catch {
+    return null;
+  }
+  if (known.length === 0) return null;
+  return new Set([...pluralCategoriesOf(known[0]), "other"]);
+}
 
 /**
- * The source as a target is held to it. A target that writes a plural in its
- * own language's categories owes what the source says in those categories and
- * in `other`, and nothing a category it does not write says: Japanese writes
- * `other` alone, so an element the source's `one` holds is not Japanese's to
- * carry.
+ * The source as a target in `locale` is held to it. Each plural is cut to
+ * the categories the target's language has, and other: Japanese has other
+ * alone, so an element the source's `one` holds is not Japanese's to carry,
+ * while Norwegian owes what the source's `one` says whether or not its
+ * translation writes `one`. A locale CLDR does not describe owes every form.
+ * The change service's code guard holds a translation to the same forms.
  */
-function heldTo(source: Run[], target: readonly Run[]): Run[] {
-  const written = projectRuns(target, PLURAL_FORMS).find((forms) => forms !== null);
-  if (!written) return source;
-  const keep = new Set([...written, "other"]);
+function heldTo(source: Run[], locale: string): Run[] {
+  const keep = languageForms(locale);
+  return keep ? cutTo(source, keep) : source;
+}
+
+function cutTo(runs: readonly Run[], keep: Set<string>): Run[] {
   const same = (r: Run) => r;
-  return projectRuns(source, {
+  return projectRuns(runs, {
     text: same,
     ph: same,
     pcOpen: same,
@@ -108,10 +115,21 @@ function heldTo(source: Run[], target: readonly Run[]): Run[] {
     plural: (r) => ({
       plural: {
         ...r.plural,
-        forms: Object.fromEntries(Object.entries(r.plural.forms).filter(([f]) => keep.has(f))),
+        forms: Object.fromEntries(
+          Object.entries(r.plural.forms)
+            .filter(([f]) => keep.has(f))
+            .map(([f, rs]) => [f, cutTo(rs ?? [], keep)]),
+        ),
       },
     }),
-    select: same,
+    select: (r) => ({
+      select: {
+        ...r.select,
+        cases: Object.fromEntries(
+          Object.entries(r.select.cases).map(([c, rs]) => [c, cutTo(rs, keep)]),
+        ),
+      },
+    }),
     fallback: (kind, why) => {
       throw new Error(`a "${kind}" run cannot be compared: ${why}`);
     },
@@ -316,7 +334,7 @@ export async function runCompile(args: string[]) {
       const runs = editionRuns(block, locale);
       if (!runs || runs.length === 0) continue;
       const text = flattenRuns(runs);
-      if (!carriesItsPlaceholders(flattenRuns(heldTo(sourceRuns(block), runs)), text)) {
+      if (!carriesItsPlaceholders(flattenRuns(heldTo(sourceRuns(block), locale)), text)) {
         holes.push(block.hash);
         continue;
       }

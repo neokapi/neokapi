@@ -336,10 +336,94 @@ function pickerTokens(text) {
 }
 
 /**
- * Whether a translation carries its source's placeholders, and what it lost or
- * invented when it does not.
+ * The plural categories a language has, and other, or null when the runtime's
+ * CLDR data does not describe it.
  */
-function placeholderDelta(source, target) {
+function languageForms(lang) {
+  let known = [];
+  try {
+    known = Intl.PluralRules.supportedLocalesOf([lang.replaceAll("_", "-")]);
+  } catch {
+    return null;
+  }
+  if (known.length === 0) return null;
+  return new Set([...new Intl.PluralRules(known[0]).resolvedOptions().pluralCategories, "other"]);
+}
+
+/** The index of the brace that closes the one at start, or the end of the text. */
+function closingBrace(text, start) {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return i;
+  }
+  return text.length;
+}
+
+const PICKER_OPEN = /^\s*[A-Za-z_][A-Za-z0-9_.-]*\s*,\s*(plural|select|selectordinal)\s*,/;
+
+/**
+ * A message with each plural cut to the categories in `keep`: the branches a
+ * translation in that language owes. Select and selectordinal branches are
+ * kept, and every kept branch is cut in turn.
+ */
+function cutPlurals(text, keep) {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] !== "{") {
+      out += text[i++];
+      continue;
+    }
+    const end = closingBrace(text, i);
+    const inner = text.slice(i + 1, end);
+    const head = PICKER_OPEN.exec(inner);
+    if (!head) {
+      out += text.slice(i, end + 1);
+      i = end + 1;
+      continue;
+    }
+    let rest = "";
+    let j = head[0].length;
+    while (j < inner.length) {
+      const open = inner.indexOf("{", j);
+      if (open === -1) break;
+      const key = inner.slice(j, open).trim();
+      const close = closingBrace(inner, open);
+      const body = inner.slice(open + 1, close);
+      if (head[1] !== "plural" || key.startsWith("offset:") || keep.has(key)) {
+        rest += ` ${key} {${cutPlurals(body, keep)}}`;
+      }
+      j = close + 1;
+    }
+    out += `{${head[0]}${rest}}`;
+    i = end + 1;
+  }
+  return out;
+}
+
+/**
+ * The source as a translation into `lang` is held to it: each plural cut to
+ * the categories the language has, and other. Japanese has other alone, so a
+ * marker the source keeps only in `one` is not owed in Japanese, while
+ * Norwegian owes it whether or not its translation writes `one`. A language
+ * the runtime's CLDR data does not describe owes every form. The change
+ * service's code guard and `neokapi-i18n compile` hold a translation to the
+ * same forms.
+ */
+function heldToLanguage(source, lang) {
+  if (!lang || !hasPicker(source)) return source;
+  const keep = languageForms(lang);
+  return keep ? cutPlurals(source, keep) : source;
+}
+
+/**
+ * Whether a translation carries its source's placeholders, and what it lost or
+ * invented when it does not. With `lang`, a source plural is held to that
+ * language's categories (`heldToLanguage`).
+ */
+function placeholderDelta(fullSource, target, lang) {
+  const source = heldToLanguage(fullSource, lang);
   const counted = !hasPicker(source) && !hasPicker(target);
   const want = counted ? tokens(source) : pickerTokens(source);
   const got = counted ? tokens(target) : pickerTokens(target);
@@ -688,7 +772,7 @@ function jsonTranslatable(target, rules) {
 }
 
 /** Defects in one JSON artifact, measured against the document it derives from. */
-function checkJSON(target, reference, rules) {
+function checkJSON(target, reference, rules, lang) {
   const defects = [];
   let doc;
   try {
@@ -736,7 +820,7 @@ function checkJSON(target, reference, rules) {
       });
       continue;
     }
-    const delta = placeholderDelta(source, text);
+    const delta = placeholderDelta(source, text, lang);
     if (delta) {
       defects.push({
         target,
@@ -833,7 +917,11 @@ function validate(lang, pairs, only, rules) {
       continue;
     }
     checked.push(target);
-    defects.push(...(target.endsWith(".yaml") ? checkSidecar : checkJSON)(target, reference, rules));
+    defects.push(
+      ...(target.endsWith(".yaml")
+        ? checkSidecar(target, reference, rules)
+        : checkJSON(target, reference, rules, lang)),
+    );
   }
   return { defects, checked };
 }
@@ -1001,6 +1089,47 @@ function selfTest() {
     },
   ];
   for (const c of cases) check(c.label, placeholderDelta(c.source, c.target), c.want);
+
+  // A plural is held to the categories the translation's language has, and
+  // other, whichever forms the translation writes.
+  const marked = "{n, plural, one {{=m0}one{/=m0} file} other {# files}}";
+  const languageCases = [
+    {
+      label: "a Japanese plural writing other alone owes nothing one holds",
+      lang: "ja",
+      target: "{n, plural, other {# 個のファイル}}",
+      want: null,
+    },
+    {
+      label: "a Norwegian plural omitting one still owes one's markers",
+      lang: "nb",
+      target: "{n, plural, other {# filer}}",
+      want: { missing: ["{/=m0}", "{=m0}"], extra: [] },
+    },
+    {
+      label: "a Polish plural in its four categories is sound",
+      lang: "pl",
+      target:
+        "{n, plural, one {{=m0}jeden{/=m0} plik} few {# pliki} many {# plików} other {# pliku}}",
+      want: null,
+    },
+    {
+      label: "a language CLDR does not describe owes every form",
+      lang: "qps",
+      target: "{n, plural, other {# fíĺéś}}",
+      want: { missing: ["{/=m0}", "{=m0}"], extra: [] },
+    },
+    {
+      label: "a plural inside a select case is held too",
+      lang: "ja",
+      source: "{r, select, admin {{n, plural, one {{=m1}x{/=m1}} other {# y}}} other {z}}",
+      target: "{r, select, admin {{n, plural, other {# y}}} other {z}}",
+      want: null,
+    },
+  ];
+  for (const c of languageCases) {
+    check(c.label, placeholderDelta(c.source ?? marked, c.target, c.lang), c.want);
+  }
 
   const master = [
     "id: s0-northsea",
