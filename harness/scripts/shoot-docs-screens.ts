@@ -191,7 +191,7 @@ async function serveStatic(root: string): Promise<{ url: string; close: () => Pr
   };
 }
 
-async function shootDesktop(outRoot: string, storybookUrl?: string): Promise<void> {
+async function shootDesktop(outRoot: string, storybookUrl?: string, only?: string[]): Promise<void> {
   let base = storybookUrl?.replace(/\/+$/, "");
   let close = async () => {};
   if (!base) {
@@ -204,7 +204,8 @@ async function shootDesktop(outRoot: string, storybookUrl?: string): Promise<voi
     close = served.close;
   }
   const index = (await (await fetch(`${base}/index.json`)).json()) as { entries: Record<string, unknown> };
-  const missing = DESKTOP_SHOTS.filter((s) => !index.entries[s.story]).map((s) => s.story);
+  const shots = only?.length ? DESKTOP_SHOTS.filter((s) => only.includes(s.name)) : DESKTOP_SHOTS;
+  const missing = shots.filter((s) => !index.entries[s.story]).map((s) => s.story);
   if (missing.length) throw new Error(`the Storybook has no story ${missing.join(", ")}`);
 
   const browser = await chromium.launch();
@@ -212,7 +213,7 @@ async function shootDesktop(outRoot: string, storybookUrl?: string): Promise<voi
     for (const theme of THEMES) {
       const context = await newContext(browser, theme);
       const page = await context.newPage();
-      for (const shot of DESKTOP_SHOTS) {
+      for (const shot of shots) {
         // The preview's theme decorator reads the `theme` global; the locale
         // global pins the English catalog.
         const url = `${base}/iframe.html?id=${shot.story}&viewMode=story&globals=theme:${theme};locale:en`;
@@ -506,7 +507,7 @@ async function main(): Promise<void> {
   const outRoot = path.resolve(out);
   const only = flag("--only")?.split(",");
   console.log(`${mode} → ${path.relative(REPO_ROOT, outRoot) || outRoot}`);
-  if (mode === "desktop") await shootDesktop(outRoot, flag("--storybook"));
+  if (mode === "desktop") await shootDesktop(outRoot, flag("--storybook"), only);
   else await shootBowrain(outRoot, only);
 }
 
