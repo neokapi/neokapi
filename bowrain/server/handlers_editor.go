@@ -110,6 +110,7 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		}
 	}
 	var targets *platev.TargetsChange
+	var settings []platev.SettingChange
 	proj, _, err := s.ContentStore.EditProject(ctx, pid, func(proj *store.Project) (bool, error) {
 		if wsID != "" && proj.WorkspaceID != wsID {
 			return false, errNoProject
@@ -139,7 +140,15 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		if req.ConvergePolicy != nil {
 			proj.ConvergePolicy = *req.ConvergePolicy
 		}
+		before := maps.Clone(proj.Properties)
+		if proj.Properties == nil {
+			proj.Properties = map[string]string{}
+		}
 		maps.Copy(proj.Properties, req.Properties)
+		// A changed voice binding or term rules reach the checks at every
+		// point of the project, so the change names them and the project's
+		// streams are marked for a recheck (convergence_voice.go).
+		settings = changedCheckSettings(before, proj.Properties)
 		return true, nil
 	})
 	switch {
@@ -150,7 +159,7 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 	case err != nil:
 		return serverErr(c, err)
 	}
-	if recipe := (platev.RecipeChange{Source: "project", Targets: targets}); !recipe.Empty() {
+	if recipe := (platev.RecipeChange{Source: "project", Targets: targets, Settings: settings}); !recipe.Empty() {
 		s.emitAudit(c, auditEvent{
 			Type:         platev.EventRecipeChanged,
 			WorkspaceID:  proj.WorkspaceID,

@@ -7,6 +7,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 )
 
@@ -153,15 +154,34 @@ func (s *Server) HandleUpdateStream(c *echo.Context) error {
 	// Properties carry extensible metadata such as the stream-level voice
 	// binding (voice_profile_id). Merge so a single-key update never drops
 	// other keys, mirroring the project properties merge.
+	var settings []platev.SettingChange
 	if req.Properties != nil {
+		before := maps.Clone(st.Properties)
 		if st.Properties == nil {
 			st.Properties = make(map[string]string)
 		}
 		maps.Copy(st.Properties, req.Properties)
+		settings = changedCheckSettings(before, st.Properties)
 	}
 
 	if err := s.ContentStore.UpdateStream(ctx, st); err != nil {
 		return serverErr(c, err)
+	}
+	// A changed voice binding reaches the checks at every point of the
+	// stream, so the stream is marked for a recheck (convergence_voice.go).
+	if len(settings) > 0 {
+		if proj, err := s.ContentStore.GetProject(ctx, projectID); err == nil {
+			s.emitAudit(c, auditEvent{
+				Type:         platev.EventRecipeChanged,
+				WorkspaceID:  proj.WorkspaceID,
+				ProjectID:    projectID,
+				ResourceType: "stream",
+				ResourceID:   st.Name,
+				Data: platev.RecipeChange{
+					Source: recipeChangeSourceStream, Stream: st.Name, Settings: settings,
+				}.Data(),
+			})
+		}
 	}
 
 	return c.JSON(http.StatusOK, st)

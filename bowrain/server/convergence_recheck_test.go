@@ -11,7 +11,9 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
 
 // A change to the context marks the items it reaches with a check mark. The
@@ -38,11 +40,30 @@ func TestRecheck_AVoiceChangeRechecksTheWholeStream(t *testing.T) {
 	})
 }
 
+// A change to a project's voice binding through its properties names the
+// setting in the project's recipe change, which marks the project's streams.
+// The recheck then holds every item to the checks at its point.
+func TestRecheck_AVoiceBindingChangeRechecksTheProject(t *testing.T) {
+	recheckOnlyTheFailingItem(t, "binding-recheck", func(ctx context.Context, h *outageHarness, p string) {
+		proj, err := h.cs.GetProject(ctx, p)
+		require.NoError(t, err)
+		change := platev.RecipeChange{
+			Source:   "project",
+			Settings: changedCheckSettings(nil, map[string]string{coreprofile.PropertyProfileID: "northsea"}),
+		}
+		require.NoError(t, h.s.markVoiceReach(platev.Event{
+			ID: id.New(), Type: platev.EventRecipeChanged,
+			WorkspaceID: proj.WorkspaceID, ProjectID: p, Data: change.Data(),
+		}))
+	})
+}
+
 func recheckOnlyTheFailingItem(t *testing.T, name string, change func(ctx context.Context, h *outageHarness, p string)) {
 	t.Helper()
 	h := newOutageHarness(t)
 	ctx := context.Background()
-	p := h.project(name)
+	// A workspace of its own: a recheck acts only on a change that names one.
+	p := h.projectIn(name, "ws-"+name)
 
 	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
 	first := h.awaitView(p)
@@ -135,4 +156,33 @@ func TestChangesVoice(t *testing.T) {
 		"a terms change is left to terms.changed")
 	assert.False(t, changesVoice(recorded(platev.ContextChange{ItemKind: platev.ContextItemNote})))
 	assert.False(t, changesVoice(platev.Event{Type: platev.EventPushCompleted}))
+
+	recipe := func(c platev.RecipeChange) platev.Event {
+		return platev.Event{Type: platev.EventRecipeChanged, Data: c.Data()}
+	}
+	assert.True(t, changesVoice(recipe(platev.RecipeChange{Settings: []platev.SettingChange{
+		{Name: coreprofile.PropertyProfileID, Before: "", After: "northsea"},
+	}})), "a voice binding")
+	assert.True(t, changesVoice(recipe(platev.RecipeChange{Settings: []platev.SettingChange{
+		{Name: platstore.TermRulesProperty, Before: "", After: "[]"},
+	}})), "the recipe's term rules")
+	assert.False(t, changesVoice(recipe(platev.RecipeChange{Settings: []platev.SettingChange{
+		{Name: "translate_after", Before: "written", After: "none"},
+	}})), "a setting no check reads")
+	assert.False(t, changesVoice(recipe(platev.RecipeChange{Targets: &platev.TargetsChange{After: []string{"fr"}}})))
+}
+
+// The settings a properties update changed that the checks read, in a fixed
+// order. A key left as it was, or one no check reads, is not named.
+func TestChangedCheckSettings(t *testing.T) {
+	before := map[string]string{coreprofile.PropertyProfileID: "a", platstore.TermRulesProperty: "x", "translate_after": "written"}
+	after := map[string]string{
+		coreprofile.PropertyProfileID: "b", platstore.TermRulesProperty: "x", "translate_after": "none",
+		coreprofile.PropertyChannel: "app",
+	}
+	assert.Equal(t, []platev.SettingChange{
+		{Name: coreprofile.PropertyProfileID, Before: "a", After: "b"},
+		{Name: coreprofile.PropertyChannel, Before: "", After: "app"},
+	}, changedCheckSettings(before, after))
+	assert.Empty(t, changedCheckSettings(before, before))
 }
