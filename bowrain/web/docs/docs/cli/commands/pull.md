@@ -70,7 +70,10 @@ committed or pulled (the protocol is described once, on
 - **Content.** Targets produced by runs and promoted by review are written to
   the target files that the recipe's `collections:` list, with the format's own
   writer.
-  A file whose targets did not change is left untouched.
+  A file whose targets did not change is left untouched. A target file an
+  earlier pull wrote and that is gone from the checkout, for example after a
+  clean build, is written again: the pull reads every translation of its
+  languages from the server and says which file it is writing again.
 - **Decisions.** Review decisions made on the server are recorded in the
   project's decision ledger, where they take effect at once and every checkout
   of the project reads them. The pull writes no file.
