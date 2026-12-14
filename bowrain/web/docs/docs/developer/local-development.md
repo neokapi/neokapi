@@ -98,6 +98,17 @@ Keycloak is on `http://localhost:8180` (admin/admin) and Mailpit on
 `http://localhost:8025`. Useful targets: `make stack-ps`, `stack-logs`,
 `stack-down`.
 
+Every host port comes from a `STACK_*_PORT` variable, with the ports above as
+defaults; the list is at the top of `compose.full.yaml`. To run a second stack
+beside the first, give it its own compose project name and set every variable:
+
+```bash
+COMPOSE_PROJECT_NAME=bowrain-two STACK_SERVER_PORT=18080 STACK_KEYCLOAK_PORT=18180 \
+  STACK_POSTGRES_PORT=15432 STACK_REDIS_PORT=16379 STACK_S3_PORT=19000 \
+  STACK_SQS_PORT=19324 STACK_SQS_UI_PORT=19325 STACK_MAILPIT_PORT=18025 \
+  STACK_SMTP_PORT=11025 make stack-up
+```
+
 ## The worker
 
 The `bowrain-worker` processes the drafting jobs that loop runs enqueue (a push

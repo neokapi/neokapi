@@ -418,16 +418,20 @@ dev-ctrl: ctrl-deps ## Run control plane dev server with HMR (proxy -> localhost
 # plain-HTTP localhost. See compose.full.yaml. Set GEMINI_API_KEY etc. in
 # bowrain/.env (cp .env.example .env) for real translations; otherwise the
 # worker uses the offline "demo" provider so push → translate → pull still works.
+#
+# The host ports come from STACK_*_PORT variables (see compose.full.yaml). To
+# run a second stack beside another, give it its own project name and ports:
+#   COMPOSE_PROJECT_NAME=bowrain-two STACK_SERVER_PORT=18080 ... make stack-up
 
 COMPOSE_FULL := docker compose -f compose.full.yaml
 
 stack-up: ## Build + start the full local stack (server+worker+deps) in Docker
 	$(COMPOSE_FULL) up -d --build --wait
-	@echo "Bowrain server:  http://localhost:8080  (health: /api/v1/health)"
-	@echo "Keycloak:        http://localhost:8180  (admin/admin)"
-	@echo "Mailpit:         http://localhost:8025"
+	@echo "Bowrain server:  http://localhost:$${STACK_SERVER_PORT:-8080}  (health: /api/v1/health)"
+	@echo "Keycloak:        http://localhost:$${STACK_KEYCLOAK_PORT:-8180}  (admin/admin)"
+	@echo "Mailpit:         http://localhost:$${STACK_MAILPIT_PORT:-8025}"
 
-stack-up-web: ## Full local stack including the web UI (served at http://localhost:8080)
+stack-up-web: ## Full local stack including the web UI (served at the server port, 8080 by default)
 	$(COMPOSE_FULL) --profile web up -d --build --wait
 
 COMPOSE_E2E := docker compose -f compose.full.yaml -f compose.e2e.yaml

@@ -22,11 +22,24 @@
 #   docker compose -f compose.full.yaml --profile web up -d --build   # + web UI on :8080
 #   docker compose -f compose.full.yaml down -v                       # tear down
 
-# Endpoints:
+# Endpoints (default host ports):
 #   http://localhost:8080            bowrain-server API (+ web UI when --profile web)
 #   http://localhost:8080/api/v1/health
 #   http://localhost:8180            Keycloak (admin/admin)
 #   http://localhost:8025            Mailpit (sent emails)
+
+# Host ports. Every published port comes from an environment variable whose
+# default is the port above, so a second stack runs beside the first under its
+# own project name and ports:
+#   STACK_SERVER_PORT=8080    STACK_KEYCLOAK_PORT=8180  STACK_POSTGRES_PORT=5432
+#   STACK_REDIS_PORT=6379     STACK_S3_PORT=9000        STACK_SQS_PORT=9324
+#   STACK_SQS_UI_PORT=9325    STACK_MAILPIT_PORT=8025   STACK_SMTP_PORT=1025
+# For example:
+#   COMPOSE_PROJECT_NAME=bowrain-two STACK_SERVER_PORT=18080 ... \
+#     docker compose -f compose.full.yaml up -d --build --wait
+# The URLs a browser or a host process follows (Keycloak's hostname, the OIDC
+# public URL, pre-signed S3 URLs, ElasticMQ's queue URLs and the realms'
+# redirect URIs) follow the same variables.
 
 # Translation upstream (worker):
 #   BOWRAIN_PLATFORM_PROVIDER defaults to "demo" (offline, deterministic, no key)
@@ -47,7 +60,7 @@ services:
       POSTGRES_PASSWORD: bowrain
       POSTGRES_DB: bowrain
     ports:
-      - "5432:5432"
+      - "${STACK_POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -67,19 +80,23 @@ services:
       - |
         set -e
         mkdir -p /opt/keycloak/data/import
-        cp /realm-src/bowrain-admin-realm.json /opt/keycloak/data/import/
+        # The realms redirect to the server on its default port; point them
+        # at the port this stack publishes.
+        public="s#http://localhost:8080#$${BOWRAIN_PUBLIC_URL}#g"
+        sed "$$public" /realm-src/bowrain-admin-realm.json > /opt/keycloak/data/import/bowrain-admin-realm.json
         jar="$$(find /theme-src -maxdepth 1 -type f -name '*.jar' 2>/dev/null | head -1)"
         if [ -n "$$jar" ]; then
           cp "$$jar" /opt/keycloak/providers/
-          cp /realm-src/realm.json /opt/keycloak/data/import/realm.json
+          sed "$$public" /realm-src/realm.json > /opt/keycloak/data/import/realm.json
           echo "keycloak: using the custom bowrain login theme"
         else
-          sed 's/"loginTheme": "bowrain",//' /realm-src/realm.json > /opt/keycloak/data/import/realm.json
+          sed -e 's/"loginTheme": "bowrain",//' -e "$$public" /realm-src/realm.json > /opt/keycloak/data/import/realm.json
           echo "keycloak: bowrain login theme not built — using the default theme (run 'make keycloak-theme' for the branded UI)"
         fi
         exec /opt/keycloak/bin/kc.sh start-dev --import-realm
     environment:
-      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME: http://localhost:${STACK_KEYCLOAK_PORT:-8180}
+      BOWRAIN_PUBLIC_URL: http://localhost:${STACK_SERVER_PORT:-8080}
       KC_HTTP_ENABLED: "true"
       KC_HEALTH_ENABLED: "true"
       KEYCLOAK_ADMIN: admin
@@ -93,7 +110,7 @@ services:
       - ./docker/keycloak/bowrain-admin-realm.json:/realm-src/bowrain-admin-realm.json:ro
       - ./apps/keycloak-theme/dist_keycloak:/theme-src:ro
     ports:
-      - "8180:8080"
+      - "${STACK_KEYCLOAK_PORT:-8180}:8080"
     healthcheck:
       test:
         [
@@ -107,13 +124,13 @@ services:
   mailpit:
     image: axllent/mailpit:latest
     ports:
-      - "8025:8025"
-      - "1025:1025"
+      - "${STACK_MAILPIT_PORT:-8025}:8025"
+      - "${STACK_SMTP_PORT:-1025}:1025"
 
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "${STACK_REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -130,7 +147,7 @@ services:
     image: versity/versitygw:v1.12.0
     command: ["--access", "bowrainlocal", "--secret", "bowrainlocal-secret", "posix", "/data"]
     ports:
-      - "9000:7070"
+      - "${STACK_S3_PORT:-9000}:7070"
     volumes:
       - s3-data:/data
 
@@ -161,9 +178,16 @@ services:
   # box holds no dedicated queue broker.
   elasticmq:
     image: softwaremill/elasticmq-native:1.7.1
+    # ElasticMQ writes its own address into every queue URL it returns. It
+    # advertises the published port, so a client on the host that follows a
+    # queue URL reaches this stack's queue and not another stack's.
+    environment:
+      ELASTICMQ_NODE_PORT: ${STACK_SQS_PORT:-9324}
+    volumes:
+      - ./docker/elasticmq/elasticmq.conf:/opt/elasticmq.conf:ro
     ports:
-      - "9324:9324"
-      - "9325:9325"
+      - "${STACK_SQS_PORT:-9324}:9324"
+      - "${STACK_SQS_UI_PORT:-9325}:9325"
 
   # One-shot: create the three job queues, mirroring the Terraform queues in prod
   # (a 5m visibility timeout matching the stale-sweeper contract; DLQ/redrive is
@@ -203,7 +227,7 @@ services:
       # In-cluster issuer the server validates tokens against; public URL is what
       # the browser/host is redirected to. They must resolve to the same Keycloak.
       BOWRAIN_OIDC_ISSUER_URL: http://keycloak:8080/realms/bowrain
-      BOWRAIN_OIDC_PUBLIC_URL: http://localhost:8180/realms/bowrain
+      BOWRAIN_OIDC_PUBLIC_URL: http://localhost:${STACK_KEYCLOAK_PORT:-8180}/realms/bowrain
       BOWRAIN_OIDC_CLIENT_ID: bowrain
       BOWRAIN_OIDC_CLIENT_SECRET: bowrain-secret
       # The admin/ctrl control plane is not wired into the local stack: its OIDC
@@ -220,7 +244,7 @@ services:
       BLOB_STORAGE_BACKEND: s3
       S3_BLOB_BUCKET: bowrain-blobs
       S3_ENDPOINT: http://s3:7070
-      S3_PUBLIC_ENDPOINT: http://localhost:9000
+      S3_PUBLIC_ENDPOINT: http://localhost:${STACK_S3_PORT:-9000}
       S3_FORCE_PATH_STYLE: "true"
       AWS_REGION: us-east-1
       AWS_ACCESS_KEY_ID: bowrainlocal
@@ -244,7 +268,7 @@ services:
     tmpfs:
       - /tmp
     ports:
-      - "8080:8080"
+      - "${STACK_SERVER_PORT:-8080}:8080"
     volumes:
       - blob-data:/data
       - web-dist:/web:ro
@@ -288,7 +312,7 @@ services:
       BLOB_STORAGE_BACKEND: s3
       S3_BLOB_BUCKET: bowrain-blobs
       S3_ENDPOINT: http://s3:7070
-      S3_PUBLIC_ENDPOINT: http://localhost:9000
+      S3_PUBLIC_ENDPOINT: http://localhost:${STACK_S3_PORT:-9000}
       S3_FORCE_PATH_STYLE: "true"
       AWS_REGION: us-east-1
       AWS_ACCESS_KEY_ID: bowrainlocal
