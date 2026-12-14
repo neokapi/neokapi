@@ -93,6 +93,61 @@ func TestPseudoTranslateToolPreservesPlaceholders(t *testing.T) {
 	assert.Contains(t, target, "šţéþ", "static text around the placeholder should still accent")
 }
 
+// A catalog read as plain text carries an ICU plural or select as text. The
+// text of each form is transformed, so a form left untranslated stands out in
+// the pseudo locale, while the argument name, the keyword, the selectors, `#`
+// and every placeholder stay as the runtime reads them.
+func TestPseudoTranslateToolTransformsICUForms(t *testing.T) {
+	t.Parallel()
+	cfg := &tools.PseudoConfig{Prefix: "▒ ", Suffix: " ▒", TargetLocale: "qps"}
+	tl := tools.NewPseudoTranslateTool(cfg)
+
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name:   "plural with an exact selector and a nested placeholder",
+			source: "{count, plural, =0 {Your cart is empty} one {# item for {name}} other {# items}}",
+			want:   "▒ {count, plural, =0 {Ýöüŕ çàŕţ îš éḿþţý} one {# îţéḿ ƒöŕ {name}} other {# îţéḿš}} ▒",
+		},
+		{
+			name:   "select",
+			source: "{gender, select, female {She replied} other {They replied}}",
+			want:   "▒ {gender, select, female {Šĥé ŕéþļîéđ} other {Ţĥéý ŕéþļîéđ}} ▒",
+		},
+		{
+			name:   "selectordinal with an offset, text around it",
+			source: "You came {place, selectordinal, offset:1 one {#st} other {#th}} today",
+			want:   "▒ Ýöü çàḿé {place, selectordinal, offset:1 one {#šţ} other {#ţĥ}} ţöđàý ▒",
+		},
+		{
+			name:   "plural nested in a select form",
+			source: "{who, select, me {{n, plural, one {# file} other {# files}}} other {Files}}",
+			want:   "▒ {who, select, me {{n, plural, one {# ƒîļé} other {# ƒîļéš}}} other {Ƒîļéš}} ▒",
+		},
+		{
+			name:   "number argument and double braces stay whole",
+			source: "{n, number, integer} of {{total}}",
+			want:   "▒ {n, number, integer} öƒ {{total}} ▒",
+		},
+		{
+			name:   "unbalanced brace is copied from there on",
+			source: "Open { a brace",
+			want:   "▒ Öþéñ { a brace ▒",
+		},
+	}
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			block := model.NewBlock("tu"+strconv.Itoa(i), tt.source)
+			result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: block})
+			assert.Equal(t, tt.want, result.Resource.(*model.Block).TargetText("qps"))
+		})
+	}
+}
+
 func TestPseudoTranslateToolPreservesPrintfVerbs(t *testing.T) {
 	t.Parallel()
 	// A catalog read as plain JSON carries printf conversions as text rather

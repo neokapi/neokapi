@@ -89,7 +89,7 @@ export const martFormats: Lab = {
       id: "placeholders",
       title: "Placeholders survive",
       narration:
-        "The price placeholder and the plural's branches are untouched inside the accented text.",
+        "The price placeholder, the plural's keyword and its selectors are untouched. The text of each branch is accented with the rest.",
       command: "grep -n 'price_each|summary' src/qps.json",
       expect: ["{price}", "plural"],
       look: { file: "src/qps.json", view: "raw" },
