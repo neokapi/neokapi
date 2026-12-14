@@ -55,7 +55,7 @@
     "react-native-webview": "14.0.1",
     "react-native-worklets": "0.13.1",
     "tailwindcss": "^4.3.5",
-    "uniwind": "^1.14.0"
+    "uniwind": "^1.14.1"
   },
   "devDependencies": {
     "@testing-library/react-native": "^14.1.1",
