@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/require"
@@ -142,7 +144,7 @@ func driveS10Settle(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 	observed := d.observe(t, "use", "utilise")
 	// A merge that preferred the suggestion is the evidence settling reads.
 	_, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
-		Project: f.KeyA, Actor: contextop.Actor{Kind: contextop.ActorTool, Name: "settle-merged"}, Kind: contextop.KindSignal,
+		Project: f.KeyA, Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "settle-merged"}, Kind: contextop.KindSignal,
 		Target: observed.ID, Signal: &contextop.Signal{Source: contextop.SignalMerge, Commit: "abc1234def", PR: 7, Preferred: 1},
 	})
 	require.NoError(t, err)

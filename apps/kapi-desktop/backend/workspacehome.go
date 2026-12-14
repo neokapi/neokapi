@@ -9,7 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
@@ -127,8 +128,8 @@ type WorkspaceRule struct {
 	ID    string `json:"id"`
 	Short string `json:"short"`
 	// Sentence is the rule as a sentence, and Subject the rule itself.
-	Sentence string            `json:"sentence"`
-	Subject  contextop.Subject `json:"subject"`
+	Sentence string          `json:"sentence"`
+	Subject  optypes.Subject `json:"subject"`
 	// ProjectKey is the project the rule was decided in, and ProjectName what
 	// a person calls it.
 	ProjectKey  string `json:"project_key"`

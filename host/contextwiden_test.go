@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -68,7 +70,7 @@ func keptAtDocs(t *testing.T, app *App, root string) ContextOperation {
 		Actor:   person,
 		Project: recipeOf(root),
 		Term:    "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "docs/a.md", Unit: "p", Quote: "We utilise the widget"}},
+		Evidence: []optypes.Evidence{{Path: "docs/a.md", Unit: "p", Quote: "We utilise the widget"}},
 	})
 	require.NoError(t, err)
 	_, err = app.KeepContextOperation(t.Context(), ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: op.ID})
@@ -224,8 +226,8 @@ func TestDecidingOnAProjectWithNoCheckout(t *testing.T) {
 		Actor:    agentIn("s1"),
 		Kind:     contextop.KindObserve,
 		Project:  key,
-		Subject:  contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule},
-		Evidence: []contextop.Evidence{{Path: "docs/a.md", Unit: "p1"}},
+		Subject:  optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule},
+		Evidence: []optypes.Evidence{{Path: "docs/a.md", Unit: "p1"}},
 		Scope:    contextop.Scope{Level: contextop.LevelProject},
 	})
 	require.NoError(t, err)
@@ -234,7 +236,7 @@ func TestDecidingOnAProjectWithNoCheckout(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, read.Operations, 1)
 	assert.Equal(t, string(key), read.Project)
-	assert.Equal(t, contextop.StatusSuggested, read.Operations[0].Status)
+	assert.Equal(t, optypes.StatusSuggested, read.Operations[0].Status)
 
 	whole, err := app.ContextOperations(ctx, ContextLogRequest{AllProjects: true})
 	require.NoError(t, err)

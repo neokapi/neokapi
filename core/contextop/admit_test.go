@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -76,9 +78,9 @@ func (g *grants) Reaches(points []map[string]string) bool {
 }
 
 var (
-	person = Actor{Kind: ActorPerson, Name: "ada"}
-	tool   = Actor{Kind: ActorTool, Name: "ci"}
-	agent  = Actor{Kind: ActorAgent, Name: "claude", Session: "s1"}
+	person = optypes.Actor{Kind: optypes.ActorPerson, Name: "ada"}
+	tool   = optypes.Actor{Kind: optypes.ActorTool, Name: "ci"}
+	agent  = optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s1"}
 )
 
 func manager() *grants {
@@ -106,15 +108,15 @@ func contextOp(t *testing.T, r Record) workspace.Op {
 	return op
 }
 
-func observeTerm(t *testing.T, by Actor, coords map[string]string) workspace.Op {
-	return contextOp(t, Record{Actor: by, Kind: KindObserve, Subject: Subject{Kind: SubjectTerm, Text: "use colour"}, Scope: Scope{Level: LevelProject, Coordinates: coords}})
+func observeTerm(t *testing.T, by optypes.Actor, coords map[string]string) workspace.Op {
+	return contextOp(t, Record{Actor: by, Kind: KindObserve, Subject: optypes.Subject{Kind: optypes.SubjectTerm, Text: "use colour"}, Scope: Scope{Level: LevelProject, Coordinates: coords}})
 }
 
-func keep(t *testing.T, by Actor, target workspace.Op) workspace.Op {
+func keep(t *testing.T, by optypes.Actor, target workspace.Op) workspace.Op {
 	return contextOp(t, Record{Actor: by, Kind: KindKeep, Target: target.ID})
 }
 
-func admit(t *testing.T, tx *memTx, by Actor, g Authority, ops ...workspace.Op) (Judged, error) {
+func admit(t *testing.T, tx *memTx, by optypes.Actor, g Authority, ops ...workspace.Op) (Judged, error) {
 	t.Helper()
 	return Admit(t.Context(), tx, AdmitPrincipal{Actor: by, Authority: g}, AdmitProject{Key: admitKey, Pushed: true}, ops)
 }
@@ -122,7 +124,7 @@ func admit(t *testing.T, tx *memTx, by Actor, g Authority, ops ...workspace.Op) 
 func TestAdmit_RefusesUnattributedAndViewers(t *testing.T) {
 	op := storeOp("terms.write")
 	for name, p := range map[string]AdmitPrincipal{
-		"unattributed": {Actor: Actor{}, Authority: manager()},
+		"unattributed": {Actor: optypes.Actor{}, Authority: manager()},
 		"viewer":       {Actor: person, Authority: &grants{}},
 		"no authority": {Actor: person},
 	} {
@@ -162,7 +164,7 @@ func TestAdmit_RefusesUnknownSystemAndForeignOperations(t *testing.T) {
 
 func TestAdmit_GovernedWritesItsAuthorMayNotMakeAreSuggestions(t *testing.T) {
 	for name, tc := range map[string]struct {
-		by   Actor
+		by   optypes.Actor
 		g    Authority
 		want Outcome
 	}{
@@ -302,7 +304,7 @@ func TestAdmit_Settings(t *testing.T) {
 	names := func(n ...string) func(context.Context, workspace.Op) ([]string, error) {
 		return func(context.Context, workspace.Op) ([]string, error) { return n, nil }
 	}
-	run := func(t *testing.T, by Actor, g Authority, pushed bool, setting string) (Judged, error) {
+	run := func(t *testing.T, by optypes.Actor, g Authority, pushed bool, setting string) (Judged, error) {
 		return Admit(t.Context(), &memTx{}, AdmitPrincipal{Actor: by, Authority: g},
 			AdmitProject{Key: admitKey, Pushed: pushed, SettingNames: names(setting)}, []workspace.Op{storeOp("settings.write")})
 	}

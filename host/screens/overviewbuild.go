@@ -3,7 +3,8 @@ package screens
 import (
 	"sort"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/rulesview"
 )
 
@@ -64,7 +65,7 @@ type MapSuggestions struct {
 // under its first side, then each suggestion, in the order given. evidence
 // holds each operation's evidence by its id, which the rows count blocks and
 // files from.
-func MapSuggestionRows(conflicts []DigestConflict, suggested []DigestItem, evidence map[string][]contextop.Evidence) MapSuggestions {
+func MapSuggestionRows(conflicts []DigestConflict, suggested []DigestItem, evidence map[string][]optypes.Evidence) MapSuggestions {
 	out := MapSuggestions{Rows: []MapSuggestionDTO{}}
 	row := func(group string, item DigestItem, conflict *DigestConflict) MapSuggestionDTO {
 		blocks, files := EvidenceCounts(evidence[item.ID])
@@ -102,7 +103,7 @@ func DigestSuggestedItems(themes []rulesview.Theme) []DigestItem {
 // EvidenceCounts counts the distinct blocks and files a list of evidence
 // names. A block is a file's unit, or its quote where no unit is recorded; a
 // web page counts as neither.
-func EvidenceCounts(ev []contextop.Evidence) (blocks, files int) {
+func EvidenceCounts(ev []optypes.Evidence) (blocks, files int) {
 	seenFile := map[string]bool{}
 	seenBlock := map[[2]string]bool{}
 	for _, e := range ev {

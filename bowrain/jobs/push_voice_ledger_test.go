@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -52,9 +54,9 @@ func clientVoiceSegment(t *testing.T, profile *coreprofile.VoiceProfile) (store.
 	log := &memLog{}
 	rec, err := contextop.NewLedger(log, nil).Append(t.Context(), contextop.Record{
 		Project: voiceLedgerKey,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson},
 		Kind:    contextop.KindEdit,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "voice profile " + profile.ID + " saved"},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "voice profile " + profile.ID + " saved"},
 		Note:    "saved in the voice editor (recorded as a person in a claude-code shell)",
 		Voice:   edit,
 	})
@@ -236,7 +238,7 @@ func TestPushVoiceLedger_RecordsEachWriteOnce(t *testing.T) {
 			assert.Equal(t, server[0].ID, segments[0][0].ID)
 			assert.Equal(t, projector.KindVoice, segments[0][1].Kind)
 			assert.Contains(t, string(segments[0][1].Payload), `"id":"acme-voice"`, "stored under the id a checkout spells from the name")
-			assert.Equal(t, contextop.ActorPerson, server[0].Actor.Kind)
+			assert.Equal(t, optypes.ActorPerson, server[0].Actor.Kind)
 			assert.Equal(t, "pushed with `kapi push`", server[0].Note)
 			assert.Equal(t, profiles[0].ID, server[0].Voice.Profile)
 		})
@@ -290,7 +292,7 @@ func TestPushVoiceLedger_AToolsPushIsTheTools(t *testing.T) {
 		}
 	}
 	require.Len(t, server, 1, "the member's own earlier operation is not the tool's record")
-	assert.Equal(t, contextop.Actor{Kind: contextop.ActorTool, Name: "dogfood-sync"}, server[0].Actor)
+	assert.Equal(t, optypes.Actor{Kind: optypes.ActorTool, Name: "dogfood-sync"}, server[0].Actor)
 
 	names, err := objects.ListContextObjects(ctx, "p1", workspace.RemoteLogDir)
 	require.NoError(t, err)

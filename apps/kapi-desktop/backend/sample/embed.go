@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/storage"
@@ -114,7 +114,7 @@ func seedStore(targetDir string) error {
 	// Reading the sample's context in is the person's act, whichever shell
 	// launched the app; an agent host's marker in the environment must not
 	// have the policy refuse it.
-	app.ActAs(contextop.Actor{Kind: contextop.ActorPerson})
+	app.ActAs(optypes.Actor{Kind: optypes.ActorPerson})
 
 	db, err := app.ProjectDB(ctx, targetDir)
 	if err != nil {

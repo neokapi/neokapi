@@ -6,7 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	coreproj "github.com/neokapi/neokapi/core/project"
@@ -160,7 +161,7 @@ func TestBuildPushContext_CarriesTheRecordedVoiceWrite(t *testing.T) {
 		"a profile read in from a file was written by no recorded operation")
 
 	saved, err := app.SaveVoiceProfileAt(t.Context(), proj.Root, coreproj.GovernancePoint{Profile: "kapi"},
-		contextop.Actor{Kind: contextop.ActorPerson},
+		optypes.Actor{Kind: optypes.ActorPerson},
 		&coreprofile.VoiceProfile{Name: "Acme Voice", Tone: coreprofile.ToneProfile{Formality: "formal"}})
 	require.NoError(t, err)
 	require.NotEmpty(t, saved.Recorded)

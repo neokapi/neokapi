@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // An observation says a term was seen in a file. One whose file holds
@@ -20,7 +20,7 @@ func TestRecordContextObservation_HoldsTheEvidenceToTheFile(t *testing.T) {
 	observe := func(term string, insteadOf ...string) error {
 		_, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 			Actor: agentIn("s1"), Project: recipeOf(root), Term: term, InsteadOf: insteadOf,
-			Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+			Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 		})
 		return err
 	}
@@ -57,7 +57,7 @@ func TestRecordContextObservation_SeesTheTermAsAReaderDoes(t *testing.T) {
 	observe := func(path, term string, insteadOf ...string) error {
 		_, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 			Actor: agentIn("s1"), Project: recipeOf(root), Term: term, InsteadOf: insteadOf,
-			Evidence: []contextop.Evidence{{Path: path}},
+			Evidence: []optypes.Evidence{{Path: path}},
 		})
 		return err
 	}

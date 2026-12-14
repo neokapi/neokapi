@@ -11,9 +11,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
@@ -785,7 +786,7 @@ func recordConceptArrival(ctx context.Context, proj *bproject.Project, res *Pull
 	}
 	origin := proj.Recipe.Server.Workspace()
 	op, err := app.RecordContextObservation(ctx, host.ContextObserveRequest{
-		Actor:   contextop.Actor{Kind: contextop.ActorTool, Name: origin},
+		Actor:   optypes.Actor{Kind: optypes.ActorTool, Name: origin},
 		Project: proj.Layout.RecipePath,
 		Text: fmt.Sprintf("terminology from %s: %s in the project's terms store",
 			origin, plural(res.Concepts, "concept", "concepts")),

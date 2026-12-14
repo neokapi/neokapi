@@ -49,7 +49,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/storage"
@@ -263,8 +264,8 @@ type payload struct {
 	// judged it (Attribute). A machine that pulls the write from a remote
 	// that does not govern what it holds judges it by this actor
 	// (JudgePulled).
-	Actor contextop.Actor `json:"actor,omitzero"`
-	Steps []step          `json:"steps,omitempty"`
+	Actor optypes.Actor `json:"actor,omitzero"`
+	Steps []step        `json:"steps,omitempty"`
 	// Blob names the blob holding the steps, for a payload too large to carry
 	// them itself.
 	Blob string `json:"blob,omitempty"`

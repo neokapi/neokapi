@@ -3,11 +3,13 @@ package contextop
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 )
 
 func TestRecordImportOf(t *testing.T) {
-	note := func(text string) Subject { return Subject{Kind: SubjectNote, Text: text} }
+	note := func(text string) optypes.Subject { return optypes.Subject{Kind: optypes.SubjectNote, Text: text} }
 	tests := []struct {
 		name string
 		rec  Record
@@ -26,7 +28,7 @@ func TestRecordImportOf(t *testing.T) {
 			ImportSource{Source: ImportDecisions, Path: ".kapi/state", Count: 13205}, true},
 		{"a voice profile", Record{Kind: KindImport, Subject: note("voice profile .kapi/voice.yaml")},
 			ImportSource{Source: ImportVoice, Path: ".kapi/voice.yaml", Count: 1}, true},
-		{"unknown text falls back to the evidence", Record{Kind: KindImport, Subject: note("x"), Evidence: []Evidence{{Path: "f.yaml"}}},
+		{"unknown text falls back to the evidence", Record{Kind: KindImport, Subject: note("x"), Evidence: []optypes.Evidence{{Path: "f.yaml"}}},
 			ImportSource{Path: "f.yaml"}, true},
 		{"not an import", Record{Kind: KindEdit, Subject: note("terms bundle a, 2 concepts")}, ImportSource{}, false},
 	}
@@ -47,9 +49,9 @@ func TestRecordBulk(t *testing.T) {
 	}{
 		{"an import", Record{Kind: KindImport}, true},
 		{"a voice edit with its change", Record{Kind: KindEdit, Voice: &VoiceEdit{Profile: "docs"}}, true},
-		{"a voice edit recorded without it", Record{Kind: KindEdit, Subject: Subject{Kind: SubjectNote, Text: "voice profile docs edited whole"}}, true},
-		{"a note", Record{Kind: KindObserve, Subject: Subject{Kind: SubjectNote, Text: "Use sentence case."}}, false},
-		{"a term rule", Record{Kind: KindObserve, Subject: Subject{Kind: SubjectTerm}}, false},
+		{"a voice edit recorded without it", Record{Kind: KindEdit, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "voice profile docs edited whole"}}, true},
+		{"a note", Record{Kind: KindObserve, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "Use sentence case."}}, false},
+		{"a term rule", Record{Kind: KindObserve, Subject: optypes.Subject{Kind: optypes.SubjectTerm}}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

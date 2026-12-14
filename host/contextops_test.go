@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -101,23 +103,23 @@ func vocabularyFindings(report check.Report) []check.Diagnostic {
 	return out
 }
 
-func proposeUtilise(t *testing.T, app *App, root string, actor contextop.Actor) ContextOperation {
+func proposeUtilise(t *testing.T, app *App, root string, actor optypes.Actor) ContextOperation {
 	t.Helper()
 	op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor:   actor,
 		Project: recipeOf(root),
 		Term:    "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Unit: "greeting", Quote: "We utilise the widget"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Unit: "greeting", Quote: "We utilise the widget"}},
 		Text:     "the docs say use everywhere else",
 	})
 	require.NoError(t, err)
 	return op
 }
 
-var person = contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"}
+var person = optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"}
 
-func agentIn(session string) contextop.Actor {
-	return contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: session}
+func agentIn(session string) optypes.Actor {
+	return optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: session}
 }
 
 // TestCandidateReportsAndConfirmedBinds is the whole claim in one test: a
@@ -132,7 +134,7 @@ func TestCandidateReportsAndConfirmedBinds(t *testing.T) {
 	require.NotEqual(t, check.VerdictFailed, clean.Verdict)
 
 	proposed := proposeUtilise(t, app, root, person)
-	assert.Equal(t, contextop.StatusSuggested, proposed.Status)
+	assert.Equal(t, optypes.StatusSuggested, proposed.Status)
 
 	advised := checkWith(t, app, root)
 	found := vocabularyFindings(advised)
@@ -260,7 +262,7 @@ func TestResettingBeforeASessionRestoresTheCheckExactly(t *testing.T) {
 			Project:   recipeOf(root),
 			Term:      rule.Replacement,
 			InsteadOf: []string{rule.Term},
-			Evidence:  []contextop.Evidence{{Path: "config/app.yaml"}},
+			Evidence:  []optypes.Evidence{{Path: "config/app.yaml"}},
 		})
 		require.NoError(t, err)
 		recorded = append(recorded, op.ID)
@@ -283,8 +285,8 @@ func TestResettingBeforeASessionRestoresTheCheckExactly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 3, summary.Operations)
 	assert.Equal(t, 3, summary.ByKind[contextop.KindObserve])
-	assert.Equal(t, 1, summary.ByStatus[contextop.StatusEstablished])
-	assert.Equal(t, 2, summary.ByStatus[contextop.StatusSuggested])
+	assert.Equal(t, 1, summary.ByStatus[optypes.StatusEstablished])
+	assert.Equal(t, 2, summary.ByStatus[optypes.StatusSuggested])
 
 	preview, err := app.ContextResetScope(t.Context(), ContextResetRequest{
 		Project: recipeOf(root), Before: "s-nightly",
@@ -325,7 +327,7 @@ func TestResettingBeforeASessionRestoresTheCheckExactly(t *testing.T) {
 		Project: recipeOf(root), Session: "s-nightly",
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 3, summary.ByStatus[contextop.StatusReset])
+	assert.Equal(t, 3, summary.ByStatus[optypes.StatusReset])
 
 	back, err := app.ResetContext(t.Context(), ContextResetRequest{
 		Actor:   person,
@@ -345,7 +347,7 @@ func TestAnAgentCannotConfirm(t *testing.T) {
 	root := contextOpsProject(t, "ctxops-policy")
 
 	proposed := proposeUtilise(t, app, root, agentIn("s1"))
-	assert.Equal(t, contextop.StatusSuggested, proposed.Status)
+	assert.Equal(t, optypes.StatusSuggested, proposed.Status)
 
 	kept, err := app.KeepContextOperation(t.Context(), ContextKeepRequest{
 		Actor:   agentIn("s1"),
@@ -429,7 +431,7 @@ func TestApplyAssetEntriesRecordOperations(t *testing.T) {
 	applied := app.applyRecordedAssetEntry(t.Context(), cmd, personApplies, changeEntry{
 		Kind: kindTerm, Op: "upsert", Term: "utilise", Replacement: "use", Locale: "en",
 		Status:   "forbidden",
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.Equal(t, "applied", applied.Status, applied.Detail)
 	assert.NotContains(t, applied.Detail, "not recorded")
@@ -439,12 +441,12 @@ func TestApplyAssetEntriesRecordOperations(t *testing.T) {
 	require.Len(t, log.Operations, 1, "one edit by the person who ran apply")
 	edit := log.Operations[0]
 	assert.Equal(t, contextop.KindEdit, edit.Kind)
-	assert.Equal(t, contextop.StatusEstablished, edit.Status, "a person's own edit is established from the start")
-	assert.Equal(t, contextop.ActorPerson, edit.Actor.Kind)
+	assert.Equal(t, optypes.StatusEstablished, edit.Status, "a person's own edit is established from the start")
+	assert.Equal(t, optypes.ActorPerson, edit.Actor.Kind)
 	rule, ok := edit.Rule()
 	require.True(t, ok)
 	assert.Equal(t, "utilise", rule.Term)
-	assert.Equal(t, []contextop.Evidence{{Path: "config/app.yaml"}}, edit.Evidence)
+	assert.Equal(t, []optypes.Evidence{{Path: "config/app.yaml"}}, edit.Evidence)
 
 	// Re-applying the same entry is a no-op, and records nothing a second time.
 	again := app.applyRecordedAssetEntry(t.Context(), cmd, personApplies, changeEntry{
@@ -466,7 +468,7 @@ func TestApplyAssetEntriesRecordOperations(t *testing.T) {
 	log, err = app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root)})
 	require.NoError(t, err)
 	require.Len(t, log.Operations, 2)
-	assert.Equal(t, contextop.StatusSuggested, log.Operations[0].Status, "the agent's edit is a suggestion")
+	assert.Equal(t, optypes.StatusSuggested, log.Operations[0].Status, "the agent's edit is a suggestion")
 
 	// A content-memory pair an agent applies is refused before anything is
 	// written: it has no suggestion form.
@@ -505,14 +507,14 @@ func TestContextLogFilters(t *testing.T) {
 		Actor:    person,
 		Project:  recipeOf(root),
 		Text:     "the documents address the reader as you",
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
 	_, err = app.RecordContextCorrection(t.Context(), ContextCorrectRequest{
 		Actor:   agentIn("s1"),
 		Project: recipeOf(root),
 		From:    "widget", To: "component", Suggest: true, Advisory: true,
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Unit: "greeting"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Unit: "greeting"}},
 	})
 	require.NoError(t, err)
 	_, err = app.DropContextOperation(t.Context(), ContextDropRequest{
@@ -528,8 +530,8 @@ func TestContextLogFilters(t *testing.T) {
 	}{
 		{"everything", ContextLogRequest{}, 4},
 		{"what carries a subject", ContextLogRequest{Subjects: true}, 3},
-		{"what is still a candidate", ContextLogRequest{Status: contextop.StatusSuggested}, 2},
-		{"what was discarded", ContextLogRequest{Status: contextop.StatusDropped}, 1},
+		{"what is still a candidate", ContextLogRequest{Status: optypes.StatusSuggested}, 2},
+		{"what was discarded", ContextLogRequest{Status: optypes.StatusDropped}, 1},
 		{"one session", ContextLogRequest{Session: "s1"}, 2},
 		{"one actor", ContextLogRequest{Actor: "asgeir"}, 2},
 		{"a limit", ContextLogRequest{Limit: 1}, 1},
@@ -545,7 +547,7 @@ func TestContextLogFilters(t *testing.T) {
 
 	// A correction carries both wordings, and the rule it implies.
 	corrections, err := app.ContextOperations(t.Context(), ContextLogRequest{
-		Project: recipeOf(root), Status: contextop.StatusSuggested, Subjects: true,
+		Project: recipeOf(root), Status: optypes.StatusSuggested, Subjects: true,
 	})
 	require.NoError(t, err)
 	require.NotEmpty(t, corrections.Operations)
@@ -578,10 +580,10 @@ func TestContextWidenOptions(t *testing.T) {
 		Level:       contextop.LevelProject,
 		Coordinates: map[string]string{"product": "store", "channel": "web"},
 	}
-	assert.Equal(t, []string{WidenToWorkspace, "channel", "product"}, ContextWidenOptions(contextop.SubjectTerm, scoped))
-	assert.Empty(t, ContextWidenOptions(contextop.SubjectTerm, contextop.Scope{Level: contextop.LevelWorkspace}),
+	assert.Equal(t, []string{WidenToWorkspace, "channel", "product"}, ContextWidenOptions(optypes.SubjectTerm, scoped))
+	assert.Empty(t, ContextWidenOptions(optypes.SubjectTerm, contextop.Scope{Level: contextop.LevelWorkspace}),
 		"a rule answering workspace-wide has nowhere further to go")
-	assert.Equal(t, []string{"channel", "product"}, ContextWidenOptions(contextop.SubjectNote, scoped),
+	assert.Equal(t, []string{"channel", "product"}, ContextWidenOptions(optypes.SubjectNote, scoped),
 		"a note holds within its project, so only its axes widen")
-	assert.Empty(t, ContextWidenOptions(contextop.SubjectNote, contextop.Scope{Level: contextop.LevelProject}))
+	assert.Empty(t, ContextWidenOptions(optypes.SubjectNote, contextop.Scope{Level: contextop.LevelProject}))
 }

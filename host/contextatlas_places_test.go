@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 func atlasPlace(t *testing.T, atlas ContextAtlas, id string) AtlasPlace {
@@ -41,7 +41,7 @@ func TestContextAtlas_Places(t *testing.T) {
 	root := axesProject(t, "ctxops-atlas-places")
 	_, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Text: "the Oslo pages name the districts",
-		Evidence: []contextop.Evidence{{Path: "oslo/a.md"}},
+		Evidence: []optypes.Evidence{{Path: "oslo/a.md"}},
 	})
 	require.NoError(t, err)
 

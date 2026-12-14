@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -36,7 +38,7 @@ func baseOf(_ context.Context, op workspace.Op) (string, error) {
 // writes in one append chain over each other.
 func TestAdmit_GovernanceWritesChain(t *testing.T) {
 	tx := &memTx{}
-	run := func(by Actor, g Authority, ops ...workspace.Op) (Judged, error) {
+	run := func(by optypes.Actor, g Authority, ops ...workspace.Op) (Judged, error) {
 		return Admit(t.Context(), tx, AdmitPrincipal{Actor: by, Authority: g},
 			AdmitProject{Key: admitKey, Pushed: true, Base: baseOf}, ops)
 	}

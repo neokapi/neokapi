@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -205,13 +207,13 @@ func (r KindRule) Judged() bool { return r.Governs() && r.Suggests && !r.System 
 // SubjectNeed is the need of a decision about a subject of kind: a note is
 // voice guidance, a memory pair is content memory and a term rule is terms.
 // ok is false for SubjectNone and for a kind this package does not declare.
-func SubjectNeed(kind SubjectKind) (Need, bool) {
+func SubjectNeed(kind optypes.SubjectKind) (Need, bool) {
 	switch kind {
-	case SubjectTerm:
+	case optypes.SubjectTerm:
 		return NeedTerms, true
-	case SubjectNote:
+	case optypes.SubjectNote:
 		return NeedVoice, true
-	case SubjectMemory:
+	case optypes.SubjectMemory:
 		return NeedMemory, true
 	}
 	return NeedRefused, false
@@ -228,7 +230,7 @@ type UnreadableError struct {
 	Target string
 	// Declared and Held are set when the operation declares a subject kind
 	// other than the one the operation it acts on holds.
-	Declared, Held SubjectKind
+	Declared, Held optypes.SubjectKind
 	// Why is set for any other reason: an undecodable payload, a subject
 	// kind this package does not declare, or no target where one is needed.
 	Why string
@@ -268,7 +270,7 @@ const maxTargetHops = 8
 // decode, a subject kind this package does not declare, and a target the log
 // (byID) does not hold. It also refuses a declared kind other than the
 // target's, and an operation that acts on another but names neither.
-func SubjectOf(op workspace.Op, byID map[string]workspace.Op) (SubjectKind, error) {
+func SubjectOf(op workspace.Op, byID map[string]workspace.Op) (optypes.SubjectKind, error) {
 	own, target, err := subjectFields(op)
 	if err != nil {
 		return "", err
@@ -281,7 +283,7 @@ func SubjectOf(op workspace.Op, byID map[string]workspace.Op) (SubjectKind, erro
 		}
 		return own, nil
 	}
-	resolved := SubjectNone
+	resolved := optypes.SubjectNone
 	at := target
 	for hop := 0; ; hop++ {
 		if hop == maxTargetHops {
@@ -309,10 +311,10 @@ func SubjectOf(op workspace.Op, byID map[string]workspace.Op) (SubjectKind, erro
 
 // subjectFields reads the subject kind and the target a context operation's
 // payload carries.
-func subjectFields(op workspace.Op) (SubjectKind, string, error) {
+func subjectFields(op workspace.Op) (optypes.SubjectKind, string, error) {
 	var body struct {
 		Subject struct {
-			Kind SubjectKind `json:"kind"`
+			Kind optypes.SubjectKind `json:"kind"`
 		} `json:"subject"`
 		Target string `json:"target"`
 	}
@@ -321,7 +323,7 @@ func subjectFields(op workspace.Op) (SubjectKind, string, error) {
 			return "", "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "its payload does not decode: " + err.Error()}
 		}
 	}
-	if body.Subject.Kind != SubjectNone {
+	if body.Subject.Kind != optypes.SubjectNone {
 		if _, ok := SubjectNeed(body.Subject.Kind); !ok {
 			return "", "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: fmt.Sprintf("%q is not a subject kind", body.Subject.Kind)}
 		}

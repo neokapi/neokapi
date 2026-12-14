@@ -3,10 +3,10 @@ package host
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // Evidence URLs are offered as links on every surface that shows them, and an
@@ -19,7 +19,7 @@ func TestEvidenceURLMustBeAWebPage(t *testing.T) {
 		_, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 			Actor: agentIn("s1"), Project: recipeOf(root),
 			Text:     "The product page says so.",
-			Evidence: []contextop.Evidence{{URL: bad}},
+			Evidence: []optypes.Evidence{{URL: bad}},
 		})
 		require.Error(t, err, bad)
 		assert.Contains(t, err.Error(), "not a web page")
@@ -27,7 +27,7 @@ func TestEvidenceURLMustBeAWebPage(t *testing.T) {
 		_, err = app.RecordContextCorrection(t.Context(), ContextCorrectRequest{
 			Actor: agentIn("s1"), Project: recipeOf(root),
 			From: "Quick cast", To: "Quickcast",
-			Evidence: []contextop.Evidence{{URL: bad}},
+			Evidence: []optypes.Evidence{{URL: bad}},
 		})
 		require.Error(t, err, bad)
 	}
@@ -35,7 +35,7 @@ func TestEvidenceURLMustBeAWebPage(t *testing.T) {
 	noted, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: agentIn("s1"), Project: recipeOf(root),
 		Text:     "The product page says so.",
-		Evidence: []contextop.Evidence{{URL: "https://example.com/product"}},
+		Evidence: []optypes.Evidence{{URL: "https://example.com/product"}},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "https://example.com/product", noted.Evidence[0].URL)

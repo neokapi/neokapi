@@ -10,8 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/governing"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -202,7 +203,7 @@ func (a *App) SaveProfileToStore(cmd Command, profile *coreprofile.VoiceProfile,
 		return err
 	}
 	if sel.InProject() {
-		if err := a.mayWriteVoice(contextop.Actor{}); err != nil {
+		if err := a.mayWriteVoice(optypes.Actor{}); err != nil {
 			return err
 		}
 	}

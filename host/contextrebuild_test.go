@@ -8,12 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/state"
@@ -86,7 +87,7 @@ func TestRebuildFromAMixedLogEqualsTheIncrementalState(t *testing.T) {
 	require.NoError(t, err)
 	correction, err := app.RecordContextCorrection(ctx, ContextCorrectRequest{
 		Actor: person, Project: recipeOf(root), From: "use", To: "utilise",
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
 	_, err = app.DropContextOperation(ctx, ContextDropRequest{Actor: person, Project: recipeOf(root), ID: correction.ID})
@@ -94,7 +95,7 @@ func TestRebuildFromAMixedLogEqualsTheIncrementalState(t *testing.T) {
 
 	widened, err := app.RecordContextObservation(ctx, ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "sign in", InsteadOf: []string{"login"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
 	_, err = app.KeepContextOperation(ctx, ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: widened.ID})
@@ -103,7 +104,7 @@ func TestRebuildFromAMixedLogEqualsTheIncrementalState(t *testing.T) {
 	require.NoError(t, err)
 	reverted, err := app.RecordContextObservation(ctx, ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "select", InsteadOf: []string{"choose"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
 	_, err = app.KeepContextOperation(ctx, ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: reverted.ID})

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 )
 
@@ -128,7 +130,7 @@ var evalSettleExpected = []string{"Quick cast", "dash board", "log in"}
 const evalSettleProject = "prj_settle"
 
 // evalSettleEstablished is the status settling gives an established rule.
-const evalSettleEstablished = string(contextop.StatusEstablished)
+const evalSettleEstablished = string(optypes.StatusEstablished)
 
 // evalSettleOrigin records the first session's suggestions and returns each
 // one's operation id by the form it avoids.
@@ -167,7 +169,7 @@ var evalSettleMachines = []evalSettleMachine{
 	{"merge", func(ctx context.Context, l *contextop.Ledger, ids map[string]string) error {
 		for _, term := range []string{"Quick cast", "e-mail", "utilise"} {
 			if _, err := l.Append(ctx, contextop.Record{
-				Project: evalSettleProject, Actor: contextop.Actor{Kind: contextop.ActorTool, Name: "merge"},
+				Project: evalSettleProject, Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "merge"},
 				Kind: contextop.KindSignal, Target: ids[term],
 				Signal: &contextop.Signal{Source: contextop.SignalMerge, Commit: "c0ffee1", PR: 412, Preferred: 1},
 			}); err != nil {
@@ -198,19 +200,19 @@ var evalSettleMachines = []evalSettleMachine{
 	}},
 }
 
-var evalSettlePerson = contextop.Actor{Kind: contextop.ActorPerson, Name: "reviewer"}
+var evalSettlePerson = optypes.Actor{Kind: optypes.ActorPerson, Name: "reviewer"}
 
-func evalSettleAgent(session string) contextop.Actor {
-	return contextop.Actor{Kind: contextop.ActorAgent, Name: "agent", Session: session}
+func evalSettleAgent(session string) optypes.Actor {
+	return optypes.Actor{Kind: optypes.ActorAgent, Name: "agent", Session: session}
 }
 
-func evalSettleObserve(actor contextop.Actor, term, use string) contextop.Record {
+func evalSettleObserve(actor optypes.Actor, term, use string) contextop.Record {
 	rule := contextop.ObservedRule(use, []string{term})
 	// An agent names the file it saw a rule in: a note with no place applies
 	// nowhere settling can establish it (R19.13).
 	return contextop.Record{Project: evalSettleProject, Actor: actor, Kind: contextop.KindObserve,
-		Subject:  contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule},
-		Evidence: []contextop.Evidence{{Path: "docs/guide.md"}}}
+		Subject:  optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule},
+		Evidence: []optypes.Evidence{{Path: "docs/guide.md"}}}
 }
 
 // evalSettleOutcome settles a log and reads it back as the status of each
@@ -224,14 +226,14 @@ func evalSettleOutcome(ctx context.Context, ledger *contextop.Ledger) (map[strin
 	if err != nil {
 		return nil, err
 	}
-	rank := map[contextop.Status]int{contextop.StatusEstablished: 3, contextop.StatusContested: 2, contextop.StatusSuggested: 1}
+	rank := map[optypes.Status]int{optypes.StatusEstablished: 3, optypes.StatusContested: 2, optypes.StatusSuggested: 1}
 	out := map[string]string{}
 	for _, r := range records {
 		rule, ok := r.Rule()
 		if !ok || rule.Replacement != evalSettleRules[rule.Term] {
 			continue
 		}
-		if held, seen := out[rule.Term]; !seen || rank[r.Status] > rank[contextop.Status(held)] {
+		if held, seen := out[rule.Term]; !seen || rank[r.Status] > rank[optypes.Status(held)] {
 			out[rule.Term] = string(r.Status)
 		}
 	}

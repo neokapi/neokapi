@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -140,9 +142,9 @@ func (d *desktop) observe(t *testing.T, term, instead string) contextop.Record {
 	t.Helper()
 	r, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
 		Project: d.key,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"},
 		Kind:    contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: instead, Replacement: term}},
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: instead, Replacement: term}},
 	})
 	require.NoError(t, err)
 	return r
@@ -286,7 +288,7 @@ func ledgerRoundTrip(t *testing.T, srv *Server, r *routeRemote, projectID, userI
 	require.NoError(t, err)
 	require.Len(t, records, 1)
 	assert.Equal(t, observed.ID, records[0].ID)
-	assert.Equal(t, contextop.StatusSuggested, records[0].Status)
+	assert.Equal(t, optypes.StatusSuggested, records[0].Status)
 	assert.Equal(t, memberName, records[0].Actor.Name, "a person the desktop recorded as asgeir is read as the member who pushed it")
 	rule, ok := records[0].Rule()
 	require.True(t, ok)
@@ -295,7 +297,7 @@ func ledgerRoundTrip(t *testing.T, srv *Server, r *routeRemote, projectID, userI
 	kept, err := ledger.Append(ctx, contextop.Record{
 		Kind:   contextop.KindKeep,
 		Target: records[0].Short,
-		Actor:  contextop.Actor{Kind: contextop.ActorPerson, Name: "a name the caller made up"},
+		Actor:  optypes.Actor{Kind: optypes.ActorPerson, Name: "a name the caller made up"},
 	})
 	require.NoError(t, err)
 
@@ -310,8 +312,8 @@ func ledgerRoundTrip(t *testing.T, srv *Server, r *routeRemote, projectID, userI
 	for _, rec := range records {
 		byID[rec.ID] = rec
 	}
-	assert.Equal(t, contextop.StatusEstablished, byID[observed.ID].Status, "the fold reads the keep")
-	assert.Equal(t, contextop.Actor{Kind: contextop.ActorPerson, Name: memberName}, byID[kept.ID].Actor,
+	assert.Equal(t, optypes.StatusEstablished, byID[observed.ID].Status, "the fold reads the keep")
+	assert.Equal(t, optypes.Actor{Kind: optypes.ActorPerson, Name: memberName}, byID[kept.ID].Actor,
 		"the keep carries the signed-in member")
 
 	pulled := d.pullFrom(t, r)
@@ -320,7 +322,7 @@ func ledgerRoundTrip(t *testing.T, srv *Server, r *routeRemote, projectID, userI
 	require.NoError(t, err)
 	for _, rec := range onDesktop {
 		if rec.ID == observed.ID {
-			assert.Equal(t, contextop.StatusEstablished, rec.Status)
+			assert.Equal(t, optypes.StatusEstablished, rec.Status)
 		}
 	}
 }
@@ -383,7 +385,7 @@ func TestContextLedger_KeyRefusals_SQLite(t *testing.T) {
 	require.NoError(t, err)
 	_, err = ledger.Append(ctx, contextop.Record{
 		Kind:    contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "a note"},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "a note"},
 	})
 	require.ErrorIs(t, err, ErrNoContextKey)
 }
@@ -514,9 +516,9 @@ func (d *desktop) observeAt(t *testing.T, term, instead string, point map[string
 	t.Helper()
 	r, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
 		Project: d.key,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"},
 		Kind:    contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: instead, Replacement: term}},
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: instead, Replacement: term}},
 		Scope:   contextop.Scope{Coordinates: point},
 	})
 	require.NoError(t, err)
@@ -528,7 +530,7 @@ func (d *desktop) keep(t *testing.T, id string) string {
 	t.Helper()
 	r, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
 		Project: d.key,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"},
 		Kind:    contextop.KindKeep,
 		Target:  id,
 	})
@@ -783,14 +785,14 @@ func TestContextLedger_SettlingFollowsFromTheLog_SQLite(t *testing.T) {
 	d := newDesktop(t, "site")
 	ledger := contextop.NewLedger(d.ws, nil)
 	s, err := ledger.Append(ctx, contextop.Record{
-		Project: "site", Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s1"},
+		Project: "site", Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s1"},
 		Kind: contextop.KindObserve, Scope: contextop.Scope{Coordinates: map[string]string{"brand": "other"}},
-		Subject:  contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "Quick cast", Replacement: "Quickcast"}},
-		Evidence: []contextop.Evidence{{Path: "docs/guide.md"}},
+		Subject:  optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "Quick cast", Replacement: "Quickcast"}},
+		Evidence: []optypes.Evidence{{Path: "docs/guide.md"}},
 	})
 	require.NoError(t, err)
 	_, err = ledger.Append(ctx, contextop.Record{
-		Project: "site", Actor: contextop.Actor{Kind: contextop.ActorTool, Name: "settle-merged"}, Kind: contextop.KindSignal,
+		Project: "site", Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "settle-merged"}, Kind: contextop.KindSignal,
 		Target: s.ID, Signal: &contextop.Signal{Source: contextop.SignalMerge, Commit: "abc1234def", PR: 412, Preferred: 2},
 	})
 	require.NoError(t, err)
@@ -839,9 +841,9 @@ func TestContextLedger_RecordStampsTheMember_SQLite(t *testing.T) {
 
 	ledger, err := srv.ContextLedger(ctx, pid, testMember("member-a"))
 	require.NoError(t, err)
-	member := contextop.Actor{Kind: contextop.ActorPerson, Name: "member-a"}
+	member := optypes.Actor{Kind: optypes.ActorPerson, Name: "member-a"}
 	signal, err := ledger.Append(ctx, contextop.Record{
-		Actor: contextop.Actor{Kind: contextop.ActorTool, Name: "settle-merged"}, Kind: contextop.KindSignal,
+		Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "settle-merged"}, Kind: contextop.KindSignal,
 		Target: s.ID, Signal: &contextop.Signal{Source: contextop.SignalMerge, Commit: "abc1234def", PR: 7, Preferred: 1},
 	})
 	require.NoError(t, err)
@@ -860,7 +862,7 @@ func TestContextLedger_RecordStampsTheMember_SQLite(t *testing.T) {
 
 	other := d.observe(t, "sign in", "login")
 	_, err = contextop.NewLedger(d.ws, nil).Append(ctx, contextop.Record{
-		Project: "site", Actor: contextop.Actor{Kind: contextop.ActorTool, Name: "settle-merged"}, Kind: contextop.KindSignal,
+		Project: "site", Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "settle-merged"}, Kind: contextop.KindSignal,
 		Target: other.ID, Signal: &contextop.Signal{Source: contextop.SignalMerge, Commit: "fed4321cba", PR: 8, Preferred: 1},
 	})
 	require.NoError(t, err)
@@ -926,15 +928,15 @@ func TestContextLedger_KeepIsGovernedByItsTarget_SQLite(t *testing.T) {
 	require.NoError(t, err)
 	_, err = voiceOnly.Append(ctx, contextop.Record{
 		Kind: contextop.KindKeep, Target: term.ID,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "a note, not a rule"},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "a note, not a rule"},
 	})
 	var refused *contextop.AdmitError
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, contextop.RefusedUnreadable, refused.Reason)
 	var mismatch *contextop.UnreadableError
 	require.ErrorAs(t, err, &mismatch)
-	assert.Equal(t, contextop.SubjectNote, mismatch.Declared, "the declared kind is refused against the term rule it keeps")
-	assert.Equal(t, contextop.SubjectTerm, mismatch.Held)
+	assert.Equal(t, optypes.SubjectNote, mismatch.Declared, "the declared kind is refused against the term rule it keeps")
+	assert.Equal(t, optypes.SubjectTerm, mismatch.Held)
 
 	at := time.Now().UTC()
 	keep := workspace.Op{
@@ -970,8 +972,8 @@ func TestContextLedger_DecisionNeedsThePermissionOfItsSubject_SQLite(t *testing.
 	r := &routeRemote{h: e, base: "/api/v1/ws/" + pid + "/context/objects"}
 	d := newDesktop(t, "site")
 	note, err := contextop.NewLedger(d.ws, nil).Append(ctx, contextop.Record{
-		Project: "site", Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"}, Kind: contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "the product name is never translated"},
+		Project: "site", Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"}, Kind: contextop.KindObserve,
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "the product name is never translated"},
 	})
 	require.NoError(t, err)
 	require.NoError(t, r.Put(ctx, d.push(t)...))
@@ -986,7 +988,7 @@ func TestContextLedger_DecisionNeedsThePermissionOfItsSubject_SQLite(t *testing.
 	require.NoError(t, err)
 	byVoice, err := voice.Append(ctx, contextop.Record{
 		Kind: contextop.KindKeep, Target: note.ID,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "the product name is never translated"},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "the product name is never translated"},
 	})
 	require.NoError(t, err)
 	assert.False(t, suggestedOps(t, cs, pid)[byVoice.ID], "a keep naming its target's kind needs that kind's permission alone")
@@ -1003,13 +1005,13 @@ func TestContextLedger_SignalAfterSettlingIsNotItsEvidence_SQLite(t *testing.T) 
 	d := newDesktop(t, "site")
 	ledger := contextop.NewLedger(d.ws, nil)
 	s, err := ledger.Append(ctx, contextop.Record{
-		Project: "site", Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s1"},
+		Project: "site", Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s1"},
 		Kind: contextop.KindObserve, Scope: contextop.Scope{Coordinates: map[string]string{"brand": "other"}},
-		Subject:  contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "Quick cast", Replacement: "Quickcast"}},
-		Evidence: []contextop.Evidence{{Path: "docs/guide.md"}},
+		Subject:  optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "Quick cast", Replacement: "Quickcast"}},
+		Evidence: []optypes.Evidence{{Path: "docs/guide.md"}},
 	})
 	require.NoError(t, err)
-	merged := contextop.Actor{Kind: contextop.ActorTool, Name: "settle-merged"}
+	merged := optypes.Actor{Kind: optypes.ActorTool, Name: "settle-merged"}
 	_, err = ledger.Append(ctx, contextop.Record{
 		Project: "site", Actor: merged, Kind: contextop.KindSignal, Target: s.ID,
 		Signal: &contextop.Signal{Source: contextop.SignalMerge, Commit: "abc1234def", PR: 412, Preferred: 2},
@@ -1040,8 +1042,8 @@ func TestContextLedger_VoiceCustodianPushesVoiceDecisionsAlone_SQLite(t *testing
 	d := newDesktop(t, "site")
 	term := d.observe(t, "use", "utilise")
 	note, err := contextop.NewLedger(d.ws, nil).Append(ctx, contextop.Record{
-		Project: "site", Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"}, Kind: contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "the product name is never translated"},
+		Project: "site", Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"}, Kind: contextop.KindObserve,
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "the product name is never translated"},
 	})
 	require.NoError(t, err)
 	require.NoError(t, (&routeRemote{h: owner, base: base}).Put(ctx, d.push(t)...))

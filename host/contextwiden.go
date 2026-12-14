@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -51,7 +53,7 @@ type ContextWidenPreview struct {
 	// To is the widening asked for.
 	To string `json:"to"`
 	// Rule is the rule itself, so the preview names what would reach further.
-	Rule contextop.Subject `json:"rule"`
+	Rule optypes.Subject `json:"rule"`
 	// From is the rule's scope now and Scope its scope once widened.
 	From  contextop.Scope `json:"from"`
 	Scope contextop.Scope `json:"scope"`
@@ -170,7 +172,7 @@ func (a *App) PreviewContextWidening(ctx context.Context, req ContextWidenPrevie
 	if err != nil {
 		return ContextWidenPreview{}, err
 	}
-	if target.Subject.Kind == contextop.SubjectNone {
+	if target.Subject.Kind == optypes.SubjectNone {
 		return ContextWidenPreview{}, fmt.Errorf("operation %s carries no rule to widen", contextop.ShortID(target.ID))
 	}
 	if target.Project != s.key {
@@ -386,13 +388,13 @@ func (p *widenPreview) finish() {
 
 // widenMatcher matches the wording a rule avoids: a term rule's term and
 // forms, or a content-memory pair's source. A note names none.
-func widenMatcher(subject contextop.Subject) *regexp.Regexp {
+func widenMatcher(subject optypes.Subject) *regexp.Regexp {
 	switch subject.Kind {
-	case contextop.SubjectTerm:
+	case optypes.SubjectTerm:
 		if subject.Term != nil {
 			return rulesview.FormMatcher(append([]string{subject.Term.Term}, subject.Term.Forms...), subject.Term.MatchesCase())
 		}
-	case contextop.SubjectMemory:
+	case optypes.SubjectMemory:
 		if subject.Memory != nil {
 			return rulesview.FormMatcher([]string{subject.Memory.Source}, true)
 		}

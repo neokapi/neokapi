@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -60,7 +62,7 @@ type decideState struct {
 	stream  string
 	key     workspace.ProjectKey
 	member  LedgerMember
-	reader  contextop.Actor
+	reader  optypes.Actor
 	ledger  *contextop.Ledger
 	records []contextop.Record
 	byID    map[string]contextop.Record
@@ -96,7 +98,7 @@ func (s *Server) decideState(c *echo.Context) (*decideState, error) {
 		project: proj,
 		stream:  streamParamWithProject(c, proj),
 		member:  member,
-		reader:  contextop.Actor{Kind: contextop.ActorPerson, Name: s.displayName(ctx, member.UserID)},
+		reader:  optypes.Actor{Kind: optypes.ActorPerson, Name: s.displayName(ctx, member.UserID)},
 		byID:    map[string]contextop.Record{},
 		places:  rulesview.Places{Space: axis.Space{}},
 	}
@@ -289,7 +291,7 @@ func (st *decideState) established() []contextop.Record {
 		if r.Project != st.key || !r.Kind.Bears() || r.Kind == contextop.KindImport || !r.Established || !r.Status.Answers() {
 			continue
 		}
-		if r.Subject.Kind != contextop.SubjectTerm && r.Subject.Kind != contextop.SubjectNote {
+		if r.Subject.Kind != optypes.SubjectTerm && r.Subject.Kind != optypes.SubjectNote {
 			continue
 		}
 		out = append(out, r)
@@ -308,7 +310,7 @@ func (st *decideState) counts() (rules, suggested, narrowed int) {
 	}
 	for _, r := range st.records {
 		if r.Project != st.key || !r.Kind.Bears() || r.Kind == contextop.KindImport || r.Established ||
-			!r.Status.Advisory() || r.Subject.Kind == contextop.SubjectNone {
+			!r.Status.Advisory() || r.Subject.Kind == optypes.SubjectNone {
 			continue
 		}
 		suggested++
@@ -367,7 +369,7 @@ func (s *Server) assigneeOf(ctx context.Context, d rulesview.Decision, assigned 
 	if !ok {
 		return nil, ""
 	}
-	who := screens.ContextActorDTO{Kind: string(contextop.ActorPerson), Name: s.displayName(ctx, a.Assignee)}
+	who := screens.ContextActorDTO{Kind: string(optypes.ActorPerson), Name: s.displayName(ctx, a.Assignee)}
 	return &who, a.Assignee
 }
 
@@ -637,7 +639,7 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string) (
 		return nil, fmt.Errorf("the ledger holds no operation %s", d.ID)
 	}
 	switch {
-	case target.Status == contextop.StatusContested && !target.Established && !target.ContestedByEvidence():
+	case target.Status == optypes.StatusContested && !target.Established && !target.ContestedByEvidence():
 		return nil, &decideRefusal{status: http.StatusConflict, msg: fmt.Sprintf("operation %s cannot be kept yet: it is contested", target.Short)}
 	case !target.Status.Answers():
 		return nil, &decideRefusal{status: http.StatusConflict, msg: fmt.Sprintf("operation %s is %s: record it again to keep it", target.Short, target.Status)}
@@ -675,7 +677,7 @@ func (st *decideState) dropPlan(d rulesview.Decision) ([]contextop.Record, error
 // record is a keep or a drop of target by the member.
 func (st *decideState) record(kind contextop.Kind, target contextop.Record) contextop.Record {
 	return contextop.Record{
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: st.reader.Name},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name},
 		Kind:    kind,
 		Target:  target.ID,
 		Project: target.Project,
@@ -684,7 +686,7 @@ func (st *decideState) record(kind contextop.Kind, target contextop.Record) cont
 
 // governs refuses a decision about a subject of kind at point that the
 // member's permissions or coordinates do not cover.
-func (m LedgerMember) governs(kind contextop.SubjectKind, point map[string]string) error {
+func (m LedgerMember) governs(kind optypes.SubjectKind, point map[string]string) error {
 	need := governingPermission(kind)
 	if !m.Permissions.Has(need) {
 		return fmt.Errorf("deciding this needs the %s permission", need)
@@ -820,7 +822,7 @@ func (s *Server) HandleKeptRules(c *echo.Context) error {
 // keptBy is who put a rule in force and when: the actor of the latest keep
 // or establishment that acts on it, or the rule's own actor when nothing
 // does.
-func keptBy(r contextop.Record, acts []contextop.Record) (contextop.Actor, time.Time) {
+func keptBy(r contextop.Record, acts []contextop.Record) (optypes.Actor, time.Time) {
 	who, at := r.Actor, r.At
 	for _, act := range acts {
 		if act.Kind == contextop.KindKeep || act.Kind == contextop.KindEstablish {
@@ -831,9 +833,9 @@ func keptBy(r contextop.Record, acts []contextop.Record) (contextop.Actor, time.
 }
 
 // keptKind sorts a rule in force into the kinds Decide asks about.
-func keptKind(s contextop.Subject) string {
+func keptKind(s optypes.Subject) string {
 	switch {
-	case s.Kind == contextop.SubjectNote:
+	case s.Kind == optypes.SubjectNote:
 		return rulesview.DecisionNote
 	case rulesview.ThemeOf(s) == rulesview.ThemeNames:
 		return rulesview.DecisionName
@@ -957,7 +959,7 @@ func (s *Server) recordPlan(ctx context.Context, st *decideState, plan []context
 		objects: objects,
 		cache:   s.contextLogs.project(st.project.ID),
 		project: st.project.ID,
-		actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: st.reader.Name},
+		actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name},
 		member:  st.member,
 	}
 	staged := &stagedLog{log: log, key: st.key}

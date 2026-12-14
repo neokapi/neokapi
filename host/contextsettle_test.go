@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,7 +24,7 @@ func TestSettle_ACorrectionTowardASuggestionEstablishesIt(t *testing.T) {
 	root := contextOpsProject(t, "ctxops-settle")
 
 	proposed := proposeUtilise(t, app, root, agentIn("s1"))
-	assert.Equal(t, contextop.StatusSuggested, proposed.Status)
+	assert.Equal(t, optypes.StatusSuggested, proposed.Status)
 	assert.NotEqual(t, check.VerdictFailed, checkWith(t, app, root).Verdict)
 
 	corrected, err := app.RecordContextCorrection(t.Context(), ContextCorrectRequest{
@@ -30,7 +32,7 @@ func TestSettle_ACorrectionTowardASuggestionEstablishesIt(t *testing.T) {
 		Project:  recipeOf(root),
 		From:     "utilise",
 		To:       "use",
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Unit: "farewell"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Unit: "farewell"}},
 	})
 	require.NoError(t, err)
 	assert.Contains(t, corrected.Landed, "is established on its evidence")
@@ -49,7 +51,7 @@ func TestSettle_ACorrectionTowardASuggestionEstablishesIt(t *testing.T) {
 	require.NotNil(t, establish, "settling records what it established")
 	assert.Equal(t, []string{corrected.ID}, establish.Because)
 	require.NotNil(t, rule)
-	assert.Equal(t, contextop.StatusEstablished, rule.Status)
+	assert.Equal(t, optypes.StatusEstablished, rule.Status)
 	assert.Contains(t, rule.line(), "1 correction toward it")
 
 	assert.Equal(t, check.VerdictFailed, checkWith(t, app, root).Verdict, "the established rule fails the check")
@@ -91,10 +93,10 @@ func TestSettle_ACheckCountsUses(t *testing.T) {
 
 	_, err = app.RecordContextCorrection(t.Context(), ContextCorrectRequest{
 		Actor: agentIn("s2"), Project: recipeOf(root), From: "utilise", To: "use",
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
-	op, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root), Status: contextop.StatusContested})
+	op, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root), Status: optypes.StatusContested})
 	require.NoError(t, err)
 	require.Len(t, op.Operations, 1)
 	assert.Equal(t, proposed.ID, op.Operations[0].ID, "content moving to the avoided form contests it")
@@ -146,7 +148,7 @@ func TestSettle_AnAgentsEditAddsStanding(t *testing.T) {
 		}
 	}
 	require.NotNil(t, rule)
-	assert.Equal(t, contextop.StatusSuggested, rule.Status, "an agent following a suggestion settles nothing")
+	assert.Equal(t, optypes.StatusSuggested, rule.Status, "an agent following a suggestion settles nothing")
 	require.NotNil(t, rule.Standing)
 	assert.Equal(t, 1, rule.Standing.Applied, "only the agent's edit is recorded")
 	assert.Contains(t, rule.line(), "applied in 1 agent edit")
@@ -230,7 +232,7 @@ func TestSettle_AMergeIsEvidence(t *testing.T) {
 	assert.Empty(t, again.Signals, "an established rule takes no more merge evidence")
 	assert.Empty(t, again.Established)
 
-	log, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root), Status: contextop.StatusEstablished, Subjects: true})
+	log, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root), Status: optypes.StatusEstablished, Subjects: true})
 	require.NoError(t, err)
 	require.Len(t, log.Operations, 1)
 	assert.Equal(t, proposed.ID, log.Operations[0].ID)

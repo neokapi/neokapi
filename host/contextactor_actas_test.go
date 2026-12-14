@@ -3,9 +3,9 @@ package host
 import (
 	"testing"
 
-	"github.com/stretchr/testify/require"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/stretchr/testify/require"
 )
 
 // A surface that has said who is acting is believed over the environment: a
@@ -14,17 +14,17 @@ import (
 // be recorded as the agent's and refused.
 func TestCommandActorActAsWinsOverTheEnvironment(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
-	t.Setenv(EnvActor, string(contextop.ActorAgent))
+	t.Setenv(EnvActor, string(optypes.ActorAgent))
 
 	var app App
 	resolved, err := app.commandActor()
 	require.NoError(t, err)
-	require.Equal(t, contextop.ActorAgent, resolved.Actor.Kind, "the environment names an agent")
+	require.Equal(t, optypes.ActorAgent, resolved.Actor.Kind, "the environment names an agent")
 
-	app.ActAs(contextop.Actor{Kind: contextop.ActorPerson})
+	app.ActAs(optypes.Actor{Kind: optypes.ActorPerson})
 	resolved, err = app.commandActor()
 	require.NoError(t, err)
-	require.Equal(t, contextop.ActorPerson, resolved.Actor.Kind)
+	require.Equal(t, optypes.ActorPerson, resolved.Actor.Kind)
 	require.Empty(t, resolved.Host)
 	require.False(t, resolved.PersonOverride)
 }

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 )
 
@@ -12,7 +14,7 @@ import (
 type ContextChooseRequest struct {
 	// Actor is who is acting. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go).
-	Actor contextop.Actor
+	Actor optypes.Actor
 	// Project is the recipe path.
 	Project string
 	// ID is the rule chosen.

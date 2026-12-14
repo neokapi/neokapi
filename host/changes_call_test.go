@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -242,8 +244,8 @@ func TestChangesJSON_SendsAsTheActorTheCallNames(t *testing.T) {
 		}
 	}
 	require.NotNil(t, edit, "the agent's term is recorded")
-	assert.Equal(t, contextop.ActorAgent, edit.Actor.Kind)
-	assert.Equal(t, contextop.StatusSuggested, edit.Status, "writing a term is a person's: the agent's stands as a suggestion")
+	assert.Equal(t, optypes.ActorAgent, edit.Actor.Kind)
+	assert.Equal(t, optypes.StatusSuggested, edit.Status, "writing a term is a person's: the agent's stands as a suggestion")
 
 	tool := map[string]any{"actor": map[string]any{"kind": "tool", "name": "importer"}}
 	term = map[string]any{"ops": []any{map[string]any{"op": "term", "action": "upsert", "term": "logbook", "locale": "en"}}}
@@ -254,12 +256,12 @@ func TestChangesJSON_SendsAsTheActorTheCallNames(t *testing.T) {
 	require.NoError(t, err)
 	var toolEdit *ContextOperation
 	for i, op := range log.Operations {
-		if op.Kind == contextop.KindEdit && op.Actor.Kind == contextop.ActorTool {
+		if op.Kind == contextop.KindEdit && op.Actor.Kind == optypes.ActorTool {
 			toolEdit = &log.Operations[i]
 		}
 	}
 	require.NotNil(t, toolEdit, "the tool's term is recorded")
-	assert.Equal(t, contextop.StatusSuggested, toolEdit.Status, "a tool's term stands as a suggestion a person keeps")
+	assert.Equal(t, optypes.StatusSuggested, toolEdit.Status, "a tool's term stands as a suggestion a person keeps")
 }
 
 // TestChangesJSON_ResolvesTheProjectTheCallNames pins where a call acts: in

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/neokapi/neokapi/core/contextop"
@@ -103,9 +105,9 @@ func newSessionID() string {
 // mcpAgentActor is who a call is recorded as. The caller never says: an MCP
 // client that could claim to be a person would be claiming the rights the
 // policy reserves for one.
-func mcpAgentActor(req *mcp.CallToolRequest) contextop.Actor {
-	return contextop.Actor{
-		Kind:    contextop.ActorAgent,
+func mcpAgentActor(req *mcp.CallToolRequest) optypes.Actor {
+	return optypes.Actor{
+		Kind:    optypes.ActorAgent,
 		Name:    mcpClientName(req),
 		Session: MCPSessionID(),
 	}
@@ -293,7 +295,7 @@ type contextSessionOutput struct {
 // suggestionNext says what happens to a suggestion, so an answer is never read
 // as a rule now in force.
 func suggestionNext(op ContextOperation) string {
-	if op.Status == contextop.StatusContested {
+	if op.Status == optypes.StatusContested {
 		return fmt.Sprintf("contested by %s: checks report it beside the other side until a person chooses between them.",
 			idList(op.ContestedBy))
 	}
@@ -510,12 +512,12 @@ func sessionOutput(s contextop.SessionSummary, o SessionOutcomes) contextSession
 		Operations:  s.Operations,
 		Observed:    s.ByKind[contextop.KindObserve],
 		Corrected:   s.ByKind[contextop.KindCorrect],
-		Suggested:   s.ByStatus[contextop.StatusSuggested],
-		Contested:   s.ByStatus[contextop.StatusContested],
-		Established: s.ByStatus[contextop.StatusEstablished],
-		Withdrawn:   s.ByStatus[contextop.StatusWithdrawn],
-		Dropped:     s.ByStatus[contextop.StatusDropped],
-		Reset:       s.ByStatus[contextop.StatusReset],
+		Suggested:   s.ByStatus[optypes.StatusSuggested],
+		Contested:   s.ByStatus[optypes.StatusContested],
+		Established: s.ByStatus[optypes.StatusEstablished],
+		Withdrawn:   s.ByStatus[optypes.StatusWithdrawn],
+		Dropped:     s.ByStatus[optypes.StatusDropped],
+		Reset:       s.ByStatus[optypes.StatusReset],
 		Checked:     o.Checked,
 		Failing:     o.Failing,
 		Caught:      o.Caught,
@@ -573,18 +575,18 @@ func checkRunsReport(s contextSessionOutput) string {
 }
 
 // mcpEvidence renders the location a call named as the evidence behind it.
-func mcpEvidence(path, block, quote string) []contextop.Evidence {
+func mcpEvidence(path, block, quote string) []optypes.Evidence {
 	path, block, quote = strings.TrimSpace(path), strings.TrimSpace(block), strings.TrimSpace(quote)
 	if path == "" && block == "" && quote == "" {
 		return nil
 	}
-	return []contextop.Evidence{{Path: path, Unit: block, Quote: quote}}
+	return []optypes.Evidence{{Path: path, Unit: block, Quote: quote}}
 }
 
 // requireEvidence refuses a rule nobody can check. A rule with evidence behind
 // it can be argued with; a rule without any is a preference somebody typed, and
 // a person reviewing a list of them has no way to tell the two apart.
-func requireEvidence(tool string, evidence []contextop.Evidence) error {
+func requireEvidence(tool string, evidence []optypes.Evidence) error {
 	if len(evidence) > 0 {
 		return nil
 	}

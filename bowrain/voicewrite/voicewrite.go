@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -83,7 +85,7 @@ type Write struct {
 	// Actor is who wrote it. A person is recorded with no name: a reader
 	// names the operation after the member who pushed its segment (PushedBy),
 	// as it does an operation the command line records.
-	Actor contextop.Actor
+	Actor optypes.Actor
 	// PushedBy is who the ledger segment is stamped as pushed by: the member,
 	// and the tool when a tool token made the write. A reader names an
 	// operation in a tool's segment after the tool.
@@ -394,8 +396,8 @@ func record(ctx context.Context, ledger Ledger, p principal.Principal, w Write, 
 		text += ": " + phrase
 	}
 	actor := w.Actor
-	if actor.Kind == "" || actor.Kind == contextop.ActorPerson {
-		actor = contextop.Actor{Kind: contextop.ActorPerson, Session: actor.Session}
+	if actor.Kind == "" || actor.Kind == optypes.ActorPerson {
+		actor = optypes.Actor{Kind: optypes.ActorPerson, Session: actor.Session}
 	}
 	put, remove := storeWrite(w.Before, stored)
 	log := &segmentLog{ledger: ledger, projects: into, principal: p, put: put, remove: remove}
@@ -404,7 +406,7 @@ func record(ctx context.Context, ledger Ledger, p principal.Principal, w Write, 
 	appended, err := contextop.NewLedger(log, contextop.AdmissionDecides).Append(ctx, contextop.Record{
 		Actor:   actor,
 		Kind:    contextop.KindEdit,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: text},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: text},
 		Note:    w.Note,
 		Voice:   edit,
 	})

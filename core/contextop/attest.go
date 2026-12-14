@@ -1,6 +1,10 @@
 package contextop
 
-import "time"
+import (
+	"time"
+
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+)
 
 // ItemKind names the store an attested item lives in.
 type ItemKind string
@@ -64,11 +68,11 @@ type Attestation struct {
 // Review is the latest attestation of an item, as the fold reads it.
 type Review struct {
 	// ID is the attest operation's id.
-	ID       string      `json:"id"`
-	By       Actor       `json:"by"`
-	At       time.Time   `json:"at"`
-	Revision string      `json:"revision"`
-	Basis    ReviewBasis `json:"basis"`
+	ID       string        `json:"id"`
+	By       optypes.Actor `json:"by"`
+	At       time.Time     `json:"at"`
+	Revision string        `json:"revision"`
+	Basis    ReviewBasis   `json:"basis"`
 }
 
 // Current reports whether the review covers the item at revision.
@@ -100,10 +104,10 @@ func latestAttestations(records []Record, counts func(ReviewBasis) bool) map[Ite
 	out := map[ItemRef]*Review{}
 	var latest map[ItemRef]string
 	for _, r := range records {
-		if r.Kind != KindAttest || r.Attest == nil || r.Status == StatusReset {
+		if r.Kind != KindAttest || r.Attest == nil || r.Status == optypes.StatusReset {
 			continue
 		}
-		if r.Actor.Kind != "" && r.Actor.Kind != ActorPerson {
+		if r.Actor.Kind != "" && r.Actor.Kind != optypes.ActorPerson {
 			continue
 		}
 		if !counts(r.Attest.Basis) {

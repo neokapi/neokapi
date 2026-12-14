@@ -16,6 +16,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -283,12 +285,12 @@ func checkSystemBatch(ctx context.Context, p principal.Principal, lt *logTx, bat
 // credits nobody and passes. An agent's or a tool's name passes too: it is
 // the pusher's delegate. A write through the server's own routes records the
 // actor the server resolved and is not checked.
-func (l *logTx) recorded(ctx context.Context, op workspace.Op, a contextop.Actor) error {
+func (l *logTx) recorded(ctx context.Context, op workspace.Op, a optypes.Actor) error {
 	if !l.batch.Pushed {
 		return nil
 	}
 	names := []string{a.OnBehalfOf}
-	if a.Kind == "" || a.Kind == contextop.ActorPerson {
+	if a.Kind == "" || a.Kind == optypes.ActorPerson {
 		names = append(names, a.Name)
 	}
 	for _, name := range names {
@@ -491,10 +493,10 @@ func Principal(p principal.Principal, projectID string) contextop.AdmitPrincipal
 	switch p.Kind {
 	case principal.Person, principal.Tool, principal.Agent:
 		if p.UserID == "" {
-			actor = contextop.Actor{}
+			actor = optypes.Actor{}
 		}
 	case "":
-		actor = contextop.Actor{}
+		actor = optypes.Actor{}
 	}
 	return contextop.AdmitPrincipal{Actor: actor, Authority: authority{p: p, project: projectID}}
 }

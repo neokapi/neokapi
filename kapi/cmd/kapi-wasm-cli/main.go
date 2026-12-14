@@ -34,15 +34,17 @@ import (
 	"os"
 	"sync"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
+	"syscall/js"
+
 	"github.com/neokapi/neokapi/cli"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/version"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/config"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	mtprovider "github.com/neokapi/neokapi/providers/mt"
 	"github.com/spf13/cobra"
-	"syscall/js"
 )
 
 var app = func() *cli.App {
@@ -50,7 +52,7 @@ var app = func() *cli.App {
 	// The page's engine belongs to the person reading it: there is no
 	// version-control identity or machine account to name them by, so the
 	// engine names them, and what they decide takes effect.
-	a.ActAs(contextop.Actor{Kind: contextop.ActorPerson, Name: "you"})
+	a.ActAs(optypes.Actor{Kind: optypes.ActorPerson, Name: "you"})
 	return a
 }()
 

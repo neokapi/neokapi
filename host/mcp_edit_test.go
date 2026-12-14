@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/changeschema"
@@ -460,8 +462,8 @@ func TestMCPApplyEdits_AnAgentsTermIsASuggestion(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, log.Operations, 1)
 	assert.Equal(t, contextop.KindEdit, log.Operations[0].Kind)
-	assert.Equal(t, contextop.ActorAgent, log.Operations[0].Actor.Kind)
-	assert.Equal(t, contextop.StatusSuggested, log.Operations[0].Status)
+	assert.Equal(t, optypes.ActorAgent, log.Operations[0].Actor.Kind)
+	assert.Equal(t, optypes.StatusSuggested, log.Operations[0].Status)
 }
 
 // An agent's applied edit that writes the form a suggestion prefers adds to
@@ -494,7 +496,7 @@ func TestMCPApplyEdits_AnAgentsEditAddsStanding(t *testing.T) {
 		}
 	}
 	require.NotNil(t, rule)
-	assert.Equal(t, contextop.StatusSuggested, rule.Status, "an agent following a suggestion settles nothing")
+	assert.Equal(t, optypes.StatusSuggested, rule.Status, "an agent following a suggestion settles nothing")
 	require.NotNil(t, rule.Standing)
 	assert.Equal(t, 1, rule.Standing.Applied, "the agent's applied edit is recorded")
 }

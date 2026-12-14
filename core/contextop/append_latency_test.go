@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/contextop"
@@ -73,7 +75,7 @@ func TestAppendLatency(t *testing.T) {
 				_, err := ledger.Append(ctx, contextop.Record{
 					Project: "prj_docs", Actor: agent("claude", fmt.Sprintf("s%d", w)),
 					Kind:    contextop.KindObserve,
-					Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: fmt.Sprintf("note %d/%d", w, i)},
+					Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: fmt.Sprintf("note %d/%d", w, i)},
 				})
 				took := time.Since(start)
 				if err != nil {

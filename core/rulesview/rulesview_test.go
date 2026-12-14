@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
@@ -22,35 +24,35 @@ const key = workspace.ProjectKey("acme/docs")
 
 var (
 	now    = time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-	claude = contextop.Actor{Kind: contextop.ActorAgent, Name: "claude"}
-	you    = contextop.Actor{Kind: contextop.ActorPerson}
+	claude = optypes.Actor{Kind: optypes.ActorAgent, Name: "claude"}
+	you    = optypes.Actor{Kind: optypes.ActorPerson}
 	docs   = contextop.Scope{Level: contextop.LevelProject, Coordinates: map[string]string{"channel": "docs"}}
 )
 
 func at(hours int) time.Time { return now.Add(time.Duration(hours) * time.Hour) }
 
-func term(replacement, avoided string, forms ...string) contextop.Subject {
-	return contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Replacement: replacement, Term: avoided, Forms: forms}}
+func term(replacement, avoided string, forms ...string) optypes.Subject {
+	return optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Replacement: replacement, Term: avoided, Forms: forms}}
 }
 
 // suggested is an observation waiting for a person.
-func suggested(id string, s contextop.Subject, actor contextop.Actor, hours int) contextop.Record {
+func suggested(id string, s optypes.Subject, actor optypes.Actor, hours int) contextop.Record {
 	return contextop.Record{
 		ID: id, Project: key, Kind: contextop.KindObserve, Actor: actor, At: at(hours),
-		Status: contextop.StatusSuggested, Subject: s, Scope: docs,
-		Evidence: []contextop.Evidence{{Path: "docs/" + id + ".md", Quote: "seen in " + id}},
+		Status: optypes.StatusSuggested, Subject: s, Scope: docs,
+		Evidence: []optypes.Evidence{{Path: "docs/" + id + ".md", Quote: "seen in " + id}},
 	}
 }
 
 func TestQuestions(t *testing.T) {
 	established := suggested("est", term("studio", "business"), claude, -48)
-	established.Status, established.Established = contextop.StatusEstablished, true
+	established.Status, established.Established = optypes.StatusEstablished, true
 	withdrawn := suggested("wd", term("Acme", "ACME"), claude, -30)
-	withdrawn.Status = contextop.StatusWithdrawn
+	withdrawn.Status = optypes.StatusWithdrawn
 	sideA := suggested("sa", term("sign in", "log in"), claude, -20)
-	sideA.Status, sideA.ContestedBy = contextop.StatusContested, []string{"sb"}
-	sideB := suggested("sb", term("sign on", "log in"), contextop.Actor{Kind: contextop.ActorAgent, Name: "codex"}, -21)
-	sideB.Status, sideB.ContestedBy = contextop.StatusContested, []string{"sa"}
+	sideA.Status, sideA.ContestedBy = optypes.StatusContested, []string{"sb"}
+	sideB := suggested("sb", term("sign on", "log in"), optypes.Actor{Kind: optypes.ActorAgent, Name: "codex"}, -21)
+	sideB.Status, sideB.ContestedBy = optypes.StatusContested, []string{"sa"}
 
 	tests := []struct {
 		name    string
@@ -85,7 +87,7 @@ func TestQuestions(t *testing.T) {
 		},
 		{
 			name:    "a tone measure is a note",
-			records: []contextop.Record{suggested("t1", contextop.Subject{Kind: contextop.SubjectNote, Text: "Address the reader as you."}, claude, -1)},
+			records: []contextop.Record{suggested("t1", optypes.Subject{Kind: optypes.SubjectNote, Text: "Address the reader as you."}, claude, -1)},
 			want: []Decision{{
 				ID: "t1", Short: contextop.ShortID("t1"), Kind: DecisionNote, Question: "Keep this as a rule?",
 				Sentence: "Address the reader as you.", SuggestedBy: "claude",
@@ -119,7 +121,7 @@ func TestQuestions(t *testing.T) {
 				// The question carries its subject and scope for the counts.
 				assert.Equal(t, docs, g.Scope)
 				assert.NotNil(t, g.Seen)
-				g.Subject, g.Scope, g.RecordedBy, g.Seen = contextop.Subject{}, contextop.Scope{}, contextop.Actor{}, nil
+				g.Subject, g.Scope, g.RecordedBy, g.Seen = optypes.Subject{}, contextop.Scope{}, optypes.Actor{}, nil
 				assert.Equal(t, want, g)
 			}
 		})
@@ -128,16 +130,16 @@ func TestQuestions(t *testing.T) {
 
 func TestQuestionsOrderDisagreementsFirst(t *testing.T) {
 	a := suggested("a", term("sign in", "log in"), claude, -5)
-	a.Status, a.ContestedBy = contextop.StatusContested, []string{"b"}
+	a.Status, a.ContestedBy = optypes.StatusContested, []string{"b"}
 	b := suggested("b", term("sign on", "log in"), claude, -6)
-	b.Status, b.ContestedBy = contextop.StatusContested, []string{"a"}
+	b.Status, b.ContestedBy = optypes.StatusContested, []string{"a"}
 	records := []contextop.Record{suggested("w", term("studio", "business"), claude, -1), a, b}
 	got := Questions(BuildDigest(records, key, time.Time{}, now, nil), records)
 	require.Len(t, got, 2)
 	assert.Equal(t, DecisionDisagreement, got[0].Kind)
 	assert.Equal(t, DecisionWord, got[1].Kind)
 	assert.True(t, NeedsBlocks(got))
-	assert.False(t, NeedsBlocks([]Decision{{Kind: DecisionNote, Subject: contextop.Subject{Kind: contextop.SubjectNote}}}))
+	assert.False(t, NeedsBlocks([]Decision{{Kind: DecisionNote, Subject: optypes.Subject{Kind: optypes.SubjectNote}}}))
 }
 
 // counter counts over a docs file, a second docs file and a blog file the
@@ -200,10 +202,10 @@ func TestCounterFill(t *testing.T) {
 	})
 
 	t.Run("a note and a content-memory pair are stated, not counted", func(t *testing.T) {
-		note := Decision{Kind: DecisionNote, Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "Short sentences."}}
+		note := Decision{Kind: DecisionNote, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "Short sentences."}}
 		c.Fill(&note)
 		assert.Equal(t, "If you keep it: it is stated to writers and assistants where it applies. No check reads it. Applies to docs.", note.Consequence)
-		pair := Decision{Kind: DecisionMemory, Subject: contextop.Subject{Kind: contextop.SubjectMemory, Memory: &contextop.MemoryPair{Source: "Save", Target: "Lagre", TargetLocale: "nb"}}}
+		pair := Decision{Kind: DecisionMemory, Subject: optypes.Subject{Kind: optypes.SubjectMemory, Memory: &optypes.MemoryPair{Source: "Save", Target: "Lagre", TargetLocale: "nb"}}}
 		c.Fill(&pair)
 		assert.Equal(t, "If you keep it: the content memory holds this wording. Applies to docs.", pair.Consequence)
 	})
@@ -230,7 +232,7 @@ func TestDecisionLabelAndAvoided(t *testing.T) {
 	word := Decision{Kind: DecisionWord, Subject: term("studio", "business", "biz", "")}
 	assert.Equal(t, "business", word.Label())
 	assert.Equal(t, 2, word.Avoided())
-	pair := Decision{Kind: DecisionMemory, Subject: contextop.Subject{Kind: contextop.SubjectMemory, Memory: &contextop.MemoryPair{Source: "Save"}}}
+	pair := Decision{Kind: DecisionMemory, Subject: optypes.Subject{Kind: optypes.SubjectMemory, Memory: &optypes.MemoryPair{Source: "Save"}}}
 	assert.Equal(t, "Save", pair.Label())
 }
 
@@ -245,15 +247,15 @@ func TestBuildDigest(t *testing.T) {
 	inBlog := suggested("w2", term("studio", "agency"), claude, -2)
 	inBlog.Evidence[0].Path = "blog/w2.md"
 	kept := suggested("k1", term("Acme", "ACME"), claude, -50)
-	kept.Status, kept.Established = contextop.StatusEstablished, true
-	keep := contextop.Record{ID: "k1-keep", Project: key, Kind: contextop.KindKeep, Target: "k1", Actor: you, At: at(-40), Status: contextop.StatusEstablished}
+	kept.Status, kept.Established = optypes.StatusEstablished, true
+	keep := contextop.Record{ID: "k1-keep", Project: key, Kind: contextop.KindKeep, Target: "k1", Actor: you, At: at(-40), Status: optypes.StatusEstablished}
 	byEvidence := suggested("c1", term("Log in", "Sign in"), claude, -1)
-	byEvidence.Status, byEvidence.Established, byEvidence.ContestedBy = contextop.StatusContested, true, []string{"c1-fix"}
+	byEvidence.Status, byEvidence.Established, byEvidence.ContestedBy = optypes.StatusContested, true, []string{"c1-fix"}
 	byEvidence.Standing = &contextop.Standing{AgainstBy: []string{"c1-fix"}}
 	fix := contextop.Record{
-		ID: "c1-fix", Project: key, Kind: contextop.KindCorrect, Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "bob"}, At: at(-1),
-		Correction: &contextop.Correction{From: "Log in", To: "Sign in"}, Evidence: []contextop.Evidence{{Path: "docs/login.md"}},
-		Status: contextop.StatusSuggested,
+		ID: "c1-fix", Project: key, Kind: contextop.KindCorrect, Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "bob"}, At: at(-1),
+		Correction: &contextop.Correction{From: "Log in", To: "Sign in"}, Evidence: []optypes.Evidence{{Path: "docs/login.md"}},
+		Status: optypes.StatusSuggested,
 	}
 	other := suggested("x1", term("Quickcast", "Quick cast"), claude, -1)
 	other.Project = "acme/other"
@@ -262,7 +264,7 @@ func TestBuildDigest(t *testing.T) {
 		suggested("n1", term("Quickcast", "Quick cast"), claude, -1),
 		inBlog,
 		suggested("w1", term("studio", "business"), claude, -20),
-		suggested("t1", contextop.Subject{Kind: contextop.SubjectNote, Text: "Short sentences."}, claude, -3),
+		suggested("t1", optypes.Subject{Kind: optypes.SubjectNote, Text: "Short sentences."}, claude, -3),
 		keep, kept,
 	}
 
@@ -299,7 +301,7 @@ func TestBuildDigestCapsEarlierEstablished(t *testing.T) {
 	var records []contextop.Record
 	for i := range earlierEstablished + 3 {
 		r := suggested(string(rune('a'+i)), term("w"+string(rune('a'+i)), "x"), claude, -100-i)
-		r.Status, r.Established = contextop.StatusEstablished, true
+		r.Status, r.Established = optypes.StatusEstablished, true
 		records = append(records, r)
 	}
 	d := BuildDigest(records, key, at(-1), now, nil)
@@ -308,15 +310,15 @@ func TestBuildDigestCapsEarlierEstablished(t *testing.T) {
 }
 
 func TestSeenByAndActorPhrase(t *testing.T) {
-	alice := contextop.Actor{Kind: contextop.ActorPerson, Name: "alice"}
-	records := []contextop.Record{{ID: "1", Actor: alice}, {ID: "2", Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "bob"}}}
+	alice := optypes.Actor{Kind: optypes.ActorPerson, Name: "alice"}
+	records := []contextop.Record{{ID: "1", Actor: alice}, {ID: "2", Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "bob"}}}
 	seen := SeenBy(records, alice)
 	assert.Equal(t, "you", ActorPhrase(seen[0].Actor, false))
 	assert.Equal(t, "bob's", ActorPhrase(seen[1].Actor, true))
 	assert.Equal(t, "alice", records[0].Actor.Name, "the records are copied")
 	assert.Equal(t, "kapi", ActorPhrase(SuggestActor, false))
-	assert.Equal(t, "kapi check", ActorPhrase(contextop.Actor{Kind: contextop.ActorTool, Name: "check"}, false))
-	assert.Equal(t, "an agent's", ActorPhrase(contextop.Actor{Kind: contextop.ActorAgent}, true))
+	assert.Equal(t, "kapi check", ActorPhrase(optypes.Actor{Kind: optypes.ActorTool, Name: "check"}, false))
+	assert.Equal(t, "an agent's", ActorPhrase(optypes.Actor{Kind: optypes.ActorAgent}, true))
 }
 
 // A kept replacement holds the line: "say cart", with the concept's

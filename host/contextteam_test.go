@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -145,7 +147,7 @@ func TestRuleScope_AKeptRuleHoldsAtItsChannel(t *testing.T) {
 			root := channelProject(t, "ctxteam-channel")
 			observed, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 				Actor: person, Project: recipeOf(root), Term: "use", InsteadOf: []string{"utilise"},
-				Evidence: []contextop.Evidence{{Path: "app/strings.md"}},
+				Evidence: []optypes.Evidence{{Path: "app/strings.md"}},
 			})
 			require.NoError(t, err)
 			assert.Equal(t, map[string]string{"product": "quickcast", "channel": "app"}, observed.Scope.Coordinates)
@@ -204,13 +206,13 @@ func TestKeepingAContestedCorrectionWaitsForAChoice(t *testing.T) {
 	_, err := app.KeepContextOperation(ctx, ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: rule.ID})
 	require.NoError(t, err)
 
-	teammate := contextop.Actor{Kind: contextop.ActorPerson, Name: "bob@example.com"}
+	teammate := optypes.Actor{Kind: optypes.ActorPerson, Name: "bob@example.com"}
 	corrected, err := app.RecordContextCorrection(ctx, ContextCorrectRequest{
 		Actor: teammate, Project: recipeOf(root), From: "use", To: "utilise",
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Unit: "greeting"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Unit: "greeting"}},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusContested, corrected.Status)
+	assert.Equal(t, optypes.StatusContested, corrected.Status)
 	assert.Equal(t, []string{rule.ID}, corrected.ContestedBy, "the correction names the rule it disagrees with")
 
 	_, err = app.KeepContextOperation(ctx, ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: corrected.ID})
@@ -225,24 +227,24 @@ func TestKeepingAContestedCorrectionWaitsForAChoice(t *testing.T) {
 
 	log, err := app.ContextOperations(ctx, ContextLogRequest{Project: recipeOf(root), Subjects: true})
 	require.NoError(t, err)
-	status := map[string]contextop.Status{}
+	status := map[string]optypes.Status{}
 	for _, op := range log.Operations {
 		status[op.ID] = op.Status
 	}
-	assert.Equal(t, contextop.StatusDropped, status[rule.ID])
-	assert.Equal(t, contextop.StatusEstablished, status[corrected.ID])
+	assert.Equal(t, optypes.StatusDropped, status[rule.ID])
+	assert.Equal(t, optypes.StatusEstablished, status[corrected.ID])
 }
 
 // TestTheDigestNamesTeammatesAndCorrections: what the reader did reads as
 // theirs, a teammate's operation carries the teammate's name, and a correction
 // with no rule of its own is shown as the change it records.
 func TestTheDigestNamesTeammatesAndCorrections(t *testing.T) {
-	alice := contextop.Actor{Kind: contextop.ActorPerson, Name: "alice@example.com"}
-	bob := contextop.Actor{Kind: contextop.ActorPerson, Name: "bob@example.com"}
+	alice := optypes.Actor{Kind: optypes.ActorPerson, Name: "alice@example.com"}
+	bob := optypes.Actor{Kind: optypes.ActorPerson, Name: "bob@example.com"}
 	records := []contextop.Record{
 		{ID: "a", Actor: alice, Kind: contextop.KindObserve},
 		{ID: "b", Actor: bob, Kind: contextop.KindCorrect},
-		{ID: "c", Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude"}, Kind: contextop.KindObserve},
+		{ID: "c", Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude"}, Kind: contextop.KindObserve},
 	}
 	seen := seenBy(records, alice)
 	assert.Equal(t, "you", actorPhrase(seen[0].Actor, false))

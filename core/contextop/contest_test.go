@@ -4,13 +4,15 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // status reads one operation's folded status and who contests it.
-func status(t *testing.T, ledger *contextop.Ledger, id string) (contextop.Status, []string) {
+func status(t *testing.T, ledger *contextop.Ledger, id string) (optypes.Status, []string) {
 	t.Helper()
 	r, err := ledger.Get(context.Background(), id)
 	require.NoError(t, err)
@@ -29,18 +31,18 @@ func TestContest_TwoSuggestionsDisagree(t *testing.T) {
 	require.NoError(t, err)
 
 	st, by := status(t, ledger, a.ID)
-	assert.Equal(t, contextop.StatusContested, st)
+	assert.Equal(t, optypes.StatusContested, st)
 	assert.Equal(t, []string{b.ID}, by)
 	st, by = status(t, ledger, b.ID)
-	assert.Equal(t, contextop.StatusContested, st)
+	assert.Equal(t, optypes.StatusContested, st)
 	assert.Equal(t, []string{a.ID}, by)
 	st, _ = status(t, ledger, other.ID)
-	assert.Equal(t, contextop.StatusSuggested, st, "a rule in another project meets neither")
+	assert.Equal(t, optypes.StatusSuggested, st, "a rule in another project meets neither")
 
 	_, err = ledger.Append(ctx, contextop.Record{Project: "prj", Actor: person("asgeir"), Kind: contextop.KindDrop, Target: b.ID})
 	require.NoError(t, err)
 	st, by = status(t, ledger, a.ID)
-	assert.Equal(t, contextop.StatusSuggested, st, "dropping one side settles the other")
+	assert.Equal(t, optypes.StatusSuggested, st, "dropping one side settles the other")
 	assert.Empty(t, by)
 }
 
@@ -55,9 +57,9 @@ func TestContest_SuggestionAgainstAnEstablishedRule(t *testing.T) {
 	require.NoError(t, err)
 
 	st, _ := status(t, ledger, rule.ID)
-	assert.Equal(t, contextop.StatusEstablished, st, "the rule stays in force")
+	assert.Equal(t, optypes.StatusEstablished, st, "the rule stays in force")
 	st, by := status(t, ledger, suggestion.ID)
-	assert.Equal(t, contextop.StatusContested, st)
+	assert.Equal(t, optypes.StatusContested, st)
 	assert.Equal(t, []string{rule.ID}, by)
 }
 
@@ -75,17 +77,17 @@ func TestContest_APersonsCorrectionReversesAnEstablishedRule(t *testing.T) {
 		Correction: &contextop.Correction{From: "log in", To: "sign in"}})
 	require.NoError(t, err)
 	st, _ := status(t, ledger, rule.ID)
-	assert.Equal(t, contextop.StatusEstablished, st)
+	assert.Equal(t, optypes.StatusEstablished, st)
 
 	fix, err := ledger.Append(ctx, contextop.Record{Project: "prj", Actor: person("asgeir"), Kind: contextop.KindCorrect,
 		Correction: &contextop.Correction{From: "log in", To: "sign in"}})
 	require.NoError(t, err)
 	st, by := status(t, ledger, rule.ID)
-	assert.Equal(t, contextop.StatusContested, st, "a person's own edit contests the rule it reverses")
+	assert.Equal(t, optypes.StatusContested, st, "a person's own edit contests the rule it reverses")
 	assert.Equal(t, []string{fix.ID}, by)
 	assert.NotContains(t, by, agentFix.ID)
 	st, by = status(t, ledger, fix.ID)
-	assert.Equal(t, contextop.StatusContested, st, "and the rule contests the correction, so neither is kept without a choice")
+	assert.Equal(t, optypes.StatusContested, st, "and the rule contests the correction, so neither is kept without a choice")
 	assert.Equal(t, []string{rule.ID}, by)
 
 	held, err := ledger.Get(ctx, rule.ID)
@@ -96,16 +98,16 @@ func TestContest_APersonsCorrectionReversesAnEstablishedRule(t *testing.T) {
 	_, err = ledger.Append(ctx, contextop.Record{Project: "prj", Actor: person("asgeir"), Kind: contextop.KindKeep, Target: rule.ID})
 	require.NoError(t, err)
 	st, _ = status(t, ledger, rule.ID)
-	assert.Equal(t, contextop.StatusEstablished, st)
+	assert.Equal(t, optypes.StatusEstablished, st)
 	st, by = status(t, ledger, fix.ID)
-	assert.Equal(t, contextop.StatusSuggested, st, "a correction the person answered contests nothing")
+	assert.Equal(t, optypes.StatusSuggested, st, "a correction the person answered contests nothing")
 	assert.Empty(t, by)
 }
 
 func TestResolve_ContestedRulesAdvise(t *testing.T) {
 	records := []contextop.Record{
-		{ID: "1", Seq: 1, Project: "prj", Kind: contextop.KindObserve, Subject: termRule("utilise", "use", false), Status: contextop.StatusContested},
-		{ID: "2", Seq: 2, Project: "prj", Kind: contextop.KindObserve, Subject: termRule("leverage", "use", false), Status: contextop.StatusEstablished, Established: true},
+		{ID: "1", Seq: 1, Project: "prj", Kind: contextop.KindObserve, Subject: termRule("utilise", "use", false), Status: optypes.StatusContested},
+		{ID: "2", Seq: 2, Project: "prj", Kind: contextop.KindObserve, Subject: termRule("leverage", "use", false), Status: optypes.StatusEstablished, Established: true},
 	}
 	res := contextop.Resolve(records, nil, contextop.ResolveRequest{Project: "prj"})
 	require.Len(t, res.Advisory, 1)

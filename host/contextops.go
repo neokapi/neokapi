@@ -45,6 +45,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -93,7 +95,7 @@ func (l ContextOperationList) WithTextLimit(n int) ContextOperationList {
 type ContextObserveRequest struct {
 	// Actor is who is acting. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go).
-	Actor contextop.Actor
+	Actor optypes.Actor
 	// Project is the recipe path of the project the observation is about.
 	Project string
 	// Text is the fact, in the actor's own words.
@@ -105,7 +107,7 @@ type ContextObserveRequest struct {
 	// InsteadOf are forms the project avoids for Term.
 	InsteadOf []string
 	// Evidence is where it was seen.
-	Evidence []contextop.Evidence
+	Evidence []optypes.Evidence
 	// Point narrows where the observation holds, axis by axis, within the
 	// point its evidence resolves to (narrowScope).
 	Point map[string]string
@@ -121,14 +123,14 @@ type ContextObserveRequest struct {
 type ContextCorrectRequest struct {
 	// Actor is who is acting. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go).
-	Actor contextop.Actor
+	Actor optypes.Actor
 	// Project is the recipe path of the project the correction is in.
 	Project string
 	// From is the wording that was there and To is what replaced it.
 	From string
 	To   string
 	// Evidence is where the change was made.
-	Evidence []contextop.Evidence
+	Evidence []optypes.Evidence
 	// Suggest carries the correction into a suggested term rule, so the next
 	// use of the old wording is reported. Without it the correction is recorded
 	// as evidence and nothing else.
@@ -159,7 +161,7 @@ type ContextLogRequest struct {
 	Session string
 	// Status narrows to one status: suggested, established, contested,
 	// withdrawn, dropped or reset.
-	Status contextop.Status
+	Status optypes.Status
 	// Actor narrows to one actor, by name or by kind.
 	Actor string
 	// Since drops everything older.
@@ -183,7 +185,7 @@ type ContextLogRequest struct {
 type ContextKeepRequest struct {
 	// Actor is who is acting. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go).
-	Actor contextop.Actor
+	Actor optypes.Actor
 	// Project is the recipe path, or the workspace key of a project with no
 	// checkout on this machine.
 	Project string
@@ -234,7 +236,7 @@ type ContextKeepSkip struct {
 type ContextDropRequest struct {
 	// Actor is who is acting. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go).
-	Actor   contextop.Actor
+	Actor   optypes.Actor
 	Project string
 	ID      string
 	Note    string
@@ -245,7 +247,7 @@ type ContextDropRequest struct {
 type ContextWithdrawRequest struct {
 	// Actor is who is acting. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go).
-	Actor   contextop.Actor
+	Actor   optypes.Actor
 	Project string
 	ID      string
 	Note    string
@@ -255,7 +257,7 @@ type ContextWithdrawRequest struct {
 type ContextWidenRequest struct {
 	// Actor is who is acting. An empty Kind is a command line, where the
 	// environment answers (host/contextactor.go).
-	Actor   contextop.Actor
+	Actor   optypes.Actor
 	Project string
 	ID      string
 	// To is "workspace", or the name of a coordinate axis the rule should stop
@@ -280,7 +282,7 @@ const WidenToProject = "project"
 
 // ContextWidenOptions are the widenings open to an established subject at
 // scope (rulesview.WidenOptions).
-func ContextWidenOptions(subject contextop.SubjectKind, scope contextop.Scope) []string {
+func ContextWidenOptions(subject optypes.SubjectKind, scope contextop.Scope) []string {
 	return rulesview.WidenOptions(subject, scope)
 }
 
@@ -298,13 +300,13 @@ const ContextLogSessionSelf = "this"
 // where the environment answers and the session is noted here, so the desktop
 // feed and `kapi context log --session` see one kind of agent session whichever
 // surface recorded it.
-func (s *contextOpsSession) actorFor(ctx context.Context, stated contextop.Actor, note string) (contextop.Actor, string, error) {
+func (s *contextOpsSession) actorFor(ctx context.Context, stated optypes.Actor, note string) (optypes.Actor, string, error) {
 	if stated.Kind != "" {
 		return stated, note, nil
 	}
 	resolved, err := s.app.commandActor()
 	if err != nil {
-		return contextop.Actor{}, "", err
+		return optypes.Actor{}, "", err
 	}
 	s.noteAgentSession(ctx, resolved.Actor)
 	return resolved.Actor, note, nil
@@ -315,8 +317,8 @@ func (s *contextOpsSession) actorFor(ctx context.Context, stated contextop.Actor
 // Every failure is swallowed, for the reason NoteMCPSession gives: the note is
 // something the workspace offers other surfaces, and an agent mid-task has
 // nothing to do about a workspace that will not take one.
-func (s *contextOpsSession) noteAgentSession(ctx context.Context, actor contextop.Actor) {
-	if actor.Kind != contextop.ActorAgent || actor.Session == "" {
+func (s *contextOpsSession) noteAgentSession(ctx context.Context, actor optypes.Actor) {
+	if actor.Kind != optypes.ActorAgent || actor.Session == "" {
 		return
 	}
 	ws, err := s.app.Workspace(ctx)
@@ -349,8 +351,8 @@ func teachRefusal(err error) error {
 // teachRefusalTo answers a refusal addressed to whoever was refused. An agent
 // is told to put the decision in front of the person; a person is the one who
 // decides, and is told how to set the operation aside themselves.
-func teachRefusalTo(err error, actor contextop.Actor, id string) error {
-	if err == nil || !errors.Is(err, contextop.ErrRefused) || actor.Kind != contextop.ActorPerson {
+func teachRefusalTo(err error, actor optypes.Actor, id string) error {
+	if err == nil || !errors.Is(err, contextop.ErrRefused) || actor.Kind != optypes.ActorPerson {
 		return teachRefusal(err)
 	}
 	return fmt.Errorf("%w\nto set aside what someone else recorded, drop it: `kapi context review --drop %s`",
@@ -419,7 +421,7 @@ func (s *contextOpsSession) appendObservation(ctx context.Context, stamped conte
 // webEvidence refuses evidence naming a URL that is not an http or https page.
 // Every surface that shows evidence offers its URL as a link, and an agent
 // records evidence, so a javascript: or data: URL must stop at the log.
-func webEvidence(evidence []contextop.Evidence) error {
+func webEvidence(evidence []optypes.Evidence) error {
 	for _, e := range evidence {
 		if e.URL == "" {
 			continue
@@ -434,21 +436,21 @@ func webEvidence(evidence []contextop.Evidence) error {
 
 // observedSubject reads what an observation states: a term rule when it names a
 // term, and a note otherwise.
-func observedSubject(req ContextObserveRequest) (contextop.Subject, error) {
+func observedSubject(req ContextObserveRequest) (optypes.Subject, error) {
 	text := strings.TrimSpace(req.Text)
 	term := strings.TrimSpace(req.Term)
 	if term == "" {
 		if len(req.InsteadOf) > 0 {
-			return contextop.Subject{}, errors.New("the forms to avoid need the form the project uses: name it with the term")
+			return optypes.Subject{}, errors.New("the forms to avoid need the form the project uses: name it with the term")
 		}
 		if text == "" {
-			return contextop.Subject{}, errors.New("an observation needs something to say")
+			return optypes.Subject{}, errors.New("an observation needs something to say")
 		}
-		return contextop.Subject{Kind: contextop.SubjectNote, Text: text}, nil
+		return optypes.Subject{Kind: optypes.SubjectNote, Text: text}, nil
 	}
 	for _, form := range req.InsteadOf {
 		if describesTerm(term, form) {
-			return contextop.Subject{}, fmt.Errorf("%q holds the term %q with more words: give the form writers write in its place, "+
+			return optypes.Subject{}, fmt.Errorf("%q holds the term %q with more words: give the form writers write in its place, "+
 				"such as a split, hyphenated or differently spelled form, or say what you saw in text", form, term)
 		}
 	}
@@ -459,13 +461,13 @@ func observedSubject(req ContextObserveRequest) (contextop.Subject, error) {
 		// would flag the project's own spelling of it. What the observation
 		// says in text is recorded as a note instead.
 		if text != "" {
-			return contextop.Subject{Kind: contextop.SubjectNote, Text: text}, nil
+			return optypes.Subject{Kind: optypes.SubjectNote, Text: text}, nil
 		}
-		return contextop.Subject{}, fmt.Errorf("%q is the form the project uses, and nothing names the forms to avoid: "+
+		return optypes.Subject{}, fmt.Errorf("%q is the form the project uses, and nothing names the forms to avoid: "+
 			"give the spellings writers get wrong in instead_of (--instead-of), such as a split, hyphenated "+
 			"or differently cased form, or say what you saw in text, which is recorded as a note", term)
 	}
-	return contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule, Text: text}, nil
+	return optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule, Text: text}, nil
 }
 
 // describesTerm reports whether an avoided form is a description of the term
@@ -490,8 +492,8 @@ const maxObservedFile = 8 << 20
 // and runs of white space are ignored, so a term a writer wrapped across two
 // lines counts too. A file no reader opens, or that lies outside the project,
 // is passed over.
-func (s *contextOpsSession) observedInFiles(ctx context.Context, subject contextop.Subject, evidence []contextop.Evidence) error {
-	if subject.Kind != contextop.SubjectTerm || subject.Term == nil || s.root == "" {
+func (s *contextOpsSession) observedInFiles(ctx context.Context, subject optypes.Subject, evidence []optypes.Evidence) error {
+	if subject.Kind != optypes.SubjectTerm || subject.Term == nil || s.root == "" {
 		return nil
 	}
 	var forms []string
@@ -615,7 +617,7 @@ const maxContradictionPages = 10
 // was. Book is "Bestill" on a button and "Bok" in a library, and a rule made
 // at the button would call the library wrong. Only evidence that names a
 // block is weighed, against the file's blocks and the editions it holds.
-func (s *contextOpsSession) entriesContradict(ctx context.Context, rule profile.TermRule, evidence []contextop.Evidence, what string) error {
+func (s *contextOpsSession) entriesContradict(ctx context.Context, rule profile.TermRule, evidence []optypes.Evidence, what string) error {
 	re := rulesview.FormMatcher(append([]string{rule.Term}, rule.Forms...), rule.MatchesCase())
 	if re == nil {
 		return nil
@@ -721,7 +723,7 @@ func (a *App) RecordContextCorrection(ctx context.Context, req ContextCorrectReq
 		if err := s.entriesContradict(ctx, *rule, req.Evidence, "correction"); err != nil {
 			return ContextOperation{}, err
 		}
-		record.Subject = contextop.Subject{Kind: contextop.SubjectTerm, Term: rule}
+		record.Subject = optypes.Subject{Kind: optypes.SubjectTerm, Term: rule}
 	}
 	stamped := s.stamp(record, req.Evidence)
 	if stamped.Scope, err = s.submittedScope(stamped.Scope, req.Point, req.ValidFrom, req.ValidTo); err != nil {
@@ -885,7 +887,7 @@ func (a *App) KeepContextOperations(ctx context.Context, req ContextKeepRequest)
 		for _, r := range slices.Backward(held) {
 			switch {
 			case r.Actor.Session != req.Session || r.Established || !r.Status.Advisory():
-			case r.Status == contextop.StatusContested:
+			case r.Status == optypes.StatusContested:
 				out.Skipped = append(out.Skipped, ContextKeepSkip{ID: r.ID, Reason: contestedReason(r)})
 			default:
 				targets = append(targets, r)
@@ -945,7 +947,7 @@ func btoi(b bool) int {
 // nothing answers for any more.
 func keepable(r contextop.Record) error {
 	switch {
-	case r.Status == contextop.StatusContested && !r.Established && !r.ContestedByEvidence():
+	case r.Status == optypes.StatusContested && !r.Established && !r.ContestedByEvidence():
 		return fmt.Errorf("operation %s cannot be kept yet: %s. Choose it with `kapi context review --choose %s`, which sets the other side aside",
 			contextop.ShortID(r.ID), contestedReason(r), contextop.ShortID(r.ID))
 	case !r.Status.Answers():
@@ -964,7 +966,7 @@ func contestedReason(r contextop.Record) string {
 }
 
 // keep records one keep and lands the rule it establishes.
-func (s *contextOpsSession) keep(ctx context.Context, actor contextop.Actor, note string, target contextop.Record, req ContextKeepRequest) (ContextOperation, error) {
+func (s *contextOpsSession) keep(ctx context.Context, actor optypes.Actor, note string, target contextop.Record, req ContextKeepRequest) (ContextOperation, error) {
 	keep := contextop.Record{
 		Actor:   actor,
 		Kind:    contextop.KindKeep,
@@ -1005,7 +1007,7 @@ func (s *contextOpsSession) keep(ctx context.Context, actor contextop.Actor, not
 		// establish the rule, so nothing lands until a person keeps it.
 		return ContextOperation{Record: written}, nil
 	}
-	target.Status = contextop.StatusEstablished
+	target.Status = optypes.StatusEstablished
 	landed, err := s.landAt(ctx, target, req.WidenTo != "")
 	if err != nil {
 		return ContextOperation{}, err
@@ -1032,7 +1034,7 @@ func widenScope(target contextop.Record, to string) (contextop.Scope, error) {
 		}
 		// The workspace's rule store holds term rules, and a note in prose
 		// states none, so a note holds within its project at the widest.
-		if target.Subject.Kind == contextop.SubjectNote {
+		if target.Subject.Kind == optypes.SubjectNote {
 			return contextop.Scope{}, fmt.Errorf("a note holds within its project: widen it with --widen-to %s or past one of its axes instead", WidenToProject)
 		}
 		scope.Level = contextop.LevelWorkspace
@@ -1161,7 +1163,7 @@ func joinLanded(landed, more string) string {
 
 // setAside records a drop or a withdrawal and settles whatever the suggestion
 // was contesting.
-func (s *contextOpsSession) setAside(ctx context.Context, kind contextop.Kind, stated contextop.Actor, target contextop.Record, note string) (ContextOperation, error) {
+func (s *contextOpsSession) setAside(ctx context.Context, kind contextop.Kind, stated optypes.Actor, target contextop.Record, note string) (ContextOperation, error) {
 	actor, note, err := s.actorFor(ctx, stated, note)
 	if err != nil {
 		return ContextOperation{}, err
@@ -1197,7 +1199,7 @@ func (a *App) WidenContextOperation(ctx context.Context, req ContextWidenRequest
 	if err != nil {
 		return ContextOperation{}, err
 	}
-	if target.Status != contextop.StatusEstablished {
+	if target.Status != optypes.StatusEstablished {
 		return ContextOperation{}, fmt.Errorf("operation %s is %s; keep it before widening it", target.ID, target.Status)
 	}
 	widened, err := widenScope(target, req.To)
@@ -1406,7 +1408,7 @@ func (a *App) contextOpsAt(ctx context.Context, recipePath string) (*contextOpsS
 // stamp fills in what the session knows about an operation the caller did not:
 // the project it belongs to, and the governance in force where its evidence was
 // seen.
-func (s *contextOpsSession) stamp(r contextop.Record, evidence []contextop.Evidence) contextop.Record {
+func (s *contextOpsSession) stamp(r contextop.Record, evidence []optypes.Evidence) contextop.Record {
 	r.Project = s.key
 	basis, scope := s.basisAt(evidence)
 	if r.Basis == (contextop.Basis{}) {
@@ -1423,7 +1425,7 @@ func (s *contextOpsSession) stamp(r contextop.Record, evidence []contextop.Evide
 // own default point, which is where a fact about the project as a whole sits.
 // Without a checkout there is no recipe to resolve against, and the rule is
 // scoped to the project as a whole.
-func (s *contextOpsSession) basisAt(evidence []contextop.Evidence) (contextop.Basis, contextop.Scope) {
+func (s *contextOpsSession) basisAt(evidence []optypes.Evidence) (contextop.Basis, contextop.Scope) {
 	if s.proj == nil {
 		return contextop.Basis{}, contextop.Scope{Level: contextop.LevelProject}
 	}

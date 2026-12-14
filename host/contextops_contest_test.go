@@ -3,11 +3,12 @@ package host
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/check"
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // TestAPersonsCorrectionNeverFailsTheirBuild establishes a rule, has a person
@@ -24,12 +25,12 @@ func TestAPersonsCorrectionNeverFailsTheirBuild(t *testing.T) {
 
 	correction, err := app.RecordContextCorrection(t.Context(), ContextCorrectRequest{
 		Actor: person, Project: recipeOf(root), From: "use", To: "utilise",
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
 	assert.Contains(t, correction.Landed, "is contested", "the correction says what it took out of force")
 
-	rule, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root), Subjects: true, Status: contextop.StatusContested})
+	rule, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root), Subjects: true, Status: optypes.StatusContested})
 	require.NoError(t, err)
 	contestedBy := map[string][]string{}
 	for _, op := range rule.Operations {
@@ -58,7 +59,7 @@ func TestKeepSessionLeavesContestedSuggestions(t *testing.T) {
 	observe := func(session, term string, insteadOf ...string) ContextOperation {
 		op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 			Actor: agentIn(session), Project: recipeOf(root), Term: term, InsteadOf: insteadOf,
-			Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+			Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 		})
 		require.NoError(t, err)
 		return op
@@ -66,7 +67,7 @@ func TestKeepSessionLeavesContestedSuggestions(t *testing.T) {
 	quick := observe("s1", "Quickcast", "Quick cast")
 	disputed := observe("s1", "use", "utilise")
 	other := observe("s2", "employ", "utilise")
-	assert.Equal(t, contextop.StatusContested, other.Status)
+	assert.Equal(t, optypes.StatusContested, other.Status)
 	assert.Equal(t, []string{disputed.ID}, other.ContestedBy)
 
 	rule, ok := quick.Rule()
@@ -100,7 +101,7 @@ func TestContextSearchFindsWhatWasObserved(t *testing.T) {
 	op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: agentIn("s1"), Project: recipeOf(root), Text: "the forecast feature is one word",
 		Term: "Quickcast", InsteadOf: []string{"Quick cast"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
 

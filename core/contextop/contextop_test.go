@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -22,16 +24,16 @@ func openWorkspace(t *testing.T) *workspace.Workspace {
 	return ws
 }
 
-func person(name string) contextop.Actor {
-	return contextop.Actor{Kind: contextop.ActorPerson, Name: name}
+func person(name string) optypes.Actor {
+	return optypes.Actor{Kind: optypes.ActorPerson, Name: name}
 }
 
-func agent(name, session string) contextop.Actor {
-	return contextop.Actor{Kind: contextop.ActorAgent, Name: name, Session: session}
+func agent(name, session string) optypes.Actor {
+	return optypes.Actor{Kind: optypes.ActorAgent, Name: name, Session: session}
 }
 
-func termRule(term, replacement string, advisory bool) contextop.Subject {
-	return contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{
+func termRule(term, replacement string, advisory bool) optypes.Subject {
+	return optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{
 		Term: term, Replacement: replacement, Advisory: advisory,
 	}}
 }
@@ -45,12 +47,12 @@ func TestLedger_AppendAndRead(t *testing.T) {
 		Actor:    agent("claude", "s1"),
 		Kind:     contextop.KindObserve,
 		Subject:  termRule("utilise", "use", false),
-		Evidence: []contextop.Evidence{{Path: "docs/guide.md", Unit: "p1", Quote: "we utilise it"}},
+		Evidence: []optypes.Evidence{{Path: "docs/guide.md", Unit: "p1", Quote: "we utilise it"}},
 	})
 	require.NoError(t, err)
 	assert.True(t, workspace.ValidOpID(written.ID), "the log gives the operation an id every log agrees on")
 	assert.Equal(t, workspace.ShortOpID(written.ID), written.Short, "and a short form a person types")
-	assert.Equal(t, contextop.StatusSuggested, written.Status, "a proposal starts as a candidate")
+	assert.Equal(t, optypes.StatusSuggested, written.Status, "a proposal starts as a candidate")
 	assert.False(t, written.At.IsZero(), "the operation is stamped from Go's clock")
 	assert.Equal(t, contextop.LevelProject, written.Scope.Level, "a rule starts scoped to its project")
 
@@ -69,10 +71,10 @@ func TestLedger_FoldsStatusFromLaterOperations(t *testing.T) {
 	tests := []struct {
 		name string
 		act  contextop.Kind
-		want contextop.Status
+		want optypes.Status
 	}{
-		{"keeping establishes a suggestion", contextop.KindKeep, contextop.StatusEstablished},
-		{"dropping sets it aside", contextop.KindDrop, contextop.StatusDropped},
+		{"keeping establishes a suggestion", contextop.KindKeep, optypes.StatusEstablished},
+		{"dropping sets it aside", contextop.KindDrop, optypes.StatusDropped},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -156,15 +158,15 @@ func TestLedger_ResetSetsAsideEverythingAfterItsPoint(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, setAside, 2)
 	for _, r := range setAside {
-		assert.Equal(t, contextop.StatusReset, r.Status)
+		assert.Equal(t, optypes.StatusReset, r.Status)
 		assert.False(t, r.Status.Answers())
 	}
 	kept, err := ledger.Get(ctx, before.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusSuggested, kept.Status, "what came before the point stands")
+	assert.Equal(t, optypes.StatusSuggested, kept.Status, "what came before the point stands")
 	elsewhere, err := ledger.Get(ctx, other.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusSuggested, elsewhere.Status, "another project is untouched")
+	assert.Equal(t, optypes.StatusSuggested, elsewhere.Status, "another project is untouched")
 
 	// A reset before the reset takes it back.
 	_, err = ledger.Append(ctx, contextop.Record{
@@ -174,7 +176,7 @@ func TestLedger_ResetSetsAsideEverythingAfterItsPoint(t *testing.T) {
 	restored, err := ledger.Records(ctx, contextop.Filter{Project: "prj_docs", Session: "s1", Subjects: true})
 	require.NoError(t, err)
 	for _, r := range restored {
-		assert.Equal(t, contextop.StatusSuggested, r.Status)
+		assert.Equal(t, optypes.StatusSuggested, r.Status)
 	}
 }
 
@@ -202,7 +204,7 @@ func TestLedger_DropReachesThroughADecision(t *testing.T) {
 	require.NoError(t, err)
 	folded, err := ledger.Get(ctx, proposed.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusDropped, folded.Status)
+	assert.Equal(t, optypes.StatusDropped, folded.Status)
 	assert.False(t, folded.Established)
 }
 
@@ -217,7 +219,7 @@ func TestLedger_Filters(t *testing.T) {
 	require.NoError(t, err)
 	_, err = ledger.Append(ctx, contextop.Record{
 		Project: "prj_web", Actor: person("asgeir"),
-		Kind: contextop.KindObserve, Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "we address the reader as you"},
+		Kind: contextop.KindObserve, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "we address the reader as you"},
 	})
 	require.NoError(t, err)
 
@@ -231,7 +233,7 @@ func TestLedger_Filters(t *testing.T) {
 		{"one session", contextop.Filter{Session: "s1"}, 1},
 		{"one actor by name", contextop.Filter{Actor: "asgeir"}, 1},
 		{"one actor by kind", contextop.Filter{Actor: "agent"}, 1},
-		{"one status", contextop.Filter{Status: contextop.StatusSuggested}, 2},
+		{"one status", contextop.Filter{Status: optypes.StatusSuggested}, 2},
 		{"one kind", contextop.Filter{Kinds: []contextop.Kind{contextop.KindCorrect}}, 0},
 		{"a limit", contextop.Filter{Limit: 1}, 1},
 	}
@@ -266,7 +268,7 @@ func TestLedger_Session(t *testing.T) {
 	}
 	_, err := ledger.Append(ctx, contextop.Record{
 		Project: "prj_docs", Actor: agent("claude", "s1"),
-		Kind: contextop.KindObserve, Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "the product is written Kapi"},
+		Kind: contextop.KindObserve, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "the product is written Kapi"},
 	})
 	require.NoError(t, err)
 	_, err = ledger.Append(ctx, contextop.Record{
@@ -279,8 +281,8 @@ func TestLedger_Session(t *testing.T) {
 	assert.Equal(t, 3, summary.Operations)
 	assert.Equal(t, workspace.ProjectKey("prj_docs"), summary.Project)
 	assert.Equal(t, 3, summary.ByKind[contextop.KindObserve])
-	assert.Equal(t, 1, summary.ByStatus[contextop.StatusEstablished])
-	assert.Equal(t, 2, summary.ByStatus[contextop.StatusSuggested])
+	assert.Equal(t, 1, summary.ByStatus[optypes.StatusEstablished])
+	assert.Equal(t, 2, summary.ByStatus[optypes.StatusSuggested])
 	assert.False(t, summary.First.IsZero())
 
 	empty, err := ledger.Session(ctx, "s-unknown")
@@ -344,28 +346,28 @@ func TestLedger_ResolvesATypedPrefix(t *testing.T) {
 func TestSubjectDescribe(t *testing.T) {
 	tests := []struct {
 		name    string
-		subject contextop.Subject
+		subject optypes.Subject
 		want    string
 	}{
 		{"a term rule with a replacement", termRule("utilise", "use", false), `term "use", not "utilise"`},
 		{"a term rule without one", termRule("utilise", "", false), `term "utilise"`},
 		{
 			"a term rule with other forms",
-			contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{
+			optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{
 				Term: "Quick cast", Forms: []string{"QuickCast"}, Replacement: "Quickcast",
 			}},
 			`term "Quickcast", not "Quick cast", "QuickCast"`,
 		},
 		{
 			"a content-memory pair",
-			contextop.Subject{Kind: contextop.SubjectMemory, Memory: &contextop.MemoryPair{
+			optypes.Subject{Kind: optypes.SubjectMemory, Memory: &optypes.MemoryPair{
 				Source: "Save", Target: "Lagre", TargetLocale: "nb-NO",
 			}},
 			`memory "Save" into nb-NO`,
 		},
-		{"a note", contextop.Subject{Kind: contextop.SubjectNote, Text: "we say you"}, `note "we say you"`},
-		{"nothing", contextop.Subject{}, ""},
-		{"a term rule with no rule", contextop.Subject{Kind: contextop.SubjectTerm}, "term"},
+		{"a note", optypes.Subject{Kind: optypes.SubjectNote, Text: "we say you"}, `note "we say you"`},
+		{"nothing", optypes.Subject{}, ""},
+		{"a term rule with no rule", optypes.Subject{Kind: optypes.SubjectTerm}, "term"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

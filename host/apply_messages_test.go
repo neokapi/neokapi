@@ -5,11 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // A stale refusal's current text of several lines prints indented under the
@@ -33,7 +34,7 @@ func TestPrintChangeResult_IndentsTheCurrentText(t *testing.T) {
 func TestObservedSubject_ATermWithNothingToAvoidKeepsItsTextAsANote(t *testing.T) {
 	s, err := observedSubject(ContextObserveRequest{Term: "Bestill", Text: "the button says Bestill, not Bok"})
 	require.NoError(t, err)
-	assert.Equal(t, contextop.SubjectNote, s.Kind)
+	assert.Equal(t, optypes.SubjectNote, s.Kind)
 	assert.Equal(t, "the button says Bestill, not Bok", s.Text)
 
 	_, err = observedSubject(ContextObserveRequest{Term: "Bestill"})

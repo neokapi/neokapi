@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
@@ -29,7 +31,7 @@ type AdmittedLog struct {
 	*workspace.Workspace
 	// actor resolves the actor an append is judged by when the context
 	// names none and the operations carry none.
-	actor func() (contextop.Actor, error)
+	actor func() (optypes.Actor, error)
 	// ledger folds the log, for a write that carries out what it decided
 	// (carryingOut).
 	ledger func(ctx context.Context) *contextop.Ledger
@@ -64,7 +66,7 @@ func (l *AdmittedLog) follows(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return !r.Demoted && (r.Status == contextop.StatusEstablished) == c.binding, nil
+	return !r.Demoted && (r.Status == optypes.StatusEstablished) == c.binding, nil
 }
 
 // WithChangeActor returns ctx naming a change set's sender as the actor the
@@ -83,7 +85,7 @@ const admitAttempts = 8
 func (a *App) AdmittedLog(ws *workspace.Workspace) *AdmittedLog {
 	return &AdmittedLog{
 		Workspace: ws,
-		actor: func() (contextop.Actor, error) {
+		actor: func() (optypes.Actor, error) {
 			resolved, err := a.commandActor()
 			return resolved.Actor, err
 		},
@@ -131,10 +133,10 @@ func (l *AdmittedLog) admit(ctx context.Context, expect []workspace.Expect, ops 
 // operation names in its payload, which the ledger always fills; else the
 // actor ctx names; else the command's actor. An actor that names nobody (no
 // kind, or a person with no name) gives way to the next.
-func (l *AdmittedLog) principal(ctx context.Context, ops []workspace.Op) (contextop.Actor, error) {
+func (l *AdmittedLog) principal(ctx context.Context, ops []workspace.Op) (optypes.Actor, error) {
 	if strings.HasPrefix(ops[0].Kind, contextop.OpKindPrefix) {
 		var body struct {
-			Actor contextop.Actor `json:"actor"`
+			Actor optypes.Actor `json:"actor"`
 		}
 		if json.Unmarshal(ops[0].Payload, &body) == nil && names(body.Actor) {
 			return body.Actor, nil
@@ -144,19 +146,19 @@ func (l *AdmittedLog) principal(ctx context.Context, ops []workspace.Op) (contex
 		return actor, nil
 	}
 	if l.actor == nil {
-		return contextop.Actor{}, nil
+		return optypes.Actor{}, nil
 	}
 	return l.actor()
 }
 
 // names reports whether an actor names somebody.
-func names(a contextop.Actor) bool {
-	return a.Kind != "" && (a.Kind != contextop.ActorPerson || a.Name != "")
+func names(a optypes.Actor) bool {
+	return a.Kind != "" && (a.Kind != optypes.ActorPerson || a.Name != "")
 }
 
 // admitProject judges and appends one project's operations, again when
 // another writer appended to the project in between.
-func (l *AdmittedLog) admitProject(ctx context.Context, actor contextop.Actor, expect []workspace.Expect, ops []workspace.Op) ([]workspace.Op, error) {
+func (l *AdmittedLog) admitProject(ctx context.Context, actor optypes.Actor, expect []workspace.Expect, ops []workspace.Op) ([]workspace.Op, error) {
 	key := ops[0].Project
 	for attempt := 1; ; attempt++ {
 		head, err := l.SubjectHead(ctx, key, "")

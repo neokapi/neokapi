@@ -11,9 +11,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/changeschema"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 )
@@ -321,14 +322,14 @@ func (a *App) changeSourceLocale(recipe string) model.LocaleID {
 }
 
 // changeActorOf is the change service's actor for a context actor.
-func changeActorOf(a contextop.Actor) change.Actor {
+func changeActorOf(a optypes.Actor) change.Actor {
 	return change.Actor{Kind: change.ActorKind(a.Kind), Name: a.Name, Session: a.Session, AgentHost: a.AgentHost}
 }
 
 // contextActorOf is changeActorOf the other way: who a change was sent by, as
 // a context operation records it.
-func contextActorOf(a change.Actor) contextop.Actor {
-	return contextop.Actor{Kind: contextop.ActorKind(a.Kind), Name: a.Name, Session: a.Session, AgentHost: a.AgentHost}
+func contextActorOf(a change.Actor) optypes.Actor {
+	return optypes.Actor{Kind: optypes.ActorKind(a.Kind), Name: a.Name, Session: a.Session, AgentHost: a.AgentHost}
 }
 
 // changeRoot is the directory a change set's document references resolve

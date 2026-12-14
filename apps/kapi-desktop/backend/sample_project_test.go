@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
@@ -341,9 +343,9 @@ func TestCreateSampleProject_TheOsloCampaignSitsInOslo(t *testing.T) {
 	// sits inside the campaign's Oslo, and stays out of the website.
 	engine := app.hostEngine()
 	_, err = engine.RecordContextObservation(t.Context(), host.ContextObserveRequest{
-		Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: "oslo-test"}, Project: tab.Path,
+		Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: "oslo-test"}, Project: tab.Path,
 		Text:     "The Oslo campaign names the pick-up point by its street.",
-		Evidence: []contextop.Evidence{{Path: sample.OsloCampaignPage, Quote: "collect your order from any KapiMart pick-up point"}},
+		Evidence: []optypes.Evidence{{Path: sample.OsloCampaignPage, Quote: "collect your order from any KapiMart pick-up point"}},
 	})
 	require.NoError(t, err)
 	view, err := app.AgentContextAt(tab.ID, "campaigns/oslo/en/grunerlokka.md", 0)

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -65,10 +67,10 @@ func openFeedProject(t *testing.T, app *App, name string) (recipe, key string) {
 func agentSuggest(t *testing.T, engine *host.App, recipe, session, term, replacement, path, quote string) host.ContextOperation {
 	t.Helper()
 	op, err := engine.RecordContextObservation(context.Background(), host.ContextObserveRequest{
-		Actor:   contextop.Actor{Kind: contextop.ActorAgent, Name: "claude@studio", Session: session},
+		Actor:   optypes.Actor{Kind: optypes.ActorAgent, Name: "claude@studio", Session: session},
 		Project: recipe,
 		Term:    replacement, InsteadOf: []string{term},
-		Evidence: []contextop.Evidence{{
+		Evidence: []optypes.Evidence{{
 			Path: path, Unit: "unit-1", Quote: quote,
 		}},
 	})
@@ -140,7 +142,7 @@ func TestKeepingWithAnEditIsWhatTheAgentReadsNext(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Len(t, read.Operations, 1)
-	assert.Equal(t, contextop.StatusEstablished, read.Operations[0].Status)
+	assert.Equal(t, optypes.StatusEstablished, read.Operations[0].Status)
 	rule, ok := read.Operations[0].Rule()
 	require.True(t, ok)
 	assert.Equal(t, "sign in", rule.Replacement, "the person's edit is the rule in force")
@@ -166,10 +168,10 @@ func TestAKeptNoteWidensWithinItsProject(t *testing.T) {
 	engine := agentProcess(t, app)
 
 	noted, err := engine.RecordContextObservation(context.Background(), host.ContextObserveRequest{
-		Actor:    contextop.Actor{Kind: contextop.ActorAgent, Name: "claude@studio", Session: "sess-note"},
+		Actor:    optypes.Actor{Kind: optypes.ActorAgent, Name: "claude@studio", Session: "sess-note"},
 		Project:  recipe,
 		Text:     "The store copy addresses the shopper as you.",
-		Evidence: []contextop.Evidence{{Path: "docs/pricing.md"}},
+		Evidence: []optypes.Evidence{{Path: "docs/pricing.md"}},
 	})
 	require.NoError(t, err)
 	_, err = app.KeepContextSuggestion(ContextDecisionRequest{Project: key, ID: noted.ID})
@@ -335,11 +337,11 @@ func TestAProjectWithNoCheckoutIsDecidedOnThroughTheWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	rule := contextop.ObservedRule("log in", []string{"sign in"})
 	suggested, err := contextop.NewLedger(ws, contextop.PersonDecides).Append(ctx, contextop.Record{
-		Actor:    contextop.Actor{Kind: contextop.ActorAgent, Name: "claude@studio", Session: "sess-1"},
+		Actor:    optypes.Actor{Kind: optypes.ActorAgent, Name: "claude@studio", Session: "sess-1"},
 		Kind:     contextop.KindObserve,
 		Project:  workspace.ProjectKey(key),
-		Subject:  contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule},
-		Evidence: []contextop.Evidence{{Path: "docs/a.md", Unit: "unit-1"}},
+		Subject:  optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule},
+		Evidence: []optypes.Evidence{{Path: "docs/a.md", Unit: "unit-1"}},
 		Scope:    contextop.Scope{Level: contextop.LevelProject},
 	})
 	require.NoError(t, err)
@@ -376,10 +378,10 @@ func TestAPersonsWorkGroupsByDay(t *testing.T) {
 	engine := agentProcess(t, app)
 
 	_, err := engine.RecordContextObservation(context.Background(), host.ContextObserveRequest{
-		Actor:    contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"},
+		Actor:    optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"},
 		Project:  recipe,
 		Text:     "the store writes prices without a space before the currency",
-		Evidence: []contextop.Evidence{{Path: "docs/pricing.md"}},
+		Evidence: []optypes.Evidence{{Path: "docs/pricing.md"}},
 	})
 	require.NoError(t, err)
 
@@ -504,7 +506,7 @@ func hookRun(t *testing.T, app *App, key, session, turn string, at time.Time, ru
 	run.Hook, run.Turn, run.Files, run.Edited, run.Covered = "stop", turn, []string{"docs/a.md"}, true, 1
 	_, err = contextop.NewLedger(ws, nil).Append(context.Background(), contextop.Record{
 		Project: workspace.ProjectKey(key),
-		Actor:   contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code@studio", Session: session},
+		Actor:   optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code@studio", Session: session},
 		Kind:    contextop.KindCheck,
 		At:      at,
 		Check:   &run,

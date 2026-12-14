@@ -3,6 +3,8 @@ package contextnav
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
@@ -13,15 +15,15 @@ import (
 )
 
 func TestOperationsOnConceptByIDOrSpelling(t *testing.T) {
-	rule := func(term, replacement, concept string) contextop.Subject {
-		return contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: term, Replacement: replacement, ConceptID: concept}}
+	rule := func(term, replacement, concept string) optypes.Subject {
+		return optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: term, Replacement: replacement, ConceptID: concept}}
 	}
 	records := []contextop.Record{
-		{ID: "4", Kind: contextop.KindObserve, Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "Ana"}, Subject: rule("Translation Memory", "content memory", "")},
+		{ID: "4", Kind: contextop.KindObserve, Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "Ana"}, Subject: rule("Translation Memory", "content memory", "")},
 		{ID: "3", Kind: contextop.KindObserve, Subject: rule("berth", "kaiplass", "")},
-		{ID: "2", Kind: contextop.KindObserve, Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude"}, Subject: rule("TM", "", "c-memory")},
+		{ID: "2", Kind: contextop.KindObserve, Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude"}, Subject: rule("TM", "", "c-memory")},
 		{ID: "1", Kind: contextop.KindObserve, Subject: rule("translation memory", "", "c-other")},
-		{ID: "0", Kind: contextop.KindObserve, Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "content memory"}},
+		{ID: "0", Kind: contextop.KindObserve, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "content memory"}},
 	}
 	concept := termtypes.Concept{ID: "c-memory", Terms: []termtypes.Term{{Text: "content memory"}, {Text: "translation memory"}}}
 	ops, total := OperationsOnConcept(records, concept, 1)

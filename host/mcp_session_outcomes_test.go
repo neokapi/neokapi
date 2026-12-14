@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -217,7 +219,7 @@ func TestSessionReport_NotesAndCheckRuns(t *testing.T) {
 		Project:    workspace.ProjectKey("prj_docs"),
 		Operations: 4,
 		ByKind:     map[contextop.Kind]int{contextop.KindObserve: 1, contextop.KindCheck: 3},
-		ByStatus:   map[contextop.Status]int{contextop.StatusSuggested: 1},
+		ByStatus:   map[optypes.Status]int{optypes.StatusSuggested: 1},
 	}, SessionOutcomes{Session: "s4f1c2", Checked: 3, Failing: 0, Caught: 2, Files: 2})
 	assert.Equal(t,
 		"Context, session s4f1c2: 1 observation recorded. 1 suggestion is waiting for a person. "+

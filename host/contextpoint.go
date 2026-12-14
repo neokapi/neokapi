@@ -18,6 +18,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/terms/termtypes"
 
@@ -253,8 +255,8 @@ type ContextPoint struct {
 //
 // Status is `suggested`, `contested` or, for an established note,
 // `established`, in the vocabulary the operation log uses
-// (contextop.StatusSuggested, contextop.StatusContested,
-// contextop.StatusEstablished). It is carried on every entry so a caller
+// (optypes.StatusSuggested, optypes.StatusContested,
+// optypes.StatusEstablished). It is carried on every entry so a caller
 // reading the JSON has the standing of the entry in the entry, rather than in
 // the name of the list it arrived in.
 type ContextSuggestion struct {
@@ -289,7 +291,7 @@ type ContextSuggestion struct {
 	At string `json:"at,omitempty"`
 	// Evidence is where it was seen. A suggestion with evidence can be argued
 	// with; one without is a preference somebody typed.
-	Evidence []contextop.Evidence `json:"evidence,omitempty"`
+	Evidence []optypes.Evidence `json:"evidence,omitempty"`
 	// Standing counts the evidence for and against the rule: the sessions
 	// that recorded it, corrections toward it, its uses in content and the
 	// merges that carried it.
@@ -604,7 +606,7 @@ func (a *App) ContextSourcesAt(cmd Command, req ContextPointRequest) (ContextPoi
 			// person kept. An import or an edit also carries a note subject,
 			// naming the file or store it wrote, and is bookkeeping rather
 			// than guidance.
-			case op.Status == contextop.StatusEstablished && op.Kind == contextop.KindObserve && op.Subject.Kind == contextop.SubjectNote:
+			case op.Status == optypes.StatusEstablished && op.Kind == contextop.KindObserve && op.Subject.Kind == optypes.SubjectNote:
 				src.EstablishedNotes = append(src.EstablishedNotes, op.Record)
 			}
 		}
@@ -994,8 +996,8 @@ func contextSuggestions(advisory []coreprofile.TermRule, records []contextop.Rec
 	out := make([]ContextSuggestion, 0, len(advisory)+len(records))
 	for _, rule := range advisory {
 		entry := ContextSuggestion{
-			Kind:        string(contextop.SubjectTerm),
-			Status:      string(contextop.StatusSuggested),
+			Kind:        string(optypes.SubjectTerm),
+			Status:      string(optypes.StatusSuggested),
 			Term:        rule.Term,
 			Forms:       rule.Forms,
 			Replacement: rule.Replacement,
@@ -1038,7 +1040,7 @@ func contextSuggestions(advisory []coreprofile.TermRule, records []contextop.Rec
 func notesAt(records []contextop.Record, coordinates map[string]string, space axis.Space, at time.Time) []ContextSuggestion {
 	var out []ContextSuggestion
 	for _, r := range records {
-		if r.Subject.Kind != contextop.SubjectNote || r.Subject.Text == "" {
+		if r.Subject.Kind != optypes.SubjectNote || r.Subject.Text == "" {
 			continue
 		}
 		if !r.Scope.CoversIn(space, coordinates) || !r.Scope.InForce(at) {
@@ -1046,7 +1048,7 @@ func notesAt(records []contextop.Record, coordinates map[string]string, space ax
 		}
 		entry := ContextSuggestion{
 			Operation:   r.ID,
-			Kind:        string(contextop.SubjectNote),
+			Kind:        string(optypes.SubjectNote),
 			Status:      string(r.Status),
 			Text:        r.Subject.Text,
 			Note:        recordNote(r),
@@ -1260,7 +1262,7 @@ func (r *ContextAnswer) suggestedLines() []string {
 	}
 	var lines []string
 	for _, c := range r.Suggestions {
-		if c.Kind != string(contextop.SubjectNote) && avoid[fold(c.Term)] && (c.Replacement == "" || say[fold(c.Replacement)]) {
+		if c.Kind != string(optypes.SubjectNote) && avoid[fold(c.Term)] && (c.Replacement == "" || say[fold(c.Replacement)]) {
 			continue
 		}
 		lines = append(lines, suggestionLine(c))
@@ -1341,7 +1343,7 @@ func (r *ContextAnswer) scopeLine() string {
 func suggestionLine(c ContextSuggestion) string {
 	var b strings.Builder
 	switch {
-	case c.Kind == string(contextop.SubjectNote):
+	case c.Kind == string(optypes.SubjectNote):
 		fmt.Fprintf(&b, "- %s", c.Text)
 	case c.Replacement != "" && c.Replacement != c.Term:
 		avoid := make([]string, 0, 1+len(c.Forms))
@@ -1374,7 +1376,7 @@ func suggestionLine(c ContextSuggestion) string {
 	if standing := c.Standing.Describe(); standing != "" {
 		fmt.Fprintf(&b, " · %s", standing)
 	}
-	if c.Status == string(contextop.StatusContested) && len(c.ContestedBy) > 0 {
+	if c.Status == string(optypes.StatusContested) && len(c.ContestedBy) > 0 {
 		others := make([]string, len(c.ContestedBy))
 		for i, id := range c.ContestedBy {
 			others[i] = "#" + id

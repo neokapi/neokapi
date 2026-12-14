@@ -8,12 +8,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/tool"
@@ -91,14 +92,14 @@ func newCommitFixture(t *testing.T) commitFixture {
 	t.Cleanup(app.Shutdown)
 	// A suggested rule nobody has kept: use "use", not "leverage".
 	op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"},
 		Project: recipe,
 		Term:    "use", InsteadOf: []string{"leverage"},
-		Evidence: []contextop.Evidence{{Path: "docs/guide.md", Quote: "We leverage the widget"}},
+		Evidence: []optypes.Evidence{{Path: "docs/guide.md", Quote: "We leverage the widget"}},
 		Text:     "the handbook says use",
 	})
 	require.NoError(t, err)
-	require.Equal(t, contextop.StatusSuggested, op.Status)
+	require.Equal(t, optypes.StatusSuggested, op.Status)
 	return commitFixture{app: app, root: root, recipe: recipe}
 }
 

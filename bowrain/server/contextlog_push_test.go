@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/devenvtest"
 
 	"github.com/stretchr/testify/assert"
@@ -33,11 +35,11 @@ func TestContextLogPush_KapisOperationsReachTheServersLog(t *testing.T) {
 	a.InitRegistries()
 	t.Cleanup(a.Shutdown)
 
-	person := contextop.Actor{Kind: contextop.ActorPerson, Name: "asgeir"}
+	person := optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"}
 	rule, err := a.RecordContextObservation(ctx, host.ContextObserveRequest{
-		Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s-push"}, Project: p.Recipe,
+		Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s-push"}, Project: p.Recipe,
 		Term: "Reuse", InsteadOf: []string{"recycling"},
-		Evidence: []contextop.Evidence{{Path: "docs/guide.md", Quote: "Reuse comes from the content memory."}},
+		Evidence: []optypes.Evidence{{Path: "docs/guide.md", Quote: "Reuse comes from the content memory."}},
 	})
 	require.NoError(t, err)
 	kept, err := a.KeepContextOperation(ctx, host.ContextKeepRequest{Actor: person, Project: p.Recipe, ID: rule.ID})

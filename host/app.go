@@ -8,7 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/termtext"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
@@ -59,7 +60,7 @@ type App struct {
 	// actingActor is who this App records context operations as, when a
 	// surface has said so through ActAs. nil reads the environment the way a
 	// command line does (commandActor).
-	actingActor *contextop.Actor
+	actingActor *optypes.Actor
 
 	// servingMCP is set once this App answers an MCP client (NoteMCPSession):
 	// whatever the environment says, an agent is asking.

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -292,15 +294,15 @@ func TestAnAgentsDecisionsTravelAsSuggestions(t *testing.T) {
 	onB := statuses(appB, second)
 	require.Contains(t, onB, kept.ID)
 	assert.True(t, onB[kept.ID].Demoted, "the agent's keep folds as a suggestion on the second checkout")
-	assert.Equal(t, contextop.StatusSuggested, onB[proposed.ID].Status, "the rule the agent kept is still a suggestion there")
+	assert.Equal(t, optypes.StatusSuggested, onB[proposed.ID].Status, "the rule the agent kept is still a suggestion there")
 	var edit *ContextOperation
 	for _, op := range onB {
-		if op.Kind == contextop.KindEdit && op.Actor.Kind == contextop.ActorAgent {
+		if op.Kind == contextop.KindEdit && op.Actor.Kind == optypes.ActorAgent {
 			edit = &op
 		}
 	}
 	require.NotNil(t, edit, "the agent's term travelled")
-	assert.Equal(t, contextop.StatusSuggested, edit.Status, "the agent's term folds as a suggestion on the second checkout")
+	assert.Equal(t, optypes.StatusSuggested, edit.Status, "the agent's term folds as a suggestion on the second checkout")
 	for _, d := range vocabularyFindings(checkWith(t, appB, second)) {
 		assert.False(t, d.Fails, "a suggestion fails nothing: %s", d.Message)
 	}
@@ -318,7 +320,7 @@ func TestAnAgentsDecisionsTravelAsSuggestions(t *testing.T) {
 	require.NoError(t, err)
 	push()
 	pull()
-	assert.Equal(t, contextop.StatusEstablished, statuses(appB, second)[proposed.ID].Status, "the person's keep folds as admitted")
+	assert.Equal(t, optypes.StatusEstablished, statuses(appB, second)[proposed.ID].Status, "the person's keep folds as admitted")
 	binds := false
 	for _, d := range vocabularyFindings(checkWith(t, appB, second)) {
 		binds = binds || d.Fails

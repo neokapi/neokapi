@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -151,8 +153,8 @@ func TestChangePolicy_AssetsFollowTheContextPolicy(t *testing.T) {
 	assert.Nil(t, ChangePolicy{Context: allow}.Permit(agent, &change.Set{}, memory))
 	require.Len(t, asked, 1)
 	assert.Equal(t, contextop.KindEdit, asked[0].Kind)
-	assert.Equal(t, contextop.SubjectMemory, asked[0].Subject)
-	assert.Equal(t, contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s_01"}, asked[0].Actor)
+	assert.Equal(t, optypes.SubjectMemory, asked[0].Subject)
+	assert.Equal(t, optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s_01"}, asked[0].Actor)
 
 	refuse := func(contextop.Transition) error { return errors.New("no") }
 	person := change.Actor{Kind: change.ActorPerson}

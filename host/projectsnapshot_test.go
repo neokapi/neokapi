@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/storage"
 )
 
@@ -133,7 +134,7 @@ func TestProjectSnapshot_NoticesAKeptRule(t *testing.T) {
 	app := newApp()
 	op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "email", InsteadOf: []string{"e-mail"},
-		Evidence: []contextop.Evidence{{Path: "conf/app.yaml", Quote: "Send an e-mail"}},
+		Evidence: []optypes.Evidence{{Path: "conf/app.yaml", Quote: "Send an e-mail"}},
 	})
 	require.NoError(t, err)
 	_, err = app.KeepContextOperation(t.Context(), ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: op.ID})

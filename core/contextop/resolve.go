@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/profile"
@@ -42,7 +44,7 @@ type WidenedRule struct {
 	// the rule's id in the workspace. Narrowing it takes the rule back out.
 	Operation string `json:"operation"`
 	// Subject is the rule itself.
-	Subject Subject `json:"subject"`
+	Subject optypes.Subject `json:"subject"`
 	// Scope is how far it reaches and at which coordinates.
 	Scope Scope `json:"scope"`
 	// Project is where the evidence was seen, kept so provenance survives
@@ -220,7 +222,7 @@ func Resolve(records []Record, widened []WidenedRule, req ResolveRequest) Resolu
 	// what it avoided as a suggestion.
 	kept := map[string]bool{}
 	for _, r := range order(records) {
-		if !r.Established || !r.Kind.Bears() || r.Status != StatusEstablished {
+		if !r.Established || !r.Kind.Bears() || r.Status != optypes.StatusEstablished {
 			continue
 		}
 		if r.Scope.Level == LevelWorkspace || r.Project != req.Project || !req.answers(r.Scope) {

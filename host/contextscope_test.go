@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
@@ -63,7 +65,7 @@ func TestRuleScope_AKeptRuleHoldsAtItsProfile(t *testing.T) {
 
 	observed, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "docs/a.md"}},
+		Evidence: []optypes.Evidence{{Path: "docs/a.md"}},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "acme", observed.Basis.Profile)
@@ -122,7 +124,7 @@ func TestRuleScope_WideningToTheProjectClearsTheProfile(t *testing.T) {
 
 	observed, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "docs/a.md"}},
+		Evidence: []optypes.Evidence{{Path: "docs/a.md"}},
 	})
 	require.NoError(t, err)
 	_, err = app.KeepContextOperation(t.Context(), ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: observed.ID})

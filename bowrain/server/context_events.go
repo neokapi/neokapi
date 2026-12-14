@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/labstack/echo/v5"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -42,16 +44,16 @@ var contextOpOperations = map[contextop.Kind]platev.ContextOperation{
 // contextItemKinds maps a ledger subject kind to the item kind a context
 // change counts it under. An operation whose subject cannot be read is a
 // decision.
-var contextItemKinds = map[contextop.SubjectKind]platev.ContextItemKind{
-	contextop.SubjectTerm:   platev.ContextItemTermRule,
-	contextop.SubjectNote:   platev.ContextItemNote,
-	contextop.SubjectMemory: platev.ContextItemMemory,
+var contextItemKinds = map[optypes.SubjectKind]platev.ContextItemKind{
+	optypes.SubjectTerm:   platev.ContextItemTermRule,
+	optypes.SubjectNote:   platev.ContextItemNote,
+	optypes.SubjectMemory: platev.ContextItemMemory,
 }
 
 // ledgerOpHead is the part of a context operation's payload a context change
 // reads.
 type ledgerOpHead struct {
-	Actor  contextop.Actor        `json:"actor"`
+	Actor  optypes.Actor          `json:"actor"`
 	Voice  json.RawMessage        `json:"voice"`
 	Attest *contextop.Attestation `json:"attest"`
 }
@@ -65,14 +67,14 @@ var attestedItemKinds = map[contextop.ItemKind]platev.ContextItemKind{
 
 // subjectResolver returns the subject kind a context operation is about,
 // following the operation it acts on, and false when that cannot be read.
-type subjectResolver func(op workspace.Op, kind contextop.Kind) (contextop.SubjectKind, bool)
+type subjectResolver func(op workspace.Op, kind contextop.Kind) (optypes.SubjectKind, bool)
 
 // countLedgerOps counts the context operations of ops by item kind and
 // operation, and returns the actors that recorded them. Operations outside
 // the context vocabulary are skipped.
-func countLedgerOps(ops []workspace.Op, resolve subjectResolver) (platev.ContextCounts, []contextop.Actor) {
+func countLedgerOps(ops []workspace.Op, resolve subjectResolver) (platev.ContextCounts, []optypes.Actor) {
 	counts := platev.ContextCounts{}
-	var actors []contextop.Actor
+	var actors []optypes.Actor
 	for _, op := range ops {
 		name, ok := strings.CutPrefix(op.Kind, contextop.OpKindPrefix)
 		if !ok {
@@ -116,14 +118,14 @@ func attestedKind(a *contextop.Attestation) contextop.ItemKind {
 // ledgerOpSubject is the part of a context operation's payload a sample
 // reads: the subject it states, or the operation it acts on.
 type ledgerOpSubject struct {
-	Subject contextop.Subject `json:"subject"`
-	Target  string            `json:"target"`
+	Subject optypes.Subject `json:"subject"`
+	Target  string          `json:"target"`
 }
 
 // sampleLedgerOps adds to change the first few term rules and notes ops
 // touch. An operation that acts on another (a keep, a drop) is sampled with
 // the subject of the one it names, which lookup returns.
-func sampleLedgerOps(change *platev.ContextChange, ops []workspace.Op, lookup func(id string) (contextop.Subject, bool)) {
+func sampleLedgerOps(change *platev.ContextChange, ops []workspace.Op, lookup func(id string) (optypes.Subject, bool)) {
 	for _, op := range ops {
 		if len(change.Samples) >= platev.MaxContextSamples {
 			return
@@ -141,7 +143,7 @@ func sampleLedgerOps(change *platev.ContextChange, ops []workspace.Op, lookup fu
 			_ = json.Unmarshal(op.Payload, &body)
 		}
 		subject := body.Subject
-		if subject.Kind == contextop.SubjectNone && body.Target != "" && lookup != nil {
+		if subject.Kind == optypes.SubjectNone && body.Target != "" && lookup != nil {
 			subject, _ = lookup(body.Target)
 		}
 		change.AddSample(contextSample(subject, operation))
@@ -151,16 +153,16 @@ func sampleLedgerOps(change *platev.ContextChange, ops []workspace.Op, lookup fu
 // contextSample is the sample a ledger subject gives: a term rule's term and
 // replacement, or a note's text. Other subjects give an empty sample, which
 // AddSample skips.
-func contextSample(subject contextop.Subject, operation platev.ContextOperation) platev.ContextSample {
+func contextSample(subject optypes.Subject, operation platev.ContextOperation) platev.ContextSample {
 	switch subject.Kind {
-	case contextop.SubjectTerm:
+	case optypes.SubjectTerm:
 		if rule, ok := subject.Rule(); ok {
 			return platev.ContextSample{
 				Kind: platev.ContextItemTermRule, Operation: operation,
 				Term: rule.Term, Replacement: rule.Replacement,
 			}
 		}
-	case contextop.SubjectNote:
+	case optypes.SubjectNote:
 		return platev.ContextSample{Kind: platev.ContextItemNote, Operation: operation, Text: subject.Text}
 	}
 	return platev.ContextSample{}
@@ -170,7 +172,7 @@ func contextSample(subject contextop.Subject, operation platev.ContextOperation)
 // attributed to. Operations that share one kind name it; a push mixing kinds
 // that holds an agent's operations is an agent's, so a reviewer sees an
 // agent touched it. The session is named when exactly one is present.
-func pushedActor(actors []contextop.Actor) (platev.ContextActorKind, string) {
+func pushedActor(actors []optypes.Actor) (platev.ContextActorKind, string) {
 	kind := platev.ContextActorPerson
 	var sessions []string
 	for i, a := range actors {
@@ -254,7 +256,7 @@ func pushedContextData(c *echo.Context, accepted acceptedContext) map[string]str
 
 // pushedContextChange is the context change a push of context objects makes.
 func pushedContextChange(accepted acceptedContext) platev.ContextChange {
-	counts, actors := countLedgerOps(accepted.fresh, func(op workspace.Op, kind contextop.Kind) (contextop.SubjectKind, bool) {
+	counts, actors := countLedgerOps(accepted.fresh, func(op workspace.Op, kind contextop.Kind) (optypes.SubjectKind, bool) {
 		subject, err := subjectKindOf(op, kind, accepted.byID)
 		return subject, err == nil
 	})
@@ -271,10 +273,10 @@ func pushedContextChange(accepted acceptedContext) platev.ContextChange {
 	if len(accepted.fresh) == 1 {
 		change.ItemID = accepted.fresh[0].ID
 	}
-	sampleLedgerOps(&change, accepted.fresh, func(id string) (contextop.Subject, bool) {
+	sampleLedgerOps(&change, accepted.fresh, func(id string) (optypes.Subject, bool) {
 		target, ok := accepted.byID[id]
 		if !ok {
-			return contextop.Subject{}, false
+			return optypes.Subject{}, false
 		}
 		var body ledgerOpSubject
 		_ = json.Unmarshal(target.Payload, &body)
@@ -289,7 +291,7 @@ func (s *Server) emitDecidedContext(c *echo.Context, st *decideState, answered s
 	if s.EventBus == nil {
 		return
 	}
-	counts, _ := countLedgerOps(recorded, func(op workspace.Op, kind contextop.Kind) (contextop.SubjectKind, bool) {
+	counts, _ := countLedgerOps(recorded, func(op workspace.Op, kind contextop.Kind) (optypes.SubjectKind, bool) {
 		own, target := subjectOf(op)
 		if own != "" || target == "" {
 			return own, true
@@ -306,7 +308,7 @@ func (s *Server) emitDecidedContext(c *echo.Context, st *decideState, answered s
 		ItemID:    answered,
 		Counts:    counts,
 	}
-	sampleLedgerOps(&change, recorded, func(id string) (contextop.Subject, bool) {
+	sampleLedgerOps(&change, recorded, func(id string) (optypes.Subject, bool) {
 		r, ok := st.byID[id]
 		return r.Subject, ok
 	})

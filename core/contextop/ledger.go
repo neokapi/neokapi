@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -110,7 +112,7 @@ func (l *Ledger) append(ctx context.Context, r Record, id string) (Record, error
 		Kind:     r.Kind,
 		Subject:  r.Subject.Kind,
 		Widening: r.Kind == KindWiden || (r.Kind == KindKeep && (r.Scope.Level == LevelWorkspace || r.Scope.AllProfiles)),
-		Editing:  r.Kind == KindKeep && r.Subject.Kind != SubjectNone,
+		Editing:  r.Kind == KindKeep && r.Subject.Kind != optypes.SubjectNone,
 	}
 	if r.Target != "" {
 		target, err := find(held, r.Target)
@@ -147,9 +149,9 @@ func (l *Ledger) append(ctx context.Context, r Record, id string) (Record, error
 		return Record{}, err
 	}
 	if workspace.Demoted(verdicts)[r.ID] {
-		r.Demoted, r.Status = true, StatusSuggested
+		r.Demoted, r.Status = true, optypes.StatusSuggested
 	}
-	r.Established = r.Kind.Bears() && r.Status == StatusEstablished
+	r.Established = r.Kind.Bears() && r.Status == optypes.StatusEstablished
 	return r, nil
 }
 
@@ -160,7 +162,7 @@ type Filter struct {
 	// Session narrows to the operations one agent session recorded.
 	Session string
 	// Status narrows to the operations that ended up at one status.
-	Status Status
+	Status optypes.Status
 	// Actor narrows to one actor, matched against the actor's name and, failing
 	// that, its kind.
 	Actor string
@@ -346,8 +348,8 @@ func acceptedBy(ops []workspace.Op, at time.Time) []workspace.Op {
 
 // StatusAt is the status a subject-bearing operation held from an instant on.
 type StatusAt struct {
-	At     time.Time `json:"at"`
-	Status Status    `json:"status"`
+	At     time.Time      `json:"at"`
+	Status optypes.Status `json:"status"`
 }
 
 // HistoryLimit is how many instants Histories folds the log at before it
@@ -521,7 +523,7 @@ func foldDecoded(decoded []decodedOp, axes func(workspace.ProjectKey) axis.Space
 		}
 		r.space = spaceOf(r.Project)
 		if aside[op.ID] {
-			r.Status = StatusReset
+			r.Status = optypes.StatusReset
 			setAside = append(setAside, r)
 			continue
 		}
@@ -529,9 +531,9 @@ func foldDecoded(decoded []decodedOp, axes func(workspace.ProjectKey) axis.Space
 		if r.Demoted {
 			// A hosted venue refused it: a rule written directly stands as
 			// a suggestion, and a keep, a drop or a widening applies nothing.
-			r.Status = StatusSuggested
+			r.Status = optypes.StatusSuggested
 		}
-		r.Established = r.Kind.Bears() && r.Status == StatusEstablished
+		r.Established = r.Kind.Bears() && r.Status == optypes.StatusEstablished
 		if r.Kind.Bears() {
 			r.Revision = r.ID
 		}
@@ -556,7 +558,7 @@ func foldDecoded(decoded []decodedOp, axes func(workspace.ProjectKey) axis.Space
 	establishedAt := make([]int64, len(records))
 	facts := newSettleFacts(len(records))
 	for i, r := range records {
-		if r.Kind.Bears() && r.Status == StatusEstablished {
+		if r.Kind.Bears() && r.Status == optypes.StatusEstablished {
 			establishedAt[i] = r.Seq
 			facts.kept[i] = true
 		}
@@ -576,11 +578,11 @@ func foldDecoded(decoded []decodedOp, axes func(workspace.ProjectKey) axis.Space
 		}
 		switch act.Kind {
 		case KindKeep:
-			records[i].Status = StatusEstablished
+			records[i].Status = optypes.StatusEstablished
 			establishedAt[i] = act.Seq
 			records[i].Established = true
 			facts.kept[i] = true
-			if act.Subject.Kind != SubjectNone {
+			if act.Subject.Kind != optypes.SubjectNone {
 				records[i].Subject = act.Subject
 				records[i].Revision = act.ID
 			}
@@ -591,11 +593,11 @@ func foldDecoded(decoded []decodedOp, axes func(workspace.ProjectKey) axis.Space
 				records[i].Scope = act.Scope
 			}
 		case KindDrop:
-			records[i].Status = StatusDropped
+			records[i].Status = optypes.StatusDropped
 			records[i].Established = false
 			facts.droppedAt[i] = act.Seq
 		case KindWithdraw:
-			records[i].Status = StatusWithdrawn
+			records[i].Status = optypes.StatusWithdrawn
 			records[i].Established = false
 			facts.withdrawnBy[i] = act.ID
 		case KindEstablish:
@@ -630,7 +632,7 @@ type SessionSummary struct {
 	// than one.
 	Project workspace.ProjectKey `json:"project,omitempty"`
 	// Actor is who the session belonged to.
-	Actor Actor `json:"actor"`
+	Actor optypes.Actor `json:"actor"`
 	// Operations is how many operations the session recorded.
 	Operations int `json:"operations"`
 	// First and Last bound the session in time.
@@ -640,7 +642,7 @@ type SessionSummary struct {
 	ByKind map[Kind]int `json:"by_kind,omitempty"`
 	// ByStatus counts the session's subject-bearing operations by what became
 	// of them.
-	ByStatus map[Status]int `json:"by_status,omitempty"`
+	ByStatus map[optypes.Status]int `json:"by_status,omitempty"`
 }
 
 // Session summarizes one session: counts by kind and by status, with the span
@@ -658,7 +660,7 @@ func (l *Ledger) Session(ctx context.Context, session string) (SessionSummary, e
 	out := SessionSummary{
 		Session:  session,
 		ByKind:   map[Kind]int{},
-		ByStatus: map[Status]int{},
+		ByStatus: map[optypes.Status]int{},
 	}
 	projects := map[workspace.ProjectKey]bool{}
 	for _, r := range all {
@@ -691,11 +693,11 @@ func (l *Ledger) Session(ctx context.Context, session string) (SessionSummary, e
 // What somebody observed or corrected is a suggestion; what a person imported
 // or wrote directly is established; an operation that acts on another stands
 // as done.
-func statusAtBirth(k Kind) Status {
+func statusAtBirth(k Kind) optypes.Status {
 	if k == KindObserve || k == KindCorrect {
-		return StatusSuggested
+		return optypes.StatusSuggested
 	}
-	return StatusEstablished
+	return optypes.StatusEstablished
 }
 
 // index maps records by id.

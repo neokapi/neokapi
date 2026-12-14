@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -95,9 +97,9 @@ func TestCheckoutAdoptsTheIdentityOfAWebProject(t *testing.T) {
 
 	// What the checkout records continues the same log.
 	rule, err := a.RecordContextObservation(ctx, host.ContextObserveRequest{
-		Actor:   contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s-adopt"},
+		Actor:   optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s-adopt"},
 		Project: recipePath, Term: "Reuse", InsteadOf: []string{"recycling"},
-		Evidence: []contextop.Evidence{{Path: "README.md", Quote: "Reuse comes from the content memory."}},
+		Evidence: []optypes.Evidence{{Path: "README.md", Quote: "Reuse comes from the content memory."}},
 	})
 	require.NoError(t, err)
 	synced, err = a.SyncProjectContextWith(ctx, root, remote, false, true)
@@ -108,9 +110,9 @@ func TestCheckoutAdoptsTheIdentityOfAWebProject(t *testing.T) {
 	// A checkout with context recorded under its own id keeps it.
 	_, otherRecipe := newCheckout(t)
 	_, err = a.RecordContextObservation(ctx, host.ContextObserveRequest{
-		Actor:   contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s-other"},
+		Actor:   optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s-other"},
 		Project: otherRecipe, Term: "Quay", InsteadOf: []string{"wharf"},
-		Evidence: []contextop.Evidence{{Path: "README.md", Quote: "The Quay is where the ferry docks."}},
+		Evidence: []optypes.Evidence{{Path: "README.md", Quote: "The Quay is where the ferry docks."}},
 	})
 	require.NoError(t, err)
 	before, err := os.ReadFile(otherRecipe)

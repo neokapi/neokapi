@@ -17,6 +17,9 @@ import * as constraint$0 from "../core/constraint/models.js";
 import * as contextop$0 from "../core/contextop/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as optypes$0 from "../core/contextop/optypes/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as convergence$0 from "../core/convergence/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -590,7 +593,7 @@ export class AtlasEvent {
         if (/** @type {any} */(false)) {
             /**
              * @member
-             * @type {contextop$0.Actor | null | undefined}
+             * @type {optypes$0.Actor | null | undefined}
              */
             this["actor"] = undefined;
         }
@@ -867,14 +870,14 @@ export class AtlasRecord {
         if (/** @type {any} */(false)) {
             /**
              * @member
-             * @type {contextop$0.Actor | null | undefined}
+             * @type {optypes$0.Actor | null | undefined}
              */
             this["actor"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
              * @member
-             * @type {contextop$0.Evidence[] | undefined}
+             * @type {optypes$0.Evidence[] | undefined}
              */
             this["evidence"] = undefined;
         }
@@ -1476,9 +1479,9 @@ export class ContextActivity {
             /**
              * Actor is who did it.
              * @member
-             * @type {contextop$0.Actor}
+             * @type {optypes$0.Actor}
              */
-            this["actor"] = (new contextop$0.Actor());
+            this["actor"] = (new optypes$0.Actor());
         }
         if (!("at" in $$source)) {
             /**
@@ -2409,9 +2412,9 @@ export class ContextOperation {
             /**
              * Actor is who did it.
              * @member
-             * @type {contextop$0.Actor}
+             * @type {optypes$0.Actor}
              */
-            this["actor"] = (new contextop$0.Actor());
+            this["actor"] = (new optypes$0.Actor());
         }
         if (/** @type {any} */(false)) {
             /**
@@ -2421,7 +2424,7 @@ export class ContextOperation {
              * and the first pusher here. It is set when the log is read, never
              * stored.
              * @member
-             * @type {contextop$0.Actor | null | undefined}
+             * @type {optypes$0.Actor | null | undefined}
              */
             this["recorded_by"] = undefined;
         }
@@ -2437,7 +2440,7 @@ export class ContextOperation {
             /**
              * Subject is what it was about, empty for an operation that acts on another.
              * @member
-             * @type {contextop$0.Subject | undefined}
+             * @type {optypes$0.Subject | undefined}
              */
             this["subject"] = undefined;
         }
@@ -2453,7 +2456,7 @@ export class ContextOperation {
             /**
              * Evidence is where the subject was seen.
              * @member
-             * @type {contextop$0.Evidence[] | undefined}
+             * @type {optypes$0.Evidence[] | undefined}
              */
             this["evidence"] = undefined;
         }
@@ -2512,9 +2515,9 @@ export class ContextOperation {
              * name it. An operation that acts on another carries StatusEstablished
              * unless a reset set it aside.
              * @member
-             * @type {contextop$0.Status}
+             * @type {optypes$0.Status}
              */
-            this["status"] = contextop$0.Status.$zero;
+            this["status"] = optypes$0.Status.$zero;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -3664,8 +3667,8 @@ export class ContextSettleResult {
  * 
  * Status is `suggested`, `contested` or, for an established note,
  * `established`, in the vocabulary the operation log uses
- * (contextop.StatusSuggested, contextop.StatusContested,
- * contextop.StatusEstablished). It is carried on every entry so a caller
+ * (optypes.StatusSuggested, optypes.StatusContested,
+ * optypes.StatusEstablished). It is carried on every entry so a caller
  * reading the JSON has the standing of the entry in the entry, rather than in
  * the name of the list it arrived in.
  */
@@ -3787,7 +3790,7 @@ export class ContextSuggestion {
              * Evidence is where it was seen. A suggestion with evidence can be argued
              * with; one without is a preference somebody typed.
              * @member
-             * @type {contextop$0.Evidence[] | undefined}
+             * @type {optypes$0.Evidence[] | undefined}
              */
             this["evidence"] = undefined;
         }
@@ -6104,14 +6107,14 @@ const $$createType2 = AgentWiringFile.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = AtlasValue.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = contextop$0.Actor.createFrom;
+const $$createType6 = optypes$0.Actor.createFrom;
 const $$createType7 = $Create.Nullable($$createType6);
 const $$createType8 = $Create.Map($Create.Any, $Create.Any);
 const $$createType9 = AtlasGeometry.createFrom;
 const $$createType10 = $Create.Nullable($$createType9);
 const $$createType11 = AtlasState.createFrom;
 const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = contextop$0.Evidence.createFrom;
+const $$createType13 = optypes$0.Evidence.createFrom;
 const $$createType14 = $Create.Array($$createType13);
 const $$createType15 = output$0.StateTransferOutput.createFrom;
 const $$createType16 = $Create.Nullable($$createType15);
@@ -6164,7 +6167,7 @@ const $$createType62 = DigestNumbers.createFrom;
 const $$createType63 = constraint$0.Constraint.createFrom;
 const $$createType64 = constraint$0.Limit.createFrom;
 const $$createType65 = $Create.Nullable($$createType64);
-const $$createType66 = contextop$0.Subject.createFrom;
+const $$createType66 = optypes$0.Subject.createFrom;
 const $$createType67 = contextop$0.Correction.createFrom;
 const $$createType68 = $Create.Nullable($$createType67);
 const $$createType69 = contextop$0.Basis.createFrom;

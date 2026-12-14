@@ -7,11 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/agentrules"
-	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // The notes in these tests. teenNote is seen in the teen pages, which sit at
@@ -39,7 +40,7 @@ func noteAt(t *testing.T, app *App, root, path, text string, keep bool) string {
 	t.Helper()
 	noted, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: agentIn("s-" + filepath.Base(root)), Project: recipeOf(root), Text: text,
-		Evidence: []contextop.Evidence{{Path: path}},
+		Evidence: []optypes.Evidence{{Path: path}},
 	})
 	require.NoError(t, err)
 	if keep {

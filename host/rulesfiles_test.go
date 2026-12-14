@@ -9,11 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/agentrules"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
 )
@@ -89,12 +90,12 @@ func spacesProject(t *testing.T) (*App, string) {
 
 	email, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "email", InsteadOf: []string{"e-mail"},
-		Evidence: []contextop.Evidence{{Path: "README.md", Quote: "send e-mail"}},
+		Evidence: []optypes.Evidence{{Path: "README.md", Quote: "send e-mail"}},
 	})
 	require.NoError(t, err)
 	space, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "Space", InsteadOf: []string{"Workspace"},
-		Evidence: []contextop.Evidence{{Path: "help/getting-started.md", Quote: "belongs to a Workspace"}},
+		Evidence: []optypes.Evidence{{Path: "help/getting-started.md", Quote: "belongs to a Workspace"}},
 	})
 	require.NoError(t, err)
 	_, err = app.DecideContextReview(t.Context(), ContextReviewRequest{
@@ -110,7 +111,7 @@ func spacesProject(t *testing.T) (*App, string) {
 	// wording to keep where the rename does not hold.
 	admin, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "Space Admin", InsteadOf: []string{"Workspace admin"},
-		Evidence: []contextop.Evidence{{Path: "help/getting-started.md", Quote: "The Workspace admin invites people"}},
+		Evidence: []optypes.Evidence{{Path: "help/getting-started.md", Quote: "The Workspace admin invites people"}},
 	})
 	require.NoError(t, err)
 	_, err = app.DecideContextReview(t.Context(), ContextReviewRequest{
@@ -364,7 +365,7 @@ func TestRefreshRulesFiles_FollowsADecision(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(mine), 0o644))
 	op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "sign in", InsteadOf: []string{"log in"},
-		Evidence: []contextop.Evidence{{Path: "README.md"}},
+		Evidence: []optypes.Evidence{{Path: "README.md"}},
 	})
 	require.NoError(t, err)
 	_, err = app.DecideContextReview(t.Context(), ContextReviewRequest{Actor: person, Project: recipeOf(root), Keep: []string{op.ID}})
@@ -568,11 +569,11 @@ func TestWriteRulesFiles_AnAgentsNoteStaysOut(t *testing.T) {
 	app, root := spacesProject(t)
 	require.NoError(t, os.WriteFile(filepath.Join(root, "help", "boards.md"),
 		[]byte("Every Gizmoboard has columns, and the Teamboard shows them all.\n"), 0o644))
-	agent := contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: "s-rules-files"}
+	agent := optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: "s-rules-files"}
 	for _, term := range []string{"Gizmoboard", "Teamboard"} {
 		_, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 			Actor: agent, Project: recipeOf(root), Term: term, InsteadOf: []string{term[:len(term)-5] + " board"},
-			Evidence: []contextop.Evidence{{Path: "help/boards.md", Quote: term}},
+			Evidence: []optypes.Evidence{{Path: "help/boards.md", Quote: term}},
 		})
 		require.NoError(t, err)
 	}
@@ -737,7 +738,7 @@ func TestWriteRulesFiles_AFolderHoldingTheRuleKeepsNoOldWording(t *testing.T) {
 	}
 	signIn, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: person, Project: recipeOf(root), Term: "sign in", InsteadOf: []string{"log in"},
-		Evidence: []contextop.Evidence{{Path: "src/en/error-messages.properties", Quote: "Log in to continue"}},
+		Evidence: []optypes.Evidence{{Path: "src/en/error-messages.properties", Quote: "Log in to continue"}},
 	})
 	require.NoError(t, err)
 	_, err = app.DecideContextReview(t.Context(), ContextReviewRequest{

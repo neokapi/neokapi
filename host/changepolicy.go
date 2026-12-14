@@ -3,6 +3,8 @@ package host
 import (
 	"fmt"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextop"
 )
@@ -85,10 +87,10 @@ func (p ChangePolicy) asset(actor change.Actor, kind change.Kind) *change.Error 
 	if decide == nil {
 		decide = contextop.PersonDecides
 	}
-	subject, route := contextop.SubjectNone, agentAssetRoute(kindRecipe)
+	subject, route := optypes.SubjectNone, agentAssetRoute(kindRecipe)
 	switch kind {
 	case change.KindMemory:
-		subject, route = contextop.SubjectMemory, agentAssetRoute(kindMemory)
+		subject, route = optypes.SubjectMemory, agentAssetRoute(kindMemory)
 	}
 	err := decide(contextop.Transition{
 		Actor:   contextActorOf(actor),

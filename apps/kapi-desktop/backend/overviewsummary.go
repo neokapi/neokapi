@@ -16,9 +16,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/check"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/screens"
@@ -368,7 +369,7 @@ func (a *App) mapSuggestions(ctx context.Context, op *openProject, out *screens.
 	if err != nil {
 		return fmt.Errorf("read the suggestions' evidence: %w", err)
 	}
-	evidence := make(map[string][]contextop.Evidence, len(log.Operations))
+	evidence := make(map[string][]optypes.Evidence, len(log.Operations))
 	for _, r := range log.Operations {
 		evidence[r.ID] = r.Evidence
 	}

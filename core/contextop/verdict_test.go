@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -45,13 +47,13 @@ func TestLedger_AVerdictDemotesToASuggestion(t *testing.T) {
 
 	got, err := ledger.Get(ctx, proposed.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusSuggested, got.Status, "the demoted keep kept nothing, and the demoted reset set nothing aside")
+	assert.Equal(t, optypes.StatusSuggested, got.Status, "the demoted keep kept nothing, and the demoted reset set nothing aside")
 	assert.False(t, got.Established)
 	assert.False(t, got.Demoted)
 
 	written, err := ledger.Get(ctx, edit.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusSuggested, written.Status, "the demoted edit is a suggestion")
+	assert.Equal(t, optypes.StatusSuggested, written.Status, "the demoted edit is a suggestion")
 	assert.False(t, written.Established)
 	assert.True(t, written.Demoted)
 
@@ -66,5 +68,5 @@ func TestLedger_AVerdictDemotesToASuggestion(t *testing.T) {
 	require.NoError(t, err)
 	got, err = ledger.Get(ctx, proposed.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusEstablished, got.Status)
+	assert.Equal(t, optypes.StatusEstablished, got.Status)
 }

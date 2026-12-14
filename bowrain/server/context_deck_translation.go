@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/labstack/echo/v5"
@@ -239,7 +241,7 @@ func (s *Server) attestConceptAfterWrite(c *echo.Context, src deckSource, rv dec
 		project: src.project,
 		key:     src.key,
 		member:  s.ledgerMemberOf(c),
-		reader:  contextop.Actor{Kind: contextop.ActorPerson, Name: rv.name},
+		reader:  optypes.Actor{Kind: optypes.ActorPerson, Name: rv.name},
 		byID:    map[string]contextop.Record{},
 	}
 	attest := contextop.Record{

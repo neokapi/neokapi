@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
@@ -301,7 +303,7 @@ func postEditRunRecord(in postEditHookInput, run postEditRun) contextop.Record {
 		session = agentSession(os.Getenv, AgentHostMarker{Name: stopHookAgent, Session: "CLAUDE_CODE_SESSION_ID"})
 	}
 	return contextop.Record{
-		Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: stopHookAgent, Session: session},
+		Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: stopHookAgent, Session: session},
 		Kind:  contextop.KindCheck,
 		Check: cr,
 	}

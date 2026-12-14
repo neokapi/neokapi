@@ -3,6 +3,8 @@ package host
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -37,29 +39,29 @@ func TestACommandLineAgentIsRecordedAsOne(t *testing.T) {
 	observed, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Project:  recipeOf(root),
 		Text:     "the docs address the reader as you",
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, contextop.ActorAgent, observed.Actor.Kind)
+	assert.Equal(t, optypes.ActorAgent, observed.Actor.Kind)
 	assert.Equal(t, "codex", observed.Actor.Name)
 	assert.Equal(t, "s-cli-1", observed.Actor.Session)
 
 	proposed, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Project: recipeOf(root),
 		Term:    "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Quote: "We utilise the widget"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Quote: "We utilise the widget"}},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, contextop.ActorAgent, proposed.Actor.Kind)
+	assert.Equal(t, optypes.ActorAgent, proposed.Actor.Kind)
 
 	corrected, err := app.RecordContextCorrection(t.Context(), ContextCorrectRequest{
 		Project:  recipeOf(root),
 		From:     "sign in",
 		To:       "log in",
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, contextop.ActorAgent, corrected.Actor.Kind)
+	assert.Equal(t, optypes.ActorAgent, corrected.Actor.Kind)
 
 	// The three filters a person reviews an agent run with.
 	byKind, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root), Actor: "agent"})
@@ -118,7 +120,7 @@ func TestACommandLineAgentsDecisionsAreSuggestions(t *testing.T) {
 		require.NoError(t, err)
 		for _, op := range got.Operations {
 			if op.ID == proposed.ID {
-				assert.Equal(t, contextop.StatusSuggested, op.Status, msg)
+				assert.Equal(t, optypes.StatusSuggested, op.Status, msg)
 				return
 			}
 		}
@@ -165,7 +167,7 @@ func TestACommandLineAgentWithdrawsItsOwnSuggestion(t *testing.T) {
 	proposed, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Project: recipeOf(root),
 		Term:    "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Quote: "We utilise the widget"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Quote: "We utilise the widget"}},
 	})
 	require.NoError(t, err)
 
@@ -179,7 +181,7 @@ func TestACommandLineAgentWithdrawsItsOwnSuggestion(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Len(t, held.Operations, 1)
-	assert.Equal(t, contextop.StatusWithdrawn, held.Operations[0].Status)
+	assert.Equal(t, optypes.StatusWithdrawn, held.Operations[0].Status)
 }
 
 // TestAPersonRefusedAWithdrawalIsToldWhatTheyCanDo: a person who tries to
@@ -192,12 +194,12 @@ func TestAPersonRefusedAWithdrawalIsToldWhatTheyCanDo(t *testing.T) {
 	proposed, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: agentIn("s1"), Project: recipeOf(root),
 		Term: "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Quote: "We utilise the widget"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Quote: "We utilise the widget"}},
 	})
 	require.NoError(t, err)
 
 	_, err = app.WithdrawContextOperation(t.Context(), ContextWithdrawRequest{
-		Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root), ID: proposed.ID,
+		Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root), ID: proposed.ID,
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "kapi context review --drop "+contextop.ShortID(proposed.ID))
@@ -224,7 +226,7 @@ func TestAPersonInAnAgentShellIsOnTheRecord(t *testing.T) {
 		Text:    "the docs address the reader as you",
 	})
 	require.NoError(t, err)
-	assert.Equal(t, contextop.ActorPerson, observed.Actor.Kind)
+	assert.Equal(t, optypes.ActorPerson, observed.Actor.Kind)
 	assert.Empty(t, observed.Note)
 	assert.Equal(t, "claude-code", observed.Actor.AgentHost)
 
@@ -277,7 +279,7 @@ func TestObservationOfABareTermIsRefused(t *testing.T) {
 	_, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Project:  recipeOf(root),
 		Term:     "Swapboard",
-		Evidence: []contextop.Evidence{{Path: "docs/a.md", Quote: "Open the Swapboard"}},
+		Evidence: []optypes.Evidence{{Path: "docs/a.md", Quote: "Open the Swapboard"}},
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `"Swapboard" is the form the project uses`)
@@ -286,7 +288,7 @@ func TestObservationOfABareTermIsRefused(t *testing.T) {
 		Project:   recipeOf(root),
 		Term:      "Swapboard",
 		InsteadOf: []string{"Swap Board"},
-		Evidence:  []contextop.Evidence{{Path: "docs/a.md", Quote: "Open the Swapboard"}},
+		Evidence:  []optypes.Evidence{{Path: "docs/a.md", Quote: "Open the Swapboard"}},
 	})
 	require.NoError(t, err, "a term with a form to avoid is a rule")
 }

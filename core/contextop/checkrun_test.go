@@ -3,6 +3,8 @@ package contextop_test
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -71,12 +73,12 @@ func TestCheckRun_ActsOnNothing(t *testing.T) {
 	subjects, err := ledger.Records(ctx, contextop.Filter{Subjects: true})
 	require.NoError(t, err)
 	require.Len(t, subjects, 1)
-	assert.Equal(t, contextop.StatusSuggested, subjects[0].Status, "a check run changes no rule's status")
+	assert.Equal(t, optypes.StatusSuggested, subjects[0].Status, "a check run changes no rule's status")
 
 	histories, complete, err := ledger.Histories(ctx, contextop.Filter{Project: "prj_docs", Subjects: true}, 0)
 	require.NoError(t, err)
 	assert.True(t, complete)
-	assert.Equal(t, []contextop.Status{contextop.StatusSuggested}, statusesOf(histories[rule.ID]))
+	assert.Equal(t, []optypes.Status{optypes.StatusSuggested}, statusesOf(histories[rule.ID]))
 
 	// One instant a history folds at: the observation's. The check run's is
 	// not one, so a limit of one still reads every history whole.
@@ -85,8 +87,8 @@ func TestCheckRun_ActsOnNothing(t *testing.T) {
 	assert.True(t, complete, "a check run's instant is not folded at")
 }
 
-func statusesOf(h []contextop.StatusAt) []contextop.Status {
-	out := make([]contextop.Status, len(h))
+func statusesOf(h []contextop.StatusAt) []optypes.Status {
+	out := make([]optypes.Status, len(h))
 	for i, s := range h {
 		out[i] = s.Status
 	}

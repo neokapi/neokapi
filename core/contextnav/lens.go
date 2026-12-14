@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/axis"
@@ -558,7 +560,7 @@ func termsLens(ctx context.Context, src Sources, scope *lensScope, req LensReque
 	}
 	suggestions := map[string]int{}
 	for _, r := range records {
-		if r.Status != contextop.StatusSuggested || !scope.opInScope(r) {
+		if r.Status != optypes.StatusSuggested || !scope.opInScope(r) {
 			continue
 		}
 		rule, ok := r.Subject.Rule()
@@ -763,7 +765,7 @@ func voicesLens(ctx context.Context, src Sources, scope *lensScope, ans *LensSum
 			v.tile.Shade.Suggestions = new(0)
 		}
 		for _, r := range records {
-			if r.Status != contextop.StatusSuggested {
+			if r.Status != optypes.StatusSuggested {
 				continue
 			}
 			seen := map[string]bool{}
@@ -809,22 +811,22 @@ func sumBlocks(files []lensFile) int {
 // ─── people ─────────────────────────────────────────────────────
 
 // ActorKindOf reads the kind of actor a ledger names: an agent or a tool
-// writes its kind first (contextop.Actor.String), and anyone else is a
+// writes its kind first (optypes.Actor.String), and anyone else is a
 // person.
 func ActorKindOf(actor string) string {
 	kind, _, _ := strings.Cut(actor, " ")
-	switch contextop.ActorKind(kind) {
-	case contextop.ActorAgent, contextop.ActorTool:
+	switch optypes.ActorKind(kind) {
+	case optypes.ActorAgent, optypes.ActorTool:
 		return kind
 	}
-	return string(contextop.ActorPerson)
+	return string(optypes.ActorPerson)
 }
 
 // lensActor names the actor of an operation the way the ledger names the
 // actor of a decision: a person by name, an agent or a tool by its kind and
 // name, without the session.
-func lensActor(a contextop.Actor) string {
-	if a.Kind == contextop.ActorPerson || a.Kind == "" {
+func lensActor(a optypes.Actor) string {
+	if a.Kind == optypes.ActorPerson || a.Kind == "" {
 		return a.Name
 	}
 	if a.Name == "" {
@@ -895,7 +897,7 @@ func peopleLens(ctx context.Context, src Sources, scope *lensScope, req LensRequ
 	} else {
 		suggested := map[string]int{}
 		for _, r := range records {
-			if r.Status == contextop.StatusSuggested && r.Subject.Kind != contextop.SubjectNone && scope.opInScope(r) {
+			if r.Status == optypes.StatusSuggested && r.Subject.Kind != optypes.SubjectNone && scope.opInScope(r) {
 				suggested[lensActor(r.Actor)]++
 			}
 		}
@@ -925,14 +927,14 @@ func peopleLens(ctx context.Context, src Sources, scope *lensScope, req LensRequ
 	}
 	sortLensTiles(ans.Tiles)
 	if ans.GroupBy != "" {
-		for _, v := range []string{string(contextop.ActorPerson), string(contextop.ActorAgent), string(contextop.ActorTool)} {
+		for _, v := range []string{string(optypes.ActorPerson), string(optypes.ActorAgent), string(optypes.ActorTool)} {
 			if g, ok := groups[v]; ok {
 				ans.Groups = append(ans.Groups, *g)
 			} else {
 				ans.Groups = append(ans.Groups, LensGroup{Value: v})
 			}
 		}
-		rank := map[string]int{string(contextop.ActorPerson): 0, string(contextop.ActorAgent): 1, string(contextop.ActorTool): 2}
+		rank := map[string]int{string(optypes.ActorPerson): 0, string(optypes.ActorAgent): 1, string(optypes.ActorTool): 2}
 		sort.SliceStable(ans.Tiles, func(i, j int) bool { return rank[ans.Tiles[i].Group] < rank[ans.Tiles[j].Group] })
 	}
 	if len(people) == 0 {

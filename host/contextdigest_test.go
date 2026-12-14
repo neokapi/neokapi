@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
@@ -30,13 +32,13 @@ func TestContextDigest_SectionsFromTheLog(t *testing.T) {
 	ctx := t.Context()
 
 	kept := proposeUtilise(t, app, root, agentIn("s1"))
-	_, err := app.KeepContextOperations(ctx, ContextKeepRequest{Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root), IDs: []string{kept.ID}})
+	_, err := app.KeepContextOperations(ctx, ContextKeepRequest{Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root), IDs: []string{kept.ID}})
 	require.NoError(t, err)
 
 	spelling, err := app.RecordContextObservation(ctx, ContextObserveRequest{
 		Actor: agentIn("s2"), Project: recipeOf(root),
 		Term: "Quickcast", InsteadOf: []string{"Quick cast", "QuickCast"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Quote: "Try Quick cast today"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Quote: "Try Quick cast today"}},
 	})
 	require.NoError(t, err)
 	for _, use := range []string{"sign in", "log in"} {
@@ -55,7 +57,7 @@ func TestContextDigest_SectionsFromTheLog(t *testing.T) {
 	assert.Equal(t, []string{"kept by you"}, digest.Established[0].How)
 	assert.True(t, digest.Established[0].Droppable)
 	assert.True(t, digest.Established[0].Widenable)
-	assert.Equal(t, ContextWidenOptions(contextop.SubjectTerm, contextop.Scope{Level: contextop.LevelProject}), digest.Established[0].WidenTo,
+	assert.Equal(t, ContextWidenOptions(optypes.SubjectTerm, contextop.Scope{Level: contextop.LevelProject}), digest.Established[0].WidenTo,
 		"the digest offers the widenings the feed and the CLI offer")
 	assert.Contains(t, digest.Established[0].WidenTo, WidenToWorkspace)
 	assert.True(t, digest.Established[0].New, "nobody has looked, so everything is new")
@@ -101,7 +103,7 @@ func TestContextDigest_SectionsFromTheLog(t *testing.T) {
 
 	// Choosing a side drops the rival and keeps the chosen rule.
 	chosen := again.Conflicts[0].Sides[0]
-	res, err := app.ChooseContextSide(ctx, ContextChooseRequest{Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root), ID: chosen.ID})
+	res, err := app.ChooseContextSide(ctx, ContextChooseRequest{Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root), ID: chosen.ID})
 	require.NoError(t, err)
 	require.Len(t, res.SetAside, 1)
 	assert.Equal(t, contextop.KindDrop, res.SetAside[0].Kind)
@@ -125,7 +127,7 @@ func TestContextDigest_ContentMovingAwayFromARuleIsDrift(t *testing.T) {
 	ctx := t.Context()
 
 	rule := proposeUtilise(t, app, root, agentIn("s1"))
-	_, err := app.KeepContextOperations(ctx, ContextKeepRequest{Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root), IDs: []string{rule.ID}})
+	_, err := app.KeepContextOperations(ctx, ContextKeepRequest{Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root), IDs: []string{rule.ID}})
 	require.NoError(t, err)
 
 	checkWith(t, app, root)
@@ -162,10 +164,10 @@ func TestUsage_UnchangedCountsRecordNothing(t *testing.T) {
 	established, err := app.RecordContextObservation(ctx, ContextObserveRequest{
 		Actor: agentIn("s2"), Project: recipeOf(root),
 		Term: "farewell", InsteadOf: []string{"Goodbye"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Unit: "farewell", Quote: "Goodbye"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Unit: "farewell", Quote: "Goodbye"}},
 	})
 	require.NoError(t, err)
-	_, err = app.KeepContextOperations(ctx, ContextKeepRequest{Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root), IDs: []string{established.ID}})
+	_, err = app.KeepContextOperations(ctx, ContextKeepRequest{Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root), IDs: []string{established.ID}})
 	require.NoError(t, err)
 
 	usageSignals := func(target string) int {
@@ -211,22 +213,22 @@ func TestBuildDigest_EstablishedOnEvidenceAndDrift(t *testing.T) {
 	at := func(d int) time.Time { return now.Add(time.Duration(d) * time.Hour) }
 	rule := &profile.TermRule{Term: "business", Replacement: "studio"}
 	key := workspace.ProjectKey("prj_fernwell")
-	agent := contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s1"}
+	agent := optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", Session: "s1"}
 
 	// Newest first, as Ledger.Records returns them.
 	records := []contextop.Record{
-		{ID: "07", Project: key, Kind: contextop.KindSignal, Target: "01", At: at(-1), Status: contextop.StatusEstablished,
+		{ID: "07", Project: key, Kind: contextop.KindSignal, Target: "01", At: at(-1), Status: optypes.StatusEstablished,
 			Signal: &contextop.Signal{Source: contextop.SignalUsage, Preferred: 38, Rejected: 5, Within: "docs/"}},
-		{ID: "05", Project: key, Kind: contextop.KindEstablish, Target: "01", At: at(-20), Because: []string{"03", "04"}, Status: contextop.StatusEstablished},
-		{ID: "04", Project: key, Kind: contextop.KindCorrect, At: at(-22), Actor: contextop.Actor{Kind: contextop.ActorPerson},
-			Correction: &contextop.Correction{From: "business", To: "studio"}, Evidence: []contextop.Evidence{{Path: "docs/billing.md"}},
-			Status: contextop.StatusSuggested},
-		{ID: "03", Project: key, Kind: contextop.KindSignal, Target: "01", At: at(-23), Status: contextop.StatusEstablished,
+		{ID: "05", Project: key, Kind: contextop.KindEstablish, Target: "01", At: at(-20), Because: []string{"03", "04"}, Status: optypes.StatusEstablished},
+		{ID: "04", Project: key, Kind: contextop.KindCorrect, At: at(-22), Actor: optypes.Actor{Kind: optypes.ActorPerson},
+			Correction: &contextop.Correction{From: "business", To: "studio"}, Evidence: []optypes.Evidence{{Path: "docs/billing.md"}},
+			Status: optypes.StatusSuggested},
+		{ID: "03", Project: key, Kind: contextop.KindSignal, Target: "01", At: at(-23), Status: optypes.StatusEstablished,
 			Signal: &contextop.Signal{Source: contextop.SignalMerge, PR: 412}},
-		{ID: "02", Project: key, Kind: contextop.KindSignal, Target: "01", At: at(-24), Status: contextop.StatusEstablished,
+		{ID: "02", Project: key, Kind: contextop.KindSignal, Target: "01", At: at(-24), Status: optypes.StatusEstablished,
 			Signal: &contextop.Signal{Source: contextop.SignalUsage, Preferred: 41, Rejected: 2, Within: "docs/"}},
-		{ID: "01", Project: key, Kind: contextop.KindObserve, Actor: agent, At: at(-48), Status: contextop.StatusEstablished, Established: true,
-			Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: rule}},
+		{ID: "01", Project: key, Kind: contextop.KindObserve, Actor: agent, At: at(-48), Status: optypes.StatusEstablished, Established: true,
+			Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: rule}},
 	}
 	d := buildDigest(records, key, at(-10), now, nil)
 
@@ -262,10 +264,10 @@ func TestContextStandings_EveryProjectWithItsLatestSession(t *testing.T) {
 	_, err := app.RecordContextObservation(ctx, ContextObserveRequest{
 		Actor: agentIn("s2"), Project: recipeOf(busy),
 		Term: "Quickcast", InsteadOf: []string{"Quick cast"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Quote: "Try Quick cast today"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Quote: "Try Quick cast today"}},
 	})
 	require.NoError(t, err)
-	_, err = app.KeepContextOperations(ctx, ContextKeepRequest{Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(busy), IDs: []string{kept.ID}})
+	_, err = app.KeepContextOperations(ctx, ContextKeepRequest{Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(busy), IDs: []string{kept.ID}})
 	require.NoError(t, err)
 	ws, err := app.Workspace(ctx)
 	require.NoError(t, err)
@@ -378,13 +380,13 @@ func TestLatestActivity(t *testing.T) {
 	ago := func(m int) time.Time { return now.Add(-time.Duration(m) * time.Minute) }
 	key := workspace.ProjectKey("prj_standing")
 	other := workspace.ProjectKey("prj_other")
-	codex := contextop.Actor{Kind: contextop.ActorAgent, Name: "codex", Session: "c1"}
-	claude := contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: "k1"}
-	person := contextop.Actor{Kind: contextop.ActorPerson}
-	name := contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "Kapi Mart", Replacement: "KapiMart"}}
-	word := contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "basket", Replacement: "cart"}}
-	note := contextop.Subject{Kind: contextop.SubjectNote, Text: "The store copy addresses the shopper as you."}
-	observe := func(id string, actor contextop.Actor, at time.Time, s contextop.Subject, status contextop.Status) contextop.Record {
+	codex := optypes.Actor{Kind: optypes.ActorAgent, Name: "codex", Session: "c1"}
+	claude := optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: "k1"}
+	person := optypes.Actor{Kind: optypes.ActorPerson}
+	name := optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "Kapi Mart", Replacement: "KapiMart"}}
+	word := optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "basket", Replacement: "cart"}}
+	note := optypes.Subject{Kind: optypes.SubjectNote, Text: "The store copy addresses the shopper as you."}
+	observe := func(id string, actor optypes.Actor, at time.Time, s optypes.Subject, status optypes.Status) contextop.Record {
 		return contextop.Record{ID: id, Project: key, Kind: contextop.KindObserve, Actor: actor, At: at, Subject: s, Status: status}
 	}
 
@@ -397,22 +399,22 @@ func TestLatestActivity(t *testing.T) {
 		{
 			name: "nothing recorded",
 			records: []contextop.Record{
-				{ID: "01", Project: other, Kind: contextop.KindObserve, Actor: codex, At: ago(1), Subject: name, Status: contextop.StatusSuggested},
+				{ID: "01", Project: other, Kind: contextop.KindObserve, Actor: codex, At: ago(1), Subject: name, Status: optypes.StatusSuggested},
 			},
 		},
 		{
 			name: "a session still recording is working",
 			records: []contextop.Record{
-				observe("03", codex, ago(1), name, contextop.StatusSuggested),
-				observe("02", claude, ago(30), word, contextop.StatusSuggested),
+				observe("03", codex, ago(1), name, optypes.StatusSuggested),
+				observe("02", claude, ago(30), word, optypes.StatusSuggested),
 			},
 			want: &ContextActivity{Actor: codex, At: ago(1), Working: true, Recorded: 1, NewByTheme: map[string]int{DigestThemeNames: 1}},
 		},
 		{
 			name: "a session silent for two minutes is not",
 			records: []contextop.Record{
-				observe("02", codex, ago(2), name, contextop.StatusSuggested),
-				observe("01", codex, ago(5), word, contextop.StatusSuggested),
+				observe("02", codex, ago(2), name, optypes.StatusSuggested),
+				observe("01", codex, ago(5), word, optypes.StatusSuggested),
 			},
 			want: &ContextActivity{Actor: codex, At: ago(2), Recorded: 2, NewByTheme: map[string]int{DigestThemeNames: 1, DigestThemeWords: 1}},
 		},
@@ -420,18 +422,18 @@ func TestLatestActivity(t *testing.T) {
 			name: "a keep after the session does not displace it",
 			records: []contextop.Record{
 				{ID: "04", Project: key, Kind: contextop.KindKeep, Target: "02", Actor: person, At: ago(1)},
-				{ID: "03", Project: key, Kind: contextop.KindCorrect, Actor: claude, At: ago(20), Subject: word, Status: contextop.StatusSuggested,
+				{ID: "03", Project: key, Kind: contextop.KindCorrect, Actor: claude, At: ago(20), Subject: word, Status: optypes.StatusSuggested,
 					Correction: &contextop.Correction{From: "basket", To: "cart"}},
-				observe("02", claude, ago(25), name, contextop.StatusEstablished),
+				observe("02", claude, ago(25), name, optypes.StatusEstablished),
 			},
 			want: &ContextActivity{Actor: claude, At: ago(20), Recorded: 1, Corrected: 1, NewByTheme: map[string]int{DigestThemeNames: 1, DigestThemeWords: 1}},
 		},
 		{
 			name: "the marker and a drop leave items out of what is new",
 			records: []contextop.Record{
-				observe("03", claude, ago(10), note, contextop.StatusSuggested),
-				observe("02", claude, ago(20), word, contextop.StatusDropped),
-				observe("01", claude, ago(40), name, contextop.StatusSuggested),
+				observe("03", claude, ago(10), note, optypes.StatusSuggested),
+				observe("02", claude, ago(20), word, optypes.StatusDropped),
+				observe("01", claude, ago(40), name, optypes.StatusSuggested),
 			},
 			since: ago(30),
 			want:  &ContextActivity{Actor: claude, At: ago(10), Recorded: 3, NewByTheme: map[string]int{DigestThemeWriting: 1}},
@@ -439,8 +441,8 @@ func TestLatestActivity(t *testing.T) {
 		{
 			name: "a person's work groups by day and is never working",
 			records: []contextop.Record{
-				observe("02", person, ago(1), name, contextop.StatusSuggested),
-				observe("01", person, now.Add(-36*time.Hour), word, contextop.StatusSuggested),
+				observe("02", person, ago(1), name, optypes.StatusSuggested),
+				observe("01", person, now.Add(-36*time.Hour), word, optypes.StatusSuggested),
 			},
 			want: &ContextActivity{Actor: person, At: ago(1), Recorded: 1, NewByTheme: map[string]int{DigestThemeNames: 1}},
 		},
@@ -466,17 +468,17 @@ func TestContextWorkspaceRules_WidenedAsKept(t *testing.T) {
 
 	widened := proposeUtilise(t, app, root, agentIn("s1"))
 	_, err = app.KeepContextOperations(ctx, ContextKeepRequest{
-		Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root),
+		Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root),
 		IDs: []string{widened.ID}, WidenTo: WidenToWorkspace,
 	})
 	require.NoError(t, err)
 	local, err := app.RecordContextObservation(ctx, ContextObserveRequest{
 		Actor: agentIn("s2"), Project: recipeOf(root),
 		Term: "farewell", InsteadOf: []string{"Goodbye"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml", Unit: "farewell", Quote: "Goodbye"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml", Unit: "farewell", Quote: "Goodbye"}},
 	})
 	require.NoError(t, err)
-	_, err = app.KeepContextOperations(ctx, ContextKeepRequest{Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root), IDs: []string{local.ID}})
+	_, err = app.KeepContextOperations(ctx, ContextKeepRequest{Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root), IDs: []string{local.ID}})
 	require.NoError(t, err)
 
 	rules, err := app.ContextWorkspaceRules(ctx)

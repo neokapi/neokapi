@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/partjoin"
 )
 
@@ -108,7 +110,7 @@ type Standing struct {
 // alone, with no rival rule on the other side. A person keeping it is then the
 // decision, and nothing else needs dropping first.
 func (r Record) ContestedByEvidence() bool {
-	if r.Status != StatusContested || r.Standing == nil || len(r.ContestedBy) == 0 {
+	if r.Status != optypes.StatusContested || r.Standing == nil || len(r.ContestedBy) == 0 {
 		return false
 	}
 	for _, id := range r.ContestedBy {
@@ -211,9 +213,9 @@ func settle(records []Record, f *settleFacts) {
 			continue
 		}
 		switch r.Status {
-		case StatusSuggested, StatusWithdrawn:
+		case optypes.StatusSuggested, optypes.StatusWithdrawn:
 			candidates = append(candidates, i)
-		case StatusDropped:
+		case optypes.StatusDropped:
 			dropped = append(dropped, i)
 		}
 	}
@@ -446,7 +448,7 @@ func settleGroup(records []Record, f *settleFacts, group, dropped []int, rivals 
 			// Nothing a person did backs it: whatever an establish operation
 			// once rested on no longer holds, and it is only reported.
 		case len(open) > 0:
-			r.Status = StatusContested
+			r.Status = optypes.StatusContested
 			for _, id := range open {
 				if !slices.Contains(r.ContestedBy, id) {
 					r.ContestedBy = append(r.ContestedBy, id)
@@ -454,7 +456,7 @@ func settleGroup(records []Record, f *settleFacts, group, dropped []int, rivals 
 			}
 			r.Established = len(f.establishedBy[i]) > 0
 		case len(f.establishedBy[i]) > 0:
-			r.Status = StatusEstablished
+			r.Status = optypes.StatusEstablished
 			r.Established = true
 		default:
 			r.pending = backing
@@ -480,10 +482,10 @@ func seenWithin(r, c Record) bool {
 // recorded. An agent's suggestion that names no file it was seen in has no
 // place to hold at, so only a person establishes it, choosing where.
 func placed(r Record) bool {
-	if r.Actor.Kind != ActorAgent {
+	if r.Actor.Kind != optypes.ActorAgent {
 		return true
 	}
-	return slices.ContainsFunc(r.Evidence, func(e Evidence) bool { return e.Path != "" })
+	return slices.ContainsFunc(r.Evidence, func(e optypes.Evidence) bool { return e.Path != "" })
 }
 
 // avoidedAll lists every form the members of a group say to avoid.
@@ -567,7 +569,7 @@ func EstablishAddress(target string, because []string) string {
 
 // SettleActor is the actor settling records under: a tool acting on evidence
 // the log already holds.
-var SettleActor = Actor{Kind: ActorTool, Name: "settle"}
+var SettleActor = optypes.Actor{Kind: optypes.ActorTool, Name: "settle"}
 
 // Settle records an establish operation for every suggestion the log now
 // supports establishing and no establish operation has recorded yet, and

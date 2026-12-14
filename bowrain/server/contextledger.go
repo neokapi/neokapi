@@ -13,6 +13,8 @@ import (
 	"time"
 	"weak"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -42,9 +44,9 @@ func (s *Server) ContextLedger(ctx context.Context, projectID string, member Led
 	if !ok {
 		return nil, errors.New("context objects not configured")
 	}
-	actor := contextop.Actor{Kind: contextop.ActorPerson, Name: s.displayName(ctx, member.UserID)}
+	actor := optypes.Actor{Kind: optypes.ActorPerson, Name: s.displayName(ctx, member.UserID)}
 	if member.Tool != "" {
-		actor = contextop.Actor{Kind: contextop.ActorTool, Name: member.Tool, OnBehalfOf: actor.Name}
+		actor = optypes.Actor{Kind: optypes.ActorTool, Name: member.Tool, OnBehalfOf: actor.Name}
 	}
 	log := &contextLog{
 		objects: objects,
@@ -90,7 +92,7 @@ type contextLog struct {
 	cache   *projectContextLog
 	project string
 	// actor is stamped on every context operation Record writes.
-	actor contextop.Actor
+	actor optypes.Actor
 	// member is who writes: the segments Record writes are stamped with the
 	// member's id, and a governing operation is checked against the member's
 	// permissions and reach.
@@ -310,7 +312,7 @@ func (l *contextLog) put(ctx context.Context, key workspace.ProjectKey, objects 
 // whatever actor the payload names. A payload that names that actor already
 // is kept byte for byte, so a settling stays the operation Settle recorded
 // over the log (contextop.FollowsFromLog compares its bytes).
-func stampActor(payload []byte, actor contextop.Actor) ([]byte, error) {
+func stampActor(payload []byte, actor optypes.Actor) ([]byte, error) {
 	body := map[string]json.RawMessage{}
 	if len(payload) > 0 {
 		if err := json.Unmarshal(payload, &body); err != nil {
@@ -345,18 +347,18 @@ func personAsPusher(payload []byte, name func() string) []byte {
 	if !ok {
 		return payload
 	}
-	var actor *contextop.Actor
+	var actor *optypes.Actor
 	if json.Unmarshal(raw, &actor) != nil || actor == nil {
 		return payload
 	}
-	if actor.Kind != contextop.ActorPerson && (actor.Kind != "" || actor.Name == "") {
+	if actor.Kind != optypes.ActorPerson && (actor.Kind != "" || actor.Name == "") {
 		return payload
 	}
 	pusher := name()
-	if pusher == "" || (actor.Kind == contextop.ActorPerson && actor.Name == pusher) {
+	if pusher == "" || (actor.Kind == optypes.ActorPerson && actor.Name == pusher) {
 		return payload
 	}
-	actor.Kind, actor.Name = contextop.ActorPerson, pusher
+	actor.Kind, actor.Name = optypes.ActorPerson, pusher
 	stamped, err := json.Marshal(actor)
 	if err != nil {
 		return payload
@@ -380,7 +382,7 @@ func decidedAs(payload []byte, userID, name string) []byte {
 	if name == "" {
 		name = userID
 	}
-	decider, err := json.Marshal(contextop.Actor{Kind: contextop.ActorPerson, Name: name})
+	decider, err := json.Marshal(optypes.Actor{Kind: optypes.ActorPerson, Name: name})
 	if err != nil {
 		return payload
 	}
@@ -403,7 +405,7 @@ func actAsTool(payload []byte, tool string, issuer func() string) []byte {
 	if len(payload) == 0 || json.Unmarshal(payload, &body) != nil {
 		return payload
 	}
-	stamped, err := json.Marshal(contextop.Actor{Kind: contextop.ActorTool, Name: tool, OnBehalfOf: issuer()})
+	stamped, err := json.Marshal(optypes.Actor{Kind: optypes.ActorTool, Name: tool, OnBehalfOf: issuer()})
 	if err != nil {
 		return payload
 	}

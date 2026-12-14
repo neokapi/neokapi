@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,12 +24,12 @@ func accounts(ids ...string) admission.People {
 }
 
 // observed records a term rule suggestion by actor and returns its op.
-func observed(t *testing.T, actor contextop.Actor, term string) workspace.Op {
+func observed(t *testing.T, actor optypes.Actor, term string) workspace.Op {
 	t.Helper()
 	log := &memLog{}
 	_, err := contextop.NewLedger(log, nil).Append(t.Context(), contextop.Record{
 		Project: key, Actor: actor, Kind: contextop.KindObserve,
-		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: term, Replacement: "use"}},
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: term, Replacement: "use"}},
 	})
 	require.NoError(t, err)
 	require.Len(t, log.ops, 1)
@@ -49,23 +51,23 @@ func TestAdmit_APushedOperationIsNeverAnotherAccountsWork(t *testing.T) {
 			proj := project(t, s)
 			ada := person(proj.ID, manage)
 			for why, tc := range map[string]struct {
-				actor   contextop.Actor
+				actor   optypes.Actor
 				people  admission.People
 				pushed  bool
 				refused bool
 			}{
-				"the pusher":                     {actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "ada"}, people: people, pushed: true},
-				"a version-control name":         {actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "Ada Lovelace"}, people: people, pushed: true},
-				"an unnamed person":              {actor: contextop.Actor{Kind: contextop.ActorPerson}, people: people, pushed: true},
-				"an agent":                       {actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "grace"}, people: people, pushed: true},
-				"an agent for the pusher":        {actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", OnBehalfOf: "ada"}, people: people, pushed: true},
-				"a colleague":                    {actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "grace"}, people: people, pushed: true, refused: true},
-				"a colleague with no kind":       {actor: contextop.Actor{Name: "grace"}, people: people, pushed: true, refused: true},
-				"an agent for a colleague":       {actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", OnBehalfOf: "grace"}, people: people, pushed: true, refused: true},
-				"a tool for a colleague":         {actor: contextop.Actor{Kind: contextop.ActorTool, Name: "ci", OnBehalfOf: "grace"}, people: people, pushed: true, refused: true},
-				"a colleague through a route":    {actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "grace"}, people: people},
-				"any other name, reading nobody": {actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "Ada Lovelace"}, pushed: true, refused: true},
-				"the pusher, reading nobody":     {actor: contextop.Actor{Kind: contextop.ActorPerson, Name: "ada"}, pushed: true},
+				"the pusher":                     {actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "ada"}, people: people, pushed: true},
+				"a version-control name":         {actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "Ada Lovelace"}, people: people, pushed: true},
+				"an unnamed person":              {actor: optypes.Actor{Kind: optypes.ActorPerson}, people: people, pushed: true},
+				"an agent":                       {actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "grace"}, people: people, pushed: true},
+				"an agent for the pusher":        {actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", OnBehalfOf: "ada"}, people: people, pushed: true},
+				"a colleague":                    {actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "grace"}, people: people, pushed: true, refused: true},
+				"a colleague with no kind":       {actor: optypes.Actor{Name: "grace"}, people: people, pushed: true, refused: true},
+				"an agent for a colleague":       {actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude", OnBehalfOf: "grace"}, people: people, pushed: true, refused: true},
+				"a tool for a colleague":         {actor: optypes.Actor{Kind: optypes.ActorTool, Name: "ci", OnBehalfOf: "grace"}, people: people, pushed: true, refused: true},
+				"a colleague through a route":    {actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "grace"}, people: people},
+				"any other name, reading nobody": {actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "Ada Lovelace"}, pushed: true, refused: true},
+				"the pusher, reading nobody":     {actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "ada"}, pushed: true},
 			} {
 				t.Run(why, func(t *testing.T) {
 					op := observed(t, tc.actor, "t-"+why)
@@ -98,13 +100,13 @@ func TestAdmit_AHeldOperationIsNotCheckedAgain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := open(t)
 			proj := project(t, s)
-			theirs := observed(t, contextop.Actor{Kind: contextop.ActorPerson, Name: "grace"}, "theirs")
+			theirs := observed(t, optypes.Actor{Kind: optypes.ActorPerson, Name: "grace"}, "theirs")
 			grace := person(proj.ID, manage)
 			grace.UserID = "grace"
 			_, err := admit(t, s, grace, proj, admission.Batch{Ops: []workspace.Op{theirs}, Pushed: true, People: people})
 			require.NoError(t, err)
 
-			mine := observed(t, contextop.Actor{Kind: contextop.ActorPerson, Name: "ada"}, "mine")
+			mine := observed(t, optypes.Actor{Kind: optypes.ActorPerson, Name: "ada"}, "mine")
 			judged, err := admit(t, s, person(proj.ID, manage), proj, admission.Batch{Ops: []workspace.Op{theirs, mine}, Pushed: true, People: people})
 			require.NoError(t, err)
 			assert.Equal(t, []string{theirs.ID}, judged.Held)

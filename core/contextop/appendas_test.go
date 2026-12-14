@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,7 +20,7 @@ func TestLedger_AppendAsKeepsTheDrawnID(t *testing.T) {
 	id := workspace.NewOpID(time.Now(), "")
 	r, err := ledger.AppendAs(t.Context(), id, contextop.Record{
 		Project: "p", Actor: person("ada"), Kind: contextop.KindImport,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle terms.json, 1 concept"},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "terms bundle terms.json, 1 concept"},
 		Import:  &contextop.ImportSource{Source: contextop.ImportTerms, Path: "terms.json", Count: 1},
 	})
 	require.NoError(t, err)

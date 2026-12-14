@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -262,7 +264,7 @@ func TestVoiceProfileWrites_RecordOneLedgerOperation(t *testing.T) {
 			require.Len(t, edits, 1, "one record of the write")
 			op := edits[0]
 			assert.Equal(t, profileID, op.Voice.Profile)
-			assert.Equal(t, contextop.ActorPerson, op.Actor.Kind)
+			assert.Equal(t, optypes.ActorPerson, op.Actor.Kind)
 			assert.Equal(t, "Bea", op.Actor.Name, "the member who wrote it, not the profile's creator")
 			assert.Equal(t, tt.wantNote, op.Note)
 			assert.Contains(t, op.Subject.Text, "voice profile "+profileID+" "+tt.wantWhat)
@@ -366,7 +368,7 @@ func TestContextDeck_VoiceRuleAuthorIsTheLedgers(t *testing.T) {
 			})
 		}}
 	res, err := voicewrite.Apply(ctx, s.voiceIn(wsID), ledger, voicewrite.Write{
-		Before: before, After: &after, Base: voiceRevisionOf(t, s, wsID, profile.ID), Actor: contextop.Actor{Kind: contextop.ActorPerson},
+		Before: before, After: &after, Base: voiceRevisionOf(t, s, wsID, profile.ID), Actor: optypes.Actor{Kind: optypes.ActorPerson},
 		PushedBy: platstore.Member("member-b"), Note: "pushed with `kapi push`", Recorded: clientOp,
 	})
 	require.NoError(t, err)
@@ -405,9 +407,9 @@ func putClientVoiceEdit(t *testing.T, s *Server, projectID string, before, after
 	log := &capturedLog{}
 	rec, err := contextop.NewLedger(log, nil).Append(t.Context(), contextop.Record{
 		Project: voiceWriteKey,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson},
+		Actor:   optypes.Actor{Kind: optypes.ActorPerson},
 		Kind:    contextop.KindEdit,
-		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "voice profile " + after.ID + " saved"},
+		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "voice profile " + after.ID + " saved"},
 		Note:    "saved in the voice editor (recorded as a person in a claude-code shell)",
 		Voice:   edit,
 	})

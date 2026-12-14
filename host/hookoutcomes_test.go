@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -35,14 +37,14 @@ collections:
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "docs"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "kapi.yaml"), []byte(recipe), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "docs", "guide.md"), []byte(hookGuide), 0o644))
-	agent := contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: "setup"}
+	agent := optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: "setup"}
 	op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: agent, Project: recipeOf(root), Term: "Sign in", InsteadOf: []string{"Log in"},
-		Evidence: []contextop.Evidence{{Path: "docs/guide.md"}},
+		Evidence: []optypes.Evidence{{Path: "docs/guide.md"}},
 	})
 	require.NoError(t, err)
 	_, err = app.KeepContextOperations(t.Context(), ContextKeepRequest{
-		Actor: contextop.Actor{Kind: contextop.ActorPerson}, Project: recipeOf(root), ID: op.ID,
+		Actor: optypes.Actor{Kind: optypes.ActorPerson}, Project: recipeOf(root), ID: op.ID,
 	})
 	require.NoError(t, err)
 	return root
@@ -117,7 +119,7 @@ func TestHookStop_RecordsTheRunAsTheSessionsAssistant(t *testing.T) {
 	require.Len(t, runs, 1)
 	r := runs[0]
 	assert.Equal(t, contextop.KindCheck, r.Kind)
-	assert.Equal(t, contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: "s1"}, r.Actor)
+	assert.Equal(t, optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: "s1"}, r.Actor)
 	require.NotNil(t, r.Check)
 	assert.Equal(t, "stop", r.Check.Hook)
 	assert.Equal(t, "turn-1", r.Check.Turn)
@@ -282,7 +284,7 @@ func TestSessionOutcomesOf_ARunThatDidNotRunComparesNothing(t *testing.T) {
 	logIn := contextop.CheckFinding{File: "docs/guide.md", Rule: "terms.vocabulary", Quote: "Log in"}
 	rec := func(id, session string, run contextop.CheckRun) contextop.Record {
 		return contextop.Record{ID: id, Project: "p", Kind: contextop.KindCheck,
-			Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: "claude-code", Session: session}, Check: &run}
+			Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: session}, Check: &run}
 	}
 	records := []contextop.Record{
 		rec("4", "s1", contextop.CheckRun{Verdict: "passed", Clean: true, Files: []string{"docs/a.md", "docs/b.md", "docs/c.md"}}),

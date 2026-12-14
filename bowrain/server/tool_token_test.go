@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -87,7 +89,7 @@ func TestToolToken_PushIsTheToolsAndTheIssuerReviewsIt(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, records, 1)
 		assert.Equal(t, observed.ID, records[0].ID)
-		assert.Equal(t, contextop.Actor{Kind: contextop.ActorTool, Name: "dogfood-sync", OnBehalfOf: "Test"}, records[0].Actor)
+		assert.Equal(t, optypes.Actor{Kind: optypes.ActorTool, Name: "dogfood-sync", OnBehalfOf: "Test"}, records[0].Actor)
 	})
 
 	t.Run("the audit event names the tool and its token", func(t *testing.T) {
@@ -142,7 +144,7 @@ func TestToolToken_PushIsTheToolsAndTheIssuerReviewsIt(t *testing.T) {
 		require.NoError(t, err)
 		r, err := ledger.Get(t.Context(), card.Item.ID)
 		require.NoError(t, err)
-		assert.NotEqual(t, contextop.StatusEstablished, r.Status, "a tool never decides: its keep waits for a person")
+		assert.NotEqual(t, optypes.StatusEstablished, r.Status, "a tool never decides: its keep waits for a person")
 	})
 
 	refusals := []struct {
@@ -274,13 +276,13 @@ func TestToolToken_PushCarryingAPersonsKeepIsUpgradedByThePerson(t *testing.T) {
 	require.NoError(t, err)
 	rec, err := ledger.Get(ctx, kept)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.ActorPerson, rec.Actor.Kind, "the person decided the keep")
+	assert.Equal(t, optypes.ActorPerson, rec.Actor.Kind, "the person decided the keep")
 	require.NotNil(t, rec.RecordedBy, "the first pusher is kept as who recorded it")
-	assert.Equal(t, contextop.Actor{Kind: contextop.ActorTool, Name: "dogfood-sync", OnBehalfOf: rec.RecordedBy.OnBehalfOf}, *rec.RecordedBy)
+	assert.Equal(t, optypes.Actor{Kind: optypes.ActorTool, Name: "dogfood-sync", OnBehalfOf: rec.RecordedBy.OnBehalfOf}, *rec.RecordedBy)
 
 	require.NoError(t, tool.Put(ctx, segments...))
 	assert.False(t, suggestedOps(t, cos, p.ID)[kept], "the tool pushing it again never lowers it")
 	rec, err = ledger.Get(ctx, kept)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.ActorPerson, rec.Actor.Kind, "the tool's second push leaves the person as the decider")
+	assert.Equal(t, optypes.ActorPerson, rec.Actor.Kind, "the tool's second push leaves the person as the decider")
 }

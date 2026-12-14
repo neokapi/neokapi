@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -70,7 +72,7 @@ func TestNoteMCPSessionNeverFailsTheCall(t *testing.T) {
 // reserves for one, and the tools take no actor argument at all.
 func TestMCPAgentActorIsAlwaysAnAgent(t *testing.T) {
 	actor := mcpAgentActor(nil)
-	assert.Equal(t, contextop.ActorAgent, actor.Kind)
+	assert.Equal(t, optypes.ActorAgent, actor.Kind)
 	assert.Equal(t, MCPSessionID(), actor.Session, "one session per server process")
 	assert.Equal(t, MCPSessionID(), mcpAgentActor(nil).Session, "minted once, not per call")
 
@@ -122,7 +124,7 @@ func TestMCPContextToolsNameTheBlock(t *testing.T) {
 func TestMCPEvidenceAndItsRequirement(t *testing.T) {
 	assert.Nil(t, mcpEvidence("  ", "", " "), "a location nobody named is no evidence")
 	assert.Equal(t,
-		[]contextop.Evidence{{Path: "docs/guide.md", Unit: "u1", Quote: "Utilise the editor"}},
+		[]optypes.Evidence{{Path: "docs/guide.md", Unit: "u1", Quote: "Utilise the editor"}},
 		mcpEvidence(" docs/guide.md ", "u1", "Utilise the editor "))
 
 	require.Error(t, requireEvidence("context_note", nil))
@@ -139,7 +141,7 @@ func TestSessionReportIsWhatAnAgentSays(t *testing.T) {
 		Project:    workspace.ProjectKey("prj_docs"),
 		Operations: 3,
 		ByKind:     map[contextop.Kind]int{contextop.KindObserve: 2, contextop.KindCorrect: 1},
-		ByStatus:   map[contextop.Status]int{contextop.StatusSuggested: 2, contextop.StatusContested: 1},
+		ByStatus:   map[optypes.Status]int{optypes.StatusSuggested: 2, optypes.StatusContested: 1},
 	}, SessionOutcomes{})
 	assert.Equal(t, 2, out.Observed)
 	assert.Equal(t, 1, out.Corrected)

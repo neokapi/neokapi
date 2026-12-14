@@ -7,9 +7,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
@@ -310,11 +311,11 @@ func TestAFolderStaysUntouchedUntilItsRecipeIsWritten(t *testing.T) {
 	// Context written after the recipe exists, through the path an agent takes.
 	engine := agentProcess(t, app)
 	proposal, err := engine.RecordContextObservation(ctx, host.ContextObserveRequest{
-		Actor:     contextop.Actor{Kind: contextop.ActorAgent, Name: "claude@studio", Session: "sess-1"},
+		Actor:     optypes.Actor{Kind: optypes.ActorAgent, Name: "claude@studio", Session: "sess-1"},
 		Project:   recipe,
 		Term:      "log in",
 		InsteadOf: []string{"sign in"},
-		Evidence:  []contextop.Evidence{{Path: "README.md", Unit: "readme/p", Quote: "Please sign in to continue."}},
+		Evidence:  []optypes.Evidence{{Path: "README.md", Unit: "readme/p", Quote: "Please sign in to continue."}},
 	})
 	require.NoError(t, err)
 	_, err = app.KeepContextSuggestion(ContextDecisionRequest{Project: string(key), ID: proposal.ID})

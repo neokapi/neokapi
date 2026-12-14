@@ -8,8 +8,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/rootpath"
 )
 
@@ -48,7 +49,7 @@ type DocFixRequest struct {
 	Service *change.Service
 	// Actor is the person or agent applying the fixes. An agent's edits are
 	// noted in the project's context.
-	Actor contextop.Actor
+	Actor optypes.Actor
 	// Recipe is the project's recipe, empty outside a project.
 	Recipe string
 	// Note rides on the change set.

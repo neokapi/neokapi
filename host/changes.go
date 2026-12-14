@@ -15,10 +15,11 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/container"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
@@ -1090,10 +1091,10 @@ func (c *changeAssets) flushDecisions(ctx context.Context) *change.Error {
 
 // assetEntry is the kapi apply entry an asset operation lands as.
 func assetEntry(set *change.Set, op change.Op) (changeEntry, *change.Error) {
-	var evidence []contextop.Evidence
+	var evidence []optypes.Evidence
 	if set != nil {
 		for _, e := range set.Evidence {
-			evidence = append(evidence, contextop.Evidence{Path: e.Path, Unit: e.Block, Quote: e.Quote, URL: e.URL})
+			evidence = append(evidence, optypes.Evidence{Path: e.Path, Unit: e.Block, Quote: e.Quote, URL: e.URL})
 		}
 	}
 	switch body := op.Body.(type) {

@@ -11,7 +11,7 @@ import { Create as $Create } from "@wailsio/runtime";
 import * as check$0 from "../../core/check/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as contextop$0 from "../../core/contextop/models.js";
+import * as optypes$0 from "../../core/contextop/optypes/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as convergence$0 from "../../core/convergence/models.js";
@@ -12256,9 +12256,9 @@ export class WorkspaceRule {
         if (!("subject" in $$source)) {
             /**
              * @member
-             * @type {contextop$0.Subject}
+             * @type {optypes$0.Subject}
              */
-            this["subject"] = (new contextop$0.Subject());
+            this["subject"] = (new optypes$0.Subject());
         }
         if (!("project_key" in $$source)) {
             /**
@@ -12516,4 +12516,4 @@ const $$createType196 = WorkspaceCheckout.createFrom;
 const $$createType197 = $Create.Array($$createType196);
 const $$createType198 = host$0.ContextProjectStanding.createFrom;
 const $$createType199 = $Create.Nullable($$createType198);
-const $$createType200 = contextop$0.Subject.createFrom;
+const $$createType200 = optypes$0.Subject.createFrom;

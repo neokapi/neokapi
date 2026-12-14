@@ -6,20 +6,22 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/profile"
 )
 
 // SuggestActor is who files what the suggestions pass sees: kapi itself. An
 // agent's notes carry the agent; these carry kapi.
-var SuggestActor = contextop.Actor{Kind: contextop.ActorTool, Name: "kapi"}
+var SuggestActor = optypes.Actor{Kind: optypes.ActorTool, Name: "kapi"}
 
 // ThemeOf sorts a subject into a suggestion theme.
-func ThemeOf(s contextop.Subject) string {
+func ThemeOf(s optypes.Subject) string {
 	switch s.Kind {
-	case contextop.SubjectMemory:
+	case optypes.SubjectMemory:
 		return ThemeMemory
-	case contextop.SubjectNote:
+	case optypes.SubjectNote:
 		return ThemeWriting
 	}
 	rule, ok := s.Rule()
@@ -50,9 +52,9 @@ func SpellingKey(form string) string {
 }
 
 // Sentence states a subject as the sentence a person reads.
-func Sentence(s contextop.Subject) string {
+func Sentence(s optypes.Subject) string {
 	switch s.Kind {
-	case contextop.SubjectTerm:
+	case optypes.SubjectTerm:
 		rule, ok := s.Rule()
 		if !ok {
 			return ""
@@ -62,12 +64,12 @@ func Sentence(s contextop.Subject) string {
 			return "Avoid " + avoid + "."
 		}
 		return "Write " + rule.Replacement + ", not " + avoid + "."
-	case contextop.SubjectMemory:
+	case optypes.SubjectMemory:
 		if s.Memory == nil {
 			return ""
 		}
 		return fmt.Sprintf("Translate %q into %s as %q.", s.Memory.Source, s.Memory.TargetLocale, s.Memory.Target)
-	case contextop.SubjectNote:
+	case optypes.SubjectNote:
 		return s.Text
 	}
 	return ""
@@ -89,13 +91,13 @@ func OrList(forms []string) string {
 // did themselves carries no name, so it reads as "you", and what a teammate
 // did carries the teammate's. The records are copied, never changed in place.
 // A reader who is not a named person sees the records as they are.
-func SeenBy(records []contextop.Record, reader contextop.Actor) []contextop.Record {
-	if reader.Kind != contextop.ActorPerson || reader.Name == "" {
+func SeenBy(records []contextop.Record, reader optypes.Actor) []contextop.Record {
+	if reader.Kind != optypes.ActorPerson || reader.Name == "" {
 		return records
 	}
 	out := make([]contextop.Record, len(records))
 	for i, r := range records {
-		if r.Actor.Kind == contextop.ActorPerson && r.Actor.Name == reader.Name {
+		if r.Actor.Kind == optypes.ActorPerson && r.Actor.Name == reader.Name {
 			r.Actor.Name = ""
 		}
 		out[i] = r
@@ -105,9 +107,9 @@ func SeenBy(records []contextop.Record, reader contextop.Actor) []contextop.Reco
 
 // ActorPhrase names an actor in a sentence. A person with no name is the
 // person reading, so "you"; possessive asks for the form that precedes a noun.
-func ActorPhrase(a contextop.Actor, possessive bool) string {
+func ActorPhrase(a optypes.Actor, possessive bool) string {
 	switch a.Kind {
-	case contextop.ActorPerson, "":
+	case optypes.ActorPerson, "":
 		if a.Name == "" {
 			return "you"
 		}
@@ -115,7 +117,7 @@ func ActorPhrase(a contextop.Actor, possessive bool) string {
 			return a.Name + "'s"
 		}
 		return a.Name
-	case contextop.ActorAgent:
+	case optypes.ActorAgent:
 		name := a.Name
 		if name == "" {
 			name = "an agent"
@@ -158,7 +160,7 @@ func FormMatcher(forms []string, caseSensitive bool) *regexp.Regexp {
 // whether anything moved: replacement becomes the wording the rule says to
 // write, and advisory, when set, its marking. A content-memory pair and a note
 // carry no replacement or advisory marking, so an edit of either is a no-op.
-func EditSubject(subject contextop.Subject, replacement string, advisory *bool) (contextop.Subject, bool) {
+func EditSubject(subject optypes.Subject, replacement string, advisory *bool) (optypes.Subject, bool) {
 	if replacement == "" && advisory == nil {
 		return subject, false
 	}
@@ -173,7 +175,7 @@ func EditSubject(subject contextop.Subject, replacement string, advisory *bool) 
 		}
 		return changed
 	}
-	if subject.Kind == contextop.SubjectTerm && subject.Term != nil {
+	if subject.Kind == optypes.SubjectTerm && subject.Term != nil {
 		rule := *subject.Term
 		if apply(&rule) {
 			subject.Term = &rule

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
@@ -301,7 +303,7 @@ func (card contextDeckCard) mine() bool {
 // agent. A tool run with no agent named is the member's run, not a
 // co-authorship.
 func (a contextDeckAuthor) namesAgent() bool {
-	return a.importer != nil || a.Kind == string(contextop.ActorAgent) || (a.AgentAuthored && a.Host != "")
+	return a.importer != nil || a.Kind == string(optypes.ActorAgent) || (a.AgentAuthored && a.Host != "")
 }
 
 func countDeck(cards []contextDeckCard) contextDeckCounts {
@@ -388,11 +390,11 @@ type deckSource struct {
 func opAuthor(r contextop.Record) contextDeckAuthor {
 	kind := r.Actor.Kind
 	if kind == "" {
-		kind = contextop.ActorPerson
+		kind = optypes.ActorPerson
 	}
 	a := contextDeckAuthor{Kind: string(kind), Name: r.Actor.Name, Session: r.Actor.Session, OnBehalfOf: r.Actor.OnBehalfOf}
 	_, a.Host = r.Said()
-	a.AgentAuthored = kind != contextop.ActorPerson || a.Host != ""
+	a.AgentAuthored = kind != optypes.ActorPerson || a.Host != ""
 	return a
 }
 
@@ -408,7 +410,7 @@ func opAuthor(r contextop.Record) contextDeckAuthor {
 // stamped member's name (contextLog.Select).
 func (s *Server) recordAuthor(ctx context.Context, r contextop.Record, pushers map[string]platstore.Pusher, names map[string]string) contextDeckAuthor {
 	a := opAuthor(r)
-	if a.Kind == string(contextop.ActorPerson) && a.Name != "" {
+	if a.Kind == string(optypes.ActorPerson) && a.Name != "" {
 		if name, ok := s.memberName(ctx, a.Name, names); ok {
 			a.userID, a.Name = a.Name, name
 		}
@@ -441,18 +443,18 @@ func (s *Server) memberName(ctx context.Context, userID string, names map[string
 // tool wrote. An id that names no member shows no name rather than the id.
 func (s *Server) memberAuthor(ctx context.Context, userID string, names map[string]string) contextDeckAuthor {
 	if name, ok := strings.CutPrefix(userID, platauth.AgentIdentityPrefix); ok {
-		return contextDeckAuthor{Kind: string(contextop.ActorAgent), Name: name, AgentAuthored: true}
+		return contextDeckAuthor{Kind: string(optypes.ActorAgent), Name: name, AgentAuthored: true}
 	}
 	if name, ok := platauth.ToolOfIdentity(userID); ok {
 		// The server's own jobs file candidates under an identity no token
 		// carries: no member issued them.
-		return contextDeckAuthor{Kind: string(contextop.ActorTool), Name: name, AgentAuthored: true}
+		return contextDeckAuthor{Kind: string(optypes.ActorTool), Name: name, AgentAuthored: true}
 	}
 	if userID == "" {
-		return contextDeckAuthor{Kind: string(contextop.ActorPerson)}
+		return contextDeckAuthor{Kind: string(optypes.ActorPerson)}
 	}
 	name, _ := s.memberName(ctx, userID, names)
-	return contextDeckAuthor{Kind: string(contextop.ActorPerson), Name: name, userID: userID}
+	return contextDeckAuthor{Kind: string(optypes.ActorPerson), Name: name, userID: userID}
 }
 
 // judge sets what a keep would record and which actions the card offers,
@@ -514,7 +516,7 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 			card.KeepRefused = keepRefusedOwnWork
 		case card.Basis == "":
 			card.KeepRefused = keepRefusedUnknownAuthor
-		case card.Status == string(contextop.StatusContested):
+		case card.Status == string(optypes.StatusContested):
 			card.KeepRefused = keepRefusedContested
 		default:
 			card.Actions = append(card.Actions, deckActionKeep)
@@ -557,7 +559,7 @@ func (card *contextDeckCard) editable() bool {
 	case deckKindTermTranslation:
 		return true
 	case deckKindTermRule:
-		return card.Status == string(contextop.StatusSuggested) && card.Term != nil && card.Term.Replacement != ""
+		return card.Status == string(optypes.StatusSuggested) && card.Term != nil && card.Term.Replacement != ""
 	}
 	return false
 }
@@ -611,7 +613,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 			},
 		}
 		switch r.Subject.Kind {
-		case contextop.SubjectTerm:
+		case optypes.SubjectTerm:
 			rule, ok := r.Subject.Rule()
 			if !ok {
 				continue
@@ -623,7 +625,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 			if rule.DoNotTranslate {
 				card.Language = string(src.project.DefaultSourceLanguage)
 			}
-		case contextop.SubjectNote:
+		case optypes.SubjectNote:
 			card.Kind = deckKindNote
 			card.Text = r.Subject.Text
 		default:
@@ -936,7 +938,7 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 			card.At = merged.CreatedAt
 		} else {
 			card.Revision = "u" + strconv.FormatInt(cp.UpdatedAt.UnixNano(), 10)
-			card.Author = contextDeckAuthor{Kind: string(contextop.ActorPerson)}
+			card.Author = contextDeckAuthor{Kind: string(optypes.ActorPerson)}
 			// A candidate the scan filed names the scan as its author, so
 			// the person who keeps it reviews a tool's work.
 			if by := cp.Properties[termcandidate.PropProposedBy]; by != "" {
@@ -1160,7 +1162,7 @@ func profileRuleCards(src deckSource, profile *coreprofile.VoiceProfile) []conte
 			}
 			// The author is the ledger's to say (voiceRuleCards); a rule no
 			// recorded write added names none.
-			card.Author = contextDeckAuthor{Kind: string(contextop.ActorPerson)}
+			card.Author = contextDeckAuthor{Kind: string(optypes.ActorPerson)}
 			card.At = profile.UpdatedAt
 			out = append(out, card)
 		}

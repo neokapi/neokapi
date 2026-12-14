@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -54,7 +56,7 @@ collections:
 	return root
 }
 
-var rulesAgent = contextop.Actor{Kind: contextop.ActorAgent, Name: "codex", Session: "s-rules"}
+var rulesAgent = optypes.Actor{Kind: optypes.ActorAgent, Name: "codex", Session: "s-rules"}
 
 // suggestName records, as an assistant, that the files write "Sign in" and
 // avoid "Sign In".
@@ -64,7 +66,7 @@ func suggestName(t *testing.T, app *App, root string) ContextOperation {
 		Actor:   rulesAgent,
 		Project: recipeOf(root),
 		Term:    "Sign in", InsteadOf: []string{"Sign In"},
-		Evidence: []contextop.Evidence{{Path: "docs/a.md", Quote: "Please Sign In first."}},
+		Evidence: []optypes.Evidence{{Path: "docs/a.md", Quote: "Please Sign In first."}},
 	})
 	require.NoError(t, err)
 	return op
@@ -76,7 +78,7 @@ func suggestWord(t *testing.T, app *App, root string) ContextOperation {
 		Actor:   rulesAgent,
 		Project: recipeOf(root),
 		Term:    "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
+		Evidence: []optypes.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
 	})
 	require.NoError(t, err)
 	return op
@@ -134,7 +136,7 @@ func TestDecideRulesAsksWhichFormTheFilesUse(t *testing.T) {
 	require.NoError(t, err)
 	kept, err := app.ContextSubject(t.Context(), recipeOf(root), name.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusEstablished, kept.Status)
+	assert.Equal(t, optypes.StatusEstablished, kept.Status)
 	rule, ok := kept.Rule()
 	require.True(t, ok)
 	assert.Equal(t, "Sign In", rule.Replacement)
@@ -168,7 +170,7 @@ func TestDecideRulesRecordsKeepNotARuleAndLater(t *testing.T) {
 	require.NoError(t, err)
 	dropped, err := app.ContextSubject(t.Context(), recipeOf(root), word.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusDropped, dropped.Status)
+	assert.Equal(t, optypes.StatusDropped, dropped.Status)
 
 	// Later records nothing: the suggestion keeps waiting.
 	later, err := app.LeaveRulesForLater(t.Context(), recipeOf(root), []string{name.ID})
@@ -176,7 +178,7 @@ func TestDecideRulesRecordsKeepNotARuleAndLater(t *testing.T) {
 	assert.Equal(t, []string{name.ID}, later.Later)
 	waiting, err := app.ContextSubject(t.Context(), recipeOf(root), name.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusSuggested, waiting.Status)
+	assert.Equal(t, optypes.StatusSuggested, waiting.Status)
 	_, err = app.LeaveRulesForLater(t.Context(), recipeOf(root), []string{word.ID})
 	require.ErrorContains(t, err, "not a suggestion waiting", "a decided suggestion is not left for later")
 
@@ -204,7 +206,7 @@ func TestListRulesGroupsAndCounts(t *testing.T) {
 	word := suggestWord(t, app, root)
 	note, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: rulesAgent, Project: recipeOf(root), Text: "The docs address the reader as you.",
-		Evidence: []contextop.Evidence{{Path: "docs/a.md"}},
+		Evidence: []optypes.Evidence{{Path: "docs/a.md"}},
 	})
 	require.NoError(t, err)
 	_, err = app.DecideContextReview(t.Context(), ContextReviewRequest{
@@ -353,7 +355,7 @@ func TestNarrowRuleToACollection(t *testing.T) {
 	assert.Equal(t, "help", res.Collection)
 	after, err := app.ContextSubject(t.Context(), recipeOf(root), word.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusEstablished, after.Status)
+	assert.Equal(t, optypes.StatusEstablished, after.Status)
 	assert.False(t, after.Scope.AllProfiles)
 	assert.Equal(t, "help", after.Scope.Coordinates["channel"])
 
@@ -372,7 +374,7 @@ func TestNarrowRuleRefusesAFolderAtTheProjectsOwnPoint(t *testing.T) {
 	root := contextOpsProject(t, "rulesnarrowgap")
 	op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
 		Actor: rulesAgent, Project: recipeOf(root), Term: "use", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "config/app.yaml"}},
+		Evidence: []optypes.Evidence{{Path: "config/app.yaml"}},
 	})
 	require.NoError(t, err)
 	_, err = app.DecideContextReview(t.Context(), ContextReviewRequest{Actor: person, Project: recipeOf(root), Keep: []string{op.ID}})
@@ -392,7 +394,7 @@ func TestDecideRulesAsksWhichSideOfADisagreementHolds(t *testing.T) {
 		Actor:   rulesAgent,
 		Project: recipeOf(root),
 		Term:    "employ", InsteadOf: []string{"utilise"},
-		Evidence: []contextop.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
+		Evidence: []optypes.Evidence{{Path: "docs/b.md", Quote: "We utilise the widget."}},
 	})
 	require.NoError(t, err)
 

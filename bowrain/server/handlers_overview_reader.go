@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/labstack/echo/v5"
@@ -141,7 +143,7 @@ func (s *Server) HandleOverviewSummary(c *echo.Context) error {
 
 	if st.key != "" {
 		digest := rulesview.BuildDigest(st.records, st.key, time.Time{}, time.Now().UTC(), st.collectionFor())
-		evidence := make(map[string][]contextop.Evidence, len(st.records))
+		evidence := make(map[string][]optypes.Evidence, len(st.records))
 		for _, r := range st.records {
 			evidence[r.ID] = r.Evidence
 		}
@@ -202,7 +204,7 @@ func (s *Server) mapRuleCount(ctx context.Context, c *echo.Context, st *decideSt
 		words, _ := rulesview.SayThisNotThat(hits, resolved.Binding, checks.Voice, 1<<16)
 		tally.AddWordRules(words)
 		for _, r := range st.established() {
-			if r.Subject.Kind != contextop.SubjectNote || r.Kind != contextop.KindObserve {
+			if r.Subject.Kind != optypes.SubjectNote || r.Kind != contextop.KindObserve {
 				continue
 			}
 			if r.Scope.Level != contextop.LevelWorkspace && !r.Scope.CoversIn(st.places.Space, point) {

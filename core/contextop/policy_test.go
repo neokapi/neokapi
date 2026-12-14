@@ -3,6 +3,8 @@ package contextop_test
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,15 +14,15 @@ func TestPersonDecides(t *testing.T) {
 	agentRecord := contextop.Record{
 		Actor:  agent("claude", "s1"),
 		Kind:   contextop.KindObserve,
-		Status: contextop.StatusSuggested,
+		Status: optypes.StatusSuggested,
 	}
 	establishedRecord := contextop.Record{
 		Actor:       agent("claude", "s1"),
 		Kind:        contextop.KindObserve,
-		Status:      contextop.StatusEstablished,
+		Status:      optypes.StatusEstablished,
 		Established: true,
 	}
-	personRecord := contextop.Record{Actor: person("asgeir"), Kind: contextop.KindObserve, Status: contextop.StatusSuggested}
+	personRecord := contextop.Record{Actor: person("asgeir"), Kind: contextop.KindObserve, Status: optypes.StatusSuggested}
 
 	tests := []struct {
 		name       string
@@ -41,7 +43,7 @@ func TestPersonDecides(t *testing.T) {
 		},
 		{
 			name:       "a person imports",
-			transition: contextop.Transition{Actor: person("asgeir"), Kind: contextop.KindImport, Subject: contextop.SubjectNote},
+			transition: contextop.Transition{Actor: person("asgeir"), Kind: contextop.KindImport, Subject: optypes.SubjectNote},
 		},
 		{
 			name:       "a person withdraws their own suggestion",
@@ -49,11 +51,11 @@ func TestPersonDecides(t *testing.T) {
 		},
 		{
 			name:       "an agent observes",
-			transition: contextop.Transition{Actor: agent("claude", "s1"), Kind: contextop.KindObserve, Subject: contextop.SubjectNote},
+			transition: contextop.Transition{Actor: agent("claude", "s1"), Kind: contextop.KindObserve, Subject: optypes.SubjectNote},
 		},
 		{
 			name:       "an agent observes a term",
-			transition: contextop.Transition{Actor: agent("claude", "s1"), Kind: contextop.KindObserve, Subject: contextop.SubjectTerm},
+			transition: contextop.Transition{Actor: agent("claude", "s1"), Kind: contextop.KindObserve, Subject: optypes.SubjectTerm},
 		},
 		{
 			name:       "an agent records a correction",
@@ -61,7 +63,7 @@ func TestPersonDecides(t *testing.T) {
 		},
 		{
 			name:       "a tool observes",
-			transition: contextop.Transition{Actor: contextop.Actor{Kind: contextop.ActorTool, Name: "converge"}, Kind: contextop.KindObserve},
+			transition: contextop.Transition{Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "converge"}, Kind: contextop.KindObserve},
 		},
 		{
 			name:       "an agent withdraws its own suggestion",
@@ -79,17 +81,17 @@ func TestPersonDecides(t *testing.T) {
 		},
 		{
 			name:       "a tool keeps",
-			transition: contextop.Transition{Actor: contextop.Actor{Kind: contextop.ActorTool, Name: "converge"}, Kind: contextop.KindKeep, Targeted: true, Target: agentRecord},
+			transition: contextop.Transition{Actor: optypes.Actor{Kind: optypes.ActorTool, Name: "converge"}, Kind: contextop.KindKeep, Targeted: true, Target: agentRecord},
 			refused:    true,
 		},
 		{
 			name:       "an agent imports",
-			transition: contextop.Transition{Actor: agent("claude", "s1"), Kind: contextop.KindImport, Subject: contextop.SubjectNote},
+			transition: contextop.Transition{Actor: agent("claude", "s1"), Kind: contextop.KindImport, Subject: optypes.SubjectNote},
 			refused:    true,
 		},
 		{
 			name:       "an agent writes a rule directly",
-			transition: contextop.Transition{Actor: agent("claude", "s1"), Kind: contextop.KindEdit, Subject: contextop.SubjectTerm},
+			transition: contextop.Transition{Actor: agent("claude", "s1"), Kind: contextop.KindEdit, Subject: optypes.SubjectTerm},
 			refused:    true,
 		},
 		{
@@ -169,7 +171,7 @@ func TestLedger_PolicyRefusesAnAgentConfirmation(t *testing.T) {
 
 	still, err := ledger.Get(ctx, proposed.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusSuggested, still.Status, "a refused confirmation records nothing")
+	assert.Equal(t, optypes.StatusSuggested, still.Status, "a refused confirmation records nothing")
 
 	_, err = ledger.Append(ctx, contextop.Record{
 		Project: "prj_docs", Actor: person("asgeir"),
@@ -178,7 +180,7 @@ func TestLedger_PolicyRefusesAnAgentConfirmation(t *testing.T) {
 	require.NoError(t, err)
 	confirmed, err := ledger.Get(ctx, proposed.ID)
 	require.NoError(t, err)
-	assert.Equal(t, contextop.StatusEstablished, confirmed.Status, "a person confirms the same rule")
+	assert.Equal(t, optypes.StatusEstablished, confirmed.Status, "a person confirms the same rule")
 }
 
 // TestLedger_DefaultPolicyIsPersonDecides pins the default, because a nil

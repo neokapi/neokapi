@@ -15,6 +15,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"golang.org/x/sync/errgroup"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
@@ -178,14 +180,14 @@ func (r DeeperLookResult) modelLine() string {
 
 // DeeperLookActor is who files what the model proposed: kapi, named with the
 // model.
-func DeeperLookActor(model string) contextop.Actor {
-	return contextop.Actor{Kind: contextop.ActorTool, Name: model}
+func DeeperLookActor(model string) optypes.Actor {
+	return optypes.Actor{Kind: optypes.ActorTool, Name: model}
 }
 
 // deeperLookRecord reports a record the deeper look filed, whichever model it
 // asked.
 func deeperLookRecord(r contextop.Record) bool {
-	return r.Actor.Kind == contextop.ActorTool && strings.HasPrefix(r.Note, deeperLookNotePrefix)
+	return r.Actor.Kind == optypes.ActorTool && strings.HasPrefix(r.Note, deeperLookNotePrefix)
 }
 
 // DeeperLook asks the connected model about a project's source blocks and
@@ -641,7 +643,7 @@ func deeperTermFinding(c suggestCorpus, term, definition string) (suggestFinding
 		if definition != "" {
 			text += ": " + strings.TrimRight(definition, ". ")
 		}
-		fd.subject = contextop.Subject{Kind: contextop.SubjectNote, Text: text + "."}
+		fd.subject = optypes.Subject{Kind: optypes.SubjectNote, Text: text + "."}
 		return fd, true
 	}
 
@@ -657,7 +659,7 @@ func deeperTermFinding(c suggestCorpus, term, definition string) (suggestFinding
 	fd.key = "spelling:" + letters
 	fd.signature = ruleSignature(rule)
 	fd.note = deeperLookNotePrefix + "term"
-	fd.subject = contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule, Text: definition}
+	fd.subject = optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule, Text: definition}
 	fd.usage = &contextop.Signal{Source: contextop.SignalUsage, Preferred: form.Count}
 	return fd, true
 }
@@ -769,7 +771,7 @@ func deeperVoiceFindings(c suggestCorpus, draft *coreprofile.VoiceProfile) []sug
 			value:     m.value,
 			blocks:    blocks,
 			files:     files,
-			subject: contextop.Subject{Kind: contextop.SubjectNote,
+			subject: optypes.Subject{Kind: optypes.SubjectNote,
 				Text: fmt.Sprintf("%s (%s: %s).", m.sentence, m.name, m.value)},
 			evidence: fileEvidence(files, c.blocks[sample], ""),
 		}

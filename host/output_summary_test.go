@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -186,7 +188,7 @@ func TestContextLogTextSummaryIsBounded(t *testing.T) {
 	ops := make([]ContextOperation, bigReport)
 	at := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
 	for i := range ops {
-		ops[i] = ContextOperation{ID: fmt.Sprintf("0op%07d", i), At: at, Kind: contextop.KindEdit, Status: contextop.StatusEstablished}
+		ops[i] = ContextOperation{ID: fmt.Sprintf("0op%07d", i), At: at, Kind: contextop.KindEdit, Status: optypes.StatusEstablished}
 	}
 	list := ContextOperationList{Operations: ops}
 	summary := formatted(t, list.WithTextLimit(output.SummaryRows))

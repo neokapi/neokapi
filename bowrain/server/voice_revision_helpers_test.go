@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+
 	"github.com/neokapi/neokapi/bowrain/admission"
 
 	"github.com/stretchr/testify/require"
@@ -16,7 +18,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
-	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -70,7 +71,7 @@ func createVoiceProfile(t *testing.T, s *Server, p *coreprofile.VoiceProfile) {
 	writer := principal.Principal{Kind: principal.Person, UserID: "voice-writer", WorkspaceID: p.Scope,
 		Project: platauth.PermAll, Workspace: platauth.PermAll}
 	res, err := s.writeVoiceProfile(principal.WithContext(t.Context(), writer), p.Scope, voicewrite.Write{
-		After: p, Actor: contextop.Actor{Kind: contextop.ActorPerson}, Note: "written by the test",
+		After: p, Actor: optypes.Actor{Kind: optypes.ActorPerson}, Note: "written by the test",
 		PushedBy: writer.Pusher(),
 	})
 	require.NoError(t, err)
