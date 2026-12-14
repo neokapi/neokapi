@@ -4,7 +4,9 @@ import {
   entryOf,
   feedKindLabel,
   kindLabel,
+  lensToneLabel,
   measureLabel,
+  opKindUnansweredLabel,
   termsOpLabel,
   unitLabel,
 } from "../lib/labels";
@@ -28,11 +30,27 @@ describe("labels for server values", () => {
     expect(contextRefusedText(name)).toBeUndefined();
     expect(feedKindLabel(name)).toBe("Change");
     expect(catalogLanguageName(name)).toBeUndefined();
+    expect(lensToneLabel("terms", name)).toBeUndefined();
+    expect(lensToneLabel(name, "alert")).toBeUndefined();
+    expect(opKindUnansweredLabel(name)).toBe(name);
   });
 
   it("still words the values it knows", () => {
     expect(kindLabel("concept")).toBe("Term");
     expect(unitLabel("blocks", 3, "en")).toBe("3 blocks");
     expect(catalogLanguageName("nb-NO")).toBe("Norwegian Bokmål");
+  });
+
+  it("words each tone of a lens map's key", () => {
+    expect(lensToneLabel("terms", "alert")).toBe("Breaks");
+    expect(lensToneLabel("voices", "alert")).toBe("Findings or failing tone");
+    expect(lensToneLabel("people", "alert")).toBeUndefined();
+    expect(lensToneLabel("people", "attention")).toBe("Waiting or suggested");
+    expect(lensToneLabel("terms", "unanswered")).toBe("Not answered");
+  });
+
+  it("words a kind of change the server could not count as a sentence of its own", () => {
+    expect(opKindUnansweredLabel("push")).toBe("Pushes: not answered");
+    expect(opKindUnansweredLabel("rule")).toBe("Rule changes: not answered");
   });
 });

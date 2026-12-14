@@ -292,9 +292,23 @@ const LENS_WAITING: Phrases = {
   time: () => t("Open suggestions"),
 };
 
-/** The key's entry for the tiles that wait, in a lens. */
-export function lensWaitingLabel(lens: string): string {
-  return phrase(LENS_WAITING, lens);
+const LENS_ALERT: Phrases = {
+  terms: () => t("Breaks"),
+  voices: () => t("Findings or failing tone"),
+};
+
+const LENS_TONES: Record<string, (lens: string) => string | undefined> = {
+  alert: (lens) => entryOf(LENS_ALERT, lens)?.(),
+  attention: (lens) => entryOf(LENS_WAITING, lens)?.(),
+  unanswered: () => t("Not answered"),
+};
+
+/**
+ * The key's entry for a tile's tone in a lens: what an outline means. A tone
+ * the lens never draws, such as breaks among people, has none.
+ */
+export function lensToneLabel(lens: string, tone: string): string | undefined {
+  return entryOf(LENS_TONES, tone)?.(lens);
 }
 
 const SIZED_BY: Phrases = {
@@ -364,6 +378,19 @@ const OP_KIND_NAMES: Phrases = {
 /** A kind of change in the time lens, by name. */
 export function opKindName(kind: string): string {
   return phrase(OP_KIND_NAMES, kind);
+}
+
+const OP_KINDS_UNANSWERED: Phrases = {
+  decision: () => t("Decisions: not answered"),
+  rule: () => t("Rule changes: not answered"),
+  suggestion: () => t("Suggestions: not answered"),
+  check: () => t("Checks: not answered"),
+  push: () => t("Pushes: not answered"),
+};
+
+/** A kind of change the server could not count in the time lens. */
+export function opKindUnansweredLabel(kind: string): string {
+  return phrase(OP_KINDS_UNANSWERED, kind);
 }
 
 const OP_KINDS: Counted = {

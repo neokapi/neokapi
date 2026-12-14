@@ -14,10 +14,11 @@ import {
   actorKindLabel,
   lensEmptyLabel,
   lensSizeLabel,
-  lensWaitingLabel,
+  lensToneLabel,
   measureLabel,
   opKindCount,
   opKindName,
+  opKindUnansweredLabel,
   sizedByLabel,
   termGroupLabel,
   unansweredLabel,
@@ -176,22 +177,22 @@ function LensMap({
   );
 }
 
+/** The tones a lens map's key explains, in the order it lists them. */
+const LEGEND_TONES = ["alert", "attention", "unanswered"] as const;
+type LegendTone = (typeof LEGEND_TONES)[number];
+
 /** The key under a lens map: what each outline means. */
 function LensLegend({ lens }: { lens: LensName }) {
   const c = useToneColors();
-  const rows: { key: string; label: string; color: string; dashed?: boolean }[] = [
-    ...(lens === "people"
-      ? []
-      : [
-          {
-            key: "breaks",
-            label: lens === "terms" ? t("Breaks") : t("Findings or failing tone"),
-            color: c.over,
-          },
-        ]),
-    { key: "waiting", label: lensWaitingLabel(lens), color: c.stale },
-    { key: "unanswered", label: t("Not answered"), color: c.ink, dashed: true },
-  ];
+  const looks: Record<LegendTone, { color: string; dashed?: boolean }> = {
+    alert: { color: c.over },
+    attention: { color: c.stale },
+    unanswered: { color: c.ink, dashed: true },
+  };
+  const rows = LEGEND_TONES.flatMap((key) => {
+    const label = lensToneLabel(lens, key);
+    return label ? [{ key, label, ...looks[key] }] : [];
+  });
   return (
     <View className="flex-row flex-wrap gap-x-4 gap-y-1 px-5">
       {rows.map(({ label, ...r }) => (
@@ -353,10 +354,9 @@ const STRIP_HEIGHT = 120;
 
 /** A kind of operation in the strip's key; one the server could not count says so. */
 function KindName({ kind, unanswered }: { kind: string; unanswered: boolean }) {
-  const measure = opKindName(kind);
   return (
     <Text className="text-muted-foreground text-sm">
-      {unanswered ? t("{measure}: not answered", { measure }) : measure}
+      {unanswered ? opKindUnansweredLabel(kind) : opKindName(kind)}
     </Text>
   );
 }
