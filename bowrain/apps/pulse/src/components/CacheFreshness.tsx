@@ -40,13 +40,21 @@ export function CacheFreshness({ queryKeyPrefix }: { queryKeyPrefix: string[] })
 
   const ago = relativeTime(latestUpdate);
   const untilRefresh = earliestStale - Date.now();
+  // relativeTime speaks anything inside the minute as "now", which reads as a
+  // refresh already under way. A refresh still to come in that minute gets its
+  // own wording.
+  // A query that never goes stale (staleTime: Infinity) has no refresh to name.
+  const showRefresh = !isFetching && untilRefresh > 0 && Number.isFinite(untilRefresh);
+  const refreshSoon = untilRefresh < 60_000;
+  const when = relativeTime(earliestStale);
 
   return (
     <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/60 select-none">
       <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin text-primary/50" : ""}`} />
       <span>
         Updated {ago}
-        {untilRefresh > 0 && !isFetching && <> · refreshes {relativeTime(earliestStale)}</>}
+        {showRefresh && refreshSoon && <> · refreshes in under a minute</>}
+        {showRefresh && !refreshSoon && <> · refreshes {when}</>}
       </span>
     </div>
   );
