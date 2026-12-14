@@ -144,6 +144,12 @@ about 210 bytes a block: 106 KiB for 508 blocks of one language, measured
 2026-12-14 on a local stack, so about 8 MiB for the 37,735 blocks a fresh
 pull of this repository fetches. Prune keeps the newest copy.
 
+The Reference Data Drift Gate saves the project's pulled context
+(`kapi-dogfood-context-v1-<sha>`) on each push to main: about 92 MiB a copy,
+measured 2026-12-14. Prune keeps the newest copy. Prune recognises a family
+only by a commit sha or content hash at the end of its key, so a key ending in
+the run id keeps every copy: seven copies, 640 MiB, in the first day.
+
 **Not built: one build cache per job group.** Every Go job restores the whole
 2.09 GiB pr cache. Separate caches per group would restore less, at 15 to 20
 seconds a job. Each group's cache, measured from an empty GOCACHE with

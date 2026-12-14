@@ -160,7 +160,7 @@ jobs:
             .kapi-iso/data/kapi
             !.kapi-iso/data/kapi/checkouts/*/vault
             !.kapi-iso/data/kapi/checkouts/*/work/cache/redaction
-          key: kapi-dogfood-context-v1-${{ github.run_id }}
+          key: kapi-dogfood-context-v1-${{ github.sha }}
           restore-keys: |
             kapi-dogfood-context-v1-
 
@@ -200,7 +200,7 @@ jobs:
             .kapi-iso/data/kapi
             !.kapi-iso/data/kapi/checkouts/*/vault
             !.kapi-iso/data/kapi/checkouts/*/work/cache/redaction
-          key: kapi-dogfood-context-v1-${{ github.run_id }}
+          key: kapi-dogfood-context-v1-${{ github.sha }}
 
       - name: Check shared TS contract types for drift
         run: make check-contract-types
