@@ -34,7 +34,7 @@ allow=(
   'packages/ui/src/components/preview/RunSequence.tsx'
   'packages/ui/src/components/preview/runSummary.ts'
   'packages/ui/src/vocabularies/index.ts'
-  'bowrain/packages/ui/src/api/contentChanges.ts'
+  'packages/editor/src/changes/translation.ts'
   'bowrain/packages/ui/src/components/blockAdapter.ts'
   'bowrain/packages/ui/src/components/editor/DocumentPreview.tsx'
 )

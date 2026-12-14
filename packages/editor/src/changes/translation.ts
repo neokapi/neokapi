@@ -1,0 +1,87 @@
+/**
+ * A translation saved as whole runs: the wire projection of a run sequence
+ * (codes named by id and type, no native data) and the `set_content` that
+ * carries it.
+ */
+
+import type { ChangeRun, SetContentOp } from "@neokapi/contract-types";
+import { projectRuns, type ModelRunSpec, type Run } from "@neokapi/kapi-format";
+import type { EditorBlock } from "../model";
+import { renderedRevision, translationRef } from "./content";
+
+/**
+ * The runs a change set carries: the block's runs with every code named by its
+ * id and type and none of its native data, which the format keeps and spells
+ * again from the type when it writes the document.
+ */
+export function toChangeRuns(runs: readonly Run[]): ChangeRun[] {
+  return projectRuns(runs, CHANGE_RUN_SPEC);
+}
+
+const CHANGE_RUN_SPEC: ModelRunSpec<ChangeRun> = {
+  text: (r) => (r.noTranslate ? { text: r.text, noTranslate: true } : { text: r.text }),
+  ph: ({ ph }) => ({
+    ph: {
+      id: ph.id,
+      type: ph.type,
+      subType: ph.subType,
+      equiv: ph.equiv,
+      disp: ph.disp,
+      attrs: ph.attrs,
+      constraints: ph.constraints,
+    },
+  }),
+  pcOpen: ({ pcOpen }) => ({
+    pcOpen: {
+      id: pcOpen.id,
+      type: pcOpen.type,
+      subType: pcOpen.subType,
+      equiv: pcOpen.equiv,
+      disp: pcOpen.disp,
+      attrs: pcOpen.attrs,
+      constraints: pcOpen.constraints,
+    },
+  }),
+  pcClose: ({ pcClose }) => ({
+    pcClose: { id: pcClose.id, type: pcClose.type, subType: pcClose.subType, equiv: pcClose.equiv },
+  }),
+  sub: ({ sub }) => ({ sub: { id: sub.id, ref: sub.ref, equiv: sub.equiv } }),
+  plural: ({ plural }) => ({
+    plural: {
+      pivot: plural.pivot,
+      forms: Object.fromEntries(
+        Object.entries(plural.forms).map(([form, runs]) => [form, toChangeRuns(runs ?? [])]),
+      ),
+    },
+  }),
+  select: ({ select }) => ({
+    select: {
+      pivot: select.pivot,
+      cases: Object.fromEntries(
+        Object.entries(select.cases).map(([key, runs]) => [key, toChangeRuns(runs)]),
+      ),
+    },
+  }),
+  fallback: (kind, why) => {
+    // A run this build cannot name would leave the change set without it: the
+    // edit is not sent rather than sent short.
+    throw new Error(`a "${kind}" run cannot be sent in a change: ${why}`);
+  },
+};
+
+/** What a save carries: the runs the editor produced, or plain text. */
+export type TranslationContent = { runs: readonly Run[] } | { text: string };
+
+/** Replace a translation's content, on the revision the surface rendered. */
+export function setTranslation(
+  item: string,
+  block: EditorBlock,
+  locale: string,
+  content: TranslationContent,
+  ifMatch: string = renderedRevision(block, locale),
+): SetContentOp {
+  const at = translationRef(item, block.id, locale);
+  return "runs" in content
+    ? { op: "set_content", at, if_match: ifMatch, runs: toChangeRuns(content.runs) }
+    : { op: "set_content", at, if_match: ifMatch, text: content.text };
+}

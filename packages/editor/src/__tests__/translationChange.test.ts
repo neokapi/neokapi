@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { Run } from "@neokapi/kapi-format";
-import { placeholderText } from "@neokapi/editor";
-import { setTranslation, toChangeRuns } from "../api/contentChanges";
-import type { BlockInfo } from "../types/api";
+import { placeholderText } from "../changes/content";
+import { setTranslation, toChangeRuns } from "../changes/translation";
+import type { EditorBlock } from "../model";
 
-const block: BlockInfo = {
+const block: EditorBlock = {
   id: "b1",
   source: "Read the guide",
   source_runs: [
@@ -36,5 +36,15 @@ describe("a translation saved as whole runs", () => {
     });
     expect(JSON.stringify(op)).not.toContain('"data"');
     expect(placeholderText(runs)).toBe('Read the <x id="1"/>guide<x id="/1"/>');
+  });
+
+  it("send plain text on the revision the surface rendered", () => {
+    const op = setTranslation("guide.md", block, "de", { text: "Lies die Anleitung" });
+    expect(op).toEqual({
+      op: "set_content",
+      at: { doc: "guide.md", block: "b1", edition: "de" },
+      if_match: "absent",
+      text: "Lies die Anleitung",
+    });
   });
 });

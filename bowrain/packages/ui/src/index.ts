@@ -582,8 +582,8 @@ export type {
   ContentChangeSet,
   MarkedEntity,
 } from "@neokapi/editor";
-export { setTranslation, toChangeRuns } from "./api/contentChanges";
-export type { TranslationContent } from "./api/contentChanges";
+export { setTranslation, toChangeRuns } from "@neokapi/editor";
+export type { TranslationContent } from "@neokapi/editor";
 export type { ChangeResult } from "@neokapi/contract-types";
 export { useContentChanges } from "./hooks/useContentChanges";
 export { ChangePrompts } from "./components/editor/ChangePrompts";
