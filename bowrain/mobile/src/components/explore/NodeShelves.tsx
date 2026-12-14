@@ -7,7 +7,6 @@ import type {
   RelationSubject,
   Shelf as ShelfData,
 } from "@neokapi/bowrain-client";
-import { useTranslation } from "react-i18next";
 
 import { useShelfPages } from "../../lib/explore";
 import { Shelf, shelfTitle } from "./parts";
@@ -31,7 +30,6 @@ export function PagedShelf({
   title?: string;
   empty?: string;
 }) {
-  const { t } = useTranslation();
   const first = (shelf.offset ?? 0) + shelf.items.length;
   const pages = useShelfPages(scope, node, shelf.relation, first, shelf.total);
   const more = (pages.data?.pages ?? []).flatMap((p) => p.items);
@@ -40,7 +38,7 @@ export function PagedShelf({
     <Shelf
       testID={`explore-shelf-${shelf.relation}`}
       shelf={shelf}
-      title={title ?? shelfTitle(shelf.relation, subject, t)}
+      title={title ?? shelfTitle(shelf.relation, subject)}
       onOpen={onOpen}
       empty={empty}
       more={more}

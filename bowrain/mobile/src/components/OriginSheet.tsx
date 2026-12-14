@@ -9,11 +9,12 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { memo, useCallback, useState, type ComponentProps } from "react";
 import { ActivityIndicator, FlatList, Modal, Pressable, Text, View } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { contextCardId } from "../lib/contextDeck";
 import { isCurrentCard, originSummary } from "../lib/contextOrigin";
+import { patternListLabel } from "../lib/labels";
 import { Avatar } from "./feed/Avatar";
 import { RegexText } from "./RegexText";
 import { SafeAreaView } from "./SafeArea";
@@ -72,7 +73,6 @@ export function OriginSheetBody({
   load: OriginSheetProps["load"];
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
   const [why, setWhy] = useState(false);
   const [muted, chipInk] = useCSSVariable(["--color-muted-foreground", "--color-chip-foreground"]);
 
@@ -86,11 +86,11 @@ export function OriginSheetBody({
   const siblings = (items.data?.pages ?? []).flatMap((p) => p.cards);
 
   const author = origin.author;
-  const name = author.name || t("context.unknownAuthor");
+  const name = author.name || t("Unknown author");
   const when = new Date(origin.at);
   const whenText = Number.isNaN(when.getTime())
     ? ""
-    : `${when.toLocaleDateString(i18n.language, { dateStyle: "medium" })} · ${when.toLocaleTimeString(i18n.language, { timeStyle: "short" })}`;
+    : `${when.toLocaleDateString(activeLocale(), { dateStyle: "medium" })} · ${when.toLocaleTimeString(activeLocale(), { timeStyle: "short" })}`;
 
   const renderItem = useCallback(
     ({ item, index }: { item: ContextCard; index: number }) => (
@@ -111,11 +111,14 @@ export function OriginSheetBody({
             accessibilityRole="header"
             className="text-foreground text-2xl leading-tight font-semibold"
           >
-            {originSummary(t, origin)}
+            {originSummary(origin)}
           </Text>
           {origin.kind === "voice_edit" && origin.count ? (
             <Text className="text-muted-foreground text-sm">
-              {t("context.origin.fields", { count: origin.count })}
+              {t(
+                "{count, plural, one {{count, number} field changed} other {{count, number} fields changed}}",
+                { count: origin.count },
+              )}
             </Text>
           ) : null}
         </View>
@@ -129,7 +132,7 @@ export function OriginSheetBody({
             size={36}
           />
           <View className="min-w-0 flex-1">
-            <Text className="text-muted-foreground text-xs">{t("context.origin.ranBy")}</Text>
+            <Text className="text-muted-foreground text-xs">Run by</Text>
             <Text className="text-foreground text-base font-semibold" numberOfLines={1}>
               {name}
             </Text>
@@ -145,14 +148,14 @@ export function OriginSheetBody({
           ) : null}
         </View>
         {origin.path ? (
-          <Fact icon="document-outline" label={t("context.origin.file")}>
+          <Fact icon="document-outline" label="File">
             <Text testID="origin-path" className="text-foreground font-mono text-sm" selectable>
               {origin.path}
             </Text>
           </Fact>
         ) : null}
         {whenText ? (
-          <Fact icon="time-outline" label={t("context.origin.when")}>
+          <Fact icon="time-outline" label="When">
             <Text className="text-foreground text-sm">{whenText}</Text>
           </Fact>
         ) : null}
@@ -162,7 +165,10 @@ export function OriginSheetBody({
       {first && first.total > 0 ? (
         <View className="gap-2">
           <Text testID="origin-waiting" className="text-foreground text-sm font-semibold">
-            {t("context.origin.waiting", { pending: first.pending, total: first.total })}
+            {t("{pending, number} of {total, number} wait for review", {
+              pending: first.pending,
+              total: first.total,
+            })}
           </Text>
           <View
             className="bg-muted h-1.5 overflow-hidden rounded-full"
@@ -186,18 +192,22 @@ export function OriginSheetBody({
         <View className="flex-row items-center gap-2">
           <Ionicons name="help-circle-outline" size={18} color={String(muted)} />
           <Text className="text-foreground flex-1 text-sm font-semibold">
-            {t("context.origin.why")}
+            Why am I seeing this?
           </Text>
           <Ionicons name={why ? "chevron-up" : "chevron-down"} size={16} color={String(muted)} />
         </View>
         {why ? (
           <Animated.View entering={FadeIn.duration(180)} className="gap-2">
             <Text testID="origin-why-body" className="text-muted-foreground text-sm">
-              {t("context.origin.whyBody")}
+              An import puts a whole file in force at once. Each item it carried is its own card, so
+              you keep or retire it on what it says.
             </Text>
             {author.host ? (
               <Text className="text-muted-foreground text-sm">
-                {t("context.origin.whyAgent", { host: author.host })}
+                {t(
+                  "It ran in {host}, an agent host, so a person reviews each item before it counts as reviewed.",
+                  { host: author.host },
+                )}
               </Text>
             ) : null}
           </Animated.View>
@@ -205,7 +215,7 @@ export function OriginSheetBody({
       </Pressable>
 
       <Text className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-        {t("context.origin.items")}
+        What it brought in
       </Text>
     </View>
   );
@@ -223,7 +233,7 @@ export function OriginSheetBody({
           hitSlop={12}
           className="px-2 py-1"
         >
-          <Text className="text-primary text-base font-semibold">{t("common.close")}</Text>
+          <Text className="text-primary text-base font-semibold">Close</Text>
         </Pressable>
       </View>
       <FlatList
@@ -237,11 +247,15 @@ export function OriginSheetBody({
             <ActivityIndicator />
           ) : items.isError ? (
             <Pressable accessibilityRole="button" onPress={() => void items.refetch()}>
-              <Text className="text-muted-foreground">{t("common.loadFailed")}</Text>
-              <Text className="text-primary">{t("common.retry")}</Text>
+              <Text className="text-muted-foreground">
+                Could not load this. Check your connection.
+              </Text>
+              <Text className="text-primary">Try again</Text>
             </Pressable>
           ) : (
-            <Text className="text-muted-foreground text-sm">{t("context.origin.noItems")}</Text>
+            <Text className="text-muted-foreground text-sm">
+              Nothing it brought in is a card in this project.
+            </Text>
           )
         }
         ListFooterComponent={
@@ -255,9 +269,7 @@ export function OriginSheetBody({
               {items.isFetchingNextPage ? (
                 <ActivityIndicator />
               ) : (
-                <Text className="text-primary text-sm font-semibold">
-                  {t("context.origin.more")}
-                </Text>
+                <Text className="text-primary text-sm font-semibold">Show more</Text>
               )}
             </Pressable>
           ) : undefined
@@ -309,7 +321,6 @@ const Sibling = memo(function Sibling({
   current: boolean;
   index: number;
 }) {
-  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const approve = useCSSVariable("--color-approve");
   const muted = useCSSVariable("--color-muted-foreground");
@@ -335,7 +346,7 @@ const Sibling = memo(function Sibling({
             ) : card.pattern ? (
               <View className="gap-0.5">
                 <Text className="text-muted-foreground text-xs">
-                  {t(`context.list.${card.pattern.list}`)}
+                  {patternListLabel(card.pattern.list)}
                 </Text>
                 {card.pattern.description?.trim() || card.pattern.words?.length ? (
                   <Text
@@ -359,7 +370,7 @@ const Sibling = memo(function Sibling({
           {current ? (
             <View className="bg-primary rounded-full px-2 py-0.5">
               <Text className="text-primary-foreground text-[10px] font-semibold uppercase">
-                {t("context.origin.thisCard")}
+                This card
               </Text>
             </View>
           ) : null}
@@ -368,7 +379,7 @@ const Sibling = memo(function Sibling({
               name="checkmark-circle"
               size={18}
               color={String(approve)}
-              accessibilityLabel={t("context.origin.reviewed")}
+              accessibilityLabel="Reviewed"
             />
           ) : null}
           {expandable ? (
@@ -395,17 +406,13 @@ const Sibling = memo(function Sibling({
           >
             {card.text ? (
               <View className="gap-0.5">
-                <Text className="text-muted-foreground text-xs">
-                  {t("context.origin.definition")}
-                </Text>
+                <Text className="text-muted-foreground text-xs">Definition</Text>
                 <Text className="text-foreground text-sm">{card.text}</Text>
               </View>
             ) : null}
             {terms.length > 1 ? (
               <View className="gap-1">
-                <Text className="text-muted-foreground text-xs">
-                  {t("context.origin.otherForms")}
-                </Text>
+                <Text className="text-muted-foreground text-xs">In other languages</Text>
                 <View className="flex-row flex-wrap gap-1.5">
                   {terms.slice(1).map((term, i) => (
                     <TermChip

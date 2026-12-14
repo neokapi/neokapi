@@ -7,10 +7,9 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import type { Run } from "@neokapi/kapi-format";
 import type { ComponentProps } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
-import { reasonLabel } from "../lib/reasons";
+import { decidedLabel, reasonLabel } from "../lib/labels";
 import { RunText } from "./RunText";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
@@ -55,7 +54,6 @@ export function DecisionRow({
   undoing?: boolean;
   onUndo: () => void;
 }) {
-  const { t } = useTranslation();
   const [approve, reject, corrective, muted] = useCSSVariable([
     "--color-approve",
     "--color-reject",
@@ -77,23 +75,23 @@ export function DecisionRow({
     >
       <View className="flex-row items-center gap-2">
         <Ionicons name={ICONS[kind]} size={18} color={String(color)} />
-        <Text className="text-foreground text-sm font-semibold">{t(`undo.decided.${kind}`)}</Text>
+        <Text className="text-foreground text-sm font-semibold">{decidedLabel(kind)}</Text>
         <Text className="text-muted-foreground flex-1 text-xs" numberOfLines={1}>
           {status}
         </Text>
         {undoing ? (
-          <Text className="text-muted-foreground text-xs">{t("reviewed.status.undoing")}</Text>
+          <Text className="text-muted-foreground text-xs">Undoing</Text>
         ) : canUndo ? (
           <Pressable
             testID={`${testID}-undo`}
             accessibilityRole="button"
-            accessibilityHint={t("reviewed.undoHint")}
+            accessibilityHint="Takes back this decision."
             onPress={onUndo}
             hitSlop={8}
             className="border-border flex-row items-center gap-1 rounded-full border px-3 py-1 active:opacity-70"
           >
             <Ionicons name="arrow-undo" size={14} color={String(muted)} />
-            <Text className="text-foreground text-xs font-semibold">{t("undo.button")}</Text>
+            <Text className="text-foreground text-xs font-semibold">Undo</Text>
           </Pressable>
         ) : null}
       </View>
@@ -103,7 +101,7 @@ export function DecisionRow({
         <View testID={`${testID}-reasons`} className="flex-row flex-wrap gap-1.5">
           {reasons.map((r) => (
             <View key={r} className="border-border rounded-full border px-2.5 py-0.5">
-              <Text className="text-foreground text-xs">{reasonLabel(t, r)}</Text>
+              <Text className="text-foreground text-xs">{reasonLabel(r)}</Text>
             </View>
           ))}
         </View>

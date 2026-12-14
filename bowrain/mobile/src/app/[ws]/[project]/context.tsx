@@ -19,7 +19,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, Text, TextInput, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { ActionBar } from "../../../components/ActionBar";
@@ -36,11 +36,17 @@ import {
 } from "../../../components/SwipeCard";
 import { useAuth } from "../../../lib/auth";
 import {
+  contextCopy,
+  contextRefusedText,
+  decidedByText,
+  keepRefusedText,
+} from "../../../lib/labels";
+import {
   contextCardId,
-  contextCopyPrefix,
+  contextCopyKind,
   contextDeckView,
   contextDecision,
-  keepRefusedKey,
+  keepRefusedReason,
   keepRefusedShown,
   refusalCode,
   sendContextDecision,
@@ -59,7 +65,6 @@ type Phase =
   | { kind: "failed" };
 
 export default function ContextSessionScreen() {
-  const { t } = useTranslation();
   const router = useRouter();
   const { ws, project } = useLocalSearchParams<{ ws: string; project: string }>();
   const { client } = useAuth();
@@ -176,13 +181,13 @@ export default function ContextSessionScreen() {
     (d: ContextDecision) => {
       const p = sendContextDecision(client, ws, project, d)
         .then((result) => {
-          if (result.outcome === "proposed") setNotice(t("context.outcome.proposed"));
+          if (result.outcome === "proposed") setNotice(t("Sent for review as a change set."));
           else if (result.outcome === "self_reviewed")
-            setNotice(t("context.outcome.self_reviewed"));
+            setNotice(t("Self-reviewed. Another member decides it next."));
           // The item no longer waits either way, so it stays out of the deck.
           else if (result.outcome === "decided_by")
-            setNotice(t(`context.decidedBy.${result.action}`, { name: result.name }));
-          else if (result.outcome === "gone") setNotice(t("context.refused.not_pending"));
+            setNotice(decidedByText(result.action, result.name));
+          else if (result.outcome === "gone") setNotice(t("Someone reviewed this item already."));
           void qc.invalidateQueries({ queryKey: ["review-inbox"] });
         })
         .catch((err: unknown) => {
@@ -190,13 +195,15 @@ export default function ContextSessionScreen() {
           const id = contextCardId(d);
           setDecided((ids) => ids.filter((x) => x !== id));
           setLater((ids) => [...ids.filter((x) => x !== id), id]);
-          const failed = t("context.refused.failed");
-          setNotice(t(`context.refused.${refusalCode(err)}`, { defaultValue: failed }));
+          setNotice(
+            contextRefusedText(refusalCode(err)) ??
+              t("The decision was not saved. The item is back at the end of the deck."),
+          );
         })
         .finally(() => inFlight.current.delete(p));
       inFlight.current.add(p);
     },
-    [client, ws, project, qc, t],
+    [client, ws, project, qc],
   );
 
   const record = useCallback(
@@ -213,19 +220,21 @@ export default function ContextSessionScreen() {
   // A proposed term's actions say what they do to it: keep makes it a term
   // of the project, and retire records that it is not one. A proposed
   // translation's keep adds the term in its language.
-  const prefix = contextCopyPrefix(top);
+  const copyKind = contextCopyKind(top);
   // The keep of the member who directed the work, in a team under a policy,
   // is a self-review: it moves the card to a peer, who decides it.
   const selfReview = top?.basis === "self_review";
   const copy = useMemo(() => {
-    return {
-      keep: t(`${prefix}.keep`),
-      keepHint: selfReview ? t("context.selfReview.keepHint") : t(`${prefix}.keepHint`),
-      retire: t(`${prefix}.retire`),
-      retireHint: t(`${prefix}.retireHint`),
-      retireTitle: t(`${prefix}.retireTitle`),
-    };
-  }, [prefix, selfReview, t]);
+    const words = contextCopy(copyKind);
+    return selfReview
+      ? {
+          ...words,
+          keepHint: t(
+            "Records that you checked your agent's work. Another member then decides it. Same as swiping right.",
+          ),
+        }
+      : words;
+  }, [copyKind, selfReview]);
 
   // The reviewer's own wording for a proposed translation, while they edit it.
   // It is held against the card it was written for, so the next card opens
@@ -248,7 +257,7 @@ export default function ContextSessionScreen() {
       } else if (action === "reject") {
         Alert.alert(copy.retireTitle, undefined, [
           {
-            text: t("common.cancel"),
+            text: t("Cancel"),
             style: "cancel",
             onPress: () => swipeRef.current?.restore("left"),
           },
@@ -256,7 +265,7 @@ export default function ContextSessionScreen() {
         ]);
       }
     },
-    [top, record, t, copy],
+    [top, record, copy],
   );
 
   const canKeep = top?.actions.includes("keep") ?? false;
@@ -297,7 +306,7 @@ export default function ContextSessionScreen() {
       {session && total > 0 ? (
         <View className="gap-2 px-5 pt-2 pb-1">
           <Text testID="context-progress" className="text-foreground text-sm font-semibold">
-            {t("deck.progress", { position: Math.min(handled + 1, total), total })}
+            {t("{position} of {total}", { position: Math.min(handled + 1, total), total })}
           </Text>
           <View
             className="bg-muted h-1 overflow-hidden rounded-full"
@@ -312,16 +321,16 @@ export default function ContextSessionScreen() {
       ) : null}
 
       {session && !session.bound ? (
-        <Text className="text-muted-foreground px-5 pb-2 text-xs">{t("context.unbound")}</Text>
+        <Text className="text-muted-foreground px-5 pb-2 text-xs">
+          Push this project from kapi before you keep items.
+        </Text>
       ) : null}
 
       {notice ? (
         <View testID="context-notice" className="bg-warning mx-4 mb-2 gap-1 rounded-xl px-3 py-2">
           <Text className="text-warning-foreground text-sm">{notice}</Text>
           <Pressable accessibilityRole="button" onPress={() => setNotice(null)}>
-            <Text className="text-warning-foreground text-sm font-semibold">
-              {t("common.dismiss")}
-            </Text>
+            <Text className="text-warning-foreground text-sm font-semibold">Dismiss</Text>
           </Pressable>
         </View>
       ) : null}
@@ -331,9 +340,11 @@ export default function ContextSessionScreen() {
           <ActivityIndicator className="flex-1" />
         ) : phase.kind === "failed" ? (
           <View className="flex-1 items-center justify-center gap-3">
-            <Text className="text-muted-foreground">{t("common.loadFailed")}</Text>
+            <Text className="text-muted-foreground">
+              Could not load this. Check your connection.
+            </Text>
             <Pressable accessibilityRole="button" onPress={() => void start()}>
-              <Text className="text-primary">{t("common.retry")}</Text>
+              <Text className="text-primary">Try again</Text>
             </Pressable>
           </View>
         ) : phase.kind === "summary" ? (
@@ -362,8 +373,8 @@ export default function ContextSessionScreen() {
                   void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
                   return;
                 }
-                const key = keepRefusedKey(top);
-                if (key) setNotice(t(key));
+                const reason = keepRefusedReason(top);
+                if (reason) setNotice(keepRefusedText(reason));
               }}
               stamps={{ approve: copy.keep, reject: copy.retire }}
               onAction={onAction}
@@ -412,7 +423,7 @@ export default function ContextSessionScreen() {
           labels={{
             approve: copy.keep,
             approveHint: copy.keepHint,
-            approveDenied: t(keepRefusedKey(top) ?? "context.keepRefused.own_work"),
+            approveDenied: keepRefusedText(keepRefusedReason(top) ?? "own_work"),
             reject: copy.retire,
             rejectHint: copy.retireHint,
           }}
@@ -441,18 +452,17 @@ function TranslationEdit({
   onEdit: (text: string | null) => void;
   onKeep: (text: string) => void;
 }) {
-  const { t } = useTranslation();
   if (wording === null) {
     return (
       <Pressable
         testID="context-translation-edit"
         accessibilityRole="button"
-        accessibilityHint={t("context.translation.editHint")}
+        accessibilityHint="Change the wording before you keep it."
         onPress={() => onEdit(proposed)}
         hitSlop={8}
         className="self-center px-4 pb-2 active:opacity-70"
       >
-        <Text className="text-primary text-sm font-medium">{t("context.translation.edit")}</Text>
+        <Text className="text-primary text-sm font-medium">Edit</Text>
       </Pressable>
     );
   }
@@ -461,7 +471,7 @@ function TranslationEdit({
     <View className="gap-2 px-5 pb-2">
       <TextInput
         testID="context-translation-input"
-        accessibilityLabel={t("context.translation.editLabel")}
+        accessibilityLabel="Your wording"
         value={wording}
         onChangeText={onEdit}
         autoFocus
@@ -471,7 +481,7 @@ function TranslationEdit({
       />
       <View className="flex-row justify-end gap-4">
         <Pressable accessibilityRole="button" onPress={() => onEdit(null)} hitSlop={8}>
-          <Text className="text-muted-foreground text-sm font-medium">{t("common.cancel")}</Text>
+          <Text className="text-muted-foreground text-sm font-medium">Cancel</Text>
         </Pressable>
         <Pressable
           testID="context-translation-save"
@@ -481,9 +491,7 @@ function TranslationEdit({
           hitSlop={8}
           className={text === "" ? "opacity-50" : "active:opacity-70"}
         >
-          <Text className="text-primary text-sm font-semibold">
-            {t("context.translation.save")}
-          </Text>
+          <Text className="text-primary text-sm font-semibold">Keep your wording</Text>
         </Pressable>
       </View>
     </View>
@@ -498,22 +506,24 @@ function Empty({
   heldByOthers: number;
   coauthored: CoAuthored | undefined;
 }) {
-  const { t } = useTranslation();
   const [approve] = useCSSVariable(["--color-approve"]);
   return (
     <View testID="context-done" className="flex-1 items-center justify-center gap-4">
       <Ionicons name="checkmark-circle" size={64} color={String(approve)} />
       <Text accessibilityRole="header" className="text-foreground text-2xl font-semibold">
-        {t("context.doneTitle")}
+        Context reviewed
       </Text>
       <Text className="text-muted-foreground text-center text-base">
         {heldByOthers > 0
-          ? t("context.inSession.heldByOthers", { count: heldByOthers })
+          ? t(
+              "{count, plural, one {{count, number} item is in someone else's session now.} other {{count, number} items are in other people's sessions now.}}",
+              { count: heldByOthers },
+            )
           : coauthored === "agent"
-            ? t("coauthored.emptyAgent")
+            ? t("No card an agent co-authored waits for review.")
             : coauthored === "mine"
-              ? t("coauthored.emptyMine")
-              : t("context.doneEmpty")}
+              ? t("No card waits from an agent you directed.")
+              : t("Nothing waits for review.")}
       </Text>
     </View>
   );

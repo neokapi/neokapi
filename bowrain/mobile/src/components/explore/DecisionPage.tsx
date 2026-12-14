@@ -17,7 +17,7 @@ import type {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
 import { exploreKeys, pointName } from "../../lib/explore";
@@ -37,11 +37,10 @@ function useDecision(scope: ProjectScope, decision: string) {
 
 /** One governing context as labelled lines: the place, the voice, the terms. */
 function ContextLines({ ctx, testID }: { ctx: GoverningContext | undefined; testID: string }) {
-  const { t } = useTranslation();
   if (!ctx) {
     return (
       <Text testID={testID} className="text-muted-foreground text-sm">
-        {t("why.unavailable")}
+        Not available here
       </Text>
     );
   }
@@ -49,15 +48,13 @@ function ContextLines({ ctx, testID }: { ctx: GoverningContext | undefined; test
     ? [ctx.voice.name || ctx.voice.id, ctx.voice.revision ? `r${ctx.voice.revision}` : null]
         .filter(Boolean)
         .join(" ")
-    : t("decision.none");
+    : t("none");
   return (
     <View testID={testID} className="gap-1">
+      <Text className="text-foreground text-sm">{pointName(ctx.point, t("Project default"))}</Text>
+      <Text className="text-foreground text-sm">{t("Voice: {voice}", { voice })}</Text>
       <Text className="text-foreground text-sm">
-        {pointName(ctx.point, t("explore.projectDefault"))}
-      </Text>
-      <Text className="text-foreground text-sm">{t("decision.voiceLine", { voice })}</Text>
-      <Text className="text-foreground text-sm">
-        {t("decision.termsLine", { count: ctx.terms })}
+        {t("{count, plural, one {{count} term} other {{count} terms}}", { count: ctx.terms })}
       </Text>
     </View>
   );
@@ -65,11 +62,10 @@ function ContextLines({ ctx, testID }: { ctx: GoverningContext | undefined; test
 
 /** "Approved under" against "now", and what to do about a stale approval. */
 function StaleCard({ scope, ctx }: { scope: ProjectScope; ctx: DecisionContextAnswer }) {
-  const { t, i18n } = useTranslation();
   const stale = ctx.check === "differs" || ctx.changes.length > 0;
   const d = ctx.decision;
   const locale = d.variant;
-  const at = d.at ? new Date(d.at).toLocaleDateString(i18n.language) : "";
+  const at = d.at ? new Date(d.at).toLocaleDateString(activeLocale()) : "";
   const { client } = useAuth();
   const redraft = useMutation({
     mutationFn: () =>
@@ -86,13 +82,13 @@ function StaleCard({ scope, ctx }: { scope: ProjectScope; ctx: DecisionContextAn
       <View className="flex-row items-center gap-1.5">
         <KindIcon kind="decision" />
         <Text className="text-muted-foreground text-xs uppercase">
-          {stale ? t("decision.stale") : t("explore.kind.decision")}
+          {stale ? t("Approved under another context") : t("Decision")}
         </Text>
       </View>
       <Text className="text-foreground text-lg font-semibold">
         {[
-          (d.status || d.review_state) && statusLabel(d.status || d.review_state || "", t),
-          locale && languageLabel(locale, i18n.language),
+          (d.status || d.review_state) && statusLabel(d.status || d.review_state || ""),
+          locale && languageLabel(locale, activeLocale()),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -102,27 +98,20 @@ function StaleCard({ scope, ctx }: { scope: ProjectScope; ctx: DecisionContextAn
       </Text>
       <View className="flex-row gap-3">
         <View className="flex-1 gap-1">
-          <Text className="text-muted-foreground text-xs uppercase">
-            {t("decision.approvedUnder")}
-          </Text>
+          <Text className="text-muted-foreground text-xs uppercase">{t("Approved under")}</Text>
           <ContextLines ctx={ctx.then} testID="decision-then" />
         </View>
         <View className="flex-1 gap-1">
-          <Text className="text-muted-foreground text-xs uppercase">{t("decision.now")}</Text>
+          <Text className="text-muted-foreground text-xs uppercase">{t("Now")}</Text>
           <ContextLines ctx={ctx.now} testID="decision-now" />
         </View>
       </View>
       {ctx.changes.length > 0 ? (
         <View className="gap-1" testID="decision-changes">
           {ctx.changes.slice(0, 5).map((c, i) => {
-            const none = t("decision.none");
             return (
               <Text key={i} className="text-foreground text-sm">
-                {t(`decision.change.${c.aspect}`, {
-                  subject: c.subject ?? "",
-                  from: c.from || none,
-                  to: c.to || none,
-                })}
+                {changeLine(c)}
               </Text>
             );
           })}
@@ -142,9 +131,7 @@ function StaleCard({ scope, ctx }: { scope: ProjectScope; ctx: DecisionContextAn
             }
             className="bg-corrective min-h-11 flex-1 items-center justify-center rounded-full px-4 active:opacity-80"
           >
-            <Text className="text-corrective-foreground text-base font-semibold">
-              {t("decision.sendBack")}
-            </Text>
+            <Text className="text-corrective-foreground text-base font-semibold">Send back</Text>
           </Pressable>
           <Pressable
             testID="decision-redraft"
@@ -158,18 +145,20 @@ function StaleCard({ scope, ctx }: { scope: ProjectScope; ctx: DecisionContextAn
           >
             {redraft.isPending ? <ActivityIndicator color="white" /> : null}
             <Text className="text-primary-foreground text-base font-semibold">
-              {queued ? t("decision.redraftQueued") : t("decision.redraft")}
+              {queued ? t("Re-draft queued") : t("Re-draft")}
             </Text>
           </Pressable>
         </View>
       ) : null}
       {queued ? (
         <Text testID="decision-redraft-queued" className="text-foreground text-sm">
-          {t("decision.redraftQueuedBody", { language: languageLabel(locale, i18n.language) })}
+          {t("A new {language} draft is on its way. It lands in review like any draft.", {
+            language: languageLabel(locale, activeLocale()),
+          })}
         </Text>
       ) : redraft.isError ? (
         <Text testID="decision-redraft-failed" className="text-reject text-sm">
-          {t("decision.redraftFailed")}
+          The re-draft could not be queued
         </Text>
       ) : null}
     </View>
@@ -187,14 +176,15 @@ export function DecisionPage({
   answer: NeighboursAnswer;
   onOpen: (ref: RelationSubject) => void;
 }) {
-  const { t } = useTranslation();
   const ctx = useDecision(scope, answer.subject.ref.id);
   return (
     <View className="gap-1">
       {ctx.data ? (
         <StaleCard scope={scope} ctx={ctx.data} />
       ) : ctx.isError ? (
-        <Text className="text-muted-foreground px-5 text-base">{t("common.loadFailed")}</Text>
+        <Text className="text-muted-foreground px-5 text-base">
+          Could not load this. Check your connection.
+        </Text>
       ) : (
         <View className="h-32 justify-center">
           <ActivityIndicator />
@@ -209,4 +199,23 @@ export function DecisionPage({
       />
     </View>
   );
+}
+
+/** One change between a decision's context and now: "Voice: Product → Support". */
+function changeLine(c: { aspect: string; subject?: string; from?: string; to?: string }): string {
+  const none = t("none");
+  const from = c.from || none;
+  const to = c.to || none;
+  switch (c.aspect) {
+    case "point":
+      return t("Place: {from} → {to}", { from, to });
+    case "voice":
+      return t("Voice: {from} → {to}", { from, to });
+    case "terms":
+      return t("Term {subject}: {from} → {to}", { subject: c.subject ?? "", from, to });
+    case "constraints":
+      return t("Limit: {from} → {to}", { from, to });
+    default:
+      return `${c.aspect}: ${from} → ${to}`;
+  }
 }

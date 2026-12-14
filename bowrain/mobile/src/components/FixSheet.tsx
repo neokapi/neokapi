@@ -25,7 +25,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { SafeAreaView } from "./SafeArea";
 
 import { RunDiff, ServerDiff } from "./DiffView";
@@ -33,7 +33,7 @@ import { RetryButton } from "./RetryButton";
 import { editable, fromSegments, RunEditor, toSegments, type Segment } from "./RunEditor";
 import { markBusy } from "../lib/busy";
 import { RunText } from "./RunText";
-import { reasonLabel } from "../lib/reasons";
+import { fixKindLabel, reasonLabel } from "../lib/labels";
 import { MAX_DECISION_NOTE } from "@neokapi/contract-types";
 
 /**
@@ -97,7 +97,6 @@ export function FixSheetBody({
   onClose,
   mode: initialMode = "fix",
 }: FixSheetProps & { card: DeckCard }) {
-  const { t } = useTranslation();
   const [mode, setMode] = useState(initialMode);
   const rejecting = mode === "reject";
   const [reason, setReason] = useState<FixReason | undefined>(undefined);
@@ -120,7 +119,7 @@ export function FixSheetBody({
     <SafeAreaView className="bg-background flex-1" edges={["bottom", "left", "right"]}>
       <View className="border-border flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
         <Text className="text-foreground shrink text-lg font-semibold">
-          {rejecting ? t("fix.rejectTitle") : t("fix.title")}
+          {rejecting ? t("Reject the translation") : t("Fix the translation")}
         </Text>
         <Pressable
           testID="fix-close"
@@ -129,7 +128,7 @@ export function FixSheetBody({
           hitSlop={12}
           className="ml-auto"
         >
-          <Text className="text-primary text-base">{t("common.cancel")}</Text>
+          <Text className="text-primary text-base">Cancel</Text>
         </Pressable>
       </View>
       {/* Inset for the keyboard, so the editor and its buttons stay reachable. */}
@@ -142,7 +141,7 @@ export function FixSheetBody({
           <RunText runs={card.target} testID="fix-draft" />
         </View>
 
-        <Section title={t("fix.why")}>
+        <Section title="Why">
           <View className="flex-row flex-wrap gap-2">
             {FIX_REASONS.map((r) => {
               const on = reason === r;
@@ -156,7 +155,7 @@ export function FixSheetBody({
                   className={`rounded-full border px-4 py-2 ${on ? "bg-corrective border-corrective" : "border-border bg-card"}`}
                 >
                   <Text className={on ? "text-corrective-foreground" : "text-foreground"}>
-                    {reasonLabel(t, r)}
+                    {reasonLabel(r)}
                   </Text>
                 </Pressable>
               );
@@ -165,23 +164,25 @@ export function FixSheetBody({
         </Section>
 
         {rejecting ? null : (
-          <Section title={t("fix.readyMade")}>
+          <Section title="Ready-made fixes">
             {fixes.isPending || (fixes.isError && fixes.isFetching) ? <ActivityIndicator /> : null}
             {/* A failed or slow load offers Try again, hidden while it asks; the
                 query never retries by itself (retry: false). */}
             {fixes.isError && !fixes.isFetching ? (
               <View className="items-start gap-2">
                 <Text className="text-muted-foreground">
-                  {tookTooLong(fixes.error) ? t("fix.fixesSlow") : t("fix.fixesUnavailable")}
+                  {tookTooLong(fixes.error)
+                    ? t("The suggestions took too long. Try again, or edit or reject.")
+                    : t("Fixes need a connection. You can still edit or reject.")}
                 </Text>
                 <RetryButton testID="fix-retry" size="base" onPress={() => void fixes.refetch()} />
               </View>
             ) : null}
             {fixes.data === null ? (
-              <Text className="text-muted-foreground">{t("fix.noFixRoute")}</Text>
+              <Text className="text-muted-foreground">This server offers no ready-made fixes.</Text>
             ) : null}
             {fixes.data && fixes.data.candidates.length === 0 ? (
-              <Text className="text-muted-foreground">{t("fix.noFixes")}</Text>
+              <Text className="text-muted-foreground">No ready-made fix for this text.</Text>
             ) : null}
             {fixes.data?.candidates.map((c) => (
               <Candidate
@@ -200,21 +201,23 @@ export function FixSheetBody({
               <Pressable
                 testID="fix-ask-ai"
                 accessibilityRole="button"
-                accessibilityHint={t("fix.askAiHint")}
+                accessibilityHint="Uses AI credits."
                 onPress={() => setAi(true)}
                 className="gap-0.5"
               >
-                <Text className="text-primary text-base">{t("fix.askAi")}</Text>
-                <Text className="text-muted-foreground text-xs">{t("fix.askAiHint")}</Text>
+                <Text className="text-primary text-base">Suggest a rewrite</Text>
+                <Text className="text-muted-foreground text-xs">Uses AI credits.</Text>
               </Pressable>
             ) : null}
           </Section>
         )}
 
         {rejecting ? null : (
-          <Section title={t("fix.edit")}>
+          <Section title="Edit">
             {!editable(card.target) ? (
-              <Text className="text-muted-foreground">{t("fix.notEditable")}</Text>
+              <Text className="text-muted-foreground">
+                This text has plural or select forms. Edit it on a computer.
+              </Text>
             ) : segments === null ? (
               <Pressable
                 testID="fix-start-edit"
@@ -222,7 +225,7 @@ export function FixSheetBody({
                 onPress={() => setSegments(toSegments(card.target))}
                 className="border-border bg-card items-center rounded-xl border py-3"
               >
-                <Text className="text-foreground text-base">{t("fix.startEdit")}</Text>
+                <Text className="text-foreground text-base">Edit the translation</Text>
               </Pressable>
             ) : (
               <View className="gap-3">
@@ -238,7 +241,7 @@ export function FixSheetBody({
                   className="bg-primary items-center rounded-2xl py-4 active:opacity-80"
                 >
                   <Text className="text-primary-foreground text-base font-semibold">
-                    {t("fix.approveCorrection")}
+                    Approve the correction
                   </Text>
                 </Pressable>
               </View>
@@ -246,11 +249,11 @@ export function FixSheetBody({
           </Section>
         )}
 
-        <Section title={t("fix.reject")}>
+        <Section title="Reject">
           <TextInput
             testID="reject-note"
             className="bg-card border-border text-foreground rounded-xl border p-3 text-base"
-            placeholder={t("fix.notePlaceholder")}
+            placeholder="Note for the next draft (optional)"
             value={note}
             onChangeText={setNote}
             maxLength={MAX_DECISION_NOTE}
@@ -267,11 +270,11 @@ export function FixSheetBody({
             <Text
               className={`text-base font-semibold ${rejecting ? "text-reject-foreground" : "text-corrective"}`}
             >
-              {t("fix.rejectButton")}
+              Reject and ask for a new draft
             </Text>
           </Pressable>
           {reasons.length === 0 ? (
-            <Text className="text-muted-foreground text-sm">{t("fix.rejectNeedsReason")}</Text>
+            <Text className="text-muted-foreground text-sm">Choose a reason above to reject.</Text>
           ) : null}
         </Section>
 
@@ -282,9 +285,9 @@ export function FixSheetBody({
             onPress={() => setMode("fix")}
             className="border-border bg-card items-center rounded-2xl border py-4 active:opacity-80"
           >
-            <Text className="text-foreground text-base font-semibold">{t("fix.fixInstead")}</Text>
+            <Text className="text-foreground text-base font-semibold">Fix it instead</Text>
             <Text className="text-muted-foreground px-4 text-center text-xs">
-              {t("fix.fixInsteadHint")}
+              A correction settles the text now. A rejection waits for a new draft.
             </Text>
           </Pressable>
         ) : null}
@@ -302,7 +305,6 @@ function Candidate({
   candidate: FixCandidate;
   onUse: () => void;
 }) {
-  const { t } = useTranslation();
   const serverDiff =
     candidate.diff && (candidate.diff.current.length > 0 || candidate.diff.prior.length > 0);
   return (
@@ -311,7 +313,7 @@ function Candidate({
       className="bg-card border-border gap-3 rounded-xl border p-3"
     >
       <Text className="text-muted-foreground text-sm">
-        {candidate.label ?? t(`fix.kind.${candidate.kind}`)}
+        {candidate.label ?? fixKindLabel(candidate.kind)}
       </Text>
       {serverDiff && candidate.diff ? (
         <ServerDiff diff={candidate.diff} />
@@ -324,7 +326,7 @@ function Candidate({
         onPress={onUse}
         className="bg-primary items-center rounded-xl py-3 active:opacity-80"
       >
-        <Text className="text-primary-foreground font-semibold">{t("fix.useFix")}</Text>
+        <Text className="text-primary-foreground font-semibold">Use this fix</Text>
       </Pressable>
     </View>
   );

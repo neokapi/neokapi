@@ -10,11 +10,20 @@ import type { ContextCard as Card, ContextTranslation } from "@neokapi/bowrain-c
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
-import { keepRefusedKey, keepRefusedShown, reachShare } from "../lib/contextDeck";
+import { keepRefusedReason, keepRefusedShown, reachShare } from "../lib/contextDeck";
 import { originLine } from "../lib/contextOrigin";
+import {
+  contextFlagLabel,
+  contextKindLabel,
+  contextStatusLabel,
+  contextWhereLabel,
+  keepRefusedText,
+  patternListLabel,
+  termStatusLabel,
+} from "../lib/labels";
 import { localeName } from "../lib/localeName";
 
 import { Avatar } from "./feed/Avatar";
@@ -53,7 +62,6 @@ export interface CardScope {
  * where it matches the project's text. The regex itself waits behind a toggle.
  */
 function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
-  const { t } = useTranslation();
   const [showPattern, setShowPattern] = useState(false);
   const muted = useCSSVariable("--color-muted-foreground");
   const pattern = card.pattern!;
@@ -63,7 +71,7 @@ function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
   return (
     <View className="gap-4">
       <View className="gap-1">
-        <Label>{t(`context.list.${pattern.list}`)}</Label>
+        <Label>{patternListLabel(pattern.list)}</Label>
         {description ? (
           <Text
             testID="context-pattern-description"
@@ -77,7 +85,7 @@ function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
       </View>
       {words.length > 0 ? (
         <View className="gap-2">
-          <Label>{t("context.pattern.words")}</Label>
+          <Label>{t("Words it looks for")}</Label>
           <View testID="context-pattern-words" className="flex-row flex-wrap gap-2">
             {words.map((w) => (
               <View key={w} className="bg-muted rounded-lg px-2.5 py-1">
@@ -88,7 +96,9 @@ function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
         </View>
       ) : null}
       {pattern.rate ? (
-        <Text className="text-muted-foreground text-sm">{t("context.rate", { max, per })}</Text>
+        <Text className="text-muted-foreground text-sm">
+          {t("At most {max} per {per} words", { max, per })}
+        </Text>
       ) : null}
       {scope ? <RuleExamples card={card} ws={scope.ws} project={scope.project} /> : null}
       {description || words.length > 0 ? (
@@ -102,7 +112,7 @@ function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
             className="flex-row items-center gap-1 self-start active:opacity-70"
           >
             <Text className="text-primary text-sm font-medium">
-              {showPattern ? t("context.pattern.hide") : t("context.pattern.show")}
+              {showPattern ? t("Hide the pattern") : t("Show the pattern")}
             </Text>
             <Ionicons
               name={showPattern ? "chevron-up" : "chevron-down"}
@@ -119,21 +129,20 @@ function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
 
 /** The item itself, in the shape its kind takes. */
 export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) {
-  const { t } = useTranslation();
   if (card.term) {
     const avoid = [card.term.term, ...(card.term.forms ?? [])];
     return (
       <View className="gap-3">
         {card.term.replacement ? (
           <View className="gap-1">
-            <Label>{t("context.use")}</Label>
+            <Label>{t("Use")}</Label>
             <Text testID="context-use" className="text-foreground text-2xl font-semibold">
               {card.term.replacement}
             </Text>
           </View>
         ) : null}
         <View className="gap-1">
-          <Label>{t("context.avoid")}</Label>
+          <Label>{t("Instead of")}</Label>
           <Text testID="context-avoid" className="text-foreground text-lg">
             {avoid.join(", ")}
           </Text>
@@ -146,13 +155,13 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
     return (
       <View className="gap-3">
         <View className="gap-1">
-          <Label>{t("context.translation.source")}</Label>
+          <Label>{t("Source term")}</Label>
           <Text testID="context-translation-source" className="text-foreground text-lg">
             {card.translation.term}
           </Text>
         </View>
         <View className="gap-1">
-          <Label>{t("context.translation.proposed")}</Label>
+          <Label>{t("Proposed term")}</Label>
           <Text
             testID="context-translation-proposed"
             className="text-foreground text-2xl font-semibold"
@@ -182,9 +191,7 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
               {term.text}
             </Text>
             {term.status ? (
-              <Text className="text-muted-foreground text-xs">
-                {t(`context.termStatus.${term.status}`, { defaultValue: term.status })}
-              </Text>
+              <Text className="text-muted-foreground text-xs">{termStatusLabel(term.status)}</Text>
             ) : null}
           </View>
         ))}
@@ -205,20 +212,21 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
  * that proposed it counted them.
  */
 function Reach({ card }: { card: Card }) {
-  const { t } = useTranslation();
   const reach = card.reach;
   return (
     <View className="gap-1" testID="context-reach">
       <Label>
         {reach
-          ? t("context.candidate.reach", { count: reach.blocks })
-          : t("context.candidate.reachNone")}
+          ? t("{count, plural, one {Used in 1 block} other {Used in {count, number} blocks}}", {
+              count: reach.blocks,
+            })
+          : t("Not counted yet")}
       </Label>
       {(reach?.collections ?? []).map((c) => {
-        const unnamed = t("context.candidate.noCollection");
+        const unnamed = t("Files outside a collection");
         return (
           <Text key={c.name} className="text-foreground text-sm" testID="context-reach-collection">
-            {t("context.candidate.collection", { name: c.name || unnamed, count: c.blocks })}
+            {t("{name}: {count, number}", { name: c.name || unnamed, count: c.blocks })}
           </Text>
         );
       })}
@@ -239,15 +247,16 @@ function SessionReach({
   widest: number;
   channels: readonly string[];
 }) {
-  const { t } = useTranslation();
   const blocks = card.reach?.blocks;
   const share = reachShare(blocks, widest);
   return (
     <View className="gap-2" testID="context-session-reach">
       <Label>
         {blocks !== undefined
-          ? t("context.candidate.reach", { count: blocks })
-          : t("context.candidate.reachNone")}
+          ? t("{count, plural, one {Used in 1 block} other {Used in {count, number} blocks}}", {
+              count: blocks,
+            })
+          : t("Not counted yet")}
       </Label>
       {blocks !== undefined ? (
         <View className="bg-muted h-2 overflow-hidden rounded-full" importantForAccessibility="no">
@@ -271,10 +280,9 @@ function SessionReach({
 
 /** The target terms proposed for a concept, one line per language the reviewer may review. */
 function Proposals({ proposals }: { proposals: readonly ContextTranslation[] }) {
-  const { t, i18n } = useTranslation();
   return (
     <View className="gap-1" testID="context-proposals">
-      <Label>{t("context.inSession.proposals")}</Label>
+      <Label>{t("Proposed translations")}</Label>
       {proposals.map((p) => (
         <View
           key={p.locale}
@@ -282,12 +290,12 @@ function Proposals({ proposals }: { proposals: readonly ContextTranslation[] }) 
           className="flex-row items-baseline justify-between gap-3"
         >
           <Text className="text-muted-foreground text-sm">
-            {localeName(p.locale, i18n.language) ?? p.locale.toUpperCase()}
+            {localeName(p.locale, activeLocale()) ?? p.locale.toUpperCase()}
           </Text>
           <Text className="text-foreground flex-1 text-right text-lg font-semibold">
             {p.proposed}
           </Text>
-          <Text className="text-muted-foreground text-xs">{t("context.termStatus.proposed")}</Text>
+          <Text className="text-muted-foreground text-xs">Proposed</Text>
         </View>
       ))}
     </View>
@@ -296,15 +304,14 @@ function Proposals({ proposals }: { proposals: readonly ContextTranslation[] }) 
 
 /** Where the item came from, when a bulk operation brought it in. Tapping it opens the origin sheet. */
 function OriginLine({ card, onOpen }: { card: Card; onOpen?: () => void }) {
-  const { t } = useTranslation();
   const muted = useCSSVariable("--color-muted-foreground");
   if (!card.origin) return null;
-  const line = originLine(t, card.origin);
+  const line = originLine(card.origin);
   return (
     <Pressable
       testID="context-origin"
       accessibilityRole="button"
-      accessibilityLabel={`${t("context.origin.openLabel")}: ${line}`}
+      accessibilityLabel={`${t("Where this came from")}: ${line}`}
       disabled={!onOpen}
       onPress={onOpen}
       hitSlop={6}
@@ -342,35 +349,35 @@ export function ContextCard({
     isNew: boolean;
   };
 }) {
-  const { t, i18n } = useTranslation();
   const where = [
-    t(`context.where.${card.where.level}`),
+    contextWhereLabel(card.where.level),
     ...Object.entries(card.where.coordinates ?? {}).map(([axis, value]) => `${axis}: ${value}`),
   ];
-  const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(i18n.language) : "");
-  if (card.where.valid_from)
-    where.push(t("context.validFrom", { date: date(card.where.valid_from) }));
-  if (card.where.valid_to) where.push(t("context.validTo", { date: date(card.where.valid_to) }));
+  const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(activeLocale()) : "");
+  if (card.where.valid_from) where.push(t("from {date}", { date: date(card.where.valid_from) }));
+  if (card.where.valid_to) where.push(t("until {date}", { date: date(card.where.valid_to) }));
 
   const author = card.author;
   // As in git, the member an agent worked for is the author and the agent a
   // co-author. A tool is not a co-author: it ran for the member.
   const ranFor = author.kind === "tool" && !author.host && !!author.on_behalf_of;
   const coAuthored = author.agent_authored && !!author.on_behalf_of && !ranFor;
-  const name =
-    (coAuthored || ranFor ? author.on_behalf_of : author.name) || t("context.unknownAuthor");
-  const agentName = author.name || t("context.agent");
-  const refused = keepRefusedShown(card) ? keepRefusedKey(card) : undefined;
+  const name = (coAuthored || ranFor ? author.on_behalf_of : author.name) || t("Unknown author");
+  const agentName = author.name || t("Agent");
+  const refused = keepRefusedShown(card) ? keepRefusedReason(card) : undefined;
   const byline = [
     ranFor
-      ? t("context.ranFor", { tool: author.name, member: author.on_behalf_of })
+      ? t("Run by {tool} for {member}", {
+          tool: author.name ?? "",
+          member: author.on_behalf_of ?? "",
+        })
       : coAuthored
-        ? t("context.coAuthoredBy", { name: agentName })
+        ? t("Co-authored by {name}", { name: agentName })
         : author.agent_authored
-          ? t("context.agent")
+          ? t("Agent")
           : null,
-    author.session ? t("context.session", { session: author.session.slice(0, 8) }) : null,
-    author.host ? t("context.host", { host: author.host }) : null,
+    author.session ? t("Session {session}", { session: author.session.slice(0, 8) }) : null,
+    author.host ? t("In {host}", { host: author.host }) : null,
     card.at ? date(card.at) : null,
   ].filter((x): x is string => !!x);
 
@@ -382,19 +389,17 @@ export function ContextCard({
     >
       <View className="flex-row flex-wrap items-center gap-2 px-5 pt-5">
         <Chip
-          label={card.proposed ? t("context.candidate.label") : t(`context.kind.${card.kind}`)}
+          label={card.proposed ? t("Proposed term") : contextKindLabel(card.kind)}
           accent
           testID="context-kind"
         />
-        {session?.isNew ? (
-          <Chip label={t("context.inSession.newTag")} testID="context-new" />
-        ) : null}
+        {session?.isNew ? <Chip label="New since the last session" testID="context-new" /> : null}
         {card.language ? <Chip label={card.language.toUpperCase()} /> : null}
         {card.status && card.status !== "established" ? (
-          <Chip label={t(`context.status.${card.status}`)} testID="context-status" />
+          <Chip label={contextStatusLabel(card.status)} testID="context-status" />
         ) : null}
         {(card.flags ?? []).map((f) => (
-          <Chip key={f} label={t(`context.flag.${f}`, { defaultValue: f })} />
+          <Chip key={f} label={contextFlagLabel(f)} />
         ))}
       </View>
 
@@ -412,7 +417,7 @@ export function ContextCard({
         ) : null}
 
         <View className="gap-1">
-          <Label>{t("context.appliesIn")}</Label>
+          <Label>{t("Applies in")}</Label>
           <Text testID="context-where" className="text-foreground text-sm">
             {where.join(" · ")}
           </Text>
@@ -423,20 +428,20 @@ export function ContextCard({
         {card.self_review ? (
           <View testID="context-self-review" className="bg-muted rounded-xl px-3 py-2">
             <Text className="text-foreground text-sm">
-              {t("context.selfReview.by", { name: card.self_review.by })}
+              {t("Self-reviewed by {name}", { name: card.self_review.by })}
             </Text>
           </View>
         ) : null}
         {card.review ? (
           <View className="bg-muted rounded-xl px-3 py-2">
             <Text className="text-foreground text-sm">
-              {t("context.changedSinceReview", { name: card.review.by.name || name })}
+              {t("Changed since {name} reviewed it", { name: card.review.by.name || name })}
             </Text>
           </View>
         ) : null}
         {refused ? (
           <View testID="context-keep-refused" className="bg-warning rounded-xl px-3 py-2">
-            <Text className="text-warning-foreground text-sm">{t(refused)}</Text>
+            <Text className="text-warning-foreground text-sm">{keepRefusedText(refused)}</Text>
           </View>
         ) : null}
       </ScrollView>

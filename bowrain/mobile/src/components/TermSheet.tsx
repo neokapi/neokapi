@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 
+import { entryOf } from "../lib/labels";
 import { SafeAreaView } from "./SafeArea";
 
 /** A term in the container, in the unit it was met in. */
@@ -34,7 +35,7 @@ const STATUS_LABEL: Record<string, () => string> = {
 
 /** A term's status as the sheet words it; a status the app does not know shows as sent. */
 function termStatusLabel(status: string): string {
-  return STATUS_LABEL[status]?.() ?? status;
+  return entryOf(STATUS_LABEL, status)?.() ?? status;
 }
 
 function byStatus(a: ConceptTerm, b: ConceptTerm): number {

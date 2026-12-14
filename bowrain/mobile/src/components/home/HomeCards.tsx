@@ -3,10 +3,9 @@
 // the person and opens the next screen in one tap.
 import type { Project, ReviewInboxLanguage, Workspace } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import type { TFunction } from "i18next";
 import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { languageLabel } from "../../lib/feed";
@@ -20,13 +19,30 @@ const CARD =
   "bg-card border-border mx-4 mb-3 flex-row items-center gap-3 rounded-3xl border p-4 active:opacity-80";
 
 /** What waits, in a line: "12 translations · 3 context items · 1 source approval". */
-export function waitingSummary(w: Waiting | undefined, t: TFunction, unknown = false): string {
-  if (unknown) return t("home.countsUnavailable");
+export function waitingSummary(w: Waiting | undefined, unknown = false): string {
+  if (unknown) return t("Not loaded");
   const parts: string[] = [];
-  if (w?.translations) parts.push(t("home.translations", { count: w.translations }));
-  if (w?.context) parts.push(t("home.contextItems", { count: w.context }));
-  if (w?.sources) parts.push(t("home.sourceApprovals", { count: w.sources }));
-  return parts.length ? parts.join(" · ") : t("home.nothingWaiting");
+  if (w?.translations)
+    parts.push(
+      t("{count, plural, one {{count, number} translation} other {{count, number} translations}}", {
+        count: w.translations,
+      }),
+    );
+  if (w?.context)
+    parts.push(
+      t(
+        "{count, plural, one {{count, number} context item} other {{count, number} context items}}",
+        { count: w.context },
+      ),
+    );
+  if (w?.sources)
+    parts.push(
+      t(
+        "{count, plural, one {{count, number} source approval} other {{count, number} source approvals}}",
+        { count: w.sources },
+      ),
+    );
+  return parts.length ? parts.join(" · ") : t("Nothing waiting for you");
 }
 
 function Chevron() {
@@ -46,8 +62,7 @@ export const WorkspaceCard = memo(function WorkspaceCard({
   unknown?: boolean;
   onPress: (w: Workspace) => void;
 }) {
-  const { t } = useTranslation();
-  const summary = waitingSummary(waiting, t, unknown);
+  const summary = waitingSummary(waiting, unknown);
   const count = (waiting?.translations ?? 0) + (waiting?.context ?? 0) + (waiting?.sources ?? 0);
   return (
     <Pressable
@@ -87,7 +102,6 @@ export const ProjectCard = memo(function ProjectCard({
   unknown?: boolean;
   onPress: (p: Project) => void;
 }) {
-  const { t, i18n } = useTranslation();
   const prism = useCSSVariable("--color-prism-5");
   // The languages with work waiting come first, so the badges that are lit
   // are the ones a reader sees.
@@ -97,16 +111,21 @@ export const ProjectCard = memo(function ProjectCard({
   const shown = targets.slice(0, MAX_BADGES);
   const hidden = targets.length - shown.length;
   const source = project.default_source_language
-    ? languageLabel(project.default_source_language, i18n.language)
+    ? languageLabel(project.default_source_language, activeLocale())
     : undefined;
   const meta = [
-    source ? t("home.project.from", { language: source }) : undefined,
-    t("projects.languages", { count: project.target_languages.length }),
+    source ? t("From {language}", { language: source }) : undefined,
+    t("{count, plural, one {{count, number} language} other {{count, number} languages}}", {
+      count: project.target_languages.length,
+    }),
   ]
     .filter(Boolean)
     .join(" · ");
-  const summary = waitingSummary(waiting, t, unknown);
-  const translationsWaiting = t("home.translations", { count: waiting?.translations ?? 0 });
+  const summary = waitingSummary(waiting, unknown);
+  const translationsWaiting = t(
+    "{count, plural, one {{count, number} translation} other {{count, number} translations}}",
+    { count: waiting?.translations ?? 0 },
+  );
   return (
     <Pressable
       testID={`project-${project.id}`}
@@ -138,7 +157,7 @@ export const ProjectCard = memo(function ProjectCard({
             ))}
             {hidden > 0 ? (
               <Text className="text-muted-foreground text-xs font-medium">
-                {t("home.project.moreLanguages", { count: hidden })}
+                {t("{count, plural, one {+1} other {+{count, number}}}", { count: hidden })}
               </Text>
             ) : null}
           </View>
@@ -147,21 +166,27 @@ export const ProjectCard = memo(function ProjectCard({
         <View className="gap-0.5">
           {waiting?.translations ? (
             <Text className="text-primary text-sm font-semibold" numberOfLines={1}>
-              {t("home.project.waitingIn", {
-                translations: translationsWaiting,
-                count: waiting.languages,
-              })}
+              {t(
+                "{count, plural, one {{translations} in 1 language} other {{translations} in {count, number} languages}}",
+                {
+                  translations: translationsWaiting,
+                  count: waiting.languages,
+                },
+              )}
             </Text>
           ) : (
             <Text className="text-muted-foreground text-sm" numberOfLines={1}>
-              {unknown ? t("home.countsUnavailable") : t("home.nothingWaiting")}
+              {unknown ? t("Not loaded") : t("Nothing waiting for you")}
             </Text>
           )}
           {waiting?.context ? (
             <View className="flex-row items-center gap-1.5">
               <Ionicons name="sparkles" size={14} color={String(prism)} />
               <Text className="text-foreground text-sm font-medium" numberOfLines={1}>
-                {t("context.entry", { count: waiting.context })}
+                {t(
+                  "{count, plural, one {Context: 1 to review} other {Context: {count, number} to review}}",
+                  { count: waiting.context },
+                )}
               </Text>
             </View>
           ) : (
@@ -210,8 +235,11 @@ export function ContextEntryCard({
   onPress: () => void;
   testID?: string;
 }) {
-  const { t } = useTranslation();
-  const heading = title ?? t("context.entry", { count });
+  const heading =
+    title ??
+    t("{count, plural, one {Context: 1 to review} other {Context: {count, number} to review}}", {
+      count,
+    });
   // At the largest text sizes the row cannot hold the title beside the icon
   // and the count, so the title and the detail take a line of their own
   // under them, at full width and wrapping, rather than cutting a word. The
@@ -302,16 +330,18 @@ export const LanguageCard = memo(function LanguageCard({
   testID?: string;
   onPress: (locale: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const name = languageLabel(locale, i18n.language);
+  const name = languageLabel(locale, activeLocale());
   const count = waiting?.waiting ?? 0;
   const status = loading
-    ? t("home.loading")
+    ? t("Loading")
     : unknown
-      ? t("home.countsUnavailable")
+      ? t("Not loaded")
       : count > 0
-        ? t("home.translations", { count })
-        : t("home.nothingWaiting");
+        ? t(
+            "{count, plural, one {{count, number} translation} other {{count, number} translations}}",
+            { count },
+          )
+        : t("Nothing waiting for you");
   // At the largest text sizes the name, the bar and the status take the
   // card's full width under the badge and the count, and wrap. The line under
   // the bar keeps two lines there, the most the review mix's legend takes,

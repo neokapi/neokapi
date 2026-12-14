@@ -10,7 +10,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { PinButton } from "../../../../../components/explore/PinButton";
 import { Chip, KindIcon } from "../../../../../components/explore/parts";
@@ -18,6 +18,7 @@ import { QueryState } from "../../../../../components/List";
 import { useAuth } from "../../../../../lib/auth";
 import { itemTitle, openNode } from "../../../../../lib/explore";
 import { cachedEntry, entryTitle, languageLabel } from "../../../../../lib/feed";
+import { kindLabel } from "../../../../../lib/labels";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { routeValue } from "../../../../../lib/routeParams";
 
@@ -29,9 +30,8 @@ function touchedKey(ws: string, project: string, entry: string) {
 }
 
 function TouchedRow({ item, ws, project }: { item: FeedTouchedItem; ws: string; project: string }) {
-  const { t, i18n } = useTranslation();
   const scope = { workspace: ws, project };
-  const title = itemTitle(item, t("explore.projectDefault"));
+  const title = itemTitle(item, t("Project default"));
   const targets = Object.entries(item.targets ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const facts = [item.document?.split("/").pop(), item.locale, item.status]
     .filter(Boolean)
@@ -43,9 +43,7 @@ function TouchedRow({ item, ws, project }: { item: FeedTouchedItem; ws: string; 
     >
       <View className="flex-row items-center gap-1.5">
         <KindIcon kind={item.ref.kind} />
-        <Text className="text-muted-foreground text-xs uppercase">
-          {t(`explore.kind.${item.ref.kind}`)}
-        </Text>
+        <Text className="text-muted-foreground text-xs uppercase">{kindLabel(item.ref.kind)}</Text>
       </View>
       <Text className="text-foreground text-base" numberOfLines={3}>
         {title}
@@ -53,7 +51,7 @@ function TouchedRow({ item, ws, project }: { item: FeedTouchedItem; ws: string; 
       {targets.map(([locale, text]) => (
         <View key={locale} testID={`touched-target-${locale}`} className="gap-0.5">
           <Text className="text-muted-foreground text-xs" numberOfLines={1}>
-            {languageLabel(locale, i18n.language)}
+            {languageLabel(locale, activeLocale())}
           </Text>
           <Text className="text-foreground text-sm" numberOfLines={2}>
             {text}
@@ -62,15 +60,11 @@ function TouchedRow({ item, ws, project }: { item: FeedTouchedItem; ws: string; 
       ))}
       {facts ? <Text className="text-muted-foreground text-sm">{facts}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-2 pt-1">
-        <Chip
-          testID="touched-open"
-          label={t("feed.touched.open")}
-          onPress={() => openNode(ws, project, item.ref)}
-        />
+        <Chip testID="touched-open" label="Open" onPress={() => openNode(ws, project, item.ref)} />
         {item.ref.kind === "block" ? (
           <Chip
             testID="touched-similar"
-            label={t("explore.moreLikeThis")}
+            label="More like this"
             onPress={() =>
               router.push({
                 pathname: "/explore/[ws]/[project]/similar",
@@ -86,7 +80,6 @@ function TouchedRow({ item, ws, project }: { item: FeedTouchedItem; ws: string; 
 }
 
 export default function Touched() {
-  const { t, i18n } = useTranslation();
   const { client } = useAuth();
   const qc = useQueryClient();
   const params = useLocalSearchParams<{ ws: string; project: string; entry: string }>();
@@ -118,7 +111,7 @@ export default function Touched() {
   return (
     <View collapsable={false} className="bg-background flex-1">
       <Stack.Screen
-        options={{ title: entry ? entryTitle(entry, t, i18n.language) : t("feed.touched.title") }}
+        options={{ title: entry ? entryTitle(entry, activeLocale()) : t("What it touched") }}
       />
       <FlatList
         testID="touched-list"
@@ -136,14 +129,19 @@ export default function Touched() {
           <View className="gap-3 pt-2">
             <Text className="text-foreground px-5 text-lg font-semibold">
               {floor
-                ? t("feed.touched.countFloor", { count: total })
-                : t("feed.touched.count", { count: total })}
+                ? t(
+                    "{count, plural, one {At least {count} thing} other {At least {count} things}}",
+                    { count: total },
+                  )
+                : t("{count, plural, one {{count} thing} other {{count} things}}", {
+                    count: total,
+                  })}
             </Text>
             {kinds.length > 1 ? (
               <View className="flex-row flex-wrap gap-2 px-4">
                 <Chip
                   testID="touched-filter-all"
-                  label={t("feed.touched.all")}
+                  label="All"
                   selected={kind === null}
                   onPress={() => setKind(null)}
                 />
@@ -151,7 +149,7 @@ export default function Touched() {
                   <Chip
                     key={k}
                     testID={`touched-filter-${k}`}
-                    label={t(`explore.kind.${k}`)}
+                    label={kindLabel(k)}
                     selected={kind === k}
                     onPress={() => setKind(k)}
                   />
@@ -162,7 +160,10 @@ export default function Touched() {
         }
         renderItem={({ item }) => <TouchedRow item={item} ws={ws} project={project} />}
         ListEmptyComponent={
-          <QueryState query={touched} empty={touched.isSuccess && t("feed.touched.empty")} />
+          <QueryState
+            query={touched}
+            empty={touched.isSuccess && t("Nothing to list for this entry")}
+          />
         }
         ListFooterComponent={
           touched.isFetchingNextPage ? (
