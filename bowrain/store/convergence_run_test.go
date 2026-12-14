@@ -317,7 +317,12 @@ func TestConvergenceWork_AMarkAfterTheReadOutlivesTheRun(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, []string{"main"}, streams, "a mark that names no stream is on main")
 
-			require.NoError(t, rs.ReadWork(ctx, "proj-1", "main"))
+			read, more, err := rs.ReadWork(ctx, "proj-1", "main", 10)
+			require.NoError(t, err)
+			assert.False(t, more)
+			require.Len(t, read, 2, "the derive reads both rows")
+			assert.Equal(t, "a.json", read[0].Item)
+			assert.Equal(t, store.WorkNeedsWork, read[0].State)
 			streams, err = unreadStreams(ctx, rs, "proj-1")
 			require.NoError(t, err)
 			assert.Empty(t, streams, "the derive read every mark")
@@ -327,7 +332,9 @@ func TestConvergenceWork_AMarkAfterTheReadOutlivesTheRun(t *testing.T) {
 			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "a.json", Kind: store.WorkCheck}}))
 			assert.Equal(t, store.WorkDraft, kindOf("a.json"), "a check mark does not weaken a draft mark")
 
-			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
+			cleared, err := rs.ClearWork(ctx, "proj-1", "main", read)
+			require.NoError(t, err)
+			assert.Equal(t, 1, cleared, "only the row no mark changed since the read is cleared")
 			streams, err = unreadStreams(ctx, rs, "proj-1")
 			require.NoError(t, err)
 			assert.Equal(t, []string{"main"}, streams, "the mark after the read waits for the next view")
@@ -343,8 +350,10 @@ func TestConvergenceWork_AMarkAfterTheReadOutlivesTheRun(t *testing.T) {
 			assert.Equal(t, []string{"a.json"}, left, "the row read unchanged is cleared")
 
 			// The next view reads and clears it.
-			require.NoError(t, rs.ReadWork(ctx, "proj-1", "main"))
-			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
+			read, _, err = rs.ReadWork(ctx, "proj-1", "main", 10)
+			require.NoError(t, err)
+			_, err = rs.ClearWork(ctx, "proj-1", "main", read)
+			require.NoError(t, err)
 			streams, err = unreadStreams(ctx, rs, "proj-1")
 			require.NoError(t, err)
 			assert.Empty(t, streams)

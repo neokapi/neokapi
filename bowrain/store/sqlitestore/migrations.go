@@ -1527,29 +1527,28 @@ var storeMigrations = []storage.Migration{
 			return nil
 		},
 	},
+	{
+		Version:     62,
+		Description: "convergence stream full passes; drop the run heartbeat",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 90; Apply adds the column and drops the heartbeat columns.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			if err := addMissingColumns(ctx, tx, "convergence_streams", []string{
+				"full_pass_at TEXT NOT NULL DEFAULT ''",
+			}); err != nil {
+				return err
+			}
+			return dropColumns(ctx, tx, "convergence_runs", "owner", "heartbeat_at")
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table
 // already has a column of that name. A definition starts with the column name.
 func addMissingColumns(ctx context.Context, tx *sql.Tx, table string, defs []string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT name FROM pragma_table_info(?)`, table)
+	have, err := tableColumns(ctx, tx, table)
 	if err != nil {
-		return fmt.Errorf("read columns of %s: %w", table, err)
-	}
-	have := map[string]bool{}
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			_ = rows.Close()
-			return fmt.Errorf("read columns of %s: %w", table, err)
-		}
-		have[name] = true
-	}
-	if err := rows.Close(); err != nil {
-		return fmt.Errorf("read columns of %s: %w", table, err)
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("read columns of %s: %w", table, err)
+		return err
 	}
 	for _, def := range defs {
 		name, _, _ := strings.Cut(def, " ")
@@ -1561,4 +1560,42 @@ func addMissingColumns(ctx context.Context, tx *sql.Tx, table string, defs []str
 		}
 	}
 	return nil
+}
+
+// dropColumns drops each named column of table that the table has.
+func dropColumns(ctx context.Context, tx *sql.Tx, table string, names ...string) error {
+	have, err := tableColumns(ctx, tx, table)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if !have[name] {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE "+table+" DROP COLUMN "+name); err != nil {
+			return fmt.Errorf("drop column %s.%s: %w", table, name, err)
+		}
+	}
+	return nil
+}
+
+// tableColumns returns the names of table's columns.
+func tableColumns(ctx context.Context, tx *sql.Tx, table string) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT name FROM pragma_table_info(?)`, table)
+	if err != nil {
+		return nil, fmt.Errorf("read columns of %s: %w", table, err)
+	}
+	defer rows.Close()
+	have := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("read columns of %s: %w", table, err)
+		}
+		have[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read columns of %s: %w", table, err)
+	}
+	return have, nil
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/id"
@@ -90,24 +91,29 @@ type ConvergenceLocaleStanding = convergence.LocaleStanding
 // ORDER BY) scan identically on both drivers.
 type ConvergenceRunStore struct {
 	db *sql.DB
+	// pg reports a PostgreSQL database. A query that matches a column against
+	// a list binds the list as one array on PostgreSQL and as one JSON array
+	// on SQLite.
+	pg bool
 }
 
 // NewConvergenceRunStore builds a store over a shared *sql.DB (PostgreSQL or
 // SQLite).
 func NewConvergenceRunStore(db *sql.DB) *ConvergenceRunStore {
-	return &ConvergenceRunStore{db: db}
+	_, pg := db.Driver().(*stdlib.Driver)
+	return &ConvergenceRunStore{db: db, pg: pg}
 }
 
 const rfc3339Nano = time.RFC3339Nano
 
-// heartbeatLayout is the fixed-width layout of heartbeat_at. RFC3339Nano drops
-// trailing zeros, so two of its values can sort out of time order as text; a
-// fixed width keeps the text order and the time order the same, which the
-// lease comparisons rely on (convergence_streams.go).
-const heartbeatLayout = "2006-01-02T15:04:05.000000000Z07:00"
+// stampLayout is the fixed-width layout of the lease and needs-work stamps.
+// RFC3339Nano drops trailing zeros, so two of its values can sort out of time
+// order as text; a fixed width keeps the text order and the time order the
+// same, which the lease comparisons rely on (convergence_streams.go).
+const stampLayout = "2006-01-02T15:04:05.000000000Z07:00"
 
-// heartbeatText formats t for heartbeat_at, in UTC.
-func heartbeatText(t time.Time) string { return t.UTC().Format(heartbeatLayout) }
+// stampText formats t in stampLayout, in UTC.
+func stampText(t time.Time) string { return t.UTC().Format(stampLayout) }
 
 // CreateRun inserts a new run, defaulting ID, CreatedAt, and State.
 func (s *ConvergenceRunStore) CreateRun(ctx context.Context, run *ConvergenceRun) error {
@@ -174,7 +180,7 @@ func (s *ConvergenceRunStore) CreateRunGuarded(ctx context.Context, run *Converg
 // Only a running run is updated. A terminal state is final: once a cancel from
 // another process has ended a run, a later write from the loop that drove it
 // changes nothing, so the row keeps the outcome recorded first. The loop
-// learns of it when it next renews the view (RenewView) and stops.
+// learns of it when it next renews its lease (ViewRunning) and stops.
 func (s *ConvergenceRunStore) UpdateRun(ctx context.Context, run *ConvergenceRun) error {
 	standing, _ := json.Marshal(run.Standing)
 	_, err := s.db.ExecContext(ctx,

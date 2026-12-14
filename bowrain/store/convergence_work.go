@@ -10,9 +10,10 @@ import (
 // The needs-work set of server convergence (#4398): one row per stream, item
 // and language that needs machine work. A change marks a row (MarkWork), a
 // derive reads the stream's rows (ReadWork), and a view that ends deletes the
-// rows it read that no mark has changed since (ClearReadWork). A row marked
-// later stays, and the reconciler takes the stream again. Generations are
-// compared with each other only.
+// rows its last derive found current, unless a mark changed them since
+// (ClearWork). A row marked later stays, and the reconciler takes the stream
+// again. A row still owed stays read, for the next view of the stream to
+// derive. Generations are compared with each other only.
 //
 // After MaxDraftAttempts drafts that left the item owing work
 // (RecordDraftAttempt), a row is needs_person. A gate that refuses a draft
@@ -105,32 +106,117 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 	return nil
 }
 
-// ReadWork records that a run is about to derive the project's stream, so
-// every row marked so far is read by that derive.
-func (s *ConvergenceRunStore) ReadWork(ctx context.Context, projectID, stream string) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE convergence_work SET read_generation = generation
-		 WHERE project_id = $1 AND stream = $2 AND generation > read_generation`,
-		projectID, RunStream(stream))
-	if err != nil {
-		return fmt.Errorf("read work: %w", err)
-	}
-	return nil
+// WorkRow is one row of the needs-work set as a view reads it. An empty Item
+// is every item of the stream, and an empty Locale every target language.
+type WorkRow struct {
+	Item       string
+	Locale     string
+	Kind       string
+	State      string
+	Generation int64
 }
 
-// ClearReadWork deletes the stream's rows a run read and that no mark has
-// changed since. A run calls it when it ends. A row that counts drafts which
-// left its item owing work, or that needs a person, stays: the next run reads
-// its count, and only a draft that answers the item, a source change or
-// ResolveNeedsPerson ends it.
-func (s *ConvergenceRunStore) ClearReadWork(ctx context.Context, projectID, stream string) error {
-	_, err := s.db.ExecContext(ctx,
-		`DELETE FROM convergence_work
-		 WHERE project_id = $1 AND stream = $2 AND generation = read_generation
-		   AND attempts = 0 AND state = $3`,
-		projectID, RunStream(stream), WorkNeedsWork)
+// ReadWork records that a view is about to derive the project's stream, so
+// every row marked so far is read by that derive, and returns the rows the
+// derive answers for: the needs_work and needs_person rows, read before or
+// now, at most limit of them. more reports that the stream has rows past
+// limit. Held rows wait for their release and are not returned.
+func (s *ConvergenceRunStore) ReadWork(ctx context.Context, projectID, stream string, limit int) (rows []WorkRow, more bool, err error) {
+	stream = RunStream(stream)
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE convergence_work SET read_generation = generation
+		 WHERE project_id = $1 AND stream = $2 AND generation > read_generation`,
+		projectID, stream); err != nil {
+		return nil, false, fmt.Errorf("read work: %w", err)
+	}
+	q, err := s.db.QueryContext(ctx,
+		`SELECT item, locale, kind, state, generation FROM convergence_work
+		 WHERE project_id = $1 AND stream = $2 AND state IN ($3, $4)
+		 ORDER BY item, locale LIMIT $5`,
+		projectID, stream, WorkNeedsWork, WorkNeedsPerson, limit+1)
 	if err != nil {
-		return fmt.Errorf("clear read work: %w", err)
+		return nil, false, fmt.Errorf("read work: %w", err)
+	}
+	defer q.Close()
+	for q.Next() {
+		var r WorkRow
+		if err := q.Scan(&r.Item, &r.Locale, &r.Kind, &r.State, &r.Generation); err != nil {
+			return nil, false, fmt.Errorf("read work: %w", err)
+		}
+		rows = append(rows, r)
+	}
+	if err := q.Err(); err != nil {
+		return nil, false, fmt.Errorf("read work: %w", err)
+	}
+	if len(rows) > limit {
+		return rows[:limit], true, nil
+	}
+	return rows, false, nil
+}
+
+// ClearWork deletes each of the stream's rows a view found current, when no
+// mark has changed it since the view read it (its generation is the one
+// read). A row that counts drafts which left its item owing work, or that
+// needs a person, stays: only a draft that answers the item, a source change
+// or ResolveNeedsPerson ends it. It returns how many rows it deleted.
+func (s *ConvergenceRunStore) ClearWork(ctx context.Context, projectID, stream string, rows []WorkRow) (int, error) {
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	stream = RunStream(stream)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("clear work: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	cleared := 0
+	for _, r := range rows {
+		res, err := tx.ExecContext(ctx,
+			`DELETE FROM convergence_work
+			 WHERE project_id = $1 AND stream = $2 AND item = $3 AND locale = $4
+			   AND generation = $5 AND attempts = 0 AND state = $6`,
+			projectID, stream, r.Item, r.Locale, r.Generation, WorkNeedsWork)
+		if err != nil {
+			return 0, fmt.Errorf("clear work: %w", err)
+		}
+		n, _ := res.RowsAffected()
+		cleared += int(n)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("clear work: %w", err)
+	}
+	return cleared, nil
+}
+
+// RecordOwedWork writes a read needs_work row for each item and language a
+// view found owing work that has no row of its own, so the next view of the
+// stream derives it. The rows are written as read: they start no view.
+func (s *ConvergenceRunStore) RecordOwedWork(ctx context.Context, projectID, stream string, owed []WorkRow) error {
+	if len(owed) == 0 {
+		return nil
+	}
+	stream = RunStream(stream)
+	now := workStamp()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("record owed work: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, r := range owed {
+		kind := r.Kind
+		if kind != WorkCheck {
+			kind = WorkDraft
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation, marked_at, updated_at)
+			 VALUES ($1, $2, $3, $4, $5, 1, 1, $6, $6)
+			 ON CONFLICT (project_id, stream, item, locale) DO NOTHING`,
+			projectID, stream, r.Item, r.Locale, kind, now); err != nil {
+			return fmt.Errorf("record owed work: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("record owed work: %w", err)
 	}
 	return nil
 }

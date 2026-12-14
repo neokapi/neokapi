@@ -2761,4 +2761,17 @@ var Migrations = []storage.Migration{
 			ON CONFLICT (project_id, stream, item, locale) DO NOTHING;
 		`,
 	},
+	{
+		Version:     90,
+		Description: "convergence stream full passes; drop the run heartbeat",
+		SQL: `
+			-- A view of a stream derives the items its marks name (#4398).
+			-- full_pass_at is when a view last derived the whole stream, the
+			-- slow safety net for work no mark names.
+			ALTER TABLE convergence_streams ADD COLUMN IF NOT EXISTS full_pass_at TEXT NOT NULL DEFAULT '';
+			-- Stream leases replaced the run heartbeat; no server reads it.
+			ALTER TABLE convergence_runs DROP COLUMN IF EXISTS owner;
+			ALTER TABLE convergence_runs DROP COLUMN IF EXISTS heartbeat_at;
+		`,
+	},
 }

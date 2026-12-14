@@ -91,7 +91,7 @@ func (o *convergenceOrchestrator) reconcile(ctx context.Context) {
 		return
 	}
 	now := time.Now()
-	candidates, err := store.StreamsWithWork(ctx, now, now.Add(-o.markSettle), now.Add(-o.runLease), streamCandidates)
+	candidates, err := store.StreamsWithWork(ctx, now, now.Add(-o.markSettle), streamCandidates)
 	if err != nil {
 		slog.WarnContext(ctx, "convergence: listing streams with work failed", "error", err)
 		return
@@ -226,7 +226,7 @@ func (o *convergenceOrchestrator) renewWhileWorking(ctx context.Context, key str
 			stop(errServerStopping)
 			return
 		}
-		running, err := store.RenewView(ctx, viewID, now)
+		running, err := store.ViewRunning(ctx, viewID)
 		if err != nil {
 			slog.WarnContext(ctx, "convergence: renewing a run view failed", "run", viewID, "error", err)
 			continue

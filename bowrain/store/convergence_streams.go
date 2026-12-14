@@ -31,11 +31,7 @@ type StreamCandidate struct {
 // streams with an open view, then the oldest mark. Marked work counts once it
 // was marked before markedBefore, so the change that marked it can open its
 // own view first.
-//
-// A running run with an owner whose heartbeat is at or after legacyCutoff is
-// driven by a server that predates stream leases, and its stream is left to
-// that server.
-func (s *ConvergenceRunStore) StreamsWithWork(ctx context.Context, now, markedBefore, legacyCutoff time.Time, limit int) ([]StreamCandidate, error) {
+func (s *ConvergenceRunStore) StreamsWithWork(ctx context.Context, now, markedBefore time.Time, limit int) ([]StreamCandidate, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -44,19 +40,19 @@ func (s *ConvergenceRunStore) StreamsWithWork(ctx context.Context, now, markedBe
 			SELECT w.project_id, w.stream, 0 AS open_view, w.marked_at AS since
 			FROM convergence_work w JOIN projects p ON p.id = w.project_id
 			WHERE w.generation > w.read_generation AND w.state = $1 AND p.converge_policy <> 'manual'
-			  AND w.marked_at <= $6
+			  AND w.marked_at <= $5
 			UNION ALL
 			SELECT r.project_id, CASE WHEN r.stream = '' THEN 'main' ELSE r.stream END, 1, r.created_at
 			FROM convergence_runs r
-			WHERE r.state = $2 AND NOT (r.owner <> '' AND r.heartbeat_at >= $3)
+			WHERE r.state = $2
 		 ) c
 		 WHERE NOT EXISTS (SELECT 1 FROM convergence_streams l
 		                   WHERE l.project_id = c.project_id AND l.stream = c.stream
-		                     AND l.lease_owner <> '' AND l.lease_until >= $4)
+		                     AND l.lease_owner <> '' AND l.lease_until >= $3)
 		 GROUP BY c.project_id, c.stream
 		 ORDER BY CASE WHEN c.stream = 'main' THEN 0 ELSE 1 END, MAX(c.open_view) DESC, MIN(c.since), c.project_id, c.stream
-		 LIMIT $5`,
-		WorkNeedsWork, ConvergenceRunRunning, heartbeatText(legacyCutoff), heartbeatText(now), limit, heartbeatText(markedBefore))
+		 LIMIT $4`,
+		WorkNeedsWork, ConvergenceRunRunning, stampText(now), limit, stampText(markedBefore))
 	if err != nil {
 		return nil, fmt.Errorf("streams with work: %w", err)
 	}
@@ -90,7 +86,7 @@ func (s *ConvergenceRunStore) TakeStream(ctx context.Context, projectID, stream,
 			last_active_at = excluded.last_active_at
 		 WHERE convergence_streams.lease_owner = '' OR convergence_streams.lease_owner = excluded.lease_owner
 		    OR convergence_streams.lease_until < excluded.last_active_at`,
-		projectID, stream, owner, heartbeatText(until), heartbeatText(now))
+		projectID, stream, owner, stampText(until), stampText(now))
 	if err != nil {
 		return false, fmt.Errorf("take stream: %w", err)
 	}
@@ -107,7 +103,7 @@ func (s *ConvergenceRunStore) RenewStream(ctx context.Context, projectID, stream
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE convergence_streams SET lease_until = $4
 		 WHERE project_id = $1 AND stream = $2 AND lease_owner = $3`,
-		projectID, RunStream(stream), owner, heartbeatText(until))
+		projectID, RunStream(stream), owner, stampText(until))
 	if err != nil {
 		return false, fmt.Errorf("renew stream: %w", err)
 	}
@@ -148,22 +144,48 @@ func (s *ConvergenceRunStore) HasUnreadWork(ctx context.Context, projectID, stre
 	return true, nil
 }
 
-// RenewView records that the run view is being worked at at, and reports
-// whether it is still running. A view canceled elsewhere reports false, and
-// the server working it stops.
-//
-// The time is written to heartbeat_at, which a server that predates stream
-// leases reads before it fails a run as interrupted.
-func (s *ConvergenceRunStore) RenewView(ctx context.Context, runID string, at time.Time) (bool, error) {
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE convergence_runs SET heartbeat_at = $1 WHERE id = $2 AND state = $3`,
-		heartbeatText(at), runID, ConvergenceRunRunning)
-	if err != nil {
-		return false, fmt.Errorf("renew run view: %w", err)
+// ViewRunning reports whether the run view is still running. A view canceled
+// elsewhere reports false, and the server working it stops.
+func (s *ConvergenceRunStore) ViewRunning(ctx context.Context, runID string) (bool, error) {
+	var one int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT 1 FROM convergence_runs WHERE id = $1 AND state = $2`,
+		runID, ConvergenceRunRunning).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
 	}
-	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("renew run view: %w", err)
+		return false, fmt.Errorf("run view running: %w", err)
 	}
-	return n == 1, nil
+	return true, nil
+}
+
+// FullPassDue reports whether no view of the project's stream has derived the
+// whole stream since before. A stream no server has worked has had no such
+// view.
+func (s *ConvergenceRunStore) FullPassDue(ctx context.Context, projectID, stream string, before time.Time) (bool, error) {
+	var at string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT full_pass_at FROM convergence_streams WHERE project_id = $1 AND stream = $2`,
+		projectID, RunStream(stream)).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("full pass due: %w", err)
+	}
+	return at < stampText(before), nil
+}
+
+// RecordFullPass records that a view derived the whole of the project's
+// stream at at.
+func (s *ConvergenceRunStore) RecordFullPass(ctx context.Context, projectID, stream string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO convergence_streams (project_id, stream, full_pass_at) VALUES ($1, $2, $3)
+		 ON CONFLICT (project_id, stream) DO UPDATE SET full_pass_at = excluded.full_pass_at`,
+		projectID, RunStream(stream), stampText(at))
+	if err != nil {
+		return fmt.Errorf("record full pass: %w", err)
+	}
+	return nil
 }

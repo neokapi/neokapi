@@ -39,11 +39,11 @@ func TestConvergenceWork_Holds(t *testing.T) {
 			// A push marks a.json; the run reads it and its production is
 			// refused on credits for a.json and b.json in French.
 			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "a.json", Kind: store.WorkDraft, Source: true}}))
-			require.NoError(t, rs.ReadWork(ctx, "proj-1", "main"))
+			readWork(t, rs, "proj-1", "main")
 			require.NoError(t, rs.HoldWork(ctx, "proj-1", "main", "fr", []string{"a.json", "b.json"}, "needs_credits"))
 			assert.Equal(t, map[string][][2]string{"needs_credits": {{"a.json", "fr"}, {"b.json", "fr"}}}, held("proj-1", "main"))
 			assert.Empty(t, unread("proj-1"), "held work starts no run")
-			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
+			clearRead(t, rs, "proj-1", "main")
 			assert.Len(t, held("proj-1", "main")["needs_credits"], 2, "a run's clear keeps held work")
 			awaiting, err := projectsWithWork(ctx, rs)
 			require.NoError(t, err)
@@ -77,7 +77,7 @@ func TestConvergenceWork_Holds(t *testing.T) {
 			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "b.json", Locale: "fr", Kind: store.WorkCheck}}))
 			assert.Equal(t, [][2]string{{"a.json", "fr"}}, held("proj-1", "main")["needs_credits"])
 			assert.Equal(t, []string{"main"}, unread("proj-1"))
-			require.NoError(t, rs.ReadWork(ctx, "proj-1", "main"))
+			readWork(t, rs, "proj-1", "main")
 
 			// A release for another reason moves nothing; the right one moves
 			// the rows once, unread.
@@ -95,12 +95,12 @@ func TestConvergenceWork_Holds(t *testing.T) {
 
 			// Held items whose drafts are queued after all go back to
 			// needs_work as read as they were, and a run's clear deletes them.
-			require.NoError(t, rs.ReadWork(ctx, "proj-1", "main"))
+			readWork(t, rs, "proj-1", "main")
 			require.NoError(t, rs.HoldWork(ctx, "proj-1", "main", "fr", []string{"a.json"}, "quota_exceeded"))
 			require.NoError(t, rs.ReleaseHeldItems(ctx, "proj-1", "main", "fr", []string{"a.json", "z.json"}))
 			assert.Empty(t, held("proj-1", "main"))
 			assert.Empty(t, unread("proj-1"))
-			require.NoError(t, rs.ClearReadWork(ctx, "proj-1", "main"))
+			clearRead(t, rs, "proj-1", "main")
 			scope, err := rs.ReadDraftScope(ctx, "proj-1", "main", "a.json", "fr")
 			require.NoError(t, err)
 			assert.Equal(t, store.DraftScope{State: store.WorkNeedsWork}, scope, "the row is gone")

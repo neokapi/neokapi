@@ -357,6 +357,15 @@ var JobMigrations = []storage.Migration{
 				WHERE status IN ('queued', 'processing');
 		`,
 	},
+	{
+		Version:     18,
+		Description: "drop the convergence run of a translation job",
+		SQL: `
+			-- Jobs are keyed by their draft scope (project, stream, item and
+			-- language); no worker reads the run a job was queued for.
+			ALTER TABLE translation_jobs DROP COLUMN IF EXISTS run_id;
+		`,
+	},
 }
 
 // jobStore implements JobStore using PostgreSQL.
