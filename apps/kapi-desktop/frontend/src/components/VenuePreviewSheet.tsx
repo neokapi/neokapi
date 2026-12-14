@@ -43,7 +43,7 @@ import type { PreviewRefusal } from "../types/api";
 
 type PreviewTab = "overview" | "rules";
 
-export interface BowrainPreviewSheetProps {
+export interface VenuePreviewSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectName: string;
@@ -61,7 +61,7 @@ export interface BowrainPreviewSheetProps {
   defaultTab?: PreviewTab;
 }
 
-export function BowrainPreviewSheet({
+export function VenuePreviewSheet({
   open,
   onOpenChange,
   projectName,
@@ -71,26 +71,26 @@ export function BowrainPreviewSheet({
   projectURL,
   signedOut,
   defaultTab = "overview",
-}: BowrainPreviewSheetProps) {
+}: VenuePreviewSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        data-slot="bowrain-preview"
+        data-slot="venue-preview"
         className="flex w-full flex-col gap-0 p-0 sm:max-w-3xl lg:max-w-5xl"
       >
         <SheetHeader className="flex-row flex-wrap items-center gap-2 border-b border-border">
-          <SheetTitle data-slot="bowrain-preview-title">
+          <SheetTitle data-slot="venue-preview-title">
             {t("Preview", "the Bowrain preview's title")}
           </SheetTitle>
-          <Badge variant="outline" data-slot="bowrain-preview-source" data-source={source}>
-            {source === "bowrain"
+          <Badge variant="outline" data-slot="venue-preview-source" data-source={source}>
+            {source === "venue"
               ? t("As Bowrain shows it", "the Bowrain preview's source label")
               : t("As this Mac shows it", "the Bowrain preview's source label")}
           </Badge>
           {signedOut && serverURL && (
             <>
-              <Badge variant="outline" data-slot="bowrain-preview-signed-out">
+              <Badge variant="outline" data-slot="venue-preview-signed-out">
                 {t("Not signed in to {server}", "a preview refusal", {
                   server: serverHost(serverURL),
                 })}
@@ -195,10 +195,10 @@ function PreviewBody({
       className="flex min-h-0 flex-1 flex-col gap-0"
     >
       <TabsList variant="line" className="shrink-0 px-4">
-        <TabsTrigger value="overview" data-slot="bowrain-preview-tab-overview">
+        <TabsTrigger value="overview" data-slot="venue-preview-tab-overview">
           Overview
         </TabsTrigger>
-        <TabsTrigger value="rules" data-slot="bowrain-preview-tab-rules">
+        <TabsTrigger value="rules" data-slot="venue-preview-tab-rules">
           Rules
         </TabsTrigger>
       </TabsList>
@@ -254,7 +254,7 @@ function SignInCommand({ serverURL }: { serverURL?: string }) {
       <span className="text-xs font-medium">{t("Sign in")}</span>
       <Badge
         variant="outline"
-        data-slot="bowrain-preview-sign-in"
+        data-slot="venue-preview-sign-in"
         translate="no"
         className="font-mono text-[11px] font-normal text-muted-foreground"
       >
@@ -297,7 +297,7 @@ function RefusalBody({
           href={projectURL}
           target="_blank"
           rel="noopener noreferrer"
-          data-slot="bowrain-preview-open"
+          data-slot="venue-preview-open"
         >
           Open Bowrain
           <ExternalLink size={13} aria-hidden />
@@ -306,7 +306,7 @@ function RefusalBody({
     );
   }
   return (
-    <div data-slot="bowrain-preview-refusal" role="alert" className="p-6">
+    <div data-slot="venue-preview-refusal" role="alert" className="p-6">
       {onBack && (
         <Button size="sm" variant="ghost" className="mb-3" onClick={onBack}>
           <ArrowLeft size={13} aria-hidden />

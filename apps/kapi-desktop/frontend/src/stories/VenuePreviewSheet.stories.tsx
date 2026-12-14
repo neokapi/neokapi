@@ -7,7 +7,7 @@ import {
   MAP_PENDING,
   READER_WITH_FIXES,
 } from "@neokapi/project-screens/fixtures";
-import { BowrainPreviewSheet } from "../components/BowrainPreviewSheet";
+import { VenuePreviewSheet } from "../components/VenuePreviewSheet";
 import { PreviewRefusalError } from "../lib/previewPort";
 import type { PreviewRefusal } from "../types/api";
 
@@ -24,9 +24,9 @@ const FERNWELL_LOCAL: ProjectScreensPort = {
  * Bowrain project page draws them, read from this Mac, with no Keep, Fix or
  * check action.
  */
-const meta: Meta<typeof BowrainPreviewSheet> = {
-  title: "Components/BowrainPreviewSheet",
-  component: BowrainPreviewSheet,
+const meta: Meta<typeof VenuePreviewSheet> = {
+  title: "Components/VenuePreviewSheet",
+  component: VenuePreviewSheet,
   args: {
     open: true,
     onOpenChange: fn(),
@@ -36,7 +36,7 @@ const meta: Meta<typeof BowrainPreviewSheet> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof BowrainPreviewSheet>;
+type Story = StoryObj<typeof VenuePreviewSheet>;
 
 /** The Overview tab: the counts, the suggestions and the files. */
 export const MapTab: Story = {
@@ -98,7 +98,7 @@ function refusing(refusal: PreviewRefusal): ProjectScreensPort {
 }
 
 const CONNECTED = {
-  source: "bowrain" as const,
+  source: "venue" as const,
   serverURL: "https://app.bowrain.cloud",
   projectURL: "https://app.bowrain.cloud/acme/help",
 };

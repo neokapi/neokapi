@@ -18,8 +18,8 @@ import {
   remotePreviewPort,
 } from "../lib/previewPort";
 import { api } from "../hooks/useApi";
-import type { BowrainPreviewAnswer, BowrainPreviewPart } from "../types/api";
-import { BOWRAIN_SIGNED_IN_VIEW, BOWRAIN_VIEW, LOCAL_VIEW } from "../stories/fixtures/sharing";
+import type { VenuePreviewAnswer, VenuePreviewPart } from "../types/api";
+import { VENUE_SIGNED_IN_VIEW, VENUE_VIEW, LOCAL_VIEW } from "../stories/fixtures/sharing";
 
 /** The Fernwell fixtures through the preview's four reads. */
 function fernwellPort(): ProjectScreensPort {
@@ -136,8 +136,8 @@ describe("the local preview port", () => {
 
   it("previews this Mac unless the recipe names a server a sign-in names", () => {
     expect(previewSource(LOCAL_VIEW)).toBe("local");
-    expect(previewSource(BOWRAIN_VIEW)).toBe("local");
-    expect(previewSource(BOWRAIN_SIGNED_IN_VIEW)).toBe("bowrain");
+    expect(previewSource(VENUE_VIEW)).toBe("local");
+    expect(previewSource(VENUE_SIGNED_IN_VIEW)).toBe("venue");
     expect(previewSource({ ...LOCAL_VIEW, signed_in: true })).toBe("local");
     expect(previewSource(null)).toBe("local");
   });
@@ -155,7 +155,7 @@ describe("the local preview port", () => {
 });
 
 /** The server's answers to the four reads, the Fernwell fixtures. */
-function serverAnswers(part: BowrainPreviewPart): BowrainPreviewAnswer {
+function serverAnswers(part: VenuePreviewPart): VenuePreviewAnswer {
   switch (part) {
     case "overview":
       return { overview: MAP_PENDING };
@@ -169,9 +169,9 @@ function serverAnswers(part: BowrainPreviewPart): BowrainPreviewAnswer {
 }
 
 describe("the remote preview port", () => {
-  it("reads through BowrainPreview, opening a file by the item name the Overview carries", async () => {
+  it("reads through VenuePreview, opening a file by the item name the Overview carries", async () => {
     const preview = vi
-      .spyOn(api, "bowrainPreview")
+      .spyOn(api, "venuePreview")
       .mockImplementation(async (_tab, part) => serverAnswers(part));
     const port = remotePreviewPort("t9", "Mira Holt");
     await expect(port.overviewSummary()).resolves.toBe(MAP_PENDING);
@@ -202,7 +202,7 @@ describe("the remote preview port", () => {
 
   it("reads the Overview first for a file opened before any Overview read returned", async () => {
     const preview = vi
-      .spyOn(api, "bowrainPreview")
+      .spyOn(api, "venuePreview")
       .mockImplementation(async (_tab, part) => serverAnswers(part));
     await expect(remotePreviewPort("t9").readerFile("docs/billing.md")).resolves.toBe(
       READER_WITH_FIXES,
@@ -215,7 +215,7 @@ describe("the remote preview port", () => {
   });
 
   it("rejects a refused read with the refusal as it came", async () => {
-    vi.spyOn(api, "bowrainPreview").mockResolvedValue({
+    vi.spyOn(api, "venuePreview").mockResolvedValue({
       refusal: { status: 403, message: "insufficient project permissions", action: "open" },
     });
     const read = remotePreviewPort("t9").overviewSummary();
@@ -229,7 +229,7 @@ describe("the remote preview port", () => {
 
 describe("the connected preview", () => {
   /** Open Preview on the connected Share page, with no port given. */
-  async function openConnected(view = BOWRAIN_SIGNED_IN_VIEW) {
+  async function openConnected(view = VENUE_SIGNED_IN_VIEW) {
     render(<SharePanel tabID="t1" projectName="Fernwell" view={view} />);
     await userEvent.click(screen.getByRole("button", { name: "Preview" }));
     return screen.findByRole("dialog");
@@ -237,7 +237,7 @@ describe("the connected preview", () => {
 
   it("reads the server, says so, and names who kept each rule", async () => {
     const preview = vi
-      .spyOn(api, "bowrainPreview")
+      .spyOn(api, "venuePreview")
       .mockImplementation(async (_tab, part) => serverAnswers(part));
     const local = vi.spyOn(api, "overviewSummary");
     const sheet = await openConnected();
@@ -256,8 +256,8 @@ describe("the connected preview", () => {
   });
 
   it("draws an unnamed keeper as you when the sign-in stores no name", async () => {
-    vi.spyOn(api, "bowrainPreview").mockImplementation(async (_tab, part) => serverAnswers(part));
-    const sheet = await openConnected({ ...BOWRAIN_SIGNED_IN_VIEW, signed_in_as: undefined });
+    vi.spyOn(api, "venuePreview").mockImplementation(async (_tab, part) => serverAnswers(part));
+    const sheet = await openConnected({ ...VENUE_SIGNED_IN_VIEW, signed_in_as: undefined });
     await userEvent.click(within(sheet).getByRole("tab", { name: "Rules" }));
     const kept = await within(sheet).findByRole("region", { name: "Kept by" });
     const rows = within(kept).getAllByRole("listitem");
@@ -267,7 +267,7 @@ describe("the connected preview", () => {
   });
 
   it("draws a permission refusal in the body, in the server's words, with Open Bowrain", async () => {
-    vi.spyOn(api, "bowrainPreview").mockResolvedValue({
+    vi.spyOn(api, "venuePreview").mockResolvedValue({
       refusal: { status: 403, message: "insufficient project permissions", action: "open" },
     });
     const sheet = await openConnected();
@@ -283,14 +283,14 @@ describe("the connected preview", () => {
   });
 
   it("draws a sign-in the server does not take with the command that signs in", async () => {
-    vi.spyOn(api, "bowrainPreview").mockResolvedValue({
+    vi.spyOn(api, "venuePreview").mockResolvedValue({
       refusal: { status: 401, message: "invalid token", action: "sign_in" },
     });
     const sheet = await openConnected();
     const body = await within(sheet).findByRole("alert");
     expect(body).toHaveTextContent("invalid token");
     expect(body).toHaveTextContent("Sign in");
-    expect(body.querySelector("[data-slot='bowrain-preview-sign-in']")).toHaveTextContent(
+    expect(body.querySelector("[data-slot='venue-preview-sign-in']")).toHaveTextContent(
       "kapi auth login --server https://app.bowrain.cloud",
     );
     expect(within(body).queryByRole("link", { name: /Open Bowrain/ })).toBeNull();
@@ -298,7 +298,7 @@ describe("the connected preview", () => {
   });
 
   it("names the server when this Mac holds no sign-in for it", async () => {
-    vi.spyOn(api, "bowrainPreview").mockResolvedValue({
+    vi.spyOn(api, "venuePreview").mockResolvedValue({
       refusal: { status: 0, action: "sign_in" },
     });
     const sheet = await openConnected();
@@ -309,7 +309,7 @@ describe("the connected preview", () => {
   });
 
   it("draws a Reader refusal in place of the file, with Back to the Overview", async () => {
-    vi.spyOn(api, "bowrainPreview").mockImplementation(async (_tab, part) =>
+    vi.spyOn(api, "venuePreview").mockImplementation(async (_tab, part) =>
       part === "reader"
         ? { refusal: { status: 404, message: "no such item", action: "open" } }
         : serverAnswers(part),
@@ -329,12 +329,12 @@ describe("the connected preview", () => {
   });
 
   it("previews a connected project with no sign-in from this Mac, naming the server", async () => {
-    const preview = vi.spyOn(api, "bowrainPreview");
+    const preview = vi.spyOn(api, "venuePreview");
     render(
       <SharePanel
         tabID="t1"
         projectName="Fernwell"
-        view={BOWRAIN_VIEW}
+        view={VENUE_VIEW}
         previewPort={fernwellPort()}
       />,
     );
@@ -342,7 +342,7 @@ describe("the connected preview", () => {
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByText("As this Mac shows it")).toBeInTheDocument();
     expect(within(sheet).getByText("Not signed in to app.bowrain.cloud")).toBeInTheDocument();
-    expect(sheet.querySelector("[data-slot='bowrain-preview-sign-in']")).toHaveTextContent(
+    expect(sheet.querySelector("[data-slot='venue-preview-sign-in']")).toHaveTextContent(
       "kapi auth login --server https://app.bowrain.cloud",
     );
     await within(sheet).findByRole("heading", { name: "Fernwell" });
@@ -351,7 +351,7 @@ describe("the connected preview", () => {
   });
 
   it("names no server on a signed-in preview", async () => {
-    vi.spyOn(api, "bowrainPreview").mockImplementation(async (_tab, part) => serverAnswers(part));
+    vi.spyOn(api, "venuePreview").mockImplementation(async (_tab, part) => serverAnswers(part));
     const sheet = await openConnected();
     expect(within(sheet).queryByText(/^Not signed in/)).toBeNull();
     vi.restoreAllMocks();
