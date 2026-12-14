@@ -248,6 +248,15 @@ func TestSegmentCarriesTheSubject(t *testing.T) {
 	require.Len(t, back, 2)
 	assert.Equal(t, "d_1@de", back[0].Subject)
 	assert.Empty(t, back[1].Subject)
+
+	// A reader keyed otherwise is told both keys, so the caller can say
+	// which one the checkout must answer to.
+	_, err = workspace.DecodeSegment(data, "at_abcdefghijklmnop")
+	var foreign *workspace.ForeignProjectError
+	require.ErrorAs(t, err, &foreign)
+	assert.Equal(t, workspace.ProjectKey("prj_a"), foreign.Segment)
+	assert.Equal(t, workspace.ProjectKey("at_abcdefghijklmnop"), foreign.Project)
+	assert.Equal(t, 1, foreign.Line)
 }
 
 // A key derived from a checkout is told from a key a recipe states.

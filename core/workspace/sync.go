@@ -415,6 +415,19 @@ func EncodeSegment(ops []Op) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// ForeignProjectError is DecodeSegment's answer to a segment that holds an
+// operation of another project: the remote records its context under one key
+// (Segment) and the reader under another (Project).
+type ForeignProjectError struct {
+	Line    int
+	Segment ProjectKey
+	Project ProjectKey
+}
+
+func (e *ForeignProjectError) Error() string {
+	return fmt.Sprintf("line %d: an operation of project %q, not %q", e.Line, e.Segment, e.Project)
+}
+
 // DecodeSegment reads a segment file back into operations, refusing one that
 // holds anything but operations of the project named.
 func DecodeSegment(data []byte, project ProjectKey) ([]Op, error) {
@@ -431,7 +444,7 @@ func DecodeSegment(data []byte, project ProjectKey) ([]Op, error) {
 			return nil, fmt.Errorf("line %d: not an operation", n+1)
 		}
 		if ProjectKey(line.Project) != project {
-			return nil, fmt.Errorf("line %d: an operation of project %q, not %q", n+1, line.Project, project)
+			return nil, &ForeignProjectError{Line: n + 1, Segment: ProjectKey(line.Project), Project: project}
 		}
 		at, err := time.Parse(time.RFC3339Nano, line.At)
 		if err != nil {

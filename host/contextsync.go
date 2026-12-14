@@ -494,9 +494,12 @@ func (a *App) SyncProjectContextWith(ctx context.Context, projectPath string, re
 
 // syncError explains a failed pull or push and gives it its exit code.
 func syncError(err error, verb string, queued int) error {
+	var foreign *workspace.ForeignProjectError
 	switch {
 	case err == nil:
 		return nil
+	case errors.As(err, &foreign):
+		return fmt.Errorf("%w\n%s", err, foreignProjectHint(foreign))
 	case errors.Is(err, workspace.ErrRemoteUnreachable):
 		return WithExitCode(ExitUnreachable, fmt.Errorf(
 			"%w\nNothing changed here at the %s. %s to be shared; run `kapi context sync` again when the backend is reachable",
@@ -506,6 +509,19 @@ func syncError(err error, verb string, queued int) error {
 			"That happens when two machines share one kapi data directory; give each machine its own", err)
 	}
 	return err
+}
+
+// foreignProjectHint says how a checkout comes to answer to the project its
+// backend holds, when the backend records the project's context under another
+// key than the checkout: the recipe's id:, or with none its name.
+func foreignProjectHint(e *workspace.ForeignProjectError) string {
+	if strings.HasPrefix(string(e.Segment), project.IDPrefix) {
+		return fmt.Sprintf("The server project records its context under %s, and this checkout under %s, which is "+
+			"the id: in kapi.yaml or, when kapi.yaml has none, its name. Set `id: %s` in kapi.yaml and run the command again",
+			e.Segment, e.Project, e.Segment)
+	}
+	return fmt.Sprintf("The server project records its context under the name %q, and this checkout under %s. "+
+		"Set `name: %s` in kapi.yaml, remove any id: there, and run the command again", e.Segment, e.Project, e.Segment)
 }
 
 // ContextSyncStatus reports how far apart this machine and the project's
