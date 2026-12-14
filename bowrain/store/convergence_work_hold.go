@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -109,6 +111,24 @@ func (s *ConvergenceRunStore) HeldStreams(ctx context.Context, reasons []string,
 		out = append(out, h)
 	}
 	return out, rows.Err()
+}
+
+// StreamHoldReason returns the reason the project's stream holds work for,
+// or "" when it holds none. Of several reasons it returns the one held
+// longest.
+func (s *ConvergenceRunStore) StreamHoldReason(ctx context.Context, projectID, stream string) (string, error) {
+	var reason string
+	err := s.db.QueryRowContext(ctx, `SELECT hold_reason FROM convergence_work
+		 WHERE project_id = $1 AND stream = $2 AND state = $3
+		 ORDER BY updated_at, item, locale LIMIT 1`,
+		projectID, RunStream(stream), WorkHeld).Scan(&reason)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("stream hold reason: %w", err)
+	}
+	return reason, nil
 }
 
 // ReleaseHeld moves the stream's rows held for one of the reasons back to

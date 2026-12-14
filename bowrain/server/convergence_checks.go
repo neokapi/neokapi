@@ -92,9 +92,8 @@ func (c *derivePointChecks) checks(ctx context.Context, item string, loc model.L
 }
 
 // recheckFailures returns the items and languages a derive found failing the
-// checks whose rows in the view are check marks: a mark of the item in the
-// language, or of the item in every language. failing counts the failing
-// blocks by language and item.
+// checks whose rows in the view are check marks (checkMarked). failing counts
+// the failing blocks by language and item.
 func (vw *viewWork) recheckFailures(failing map[string]map[string]int) []bstore.WorkRow {
 	if vw == nil {
 		return nil
@@ -107,11 +106,7 @@ func (vw *viewWork) recheckFailures(failing map[string]map[string]int) []bstore.
 			if n == 0 || item == "" {
 				continue
 			}
-			if r, ok := vw.rows[workKey{item, locale}]; ok && r.Kind == bstore.WorkCheck {
-				out = append(out, bstore.WorkRow{Item: item, Locale: locale})
-				continue
-			}
-			if r, ok := vw.rows[workKey{item, ""}]; ok && r.Kind == bstore.WorkCheck {
+			if vw.checkMarked(item, locale) {
 				out = append(out, bstore.WorkRow{Item: item, Locale: locale})
 			}
 		}
@@ -123,6 +118,18 @@ func (vw *viewWork) recheckFailures(failing map[string]map[string]int) []bstore.
 		return cmp.Compare(a.Locale, b.Locale)
 	})
 	return out
+}
+
+// checkMarked reports whether a check mark in the view covers the item in the
+// language: a mark of the item or of the whole stream, in the language or in
+// every language. The caller holds vw.mu.
+func (vw *viewWork) checkMarked(item, locale string) bool {
+	for _, k := range [...]workKey{{item, locale}, {item, ""}, {"", locale}, {"", ""}} {
+		if r, ok := vw.rows[k]; ok && r.Kind == bstore.WorkCheck {
+			return true
+		}
+	}
+	return false
 }
 
 // markRecheckFailures turns the check marks a derive found failing into draft

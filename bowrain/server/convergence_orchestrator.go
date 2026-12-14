@@ -243,6 +243,15 @@ func (s *Server) subscribeConvergeOnPush() {
 			// A terms change marks the items it reaches for a recheck
 			// (convergence_context.go).
 			return s.markTermsReach(ev)
+		case platev.EventSourceReviewCompleted, platev.EventSourceApprovalAccepted:
+			// Settled source releases the work held on it
+			// (convergence_holds.go).
+			return s.releaseSourceHolds(ev)
+		}
+		if changesVoice(ev) {
+			// A voice, rule or decision change marks the workspace's
+			// streams for a recheck (convergence_voice.go).
+			return s.markVoiceReach(ev)
 		}
 		return nil
 	})
@@ -628,6 +637,9 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// So the stall sentinel is matched before the generic failed branch.
 	run.StallReason = convergence.StallNone
 	var stall *stallError
+	// heldElsewhere says the view parked on work the stream held before it,
+	// which that hold's own source review tasks already answer.
+	heldElsewhere := false
 	switch {
 	case ctx.Err() != nil:
 		run.State = bstore.ConvergenceRunCanceled
@@ -663,6 +675,17 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		}
 	default:
 		run.State = bstore.ConvergenceRunConverged
+		// A view of some items does not see the work the stream holds for
+		// a gate, so the stream has not converged while any is held: the
+		// view parks with the hold's reason, and its release starts the
+		// stream's next run.
+		if !wholeOrNil(vw) {
+			if reason := o.streamHoldReason(context.WithoutCancel(ctx), run.ProjectID, run.Stream); reason != "" {
+				run.State = bstore.ConvergenceRunParked
+				run.StallReason = reason
+				heldElsewhere = true
+			}
+		}
 	}
 
 	// Record the terminal outcome for the core product loop. run.State is a
@@ -702,7 +725,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// so the user has a clear next action ("settle your source first") instead
 	// of a silent hold. Only for the source-not-ready reason; other parks route
 	// to the translation review queue below.
-	if run.State == bstore.ConvergenceRunParked && run.StallReason == convergence.StallSourceNotReady {
+	if run.State == bstore.ConvergenceRunParked && run.StallReason == convergence.StallSourceNotReady && !heldElsewhere {
 		o.createSourceReviewTasks(context.WithoutCancel(ctx), run)
 	}
 
@@ -1290,11 +1313,16 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 		// An item that needs a person in this language gets no job.
 		itemNames = o.withoutNeedsPerson(ctx, projectID, stream, locale, itemNames)
-		// A view of some items drafts those of them its last derive found
-		// owing work: an item whose recheck passed gets no job.
+		// A view drafts the items its last derive found owing work, of the
+		// items it covers: an item whose recheck passed gets no job. A whole
+		// view whose derive found owed work no item names drafts every item.
 		if vw := viewWorkFrom(ctx); !wholeOrNil(vw) {
 			itemNames = slices.DeleteFunc(itemNames, func(name string) bool {
 				return !vw.covers(name, locale) || !vw.owes(name, locale)
+			})
+		} else if vw != nil && vw.namesOwed() {
+			itemNames = slices.DeleteFunc(itemNames, func(name string) bool {
+				return !vw.owes(name, locale)
 			})
 		}
 		if len(itemNames) == 0 {
@@ -1302,18 +1330,23 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 
 		// Source-first convergence: before spawning translation jobs, drop
-		// any item whose source blocks are ALL below the translate_after level, those hold on
-		// source rather than translating an unsettled source. A partially-ready
-		// item stays (the worker translates only its ready blocks). When the
-		// whole locale has nothing producible AND some source is held, terminate
-		// with source_not_ready so the run parks on source review instead of
-		// spinning, no AI spend, no discarded work.
-		producible, blockedItems, gErr := o.gateItemsBySource(ctx, projectID, stream, itemNames)
+		// any item whose source blocks are all below the translate_after
+		// level. Those are held in the needs-work set with source_not_ready
+		// rather than translating an unsettled source, until a completed
+		// source review releases them or a mark of the item (a push of its
+		// source) returns them to needs_work. A partially-ready item stays
+		// (the worker translates only its ready blocks). When the whole
+		// locale has nothing producible and some source is held, the run
+		// parks on source review instead of spinning.
+		producible, blocked, gErr := o.gateItemsBySource(ctx, projectID, stream, itemNames)
 		if gErr != nil {
 			return convergence.PassProduction{}, gErr
 		}
+		if len(blocked) > 0 {
+			o.holdWork(ctx, projectID, stream, locale, blocked, convergence.StallSourceNotReady)
+		}
 		if len(producible) == 0 {
-			if blockedItems > 0 {
+			if len(blocked) > 0 {
 				return convergence.PassProduction{}, errStallSourceNotReady
 			}
 			return convergence.PassProduction{}, nil // nothing to do (already covered), not a hold

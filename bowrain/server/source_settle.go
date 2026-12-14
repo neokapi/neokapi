@@ -209,22 +209,20 @@ func (o *convergenceOrchestrator) settleBatch(
 }
 
 // gateItemsBySource partitions the items of one stream of a project by the
-// translate_after level: an
-// item is producible when at least one of its translatable source blocks clears
-// the gate; an item whose blocks are ALL below the gate is held on source. It
-// returns the producible item names (order preserved) and how many named items
-// were fully held. At `translate_after: none` every item is
-// producible and none is held, so the caller behaves exactly as before
-// source-first.
-func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, projectID, stream string, itemNames []string) (producible []string, blockedItems int, err error) {
+// translate_after level. An item is producible when at least one of its
+// translatable source blocks clears the gate; an item whose blocks are all
+// below the gate is held on source. It returns the producible and the held
+// item names, in the order given. At `translate_after: none` every item is
+// producible and none is held.
+func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, projectID, stream string, itemNames []string) (producible, blocked []string, err error) {
 	s := o.server
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
-		return nil, 0, fmt.Errorf("load project: %w", err)
+		return nil, nil, fmt.Errorf("load project: %w", err)
 	}
 	gate := translateAfterFor(proj)
 	if gate == model.TranslateAfterNone {
-		return itemNames, 0, nil // opt-out: translate everything
+		return itemNames, nil, nil // opt-out: translate everything
 	}
 
 	// Per-item readiness: does the item have any translatable source block whose
@@ -258,7 +256,7 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 	}
 	for _, q := range queries {
 		if err := platstore.EachBlockBatch(ctx, s.ContentStore, q, 0, visit); err != nil {
-			return nil, 0, fmt.Errorf("load blocks for gate: %w", err)
+			return nil, nil, fmt.Errorf("load blocks for gate: %w", err)
 		}
 	}
 	for _, name := range itemNames {
@@ -268,10 +266,10 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 		case readyItem[name]:
 			producible = append(producible, name)
 		default:
-			blockedItems++
+			blocked = append(blocked, name)
 		}
 	}
-	return producible, blockedItems, nil
+	return producible, blocked, nil
 }
 
 // settleBlockStatus runs the provider-free source checks over one block through

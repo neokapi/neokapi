@@ -211,6 +211,14 @@ func (vw *viewWork) owes(item, locale string) bool {
 	return !vw.derived || vw.owed[locale][item]
 }
 
+// namesOwed reports whether the view's last derive named every item it found
+// owing work, so owes answers for each item.
+func (vw *viewWork) namesOwed() bool {
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	return vw.derived && !vw.unnamed
+}
+
 // derivedAs records a derive's answer: the languages it answered for, whether
 // those are all the project's, the items it found owing work by language, and
 // whether it found owed work no item names.

@@ -38,10 +38,19 @@ func TestConvergenceWork_Holds(t *testing.T) {
 
 			// A push marks a.json; the run reads it and its production is
 			// refused on credits for a.json and b.json in French.
+			holdReason := func(project, stream string) string {
+				t.Helper()
+				r, err := rs.StreamHoldReason(ctx, project, stream)
+				require.NoError(t, err)
+				return r
+			}
 			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "a.json", Kind: store.WorkDraft, Source: true}}))
 			readWork(t, rs, "proj-1", "main")
+			assert.Empty(t, holdReason("proj-1", "main"), "a stream that holds nothing has no hold reason")
 			require.NoError(t, rs.HoldWork(ctx, "proj-1", "main", "fr", []string{"a.json", "b.json"}, "needs_credits"))
 			assert.Equal(t, map[string][][2]string{"needs_credits": {{"a.json", "fr"}, {"b.json", "fr"}}}, held("proj-1", "main"))
+			assert.Equal(t, "needs_credits", holdReason("proj-1", "main"))
+			assert.Empty(t, holdReason("proj-2", "main"), "another project's hold is its own")
 			assert.Empty(t, unread("proj-1"), "held work starts no run")
 			clearRead(t, rs, "proj-1", "main")
 			assert.Len(t, held("proj-1", "main")["needs_credits"], 2, "a run's clear keeps held work")
