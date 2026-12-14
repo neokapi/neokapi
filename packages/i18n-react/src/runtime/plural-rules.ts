@@ -9,8 +9,10 @@
  */
 
 import {
+  CARDINAL_CATEGORIES,
   CARDINAL_LOCALES,
   CARDINAL_RULES,
+  ORDINAL_CATEGORIES,
   ORDINAL_LOCALES,
   ORDINAL_RULES,
 } from "./plural-rules.data.ts";
@@ -45,18 +47,29 @@ let cardinal: Map<string, number> | undefined;
 let ordinal: Map<string, number> | undefined;
 
 /**
- * The rule for `locale`: the whole tag when CLDR has rules for it (`pt-PT`),
- * then its language (`nb-NO` → `nb`), then English, which is also what
- * `Intl.PluralRules` answers for a locale it does not know.
+ * The index of the rule for `locale`: the whole tag when CLDR has rules for it
+ * (`pt-PT`), then its language (`nb-NO` → `nb`), then English, which is also
+ * what `Intl.PluralRules` answers for a locale it does not know.
  */
-function ruleFor(locale: string, isOrdinal: boolean): PluralRule {
+function ruleIndex(locale: string, isOrdinal: boolean): number {
   const table = isOrdinal
     ? (ordinal ??= index(ORDINAL_LOCALES))
     : (cardinal ??= index(CARDINAL_LOCALES));
-  const rules = isOrdinal ? ORDINAL_RULES : CARDINAL_RULES;
   const tag = locale.replace(/_/g, "-").toLowerCase();
-  const found = table.get(tag) ?? table.get(tag.split("-")[0]) ?? table.get("en");
-  return rules[found ?? 0];
+  return table.get(tag) ?? table.get(tag.split("-")[0]) ?? table.get("en") ?? 0;
+}
+
+function ruleFor(locale: string, isOrdinal: boolean): PluralRule {
+  return (isOrdinal ? ORDINAL_RULES : CARDINAL_RULES)[ruleIndex(locale, isOrdinal)];
+}
+
+/**
+ * The CLDR plural categories `locale` uses, in CLDR order, "other" last: the
+ * forms a translation into the language writes.
+ */
+export function cldrPluralCategories(locale: string, isOrdinal = false): PluralCategory[] {
+  const lists = isOrdinal ? ORDINAL_CATEGORIES : CARDINAL_CATEGORIES;
+  return lists[ruleIndex(locale, isOrdinal)].split(" ") as PluralCategory[];
 }
 
 /** The CLDR plural category of `n` in `locale`. */

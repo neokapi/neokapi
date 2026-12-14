@@ -738,7 +738,19 @@ export function t(
 
 // ─── Plural / Select authoring components ────────────────────
 
-export { Plural, Select, Case, Zero, One, Two, Few, Many, Other, pluralKeyFor } from "./plural.tsx";
+export {
+  Plural,
+  Select,
+  Case,
+  Zero,
+  One,
+  Two,
+  Few,
+  Many,
+  Other,
+  pluralKeyFor,
+  pluralKeysFor,
+} from "./plural.tsx";
 
 // ─── Locale choice and bundle validation ─────────────────────
 

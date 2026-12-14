@@ -27,6 +27,7 @@ import { Children, isValidElement } from "react";
 
 import { pluralCategory } from "./icu.ts";
 import { activeLocale } from "./locale.ts";
+import { cldrPluralCategories } from "./plural-rules.ts";
 
 // ─── Plural ──────────────────────────────────────────────────
 
@@ -162,6 +163,16 @@ function componentDisplayName(el: ReactElement): string | undefined {
  */
 export function pluralKeyFor(n: number, locale?: string): PluralFormKey {
   return pluralCategory(n, locale ?? inferLocale()) as PluralFormKey;
+}
+
+/**
+ * The plural forms `locale` distinguishes, in CLDR order with "other" last:
+ * the forms `pluralKeyFor` can answer for it, and the ones a translation into
+ * the language writes. English has `one` and `other`; Polish adds `few` and
+ * `many`.
+ */
+export function pluralKeysFor(locale?: string): PluralFormKey[] {
+  return cldrPluralCategories(locale ?? inferLocale());
 }
 
 /**

@@ -101,6 +101,16 @@ const cardinal = compileTable(plurals, "plurals-type-cardinal");
 const ordinal = compileTable(ordinals, "plurals-type-ordinal");
 
 const params = "(n, i, v, w, f, t, e)";
+// The categories a rule can answer, in CLDR order: "one few many other". The
+// body names each category it can return as a string literal.
+function categoryList(table) {
+  return table.bodies
+    .map((body) => {
+      const used = [...ORDER, "other"].filter((c) => body.includes(`"${c}"`));
+      return `  "${used.join(" ")}",`;
+    })
+    .join("\n");
+}
 function rulesList(table) {
   return table.bodies
     .map((body) => {
@@ -129,11 +139,19 @@ export const CARDINAL_RULES: readonly PluralRule[] = [
 ${rulesList(cardinal)}
 ];
 
+export const CARDINAL_CATEGORIES: readonly string[] = [
+${categoryList(cardinal)}
+];
+
 export const CARDINAL_LOCALES =
   "${localeList(cardinal)}";
 
 export const ORDINAL_RULES: readonly PluralRule[] = [
 ${rulesList(ordinal)}
+];
+
+export const ORDINAL_CATEGORIES: readonly string[] = [
+${categoryList(ordinal)}
 ];
 
 export const ORDINAL_LOCALES =
