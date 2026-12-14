@@ -39,8 +39,8 @@ func (s *ConvergenceRunStore) ListPausedRuns(ctx context.Context, limit int) ([]
 
 // ResumePausedRun moves a paused run back to running, owned by owner, and
 // reports whether this call moved it. It returns ErrActiveRunExists when
-// another run of the project is running, which the one-run guard allows to
-// hold only one at a time.
+// another run of the project's stream is running, which the one-run guard
+// allows to hold only one at a time.
 func (s *ConvergenceRunStore) ResumePausedRun(ctx context.Context, runID, owner string, at time.Time) (bool, error) {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE convergence_runs
@@ -49,10 +49,10 @@ func (s *ConvergenceRunStore) ResumePausedRun(ctx context.Context, runID, owner 
 		 WHERE id = $4 AND state = $5`,
 		ConvergenceRunRunning, owner, heartbeatText(at), runID, ConvergenceRunPaused)
 	if err != nil {
-		var projectID string
+		var projectID, stream string
 		if qerr := s.db.QueryRowContext(ctx,
-			`SELECT project_id FROM convergence_runs WHERE id = $1`, runID).Scan(&projectID); qerr == nil {
-			if active, aerr := s.ActiveRun(ctx, projectID); aerr == nil && active != nil {
+			`SELECT project_id, stream FROM convergence_runs WHERE id = $1`, runID).Scan(&projectID, &stream); qerr == nil {
+			if active, aerr := s.ActiveRun(ctx, projectID, stream); aerr == nil && active != nil {
 				return false, ErrActiveRunExists
 			}
 		}

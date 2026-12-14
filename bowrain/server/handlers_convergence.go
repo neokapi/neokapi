@@ -18,8 +18,10 @@ import (
 // client (host/venue/client.ConvergenceRun) decodes. It renames the stored
 // `standing` to `locales` and carries RFC3339 timestamps.
 type convergenceRunView struct {
-	ID            string                             `json:"id"`
-	ProjectID     string                             `json:"project_id"`
+	ID        string `json:"id"`
+	ProjectID string `json:"project_id"`
+	// Stream is the stream the run converges; each stream has its own run.
+	Stream        string                             `json:"stream"`
 	Trigger       string                             `json:"trigger"`
 	State         string                             `json:"state"`
 	Passes        int                                `json:"passes"`
@@ -51,6 +53,7 @@ func toConvergenceRunView(r *bstore.ConvergenceRun) convergenceRunView {
 	v := convergenceRunView{
 		ID:              r.ID,
 		ProjectID:       r.ProjectID,
+		Stream:          bstore.RunStream(r.Stream),
 		Trigger:         r.Trigger,
 		State:           r.State,
 		Passes:          r.Passes,

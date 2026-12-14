@@ -110,7 +110,7 @@ func TestOrchestrator_DrivePausesOnAIOutage(t *testing.T) {
 	assert.Equal(t, 1, got.Passes)
 	assert.Equal(t, int32(1), produces.Load(), "no second pass on the outage")
 
-	active, err := runStore.ActiveRun(ctx, "proj-1")
+	active, err := runStore.ActiveRun(ctx, "proj-1", "main")
 	require.NoError(t, err)
 	assert.Nil(t, active, "a paused run holds no project's one-run guard")
 }

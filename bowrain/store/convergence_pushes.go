@@ -6,22 +6,14 @@ import (
 	"fmt"
 )
 
-// Pushes a run has derived from. A push to an on-push project records itself
-// (RecordPush) before it starts a run. When a run of the project is already
-// running, the push joins it and starts nothing, so the run must see what the
-// push brought. Each derive of a run first marks the pushes recorded so far as
-// derived (MarkPushesDerived): a push records itself only after its content
-// has landed, so the derive that follows reads that content. When a run has
-// ended, a stream whose pushes are ahead of what was derived received a push
-// that no run read (StreamsWithUnderivedPushes), and a follow-up run starts
-// for it.
+// Pushes a run has derived from. A push records itself (RecordPush) after its
+// content lands, and each derive marks the recorded pushes derived
+// (MarkPushesDerived). When a run ends, a stream with more pushes than derives
+// gets a follow-up run (StreamsWithUnderivedPushes).
 //
-// A run failed because no process drives it any more (FailExpiredRuns,
-// FailOwnedRuns) died between reading pushes and finishing what it derived
-// from them. Its stream's pushes count as unread again (releasePushReads), so
-// a follow-up run derives them.
-//
-// The counters are compared with each other only, so no clock is involved.
+// A run failed because no process drives it (FailExpiredRuns, FailOwnedRuns)
+// releases its reads (releasePushReads), so a follow-up derives them. The
+// counters are compared with each other only, so no clock is involved.
 
 // RecordPush counts one completed push to the project's stream.
 func (s *ConvergenceRunStore) RecordPush(ctx context.Context, projectID, stream string) error {
@@ -78,13 +70,14 @@ func releasePushReads(ctx context.Context, tx *sql.Tx, failed []*ConvergenceRun)
 }
 
 // ProjectsAwaitingAFollowUp returns the projects with a stream whose pushes no
-// run has derived and no running run: their last run ended in a way that
-// started no follow-up, such as the server stopping while it ran.
+// run has derived and that has no running run: the stream's last run ended in
+// a way that started no follow-up, such as the server stopping while it ran.
 func (s *ConvergenceRunStore) ProjectsAwaitingAFollowUp(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT DISTINCT p.project_id FROM convergence_pushes p
 		 WHERE p.pushed > p.derived
-		   AND NOT EXISTS (SELECT 1 FROM convergence_runs r WHERE r.project_id = p.project_id AND r.state = $1)
+		   AND NOT EXISTS (SELECT 1 FROM convergence_runs r
+		                   WHERE r.project_id = p.project_id AND r.stream = p.stream AND r.state = $1)
 		 ORDER BY p.project_id LIMIT 1000`,
 		ConvergenceRunRunning)
 	if err != nil {
@@ -103,11 +96,12 @@ func (s *ConvergenceRunStore) ProjectsAwaitingAFollowUp(ctx context.Context) ([]
 }
 
 // StreamsWithUnderivedPushes returns the project's streams that received a
-// push after the last derive of any run on them. A project has a handful of
-// streams at most.
+// push after the last derive of any run on them, main first. A project has a
+// handful of streams at most.
 func (s *ConvergenceRunStore) StreamsWithUnderivedPushes(ctx context.Context, projectID string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT stream FROM convergence_pushes WHERE project_id = $1 AND pushed > derived ORDER BY stream LIMIT 100`,
+		`SELECT stream FROM convergence_pushes WHERE project_id = $1 AND pushed > derived
+		 ORDER BY CASE WHEN stream = 'main' THEN 0 ELSE 1 END, stream LIMIT 100`,
 		projectID)
 	if err != nil {
 		return nil, fmt.Errorf("streams with underived pushes: %w", err)
