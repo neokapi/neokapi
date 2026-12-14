@@ -241,7 +241,8 @@ func (s *ConvergenceRunStore) RenewOwnedRuns(ctx context.Context, owner string, 
 // heartbeat is older than cutoff: the process that drove it stopped renewing
 // it, so no loop drives it, and it would otherwise hold the one-run guard for
 // its project forever. Returns the runs it swept, each with its id, project and
-// stream.
+// stream. The pushes each swept run had read count as unread again
+// (releasePushReads).
 //
 // A run with no heartbeat (written before runs had owners) is judged by its
 // last_activity, and failing that by created_at. Every process sweeps on the
@@ -249,7 +250,7 @@ func (s *ConvergenceRunStore) RenewOwnedRuns(ctx context.Context, owner string, 
 // heartbeat and the cutoff both come from server process clocks; the lease is
 // long enough that clock skew between tasks does not matter.
 func (s *ConvergenceRunStore) FailExpiredRuns(ctx context.Context, reason string, cutoff time.Time) ([]*ConvergenceRun, error) {
-	rows, err := s.db.QueryContext(ctx,
+	swept, err := s.failRunsReleasingPushes(ctx, reason,
 		`UPDATE convergence_runs SET state=$1, error=$2, finished_at=$3
 		 WHERE state=$4
 		   AND COALESCE(NULLIF(heartbeat_at, ''), NULLIF(last_activity, ''), created_at) < $5
@@ -259,37 +260,66 @@ func (s *ConvergenceRunStore) FailExpiredRuns(ctx context.Context, reason string
 	if err != nil {
 		return nil, fmt.Errorf("sweep expired convergence runs: %w", err)
 	}
-	defer rows.Close()
-	var swept []*ConvergenceRun
-	for rows.Next() {
-		run := &ConvergenceRun{State: ConvergenceRunFailed, Error: reason}
-		if err := rows.Scan(&run.ID, &run.ProjectID, &run.Stream); err != nil {
-			return nil, fmt.Errorf("sweep expired convergence runs: %w", err)
-		}
-		swept = append(swept, run)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("sweep expired convergence runs: %w", err)
-	}
 	return swept, nil
 }
 
 // FailOwnedRuns marks failed, with the given reason, every running run owner
-// drives. A process calls it as it shuts down: its loops end with it, and
-// failing their runs at once frees each project's one-run guard without
-// waiting for the heartbeat to expire.
-func (s *ConvergenceRunStore) FailOwnedRuns(ctx context.Context, owner, reason string) (int64, error) {
+// drives, and returns them. A process calls it as it shuts down: its loops end
+// with it, and failing their runs at once frees each project's one-run guard
+// without waiting for the heartbeat to expire. The pushes each failed run had
+// read count as unread again (releasePushReads).
+func (s *ConvergenceRunStore) FailOwnedRuns(ctx context.Context, owner, reason string) ([]*ConvergenceRun, error) {
 	if owner == "" {
-		return 0, nil
+		return nil, nil
 	}
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE convergence_runs SET state=$1, error=$2, finished_at=$3 WHERE owner=$4 AND state=$5`,
+	failed, err := s.failRunsReleasingPushes(ctx, reason,
+		`UPDATE convergence_runs SET state=$1, error=$2, finished_at=$3 WHERE owner=$4 AND state=$5
+		 RETURNING id, project_id, stream`,
 		ConvergenceRunFailed, reason, time.Now().UTC().Format(rfc3339Nano), owner, ConvergenceRunRunning)
 	if err != nil {
-		return 0, fmt.Errorf("fail owned convergence runs: %w", err)
+		return nil, fmt.Errorf("fail owned convergence runs: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	return failed, nil
+}
+
+// failRunsReleasingPushes runs failSQL, an UPDATE of convergence_runs that
+// returns the id, project and stream of each run it fails, and releases the
+// pushes those runs had read, in one transaction: a run is never failed with
+// its reads still counted as derived.
+func (s *ConvergenceRunStore) failRunsReleasingPushes(ctx context.Context, reason, failSQL string, args ...any) ([]*ConvergenceRun, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	rows, err := tx.QueryContext(ctx, failSQL, args...)
+	if err != nil {
+		return nil, err
+	}
+	var failed []*ConvergenceRun
+	for rows.Next() {
+		run := &ConvergenceRun{State: ConvergenceRunFailed, Error: reason}
+		if err := rows.Scan(&run.ID, &run.ProjectID, &run.Stream); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		failed = append(failed, run)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := releasePushReads(ctx, tx, failed); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return failed, nil
 }
 
 // GetRun retrieves a run by ID.
