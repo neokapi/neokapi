@@ -26,7 +26,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { useReading, type Reading } from "../lib/reading";
 import { LARGE_TEXT } from "../lib/textScale";
@@ -78,7 +78,6 @@ export function InContextView({
   loadIndex,
   loadConcept,
 }: InContextViewProps) {
-  const { t } = useTranslation();
   const [reading, setReading] = useReading("translation");
   const [selected, setSelected] = useState<string>(card.blockId);
   const [approved, setApproved] = useState<ReadonlySet<string>>(new Set());
@@ -122,9 +121,11 @@ export function InContextView({
   if (ctx.isError || !ctx.data) {
     return (
       <View className="items-start gap-2 p-4">
-        <Text className="text-muted-foreground text-sm">{t("common.loadFailed")}</Text>
+        <Text className="text-muted-foreground text-sm">
+          Could not load this. Check your connection.
+        </Text>
         <Pressable accessibilityRole="button" onPress={() => void ctx.refetch()}>
-          <Text className="text-primary text-sm">{t("common.retry")}</Text>
+          <Text className="text-primary text-sm">Try again</Text>
         </Pressable>
       </View>
     );
@@ -162,7 +163,11 @@ export function InContextView({
         testID="context-kind"
         className="text-muted-foreground text-xs font-semibold tracking-wide uppercase"
       >
-        {t(`inContext.kind.${c.kind}`)}
+        {c.kind === "component"
+          ? t("Component")
+          : c.kind === "section"
+            ? t("Section")
+            : t("Around it in the file")}
       </Text>
       <Text
         testID="context-title"
@@ -181,8 +186,8 @@ export function InContextView({
         <Pressable
           testID="context-live"
           accessibilityRole="button"
-          accessibilityLabel={t("live.open")}
-          accessibilityHint={t("live.openDetail")}
+          accessibilityLabel="See it running"
+          accessibilityHint="In its Storybook, with these translations"
           onPress={() => setLive(true)}
           className="border-primary/40 bg-primary/10 mt-1 flex-row items-center gap-3 rounded-xl border px-3 py-2.5"
         >
@@ -190,9 +195,9 @@ export function InContextView({
             <Text className="text-primary-foreground text-sm">▶</Text>
           </View>
           <View className="flex-1">
-            <Text className="text-foreground text-base font-semibold">{t("live.open")}</Text>
+            <Text className="text-foreground text-base font-semibold">See it running</Text>
             <Text className="text-muted-foreground text-xs" numberOfLines={1}>
-              {t("live.openDetail")}
+              In its Storybook, with these translations
             </Text>
           </View>
           <Text className="text-muted-foreground text-xl">›</Text>
@@ -279,7 +284,10 @@ export function InContextView({
               className="bg-approve/15 mt-2 items-center rounded-xl py-3"
             >
               <Text className="text-foreground text-base font-semibold">
-                {t("inContext.approveAll", { count: waiting.length })}
+                {t(
+                  "{count, plural, one {Approve the 1 translation waiting here} other {Approve the {count, number} translations waiting here}}",
+                  { count: waiting.length },
+                )}
               </Text>
             </Pressable>
           ) : null}
@@ -291,8 +299,11 @@ export function InContextView({
 }
 
 function More() {
-  const { t } = useTranslation();
-  return <Text className="text-muted-foreground text-center text-xs">{t("inContext.more")}</Text>;
+  return (
+    <Text className="text-muted-foreground text-center text-xs">
+      More of it continues in the file
+    </Text>
+  );
 }
 
 /** The type size for a unit's role: a heading reads as a heading. */
@@ -322,7 +333,6 @@ function Unit({
   onApprove: () => void;
   onFix: () => void;
 }) {
-  const { t } = useTranslation();
   const hasTarget = unit.target.length > 0;
   const mainSide = reading === "source" || !hasTarget ? "source" : "target";
   const main = mainSide === "source" ? unit.source : unit.target;
@@ -361,7 +371,7 @@ function Unit({
       testID={`context-unit-${unit.blockId}`}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityHint={waiting ? t("inContext.waiting") : undefined}
+      accessibilityHint={waiting ? t("Waiting for review") : undefined}
       onPress={onSelect}
       className={`gap-2 rounded-xl px-3 py-2 ${focus ? "border-primary border-2" : selected ? "border-border border" : ""}`}
     >
@@ -387,7 +397,7 @@ function Unit({
             onPress={onApprove}
             className="bg-approve/15 rounded-lg px-4 py-2"
           >
-            <Text className="text-foreground text-sm font-semibold">{t("inContext.approve")}</Text>
+            <Text className="text-foreground text-sm font-semibold">Approve</Text>
           </Pressable>
           <Pressable
             testID="context-fix"
@@ -395,12 +405,12 @@ function Unit({
             onPress={onFix}
             className="bg-muted rounded-lg px-4 py-2"
           >
-            <Text className="text-foreground text-sm font-semibold">{t("inContext.fix")}</Text>
+            <Text className="text-foreground text-sm font-semibold">Fix</Text>
           </Pressable>
         </View>
       ) : null}
       {selected && done ? (
-        <Text className="text-muted-foreground pl-4 text-xs">{t("inContext.decided")}</Text>
+        <Text className="text-muted-foreground pl-4 text-xs">Decided</Text>
       ) : null}
     </Pressable>
   );

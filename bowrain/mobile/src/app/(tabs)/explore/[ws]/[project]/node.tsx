@@ -18,7 +18,8 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
+import { kindLabel } from "../../../../../lib/labels";
 
 import { BlockPage } from "../../../../../components/explore/BlockPage";
 import { DecisionPage } from "../../../../../components/explore/DecisionPage";
@@ -48,7 +49,6 @@ import { routeValue } from "../../../../../lib/routeParams";
 
 /** A place's files, laid out as a map. */
 function PlaceMap({ ws, project, point }: { ws: string; project: string; point: string }) {
-  const { t } = useTranslation();
   const { width } = useWindowDimensions();
   const map = useExploreMap({ workspace: ws, project }, point);
   const tiles = map.data?.tiles ?? [];
@@ -63,7 +63,7 @@ function PlaceMap({ ws, project, point }: { ws: string; project: string; point: 
     <View className="gap-2.5 py-3">
       <View className="flex-row items-baseline gap-2 px-5">
         <Text accessibilityRole="header" className="text-foreground text-lg font-semibold">
-          {t("explore.files")}
+          Files
         </Text>
         <Text className="text-muted-foreground text-base tabular-nums">{tiles.length}</Text>
       </View>
@@ -76,17 +76,16 @@ function PlaceMap({ ws, project, point }: { ws: string; project: string; point: 
 
 /** The card of a node with no page of its own: its kind and its name. */
 function NodeCard({ subject }: { subject: NavItem }) {
-  const { t } = useTranslation();
   return (
     <View className="bg-card border-border mx-4 gap-2 rounded-2xl border p-4">
       <View className="flex-row items-center gap-1.5">
         <KindIcon kind={subject.ref.kind} />
         <Text className="text-muted-foreground text-xs uppercase">
-          {t(`explore.kind.${subject.ref.kind}`)}
+          {kindLabel(subject.ref.kind)}
         </Text>
       </View>
       <Text className="text-foreground text-2xl font-semibold">
-        {itemTitle(subject, t("explore.projectDefault"))}
+        {itemTitle(subject, t("Project default"))}
       </Text>
     </View>
   );
@@ -108,12 +107,11 @@ function DocumentLink({
   unit?: string;
   locales: string[];
 }) {
-  const { t } = useTranslation();
   return (
     <Pressable
       testID="explore-view-document"
       accessibilityRole="link"
-      accessibilityHint={t("explore.viewInDocumentHint")}
+      accessibilityHint="Opens the file at this block"
       onPress={() =>
         router.push({
           pathname: "/explore/[ws]/[project]/document",
@@ -122,14 +120,13 @@ function DocumentLink({
       }
       className="min-h-11 flex-row items-center self-start active:opacity-70"
     >
-      <Text className="text-primary text-base font-semibold">{t("explore.viewInDocument")}</Text>
+      <Text className="text-primary text-base font-semibold">View in document</Text>
     </Pressable>
   );
 }
 
 /** The "Why this?" link under a block's card. */
 function WhyLink({ onPress }: { onPress: () => void }) {
-  const { t } = useTranslation();
   return (
     <Pressable
       testID="explore-why"
@@ -137,13 +134,12 @@ function WhyLink({ onPress }: { onPress: () => void }) {
       onPress={onPress}
       className="min-h-11 flex-row items-center self-start active:opacity-70"
     >
-      <Text className="text-primary text-base font-semibold">{t("why.link")}</Text>
+      <Text className="text-primary text-base font-semibold">Why this?</Text>
     </Pressable>
   );
 }
 
 export default function NodeScreen() {
-  const { t } = useTranslation();
   const qc = useQueryClient();
   const params = useLocalSearchParams<{
     ws: string;
@@ -186,9 +182,7 @@ export default function NodeScreen() {
       ? trailOf(subject).map((s, i) => ({
           key: `${i}:${s.ref ? refString(s.ref) : ""}`,
           label:
-            s.ref?.kind === "point"
-              ? itemTitle({ ref: s.ref }, t("explore.projectDefault"))
-              : s.label,
+            s.ref?.kind === "point" ? itemTitle({ ref: s.ref }, t("Project default")) : s.label,
           kind: s.ref?.kind,
           onPress: s.ref ? () => open(s.ref!) : undefined,
         }))
@@ -196,7 +190,7 @@ export default function NodeScreen() {
   ];
 
   const kind = parsed?.kind;
-  const title = kind ? t(`explore.kind.${kind}`) : t("explore.title");
+  const title = kind ? kindLabel(kind) : t("Explore");
 
   // A link held through sign-in has reached its page.
   useEffect(() => clearHeldLink(), []);
@@ -212,7 +206,7 @@ export default function NodeScreen() {
                   ws={ws}
                   project={project}
                   node={parsed}
-                  title={subject ? itemTitle(subject, t("explore.projectDefault")) : undefined}
+                  title={subject ? itemTitle(subject, t("Project default")) : undefined}
                 />
               )
             : undefined,
@@ -226,7 +220,9 @@ export default function NodeScreen() {
       >
         <Trail steps={steps} />
         {!parsed ? (
-          <Text className="text-muted-foreground px-5 text-base">{t("common.loadFailed")}</Text>
+          <Text className="text-muted-foreground px-5 text-base">
+            Could not load this. Check your connection.
+          </Text>
         ) : answer.data && subject ? (
           kind === "block" ? (
             <BlockPage

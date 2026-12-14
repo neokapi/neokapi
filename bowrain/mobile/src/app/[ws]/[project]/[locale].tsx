@@ -31,7 +31,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 import { SafeAreaView } from "../../../components/SafeArea";
 
@@ -87,6 +87,22 @@ const STACK = 2;
 
 const displayFont = Platform.select({ ios: "ui-serif", default: "serif" });
 
+/** What a notice tells the reviewer about a decision that did not land as made. */
+function noticeText(kind: DecisionNotice["kind"]): string {
+  switch (kind) {
+    case "stale":
+      return t("This text changed after you read it. The new version is back in the deck.");
+    case "partial":
+      return t(
+        "Your correction is recorded where the text matches it. Someone else changed the other copies first: check them in the deck.",
+      );
+    case "held":
+      return t("Your correction is saved and waits for another reviewer.");
+    case "refused":
+      return t("The server did not accept a decision.");
+  }
+}
+
 function useOnline(): boolean {
   return useSyncExternalStore(
     (cb) => onlineManager.subscribe(cb),
@@ -95,7 +111,6 @@ function useOnline(): boolean {
 }
 
 export default function DeckScreen() {
-  const { t } = useTranslation();
   const params = useLocalSearchParams<{
     ws: string;
     project: string;
@@ -121,7 +136,7 @@ export default function DeckScreen() {
   const pinned = params.pinned || undefined;
   const collection = collectionFromParam(params.collection);
   const collectionName =
-    collection === undefined ? undefined : params.name || t("collections.none");
+    collection === undefined ? undefined : params.name || t("Not in a collection");
   const { client } = useAuth();
   const qc = useQueryClient();
   const online = useOnline();
@@ -315,7 +330,7 @@ export default function DeckScreen() {
   }, [finished, collection, refetchCollections]);
   const next = finished ? nextCollection(collections.data?.collections, collection) : null;
   const openNext = (c: DeckCollection) => {
-    const name = c.collection_id === "" ? t("collections.none") : c.name;
+    const name = c.collection_id === "" ? t("Not in a collection") : c.name;
     router.replace({
       pathname: "/[ws]/[project]/[locale]",
       params: { ws, project, locale, collection: collectionParam(c.collection_id), name },
@@ -397,7 +412,7 @@ export default function DeckScreen() {
               <Pressable
                 testID="deck-reviewed"
                 accessibilityRole="button"
-                accessibilityHint={t("reviewed.openHint")}
+                accessibilityHint="Lists your decisions in this language, each with Undo."
                 hitSlop={8}
                 onPress={() =>
                   router.push({
@@ -407,7 +422,10 @@ export default function DeckScreen() {
                 }
               >
                 <Text className="text-primary text-base">
-                  {t("reviewed.open", { count: madeHere })}
+                  {t(
+                    "{count, plural, one {Reviewed ({count})} other {Reviewed ({count, number})}}",
+                    { count: madeHere },
+                  )}
                 </Text>
               </Pressable>
             ) : null,
@@ -431,7 +449,8 @@ export default function DeckScreen() {
         <View className="flex-1 px-5 pt-3">
           {sample ? (
             <Text testID="deck-sample" className="text-muted-foreground pb-3 text-sm leading-5">
-              {t("deck.sample")}
+              A sample of the pages: one in ten from each channel, and every page with a failing
+              check.
             </Text>
           ) : null}
           <PagesList pages={pages.data} onOpen={openPage} />
@@ -445,12 +464,17 @@ export default function DeckScreen() {
               className="text-foreground text-sm font-semibold"
               accessibilityLabel={
                 counts
-                  ? t("deck.remaining", { count: view.swipe.length, total: counts.total })
-                  : t("deck.remainingShort", { count: view.swipe.length })
+                  ? t(
+                      "{count, plural, one {1 card here, {total} waiting} other {{count, number} cards here, {total} waiting}}",
+                      { count: view.swipe.length, total: counts.total },
+                    )
+                  : t("{count, plural, one {1 card} other {{count, number} cards}}", {
+                      count: view.swipe.length,
+                    })
               }
             >
               {total > 0
-                ? t("deck.progress", {
+                ? t("{position} of {total}", {
                     position: Math.min(reviewed.length + 1, total),
                     total,
                   })
@@ -458,9 +482,15 @@ export default function DeckScreen() {
             </Text>
             <Text testID="deck-sync" className="text-muted-foreground text-sm">
               {!online
-                ? t("deck.offline", { count: queued })
+                ? t(
+                    "{count, plural, one {Offline, 1 decision queued} other {Offline, {count, number} decisions queued}}",
+                    { count: queued },
+                  )
                 : queued > 0
-                  ? t("deck.sending", { count: queued })
+                  ? t(
+                      "{count, plural, one {Sending 1 decision} other {Sending {count, number} decisions}}",
+                      { count: queued },
+                    )
                   : ""}
             </Text>
           </View>
@@ -478,12 +508,17 @@ export default function DeckScreen() {
 
         {unclassified > 0 ? (
           <Text testID="deck-unclassified" className="text-muted-foreground px-4 pb-2 text-xs">
-            {t("deck.unclassified", { count: unclassified })}
+            {t(
+              "{count, plural, one {1 more card is being sorted and joins the deck shortly.} other {{count, number} more cards are being sorted and join the deck shortly.}}",
+              { count: unclassified },
+            )}
           </Text>
         ) : null}
 
         {!ordered ? (
-          <Text className="text-muted-foreground px-4 pb-2 text-xs">{t("deck.unordered")}</Text>
+          <Text className="text-muted-foreground px-4 pb-2 text-xs">
+            This server does not order the deck. Cards come in queue order.
+          </Text>
         ) : null}
 
         {notices.map((n) => (
@@ -492,14 +527,12 @@ export default function DeckScreen() {
             testID={`notice-${n.kind}`}
             className="bg-warning mx-4 mb-2 gap-1 rounded-xl px-3 py-2"
           >
-            <Text className="text-warning-foreground text-sm">{t(`notice.${n.kind}`)}</Text>
+            <Text className="text-warning-foreground text-sm">{noticeText(n.kind)}</Text>
             {n.message && n.kind === "refused" ? (
               <Text className="text-warning-foreground text-xs">{n.message}</Text>
             ) : null}
             <Pressable accessibilityRole="button" onPress={() => dismissNotice(qc, n.id)}>
-              <Text className="text-warning-foreground text-sm font-semibold">
-                {t("common.dismiss")}
-              </Text>
+              <Text className="text-warning-foreground text-sm font-semibold">Dismiss</Text>
             </Pressable>
           </View>
         ))}
@@ -509,9 +542,11 @@ export default function DeckScreen() {
             <ActivityIndicator className="flex-1" />
           ) : deck.isError && cards.length === 0 ? (
             <View className="flex-1 items-center justify-center gap-3">
-              <Text className="text-muted-foreground">{t("common.loadFailed")}</Text>
+              <Text className="text-muted-foreground">
+                Could not load this. Check your connection.
+              </Text>
               <Pressable accessibilityRole="button" onPress={() => void deck.refetch()}>
-                <Text className="text-primary">{t("common.retry")}</Text>
+                <Text className="text-primary">Try again</Text>
               </Pressable>
             </View>
           ) : top ? (
@@ -636,7 +671,6 @@ function ViewSwitch({
   value: "pages" | "cards";
   onChange: (v: "pages" | "cards") => void;
 }) {
-  const { t } = useTranslation();
   const options = ["cards", "pages"] as const;
   return (
     <View accessibilityRole="tablist" className="bg-muted flex-row self-start rounded-lg p-0.5">
@@ -652,7 +686,7 @@ function ViewSwitch({
           <Text
             className={`text-sm ${value === o ? "text-foreground font-semibold" : "text-muted-foreground"}`}
           >
-            {t(`pages.view.${o}`)}
+            {o === "pages" ? t("Pages") : t("Cards")}
           </Text>
         </Pressable>
       ))}
@@ -683,19 +717,30 @@ function EndState({
   next: DeckCollection | null;
   onNext: (c: DeckCollection) => void;
 }) {
-  const { t } = useTranslation();
   let body: string;
   if (coauthored && reviewed === 0) {
-    body = coauthored === "mine" ? t("coauthored.emptyMine") : t("coauthored.emptyAgent");
+    body =
+      coauthored === "mine"
+        ? t("No card waits from an agent you directed.")
+        : t("No card an agent co-authored waits for review.");
   } else if (collectionName !== undefined) {
     body =
       reviewed > 0
-        ? t("collections.doneBody", { count: reviewed, name: collectionName })
-        : t("collections.doneEmpty", { name: collectionName });
+        ? t(
+            "{count, plural, one {You reviewed 1 card in {name}.} other {You reviewed {count, number} cards in {name}.}}",
+            { count: reviewed, name: collectionName },
+          )
+        : t("Nothing in {name} is waiting for review.", { name: collectionName });
   } else {
-    body = reviewed > 0 ? t("deck.doneBody", { count: reviewed }) : t("deck.doneEmpty");
+    body =
+      reviewed > 0
+        ? t(
+            "{count, plural, one {You reviewed 1 card in this language.} other {You reviewed {count, number} cards in this language.}}",
+            { count: reviewed },
+          )
+        : t("Nothing in this language is waiting for review.");
   }
-  const nextName = next ? next.name || t("collections.none") : "";
+  const nextName = next ? next.name || t("Not in a collection") : "";
   const [approve] = useCSSVariable(["--color-approve"]);
   return (
     <ScrollView contentContainerClassName="grow gap-8 pb-6">
@@ -710,7 +755,7 @@ function EndState({
           className="text-foreground text-3xl font-semibold tracking-tight"
           style={{ fontFamily: displayFont }}
         >
-          {t("deck.doneTitle")}
+          All caught up
         </Text>
         <Text className="text-muted-foreground px-6 text-center text-base">{body}</Text>
         {next ? (
@@ -721,10 +766,12 @@ function EndState({
             className="bg-primary items-center gap-0.5 rounded-full px-6 py-3 active:opacity-80"
           >
             <Text className="text-primary-foreground text-base font-semibold" numberOfLines={1}>
-              {t("collections.next", { name: nextName })}
+              {t("Next: {name}", { name: nextName })}
             </Text>
             <Text className="text-primary-foreground/80 text-xs tabular-nums">
-              {t("collections.nextWaiting", { count: next.waiting })}
+              {t("{count, plural, one {1 card waiting} other {{count, number} cards waiting}}", {
+                count: next.waiting,
+              })}
             </Text>
           </Pressable>
         ) : null}
@@ -735,20 +782,20 @@ function EndState({
             onPress={() => router.back()}
             hitSlop={12}
           >
-            <Text className="text-primary text-sm font-semibold">{t("collections.back")}</Text>
+            <Text className="text-primary text-sm font-semibold">All collections</Text>
           </Pressable>
         ) : null}
         {canUndo ? (
           <Pressable
             testID="undo"
             accessibilityRole="button"
-            accessibilityHint={t("undo.hint")}
+            accessibilityHint="Takes back the last decision."
             onPress={onUndo}
             hitSlop={12}
             className="border-border bg-card flex-row items-center gap-2 rounded-full border px-4 py-2 active:opacity-80"
           >
             <Ionicons name="arrow-undo" size={16} color={String(approve)} />
-            <Text className="text-foreground text-sm font-semibold">{t("undo.button")}</Text>
+            <Text className="text-foreground text-sm font-semibold">Undo</Text>
           </Pressable>
         ) : null}
       </View>
@@ -758,13 +805,17 @@ function EndState({
 }
 
 function DeskList({ cards }: { cards: DeckCard[] }) {
-  const { t } = useTranslation();
   return (
     <View className="gap-3">
       <Text className="text-foreground text-base font-semibold">
-        {t("deck.deskTitle", { count: cards.length })}
+        {t(
+          "{count, plural, one {1 card for the desk} other {{count, number} cards for the desk}}",
+          { count: cards.length },
+        )}
       </Text>
-      <Text className="text-muted-foreground text-sm">{t("deck.deskLead")}</Text>
+      <Text className="text-muted-foreground text-sm">
+        These need a closer look than a phone allows. Review them in Bowrain on a computer.
+      </Text>
       {cards.map((c) => (
         <View
           key={c.key}

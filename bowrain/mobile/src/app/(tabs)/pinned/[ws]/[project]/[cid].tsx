@@ -22,7 +22,8 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
+import { kindLabel } from "../../../../../lib/labels";
 import { useCSSVariable } from "uniwind";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -38,14 +39,13 @@ import { routeValue } from "../../../../../lib/routeParams";
 /** What each item is called: the node's own answer, read once per item. */
 function useItemTitles(scope: ProjectScope, items: PinnedItem[]) {
   const { client } = useAuth();
-  const { t } = useTranslation();
   const answers = useQueries({ queries: items.map((it) => subjectQuery(client, scope, it.ref)) });
   return items.map((it, i) => {
     const subject = answers[i]?.data?.subject;
     if (subject && subject.ref.id) {
       return itemTitle(
         { ...subject, ref: { ...subject.ref, kind: it.ref.kind } },
-        t("explore.projectDefault"),
+        t("Project default"),
       );
     }
     return it.ref.label || it.ref.id;
@@ -87,7 +87,6 @@ function Action({
 }
 
 export default function PinnedCollectionScreen() {
-  const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const muted = String(useCSSVariable("--color-muted-foreground"));
   const params = useLocalSearchParams<{ ws: string; project: string; cid: string }>();
@@ -118,20 +117,24 @@ export default function PinnedCollectionScreen() {
   const open = (ref: RelationSubject) => openNode(ws, project, ref);
   const share = () =>
     void Share.share({
-      message: t("pinned.shareMessage", {
+      message: t("{name}: {link}", {
         name: col?.name ?? "",
         link: `bowrain://pinned/${ws}/${project}/${cid}`,
       }),
     });
   const confirmDelete = () =>
-    Alert.alert(t("pinned.deleteTitle", { name: col?.name ?? "" }), t("pinned.deleteBody"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("pinned.delete"),
-        style: "destructive",
-        onPress: () => changes.remove.mutate(cid, { onSuccess: () => router.back() }),
-      },
-    ]);
+    Alert.alert(
+      t("Delete {name}?", { name: col?.name ?? "" }),
+      t("The collection goes for everyone in the project. The pinned things stay where they are."),
+      [
+        { text: t("Cancel"), style: "cancel" },
+        {
+          text: t("Delete"),
+          style: "destructive",
+          onPress: () => changes.remove.mutate(cid, { onSuccess: () => router.back() }),
+        },
+      ],
+    );
   const saveName = () => {
     const n = (renaming ?? "").trim();
     if (!n) return;
@@ -140,7 +143,7 @@ export default function PinnedCollectionScreen() {
 
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen options={{ title: t("pinned.collection") }} />
+      <Stack.Screen options={{ title: t("Collection") }} />
       <ScrollView
         testID="pinned-collection"
         contentInsetAdjustmentBehavior="automatic"
@@ -149,7 +152,10 @@ export default function PinnedCollectionScreen() {
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         {!col ? (
-          <QueryState query={pinned} empty={pinned.isSuccess && t("pinned.gone")} />
+          <QueryState
+            query={pinned}
+            empty={pinned.isSuccess && t("This collection is no longer there")}
+          />
         ) : (
           <>
             <View className="gap-2 px-5">
@@ -162,7 +168,7 @@ export default function PinnedCollectionScreen() {
                     autoFocus
                     returnKeyType="done"
                     onSubmitEditing={saveName}
-                    accessibilityLabel={t("pinned.rename")}
+                    accessibilityLabel="Rename"
                     className="bg-card border-border text-foreground min-h-11 flex-1 rounded-xl border px-3 text-lg"
                   />
                   <Pressable
@@ -171,9 +177,7 @@ export default function PinnedCollectionScreen() {
                     onPress={saveName}
                     className="bg-primary min-h-11 justify-center rounded-full px-4 active:opacity-80"
                   >
-                    <Text className="text-primary-foreground text-base font-semibold">
-                      {t("pinned.save")}
-                    </Text>
+                    <Text className="text-primary-foreground text-base font-semibold">Save</Text>
                   </Pressable>
                 </View>
               ) : (
@@ -183,9 +187,11 @@ export default function PinnedCollectionScreen() {
               )}
               <Text className="text-muted-foreground text-sm">
                 {[
-                  t("pinned.items", { count: items.length }),
-                  col.updated_at && new Date(col.updated_at).toLocaleDateString(i18n.language),
-                  t("pinned.team"),
+                  t("{count, plural, one {{count} item} other {{count} items}}", {
+                    count: items.length,
+                  }),
+                  col.updated_at && new Date(col.updated_at).toLocaleDateString(activeLocale()),
+                  t("Shared with the team"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -199,17 +205,21 @@ export default function PinnedCollectionScreen() {
               <Action
                 testID="pinned-batch"
                 icon="albums-outline"
-                label={t("pinned.batch")}
+                label="Start a review batch"
                 disabled={!batchable}
-                hint={batchable ? t("pinned.batchHint") : t("pinned.batchNeedsBlocks")}
+                hint={
+                  batchable
+                    ? t("Lists your languages with what waits for review among these blocks")
+                    : t("Pin a block or a term first: a review batch is made of blocks")
+                }
                 onPress={() => setBatchOpen((v) => !v)}
               />
               <Action
                 testID="pinned-preview"
                 icon="analytics-outline"
-                label={t("pinned.previewChange")}
+                label="Preview a change"
                 disabled={!hasTerm}
-                hint={hasTerm ? undefined : t("pinned.previewNeedsTerm")}
+                hint={hasTerm ? undefined : t("Pin a term to preview a change to it")}
                 onPress={() =>
                   router.push({
                     pathname: "/pinned/[ws]/[project]/preview",
@@ -217,22 +227,17 @@ export default function PinnedCollectionScreen() {
                   })
                 }
               />
-              <Action
-                testID="pinned-share"
-                icon="share-outline"
-                label={t("pinned.share")}
-                onPress={share}
-              />
+              <Action testID="pinned-share" icon="share-outline" label="Share" onPress={share} />
               <Action
                 testID="pinned-rename"
                 icon="create-outline"
-                label={t("pinned.rename")}
+                label="Rename"
                 onPress={() => setRenaming(col.name)}
               />
               <Action
                 testID="pinned-delete"
                 icon="trash-outline"
-                label={t("pinned.delete")}
+                label="Delete"
                 onPress={confirmDelete}
               />
             </ScrollView>
@@ -245,12 +250,18 @@ export default function PinnedCollectionScreen() {
                   <>
                     <Text className="text-muted-foreground px-4 pt-3 text-sm">
                       {batch.data.scope.capped
-                        ? t("pinned.batchBlocksCapped", { count: batch.data.scope.blocks })
-                        : t("pinned.batchBlocks", { count: batch.data.scope.blocks })}
+                        ? t(
+                            "{count, plural, one {At least {count} block in the batch} other {At least {count} blocks in the batch}}",
+                            { count: batch.data.scope.blocks },
+                          )
+                        : t(
+                            "{count, plural, one {{count} block in the batch} other {{count} blocks in the batch}}",
+                            { count: batch.data.scope.blocks },
+                          )}
                     </Text>
                     {batch.data.languages.length === 0 ? (
                       <Text className="text-muted-foreground px-4 py-3 text-base">
-                        {t("pinned.batchNoLanguages")}
+                        You review no language in this project
                       </Text>
                     ) : (
                       batch.data.languages.map((l, i) => (
@@ -276,10 +287,12 @@ export default function PinnedCollectionScreen() {
                           } ${l.waiting === 0 ? "opacity-50" : ""}`}
                         >
                           <Text className="text-foreground flex-1 text-base">
-                            {languageLabel(l.locale, i18n.language)}
+                            {languageLabel(l.locale, activeLocale())}
                           </Text>
                           <Text className="text-muted-foreground text-sm">
-                            {t("pinned.batchWaiting", { count: l.waiting })}
+                            {t("{count, plural, one {{count} waiting} other {{count} waiting}}", {
+                              count: l.waiting,
+                            })}
                           </Text>
                           <Ionicons name="chevron-forward" size={18} color={muted} />
                         </Pressable>
@@ -293,13 +306,15 @@ export default function PinnedCollectionScreen() {
             ) : null}
             {refused ? (
               <Text testID="pinned-refused" className="text-reject px-5 text-sm">
-                {t("pinned.refused")}
+                Only the collection's creator or a project manager can rename or delete it
               </Text>
             ) : changes.rename.isError || changes.remove.isError || changes.unpin.isError ? (
-              <Text className="text-reject px-5 text-sm">{t("pinned.failed")}</Text>
+              <Text className="text-reject px-5 text-sm">That did not go through. Try again.</Text>
             ) : null}
             {items.length === 0 ? (
-              <Text className="text-muted-foreground px-5 text-base">{t("pinned.emptyBody")}</Text>
+              <Text className="text-muted-foreground px-5 text-base">
+                Pin a block, a term or a feed item from its page.
+              </Text>
             ) : (
               <View className="bg-card mx-4 overflow-hidden rounded-2xl">
                 {items.map((it, i) => (
@@ -316,7 +331,7 @@ export default function PinnedCollectionScreen() {
                       <KindIcon kind={it.ref.kind} />
                       <View className="min-w-0 flex-1">
                         <Text className="text-muted-foreground text-xs uppercase">
-                          {t(`explore.kind.${it.ref.kind}`)}
+                          {kindLabel(it.ref.kind)}
                         </Text>
                         <Text className="text-foreground text-base" numberOfLines={2}>
                           {titles[i]}
@@ -331,7 +346,7 @@ export default function PinnedCollectionScreen() {
                     <Pressable
                       testID={`pinned-unpin-${i}`}
                       accessibilityRole="button"
-                      accessibilityLabel={t("pinned.unpin")}
+                      accessibilityLabel="Unpin"
                       onPress={() => changes.unpin.mutate({ id: cid, ref: it.ref })}
                       className="size-14 items-center justify-center active:opacity-70"
                     >

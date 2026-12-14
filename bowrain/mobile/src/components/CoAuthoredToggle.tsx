@@ -4,9 +4,21 @@
 // choice names how many cards it holds.
 import type { CoAuthored } from "@neokapi/bowrain-client";
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 const CHOICES = ["all", "agent", "mine"] as const;
+
+/** A choice's label, with its count when the server sent one. */
+function choiceLabel(choice: (typeof CHOICES)[number], count: number | undefined): string {
+  if (count === undefined) {
+    if (choice === "all") return t("All");
+    if (choice === "agent") return t("Co-authored");
+    return t("Mine");
+  }
+  if (choice === "all") return t("All ({count, number})", { count });
+  if (choice === "agent") return t("Co-authored ({count, number})", { count });
+  return t("Mine ({count, number})", { count });
+}
 
 export function CoAuthoredToggle({
   value,
@@ -17,11 +29,10 @@ export function CoAuthoredToggle({
   onChange: (next: CoAuthored | undefined) => void;
   counts?: { all: number; agent: number; mine: number };
 }) {
-  const { t } = useTranslation();
   return (
     <View
       accessibilityRole="tablist"
-      accessibilityLabel={t("coauthored.label")}
+      accessibilityLabel="Who wrote it"
       className="bg-muted flex-row self-start rounded-lg p-0.5"
     >
       {CHOICES.map((c) => {
@@ -39,7 +50,7 @@ export function CoAuthoredToggle({
             <Text
               className={`text-sm ${on ? "text-foreground font-semibold" : "text-muted-foreground"}`}
             >
-              {counts ? t(`coauthored.${c}Count`, { count: counts[c] }) : t(`coauthored.${c}`)}
+              {choiceLabel(c, counts?.[c])}
             </Text>
           </Pressable>
         );

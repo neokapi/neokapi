@@ -25,7 +25,7 @@ import { router, Stack, useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { ContextEntryCard, LanguageCard } from "../../../components/home/HomeCards";
@@ -34,6 +34,7 @@ import { PlanCard } from "../../../components/home/PlanCard";
 import { QueryState } from "../../../components/List";
 import { ProjectChanges } from "../../../components/review/ContextChanges";
 import { useAuth } from "../../../lib/auth";
+import { formatCount } from "../../../lib/format";
 import { useReviewHome } from "../../../lib/home";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { languageLabel } from "../../../lib/feed";
@@ -54,14 +55,13 @@ function whereOf(
 
 /** The header chip: the languages the person follows, opening their settings. */
 export function FollowChip({ label, onPress }: { label: string; onPress: () => void }) {
-  const { t } = useTranslation();
   const chip = useCSSVariable("--color-chip-foreground");
   return (
     <Pressable
       testID="follow-chip"
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={t("follow.chipHint")}
+      accessibilityHint="Opens the languages you review"
       onPress={onPress}
       className="bg-chip flex-row items-center gap-1 rounded-full px-3 py-1 active:opacity-70"
     >
@@ -83,7 +83,6 @@ export function PathSwitch({
   onChange: (p: ReviewPath) => void;
   counts: Record<ReviewPath, number>;
 }) {
-  const { t } = useTranslation();
   const paths: ReviewPath[] = ["context", "content"];
   return (
     <View
@@ -99,7 +98,17 @@ export function PathSwitch({
             testID={`review-path-${p}`}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            accessibilityLabel={t(`paths.${p}Label`, { count: counts[p] })}
+            accessibilityLabel={
+              p === "context"
+                ? t(
+                    "{count, plural, one {Context changes, 1 waiting} other {Context changes, {count, number} waiting}}",
+                    { count: counts[p] },
+                  )
+                : t(
+                    "{count, plural, one {Content, 1 waiting} other {Content, {count, number} waiting}}",
+                    { count: counts[p] },
+                  )
+            }
             onPress={() => onChange(p)}
             className={`min-h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg px-2 ${on ? "bg-card" : ""}`}
           >
@@ -107,14 +116,14 @@ export function PathSwitch({
               numberOfLines={1}
               className={`text-sm ${on ? "text-foreground font-semibold" : "text-muted-foreground"}`}
             >
-              {t(`paths.${p}`)}
+              {p === "context" ? t("Context changes") : t("Content")}
             </Text>
             {counts[p] > 0 ? (
               <View className={`rounded-full px-1.5 ${on ? "bg-primary/10" : "bg-card"}`}>
                 <Text
                   className={`text-[11px] font-semibold tabular-nums ${on ? "text-primary" : "text-muted-foreground"}`}
                 >
-                  {t("paths.count", { count: counts[p] })}
+                  {formatCount(counts[p], activeLocale())}
                 </Text>
               </View>
             ) : null}
@@ -126,7 +135,6 @@ export function PathSwitch({
 }
 
 export default function ReviewInbox() {
-  const { t, i18n } = useTranslation();
   const inbox = useReviewHome();
   const { session } = useAuth();
   const { refetch } = inbox;
@@ -159,8 +167,7 @@ export default function ReviewInbox() {
   };
   const chipLabel = followedChipLabel(
     projects.map((p) => p.followed),
-    (code) => languageLabel(code, i18n.language),
-    t,
+    (code) => languageLabel(code, activeLocale()),
   );
   const openSettings = () => {
     const only = projects.length === 1 ? projects[0] : undefined;
@@ -209,22 +216,28 @@ export default function ReviewInbox() {
     empty = <SkeletonCards />;
   } else if (inbox.isSuccess && inbox.data === null) {
     empty = (
-      <EmptyState icon="server" title={t("inbox.unsupported")} body={t("inbox.unsupportedBody")} />
+      <EmptyState
+        icon="server"
+        title="This server does not list review across projects"
+        body={t("Open a project from Home to see its languages.")}
+      />
     );
   } else if (inbox.isSuccess && path === "context" && context.length === 0) {
     empty = (
       <EmptyState
         icon="checkmark-done"
-        title={t("paths.contextEmptyTitle")}
-        body={t("paths.contextEmptyBody")}
+        title="No context changes waiting"
+        body={t(
+          "Proposed rules, terms and voice changes appear here. Translations waiting for review are under Content.",
+        )}
       />
     );
   } else if (inbox.isSuccess && path === "content" && sources.length === 0) {
     empty = (
       <EmptyState
         icon="checkmark-done"
-        title={t("paths.contentEmptyTitle")}
-        body={t("paths.contentEmptyBody")}
+        title="No translations waiting"
+        body={t("Nothing in the languages you follow waits for your review.")}
       />
     );
   }
@@ -258,9 +271,15 @@ export default function ReviewInbox() {
           testID={`inbox-source-${s.project}`}
           icon="checkmark-circle"
           count={s.proposals}
-          title={t("inbox.sourceTitle", { count: s.proposals })}
-          detail={[whereOf(s, showWorkspace), t("inbox.sourceDetail")].join("\n")}
-          hint={t("inbox.sourceHint")}
+          title={t(
+            "{count, plural, one {Source: 1 approval to decide} other {Source: {count, number} approvals to decide}}",
+            { count: s.proposals },
+          )}
+          detail={[
+            whereOf(s, showWorkspace),
+            t("A push sent these for review. Decide them in Bowrain on the web."),
+          ].join("\n")}
+          hint="Opens the source approvals in your browser."
           onPress={() => openSourceApprovals(s)}
         />
       ))}
