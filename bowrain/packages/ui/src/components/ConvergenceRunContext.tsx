@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { Alert, AlertDescription, AlertTitle, Button, cn } from "@neokapi/ui-primitives";
 import type { ConvergenceRun } from "../types/api";
 
@@ -47,18 +48,29 @@ export interface ConvergenceRunContextProps {
   onOpenReviewSurface?: () => void;
 }
 
-/** Human labels for the loop stage the run reports. */
-const stageLabel: Record<string, string> = {
-  "settle-source": "settle source",
-  settle_source: "settle source",
-  sync: "sync",
-  derive: "derive",
-  recycle: "recycle",
-  translate: "translate",
-  ai_translate: "translate",
-  checks: "checks",
-  materialize: "materialize",
-};
+/** The name of the loop stage the run reports, or undefined for one it does not know. */
+function stageLabel(stage: string): string | undefined {
+  switch (stage) {
+    case "settle-source":
+    case "settle_source":
+      return t("settle source", "loop stage");
+    case "sync":
+      return t("sync", "loop stage");
+    case "derive":
+      return t("derive", "loop stage");
+    case "recycle":
+      return t("recycle", "loop stage");
+    case "translate":
+    case "ai_translate":
+      return t("translate", "loop stage");
+    case "checks":
+      return t("checks", "loop stage");
+    case "materialize":
+      return t("materialize", "loop stage");
+    default:
+      return undefined;
+  }
+}
 
 /** Whether the run's last observable progress is stale (> 45s), i.e. "waiting". */
 function isIdle(run: ConvergenceRun): boolean {
@@ -71,13 +83,11 @@ function isIdle(run: ConvergenceRun): boolean {
 /** The one-line loop position: "Pass 2 · settle source · nb". */
 function positionLine(run: ConvergenceRun, live: boolean): string {
   const parts: string[] = [];
-  if (run.passes > 0) parts.push(`Pass ${run.passes}`);
-  if (run.current_stage) parts.push(stageLabel[run.current_stage] ?? run.current_stage);
+  if (run.passes > 0) parts.push(t("Pass {count}", { count: run.passes }));
+  if (run.current_stage) parts.push(stageLabel(run.current_stage) ?? run.current_stage);
   if (run.current_locale) parts.push(run.current_locale);
-  let line = parts.join(" · ");
-  if (run.state === "running" && live && isIdle(run)) {
-    line = line ? `${line} · waiting…` : "waiting…";
-  }
+  if (run.state === "running" && live && isIdle(run)) parts.push(t("waiting…"));
+  const line = parts.join(" · ");
   return line;
 }
 
@@ -91,7 +101,7 @@ function memoryAiSummary(run: ConvergenceRun): string | null {
     ai += l.via_ai ?? 0;
   }
   if (tm === 0 && ai === 0) return null;
-  return `Memory ${tm} · AI ${ai}`;
+  return t("Memory {memory} · AI {ai}", { memory: tm, ai });
 }
 
 export function ConvergenceRunContext({
@@ -158,13 +168,17 @@ function awaitingReviewBanner(run: ConvergenceRun, onOpenReview?: () => void): R
   return (
     <BannerAlert
       variant="info"
-      title={`${total} block${total === 1 ? "" : "s"} awaiting review`}
+      title={t("{count, plural, one {# block awaiting review} other {# blocks awaiting review}}", {
+        count: total,
+      })}
       body={
         breakdown
-          ? `The run converged and queued the new translations for review (${breakdown}).`
-          : "The run converged and queued the new translations for review."
+          ? t("The run converged and queued the new translations for review ({breakdown}).", {
+              breakdown,
+            })
+          : t("The run converged and queued the new translations for review.")
       }
-      action={onOpenReview && { label: "Open review", onClick: onOpenReview }}
+      action={onOpenReview && { label: t("Open review"), onClick: onOpenReview }}
     />
   );
 }
@@ -184,8 +198,10 @@ function stallBanner(
     return (
       <BannerAlert
         variant="warning"
-        title="Waiting for the AI service"
-        body="The AI service is unavailable on our side, and we have been alerted. The rest of the work is held and starts again on its own when the service is back. Work so far is saved."
+        title={t("Waiting for the AI service")}
+        body={t(
+          "The AI service is unavailable on our side, and we have been alerted. The rest of the work is held and starts again on its own when the service is back. Work so far is saved.",
+        )}
       />
     );
   }
@@ -195,14 +211,20 @@ function stallBanner(
     return (
       <BannerAlert
         variant="warning"
-        title="Source not ready"
+        title={t("Source not ready")}
         body={
           n > 0
-            ? `${n} block${n === 1 ? "" : "s"} need settling or source review before translating. Settle your source first (terminology, brand, source checks).`
-            : "Some blocks need settling or source review before translating."
+            ? t(
+                "{count, plural, one {# block needs settling or source review before translating. Settle your source first (terminology, brand, source checks).} other {# blocks need settling or source review before translating. Settle your source first (terminology, brand, source checks).}}",
+                { count: n },
+              )
+            : t("Some blocks need settling or source review before translating.")
         }
         action={
-          actions.onSettleSource && { label: "Review source", onClick: actions.onSettleSource }
+          actions.onSettleSource && {
+            label: t("Review source"),
+            onClick: actions.onSettleSource,
+          }
         }
       />
     );
@@ -213,13 +235,18 @@ function stallBanner(
     return (
       <BannerAlert
         variant="destructive"
-        title="Out of credits"
+        title={t("Out of credits")}
         body={
           remaining > 0
-            ? `${remaining} translation${remaining === 1 ? "" : "s"} left for the AI. The work is held, and starts again on its own when credits are added. Work so far is saved.`
-            : "This workspace is out of credits. The work is held, and starts again on its own when credits are added. Work so far is saved."
+            ? t(
+                "{count, plural, one {# translation left for the AI. The work is held, and starts again on its own when credits are added. Work so far is saved.} other {# translations left for the AI. The work is held, and starts again on its own when credits are added. Work so far is saved.}}",
+                { count: remaining },
+              )
+            : t(
+                "This workspace is out of credits. The work is held, and starts again on its own when credits are added. Work so far is saved.",
+              )
         }
-        action={actions.onBuyCredits && { label: "Buy credits", onClick: actions.onBuyCredits }}
+        action={actions.onBuyCredits && { label: t("Buy credits"), onClick: actions.onBuyCredits }}
       />
     );
   }
@@ -228,8 +255,10 @@ function stallBanner(
     return (
       <BannerAlert
         variant="destructive"
-        title="AI usage limit reached"
-        body="This workspace has reached its monthly AI usage limit, so no more translation jobs were started. The work is held, and starts again on its own when the limit resets or is raised. Work so far is saved."
+        title={t("AI usage limit reached")}
+        body={t(
+          "This workspace has reached its monthly AI usage limit, so no more translation jobs were started. The work is held, and starts again on its own when the limit resets or is raised. Work so far is saved.",
+        )}
       />
     );
   }
@@ -238,8 +267,10 @@ function stallBanner(
     return (
       <BannerAlert
         variant="warning"
-        title="Needs a person"
-        body="Some files kept failing to draft in a language, so they are left for a person to translate. A change to their source, or a translation written by a person, returns them to the loop."
+        title={t("Needs a person")}
+        body={t(
+          "Some files kept failing to draft in a language, so they are left for a person to translate. A change to their source, or a translation written by a person, returns them to the loop.",
+        )}
       />
     );
   }
@@ -248,8 +279,8 @@ function stallBanner(
     return (
       <BannerAlert
         variant="destructive"
-        title="AI provider unavailable"
-        body="The run could not reach an AI provider. This is a workspace configuration issue."
+        title={t("AI provider unavailable")}
+        body={t("The run could not reach an AI provider. This is a workspace configuration issue.")}
       />
     );
   }
@@ -258,8 +289,10 @@ function stallBanner(
     return (
       <BannerAlert
         variant="warning"
-        title="No target languages configured"
-        body="This project has no target languages, so there is nothing to converge toward. Add a target language in the project settings; the next run will translate into it."
+        title={t("No target languages configured")}
+        body={t(
+          "This project has no target languages, so there is nothing to converge toward. Add a target language in the project settings; the next run will translate into it.",
+        )}
       />
     );
   }
@@ -269,22 +302,30 @@ function stallBanner(
   // says how much new work sits in the review queue.
   if (run.state === "parked") {
     const { total, breakdown } = awaitingReview(run);
-    let body = "The run advanced everything it could. The remainder waits for review.";
-    if (total > 0) {
-      body += ` ${total} block${total === 1 ? "" : "s"} awaiting review${breakdown ? ` (${breakdown})` : ""}.`;
-    }
+    const body =
+      total === 0
+        ? t("The run advanced everything it could. The remainder waits for review.")
+        : breakdown
+          ? t(
+              "{count, plural, one {The run advanced everything it could. The remainder waits for review. # block awaiting review ({breakdown}).} other {The run advanced everything it could. The remainder waits for review. # blocks awaiting review ({breakdown}).}}",
+              { count: total, breakdown },
+            )
+          : t(
+              "{count, plural, one {The run advanced everything it could. The remainder waits for review. # block awaiting review.} other {The run advanced everything it could. The remainder waits for review. # blocks awaiting review.}}",
+              { count: total },
+            );
     return (
       <BannerAlert
         variant="warning"
-        title="Waiting for review"
+        title={t("Waiting for review")}
         body={body}
-        action={actions.onOpenReview && { label: "Open review", onClick: actions.onOpenReview }}
+        action={actions.onOpenReview && { label: t("Open review"), onClick: actions.onOpenReview }}
       />
     );
   }
 
   if (run.state === "failed" && run.error) {
-    return <BannerAlert variant="destructive" title="Run failed" body={run.error} />;
+    return <BannerAlert variant="destructive" title={t("Run failed")} body={run.error} />;
   }
 
   return null;

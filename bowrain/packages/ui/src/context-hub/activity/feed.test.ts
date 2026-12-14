@@ -7,9 +7,7 @@ import {
   categoryCounts,
   categoryForType,
   conceptDisplayName,
-  dayLabel,
   decisionsOf,
-  groupByDay,
   groupSessionsByDay,
   sessionsOf,
   toFeedItem,
@@ -149,29 +147,6 @@ describe("conceptDisplayName", () => {
   });
 });
 
-describe("groupByDay", () => {
-  const now = new Date("2026-06-13T12:00:00Z").getTime();
-
-  it("labels today, yesterday, and older days", () => {
-    expect(dayLabel("2026-06-13T09:00:00Z", now)).toBe("Today");
-    expect(dayLabel("2026-06-12T09:00:00Z", now)).toBe("Yesterday");
-    expect(dayLabel("2026-06-01T09:00:00Z", now)).toContain("2026");
-    expect(dayLabel("not-a-date", now)).toBe("·");
-  });
-
-  it("buckets a sorted page into days, preserving order", () => {
-    const items = [
-      toFeedItem(activity({ id: "a", created_at: "2026-06-13T11:00:00Z" })),
-      toFeedItem(activity({ id: "b", created_at: "2026-06-13T09:00:00Z" })),
-      toFeedItem(activity({ id: "c", created_at: "2026-06-12T09:00:00Z" })),
-    ];
-    const groups = groupByDay(items, now);
-    expect(groups.map((g) => g.label)).toEqual(["Today", "Yesterday"]);
-    expect(groups[0].items.map((i) => i.id)).toEqual(["a", "b"]);
-    expect(groups[1].items.map((i) => i.id)).toEqual(["c"]);
-  });
-});
-
 describe("sessionsOf", () => {
   const at = (minutes: number) =>
     new Date(Date.UTC(2026, 5, 13, 12, 0) - minutes * 60_000).toISOString();
@@ -232,7 +207,6 @@ describe("sessionsOf", () => {
 
 describe("groupSessionsByDay", () => {
   it("buckets sessions by the day of their newest operation", () => {
-    const now = new Date(2026, 5, 13, 18, 0).getTime();
     const sessions = sessionsOf([
       toFeedItem(
         activity({ id: "a", actor_id: "sam", created_at: new Date(2026, 5, 13, 9).toISOString() }),
@@ -244,10 +218,10 @@ describe("groupSessionsByDay", () => {
         activity({ id: "c", actor_id: "sam", created_at: new Date(2026, 5, 12, 9).toISOString() }),
       ),
     ]);
-    const groups = groupSessionsByDay(sessions, now);
-    expect(groups.map((g) => [g.label, g.sessions.map((s) => s.id)])).toEqual([
-      ["Today", ["a", "b"]],
-      ["Yesterday", ["c"]],
+    const groups = groupSessionsByDay(sessions);
+    expect(groups.map((g) => [g.key, g.sessions.map((s) => s.id)])).toEqual([
+      ["2026-6-13", ["a", "b"]],
+      ["2026-6-12", ["c"]],
     ]);
   });
 });

@@ -59,6 +59,26 @@ export function measureLabel(measure: LensMeasure): string {
   }
 }
 
+/**
+ * A measure the venue could not answer, as one phrase. Each measure has its
+ * own message, so a translator words the whole of it rather than a name
+ * dropped into a frame.
+ */
+export function measureUnanswered(measure: LensMeasure): string {
+  switch (measure) {
+    case "breaks":
+      return t("Breaks (not answered)");
+    case "suggestions":
+      return t("Suggestions (not answered)");
+    case "findings":
+      return t("Findings (not answered)");
+    case "failing_tone":
+      return t("Failing tone rules (not answered)");
+    case "waiting":
+      return t("Waiting reviews (not answered)");
+  }
+}
+
 /** A measure's count on a tile, with its unit. */
 function measurePhrase(measure: LensMeasure, count: number): string {
   switch (measure) {
@@ -129,6 +149,42 @@ export function periodKindLabel(kind: string): string {
   }
 }
 
+/** A kind of change the venue could not count for a period, as one phrase. */
+export function periodKindUnanswered(kind: string): string {
+  switch (kind) {
+    case "decision":
+      return t("Decisions (not answered)");
+    case "rule":
+      return t("Rule changes (not answered)");
+    case "suggestion":
+      return t("Suggestions (not answered)");
+    case "check":
+      return t("Checks (not answered)");
+    case "push":
+      return t("Pushes (not answered)");
+    default:
+      return t("{kind} (not answered)", { kind });
+  }
+}
+
+/** How many changes of one kind a period holds, with its unit. */
+export function periodKindCount(kind: string, count: number): string {
+  switch (kind) {
+    case "decision":
+      return t("{count, plural, one {# decision} other {# decisions}}", { count });
+    case "rule":
+      return t("{count, plural, one {# rule change} other {# rule changes}}", { count });
+    case "suggestion":
+      return t("{count, plural, one {# suggestion} other {# suggestions}}", { count });
+    case "check":
+      return t("{count, plural, one {# check} other {# checks}}", { count });
+    case "push":
+      return t("{count, plural, one {# push} other {# pushes}}", { count });
+    default:
+      return t("{kind}: {count, number}", { kind, count });
+  }
+}
+
 /** What a lens tile is called. A person the workspace does not list has no name. */
 export function lensTileLabel(tile: LensTile): string {
   if (tile.ref.label) return tile.ref.label;
@@ -196,9 +252,7 @@ function LensTreemap({
       sizePhrase(summary.size, tile.size),
       ...LENS_MEASURES[lens].map((m) => {
         const v = measureOf(tile, m);
-        return v === undefined
-          ? t("{measure}: not answered", { measure: measureLabel(m) })
-          : measurePhrase(m, v);
+        return v === undefined ? measureUnanswered(m) : measurePhrase(m, v);
       }),
     ].join(" · ");
 
@@ -361,7 +415,7 @@ export function LensLegend({ summary }: { summary: LensSummary }) {
         data-answered={why ? "false" : "true"}
       >
         <span className={cn("size-3 rounded-sm", swatch)} />
-        {why ? t("{measure} (not answered)", { measure: measureLabel(m) }) : measureLabel(m)}
+        {why ? measureUnanswered(m) : measureLabel(m)}
       </li>
     );
   };
@@ -392,9 +446,7 @@ function TimeLegend({ summary }: { summary: LensSummary }) {
             data-answered={why ? "false" : "true"}
           >
             <span className={cn("size-3 rounded-sm", PERIOD_KIND_CLASS[k])} />
-            {why
-              ? t("{measure} (not answered)", { measure: periodKindLabel(k) })
-              : periodKindLabel(k)}
+            {why ? periodKindUnanswered(k) : periodKindLabel(k)}
           </li>
         );
       })}
@@ -464,9 +516,7 @@ export function TimeStrip({ summary, onOpen, className }: TimeStripProps) {
             (x) => x.n > 0,
           );
           const facts = PERIOD_KINDS.map((k) =>
-            unanswered(k)
-              ? t("{measure}: not answered", { measure: periodKindLabel(k) })
-              : `${periodKindLabel(k)}: ${tile.kinds?.[k] ?? 0}`,
+            unanswered(k) ? periodKindUnanswered(k) : periodKindCount(k, tile.kinds?.[k] ?? 0),
           );
           const share = largest > 0 ? tile.size / largest : 0;
           return (

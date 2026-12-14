@@ -96,7 +96,7 @@ describe("ActivityFeed", () => {
     const activity = makeActivity({ id: "legacy", type: "item.pushed", summary: legacy });
     const { container } = render(<ActivityFeed activities={[activity]} />);
 
-    const summaryEl = container.querySelector("p.text-sm span.text-muted-foreground");
+    const summaryEl = container.querySelector('[data-testid="activity-summary"]');
     expect(summaryEl).not.toBeNull();
     const text = summaryEl!.textContent ?? "";
     expect(text.length).toBeLessThanOrEqual(201); // 200 chars + ellipsis
