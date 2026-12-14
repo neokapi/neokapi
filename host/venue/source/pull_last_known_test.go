@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/model"
+	coreproj "github.com/neokapi/neokapi/core/project"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -194,5 +195,35 @@ func TestPull_LastKnownGoesThroughTheGate(t *testing.T) {
 		"the held translation in the last known file is not written")
 	require.Len(t, res.Held, 1)
 	assert.Equal(t, "saved", res.Held[0].Block)
+	assert.Equal(t, gatePlaceholders, res.Held[0].Rule)
+}
+
+// TestPull_LastKnownNeedsNoVoice pins that a pull writes the last known
+// translations on a machine whose store does not hold the voice profile the
+// recipe binds: a fresh runner, with the server that shares the context down.
+// The pull's gate needs no voice, so the translations are written, the gate
+// still holds an unsound one, and the result says the voice was not there.
+func TestPull_LastKnownNeedsNoVoice(t *testing.T) {
+	ctx := context.Background()
+	p := newGateProject(t)
+	p.serve(t, "msgs/en.json", "json", "nb", map[string][]model.Run{
+		"saved": {model.TextR("Lagret")},
+		"done":  {model.TextR("Ferdig")},
+	})
+	opts := venueconn.PullOptions{Locales: []model.LocaleID{"nb"}, LastKnown: filepath.Join(t.TempDir(), "last-known.json.gz")}
+	res, err := p.conn.Pull(ctx, opts)
+	require.NoError(t, err)
+	assert.Empty(t, res.LevelReason, "a pull whose voice is unbound checks every write")
+
+	p.conn.project.Recipe.Defaults.Voice = &coreproj.VoiceBinding{Profile: "neokapi-documentation"}
+	require.NoError(t, p.conn.project.Save())
+	require.NoError(t, os.Remove(filepath.Join(p.root, "msgs", "nb.json")))
+	p.down.Store(true)
+	res, err = p.conn.Pull(ctx, opts)
+	require.NoError(t, err)
+	assert.Equal(t, venueconn.LevelLastKnown, res.Level)
+	assert.Contains(t, res.LevelReason, "the voice profile was not available")
+	assert.JSONEq(t, `{"saved": "Saved to {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
+	require.Len(t, res.Held, 1)
 	assert.Equal(t, gatePlaceholders, res.Held[0].Rule)
 }
