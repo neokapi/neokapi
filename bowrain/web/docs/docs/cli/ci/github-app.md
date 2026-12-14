@@ -31,7 +31,7 @@ On GitHub, the Bowrain GitHub App removes the remaining per-repository steps:
 there is no token and no webhook secret to manage. GitLab always uses a
 project access token.
 
-## When to choose it
+## When to choose it {#when-to-choose-it}
 
 - Nobody owns the repository's CI, as in docs, marketing and content
   repositories with no pipeline to extend.
@@ -44,7 +44,7 @@ custom triggers, a merge gate (`kapi check --ship`), or plan comments on pull
 requests. You can combine them: forge delivery produces the results while a
 small CI job gates.
 
-## How delivery behaves
+## How delivery behaves {#how-delivery-behaves}
 
 - Each project keeps **one open PR/MR**. A new run recreates the delivery
   branch (default `bowrain/translations`) from the tracked branch's tip,
@@ -59,7 +59,7 @@ small CI job gates.
   that. Approvals made in the project's [review session](/server/review) are
   included in a later delivery.
 
-## Connect a repository
+## Connect a repository {#connect-a-repository}
 
 The connector is created through the workspace connectors API
 (`manage-connectors` permission); the full field reference is at
@@ -87,7 +87,7 @@ and can be set explicitly with `forge`. Optional fields (`delivery_branch`,
 `pr_title`, `pr_labels`, `git_user_name`, `git_user_email`) are documented on
 the connectors page.
 
-## Webhook setup and verification
+## Webhook setup and verification {#webhook-setup-and-verification}
 
 Add a **push** webhook in the repository settings pointing at:
 
@@ -100,7 +100,7 @@ with the connector's `webhook_secret`. GitHub signs each payload with an HMAC
 The server verifies the secret before acting, and only a verified push to the
 **tracked** branch starts a run.
 
-## Token mode and app mode
+## Token mode and app mode {#token-mode-and-app-mode}
 
 - **Token mode** (default): the connector stores a forge API token with
   pull/merge-request write access: a GitHub fine-grained PAT with contents
@@ -129,7 +129,7 @@ The server verifies the secret before acting, and only a verified push to the
   that drafts, checks and updates the pull request. The choice is the
   project's push policy, which you can change later.
 
-## Self-hosting: register the app
+## Self-hosting: register the app {#self-hosting-register-the-app}
 
 On Bowrain Cloud the app is already registered. A self-hosted server needs
 its own GitHub App, registered once (GitHub → Settings → Developer settings →
@@ -163,7 +163,7 @@ The server and the worker read the app id, key and webhook secret; set them on b
 
 `BOWRAIN_APP_PUBLIC_URL` must name the address people open Bowrain at, because the sign-in returns them there.
 
-## Related
+## Related {#related}
 
 - [The loop in CI](/cli/ci/overview): the surfaces map and when to prefer a pipeline
 - [GitHub / GitLab connector](/server/connectors/github): the full forge connector configuration reference

@@ -34,13 +34,13 @@ written as one `governance` record in the stream.
 `kapi push` and `kapi pull` only move project state and never translate. There
 is no `kapi sync`: a connected `kapi up` pushes, catches up, then pulls.
 
-## Usage
+## Usage {#usage}
 
 ```bash
 kapi up [flags]
 ```
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Catch the project up on the server (connected project), streaming progress
@@ -59,7 +59,7 @@ kapi up --json
 kapi up --passes 1
 ```
 
-## Options
+## Options {#options}
 
 | Flag           | Description                                                                 | Default        |
 | -------------- | --------------------------------------------------------------------------- | -------------- |
@@ -118,7 +118,7 @@ lists the same translations after the summary.
 [`kapi pull`](/cli/commands/pull#unwritten-translations) describes what happens
 to them next.
 
-## The loop
+## The loop {#the-loop}
 
 Each pass re-derives coverage from the working tree, runs the flow only for the
 locales still short of their gate, then runs the project's bound checks over what
@@ -131,7 +131,7 @@ Locales are caught up concurrently within a pass (`--jobs`, default 4). Before
 each pass, `up` re-syncs the block store with the working tree (`--no-extract`
 opts out).
 
-## Two venues, one event stream
+## Two venues, one event stream {#two-venues-one-event-stream}
 
 On a connected project the run executes on the server and streams the same
 events the CLI renders locally, so the terminal view looks the same on either
@@ -147,7 +147,7 @@ venue.
   ]}
 />
 
-## Exit Codes
+## Exit Codes {#exit-codes}
 
 The exit code reports whether the work happened. A server run continues if the
 connection watching it drops. When the stream ends early, `up` reports that,
@@ -165,13 +165,13 @@ server.
 - `--fail-on-unwritten` moves a pull that could not write a translation into
   `1`, for a pipeline that would rather stop than deliver the rest
 
-## Related Commands
+## Related Commands {#related-commands}
 
 - [`kapi push`](/cli/commands/push): transport: send source changes to the server
 - [`kapi pull`](/cli/commands/pull): transport: fetch results from the server
 - [`kapi status`](/cli/commands/status): standing: coverage, gates, and what's pending
 
-## When to Use
+## When to Use {#when-to-use}
 
 Use `kapi up` every day to bring every locale up to date against the project's
 gates, locally or on the server:

@@ -34,7 +34,7 @@ The architectural rationale is [E-05](/contribute/architecture/engine/e-05-plugi
 the in-process Go registries a Go plugin binary uses internally are
 [Note: Plugin model](plugin-model.md). This page is the wire.
 
-## Versioning
+## Versioning {#versioning}
 
 The protocol is versioned as a whole, independently of any kapi release:
 
@@ -54,7 +54,7 @@ revision's conformance suite. There is no protocol-version handshake on the
 wire: the manifest is read before any process is launched, so incompatibility is
 detected from disk rather than negotiated at runtime.
 
-## Manifest
+## Manifest {#manifest}
 
 Every plugin installs into a single directory named for the plugin, directly
 under a discovery root, with a `manifest.json` at its root:
@@ -104,7 +104,7 @@ is embedded at `core/plugin/manifest/schema.json` and returned by
 `manifest.SchemaJSON()`, so a plugin's own build can validate its manifest
 against the exact document kapi validates against.
 
-### Manifest rules
+### Manifest rules {#manifest-rules}
 
 These are the rules the host enforces at discovery time. A manifest that breaks
 any of them means the plugin does not register, usually silently, which is why
@@ -129,7 +129,7 @@ ambiguous capability does not dispatch until one plugin is removed. A
 collision with a *built-in* is resolved in the plugin's favour: installing a
 plugin for a format is an explicit signal to prefer it.
 
-### Discovery
+### Discovery {#discovery}
 
 Discovery is pure filesystem reads: **no subprocess is launched to enumerate
 capabilities.** Roots are scanned in precedence order (lower order wins a name
@@ -153,7 +153,7 @@ directory mtime and is rejected when the binary's cache version changes,
 `GOOS`/`GOARCH` differ, the set of roots changes, or a root's mtime is newer
 than recorded.
 
-## Standard verbs
+## Standard verbs {#standard-verbs}
 
 Every plugin binary answers these, regardless of which transports it declares:
 
@@ -171,7 +171,7 @@ An **unrecognised** first argument must exit non-zero. A catch-all dispatcher
 silently absorbs verbs added by a later protocol revision instead of failing
 visibly, so this is a required rule rather than a style preference.
 
-## The three transports
+## The three transports {#the-three-transports}
 
 A manifest's capability sections determine which transports kapi uses. A plugin
 may declare any subset.
@@ -188,7 +188,7 @@ may declare any subset.
 | `source_connectors`     | Mode C    | `<binary> daemon`                       |
 | `schema_extensions`     | none      | validated in-process by kapi            |
 
-### Mode A: one-shot subprocess
+### Mode A: one-shot subprocess {#mode-a-one-shot-subprocess}
 
 ```
 <binary> command <name> [sub...] [args/flags...]
@@ -219,7 +219,7 @@ attaches under the group *only*. A plugin that needs to participate in a core
 verb uses a `command_contribution` rather than a same-name command. See
 [E-05](/contribute/architecture/engine/e-05-plugin-system).
 
-### Mode B: session subprocess (MCP over stdio)
+### Mode B: session subprocess (MCP over stdio) {#mode-b-session-subprocess-mcp-over-stdio}
 
 ```
 <binary> mcp-server
@@ -236,7 +236,7 @@ verb uses a `command_contribution` rather than a same-name command. See
 - **Closing stdin ends the session**: the process must exit, or kapi leaks one
   process per session.
 
-### Mode C: daemon over a Unix socket
+### Mode C: daemon over a Unix socket {#mode-c-daemon-over-a-unix-socket}
 
 ```
 <binary> daemon
@@ -267,7 +267,7 @@ verb uses a `command_contribution` rather than a same-name command. See
 Mode C is POSIX-only today: the transport is a Unix socket, and the host returns
 an error on Windows.
 
-## Mode-C gRPC surface
+## Mode-C gRPC surface {#mode-c-grpc-surface}
 
 A Mode-C daemon serves `BridgeService`, defined in
 `core/plugin/proto/v2/neokapi_bridge.proto`:
@@ -301,7 +301,7 @@ A daemon that serves gRPC without registering `BridgeService` answers every call
 with `Unimplemented`, which is indistinguishable from a plugin that provides
 nothing. The conformance suite probes for this explicitly.
 
-### LocateComments
+### LocateComments {#locatecomments}
 
 A plugin that declares `capabilities.comments` answers `LocateComments` for each
 language it lists. The request carries the language, the file's path and the
@@ -361,7 +361,7 @@ rewritten bytes through `LocateComments`. The block holds:
   formatter rewrites. A formatter that returns it unchanged at a file's path, as
   one set to ignore the file does, did not run for that file.
 
-### Process lifecycle
+### Process lifecycle {#process-lifecycle}
 
 One `Process` stream handles a full document:
 
@@ -394,7 +394,7 @@ A **read-only** run omits both the output reference and the output locale: kapi
 closes its send side immediately after the header, and the plugin streams blocks
 without a writer.
 
-### Wire format
+### Wire format {#wire-format}
 
 Two lightweight message types keep gRPC framing cheap. `ContentBlock` is a
 stripped block (roughly a tenth the size of a full `BlockMessage`) omitting the
@@ -439,7 +439,7 @@ references, linked rule files, stand-off annotations, companion assets, and
 avoids moving bytes over the socket. The host raises the per-message ceiling to
 256 MB precisely because plugins that use `inline` stream whole documents.
 
-### Concurrency inside a daemon
+### Concurrency inside a daemon {#concurrency-inside-a-daemon}
 
 A daemon serves concurrent RPCs (a gRPC connection is multiplexed), so its
 internal design is its own business, but two patterns must hold,
@@ -480,7 +480,7 @@ Reject excess concurrent streams with `RESOURCE_EXHAUSTED` rather than queueing
 without limit, and bound the translation-queue poll so a stuck stream aborts
 instead of pinning a worker forever.
 
-### Parameters
+### Parameters {#parameters}
 
 Format, tool, and segmenter parameters arrive as `map<string, string>`
 (`ProcessHeader.filter_params` and `SegmentRequest.params`), described by the JSON
@@ -490,7 +490,7 @@ loads those schemas through `core/format/schema` for CLI introspection and UI
 forms; validating a parameter's *value* is the plugin's own responsibility, since
 only the plugin defines what it accepts.
 
-### Recipe schema extensions
+### Recipe schema extensions {#recipe-schema-extensions}
 
 `schema_extensions` never crosses a process boundary. Each entry binds a recipe
 YAML key at a scope (`project`, `defaults`, `collection`, `item`) to a JSON
@@ -511,7 +511,7 @@ degrades to a structural-only check with a warning: one plugin's broken schema
 never stops a recipe from loading, which is exactly why the conformance suite
 treats an unreadable schema as a failure on the plugin's side.
 
-## Model assets
+## Model assets {#model-assets}
 
 A plugin declares large data dependencies rather than fetching them itself, so
 downloads are uniform with the rest of kapi (one cache, one progress bar, one
@@ -539,7 +539,7 @@ declared asset: the manifest ships inside the signed tarball, so those digests
 are the trust root. A `bundled: true` asset ships inside the tarball and needs
 only a `path`.
 
-## Distribution
+## Distribution {#distribution}
 
 A release tarball contains a single top-level directory named for the plugin, so
 a user can install without kapi at all:
@@ -579,7 +579,7 @@ Apple notarization or Authenticode signature. The supply-chain layer (cosign +
 SHA-256) is the meaningful guarantee, and it is enforced on every platform. See
 [E-05](/contribute/architecture/engine/e-05-plugin-system).
 
-## Conformance suite
+## Conformance suite {#conformance-suite}
 
 `core/plugin/conformance` is the executable form of this specification: a
 black-box driver that exercises the same contract the host relies on, against an
@@ -617,7 +617,7 @@ if !report.OK() {
 A failing check is never an `error` from `Run`; the error return is reserved for
 a suite that could not start. Callers gate on `report.OK()`.
 
-### What it checks
+### What it checks {#what-it-checks}
 
 Checks are grouped and namespaced `<group>.<name>`. The authoritative list is
 `conformance.Checks()`, which returns every check (ID, title, transport, whether
@@ -645,7 +645,7 @@ When a prerequisite fails, dependent checks skip with a pointer to the root caus
 rather than restating it: a daemon that never printed its handshake produces
 exactly one failure, not nine.
 
-### Opt-in probes
+### Opt-in probes {#opt-in-probes}
 
 The suite never invokes a plugin capability that could have side effects on its
 own initiative. It runs only the read-only standard verbs plus deliberately
@@ -682,7 +682,7 @@ no `error`, the same condition the host applies (see
 setup, so `Only: []string{"modeC"}` still resolves the manifest those checks
 need.
 
-### Three budgets, not one
+### Three budgets, not one {#three-budgets-not-one}
 
 A run has three independent budgets, because the suite spends time in three
 different ways and one knob cannot control them all:
@@ -707,7 +707,7 @@ daemon did not start", and `Result.Err` wraps `ErrStartupTimeout`. It is the one
 Mode-C outcome an overloaded machine can produce on its own, so it is worth
 telling apart from a protocol violation, which is a claim about the plugin.
 
-### The reference plugins
+### The reference plugins {#the-reference-plugins}
 
 Two plugins in this repository are checked by the suite's own tests, so the
 specification and its examples cannot drift apart:

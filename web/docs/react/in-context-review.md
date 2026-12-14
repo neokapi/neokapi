@@ -11,7 +11,7 @@ Review mode lets you check and fix translations on the running app: hold ALT, cl
 
 A translator working from a file cannot see that "Save" landed on a button 40 pixels wide, that the German for "Cancel" wraps to two lines, or that the tone is wrong for a dialog that deletes something. On the running app, you can.
 
-## Turn it on
+## Turn it on {#turn-it-on}
 
 ```ts title="vite.config.ts"
 neokapi({
@@ -25,7 +25,7 @@ Start the dev server. There is nothing to import and no component to add.
 Review mode adds review data to your markup and lets the browser write to your translation files. Never enable it for a production build you ship.
 :::
 
-## Review a string
+## Review a string {#review-a-string}
 
 Hold **ALT**, and hovering outlines every translatable element. **ALT+click** one to open its panel:
 
@@ -38,7 +38,7 @@ Type a fix, save, and the app repaints immediately with the new text.
 
 The fix is written into the `.kbf.json` file the string came from. It shows up as a line in `git diff`, goes through pull-request review like any other change, and the next `neokapi-i18n compile` includes it. A reviewer's edit and a translator's edit land in the same file.
 
-## Head and SEO strings
+## Head and SEO strings {#head-and-seo-strings}
 
 The page title, meta description, and Open Graph / Twitter card strings carry no rendered text node, so there is nothing on the page to hold ALT and click, yet they are often the strings a search result or a shared link shows first. Translate them through the head hooks and they become reviewable in a panel of their own.
 
@@ -63,7 +63,7 @@ A **head/SEO** button appears in the review toolbar whenever a page has such str
 
 Head translation resolves through the runtime dictionary, so it applies in OTA / [runtime mode](./modes). Slots with identical wording, such as a `<title>` and its `og:title`, share one translation.
 
-## See terminology and check findings on the page
+## See terminology and check findings on the page {#see-terminology-and-check-findings-on-the-page}
 
 Run kapi's checks against the same `i18n/` directory and their findings appear on the rendered text:
 
@@ -74,7 +74,7 @@ kapi exec term-check i18n/ --target-lang de --termstore terms/de.db
 
 An approved term that wasn't used, a placeholder that went missing in translation, a string that runs 60% longer than its source and is about to break the button it sits in: each is marked on the words it concerns. Re-run a check while the app is open, and the marks update without a restart.
 
-## Review on statically-rendered pages
+## Review on statically-rendered pages {#review-on-statically-rendered-pages}
 
 The review identifier, `data-kapi-id`, is a **content hash**: it is the same whether the build [inlines](./modes) the translation (zero-runtime SSG/SSR) or emits a runtime `t()` call. Review therefore works in either mode, including on a fully static page with no app i18n runtime.
 
@@ -100,7 +100,7 @@ Saving PUTs to `{endpoint}/{hash}` (the same write-back a body string uses) and 
 neokapi-i18n compile i18n --out public/translations --review
 ```
 
-## Reviewers without a checkout
+## Reviewers without a checkout {#reviewers-without-a-checkout}
 
 Review reads and writes through an endpoint. The local endpoint works on the `.kbf.json` files in your repository and needs no infrastructure. Point review at an endpoint on a staging deployment, and a reviewer with no repository and no toolchain can review the app in place:
 
@@ -108,7 +108,7 @@ Review reads and writes through an endpoint. The local endpoint works on the `.k
 initKapiReview({ endpoint: "https://staging.example.com/review" });
 ```
 
-## Related
+## Related {#related}
 
 - [Translating with kapi](./translating-with-kapi): where the terminology and check findings come from.
 - [Configuration](./configuration#review--reviewkbfdir): the `review` and `reviewKbfDir` options.

@@ -10,7 +10,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # S-04: Toolbox utilities
 
-## Summary
+## Summary {#summary}
 
 `kcat`, `kgrep`, `ksed`, and `kdiff` are format-aware reimaginings of `cat`,
 `grep`, `sed`, and `diff` that operate on the **text inside** any format kapi
@@ -21,7 +21,7 @@ writer. All five are the **same `kapi` binary under different names**, dispatche
 on `argv[0]` busybox-style. Each operates over one shared block-text projection
 and follows the grep-style exit-code convention.
 
-## Context
+## Context {#context}
 
 The recurring need is to read, search, and edit the human-readable content of
 files that neither an editor nor a classic Unix tool can meaningfully touch. A
@@ -40,9 +40,9 @@ to build, sign, and distribute. **Fidelity to the classics**: the option surface
 and the exit-code behaviour should be what a `grep` or `sed` user expects,
 including the shorthand letters that a CLI's global flags would otherwise shadow.
 
-## Decision
+## Decision {#decision}
 
-### Multi-call dispatch
+### Multi-call dispatch {#multi-call-dispatch}
 
 The commands are in the shared CLI base (`cli/toolbox*.go`) and are built into
 `kapi`. They are reachable two ways.
@@ -68,7 +68,7 @@ shorthands. In standalone form the busybox root never inherits those flags at
 all, so the same letters are free to define. The proxies are hidden from
 `kapi --help`, which steers users to the dedicated names.
 
-### One block-text projection
+### One block-text projection {#one-block-text-projection}
 
 Every utility works over the same projection: stream the document through its
 format reader, take each block part in document order, act on its text. This is
@@ -167,7 +167,7 @@ Because the projection is the translatable blocks, the utilities inherit the
 content model's notion of what is translatable
 ([F-02](../foundations/f-02-content-model.md)) rather than re-deriving one.
 
-### Which valid conversion targets exist
+### Which valid conversion targets exist {#which-valid-conversion-targets-exist}
 
 A cross-format conversion reconstructs the target from the content model, never
 from a foreign skeleton. So the valid `--to` targets are exactly the
@@ -179,7 +179,7 @@ interchange formats are reached through `kapi extract` and `kapi merge`
 [`kapi formats`](/reference/commands/formats) reports both capabilities per
 format, resolved declaratively without loading a plugin.
 
-### Flag surface
+### Flag surface {#flag-surface}
 
 Each utility carries its classic option surface plus a few kapi-aware additions.
 Common to all: `--target LOCALE` (operate on a translation instead of the
@@ -222,7 +222,7 @@ read is raced against the command context, so an interrupt (which the CLI traps
 as cancellation rather than letting the signal kill the process) returns cleanly
 rather than hanging.
 
-### Exit codes follow grep
+### Exit codes follow grep {#exit-codes-follow-grep}
 
 The utilities report a *result* as a status, not as an error. `kgrep` exits `0`
 when any block matched, `1` when none did, and `2` on operational trouble. To
@@ -242,7 +242,7 @@ This is the same exit-code spine used across the CLI
 mapped to the signal code, so scripts and agent skills can branch on toolbox
 results reliably.
 
-## Consequences
+## Consequences {#consequences}
 
 - Engineers grep and sed the *content* of formats their classic tools can only
   see as bytes, with no new binary to install.
@@ -261,7 +261,7 @@ results reliably.
   without parsing output, the same property an agent skill relies on
   ([S-03](s-03-agent-surfaces.md)).
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): blocks, which the toolbox projects to text
 - [E-02: The format system](../engine/e-02-format-system.md): readers, writers, writer output modes, and the skeleton store

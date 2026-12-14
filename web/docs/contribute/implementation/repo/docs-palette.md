@@ -39,7 +39,7 @@ Each brand file also declares its faces, `--brand-font-sans`,
 app's `@theme inline` block maps Tailwind's `--font-*` onto them rather than
 repeating the stack.
 
-## The bridge
+## The bridge {#the-bridge}
 
 Docusaurus paints from Infima's `--ifm-*` variables and the diagram kit from
 its own `--kdx-*` ones. Neither reads OKLCH, so `packages/docs-palette`
@@ -61,7 +61,7 @@ the page it sits on whatever order the stylesheets load in.
 regenerates in memory and fails on a stale file; it runs in `make lint`, in
 `make pre-push`, and in the Reference Data Drift Gate workflow.
 
-## What is computed, and how
+## What is computed, and how {#what-is-computed-and-how}
 
 Surfaces cross over directly: the page, the card, the border, the band behind
 inline code. Three things are derived.
@@ -94,7 +94,7 @@ of them reads as one picture.
 from the brand's `--brand-font-*`, and the diagram kit's `--kdx-mono` from the
 same monospace stack.
 
-## What the tests assert
+## What the tests assert {#what-the-tests-assert}
 
 `packages/docs-palette` carries its own suite, run against the real palettes:
 

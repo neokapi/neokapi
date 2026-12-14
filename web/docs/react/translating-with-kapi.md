@@ -23,7 +23,7 @@ kapi fills the KBF archive that neokapi-i18n extracts. It pseudo-translates the 
   caption="Each kapi step reads and writes the same archive; neokapi-i18n compile turns it into runtime dicts."
 />
 
-## Pseudo-translation for UI checks
+## Pseudo-translation for UI checks {#pseudo-translation-for-ui-checks}
 
 Pseudo-translation shows you at a glance which strings were extracted and which were missed.
 
@@ -47,7 +47,7 @@ neokapi-i18n compile i18n/ --out public/translations
 
 Your dev server then serves a `qps` locale. Add a language picker, and send pseudo-translated screenshots to design review.
 
-### Pseudo-translation in CI
+### Pseudo-translation in CI {#pseudo-translation-in-ci}
 
 Add it to CI as a UI-layout smoke test:
 
@@ -58,7 +58,7 @@ Add it to CI as a UI-layout smoke test:
 - run: npm run test:e2e # runs against ?locale=qps
 ```
 
-## AI translation
+## AI translation {#ai-translation}
 
 `kapi translate` sends the KBF directory to an LLM for translation. It preserves placeholders, inline element tokens, and plural / select structure:
 
@@ -80,13 +80,13 @@ API keys are never written into the committed recipe. Supply one, in precedence 
 
 See [Translation](/framework/translation) for the full provider and configuration surface.
 
-### Context is passed through
+### Context is passed through {#context-is-passed-through}
 
 Every block in the KBF directory carries its element (`"button"`, `"p"`, …), its file and line, its component name, and any `data-i18n-note` annotation. The AI translator gets that context as part of the prompt, so a `<button>Close</button>` gets a different translation than an `<a>Close</a>` in a list-item's delete action.
 
 Where the element alone is too little to disambiguate (two buttons both reading "Open", one a verb and one a state), add the note explicitly with `data-i18n-note` or `t(text, context)`. That note is part of the key, so the two strings separate for the translator and stay separate.
 
-### Translate a subset
+### Translate a subset {#translate-a-subset}
 
 For incremental translations (only the strings that changed), re-extract into the same archive and translate only the untranslated blocks. `neokapi-i18n extract` is locale-additive, so re-running it adds new source blocks without disturbing existing targets; `kapi exec translate --skip-matched` then skips any block that already has a target for the locale:
 
@@ -97,7 +97,7 @@ kapi exec translate i18n/ --target-lang fr --skip-matched
 
 kapi sends only the blocks added since the last pass to the LLM, and leaves the translated blocks as they are.
 
-## Checks
+## Checks {#checks}
 
 `kapi exec qa` runs placeholder, inline-code, whitespace, and length checks against a translated archive; `kapi exec term-check` enforces approved terminology:
 
@@ -116,7 +116,7 @@ kapi exec term-check i18n/ --target-lang fr --termstore terms/fr.db   # terminol
 
 `kapi exec` reports what a check finds and exits 0 whatever it finds, so a run never fails a build on its own. The command that fails one is `kapi check`, which exits 3 while a finding fails; see [Ship gates and CI](/kapi/recipes/ship-gates-and-ci).
 
-## Reuse past translations from content memory
+## Reuse past translations from content memory {#reuse-past-translations-from-content-memory}
 
 `kapi` has a built-in content memory. Import your past translations:
 
@@ -133,7 +133,7 @@ kapi exec translate i18n/ --target-lang fr --skip-matched
 
 Pass `--memory <name-or-path>` to `kapi exec recycle` to draw on a specific content memory. See [Content memory](/framework/content-memory) and the [recycle tool reference](/reference/tools/recycle).
 
-## Terminology consistency
+## Terminology consistency {#terminology-consistency}
 
 For an app with a large product vocabulary, a terms store keeps each term translated the same way. Import the term list into a named store, then check translations with `kapi exec term-check`, which flags any target that diverges from an approved term:
 
@@ -146,7 +146,7 @@ To give the translation step the terms as well as checking them afterward, read 
 
 See [Terminology](/framework/terminology).
 
-## Putting it together
+## Putting it together {#putting-it-together}
 
 A complete package-scripts setup for a multi-locale app:
 
@@ -161,7 +161,7 @@ A complete package-scripts setup for a multi-locale app:
 }
 ```
 
-## Drive it from a project
+## Drive it from a project {#drive-it-from-a-project}
 
 The commands above take their flags on every call, which suits a quick run. For
 an app you translate every release, a [`kapi.yaml` project file](/reference/project-file)
@@ -228,7 +228,7 @@ locale without running anything, and `kapi run <flow>` runs one named flow for a
 single pass. See [Convergence](/kapi/convergence), [Flows](/framework/flows) and
 the [project file reference](/reference/project-file).
 
-## Drive it from Claude
+## Drive it from Claude {#drive-it-from-claude}
 
 The same flows run from your AI assistant. With the [kapi MCP server](/reference/mcp)
 connected, point Claude at your extracted strings and ask it to translate and check
@@ -245,7 +245,7 @@ usual. Claude changes the catalog and leaves your components as they are.
 See [Use with Claude](/kapi/get-started/use-with-claude) for the MCP setup and the
 broader agent loop.
 
-## Related
+## Related {#related}
 
 - [Extract → translate → compile](./pipeline): where these commands sit in the full round trip.
 - [In-context review](./in-context-review): see the check findings on the running app.

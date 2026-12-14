@@ -11,7 +11,7 @@ records every event in a tamper-evident audit log, and lets you export your
 content in open formats. Each statement below describes the shipped software.
 Operational facts about hosted Bowrain Cloud are marked as such.
 
-## Authentication
+## Authentication {#authentication}
 
 Bowrain authenticates through OpenID Connect (OIDC). After a successful sign-in,
 the server issues a short-lived JSON Web Token (JWT) for the session and a
@@ -48,13 +48,13 @@ Operator and administrator identities are kept separate from customer
 identities: the admin control plane authenticates against its own identity realm,
 distinct from the one your team signs in with.
 
-## Access control
+## Access control {#access-control}
 
 Access is organized around workspaces. Every project belongs to exactly one
 workspace, and every API route is scoped to a workspace, so the server checks
 the workspace on every request.
 
-### Roles
+### Roles {#roles}
 
 Each workspace member holds a role that sets a ceiling on what they can do:
 
@@ -71,7 +71,7 @@ be granted rights to French only, or to one brand's support channel only, on
 one project, without gaining them workspace-wide. See
 [Members and roles](/server/members-and-roles).
 
-### Administrative governance
+### Administrative governance {#administrative-governance}
 
 Beyond the base roles, a workspace owner or admin can shape permissions with
 three mechanisms, all managed per workspace and all themselves recorded in the
@@ -87,7 +87,7 @@ audit log:
 - **Role overrides**: retune the default permissions of a built-in workspace
   role for one workspace, for example making the `member` role read-only.
 
-### Content-status gating and separation of duties
+### Content-status gating and separation of duties {#content-status-gating-and-separation-of-duties}
 
 Edits are also gated by the workflow status of the content itself. A block that is
 in review requires the review permission to change; a published block requires the
@@ -100,7 +100,7 @@ authorship, so a solo reviewer can always approve them. A translation a
 person's push brings in counts as that person's, whatever the push says about
 how it was written.
 
-## The audit log
+## The audit log {#the-audit-log}
 
 Every event on the platform is persisted to an append-only, hash-chained audit
 log. Each entry records the actor, the event type, the resource, the effect, the
@@ -129,13 +129,13 @@ Content changes can be rolled back with history intact. A rollback restores a
 prior value as a new edit, so the record keeps both the mistake and its
 correction, and you can undo the restore too.
 
-## Data residency
+## Data residency {#data-residency}
 
 Hosted Bowrain Cloud runs in Amazon Web Services, in the `eu-north-1` (Stockholm)
 region. This is an operational fact about the managed deployment. Self-hosted
 deployments run wherever you run them.
 
-## Analytics
+## Analytics {#analytics}
 
 The web app and the server can send product-analytics events to PostHog. The
 default ingestion host is PostHog's EU host (`eu.i.posthog.com`), and analytics
@@ -153,7 +153,7 @@ cookieless mode: analytics state is held in memory only, nothing is written to
 cookies or local storage, the browser's Do Not Track setting is respected, and
 events go to the EU ingestion host.
 
-## Your content: ownership and export
+## Your content: ownership and export {#your-content-ownership-and-export}
 
 Bowrain stores your content, content memory and terms so a team can share
 them, and you can take them out at any time. Content is held in the platform's
@@ -168,7 +168,7 @@ the kapi CLI:
 The web app's terms explorer also exports the terms store as JSON. If you
 leave, you take your content and your memory with you.
 
-## Bring-your-own AI keys
+## Bring-your-own AI keys {#bring-your-own-ai-keys}
 
 A workspace can configure its own AI provider key. When it does, drafting and
 check operations run against the customer's own provider account, and that
@@ -177,7 +177,7 @@ key are not metered against Bowrain credits (usage is still counted internally
 for abuse protection). See the [FAQ](/server/faq) for how this interacts with
 credits.
 
-## Compliance and questions
+## Compliance and questions {#compliance-and-questions}
 
 Bowrain does not currently hold formal third-party certifications such as SOC 2 or
 ISO 27001, and this page does not claim any. For security, compliance, or data-

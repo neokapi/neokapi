@@ -8,9 +8,9 @@ sidebar_position: 9
 Authenticate the CLI against a Bowrain server, so CLI commands can access
 workspace-scoped resources, and manage the tokens a machine uses in your place.
 
-## Commands
+## Commands {#commands}
 
-### auth login
+### auth login {#auth-login}
 
 Sign in from the terminal:
 
@@ -51,7 +51,7 @@ kapi auth login --server https://bowrain.example.com
 The access token is stored in the OS keychain and used automatically by other
 CLI commands; see [Token storage](#token-storage).
 
-### auth status
+### auth status {#auth-status}
 
 Check the current authentication state:
 
@@ -68,7 +68,7 @@ Name:    Jane Reviewer
 Expires: 2026-02-11 14:30:00
 ```
 
-### auth logout
+### auth logout {#auth-logout}
 
 Remove the stored token:
 
@@ -76,7 +76,7 @@ Remove the stored token:
 kapi auth logout
 ```
 
-### auth claim
+### auth claim {#auth-claim}
 
 Claim an anonymous project into your workspace. A project created with
 `kapi init --anonymous` or `--email` has a claim token; once you are
@@ -88,7 +88,7 @@ kapi auth claim               # uses the claim token stored with the project
 kapi auth claim <claim-token> # or the token from the claim link
 ```
 
-### auth token
+### auth token {#auth-token}
 
 Mint, list and revoke API tokens for machines: CI runners, scripts,
 integrations. A token acts on the server with the scope it was created with,
@@ -105,7 +105,7 @@ The token value (`bwt_…`) is shown once, at creation. On a runner, export it a
 pairs it with `BOWRAIN_SERVER_URL` on a self-hosted server. See
 [The loop in CI](/cli/ci/overview#authenticating-a-runner).
 
-## How it works
+## How it works {#how-it-works}
 
 On a machine with a browser, login uses the authorization code grant with
 PKCE and a loopback redirect ([RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)):
@@ -124,7 +124,7 @@ Without a browser, login uses the
 [device authorization grant](https://www.rfc-editor.org/rfc/rfc8628): the CLI
 shows a code, you enter it on any device, and the CLI polls until you approve.
 
-## Options
+## Options {#options}
 
 | Flag       | Applies to | Description                                             |
 | ---------- | ---------- | ------------------------------------------------------- |
@@ -134,7 +134,7 @@ shows a code, you enter it on any device, and the CLI polls until you approve.
 | `--name`   | `token create` | A label for where the token is used                  |
 | `--expire-days` | `token create` | Days until the token expires                    |
 
-## Token storage
+## Token storage {#token-storage}
 
 The access and refresh tokens live in the OS keychain, under the keys
 `bowrain-auth:<server-url>` and `bowrain-refresh:<server-url>`. Only non-secret
@@ -154,7 +154,7 @@ macOS; `BOWRAIN_CONFIG_DIR` overrides it):
 }
 ```
 
-## Server authentication
+## Server authentication {#server-authentication}
 
 Authentication is required when connecting to a `bowrain-server`, which runs as
 a multi-user deployment with workspaces. Passkeys and account management live

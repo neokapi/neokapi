@@ -11,7 +11,7 @@ The files a workspace keeps, the tables in each pool, and how kapi opens and
 queries them. Parent AD:
 [C-03](/contribute/architecture/context/c-03-context-store-and-graph).
 
-## The files
+## The files {#the-files}
 
 A workspace is a directory of SQLite databases, created on first use
 (`core/workspace.LocalBackend`):
@@ -40,7 +40,7 @@ lowercase unpadded base32.
 The projection stays in the checkout at the checkout's `work/store.db`
 (`project.Layout.StorePath()`).
 
-## The tables each pool holds
+## The tables each pool holds {#the-tables-each-pool-holds}
 
 | Tables | Subsystem | Pool |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Callers name a capability rather than a file: `Blocks()` and
 `Voice()`, `Work()`, `History()`, `Heads()` and `Raw()` from the context
 store.
 
-## The backend
+## The backend {#the-backend}
 
 `core/workspace.Backend` is where a workspace's authoritative copy is held:
 
@@ -98,7 +98,7 @@ ships, `workspace.LocalBackend`. `core/workspace/workspacetest.RunConformance`
 is the suite every adapter passes: one table of behaviours, driven against
 whatever backend a factory hands back.
 
-## Projects register on first use
+## Projects register on first use {#projects-register-on-first-use}
 
 Opening a project records it in `workspace.db`: its key, the display name the
 recipe carries, the checkout paths it has been seen at on this machine, and
@@ -117,7 +117,7 @@ The project's settings (`projectdb.DB.Setting`) are team choices that are
 neither content nor governance, such as the saved filters a team shares. They
 sit in the context store.
 
-## The projector
+## The projector {#the-projector}
 
 `core/projector` is the only writer of `tb_*`, `tm_*`, `voice_profiles`,
 `voice_profile_versions`, `unit_decision`, `document_adoption`,
@@ -356,7 +356,7 @@ a checkpoint empties the tables again, replays the whole log and reports the
 checkpoint under `Failed`; one that meets operations of a kind in
 `projector.RetiredKinds` counts them under `Retired`.
 
-### Recording, forgetting and rebuilding
+### Recording, forgetting and rebuilding {#recording-forgetting-and-rebuilding}
 
 A write records an operation carrying the rows it puts or removes, with every
 timestamp the store would take from the clock filled in from the operation's
@@ -418,7 +418,7 @@ its list of writes the log does not project (a search-index rebuild, the
 workspace's project registry). The few functions that open a store a person
 named on the command line are listed with the reason.
 
-### Measured costs
+### Measured costs {#measured-costs}
 
 Measured in process on an M-series laptop, 16 goroutine writers
 (`KAPI_MEASURE_OPLOG=1 go test -tags fts5 ./core/projector -run Measure -v`):
@@ -447,7 +447,7 @@ The projector adds about a millisecond to a single write. The tail under 16
 writers belongs to the content memory's row-by-row FTS5 maintenance described
 below, which the direct writes show just the same.
 
-## Edits and the block history
+## Edits and the block history {#edits-and-the-block-history}
 
 The operation format and the `block_history` columns are under
 [the projector](#the-projector). This section covers who records an edit and
@@ -519,7 +519,7 @@ source was edited before the clone's first pass is not graded stale there.
 when the project names a backend, translations exist on disk and the history
 records nothing.
 
-## The workspace home
+## The workspace home {#the-workspace-home}
 
 The operation fields and the three head tables are under
 [the projector](#the-projector). This section covers the behaviour.
@@ -587,7 +587,7 @@ draft a person or an agent edited since is restored from the latest draft a
 producer wrote for it, which the log keeps. Deleting the redaction vault loses
 the withheld values, in kept drafts too.
 
-## Sharing through a remote
+## Sharing through a remote {#sharing-through-a-remote}
 
 A recipe's `context.backend` names where a project's context is shared:
 `local`, the default, keeps it in this machine's workspace, and a hosted venue
@@ -663,7 +663,7 @@ A **transfer file** is the same layout in one `.kpz` (`kpz.KindContext`):
 `kapi store export` pushes the project into a `MemoryRemote` and packs it, and
 `kapi store import <file>.kpz` unpacks one and pulls from it.
 
-## Joining across the two files
+## Joining across the two files {#joining-across-the-two-files}
 
 `projectdb.DB.Join` runs a function on one connection with both files visible:
 the projection as `main` and the context store attached as `context`
@@ -682,7 +682,7 @@ reads. A write spanning both pools is two transactions, which is why the
 decision ledger and the content memory sit in the same pool: the pairing that
 must be atomic is a decision and the wording the content memory learns from it.
 
-## The three settings every pool is opened with
+## The three settings every pool is opened with {#the-three-settings-every-pool-is-opened-with}
 
 `storage.ProjectOptions()` is `ImmediateTx`, `SerializeWrites` and
 `CrossProcessWrites` together:
@@ -720,7 +720,7 @@ Two consequences at the call site:
   after a pause that starts at 1 ms and doubles up to 50 ms, and stops waiting
   as soon as its context is done.
 
-## What the contention harness measured
+## What the contention harness measured {#what-the-contention-harness-measured}
 
 `scripts/contention-harness -mode=workspace` runs the shape the split creates:
 16 agent-shaped writer processes, each in a checkout of its own, writing small
@@ -768,7 +768,7 @@ wakes to try again, so a lock that freed a millisecond later stays untaken for
 the rest of the step. Waiting on the cross-process lock instead took that p99
 to 21 ms and the maximum to 57 ms on the same configuration.
 
-## Reading from a write-restricted sandbox
+## Reading from a write-restricted sandbox {#reading-from-a-write-restricted-sandbox}
 
 A check may run where it can read the workspace and not write it: a restricted
 sandbox, a read-only mount, a workspace owned by another account. Under WAL that
@@ -783,7 +783,7 @@ copy is deleted when the handle closes. The workspace then reports itself
 read-only, serves reads, and rejects a write with `workspace.ErrReadOnly`,
 so no write is lost where the caller cannot see it.
 
-## A synchronized folder is refused
+## A synchronized folder is refused {#a-synchronized-folder-is-refused}
 
 `workspace.CloudSyncedDir` matches a workspace root a path segment at a time,
 case-insensitively, against the folder names iCloud Drive, Dropbox, OneDrive and
@@ -800,7 +800,7 @@ result is a database whose log describes a state the main file is not in,
 reported as corruption long after the copy. The cost of the rule is a false
 positive on a directory that merely carries one of those names.
 
-## Adoption out of the embedded layout
+## Adoption out of the embedded layout {#adoption-out-of-the-embedded-layout}
 
 `projectdb.Open` checks whether the context store holds any user table at all
 before it binds the subsystems, because binding creates those tables. A workspace
@@ -821,7 +821,7 @@ whole pass is best-effort: a project that cannot be adopted keeps both copies an
 works from the context store, which `kapi store import` fills from the
 checkout's own files.
 
-## Locales, presence and drift
+## Locales, presence and drift {#locales-presence-and-drift}
 
 Every subsystem keys its rows by the canonical BCP-47 locale beside the text:
 the content memory's variants, the terms store's terms, the block cache's
@@ -843,7 +843,7 @@ tables are empty, `kapi up --plan` never creates state, and `kapi pack`
 carries only non-empty parts. `projectdb.DB.DetectStoreDrift` reads "store
 missing" as *the block cache holds no blocks*.
 
-## The browser build
+## The browser build {#the-browser-build}
 
 `core/storage` has a driver for every build, and the browser's
 (`core/storage/driver_js.go`) runs the SQL on the official SQLite WebAssembly
@@ -877,7 +877,7 @@ natively with every pool held to one connection and WAL off, and
 `make test-wasm-stores` runs them under `GOOS=js` over the browser driver. The
 [WASM Engine ABI](../surfaces/wasm-engine-abi.md) note has the mechanics.
 
-## Where the workspace is stored
+## Where the workspace is stored {#where-the-workspace-is-stored}
 
 The data root is `host.DataDir()`, resolved in order:
 
@@ -900,7 +900,7 @@ its tests finish. A released binary is not a test binary, which is why every
 in-repo surface that launches one sets `$KAPI_DATA_DIR` as part of the
 isolation contract.
 
-## Related
+## Related {#related}
 
 - [C-03: The context store and graph](/contribute/architecture/context/c-03-context-store-and-graph):
   the decision this note implements.

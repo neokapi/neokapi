@@ -10,14 +10,14 @@ commit the results back, and block a pull request that misses the ship gate.
 The workflows below run kapi with the bowrain plugin for drafting, quality
 checks and server sync.
 
-## Overview
+## Overview {#overview}
 
 The [`setup-kapi`](https://github.com/neokapi/setup-kapi) GitHub Action installs kapi on any runner, with the bowrain plugin included by default. It handles platform detection, checksum verification, binary caching and optional server authentication.
 
 For the other CI and delivery surfaces (GitLab CI, container runners, and the
 no-pipeline Bowrain GitHub App), start at [The loop in CI](/cli/ci/overview).
 
-## Setup
+## Setup {#setup}
 
 Add `neokapi/setup-kapi@v1` to your workflow:
 
@@ -33,7 +33,7 @@ steps:
 
 The action downloads the correct binary for the runner platform (Linux, macOS, or Windows), verifies its SHA-256 checksum, and adds it to `PATH`. The built-in workflow token covers public release downloads, so no `token` input is required. On subsequent runs, the binary is restored from cache.
 
-### Action Inputs
+### Action Inputs {#action-inputs}
 
 | Input        | Description                                                | Default  |
 | ------------ | ---------------------------------------------------------- | -------- |
@@ -42,14 +42,14 @@ The action downloads the correct binary for the runner platform (Linux, macOS, o
 | `auth-token` | Bowrain server JWT (exported as `BOWRAIN_AUTH_TOKEN`)      | `""`     |
 | `server`     | Bowrain server URL (exported as `BOWRAIN_SERVER_URL`); self-hosted only, the hosted service is the default | `""`     |
 
-### Action Outputs
+### Action Outputs {#action-outputs}
 
 | Output      | Description                      |
 | ----------- | -------------------------------- |
 | `version`   | Installed version (for example `1.1.0`) |
 | `cache-hit` | Whether the plugin cache was hit |
 
-## Recommended: Catch up with `kapi-action`
+## Recommended: Catch up with `kapi-action` {#recommended-catch-up-with-kapi-action}
 
 The simplest CI pattern uses two actions together:
 
@@ -121,7 +121,7 @@ It sets outputs you can use in later steps:
 
 With `plan: true`, the `plan-*` outputs contain the pending translations, the ones content memory recovers, the ones left for AI and the token estimate.
 
-### kapi-action Inputs
+### kapi-action Inputs {#kapi-action-inputs}
 
 | Input            | Default                                 | Description                              |
 | ---------------- | --------------------------------------- | ---------------------------------------- |
@@ -140,7 +140,7 @@ push commits, plus `pull-requests: write` when `pr-comment` is used or the
 delivery step opens a pull request.
 :::
 
-## Reusable workflows
+## Reusable workflows {#reusable-workflows}
 
 For one-line adoption, [`neokapi/kapi-workflows`](https://github.com/neokapi/kapi-workflows)
 packages the checkout → `setup-kapi` → `kapi-action` sequence as reusable
@@ -197,7 +197,7 @@ jobs:
 Use the actions directly (as in the examples below) when the job needs a
 custom shape.
 
-## Example: Ship Gate on Pull Request
+## Example: Ship Gate on Pull Request {#example-ship-gate-on-pull-request}
 
 Gate pull requests on the project's release bar whenever content files
 change. `kapi check --ship` runs the project's bound quality gates (voice,
@@ -232,7 +232,7 @@ jobs:
 An ordinary build passes when a locale is behind. `check --ship` is the step
 you add to enforce the release bar.
 
-## Example: Push source on Push to Main
+## Example: Push source on Push to Main {#example-push-source-on-push-to-main}
 
 Send source changes to Bowrain Cloud when they are merged to `main`. Push only moves
 content. With `bowrain.converge: on-push`, the server then catches the project
@@ -267,7 +267,7 @@ jobs:
 
 The `auth-token` and `server` inputs export `BOWRAIN_AUTH_TOKEN` and `BOWRAIN_SERVER_URL` as environment variables, which the CLI picks up automatically.
 
-## Example: Scheduled catch-up
+## Example: Scheduled catch-up {#example-scheduled-catch-up}
 
 Catch up on a schedule (for example nightly) to keep target locales up to date.
 `kapi-action` runs `kapi up`, and the last step commits what the run changed:
@@ -313,7 +313,7 @@ translate` takes explicit inputs: `kapi translate src/locales/en/app.json
 --target-lang fr` (an AI provider key such as `ANTHROPIC_API_KEY` must be set
 for a CI run that drafts).
 
-## Example: Pull and Merge Server Changes
+## Example: Pull and Merge Server Changes {#example-pull-and-merge-server-changes}
 
 Pull results from Bowrain Cloud and open a PR:
 
@@ -358,7 +358,7 @@ jobs:
             --body "Automated pull of the latest results from Bowrain Cloud."
 ```
 
-## Authentication
+## Authentication {#authentication}
 
 kapi supports two authentication methods in CI:
 
@@ -369,7 +369,7 @@ kapi supports two authentication methods in CI:
 
 The `auth-token` input on the setup action is the simplest approach: it exports the token as `BOWRAIN_AUTH_TOKEN`, which the CLI checks before looking for stored credentials.
 
-### Generating a CI Token
+### Generating a CI Token {#generating-a-ci-token}
 
 Create an API token using kapi:
 
@@ -386,7 +386,7 @@ gh secret set BOWRAIN_AUTH_TOKEN --repo your-org/your-repo
 
 You can list and revoke tokens with `kapi auth token list` and `kapi auth token delete`.
 
-## Plugins
+## Plugins {#plugins}
 
 The `plugins` input defaults to `bowrain`, the plugin that provides sync, push, and pull. List refs (as the registry names them) to add others alongside it, or pass `''` to install nothing:
 
@@ -401,7 +401,7 @@ The `plugins` input defaults to `bowrain`, the plugin that provides sync, push, 
 
 Plugins are cached between runs. The cache key includes a hash of the plugin list, so changes to the list trigger a fresh install.
 
-## Pinning Versions
+## Pinning Versions {#pinning-versions}
 
 Pin the CLI version to avoid surprises from new releases:
 
@@ -413,7 +413,7 @@ Pin the CLI version to avoid surprises from new releases:
 
 `latest` (the default) installs the newest stable release, and `kapi up`, `kapi check --ship` and the other commands these examples run need 1.2.0 or later.
 
-## Related
+## Related {#related}
 
 - [The loop in CI](/cli/ci/overview): every CI and delivery surface, the exit-code contract, CI authentication
 - [CLI Overview](/cli/overview)

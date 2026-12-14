@@ -10,13 +10,13 @@ review, the workspace's governed terms, and the recipe changes a person
 approved. `kapi pull` only moves content and drafts nothing. A teammate in the
 browser or in Kapi Desktop sees the same results on the server.
 
-## Usage
+## Usage {#usage}
 
 ```bash
 kapi pull [flags]
 ```
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Pull everything that changed on the server
@@ -42,7 +42,7 @@ kapi pull --concepts
 # Updated 4 file(s)
 ```
 
-## Options
+## Options {#options}
 
 | Flag         | Description                                                                 | Default |
 | ------------ | --------------------------------------------------------------------------- | ------- |
@@ -54,7 +54,7 @@ kapi pull --concepts
 | `--fail-on-unwritten` | Exit `1` when a translation could not be written, or when the server could not be reached and no last known translations were recorded | `false` |
 | `--last-known` | File the last known translations are kept in, for a build to cache | the checkout's sync state |
 
-## What pull writes
+## What pull writes {#what-pull-writes}
 
 A pull reads the server's tree and the changes since the ref the client last
 committed or pulled (the protocol is described once, on
@@ -104,7 +104,7 @@ Pull also reports what it did not apply:
 - **Held translations.** A translation that is unsound against its source is
   held back and not written. See [Held translations](#held-translations).
 
-## Held translations
+## Held translations {#held-translations}
 
 Pull checks each translation against its source before it writes it. A build
 ships what pull writes with no person reading it first, so a translation is
@@ -146,7 +146,7 @@ A held translation never makes pull exit non-zero, `--fail-on-unwritten`
 included. The language lags for that one string, which is ordinary pending
 work.
 
-## When the server cannot be reached
+## When the server cannot be reached {#when-the-server-cannot-be-reached}
 
 A build pulls translations when it builds, and never fails because the server
 is down. When pull cannot reach the server, or the server answers with an
@@ -183,7 +183,7 @@ starts empty, so name a file with `--last-known` and cache it between runs:
 kapi pull --last-known .cache/kapi/last-known.json.gz
 ```
 
-## Unwritten translations
+## Unwritten translations {#unwritten-translations}
 
 Pull stores each unwritten translation in the checkout's state and moves on, so
 the server sends nothing twice. Every later pull of that language tries the
@@ -215,7 +215,7 @@ A file that cannot be written at all still fails the pull: a format no
 installed plugin reads, or a path the checkout cannot write. Nothing is kept
 for it, and the next pull is sent the same changes again.
 
-## Exit codes
+## Exit codes {#exit-codes}
 
 - `0`: success (changes pulled or already up to date), unwritten and held
   translations reported
@@ -226,14 +226,14 @@ for it, and the next pull is sent the same changes again.
   translation does not count, and neither does a pull that fell back to the
   last known translations. A pull that fell back to the source does
 
-## Related commands
+## Related commands {#related-commands}
 
 - [`kapi push`](/cli/commands/push): the protocol, and what a push declares
 - [`kapi status`](/cli/commands/status): coverage, ship standing, and what is pending
 - [`kapi diff`](/cli/commands/diff): the changed blocks, per file
 - [`kapi up`](/cli/commands/up): push, run on the server, pull
 
-## When to use
+## When to use {#when-to-use}
 
 Pull from Bowrain Server to:
 

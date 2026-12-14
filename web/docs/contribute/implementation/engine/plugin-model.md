@@ -14,7 +14,7 @@ This is one half of the plugin story: how the Go code _inside_ a plugin binary i
 
 This note is the reference for: how the registries work, how to write the Go side of a new plugin, and when to use the schema-only registry vs. the heavier ones.
 
-## When to use which registry
+## When to use which registry {#when-to-use-which-registry}
 
 The framework, the host module, and the shared CLI module expose four registries. A plugin can use any subset. (`cli.RegisterMCPToolFactory` is a re-export of `host.RegisterMCPToolFactory`. MCP tools are cobra-free and are in the host module; the two command-facing registries are cli-native.)
 
@@ -27,7 +27,7 @@ The framework, the host module, and the shared CLI module expose four registries
 
 A plugin that only declares schema can be a tiny module with just one decoder file and no CLI deps; that is how a schema-only plugin module (just a `schema/` package) is structured. A plugin that adds full UX (commands, MCP tools, source connector) layers more on top, but the schema part can ship independently.
 
-## The schema registry
+## The schema registry {#the-schema-registry}
 
 ```go
 type ExtensionDecoder interface {
@@ -67,11 +67,11 @@ Re-registering the same `(Scope, Name)` pair panics: competing init functions ar
 
 `Venue: true` marks the key as the recipe's binding to a remote convergence venue. The framework reads `url:` and `converge:` out of it through `KapiProject.Venue()` and queries the registry for the extension that holds the flag, without looking for a key by name: `kapi` links no platform and has no built-in knowledge of the key. `VenueKey()` returns the same answer without a recipe, so a message about an absent block can still name the block to add. At most one key across all installed plugins should claim it.
 
-### Forward compatibility
+### Forward compatibility {#forward-compatibility}
 
 A recipe with an unknown extension key (no decoder registered for `(scope, key)`) loads successfully; the value sits in `Extras` and round-trips through `Save`. This is intentional: a kapi binary built without a given plugin can still load a recipe that uses it (it just can't validate or act on it). The `requires:` declaration is the recipe author's opt-in for "fail loudly if the extension is missing."
 
-## The CLI registries
+## The CLI registries {#the-cli-registries}
 
 ```go
 type CommandFactory func(parent *cobra.Command, app *App)
@@ -104,7 +104,7 @@ func init() {
 
 `MCPToolFactory` is invoked by the shared `app.NewMCPCmd("kapi")` when the `mcp` subcommand starts. Each registered factory is given the `*mcp.Server` and the `*cli.App` and adds its tools.
 
-### One agent-facing surface
+### One agent-facing surface {#one-agent-facing-surface}
 
 The registries above run inside one binary. A plugin ships as its own binary, so its MCP tools would sit on their own server, reachable only by a client configured to launch it. `kapi mcp` closes that gap: it spawns each installed plugin's `mcp-server` subcommand once per session and forwards `tools/call` to it, so an agent connected to kapi calls a plugin's tools through the same surface as kapi's own. What a surface offers an agent is what it offers a human, and `kapi push` has a human form already.
 
@@ -116,17 +116,17 @@ The registries above run inside one binary. A plugin ships as its own binary, so
 - **The sessions belong to the run.** Each spawned server is held for the life of the MCP session and closed by `App.Shutdown`.
 - **The plugin acts on kapi's project.** The server starts with the host's environment less the provider keys, and with the project `kapi mcp` resolved at start named in `KAPI_PROJECT` (`KAPI_NO_PROJECT` is dropped then, since kapi has already applied it). A plugin tool takes the same optional `project` argument kapi's own tools take and resolves it through `App.RequireMCPCallProject`, so a call that names no project acts on the one kapi's tools default to.
 
-### A plugin never finds its own project
+### A plugin never finds its own project {#a-plugin-never-finds-its-own-project}
 
 Which project a command acts on is decided once, by `host.ResolveProjectPath`: `-p`, then `KAPI_NO_PROJECT`, then `KAPI_PROJECT`, then the upward walk from the working directory. A plugin route reads the path that rule returns and loads exactly that recipe (`host/venue/project.Load`, which never walks). The daemon receives the project as `ProjectRef.Root` from the host's dispatcher; `kapi status` and `kapi ls` hand the plugin's `server-status` and `server-ls` plumbing `--project=<recipe>`; `kapi up` hands `server-up` the same; and every command the plugin serves itself takes `-p` and resolves through `cli.RequireProjectPath`. With `KAPI_NO_PROJECT` set and no `-p`, each of them fails before contacting a server. A second walk from the working directory is how a run that named one project once pushed another.
 
-### A dispatched command declares the flags it reads
+### A dispatched command declares the flags it reads {#a-dispatched-command-declares-the-flags-it-reads}
 
 `kapi up` parses the user's flags against its own command and hands the server run to `server-up`. It forwards only the flags the plugin's manifest lists under that command's `flags`, and rejects every other flag before dispatch. The embedded dispatch, used by the MCP `up` tool and the desktop, follows the same list. A missing `flags` key and `"flags": []` are different statements. The first declares nothing, so kapi rejects the server run and prints how to update the plugin, based on how it was installed: `brew upgrade <formula>` for a plugin in a Homebrew Cellar, `kapi plugin update <name>` for one kapi's installer manages, and otherwise the directory that holds it, to be replaced with a newer release. The second declares that the command reads no flags. A plugin keeps the list equal to the flags its server run reads, and a test (`TestManifestDeclaresTheServerRunFlags`) holds the two equal.
 
 kapi links no plugin's code here either. The proxy speaks MCP to a subprocess over stdio, so a plugin's dependencies and its licence stay inside its own binary.
 
-## Writing a new plugin: a worked example
+## Writing a new plugin: a worked example {#writing-a-new-plugin-a-worked-example}
 
 Suppose you want to add a `gitlab` source connector that pushes content to a GitLab repo as locale-suffixed branches. The plugin:
 
@@ -141,7 +141,7 @@ gitlab-plugin/
     └── push.go       // init() registers a "gitlab-push" command factory
 ```
 
-### `gitlab-plugin/schema/server.go`
+### `gitlab-plugin/schema/server.go` {#gitlab-pluginschemaservergo}
 
 ```go
 package schema
@@ -167,7 +167,7 @@ func (s *GitLabServer) Validate() error {
 }
 ```
 
-### `gitlab-plugin/schema/extension.go`
+### `gitlab-plugin/schema/extension.go` {#gitlab-pluginschemaextensiongo}
 
 ```go
 package schema
@@ -194,7 +194,7 @@ func init() {
 }
 ```
 
-### Recipe
+### Recipe {#recipe}
 
 ```yaml
 version: v1
@@ -215,7 +215,7 @@ When loaded by a binary that links `gitlab-plugin/schema` (the plugin binary, or
 invalid project file /srv/site/kapi.yaml: recipe requires plugin "gitlab" (*) but no matching extension is registered (install with `kapi plugin install gitlab`)
 ```
 
-### Adding a command
+### Adding a command {#adding-a-command}
 
 ```go
 // gitlab-plugin/commands/push.go
@@ -253,13 +253,13 @@ package main
 import _ "example.com/gitlab-plugin"
 ```
 
-## Packaging and the license boundary
+## Packaging and the license boundary {#packaging-and-the-license-boundary}
 
 A plugin ships as its own binary plus a `manifest.json`, installed into a kapi plugin directory rather than linked into `kapi`. Because the plugin runs as a separate process, its license is independent of `kapi`'s: the `kapi` binary stays Apache-2.0 and links no plugin's code, while a plugin binary (e.g. `kapi-gitlab`) carries that plugin's packages under its own license. The independence runs both ways: a plugin may be licensed more restrictively than `kapi` without affecting it, and a plugin that is *not* is still a separate binary reached the same way. There is no `-tags pure` / `kapi-pure` split: `kapi` is always plugin-free, and plugins are something you install into it.
 
 See [E-05: Plugin System](../../architecture/engine/e-05-plugin-system) for the manifest schema, discovery precedence, install paths (`kapi plugin install <name>`, Homebrew), and the A/B/C transport modes.
 
-## Initialization order
+## Initialization order {#initialization-order}
 
 Within one Go binary:
 
@@ -271,11 +271,11 @@ Within one Go binary:
 
 `AppInitializer` runs _after_ `Init`, so plugins can rely on the registries (FormatReg, ToolReg, Credentials, Config) being populated. `CommandFactory` runs at `init()`-time of the host's main package; registries must be ready by then, which is why `InitRegistries` runs at cobra init too.
 
-## Goroutines and async work
+## Goroutines and async work {#goroutines-and-async-work}
 
 Plugins that need their own background goroutines can spawn them inside their commands or connectors; the registries impose no model. A source connector, for example, can run concurrent block uploads via `errgroup` inside its `Push`. Nothing in the plugin contract requires the plugin to expose its async work to the host.
 
-## Testing plugins
+## Testing plugins {#testing-plugins}
 
 Unit-test the schema decoders directly:
 
@@ -291,7 +291,7 @@ func TestGitLabServerDecodes(t *testing.T) {
 
 Tests that mutate the global registries should call `coreproj.ResetExtensionsForTest()` and `cli.ResetPluginRegistriesForTest()` in setup so they don't leak state across tests.
 
-## Relationship to runtime dispatch
+## Relationship to runtime dispatch {#relationship-to-runtime-dispatch}
 
 The registries on this page are purely in-process: they assemble the command tree, MCP tools, and recipe schema _inside_ a single plugin binary. They say nothing about how that binary is found or invoked; that is the runtime concern owned by [E-05: Plugin System](../../architecture/engine/e-05-plugin-system): `manifest.json` discovery and the A/B/C transport modes (one-shot command exec, an MCP-over-stdio session, and the gRPC daemon used by formats/tools/source connectors, including the Java Okapi bridge).
 

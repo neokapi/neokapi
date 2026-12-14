@@ -11,7 +11,7 @@ The tactical detail behind [C-06](/contribute/architecture/context/c-06-retrieva
 primitives, their parity and their scope; this note states what each answer
 holds.
 
-## The writing brief
+## The writing brief {#the-writing-brief}
 
 The Markdown response provides a writing brief:
 
@@ -54,7 +54,7 @@ claims, where the rules listed are the ones that hold and a rule held elsewhere
 does not apply. The JSON
 carries them as `attention`. Everything else, the point, the binding field, the
 
-## Rules files
+## Rules files {#rules-files}
 
 The answer is also written where an agent reads it without asking
 (`host/rulesfiles.go`). kapi resolves the answer at the project's default point
@@ -171,7 +171,7 @@ Two kinds of write touch them, and only one edits a file a person wrote:
 The split keeps an unattended run, such as a nightly `kapi context sync` in
 CI, inside the files kapi owns: the run can be checked by path, and a
 
-## Coverage and suggestions
+## Coverage and suggestions {#coverage-and-suggestions}
 
 Every response includes a `coverage` grade based on the kinds of context
 available for that query:
@@ -204,7 +204,7 @@ Thin and empty by-location responses explain the available coverage and invite
 observations about project names, spelling and writing style. If suggestions
 are pending, the note reports their count and review status. By-content
 
-## Provenance
+## Provenance {#provenance}
 
 Every response includes `provenance`: the project identity, workspace operation
 log revision and projection freshness. These fields appear in JSON and in the
@@ -225,7 +225,7 @@ process. Neither check updates the underlying content.
 
 Before the first extraction, the projection is reported as stale and term usage
 
-## Tool sets
+## Tool sets {#tool-sets}
 
 MCP serves **tool sets** ([S-03](/contribute/architecture/surfaces/s-03-agent-surfaces)), and the
 writing set is the default: the two retrieval primitives with `context_read`,
@@ -245,7 +245,7 @@ MCP at all; `kapi exec` still runs them.
 
 Cutting MCP exposure removes nothing from the CLI: `kapi exec <tool>` runs every
 
-## Code map
+## Code map {#code-map}
 
 Where the parts of [C-06](/contribute/architecture/context/c-06-retrieval) are
 in the code:

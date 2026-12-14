@@ -29,7 +29,7 @@ Both are specified below:
   member inside a [`.kpz`](/reference/serialization/project-archive), keyed by
   block hash.
 
-## Why the data sits beside the content
+## Why the data sits beside the content {#why-the-data-sits-beside-the-content}
 
 Annotating content in place would mean rewriting the content to record an
 opinion about it. Stand-off keeps the two separable: the same extracted
@@ -40,7 +40,7 @@ to another's output, and none of them modifying the content itself.
 An anchor can go stale when the content it points at changes, so anchor
 resolution is specified exactly.
 
-## Spec A: annotation sidecar (`.overlays.jsonl`)
+## Spec A: annotation sidecar (`.overlays.jsonl`) {#spec-a-annotation-sidecar-overlaysjsonl}
 
 A JSON Lines file: **one header record, then zero or more annotation records**,
 one per line. It sits beside a [content bundle](/reference/serialization/content-bundle),
@@ -52,7 +52,7 @@ sidecar is a flat record stream that a producing tool appends to as it works.
 Implemented in Go at
 [`core/kbf`](https://github.com/neokapi/neokapi/tree/main/core/kbf).
 
-### Header record
+### Header record {#header-record}
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ Implemented in Go at
 was computed from, so a consumer can tell it is looking at annotations for an
 older state.
 
-### Annotation record
+### Annotation record {#annotation-record}
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ older state.
 | `anchor` | object | Where inside that block it applies. See below. |
 | `data` | any | Producer-specific payload. **The framework imposes no schema here**, so consumers that understand `annotationType` interpret it. |
 
-### The anchoring model
+### The anchoring model {#the-anchoring-model}
 
 An anchor records where inside a block something is. It is the same shape the
 engine records every position with, overlay spans and check findings alike, so
@@ -113,7 +113,7 @@ and a length into one run cannot. A phrase running through a bold segment is
 then one range, and a boundary can sit either side of a placeholder, which
 carries no text of its own.
 
-## Spec B: overlay set (`.overlays.json`)
+## Spec B: overlay set (`.overlays.json`) {#spec-b-overlay-set-overlaysjson}
 
 A single JSON document carrying **in-progress overlay layers** (targets,
 annotations, segmentation) for a resumable workspace. Inside a project archive
@@ -122,7 +122,7 @@ it is the one `overlays.json` member.
 Implemented in Go at
 [`kpz`](https://github.com/neokapi/neokapi/tree/main/kpz).
 
-### Envelope
+### Envelope {#envelope}
 
 ```json
 {
@@ -135,7 +135,7 @@ Implemented in Go at
 `schemaVersion` here is the **overlay set's own** version, tracked separately
 from the enclosing package's `schemaVersion`. The two move independently.
 
-### Overlay document
+### Overlay document {#overlay-document}
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -149,7 +149,7 @@ package carrying several sources would collide in a shared keyspace, so each
 document's block-addressed work is scoped by its source member path. It is
 empty for a whole-project snapshot, whose overlays share one block store.
 
-### Determinism
+### Determinism {#determinism}
 
 Overlays are sorted by `(source, kind, blockHash)` and each `payload` is
 re-marshaled through a canonical pass, so two semantically identical payloads
@@ -157,7 +157,7 @@ hash identically regardless of how the producing tool spaced its JSON. The
 member bytes, and therefore the package root hash, stay stable for a given
 workspace state.
 
-## How the two relate
+## How the two relate {#how-the-two-relate}
 
 | | Annotation sidecar | Overlay set |
 | --- | --- | --- |
@@ -174,7 +174,7 @@ set is how a package *stores* in-progress work across a whole workspace so it
 can be resumed. A `.kpz` can contain both: per-document sidecars under
 `annotations/`, and the workspace overlay set at `overlays.json`.
 
-## What the formats leave out
+## What the formats leave out {#what-the-formats-leave-out}
 
 - **Any schema for `data` / `payload`.** A tool can define its own annotation
   type without a framework change.
@@ -182,7 +182,7 @@ can be resumed. A `.kpz` can contain both: per-document sidecars under
 - **Resolution results.** Whether an anchor still resolves is computed against
   a document, not stored.
 
-## See also
+## See also {#see-also}
 
 - [Content bundle](/reference/serialization/content-bundle): the content overlays anchor into, and the full anchor-failure reasons.
 - [Project archive](/reference/serialization/project-archive): the container carrying both overlay forms.

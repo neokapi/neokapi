@@ -13,9 +13,9 @@ content model is shaped this way), see the framework section:
 [Content Model](/framework/content-model), [Tools](/framework/tools),
 [Flows](/framework/flows), and [Pipeline](/framework/pipeline).
 
-## Content model
+## Content model {#content-model}
 
-### Part (the streaming unit)
+### Part (the streaming unit) {#part-the-streaming-unit}
 
 ```go
 package model
@@ -57,7 +57,7 @@ type Resource interface {
 }
 ```
 
-### Layer (structural grouping)
+### Layer (structural grouping) {#layer-structural-grouping}
 
 ```go
 // Layer is a top-level structural grouping: a document, a section,
@@ -81,7 +81,7 @@ func (l *Layer) IsRoot() bool { return l.ParentID == "" }
 func (l *Layer) IsEmbedded() bool { return l.ParentID != "" && l.Format != "" }
 ```
 
-### Block (a unit of text)
+### Block (a unit of text) {#block-a-unit-of-text}
 
 ```go
 // Block is the primary modifiable content (Okapi: TextUnit). Its content is a
@@ -199,7 +199,7 @@ type RunPos struct {
 }
 ```
 
-### Run (inline content)
+### Run (inline content) {#run-inline-content}
 
 A block's source (and each target) is a flat `[]Run`. Each `Run` is a
 discriminated union with exactly one pointer field set, defined in
@@ -260,7 +260,7 @@ A `Run` serializes to JSON as an object with exactly one of the keys `text`,
 [Implementing a Format](/contribute/formats#inline-code-handling) for a complete
 guide to building and reconstructing inline codes from runs.
 
-### Data, Media, RawDocument
+### Data, Media, RawDocument {#data-media-rawdocument}
 
 ```go
 // Data holds non-translatable document structure.
@@ -299,7 +299,7 @@ type RawDocument struct {
 }
 ```
 
-### Skeleton
+### Skeleton {#skeleton}
 
 ```go
 // Skeleton preserves non-translatable document structure for reconstruction.
@@ -317,7 +317,7 @@ const (
 )
 ```
 
-## Data format interfaces
+## Data format interfaces {#data-format-interfaces}
 
 ```go
 package format
@@ -354,7 +354,7 @@ type FormatSignature struct {
 }
 ```
 
-## Tool interfaces
+## Tool interfaces {#tool-interfaces}
 
 ```go
 package tool
@@ -382,7 +382,7 @@ type SchemaProvider interface {
 }
 ```
 
-### BaseTool (embedding target with part-type dispatch)
+### BaseTool (embedding target with part-type dispatch) {#basetool-embedding-target-with-part-type-dispatch}
 
 ```go
 // PartHandler handles a single non-block Part, returning the (possibly
@@ -431,7 +431,7 @@ type BaseTool struct {
 // stream control overrides Process instead.
 ```
 
-### SessionTool (random access to project block state)
+### SessionTool (random access to project block state) {#sessiontool-random-access-to-project-block-state}
 
 ```go
 // SessionTool is an optional interface for tools that need random access to
@@ -452,7 +452,7 @@ type SessionTool interface {
 See [Session Tool Authoring](/contribute/implementation/engine/session-tool-authoring)
 for the lifecycle and when to use this contract.
 
-## Flow interfaces
+## Flow interfaces {#flow-interfaces}
 
 ```go
 package flow
@@ -513,7 +513,7 @@ executor := flow.NewExecutor(
 err = executor.Execute(ctx, f, items)
 ```
 
-## Registry
+## Registry {#registry}
 
 ```go
 package registry
@@ -538,7 +538,7 @@ func (r *ToolRegistry) RegisterWithSchema(name ToolID, factory ToolFactory, s *s
 func (r *ToolRegistry) NewTool(name ToolID) (tool.Tool, error)
 ```
 
-## Plugin protocols
+## Plugin protocols {#plugin-protocols}
 
 Out-of-process formats, tools, and source connectors run as Mode-C plugin
 daemons and are called over a single gRPC `BridgeService`. A bidirectional
@@ -561,7 +561,7 @@ The `ProcessRequest` / `ProcessResponse` payloads stream `PartMessage`s that map
 onto the in-process `Part` model via `core/plugin/protoconvert`. The full
 service is defined in `core/plugin/proto/v2/neokapi_bridge.proto`.
 
-## Related
+## Related {#related}
 
 - [Plugin System](/contribute/plugins): manifests, discovery and transport modes.
 - [Plugin protocol v1](/contribute/implementation/engine/plugin-protocol-v1): the full plugin contract.

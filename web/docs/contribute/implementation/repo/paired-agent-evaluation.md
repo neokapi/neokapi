@@ -19,7 +19,7 @@ tasks. See [S-03](../../architecture/surfaces/s-03-agent-surfaces.md) for the
 interfaces and [A-01](../../architecture/assurance/a-01-testing-and-documentation.md)
 for the evidence policy.
 
-## Conditions
+## Conditions {#conditions}
 
 | Condition | Available kapi integration | Ordinary file tools |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ fixture server; the runner does not modify the maintainer's configuration. See
 the host docs for [Claude skill discovery](https://code.claude.com/docs/en/agent-sdk/skills)
 and [Codex MCP tool policy](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
 
-## Build and preflight
+## Build and preflight {#build-and-preflight}
 
 Build kapi once before preparing a study:
 
@@ -151,7 +151,7 @@ copy of kapi. A host a package manager upgrades in place, such as a Homebrew
 cask, belongs in a copy of its version directory first on `PATH` for the
 whole study, which the preflight warns of.
 
-## Subscription batches
+## Subscription batches {#subscription-batches}
 
 Live runs use signed-in subscriptions. They consume the account's allowance;
 token counts or locally estimated dollar figures do not establish the remaining
@@ -208,7 +208,7 @@ additional subscription use; select it deliberately after reviewing the
 preceding batch. `PAIRED_EVAL_ARGS` passes additional paired-runner options.
 Run the evaluator's help for the available flags.
 
-## Tasks and scoring
+## Tasks and scoring {#tasks-and-scoring}
 
 The corpus holds one task for each family the edit contract's evaluation names:
 a wording and link edit in HTML and Markdown, a plural branch, a new edition in
@@ -249,7 +249,7 @@ score report summarizes these by task, host and condition. Each verdict is the
 one recorded when its attempt finished; the report states beside it whether the
 graded files still match, so review copies of the workspaces.
 
-### Integration use and interpretation
+### Integration use and interpretation {#integration-use-and-interpretation}
 
 Natural task prompts measure end-to-end behavior, including discovery. Record
 failure to use an available integration as an outcome. Explicitly instructed
@@ -291,7 +291,7 @@ Keep failed, interrupted and capped attempts in the record. Read paired outcomes
 within each host and task family, and use document-level uncertainty for scored
 studies. Repeated runs on one document do not create independent documents.
 
-## Evidence handling
+## Evidence handling {#evidence-handling}
 
 Keep raw transcripts, generated artifacts and private review records in ignored
 local output. Inspect and scrub evidence before publication. The study records

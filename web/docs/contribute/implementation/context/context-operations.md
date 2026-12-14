@@ -13,7 +13,7 @@ This note holds the detail behind
 The AD states the model; this note names the fields, the counting rules and the
 flags.
 
-## The record
+## The record {#the-record}
 
 `contextop.Record` (`core/contextop`) is one recorded change. The payload a log
 stores is the record without its folded fields.
@@ -53,7 +53,7 @@ type Record struct {
 Kinds persist as `context.<kind>`. `contextop.Kinds` lists them in reading
 order.
 
-### Check runs
+### Check runs {#check-runs}
 
 A `check` operation records one run of the project's checks for an assistant.
 The Claude Code Stop hook runs `kapi check --ship` as a turn ends
@@ -75,7 +75,7 @@ hook run covers its one file and the findings whose rule the writing check
 reports (`CheckRun.Covers`). `host.App.SessionOutcomes` derives the count from
 the log; nothing stores it.
 
-### Voice edits and imports
+### Voice edits and imports {#voice-edits-and-imports}
 
 Every write of a voice profile records an `edit` carrying a `VoiceEdit`: the
 profile id, the fields that changed, the profile as it stood before (as YAML)
@@ -87,7 +87,7 @@ An `import` carries an `ImportSource` (terms, memory, voice or decisions; the
 project-relative path; the number of items) and one evidence entry with the path
 and `sha256:<digest>` of the bytes read.
 
-### Attestations
+### Attestations {#attestations}
 
 An `attest` operation carries an `Attestation`: the item (`op`, `concept` or
 `voice_rule`), the revision read, the verdict `keep`, and a `ReviewBasis`
@@ -95,7 +95,7 @@ An `attest` operation carries an `Attestation`: the item (`op`, `concept` or
 records it decides the basis; the reviewer never chooses it. Only a person
 attests.
 
-## Term rules from an observation
+## Term rules from an observation {#term-rules-from-an-observation}
 
 `kapi context note --term Quickcast --instead-of "Quick cast"` records the form
 the project uses and a form it avoids. `contextop.AvoidedForms` derives the rest
@@ -112,7 +112,7 @@ avoided forms differ from the term only in case matches as written, so the rule
 about `quickcast` never fires on `Quickcast`. An observed term that names
 nothing to avoid is refused.
 
-## Settling
+## Settling {#settling}
 
 `contextop.settle` runs inside the fold, after every person's decision and
 before disagreements are marked. It groups suggestions that state one rule: the
@@ -144,7 +144,7 @@ that evidence, so two machines settling one log record one operation.
 `Record.Standing` carries the counts. Surfaces show them as counts:
 `seen in 3 sessions · 14 of 15 uses in docs/ · merged in #412`.
 
-### Where signals are recorded
+### Where signals are recorded {#where-signals-are-recorded}
 
 - **Merge.** `kapi context sync --merged <range>` (`host.App.SettleContext`)
   reads the diff the range made inside the project. For each suggestion whose
@@ -166,7 +166,7 @@ that evidence, so two machines settling one log record one operation.
   `applied` signal as tool `apply` for each suggestion whose preferred form the
   edit writes.
 
-## Review
+## Review {#review}
 
 `host.App.DecideContextReview` takes one round (`ContextReviewRequest`: `Keep`,
 `Drop`, `Choose`, `Session`, `WidenTo`, `Replacement`, `Advisory`, `ValidFrom`,
@@ -181,9 +181,9 @@ the coordinates of the point a collection or folder resolves to, and records a
 keep at that scope. The rule's concept moves with it. A place that adds no
 coordinate is refused.
 
-## Scope
+## Scope {#scope}
 
-### Widening
+### Widening {#widening}
 
 `kapi context review --keep <id> --widen-to <where>`; on an established rule the
 same flags record a `widen`.
@@ -205,7 +205,7 @@ over a workspace rule for the same term. The widened rule is written as a
 `rules.write` operation under the project where it was decided, so it syncs with
 that project.
 
-### A rule's concept at its point
+### A rule's concept at its point {#a-rules-concept-at-its-point}
 
 Keeping or settling a rule whose evidence was seen where a profile applies
 writes the concept with `terms.PropProfile` and `terms.PropCoordinates`
@@ -214,7 +214,7 @@ hold at a point (`terms.AtPointIn`, through `StoreSelection.Holding`): scoped to
 no profile or the governing one, and to no coordinates or coordinates the point
 sits at.
 
-### Narrowing a submission
+### Narrowing a submission {#narrowing-a-submission}
 
 A note, a correction or a suggested rule takes the point its evidence resolves
 to (`basisAt` in `host/contextops.go`). `kapi context note --point axis=value`
@@ -227,7 +227,7 @@ or `ContextCorrectRequest.Point` may narrow it. For each named axis:
 - `product` and `channel` are refused, because the evidence's file sets them;
   the error names that file.
 
-### Typed coverage and overlap
+### Typed coverage and overlap {#typed-coverage-and-overlap}
 
 `Scope.CoversIn(space, point)` holds when, on every axis the scope names, the
 point's value sits within the scope's (`axis.Space.Contains`). An untyped axis
@@ -237,7 +237,7 @@ compares by equality; `Scope.Covers(point)` is `CoversIn(nil, point)`.
 project's axes from the recipe of a checkout the workspace registry lists on
 this machine, cached by the recipe's modification time.
 
-### Windows
+### Windows {#windows}
 
 `Scope.ValidFrom` (inclusive) and `ValidTo` (exclusive) parse as a bare date or
 an RFC3339 instant (`project.ParseValidityBound`). They are set by
@@ -246,7 +246,7 @@ an RFC3339 instant (`project.ParseValidityBound`). They are set by
 instant; `ResolveRequest.At` carries it. Keeping writes the window onto the
 term's `Validity`, and `terms.InForceAt` filters terms at an instant.
 
-## Reading the log as of an instant
+## Reading the log as of an instant {#reading-the-log-as-of-an-instant}
 
 `Ledger.RecordsAsOf(ctx, at, f)` folds only operations accepted at or before
 `at`, with `workspace.SetAside` computed over that prefix. The instant is an
@@ -258,13 +258,13 @@ status and every change. Cost grows with the square of the log length, so past
 `limit` instants (`HistoryLimit`, 500) each subject reports only its first and
 current status and the result is marked incomplete.
 
-## Imports in the store
+## Imports in the store {#imports-in-the-store}
 
 An import writes each file as one projector batch: one store operation per store
 it writes, with large payloads in a blob. Which files are read, and when, is in
 [C-11](/contribute/architecture/context/c-11-context-operations).
 
-## Operation ids
+## Operation ids {#operation-ids}
 
 `workspace.NewOpID` writes 24 characters of lower-case Crockford base32 (no `i`,
 `l`, `o`, `u`): eight for the milliseconds since 2026-01-01 UTC and sixteen
@@ -278,14 +278,14 @@ which `Head` returns and `Since` reads from.
 prefix; an ambiguous one fails with `workspace.AmbiguousOpIDError` listing the
 candidates.
 
-## Cost
+## Cost {#cost}
 
 The ledger selects `context.*` operations alone (`Backend.Select` with a kind
 prefix, from an index on the kind), and contest detection compares only rules
 that share a form. With 13,000 other operations and 500 to 800 context
 operations, sixteen concurrent agents record an observation with a p99 of 32 ms.
 
-## Command and agent surfaces
+## Command and agent surfaces {#command-and-agent-surfaces}
 
 | Command | Flags | Records |
 | --- | --- | --- |

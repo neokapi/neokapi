@@ -13,7 +13,7 @@ Compatibility: the JSON documents below are a stable contract. Fields may be add
 
 Three exceptions have been made. In 1.3 the content-memory counts in the `kapi merge` result became `memory_new` and `memory_updated`, and the exact-match count in the `kapi up --plan` result became `memory_exact`; earlier releases wrote `tm_new`, `tm_updated` and `tmExact`. Releases up to 1.3 also wrote the `kapi up` result, the `kapi up --plan` result and the `kapi up --json` events with camelCase field names (`shipState`, `missingTarget`, `maxPasses`, `viaTM`). They are now snake_case (`ship_state`, `missing_target`, `max_passes`, `via_memory`), and a script reading the old names needs updating. The flow trace file that `--trace` writes used camelCase too (`durationUs`, `nodeId`, `afterNode`) and is now snake_case (`duration_us`, `node_id`, `after_node`). The flow lab refuses a trace with the old names; re-record it with `kapi run --trace <file>`.
 
-## Field names
+## Field names {#field-names}
 
 Every machine-readable document kapi writes uses snake_case field names: `--json` results, NDJSON event streams, the result of every MCP tool, and the inputs those tools take. The recipe uses snake_case keys too, the tool and format config keys under `config:` included ([Tool registration invariants](#tool-registration-invariants)). A word that is two words in English is two words in the key: `failing_checks`, `pending_push`, `via_ai`.
 
@@ -23,7 +23,7 @@ One family is exempt. The content model on the wire (the blocks, runs and proper
 
 Human-readable text output is **not** a contract. It is presentation: column widths adapt to your terminal, values are truncated to fit, and it includes ANSI styling when stdout is a TTY. It is restyled whenever the CLI's presentation improves. Scripts must use `--json` (or `--jq`), which is stable, unstyled, and never truncated.
 
-## Output flags
+## Output flags {#output-flags}
 
 Every command accepts the persistent output flags:
 
@@ -37,7 +37,7 @@ Every command accepts the persistent output flags:
 
 Precedence: `--jq` > `--json` > `--text` > `--output-format`.
 
-### Color
+### Color {#color}
 
 Color is off whenever stdout is not a terminal, so piping or redirecting always yields plain text, with no ANSI stripping required. `NO_COLOR` disables color and `CLICOLOR_FORCE` forces it, both overridden by an explicit `--color`.
 
@@ -45,11 +45,11 @@ kapi has one palette and no light or dark setting. Every color in it clears the 
 
 That also means kapi never queries the terminal for its background color. Terminals answer such a query on **stdin**, which kapi's own commands read (`kcat -`), and a terminal that does not answer leaves the raw escape sequence in the output, corrupting piped output, CI logs, and recorded sessions.
 
-## Result documents
+## Result documents {#result-documents}
 
 With `--json`, the core verbs print one JSON document on stdout when they finish. Without it, they print a human report, which is presentation and has no contract (see above).
 
-### `kapi run`
+### `kapi run` {#kapi-run}
 
 A single-file run reports the flow and the paths involved; a batch run reports the file count. An in-project run with no `-o` is process-only ([projects](/kapi/projects)): it commits target overlays to the project store instead of writing a file, and reports `process_only`. When the parse cache could not be opened, the run parsed every file and the document carries `parse_cache_off` with the reason.
 
@@ -69,7 +69,7 @@ A single-file run reports the flow and the paths involved; a batch run reports t
 }
 ```
 
-### `kapi up` and `kapi status`
+### `kapi up` and `kapi status` {#kapi-up-and-kapi-status}
 
 `kapi up --json` reports the run, and `kapi status --json` the project's standing. Both include `unread_media` when a file in a media format (audio, image, video) was last read without the engine plugin its content needs. Each entry names the file, its collection and the engines it needs. Such a file gets no target; once the engine is installed, the next run reads it again. A run with any `unread_media` reports `converged: false` and exits 0, as for a file whose reader plugin is not installed: a missing engine on a build machine does not fail the build.
 
@@ -82,7 +82,7 @@ A single-file run reports the flow and the paths involved; a batch run reports t
 }
 ```
 
-### `kapi extract`
+### `kapi extract` {#kapi-extract}
 
 One document per batch: identity (`batch_id`, `manifest`), the extraction inputs (`format`, `targets`, `sources`), one entry per target-locale pass under `pairs` (file/block counts and content-memory leverage), the aggregate `leverage`, incremental `reused` count, and `failures` when source/target pairs failed (details stream to stderr as they happen).
 
@@ -105,7 +105,7 @@ One document per batch: identity (`batch_id`, `manifest`), the extraction inputs
 }
 ```
 
-### `kapi merge`
+### `kapi merge` {#kapi-merge}
 
 Applying returned bilingual files (`merge -i`) reports one entry per input plus totals and the resolved conflict policy; a failed input carries an `error` instead of counts. Each block counts once: `applied` (it was written, or the file already contained that text), `stale` (its source changed since the extraction, the source it contains is not its block's, or its block is gone), `skipped` (empty, or a translation the project changed meanwhile that the conflict policy kept), and `refused` (the change service rejected it, such as a target that drops an inline code its source protects or one that breaks a rule that applies to it; the field is present when non-zero, and the reason goes to stderr). An input fails when every block was refused and nothing was written.
 
@@ -155,7 +155,7 @@ A stored target written by an earlier kapi records no source, so it is not writt
 
 `kapi up --json` includes the same list per locale, as `unstamped_drafts` beside `stale_drafts`.
 
-## Error envelope
+## Error envelope {#error-envelope}
 
 Under `--json` (or `--jq` / `--output-format=json`), a failing command prints a structured envelope on **stderr** instead of the plain `Error:` line:
 
@@ -165,7 +165,7 @@ Under `--json` (or `--jq` / `--output-format=json`), a failing command prints a 
 
 `code` is the symbolic form of the process exit code (below). Exit codes are unchanged by `--json`; in text mode the error is still reported as an `Error: <message>` line.
 
-## Exit codes
+## Exit codes {#exit-codes}
 
 | Code | Symbol | Meaning |
 | --- | --- | --- |
@@ -178,7 +178,7 @@ Under `--json` (or `--jq` / `--output-format=json`), a failing command prints a 
 
 The toolbox utilities (`kgrep`) additionally use grep-parity semantics: exit 1 with no message when nothing matched.
 
-## State kapi keeps for a checkout
+## State kapi keeps for a checkout {#state-kapi-keeps-for-a-checkout}
 
 kapi stores each checkout's own state outside the checkout, in a directory of its own under the data root: the project store and caches under `work/`, the sync state under `sync/`, the redaction vault under `vault/` and the saved filters in `filters.local.json`. `kapi state path` prints the directory, and `kapi state path --json` also gives `parse_cache`, the directory the parse cache resolved to. kapi reads no state from inside a checkout.
 
@@ -201,7 +201,7 @@ A claim token in the sync state is sent only to the server and project the sync 
 
 kapi does not query git about a checkout's state. A `.kapi/work/`, `.kapi/sync/`, `.kapi/vault/` or `.kapi/filters.local.json` that a repository commits is never read as kapi's state, so you can remove it from the repository at your own pace.
 
-## Streaming progress: `--progress jsonl`
+## Streaming progress: `--progress jsonl` {#streaming-progress---progress-jsonl}
 
 `run`, `extract`, and `merge` accept `--progress jsonl`, which streams progress events to **stderr** as NDJSON (one JSON object per line) while stdout stays reserved for the final result. The events use the flow-run event vocabulary (the same shapes the Kapi Desktop run sink receives), with `flow` naming the verb or flow:
 
@@ -223,7 +223,7 @@ kapi extract -p kapi.yaml --progress jsonl 2> >(jq -c 'select(.type=="file_done"
 {"type":"complete","flow":"extract","duration_ms":420,"files_processed":4}
 ```
 
-## Stream integrity: a truncated NDJSON stream is never silent
+## Stream integrity: a truncated NDJSON stream is never silent {#stream-integrity-a-truncated-ndjson-stream-is-never-silent}
 
 Every NDJSON stream kapi writes (`kapi up --json`, `--progress jsonl`) is a
 contract with a machine reader, so a stream that stops early must not look like one
@@ -247,11 +247,11 @@ The distinction is drawn structurally (`errors.Is` against `syscall.EPIPE` and
 message text. Under `--progress jsonl` the exit code is the signal to read:
 when the failing writer *is* stderr, the message has nowhere to land.
 
-## Streaming inspection: `kapi inspect --jsonl`
+## Streaming inspection: `kapi inspect --jsonl` {#streaming-inspection-kapi-inspect---jsonl}
 
 For streaming block content, `kapi inspect --jsonl` emits one JSON object per block, without HTML escaping, so `<x id="…"/>` placeholders read as written. Each record is the read record of the change contract: `ref` (`doc`, `block`, and `edition` for a translation), `rev`, `text`, `codes`, `structures`, `editions` and `ops`, with the block's `role` and `level`; run `kapi inspect --help` for each field. Inside a project (`-p`, or the one discovery finds) `doc` is a file's project-relative path, or the absolute path of a file outside the project, and `kapi apply` in the same project resolves both.
 
-## Change sets: `kapi apply`
+## Change sets: `kapi apply` {#change-sets-kapi-apply}
 
 `kapi apply` reads a `kapi.change/v1` change set: one JSON object with its operations under `ops`, JSONL with the envelope fields on the first line and one operation per line, or a JSON array of operations. `kapi apply --schema` prints its JSON Schema, generated from the Go types and pinned by a golden file (`core/change/testdata/schema.golden.json`). Decoding is strict: an unknown field or operation is refused with its JSON pointer. An entry of the earlier shape (`kind`, `file`, `id`, `content_hash`) is refused with a message naming the operation that takes its place. A change set with no operation (`"ops": []`) applies and changes nothing.
 
@@ -265,7 +265,7 @@ The flow commands take `--print-ops` too: `kapi translate`, `kapi pseudo-transla
 
 Every flow command writes a file only while its content is unchanged since the run began. A file that changed meanwhile is not overwritten; inside a project the run applies its own changes to it again, and when an edition the run changed has moved too the file is left as it is and the command fails and prints its name.
 
-## Driving kapi from an application
+## Driving kapi from an application {#driving-kapi-from-an-application}
 
 An application reads and changes content through one of four channels. Each implements the change contract ([E-09](/contribute/architecture/engine/e-09-the-change-contract)): a read gives every block its `ref` and `rev`, and a write is a `kapi.change/v1` change set, checked against the same rules whichever channel sends it.
 
@@ -276,7 +276,7 @@ An application reads and changes content through one of four channels. Each impl
 | MCP over standard input and output | an agent host, or any MCP client | `kapi mcp` serves `read_blocks`, `apply_edits`, `describe_format` and the rest of the [MCP tools](/reference/mcp). |
 | The browser build | a web page | `@neokapi/engine` loads the WebAssembly build of kapi and calls the functions of its [engine ABI](/contribute/implementation/surfaces/wasm-engine-abi). |
 
-## MCP surface stability
+## MCP surface stability {#mcp-surface-stability}
 
 The [MCP server](/reference/mcp) (`kapi mcp`) is part of the same contract: its tool names and input schemas are a stable surface for agent integrations, locked by a snapshot test (`kapi/cmd/kapi/mcp_snapshot_test.go`). New tools and new optional fields may be added; existing tools are not renamed or removed, and existing fields do not change type, without an explicit, documented decision.
 
@@ -461,7 +461,7 @@ The `up` tool takes an optional `local` field, mirroring `kapi up --local`: in a
 
 `context_redraft`, in parity with `kapi context redraft` and served in the `review` set, drafts one block again into one language. It takes a `decision` written `document|unit|variant`, or a `block` with a `locale`, plus an optional `file` when two files hold the block's content key and `local` for a project whose recipe declares a server. It returns `document`, `unit`, `locale`, the new `target`, its `status` (`draft`), the `producer` (`ai` or `mt`) and `engine`, and `flow` (`redraft`), the origin the edit is recorded under. It was added in one additive change.
 
-## Running commands a recipe names
+## Running commands a recipe names {#running-commands-a-recipe-names}
 
 `external-command` and `script` run code the configuration chooses. They stay
 available on every surface where the argv is the user's own: `kapi exec
@@ -502,7 +502,7 @@ record}`, each site `{where, kind, name, detail?}`, `status` one of `allowed`,
 record}` and `{path, sites[], digest?, recorded, reason?, record}`. Both
 documents are locked by `cli/testdata/contract/trust_*.golden.json`.
 
-## Tool registration invariants
+## Tool registration invariants {#tool-registration-invariants}
 
 Four properties of a built-in tool's registration are asserted over the populated registry, in `core/tools/registration_invariants_test.go`, because each one fails silently when it is left to review:
 

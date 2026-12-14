@@ -8,7 +8,7 @@ keywords: [voice profile, voice check, tone, pattern rules, term rules, constrai
 
 # C-07: Voice profiles
 
-## Summary
+## Summary {#summary}
 
 A voice profile describes how content should sound. Its type, `VoiceProfile`,
 is a portable YAML document holding
@@ -27,7 +27,7 @@ works offline against a starter pack, a standalone file, the project's voice
 store, or the profile a recipe binds. An MCP surface mirrors the deterministic
 path for agents.
 
-## Context
+## Context {#context}
 
 A voice profile is the unit of a guardrail on generated and translated text: a
 reusable description against which a draft is scored and rewritten. It has to
@@ -44,9 +44,9 @@ be:
 - **Reachable from every surface**: the CLI, an MCP client and the bundled agent
   skill ([S-03](../surfaces/s-03-agent-surfaces.md)).
 
-## Decision
+## Decision {#decision}
 
-### The data model
+### The data model {#the-data-model}
 
 One loader reads standalone files, the embedded starter packs and the voice
 store. A profile holds:
@@ -81,7 +81,7 @@ context fingerprint a producer stamps on its output
 The field-level schema, the override rules and the validation rules are in the
 [voice profile note](../../implementation/context/voice-profiles.md).
 
-### Word rules are terms
+### Word rules are terms {#word-rules-are-terms}
 
 Every word rule is a `TermRule`: the form to reject and its declared
 inflected forms, the form to use, the markings `advisory`, `competitor` and
@@ -105,7 +105,7 @@ producers agree about what governed a target. A prompt receives only the rules
 whose terms occur in the text it carries. Case
 handling and the rule-to-text matching are [C-08](c-08-terms.md)'s subject.
 
-### Voice constraints and point constraints
+### Voice constraints and point constraints {#voice-constraints-and-point-constraints}
 
 A profile's `constraints` are **content rules carried by the voice**. A
 `prohibited_pattern` constraint fails a check wherever it matches, through the
@@ -135,7 +135,7 @@ spoken prompts that each have their own room.
 Surface guidance follows the strength rule of a tone rule: it reports until a
 person marks a slot `fails: true`, and `advisory: true` beside it still wins.
 
-### Findings and scoring
+### Findings and scoring {#findings-and-scoring}
 
 A voice finding is the finding type of the framework's verification core. It
 carries a category (for voice, one of tone, style, vocabulary, clarity and
@@ -166,7 +166,7 @@ An edit meets the same rules before it is written: the commit check of the
 change service holds each changed source edition to the voice at its point
 ([S-03](../surfaces/s-03-agent-surfaces.md#governance-at-commit)).
 
-### The tools
+### The tools {#the-tools}
 
 - **`voice-vocab-check`**, deterministic: scans source text for
   the forbidden, competitor and retired terms of the terms store, the word rules
@@ -186,7 +186,7 @@ and the compact form the translate prompt receives) carry each pattern's rate
 and scope and the profile's examples, so the prompt states the same rule the
 check enforces.
 
-### Pattern scope
+### Pattern scope {#pattern-scope}
 
 A prohibited pattern says "this text must not contain X", which holds per block,
 so it is matched per block beside the word rules. A required
@@ -197,7 +197,7 @@ unsatisfied rule against the file, with no block. A streaming tool reads one
 block at a time and evaluates the block-scope half only. Every surface reports
 one pattern-rule total, counted by one function.
 
-### One resolution chain
+### One resolution chain {#one-resolution-chain}
 
 `ResolveProfileFromContext` is the only place a profile's precedence is
 decided, most specific first: an explicit id from tool config or a call, then
@@ -215,7 +215,7 @@ chain. A `--channel` flag overrides the channel the recipe
 declares for one call. An id that resolves nowhere is a configuration error
 rather than a silent miss.
 
-### The recipe authors; one venue applies
+### The recipe authors; one venue applies {#the-recipe-authors-one-venue-applies}
 
 A recipe is the authoring surface for governance, and at any moment exactly one
 venue applies it: the recipe when the project runs on its own, a server's stored
@@ -225,7 +225,7 @@ the same content. A profile's `termstore:` names a store on this machine and
 does not cross; a run that binds one and also binds a venue prints a warning and
 proceeds.
 
-### Binding and sources
+### Binding and sources {#binding-and-sources}
 
 A recipe binds a voice by name and never by file: `voice: <id>` or
 `voice: {profile: <id>}` names a profile the project's store holds, and
@@ -241,7 +241,7 @@ Inside a project the voice store is a table of the project's store
 Starter packs are embedded profile YAML loaded through the
 same path as any other profile, an on-ramp rather than a special case.
 
-### Surfaces
+### Surfaces {#surfaces}
 
 `kapi voice` resolves a profile from `--profile` (the voice store),
 `--profile-file` (a standalone YAML) or `--pack` (a starter pack); with none, it
@@ -259,7 +259,7 @@ recipe ([C-06](c-06-retrieval.md#rules-files)).
 The command table, the source rules and the editing flow are in the
 [voice profile note](../../implementation/context/voice-profiles.md#the-command-tree).
 
-### Fixing off-voice content
+### Fixing off-voice content {#fixing-off-voice-content}
 
 kapi does not send content to a model to rewrite it. The caller (an assistant or
 a person) reads what applies at the point, rewrites the text, and applies the
@@ -277,7 +277,7 @@ set as the content fix; a change set has no `voice` operation. A rule observed
 while working is recorded with `kapi context note --term`, reports and fails
 nothing until a person keeps it ([C-11](c-11-context-operations.md)).
 
-## Consequences
+## Consequences {#consequences}
 
 - A voice profile is a reviewable YAML document, usable with or without a store,
   across the CLI, MCP, flows and skills.
@@ -290,7 +290,7 @@ nothing until a person keeps it ([C-11](c-11-context-operations.md)).
 - Findings are run-anchored annotations scored by one function, so every surface
   reports the same score.
 
-## See also
+## See also {#see-also}
 
 - [C-02: Coordinates and governance](c-02-coordinates-and-governance.md): which
   voice and which constraints apply where.

@@ -20,7 +20,7 @@ readers and writers, tools and streaming pipeline. For the concepts behind the
 code, read [Architecture](/framework/architecture), the
 [Content Model](/framework/content-model) and [Tools](/framework/tools).
 
-## Install
+## Install {#install}
 
 The framework module is `github.com/neokapi/neokapi`. Add it to your module:
 
@@ -28,7 +28,7 @@ The framework module is `github.com/neokapi/neokapi`. Add it to your module:
 go get github.com/neokapi/neokapi
 ```
 
-## A complete program
+## A complete program {#a-complete-program}
 
 The program below reads a small JSON message catalog, runs the built-in
 `pseudo-translate` [tool](/framework/tools) to fill in a target, walks the
@@ -221,7 +221,7 @@ This exact program is in the repository under
 [`examples/go-quickstart/`](https://github.com/neokapi/neokapi/tree/main/examples/go-quickstart)
 and is built as part of the framework module.
 
-## What each piece is
+## What each piece is {#what-each-piece-is}
 
 The program uses each core concept of the framework:
 
@@ -256,7 +256,7 @@ The program uses each core concept of the framework:
   wires the chain by hand to show the mechanics; for batches of files there is a
   higher-level executor (below).
 
-## Running flows instead of wiring channels
+## Running flows instead of wiring channels {#running-flows-instead-of-wiring-channels}
 
 Wiring the channels by hand shows how Parts move, and most programs don't need
 it. For a single file, `flow.NewFileRunner` runs the
@@ -277,7 +277,7 @@ slice of items and runs them concurrently, bounded by `MaxConcurrency`. See
 [Pipeline](/framework/pipeline) for the executor options and the concurrency
 model, and [Flows](/framework/flows) for composing named tool chains.
 
-## Where to go next
+## Where to go next {#where-to-go-next}
 
 - [Content Model](/framework/content-model): Parts, Blocks, Runs, Targets, and
   overlays in depth.

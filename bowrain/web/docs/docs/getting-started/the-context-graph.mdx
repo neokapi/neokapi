@@ -17,7 +17,7 @@ A **content context** records those conditions as coordinates and associates the
 with writing guidance. People, checks and AI assistants can retrieve the guidance
 that applies to the content they are working on.
 
-## One decision, five rules
+## One decision, five rules {#one-decision-five-rules}
 
 A feature rename illustrates why a rule needs a scope:
 
@@ -33,7 +33,7 @@ The rename requires different rules for different surfaces. A project-wide list
 of banned and preferred terms cannot express all of them. The graph associates
 each rule with the scope where it applies.
 
-## Profiles and coordinates
+## Profiles and coordinates {#profiles-and-coordinates}
 
 A context is a set of **coordinates**:
 
@@ -52,7 +52,7 @@ coordinates set where it applies.
 The same scope resolution supports guidance lookups, content checks and reuse of
 approved wording.
 
-### The axes a recipe declares
+### The axes a recipe declares {#the-axes-a-recipe-declares}
 
 A project defines the five coordinates with named **axes**. Two come from the
 recipe's structure: `product` is the profile a collection belongs to, and
@@ -68,7 +68,7 @@ language is an axis too.
 Validity is a property of a rule. A rule can start and stop on a date. See the
 [project model](/cli/project-model) for the recipe keys.
 
-## Where to declare coordinates
+## Where to declare coordinates {#where-to-declare-coordinates}
 
 Declare shared coordinates at project level. Collections inherit them and can
 override individual axes.
@@ -87,7 +87,7 @@ the same brand coordinate while declaring different channels. Files and passages
 cannot declare coordinates individually. To apply different guidance to a file,
 place it in a separate collection.
 
-## Rules inherit and expire
+## Rules inherit and expire {#rules-inherit-and-expire}
 
 Rules apply within their declared scope and may include start and end dates.
 More specific rules can override inherited guidance.
@@ -96,7 +96,7 @@ For example, support replies may recognise a retired name during a transition
 period. A validity window limits that exception without requiring a later edit
 to remove it.
 
-## Build a first context from existing content
+## Build a first context from existing content {#build-a-first-context-from-existing-content}
 
 A **context scan** reads existing content, such as a repository, published site
 or style guide, and proposes axes, a voice profile and terms for review. You can
@@ -106,7 +106,7 @@ See [Context scan](/server/context-scan) for scan inputs and outputs, and
 [Voice and corrections](/server/context-voice) for maintaining guidance through
 reviewed corrections.
 
-## Approving governed changes
+## Approving governed changes {#approving-governed-changes}
 
 Governed changes require a **change-set**, a named draft of proposed edits. You
 can preview its effect on stored content and pilot it on selected content streams
@@ -116,14 +116,14 @@ Corrections are evidence for new rules, and a reviewer decides which
 candidates to promote. See [the Context hub](/server/context) for the approval process and
 [Voice and corrections](/server/context-voice) for candidate rules.
 
-## One graph, two scopes
+## One graph, two scopes {#one-graph-two-scopes}
 
 **kapi resolves context for local projects.** **Bowrain shares context across a
 workspace** and adds collaborative review, access controls and cross-project
 analysis. Both use the same content engine. See
 [kapi and Bowrain](/getting-started/kapi-vs-bowrain).
 
-## Where a language fits
+## Where a language fits {#where-a-language-fits}
 
 Language is another coordinate, and it selects the terms and guidance that apply.
 The same model supports source-language checks and translation.

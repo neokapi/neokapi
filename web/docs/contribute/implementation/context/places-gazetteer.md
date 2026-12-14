@@ -10,7 +10,7 @@ keywords: [places, gazetteer, CLDR, ISO 3166-2, Natural Earth, place.New, contai
 The data and rules behind a geo axis. Parent AD:
 [C-12](/contribute/architecture/context/c-12-places).
 
-## The Place record
+## The Place record {#the-place-record}
 
 ```go
 type Place struct {
@@ -44,7 +44,7 @@ type Place struct {
 `Type.Rank` orders the types as the table lists them, widest first, and place
 lists sort by it.
 
-## The built-in data
+## The built-in data {#the-built-in-data}
 
 `place.Builtin()` is shared and immutable:
 
@@ -76,7 +76,7 @@ repository.
 A test checks the data: the file parses, ids are unique, every parent
 resolves, and no subdivision id collides with a region slug or a country code.
 
-## Validating declared places
+## Validating declared places {#validating-declared-places}
 
 `place.New(declared)` builds the project's gazetteer on top of the built-in one.
 Each error names the recipe key (`places.<id>...`):
@@ -96,7 +96,7 @@ Each error names the recipe key (`places.<id>...`):
 The recipe load then checks that the shape file exists. The [project file
 reference](/reference/project-file#places) lists the messages.
 
-## Paths, ancestors, children and search
+## Paths, ancestors, children and search {#paths-ancestors-children-and-search}
 
 `Gazetteer.Path(id)` follows each place's first `within:` parent. For a place
 made of places, the parent is the nearest place on its first member's path
@@ -117,7 +117,7 @@ in order. `place.Hint` builds the recipe-load hint for a value that is not a
 place id: the lower-case or hyphenated spelling when that is one, else up to
 three matches and the `kapi context places` command.
 
-## The conformance fixture
+## The conformance fixture {#the-conformance-fixture}
 
 `@neokapi/context-atlas` implements the same rules over the atlas's `places`
 (`placeIndex` in `src/model/places.ts`: `contains`, `overlaps`, `path`,
@@ -127,7 +127,7 @@ test both run every case, and the Go test also checks that each built-in place
 in the fixture matches the built-in gazetteer's id, type and parent. A change
 to the rules updates both implementations and the fixture in one commit.
 
-## Outlines
+## Outlines {#outlines}
 
 The atlas document carries the places a map needs
 ([Context atlas](./context-atlas.md#places)): every place a record names,
@@ -151,7 +151,7 @@ The map draws a declared place from its geometry, else as a circle at its
 centroid, else lists it beside the map. It flags a declared place whose
 centroid falls outside the outline of the place it sits within.
 
-## Code map
+## Code map {#code-map}
 
 Where the parts of [C-12](/contribute/architecture/context/c-12-places) are in
 the code. The package is `core/place`.

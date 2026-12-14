@@ -9,7 +9,7 @@ keywords: [kapi project file, kapi.yaml, KapiProject, YAML schema, Collection, C
 
 Implementation notes for the `kapi.yaml` project file format. See [C-01](/contribute/architecture/context/c-01-project-model) for the architectural decision and the [project file reference](/reference/project-file) for every key with its type.
 
-## Schema
+## Schema {#schema}
 
 The `kapi.yaml` recipe is a YAML document parsed by `core/project.KapiProject`:
 
@@ -130,7 +130,7 @@ type Constraint struct {
 
 Flow definitions reuse `core/flow.StepsSpec` and `core/flow.FlowStep` (see [flow-steps-format](../engine/flow-steps-format.md)).
 
-## Content model
+## Content model {#content-model}
 
 `Collections` is a list of `Collection` values. Each entry is one of two
 shapes, distinguished by `Collection.IsBareEntry()`:
@@ -169,7 +169,7 @@ symbolic link inside the project leads outside is refused when the file home
 writes it. A destination a person names with `-o` is written where they name
 it.
 
-### The context space
+### The context space {#the-context-space}
 
 Content is written for a point in the context space. Two axes are
 **structural**: the PRODUCT it belongs to and the CHANNEL it ships on. A key
@@ -427,7 +427,7 @@ collection → project defaults via `ContentItem.ResolvedSourceLanguage` /
 single-item slice by `Collection.EffectiveItems`, carrying its `Extras`
 through so per-item extension fields survive.
 
-## Defaults-scoped settings
+## Defaults-scoped settings {#defaults-scoped-settings}
 
 `Defaults` holds project-wide processing settings that individual content items
 can override. Beyond locales and the parallelism/encoding knobs shown above:
@@ -484,7 +484,7 @@ can override. Beyond locales and the parallelism/encoding knobs shown above:
   (`project.BindVoice`, a text insertion that leaves the rest of the file as
   written).
 
-## The project store
+## The project store {#the-project-store}
 
 A project keeps two databases. the checkout's `work/store.db` is the checkout's
 projection of its working tree: the block cache, the overlays a flow wrote, the
@@ -498,7 +498,7 @@ sessions. See
 shape and their rebuild guarantees, and
 [Workspace storage](./workspace-storage.md) for the files and tables.
 
-## Runtime: ProjectContext and the store
+## Runtime: ProjectContext and the store {#runtime-projectcontext-and-the-store}
 
 The interfaces [C-01](/contribute/architecture/context/c-01-project-model#the-store-interface)
 describes.
@@ -560,7 +560,7 @@ writer's encoding. Preset selection is resolved separately, through
 `resolver.ResolveFormatConfig`, before the reader opens. `AllowedTools()`
 filters the tool registry to built-ins and declared plugins.
 
-## Extensions and the venue
+## Extensions and the venue {#extensions-and-the-venue}
 
 The framework does not interpret a plugin's keys. Unknown YAML keys land in
 `Extras map[string]yaml.Node` (with `yaml:",inline"`) on `KapiProject`,
@@ -593,7 +593,7 @@ also registers `preview` at collection scope, decoded only when the venue key
 is present. See [C-01](/contribute/architecture/context/c-01-project-model) for
 the full extension model.
 
-## Validation Rules
+## Validation Rules {#validation-rules}
 
 - `version` is required, must be `"v1"`. A top-level key the recipe does not
   have (`content:`, `coordinates:`) is rejected by name with a hint at the key
@@ -673,7 +673,7 @@ the context graph's scope (`host.ProjectScope`). `project.SetField(proj, "id",
 …)` is the one writer: it rejects an empty value and does not replace an id
 the recipe already has, so an applied change-set cannot re-key a project.
 
-## File Paths
+## File Paths {#file-paths}
 
 - Content patterns are expanded via `core/project.ExpandGlob`, backed by
   `github.com/bmatcuk/doublestar/v4`; recursive `**` directory matching is
@@ -709,7 +709,7 @@ the recipe already has, so an applied change-set cannot re-key a project.
     each per-language root with no token and no doubled extension. See
     `isDirectoryTarget` in `core/project/path.go`.
 
-## Credential Resolution
+## Credential Resolution {#credential-resolution}
 
 The `kapi.yaml` recipe references AI providers by type (e.g., `provider: anthropic`), not by key. API keys are resolved at runtime:
 
@@ -725,7 +725,7 @@ The `kapi.yaml` recipe references AI providers by type (e.g., `provider: anthrop
    [E-07](../../architecture/engine/e-07-model-providers.md#default-provider-resolution)
    for the full order.
 
-## CLI Integration
+## CLI Integration {#cli-integration}
 
 ```bash
 # One-shot (no project)
@@ -757,7 +757,7 @@ With `-p`:
   `collections` describe which files `kapi extract` / `kapi merge` operate on
   across the project
 
-## Desktop Integration
+## Desktop Integration {#desktop-integration}
 
 Kapi Desktop at `apps/kapi-desktop/`:
 
@@ -771,11 +771,11 @@ Kapi Desktop at `apps/kapi-desktop/`:
   `~/Library/Application Support/kapi-desktop` on macOS), overridable with
   `KAPI_DESKTOP_CONFIG_DIR` (`apps/kapi-desktop/backend/paths.go`)
 
-## Code map
+## Code map {#code-map}
 
 Where the concepts the context-series decisions describe live in the code.
 
-### The project model
+### The project model {#the-project-model}
 
 For [C-01](../../architecture/context/c-01-project-model.md):
 
@@ -799,7 +799,7 @@ For [C-01](../../architecture/context/c-01-project-model.md):
 | Random access for a tool | `SessionTool` (`core/tool/session.go`) |
 | Runtime resolution | `ProjectContext` in `core/project`, with `ProjectContext.DetectFormat` and `ProjectContext.ResolveContent` |
 
-### Coordinates and governance
+### Coordinates and governance {#coordinates-and-governance}
 
 For [C-02](../../architecture/context/c-02-coordinates-and-governance.md):
 
@@ -819,16 +819,16 @@ For [C-02](../../architecture/context/c-02-coordinates-and-governance.md):
 | Validity windows | `graph.Validity` |
 | Place validation | `place.New` |
 
-## Example Files
+## Example Files {#example-files}
 
-### Minimal
+### Minimal {#minimal}
 
 ```yaml
 version: v1
 name: Quick Translate
 ```
 
-### Full
+### Full {#full}
 
 ```yaml
 version: v1

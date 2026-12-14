@@ -14,7 +14,7 @@ A project opens on its **Overview**. The project's sidebar lists **Overview** fi
 screens, read from the server, so your team works from one record of what
 assistants suggested and what people decided.
 
-## Keeping a checkout's context on Bowrain
+## Keeping a checkout's context on Bowrain {#keeping-a-checkouts-context-on-bowrain}
 
 The Overview and Rules read the project's context: the suggestions assistants
 recorded and the decisions people made about them. When that context is stored
@@ -54,7 +54,7 @@ To connect a checkout:
 The fields and the sign-in rules are in
 [The project model](/cli/project-model#sharing-the-projects-context-on-bowrain).
 
-## Overview
+## Overview {#overview}
 
 <ThemedImage
   alt="A project on its Overview, with counts, open suggestions and the file list"
@@ -72,7 +72,7 @@ The fields and the sign-in rules are in
 | **Suggestions** | One row per suggestion nobody has decided: its kind, the rule, a quote from your files, and how many blocks and files it was seen in. **Decide** on a row opens Rules at that question. |
 | **Files** | One row per file with its findings. A row opens the file in the Reader. |
 
-## Reader
+## Reader {#reader}
 
 The Reader shows one file: its blocks, each finding under the block it is in,
 and in the margin the rules that hold at that file.
@@ -89,7 +89,7 @@ and in the margin the rules that hold at that file.
 - **Edit by hand** marks a finding that no automatic fix resolves.
 - **Overview** returns to the Overview.
 
-## Rules
+## Rules {#rules}
 
 Rules shows the team queue above **Kept by**.
 
@@ -117,7 +117,7 @@ The workspace's [review inbox](/server/review) counts **Rules waiting** per
 project, with how many are assigned to you. A project's row opens Rules,
 filtered to **Assigned to me** when you hold assignments there.
 
-## Related
+## Related {#related}
 
 - [The project model](/cli/project-model): the recipe and the `context:` block
 - [Members and roles](/server/members-and-roles): the permissions named above

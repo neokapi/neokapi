@@ -108,7 +108,7 @@ Field-by-field, the Report is documented in [Checks](/framework/checks); the fla
 </TabItem>
 </Tabs>
 
-## Fix what kapi can
+## Fix what kapi can {#fix-what-kapi-can}
 
 A finding of a word rule that has a replacement includes its fix: the
 `replace_text` operation that puts the replacement in place of the words. `kapi
@@ -149,7 +149,7 @@ prints the `kapi.fix-result/v1` result, with each file's change set result. The
 exit code is `0` when every fix landed, `1` when a fix did not, and `4` when
 the check did not run.
 
-## Check changes in git
+## Check changes in git {#check-changes-in-git}
 
 `kapi check` can take a change from git and check only the content blocks the
 change touched, each block whole. See
@@ -168,7 +168,7 @@ The exit code reports the outcome: `0` the check passed, `3` a finding failed,
 run is never a pass. The recipes below map each code to what the surrounding tool
 requires.
 
-### Before each commit
+### Before each commit {#before-each-commit}
 
 A pre-commit hook checks what the commit records:
 
@@ -193,7 +193,7 @@ check, such as a binary or content the recipe does not declare, exits `4` with
 stops the commit and prints the findings. A finding that only reports lets the
 commit through.
 
-### On every pull request
+### On every pull request {#on-every-pull-request}
 
 In GitHub Actions, check the change a pull request makes with
 [kapi-action](https://github.com/neokapi/kapi-action):
@@ -224,7 +224,7 @@ merge base. With `A...B`, the job checks only what the pull request changed,
 however far the base branch has moved since. A failing finding exits `3`, which the
 action reports as an unmet gate. A check that did not run fails the job too.
 
-### Which commits added findings
+### Which commits added findings {#which-commits-added-findings}
 
 A range check reads each file from the commit it names, so it can walk history
 without checking anything out. This script lists the commits since a base whose
@@ -264,7 +264,7 @@ names the changed Go files, so a commit that changes only other files is left
 out, and a change to Markdown with no comment to check cannot stop the check
 from running.
 
-### When a file started breaking a rule
+### When a file started breaking a rule {#when-a-file-started-breaking-a-rule}
 
 `git bisect run` finds the first commit where a file breaks one rule. It
 checks out each commit it tests, so keep kapi and the profile outside the
@@ -308,7 +308,7 @@ did not run, exit `4`, and a kapi error, exit `1`, skip the commit with `125`,
 because that commit can say nothing about the rule. A commit where the file
 does not exist yet counts as good.
 
-## In a project: the ship gate
+## In a project: the ship gate {#in-a-project-the-ship-gate}
 
 Inside a [kapi project](/kapi/get-started/first-project), `kapi check` with no file arguments checks the project's declared content with the recipe's bound rules. **`kapi check --ship`** is the project gate mode: it runs the bound quality gates (voice, terminology, rule-based checks, staleness) plus the ship/source coverage gates over the project's content, and exits non-zero when any gate is unmet. Run it before a release. Ordinary builds never fail on target drift; `--ship` is where you opt in to enforcement. See [Ship gates & CI](/kapi/recipes/ship-gates-and-ci).
 
@@ -322,7 +322,7 @@ The **staleness** gate reads provenance: the record of the context each target w
 
 The two are different bars: a bare `kapi check <files>` gates the *files you name* (a checkset over content: the test runner), while `--ship` gates the *project* against its [`ship_gates:`](/reference/project-file#ship-gates) coverage thresholds across every target language (the release bar).
 
-## Check-only content in other assets
+## Check-only content in other assets {#check-only-content-in-other-assets}
 
 Product copy is not confined to the documentation. A package manager prints a
 description before anything installs. Windows shows a summary in file
@@ -366,7 +366,7 @@ kapi rejects a recipe that sets `source_only: true` on a collection that also
 has a target. Without that check, a deliberate omission and a forgotten
 target look the same in the file.
 
-## Comments in source code
+## Comments in source code {#comments-in-source-code}
 
 The comments in a source file are prose, and an assistant that writes code
 writes them too. kapi checks the comments in Go source files with the same rules
@@ -550,7 +550,7 @@ the comments of a file, such as a Go file, so an assistant about to write a
 comment there reads them first. Without `--comments`, the answer is for the
 file's own content.
 
-### Repair a comment finding
+### Repair a comment finding {#repair-a-comment-finding}
 
 A comment finding names the file, the comment's id and its lines, and the JSON
 report gives it a `location.comment_sha256`: the SHA-256 of the comment's bytes.
@@ -690,7 +690,7 @@ comments kapi cannot place exactly is reported as not checked, never read in par
 plugin, a bare `kapi check` and `kapi check --ship` warn that no reader for those
 comments is installed, name the plugin, and report the files as not checked.
 
-## Next
+## Next {#next}
 
 - [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): `kapi check --ship` on every PR.
 - [Edit content](/kapi/recipes/rewrite-content): the inspect → edit → `apply` loop that fixes what a check flags.

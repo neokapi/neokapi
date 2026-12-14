@@ -18,7 +18,7 @@ type, and every tool downstream treats them identically. (See
 [Concepts](/framework/concepts) for **Run**, **span**,
 and **semantic type** in one place.)
 
-## What a semantic type carries
+## What a semantic type carries {#what-a-semantic-type-carries}
 
 Each type maps a span to a consistent set of metadata:
 
@@ -46,7 +46,7 @@ invalid changes (blocking deletion of a required tag, flagging a duplicated
 variable, or warning about a missing code) without knowing anything about the
 source file format.
 
-## Layered vocabularies
+## Layered vocabularies {#layered-vocabularies}
 
 Vocabularies are layered: a vocabulary can `extend` another, inheriting its
 types and adding or overriding its own. The framework ships a base vocabulary of
@@ -58,7 +58,7 @@ reader maps its native constructs to these shared types; an application can laye
 a domain-specific vocabulary on top when it needs types the built-ins do not
 cover.
 
-## Reuse across formats
+## Reuse across formats {#reuse-across-formats}
 
 Because every format reduces inline codes to the same semantic types, content
 becomes comparable across formats. The same vocabulary that drives editor
@@ -66,7 +66,7 @@ rendering also feeds [content-memory](/framework/content-memory)
 matching: an entry created from an HTML source can match a Markdown source
 because both reduce to the same structural projection.
 
-## Related reading
+## Related reading {#related-reading}
 
 - [Inline Formatting](/framework/inline-formatting): how spans appear in the content model.
 - [Content Model](/framework/content-model): where runs and overlays live.

@@ -10,7 +10,7 @@ import { RedactionDiagram } from "@neokapi/docs-shared";
 
 # C-10: Redaction and clearance
 
-## Summary
+## Summary {#summary}
 
 Redaction replaces sensitive spans (people, unreleased product names, internal
 roles, secrets) with protected placeholders before content goes to a model or
@@ -33,7 +33,7 @@ integration with extract, merge, ingest and every model request.
   caption="A redacted span leaves as a placeholder and returns to its original from the vault."
 />
 
-## Context
+## Context {#context}
 
 Content is translated with cloud models and external tools, and some source
 must not be disclosed to either: pre-announcement product names, named
@@ -47,9 +47,9 @@ content model already has the right primitive, the placeholder run, whose
 semantics name redaction as a use case, and the streaming pipeline preserves
 inline codes across translation.
 
-## Decision
+## Decision {#decision}
 
-### The placeholder model
+### The placeholder model {#the-placeholder-model}
 
 A redacted span becomes a placeholder run with a type of the form
 `redaction:<category>`, mirroring the `entity:` prefix of the semantic
@@ -62,7 +62,7 @@ defaults.
 **The run holds the original text in no field.** Any serialized artifact can
 therefore be scanned for the secret, and a clean scan is the audit.
 
-### The locality guarantee
+### The locality guarantee {#the-locality-guarantee}
 
 The original is stored only in a **vault**. Each backing serves one lifetime:
 
@@ -95,7 +95,7 @@ label. The response is matched back to the source run by id, and the
 placeholder survives the round trip
 ([M-05](../multilingual/m-05-prompts-and-batching.md)).
 
-### Redacted packages
+### Redacted packages {#redacted-packages}
 
 A `.kpz` carries each source file as a skeleton holding the text of every
 block, and a skeleton has no placeholder form. A package written under a
@@ -115,7 +115,7 @@ translation that still holds a placeholder after the restore. A tool run over
 a package reads and writes tokens and never reads the vault. Detail:
 [Redacted packages](../../implementation/context/redaction.md#redacted-packages).
 
-### Detection
+### Detection {#detection}
 
 Detection produces spans (byte offsets plus a category) that the redaction
 pass consumes. Two backends:
@@ -139,7 +139,7 @@ its `entity` port required, so a flow with no upstream producer fails
 data-flow validation instead of passing content through unredacted
 ([E-03](../engine/e-03-tool-system.md)).
 
-### Redaction is a structured edit
+### Redaction is a structured edit {#redaction-is-a-structured-edit}
 
 `redact` is a **transformer** ([E-03](../engine/e-03-tool-system.md)). It
 produces an edit plan (span-to-replacement edits plus the originals to vault),
@@ -150,7 +150,7 @@ overlapping a redacted span, including the consumed entity spans, is dropped.
 The applier vaults originals as it replaces, so the rewrite and the secret
 capture are atomic.
 
-### Restoration
+### Restoration {#restoration}
 
 `unredact` and `kapi merge` restore by two paths, because formats differ in
 whether they keep inline structure on write:
@@ -162,7 +162,7 @@ whether they keep inline structure on write:
   string. The visible token is unique within a block, so the match is
   unambiguous.
 
-### The policy and its readers
+### The policy and its readers {#the-policy-and-its-readers}
 
 The recipe declares redaction under `defaults.redaction`, on a collection and
 on a content item. Each declaration points at a separate rules file, so the
@@ -227,7 +227,7 @@ The desktop review's AI actions, `kapi voice check --ai` and `kapi terms
 expand` also run under the policy of the content they send. Per-reader detail:
 [Readers](../../implementation/context/redaction.md#readers).
 
-### Everything a request carries
+### Everything a request carries {#everything-a-request-carries}
 
 A model request carries more than the block: neighbouring blocks, the block's
 key, its prior version from the content memory
@@ -255,7 +255,7 @@ placeholder elements through their own provider. The full table of request
 strings, token sharing and exclusions:
 [Redacting a model request](../../implementation/context/redaction.md#redacting-a-model-request).
 
-### CLI surface
+### CLI surface {#cli-surface}
 
 `kapi run secure-translate` runs `reader → redact → translate → unredact →
 writer` in process. `kapi run redact-pii` runs `entity-extract` then `redact`.
@@ -264,7 +264,7 @@ bilingual file, and `kapi merge` restores from its sidecar. Flags:
 [CLI surface](../../implementation/context/redaction.md#cli-surface). The
 user guide is [Redaction](/framework/redaction).
 
-### Open direction: clearance as a destination ladder
+### Open direction: clearance as a destination ladder {#open-direction-clearance-as-a-destination-ladder}
 
 Redaction is binary at each reader: a span is withheld or it is not. The
 direction it points at is **clearance**, governance at a point over a ladder of
@@ -273,7 +273,7 @@ destination needs explicit clearance. No clearance level exists in the tree
 yet. The exclusion the vault encodes is expressed by its placement and by this
 decision, and no policy can state it.
 
-## Rationale
+## Rationale {#rationale}
 
 **Placeholder runs over text substitution.** Inline codes are already
 protected from translation, survive the streaming pipeline and round-trip
@@ -294,7 +294,7 @@ source during detection, so it stays opt-in.
 **A separate rules file.** The term list is itself sensitive. A separate file
 can stay untracked while the recipe records that redaction is enabled.
 
-## Consequences
+## Consequences {#consequences}
 
 - No serialized artifact, prompt or exchange file holds a withheld original;
   the vault on the machine that withheld it is the only copy.
@@ -306,7 +306,7 @@ can stay untracked while the recipe records that redaction is enabled.
 - Entity detection improves coverage at the cost of a credentialed upstream
   step and, with a cloud model, disclosure during detection.
 
-## See also
+## See also {#see-also}
 
 - [C-01: The project model](c-01-project-model.md): where the vault sits and
   what deleting `work/` costs.

@@ -10,7 +10,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # C-08: Terms
 
-## Summary
+## Summary {#summary}
 
 Terminology is **concept-oriented**: a `Concept` groups terms across locales,
 each term with a status, declared surface forms, grammatical metadata and an
@@ -26,7 +26,7 @@ in a tool's `term_rules:` or in a voice file's `terms:`, and returns
 run-anchored occurrences. One gate merges the store's rules with the recipe's,
 so every surface that checks terminology holds a text to the same rules.
 
-## Context
+## Context {#context}
 
 A flat word list cannot express that *bug*, *defect* and *issue* are terms for
 one concept, or that *bug* is preferred in engineering documentation and
@@ -39,9 +39,9 @@ entries, do-not-translate markers and model-proposed candidates.
 TBX (ISO 30042:2019) is the interchange format for concept-oriented data. Native
 storage is SQLite; TBX handles import and export.
 
-## Decision
+## Decision {#decision}
 
-### The concept model
+### The concept model {#the-concept-model}
 
 A term holds its text, locale, status (proposed, approved, preferred,
 admitted, deprecated, forbidden), part of speech, gender, note, a competitor
@@ -88,7 +88,7 @@ are empty enforces nothing, and a checkout carrying a bundle beside an empty
 store prints a notice naming `kapi store import`. A bundle governs only after a
 person imports it.
 
-### Terms decided on a server
+### Terms decided on a server {#terms-decided-on-a-server}
 
 Terminology is often decided where the reviewers work. A connected project syncs
 its concepts with the server in both directions, against a baseline recorded at
@@ -108,7 +108,7 @@ What counts as governed is the classification below: a transition to
 *forbidden* or *preferred*, or away from *forbidden*. A term resting at either
 status therefore carries the evidence that a reviewer approved it.
 
-### Tiered lookup and the one matcher
+### Tiered lookup and the one matcher {#tiered-lookup-and-the-one-matcher}
 
 A single-term lookup returns matches from the first tier with an eligible
 result: **exact** (the term or a declared form, optionally case sensitive),
@@ -140,7 +140,7 @@ declared form, which keeps compounds such as *kaiplassene* working. The rules
 for each side, and how a character reference in HTML is read, are in the
 [data model note](../../implementation/context/terminology-data-model.md#matching-a-text).
 
-### Locating declared terms: one pass, two sources
+### Locating declared terms: one pass, two sources {#locating-declared-terms-one-pass-two-sources}
 
 A term is declared in one of two places. The store holds the concepts people
 decided for the project. A caller holds rules of its own: a tool's
@@ -163,7 +163,7 @@ finding whose rule the store did not declare names its source in
 `metadata.from`. A rule set marked as suggested (candidates nobody has kept;
 [C-11](c-11-context-operations.md)) reports every hit and fails none.
 
-### The terms gate
+### The terms gate {#the-terms-gate}
 
 A translation is held to two sources of term rules. The first is the terms bound
 where its source sits: the project's store, or the `termstore:` of the profile
@@ -181,7 +181,7 @@ an edit only for a failing violation the edit introduces. A push carries the
 recipe's rules as a recipe-owned setting ([C-01](c-01-project-model.md)), and the
 server merges them with its own concepts in the same way.
 
-### Terms in generation
+### Terms in generation {#terms-in-generation}
 
 Terminology governs generation by two routes of different strength:
 
@@ -199,7 +199,7 @@ the text of the call. Both projections enter the context fingerprint
 ([C-05](c-05-freshness.md)), so marking a concept do-not-translate makes the
 content it governs stale.
 
-### Span facts: terms, entities and roles
+### Span facts: terms, entities and roles {#span-facts-terms-entities-and-roles}
 
 A located term is a **span fact**: an overlay on the block's runs
 ([F-02](../foundations/f-02-content-model.md)), stand-off from the text and
@@ -222,7 +222,7 @@ declares it for one span, wherever its words come from.
 The rule that targets them is a `keep_span` constraint on the voice profile
 ([C-07](c-07-voice-profiles.md#voice-constraints-and-point-constraints)).
 
-### Annotations
+### Annotations {#annotations}
 
 Three annotation types carry terms on a block, each as an overlay span whose
 range is a run anchor, so an interface highlights without re-detecting
@@ -238,7 +238,7 @@ so two callers cannot convert it differently.
   redaction ([C-10](c-10-redaction.md)), formatting hints and term-candidate
   discovery.
 
-### Relations, validity and status
+### Relations, validity and status {#relations-validity-and-status}
 
 The store persists typed, directed relations between concepts from a
 SKOS-aligned vocabulary (broader and narrower, part-of, related, replaced-by,
@@ -259,7 +259,7 @@ Status validation accepts any transition between known statuses and flags the
 consequential ones. The framework classifies
 transitions and leaves the review workflow to a layer above.
 
-### Pipeline tools
+### Pipeline tools {#pipeline-tools}
 
 The terminology tools are ordinary pipeline stages
 ([E-03](../engine/e-03-tool-system.md)). `term-check`, `dnt-check`,
@@ -281,7 +281,7 @@ whose schema requires a terms store. Each tool's behaviour is in the
   ]}
 />
 
-### The command surface
+### The command surface {#the-command-surface}
 
 `kapi terms` carries `import`, `export`, `lookup`, `search`, `occurrences`,
 `stats`, `expand`, `validate` and `list`. The store selector is **`--termstore`**,
@@ -291,7 +291,7 @@ asymmetry with `--memory`. A profile binds a store by name with
 store. `kapi terms occurrences` reads the occurrence index in the block cache
 ([C-03](c-03-context-store-and-graph.md)).
 
-## Consequences
+## Consequences {#consequences}
 
 - Terminology is a pipeline citizen, and its positions are run-anchored.
 - One pass locates every declared term, so the gates that consume it cannot
@@ -303,7 +303,7 @@ store. `kapi terms occurrences` reads the occurrence index in the block cache
 - Terms are span facts, so governance at a point can target them without a term
   ever acquiring a point of its own.
 
-## See also
+## See also {#see-also}
 
 - [C-02: Coordinates and governance](c-02-coordinates-and-governance.md): where
   a terms store is bound.

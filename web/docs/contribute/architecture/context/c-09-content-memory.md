@@ -10,7 +10,7 @@ import { ReuseLadderDiagram } from "@neokapi/docs-shared";
 
 # C-09: Content memory
 
-## Summary
+## Summary {#summary}
 
 The content memory is the framework's reuse store. An
 entry holds one translation as peer per-locale `[]model.Run` sequences, so
@@ -30,7 +30,7 @@ Adding a pair to the memory is reuse; it does not mark
 a unit reviewed, which is the decision record's job
 ([C-04](c-04-block-state-and-decisions.md)).
 
-## Context
+## Context {#context}
 
 A conventional store keeps flat source and target strings and ranks matches by
 string similarity. Three things are lost that way:
@@ -50,9 +50,9 @@ than reading a clean draft. And for a block whose source was edited, the
 relevant history is that block's own previous translation, which a similarity
 search over the whole corpus does not identify.
 
-## Decision
+## Decision {#decision}
 
-### Content-aware, multilingual entries
+### Content-aware, multilingual entries {#content-aware-multilingual-entries}
 
 An entry stores each language as a peer variant in a map of `[]model.Run`
 sequences ([F-02](../foundations/f-02-content-model.md)), with no authoritative
@@ -67,7 +67,7 @@ held in canonical BCP-47 form, so `nb_NO` and `nb-NO` find the same row.
 The field list, the copy semantics and the entry-id schemes are in the
 [matching note](../../implementation/context/memory-matching-algorithm.md#the-entry).
 
-### Derived matching keys
+### Derived matching keys {#derived-matching-keys}
 
 Each variant is indexed under keys derived from its runs at write time:
 
@@ -87,7 +87,7 @@ Each variant is indexed under keys derived from its runs at write time:
 Every key passes through Unicode NFC normalization first, so a composed and a
 decomposed spelling of one word produce one key.
 
-### Automatic reuse: exact or cosmetic, then the prior version
+### Automatic reuse: exact or cosmetic, then the prior version {#automatic-reuse-exact-or-cosmetic-then-the-prior-version}
 
 An automatic run (the recycle step of a convergence, and the estimate that
 predicts it) offers each pending block the first of these that applies:
@@ -128,7 +128,7 @@ There is no fuzzy search in an automatic loop. Similarity ranking answers
 text, in these words, been approved before*. The exact and cosmetic keys answer
 that by indexed lookup, a batch of pending blocks at a time.
 
-### Where an answer was approved
+### Where an answer was approved {#where-an-answer-was-approved}
 
 A project can answer one source string more than once, and both answers can be
 right where they were approved: a CLI help catalog and an engine catalog
@@ -193,7 +193,7 @@ promotes an answer into the memory writes the same two fields. The `.kmb` bundle
 carries `point`, `unit` and each origin's fingerprint, so a seed round-trips its
 chain. Entries approved before chains existed belong to no chain.
 
-### One interface for producers
+### One interface for producers {#one-interface-for-producers}
 
 The `Provider` is everything a producer may ask a content memory, in two
 methods: a lookup (what is approved for this content, at this point, verbatim
@@ -214,7 +214,7 @@ text lookup on flattened text for entries a block form cannot reach. The
 interface is in the
 [matching note](../../implementation/context/memory-matching-algorithm.md#the-lookup-interface).
 
-### Fuzzy search is for a person
+### Fuzzy search is for a person {#fuzzy-search-is-for-a-person}
 
 Similarity search remains for a person who asks: `kapi memory lookup` and
 `kapi memory search`, and the memory panels of the interfaces. It scores
@@ -224,7 +224,7 @@ ranked for the person to read. A separate full-text index with relevance
 ranking backs keyword search. Retrieval and scoring are in the
 [matching note](../../implementation/context/memory-matching-algorithm.md#fuzzy-candidate-retrieval).
 
-### Entity adaptation
+### Entity adaptation {#entity-adaptation}
 
 A generalized match carries adaptations that substitute the block's entity
 values into the stored target, paired type by type in source order. An entity is
@@ -232,7 +232,7 @@ adapted only where the stored target holds it unambiguously: as its placeholder
 run, or as the one whole-word occurrence of its value. The recycle step applies
 the adaptations, so the filled target holds the block's own values.
 
-### The memory is state, not source
+### The memory is state, not source {#the-memory-is-state-not-source}
 
 The content memory is accumulated machine memory, not authored content. Unlike
 the terms store ([C-08](c-08-terms.md)), whose decisions are kept as source, the
@@ -249,7 +249,7 @@ memory is **state** and stays out of version control:
   `.kapi/memory/*.memory.json`. The suffix identifies a bundle, and an import
   reads every bundle in the directory.
 
-### Absorbing the committed translations
+### Absorbing the committed translations {#absorbing-the-committed-translations}
 
 A run imports source and target pairs from the working tree. Each collection's
 per-locale target is paired with its source through the collection's own binding
@@ -267,7 +267,7 @@ re-learned rather than migrated, and an entry the pass re-asserts unchanged
 keeps its recorded instants. The procedure is in the
 [matching note](../../implementation/context/memory-matching-algorithm.md#absorbing-the-committed-translations).
 
-### Interchange
+### Interchange {#interchange}
 
 The memory imports and exports TMX, mapping `<ph>` to a placeholder run and
 `<bpt>`/`<ept>` to the halves of a paired code. A plain-text import produces
@@ -275,7 +275,7 @@ single-run variants that match on the plain key only. Entries must keep inline
 markup as code runs; `kapi memory import` warns when variants disagree on their
 markup-token sets.
 
-## Consequences
+## Consequences {#consequences}
 
 - Automatic reuse writes a target only when the words are the same as an
   approved source's, so no fill carries the translation of a changed meaning.
@@ -289,7 +289,7 @@ markup-token sets.
 - Every producer uses one contract, so no tool reaches the corpus by a side
   channel.
 
-## See also
+## See also {#see-also}
 
 - [C-02: Coordinates and governance](c-02-coordinates-and-governance.md): the
   point an approval names.

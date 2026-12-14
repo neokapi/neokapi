@@ -15,13 +15,13 @@ share it concurrently. Parent AD:
 [E-02](/contribute/architecture/engine/e-02-format-system) (the skeleton store;
 streaming readers and bounded-memory I/O).
 
-## SkeletonStore (`core/format/skeleton.go`)
+## SkeletonStore (`core/format/skeleton.go`) {#skeletonstore-coreformatskeletongo}
 
 An append-only store of typed entries. The reader writes entries during
 extraction; the writer reads them during reconstruction. The pipeline never reads
 the skeleton; it passes only blocks.
 
-### Entry format
+### Entry format {#entry-format}
 
 Each entry is:
 
@@ -63,7 +63,7 @@ cancels the pairing. The HTML token reader and the ODF reader emit them;
 The store is append-only during writing and sequential during reading. After
 `Flush()` the writer reads entries with `Next()` until `io.EOF`.
 
-### API
+### API {#api}
 
 ```go
 // Backings
@@ -93,7 +93,7 @@ func (s *SkeletonStore) OriginFormat() string                 // the format that
 func (s *SkeletonStore) Close() error                         // removes a temp file
 ```
 
-### Interfaces
+### Interfaces {#interfaces}
 
 ```go
 // Implemented by readers that write skeleton data during extraction.
@@ -107,7 +107,7 @@ type SkeletonStoreConsumer interface {
 }
 ```
 
-### The wiring seam
+### The wiring seam {#the-wiring-seam}
 
 The store must be wired before `reader.Read()` is called, because the reader
 writes entries as it reads, which means the writer is created before reading.
@@ -150,7 +150,7 @@ store explicitly on each error path and at completion rather than through a
 single `defer`, because the writer outlives the function through the staged
 output the file home commits (`filehome.Home.Produce`).
 
-## Locating blocks in the source (`core/format/extent.go`)
+## Locating blocks in the source (`core/format/extent.go`) {#locating-blocks-in-the-source-coreformatextentgo}
 
 A diff names lines, and a check reads blocks. `format.LocateSkeleton` connects
 the two. It returns a `format.Alignment`, which holds a `format.Extent` for each
@@ -218,7 +218,7 @@ whose lines reach a confined block's region leaves the file `did_not_run`, with
 the block and its lines in the reason, and the touched blocks placed exactly are
 checked beside it.
 
-## Sub-skeleton: translatable spans inside an opaque payload
+## Sub-skeleton: translatable spans inside an opaque payload {#sub-skeleton-translatable-spans-inside-an-opaque-payload}
 
 Some extractable content is embedded *inside* a payload the reader otherwise
 captures opaquely and replays verbatim: the natural-language prose (`<m:nor/>`
@@ -255,9 +255,9 @@ cross-format writers (markdown, doclang) **skip** `omml-nor` blocks, because
 the prose already rides inside the formula's LaTeX carrier, so the spans are
 translated for the DOCX round trip without being duplicated on export.
 
-## Streaming
+## Streaming {#streaming}
 
-### The protocol
+### The protocol {#the-protocol}
 
 A reader that declares `format.StreamingReader` is fed straight into the
 executor rather than collected into a slice, so it runs concurrently with the
@@ -281,7 +281,7 @@ The markers are bare (`StreamingReader()` / `StreamingWriter()`), probed with
 declare them; a daemon-backed plugin reader never does, because the plugin
 protocol reads fully before it writes.
 
-### Which formats stream
+### Which formats stream {#which-formats-stream}
 
 A format streams when both its reader and its writer declare the markers. The
 generated [Format Reference](/formats) is the authoritative list; the substrates
@@ -301,7 +301,7 @@ refs. Each streaming format is its own byte-exact conversion, validated by its
 skeleton suite through the streaming path and by a bounded-memory test over an
 `io.Pipe`-fed document.
 
-### What stays buffered, and why
+### What stays buffered, and why {#what-stays-buffered-and-why}
 
 - **HTML.** Leaf-or-container classification (`forwardScanForBlockChildren`)
   needs forward lookahead to the parent's end tag, whose distance is unbounded,
@@ -321,13 +321,13 @@ skeleton suite through the streaming path and by a bounded-memory test over an
 The guard for the buffered formats is the `core/safeio` input cap and bounded
 concurrency.
 
-## HTML tokenizer reader (`core/formats/html/tokenreader.go`)
+## HTML tokenizer reader (`core/formats/html/tokenreader.go`) {#html-tokenizer-reader-coreformatshtmltokenreadergo}
 
 Single-pass reader using Go's `html.Tokenizer` (from `golang.org/x/net/html`).
 No `html.Parse()`, no DOM tree, no pre-scan pass. Writes skeleton entries as it
 processes tokens.
 
-### Element classification
+### Element classification {#element-classification}
 
 When the tokenizer enters a block-level element, it needs to know whether the
 element is a **container** (has block-level children) or a **leaf block**
@@ -345,7 +345,7 @@ The forward scan skips inline element subtrees (tracking depth) and only checks
 direct children. After classification, the scanner's buffered tokens are
 replayed for processing.
 
-### Token processing
+### Token processing {#token-processing}
 
 | Token type | Action |
 | --- | --- |
@@ -357,7 +357,7 @@ replayed for processing.
 | Comment | Written to skeleton (non-translatable) |
 | Doctype | Written to skeleton |
 
-### Translatable attributes
+### Translatable attributes {#translatable-attributes}
 
 For elements with translatable attributes (`title`, `alt`, `content` on meta
 tags), the reader splits the raw tag bytes at attribute value boundaries to
@@ -381,7 +381,7 @@ typed `SkeletonLang` entry rather than verbatim text (`extractLangFromToken`),
 so the writer can retarget the document language on output instead of emitting
 the source-locale value.
 
-### Run sequence building
+### Run sequence building {#run-sequence-building}
 
 For leaf block elements, tokens between start and end tag are collected and
 built into a `[]model.Run` through the HTML `runBuilder`
@@ -398,7 +398,7 @@ Where the reader normalized a leaf block's whitespace, it writes the source
 bytes beside the ref as a `SkeletonOriginal` entry, so an unedited block
 replays the document's own bytes.
 
-## HTML writer skeleton mode (`core/formats/html/writer.go`)
+## HTML writer skeleton mode (`core/formats/html/writer.go`) {#html-writer-skeleton-mode-coreformatshtmlwritergo}
 
 When a skeleton store is available, the writer reads entries sequentially and
 fills in block content, with no tokenizer, no DOM and no state machine beyond
@@ -417,7 +417,7 @@ each entry type:
   the source locale, the writer's target locale is emitted; otherwise the stored
   value verbatim.
 
-### Writer fallback chain
+### Writer fallback chain {#writer-fallback-chain}
 
 The writer tries three modes in order:
 
@@ -432,7 +432,7 @@ The writer tries three modes in order:
    content rendered as clean HTML), and the last resort when no original content
    is available.
 
-## Files
+## Files {#files}
 
 | File | Role |
 | --- | --- |

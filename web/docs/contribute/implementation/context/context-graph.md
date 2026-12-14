@@ -14,7 +14,7 @@ how the navigation questions of
 [C-06](/contribute/architecture/context/c-06-retrieval#navigating-the-graph)
 map onto it.
 
-## Labels
+## Labels {#labels}
 
 `core/contextgraph` owns the vocabulary: the labels, the scope tuple, the id
 scheme, and the node and edge constructors every writer calls.
@@ -52,7 +52,7 @@ deprecation applies to versus outside it.
 *what governed here on that date* is answered by the graph under the same
 temporal model as the resolution ladder.
 
-## Materializing a subgraph
+## Materializing a subgraph {#materializing-a-subgraph}
 
 `host.MaterializeContextGraphInDB` writes all four edge kinds after extraction
 commits its block-write transaction. `App.ExtractToProjectStore` is the one
@@ -72,7 +72,7 @@ keeps its node and loses its edge. A unit state names its document by the
 durable key the ledger's view records; the writer turns that key back into the
 path the block cache files blocks under before joining.
 
-## Node identity
+## Node identity {#node-identity}
 
 An id is `<label>:<workspace>/<project>/<stream>:<local>`, with the separators
 percent-escaped inside each component so two different tuples never render to
@@ -102,7 +102,7 @@ safe because a writer clears the scope it writes in the same pass. Where the
 project dimension is the recipe's `id:`, a rename of the display name leaves it
 alone, and the name rides as the `project_name` property.
 
-## Finding a term inside blocks
+## Finding a term inside blocks {#finding-a-term-inside-blocks}
 
 Term occurrence searches text inside a JSON payload no SQL can read, so the
 block cache keeps `block_texts`: a row per block per locale (the source under
@@ -125,7 +125,7 @@ beside the count. The passage a use sits in is read from the block cache by the
 content key the edge names, so a block missing from the cache costs the snippet
 and never the count.
 
-## Query shapes
+## Query shapes {#query-shapes}
 
 The queries are in `core/contextgraph/query.go`, against two narrow read
 interfaces, `EdgeReader` and `NodeFinder`, that the local store and the hosted
@@ -146,7 +146,7 @@ holds this vocabulary. Scope filtering is one predicate, `Scope.Contains`,
 treating an empty dimension as *any*, so the same call serves a project-scoped
 surface and a rollup across projects.
 
-## Navigation over the graph
+## Navigation over the graph {#navigation-over-the-graph}
 
 The navigation questions ([C-06](/contribute/architecture/context/c-06-retrieval#navigating-the-graph))
 are answered by `core/contextnav` over a `contextnav.Sources`, which each venue

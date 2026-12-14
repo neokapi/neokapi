@@ -10,7 +10,7 @@ import { TypeDiagram } from "@neokapi/docs-shared";
 
 # C-13: Surface profiles
 
-## Summary
+## Summary {#summary}
 
 A **surface profile** describes one environment text is rendered in: a phone
 screen, a watch face, a notification, a voice assistant. It states the
@@ -31,7 +31,7 @@ beside `modality:`, and neither carries a number
 ([C-02](c-02-coordinates-and-governance.md#what-governance-binds)). kapi
 ships no surface profile, and no slot has a default number.
 
-## Context
+## Context {#context}
 
 A character limit on a whole channel describes no real slot. A mobile app has
 buttons, headings and body text, and each has its own room. The typical room
@@ -76,9 +76,9 @@ exists, belongs to the slot itself, and the format is where a slot says it.
   ]}
 />
 
-## Decision
+## Decision {#decision}
 
-### The asset
+### The asset {#the-asset}
 
 `core/surface.Profile` holds `form_factor`, `modality`, `words_per_minute`,
 `slots` and `measure`. A slot (`surface.Slot`) holds `max_chars`, `max_lines`,
@@ -86,7 +86,7 @@ exists, belongs to the slot itself, and the format is where a slot says it.
 a line width in pixels and a font family and size. A speech surface's
 `words_per_minute` turns a word count into seconds.
 
-### Rendered fit
+### Rendered fit {#rendered-fit}
 
 When a profile states a `measure` with a width and a font size, a slot's
 `max_lines` is held to the lines the text wraps to at that width, not to its
@@ -123,7 +123,7 @@ replays them from the log. The host attaches them to a loaded recipe
 store holds no profile for is still a coordinate: the prompt and the answers
 name it, and no guidance applies.
 
-### Strength
+### Strength {#strength}
 
 - **Guidance** from a surface profile reports. It fails only when a person
   marks the slot `fails: true`, and `advisory: true` beside it still wins: the
@@ -135,7 +135,7 @@ name it, and no guidance applies.
 - The **allowance** widens every character limit for its language, hard and
   guidance alike.
 
-### The slot kind
+### The slot kind {#the-slot-kind}
 
 The block's kind selects the guidance. It comes from, in order: the content
 item's hint (`constraints: {kind: button}`), the format's fact
@@ -143,7 +143,7 @@ item's hint (`constraints: {kind: button}`), the format's fact
 a kind the surface declares (`button.save`, `buttons/save`). A connector that
 reports where a string renders is a later source.
 
-### Where it is read
+### Where it is read {#where-it-is-read}
 
 `constraint.Constraint` carries the resolved surface, its profile and the
 allowance, so every consumer of the point's constraint reads them with no
@@ -152,7 +152,7 @@ the hard limit as a rule and the guidance as a target), the review model, the
 by-location answer and the rules files, and the governing fingerprint, which
 folds in the whole guidance table and the language's allowance.
 
-## Consequences
+## Consequences {#consequences}
 
 - A project states each number once, where it is true: the design's typical
   lengths in the context store, a slot's exact limit in the format.

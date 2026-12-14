@@ -10,7 +10,7 @@ import { PlaceGraphDiagram } from "@neokapi/docs-shared";
 
 # C-12: Places
 
-## Summary
+## Summary {#summary}
 
 A geo axis ([C-02](c-02-coordinates-and-governance.md#declared-axes-can-be-typed))
 holds **place ids** from the project's **gazetteer**. The gazetteer is the
@@ -30,7 +30,7 @@ and TypeScript tests both run keeps the two implementations in agreement. A
 place's shape is used only for drawing. The map draws built-in places from
 Natural Earth outlines, and a declared place from the GeoJSON file it names.
 
-## Context
+## Context {#context}
 
 The markets a project writes for often span several administrative levels. A
 campaign can run in one city and one of its neighbourhoods. A sales territory
@@ -46,7 +46,7 @@ Declared containment gives the same result on every machine, offline, for the
 cost of a map lookup. Every change to it appears in the recipe's diff, where a
 reviewer sees it beside the content it affects.
 
-## Decision
+## Decision {#decision}
 
 <PlaceGraphDiagram
   chain={[
@@ -74,7 +74,7 @@ reviewer sees it beside the content it affects.
   caption="The places of the KapiMart sample. Built-in places form a tree under the world; a declared place sits within places or is made of them."
 />
 
-### A place
+### A place {#a-place}
 
 A place has a slug id, a display name (names per locale for a declared place), a
 type, and exactly one of `within:` (the places it sits inside) and `of:` (the
@@ -85,7 +85,7 @@ for a declared place, a GeoJSON shape. The type is a named kind (`world`,
 level, because administrative levels differ between countries. Matching
 compares ids only, so renaming a place changes no content and no rule.
 
-### The built-in gazetteer
+### The built-in gazetteer {#the-built-in-gazetteer}
 
 The built-in gazetteer holds the world, the UN M49 regions, every ISO 3166-1 country
 and every ISO 3166-2 subdivision, each within exactly one place, so the
@@ -94,7 +94,7 @@ at a pinned release, with an amendments file for ISO changes the release does
 not record yet; the generated table is committed and embedded, so a release
 bump is a reviewed diff of changed ids.
 
-### Declared places
+### Declared places {#declared-places}
 
 A recipe adds places under the top-level `places:` key, beside `axes:`:
 
@@ -132,7 +132,7 @@ that interprets a coordinate uses the project's places.
 The record, the CLDR pipeline and the full validation list are in [Places and
 the gazetteer](../../implementation/context/places-gazetteer.md).
 
-### Containment and overlap
+### Containment and overlap {#containment-and-overlap}
 
 `Gazetteer.Contains(outer, inner)` applies these rules to the declarations:
 
@@ -163,7 +163,7 @@ functions. Scope coverage of a point
 the terms-store match of a concept at a point and the
 overlap test between records in the operation log's fold all go through them.
 
-### Looking a place up
+### Looking a place up {#looking-a-place-up}
 
 A place's path is one chain from the world down to it, following each place's
 first parent; its ancestors and children are what contains it and what sits
@@ -172,7 +172,7 @@ person or an agent looks up an id with
 `kapi context places [query] [--within <id>]`, and a coordinate value that is
 not a place id fails the recipe load with the nearest spellings.
 
-### A locale can name a place
+### A locale can name a place {#a-locale-can-name-a-place}
 
 A locale tag can identify a place: the
 subdivision in a `-u-sd-` extension (`nb-NO-u-sd-no03` is `no-03`), else the
@@ -181,14 +181,14 @@ country or M49 region of the region subtag (`fr-CA` is `ca`, `es-419` is
 atlas derives the `region` axis of every record with a locale from it, and a
 recipe's `target_languages` may use the `-u-sd-` extension.
 
-### The same rules in Go and TypeScript
+### The same rules in Go and TypeScript {#the-same-rules-in-go-and-typescript}
 
 The map filters and counts in the browser, so `@neokapi/context-atlas`
 implements the same containment, overlap, path and children rules. One
 containment fixture is run by the Go test and the TypeScript test, and a change to the rules updates both implementations and
 the fixture in one commit.
 
-### Drawing a place
+### Drawing a place {#drawing-a-place}
 
 A place's shape is used only for drawing. The atlas carries the places a map
 needs ([Context atlas](../../implementation/context/context-atlas.md#places)).
@@ -199,7 +199,7 @@ outside the place it sits within, which usually means its `within:` is wrong.
 Drawing has no effect on containment. The outline pipeline is in [Places and
 the gazetteer](../../implementation/context/places-gazetteer.md#outlines).
 
-## Consequences
+## Consequences {#consequences}
 
 - A project names its own markets at any grain, from a neighbourhood to a
   sales territory, and a rule kept for a wider place holds in every place
@@ -215,7 +215,7 @@ the gazetteer](../../implementation/context/places-gazetteer.md#outlines).
 - The map's outlines lag ISO 3166-2 wherever Natural Earth does. The map lists
   a place without an outline instead of drawing it. Containment is unaffected.
 
-## See also
+## See also {#see-also}
 
 - [C-02: Coordinates and governance](c-02-coordinates-and-governance.md): the
   typed axes, of which geo is one, and the point a file sits at.

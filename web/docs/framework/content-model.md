@@ -38,7 +38,7 @@ findings** overlays, the **source ↔ target** editions, the document **structur
 
 <ContentLab defaultSampleId="page-html" />
 
-## The Part is the streaming unit
+## The Part is the streaming unit {#the-part-is-the-streaming-unit}
 
 A document flows through the [pipeline](/framework/pipeline) as a stream of
 **Parts**, the indivisible unit that is sent over the channels between stages.
@@ -75,7 +75,7 @@ The model is built around the Part, not a whole-document tree, because a stream
 keeps memory bounded and lets stages run concurrently. The mechanics are in
 [Pipeline](/framework/pipeline).
 
-## The resource types
+## The resource types {#the-resource-types}
 
 The payload of a Part is one of a few resource types. Together they describe
 both the content you read, edit, or translate and the structure that surrounds it.
@@ -181,7 +181,7 @@ both the content you read, edit, or translate and the structure that surrounds i
   content, which flow through so the writer can reconstruct the original
   byte-for-byte.
 
-## Two ways to annotate a block
+## Two ways to annotate a block {#two-ways-to-annotate-a-block}
 
 A block's content is its editions, each a `[]Run` under its key.
 Every typed interpretation _of_ that content is **stand-off**, kept separate
@@ -244,7 +244,7 @@ the `checkbox.checked` / `field.fillable` form-state flags. These are fine
 structural subtypes that have no typed home on the structure annotation; the
 canonical keys live in `core/model/structure.go`.
 
-## Runs keep inline markup out of the way
+## Runs keep inline markup out of the way {#runs-keep-inline-markup-out-of-the-way}
 
 The Run sequence lets a tool, a translation engine or content memory operate on
 the words while inline markup like `<b>`, `**` or `{count}` stays intact. Each
@@ -285,7 +285,7 @@ same semantic `Type`, the representation is format-independent.
 [Vocabularies](/framework/vocabularies) cover how runs are classified and what
 metadata they carry.
 
-## See it on a real file
+## See it on a real file {#see-it-on-a-real-file}
 
 Here kapi parses a small JSON message catalog into blocks, each with an
 identifier and its source text:
@@ -303,7 +303,7 @@ chips mark the `PcOpen`/`PcClose`/`Ph` runs lifted out of the text):
   caption="An HTML page. The span markers show where inline elements were extracted."
 />
 
-## Reconstruction with skeletons
+## Reconstruction with skeletons {#reconstruction-with-skeletons}
 
 Blocks are only part of a document; the rest is structure:
 surrounding tags, whitespace, keys, attributes. A **skeleton** captures that
@@ -313,7 +313,7 @@ target exists and falling back to source where it does not. Round-trip fidelity
 rests on the skeleton: a file read and written back comes out unchanged, or
 differs only in the text that changed.
 
-## Monolingual content: source only
+## Monolingual content: source only {#monolingual-content-source-only}
 
 A block can hold only the edition it was read in for the whole run, and the
 model works the same way when the source is the only locale in play. A voice or
@@ -356,7 +356,7 @@ untouched block is replayed from its skeleton byte-for-byte, only the one senten
 that changed differs in the output. A translation run relies on the same
 round-trip guarantee.
 
-## Related reading
+## Related reading {#related-reading}
 
 - [Formats](/framework/formats): the readers and writers that produce and consume the model.
 - [Inline Formatting](/framework/inline-formatting) and [Vocabularies](/framework/vocabularies): how inline-code runs are represented and classified.

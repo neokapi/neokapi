@@ -10,7 +10,7 @@ import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
 # S-02: Kapi Desktop
 
-## Summary
+## Summary {#summary}
 
 Kapi Desktop is a Wails v3 application at `apps/kapi-desktop/` (module
 `github.com/neokapi/neokapi/kapi-desktop`). It opens on the **workspace**,
@@ -37,7 +37,7 @@ links neither Cobra nor the `cli` module, and no package from the platform
 layer, which `make audit-modules` asserts by inspecting the transitive package
 list of the entire desktop module.
 
-## Context
+## Context {#context}
 
 Everything the desktop does is available from the CLI. What it adds is the
 affordance: the whole resolved voice profile on one page instead of a YAML file
@@ -56,9 +56,9 @@ The constraint that shapes the module boundary is the reverse direction: Wails
 brings a large native toolchain, and the CLI must never acquire it. So the
 desktop is its own Go module, and the boundary is asserted rather than trusted.
 
-## Decision
+## Decision {#decision}
 
-### Stack and module boundary
+### Stack and module boundary {#stack-and-module-boundary}
 
 - **Backend**: Go, with Wails v3 generating TypeScript bindings from the
   exported service methods.
@@ -85,7 +85,7 @@ including the Wails entry point. The desktop uses the host runtime and the
 framework. A dependency on Cobra, the CLI module or a platform module fails
 the import check.
 
-### One bound service, many open projects
+### One bound service, many open projects {#one-bound-service-many-open-projects}
 
 `backend.App` is the single Wails service. The frontend calls its exported
 methods; there is no second RPC layer and no hand-written binding code. Within
@@ -109,7 +109,7 @@ handles and the desktop registries. Each operation has its own source locale,
 encoding, and parse cache. Two open tabs can therefore derive reports at the
 same time using different recipe settings.
 
-### Every edit is a change set
+### Every edit is a change set {#every-edit-is-a-change-set}
 
 The desktop changes content through the change service and nothing else
 ([E-09](../engine/e-09-the-change-contract.md)). Four bindings carry the
@@ -168,7 +168,7 @@ Review page lists the edition's recorded changes under its provenance, read from
 the block history through `History`, and its provenance names the person or the
 agent whose recorded change produced the current text.
 
-### The app opens on the workspace
+### The app opens on the workspace {#the-app-opens-on-the-workspace}
 
 The first screen is the workspace home, titled "Your context", in the overview
 shape of the page patterns guide (`packages/ui/docs/page-patterns.md`): a page
@@ -266,7 +266,7 @@ changes, triggering a frontend refetch. Reopening an unchanged registration
 leaves the revision unchanged. This requires one indexed query per second and
 avoids interpreting filesystem events from SQLite database and WAL files.
 
-### The rail and the Overview
+### The rail and the Overview {#the-rail-and-the-overview}
 
 Every project tab opens on its **Overview**, and a persisted view opens where
 it was. The project rail lists, in order, Overview, Context, Review and
@@ -313,7 +313,7 @@ one itself the first time it opens a tab that has none in this session, and
 on that run (`LastProjectChecks`), so the count and the panel agree until the
 person runs the panel's own checks.
 
-### Content and the point map
+### Content and the point map {#content-and-the-point-map}
 
 The **Content** tab of Project Settings shows the project's **standing**, in the two-axis shape
 `kapi status` prints: content on one row, governance on the other, and the
@@ -363,7 +363,7 @@ then each profile's channels, and lists a collection where it is actually
 governed: a collection whose profile's window has closed appears at the point
 that applies to it, not where it was written.
 
-### The Context hub
+### The Context hub {#the-context-hub}
 
 The stores are sections of one hub, beside the graph. The hub is one component
 drawn in two places: the rail's Context page offers Decide, Explore, Ask,
@@ -401,7 +401,7 @@ routable so a
 persisted view still lands, and the ad-hoc rail keeps both stores, having no
 project to file them under.
 
-### Exploring the context
+### Exploring the context {#exploring-the-context}
 
 Explore loads the project once per visit through `ProjectContextAtlas`, which
 returns the `kapi context atlas --json` document
@@ -454,7 +454,7 @@ engine. **Grid** draws one equal tile per country instead, for comparing
 counts independently of land area. The outlines are Natural Earth data that
 ship in `@neokapi/context-atlas`, loaded per country as the map drills in.
 
-### The feed of recorded context operations
+### The feed of recorded context operations {#the-feed-of-recorded-context-operations}
 
 The app is meant to sit open beside an agent that is working. The agent runs in
 another process, through the CLI or its MCP server, and records what it learns
@@ -513,7 +513,7 @@ person has not seen (`host.App.ContextStandings`, one fold of the log for every
 registered project). A project with nothing new has no row: the home carries no
 count of work waiting.
 
-### Decide
+### Decide {#decide}
 
 A project's Context hub opens on **Decide**, titled with the project's name,
 with the number of suggestions to decide and the number of rules kept. The Overview
@@ -573,7 +573,7 @@ Decide section shows the digest instead (`host.App.ContextDigest`, the call
 established rules and the drift, without the decisions. Rules already established are
 dropped and widened from Sessions.
 
-### Sharing and the ladder of reach
+### Sharing and the ladder of reach {#sharing-and-the-ladder-of-reach}
 
 **Share** shows how widely a project's context is shared, as two rungs: on
 this machine, and a managed venue. The current rung is marked, and the project
@@ -609,7 +609,7 @@ machine. When the venue cannot be reached, the host's error is shown
 unchanged and nothing changes on this machine. A sync that merged anything
 emits `workspace:changed`, so the home refetches.
 
-### Connecting an assistant
+### Connecting an assistant {#connecting-an-assistant}
 
 The Assistants section has one row for each assistant `kapi connect` supports
 (Claude Code, Cursor, VS Code, Codex, Agent skills) and one for Claude
@@ -646,7 +646,7 @@ second is the brief for one file, described in the hub's table. A context-only
 tab has no checkout to write into, so it shows no assistants and keeps the
 sessions.
 
-### Governance editing
+### Governance editing {#governance-editing}
 
 Project Settings carries a Governance section: the voice profile bound as
 `defaults.voice`, the declared axes of the project's default point, the default
@@ -660,7 +660,7 @@ derived from a collection's channel, so the setter calls
 the editor cannot offer an axis `kapi apply` would reject, or word the refusal
 differently ([C-02](../context/c-02-coordinates-and-governance.md)).
 
-### The block cache follows the files
+### The block cache follows the files {#the-block-cache-follows-the-files}
 
 The block cache in the checkout's `work/` is how the app reads a project, and building
 it is local work that calls no provider. The app therefore keeps it current
@@ -687,7 +687,7 @@ with what withholds it (`convergence.LocaleCoverage`: a ship-gate shortfall,
 stale or rejected wording, a failing check, an unchecked term). A manual read
 of every file stays under the collections' Advanced actions.
 
-### Runs go through the up venue
+### Runs go through the up venue {#runs-go-through-the-up-venue}
 
 "Bring up to date" calls `host.App.RunUpDispatch`, which resolves where the run
 executes through `host.App.ResolveUpVenue`: locally, or at the convergence
@@ -733,7 +733,7 @@ after the worker publishes its terminal event and releases the runner. A
 replacement run can then start. The runner prompts for a target language only
 when the flow produces one.
 
-### Tools are described in the flow editor; flows run through the runner
+### Tools are described in the flow editor; flows run through the runner {#tools-are-described-in-the-flow-editor-flows-run-through-the-runner}
 
 The flow editor's tool palette and step panel describe each registry tool:
 what it does, its schema, what it consumes and produces, and the command that
@@ -759,7 +759,7 @@ pickers (file, store, interchange, or none), not draggable reader and writer
 nodes, because the binding is a property of the run rather than of the flow
 ([E-04](../engine/e-04-flows-and-io-binding.md)).
 
-### The sample project
+### The sample project {#the-sample-project}
 
 A first-run sample project is scaffolded from `backend/sample/`: a governed
 recipe, and context read into the project's stores from a `.terms.json` bundle,
@@ -806,7 +806,7 @@ sample or from the workspace home. The old directory is kept beside it as
 sample at the current revision, and for any project that is not a sample, the
 app reports the load error and leaves the directory unchanged.
 
-### Three faces, one record
+### Three faces, one record {#three-faces-one-record}
 
 kapi answers the same questions from the CLI, over MCP, and from the desktop.
 A face parity suite holds the three to one recorded answer: `host/facetest`
@@ -816,7 +816,7 @@ through its backend methods. The shapes are projections rather than the faces'
 own structs. A known gap between two faces is pinned by a test that asserts
 it, so closing the gap fails the test that describes it.
 
-### The frontend consumes the workspace packages
+### The frontend consumes the workspace packages {#the-frontend-consumes-the-workspace-packages}
 
 The desktop is one consumer of the monorepo's shared frontend packages rather
 than the owner of any of them: the shadcn primitives and the preview kit from
@@ -859,7 +859,7 @@ locales, telemetry consent, the session's open tabs) are in a *separate* root,
 split is deliberate: a preference about a window is not a setting the CLI
 should read, and resetting one should not disturb the other.
 
-### It reuses framework primitives rather than re-deriving them
+### It reuses framework primitives rather than re-deriving them {#it-reuses-framework-primitives-rather-than-re-deriving-them}
 
 Tool listings come from the same registry the CLI reads, and each tool's
 schema form is generated from its JSON Schema
@@ -873,7 +873,7 @@ interface in the project machinery.
 Differences from the CLI are presentational: dynamic forms, event streaming,
 live progress, tabbed state. There is no desktop fork of framework behaviour.
 
-### Distribution
+### Distribution {#distribution}
 
 The release workflow builds the desktop across a platform matrix covering
 macOS, Windows, and Linux on both common architectures where the toolchain
@@ -882,7 +882,7 @@ archives attached to the GitHub release. A signed appcast feeds the in-app
 updater, so an installed desktop can update itself without going back through
 the package manager.
 
-## Consequences
+## Consequences {#consequences}
 
 - The desktop uses every framework capability through `host`, so it can
   drift from the CLI only on presentation, and the face parity record catches
@@ -911,7 +911,7 @@ the package manager.
   desktop read the content is shown to the person before anything overwrites
   it.
 
-## Related
+## Related {#related}
 
 - [F-01: The framework and its modules](../foundations/f-01-framework-and-modules.md): the module isolation contract and the license boundary
 - [E-01: The processing engine](../engine/e-01-processing-engine.md): the executor and its trace events

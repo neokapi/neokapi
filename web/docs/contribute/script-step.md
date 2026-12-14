@@ -13,15 +13,15 @@ flow. Use it to filter, route or edit Parts without writing a Go tool.
 The runtime is [goja](https://github.com/dop251/goja), a pure Go ES5 engine with
 no cgo dependency.
 
-## How it works
+## How it works {#how-it-works}
 
 The script tool receives each Part one at a time. For each Part, your script runs with access to a `part` object and three control functions: `emit()`, `skip()`, and `log()`. If your script calls neither `emit()` nor `skip()`, the Part passes through unchanged.
 
 You can write your logic in either of two equivalent forms: as **top-level code** against the implicit `part` global (used throughout the examples below), or as a **`function process(part)`** that the tool calls once per Part (see [Function form](#function-form)). Both have identical capabilities; the function form adds a return-value convenience.
 
-## The JavaScript API
+## The JavaScript API {#the-javascript-api}
 
-### The part object
+### The part object {#the-part-object}
 
 ```javascript
 part.type; // "block", "data", "media", "layer-start", "layer-end",
@@ -41,7 +41,7 @@ part.block.source[0].content.text; // text of the first run
 part.block.targets["fr"][0].content.text; // French target's first run text
 ```
 
-### emit(part)
+### emit(part) {#emitpart}
 
 Emit a modified (or new) Part to the output channel. Once you call `emit()`, only what you emit is passed to downstream tools, and the
 original Part is dropped.
@@ -58,7 +58,7 @@ emit(part);
 By default the script may read the source but only **target** edits are read
 back, because the source is read-only (see [Configuration reference](#configuration-reference)).
 
-### skip()
+### skip() {#skip}
 
 Drop the current Part. Downstream tools and the writer never see it.
 
@@ -68,7 +68,7 @@ if (part.type === "block" && part.block.source[0].content.text === "") {
 }
 ```
 
-### log(message)
+### log(message) {#logmessage}
 
 Write a message to stderr for debugging.
 
@@ -76,7 +76,7 @@ Write a message to stderr for debugging.
 log("Processing block: " + part.block.id);
 ```
 
-### Control flow summary
+### Control flow summary {#control-flow-summary}
 
 | Script behavior                | Result                                        |
 | ------------------------------ | --------------------------------------------- |
@@ -85,7 +85,7 @@ log("Processing block: " + part.block.id);
 | `skip()` called                | Part is dropped                               |
 | `emit()` called multiple times | All emitted parts are forwarded (one-to-many) |
 
-### Function form
+### Function form {#function-form}
 
 Instead of writing top-level code against the implicit `part` global, you can define a `process` function. The tool calls it once per Part, passing the part as its argument:
 
@@ -110,9 +110,9 @@ Inside `process`, `emit()`, `skip()`, and `log()` behave exactly as in the impli
 
 The function form works identically with `--code`, `--script-file`, and the YAML `code`/`script_file` config. It reads naturally for transforms that compute and return a result; the implicit-globals form is terser for simple filters. Source edits still require `allow_source_mutation` (see [Configuration reference](#configuration-reference)) in either form.
 
-## CLI usage
+## CLI usage {#cli-usage}
 
-### Inline code
+### Inline code {#inline-code}
 
 ```bash
 kapi exec script -i input.xliff --code 'if (part.type === "block") {
@@ -121,7 +121,7 @@ kapi exec script -i input.xliff --code 'if (part.type === "block") {
 }'
 ```
 
-### Script file
+### Script file {#script-file}
 
 ```bash
 kapi exec script -i input.xliff --script-file filter.js
@@ -138,7 +138,7 @@ if (part.type === "block") {
 }
 ```
 
-## YAML flow usage
+## YAML flow usage {#yaml-flow-usage}
 
 Use the script step inline in a flow definition:
 
@@ -173,9 +173,9 @@ steps:
       target_locale: fr
 ```
 
-## Examples
+## Examples {#examples}
 
-### Filter by source text length
+### Filter by source text length {#filter-by-source-text-length}
 
 Skip blocks where the source text is shorter than a threshold:
 
@@ -188,7 +188,7 @@ if (part.type === "block") {
 }
 ```
 
-### Modify target text
+### Modify target text {#modify-target-text}
 
 Append a marker to all French translations:
 
@@ -200,7 +200,7 @@ if (part.type === "block" && part.block.targets["fr"]) {
 }
 ```
 
-### Conditional routing
+### Conditional routing {#conditional-routing}
 
 Only pass translatable blocks through to downstream tools:
 
@@ -215,7 +215,7 @@ if (part.type !== "block") {
 }
 ```
 
-### Transform source text
+### Transform source text {#transform-source-text}
 
 Normalize whitespace in the source before translation. Source edits are
 **ignored by default**, because the source is read-only to the script
@@ -238,7 +238,7 @@ steps:
   - tool: translate
 ```
 
-### Log and pass through
+### Log and pass through {#log-and-pass-through}
 
 Inspect the pipeline without changing anything:
 
@@ -249,7 +249,7 @@ if (part.type === "block") {
 // No emit() or skip() -- part passes through unchanged
 ```
 
-## Configuration reference
+## Configuration reference {#configuration-reference}
 
 | Property              | Type    | Description                                                                       |
 | --------------------- | ------- | --------------------------------------------------------------------------------- |
@@ -262,14 +262,14 @@ Provide either `code` or `script_file`. The optional `source` field selects the
 mode explicitly (`inline` or `file`) for UI and validation; when omitted, the
 mode is inferred from whichever of `code`/`script_file` is set.
 
-## Notes
+## Notes {#notes}
 
 - The runtime is ES5 only (no `let`, `const`, arrow functions, or template literals). Use `var` for variable declarations.
 - Each tool instance gets its own goja runtime, so two script steps share no state.
 - The script runs synchronously for each Part. A long-running script blocks the flow.
 - Target text edits on block parts are read back. Source edits are read back only when `allow_source_mutation: true`; otherwise the source is read-only. Changes to other Part types are not persisted.
 
-## Related
+## Related {#related}
 
 - [YAML Flow Authoring](/contribute/flow-authoring): placing the step in a flow.
 - [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): writing the same logic as a Go tool.

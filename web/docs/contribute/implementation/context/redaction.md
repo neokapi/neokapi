@@ -12,7 +12,7 @@ This note holds the tactical detail behind
 The AD states the model and its guarantees. This note covers file formats,
 function names and per-reader behaviour.
 
-## Vault files
+## Vault files {#vault-files}
 
 A batch sidecar, a package sidecar and the project vault share one file format
 (`redaction.FileVault`). Each entry is a `redaction.RedactedValue`, keyed by
@@ -46,7 +46,7 @@ is.
 `.kapi/.gitignore` when that file ignores less than the whole of `.kapi/`,
 before anything is withheld into it.
 
-## Redacted packages
+## Redacted packages {#redacted-packages}
 
 A `.kpz` carries each source file as a skeleton whose entries hold the text of
 every block, rendered and as written. With `--with-source` it also carries the
@@ -98,7 +98,7 @@ is refused, unless the package's vault is among the project's batch vaults
 (`host.packageVaultHere`). A vault beside a package does not prove which rules
 withheld its values.
 
-## Policy resolution
+## Policy resolution {#policy-resolution}
 
 `KapiProject.RedactionForPath` resolves a file's policy: the item that claims
 the file (`ItemForPath`), else that item's collection, else the defaults.
@@ -106,9 +106,9 @@ the file (`ItemForPath`), else that item's collection, else the defaults.
 one shape: a declaration that sets `rules`, `detectors` or `placeholder`
 without `enabled: true` fails the recipe load.
 
-## Readers
+## Readers {#readers}
 
-### Extract and merge
+### Extract and merge {#extract-and-merge}
 
 `kapi extract` resolves the policy per source before it reads any. The
 `--redact` and `--redact-rules` flags layer over each source's policy.
@@ -117,13 +117,13 @@ redacted text. On `kapi merge` the incoming source is always restored, so
 per-block staleness compares original against original. The target is
 restored unless `--no-restore` is set.
 
-### Ingest
+### Ingest {#ingest}
 
 Ingest to a venue (`host/venue/source`) resolves each file's policy with
 `host.RedactionFor` and applies it with `host.RedactAtIngest`, vaulting into
 the project vault.
 
-### Flows
+### Flows {#flows}
 
 `FlowDefinition.CheckRedactionCoverage`, enforced in flow placement, rejects a
 flow that sends source to a remote destination without a `redact` step. A
@@ -143,7 +143,7 @@ and the policy's together. A step that detects entities with no
 `unredact` with no `redact` between them fails placement
 (`egress-after-restore`).
 
-### Single-tool runs
+### Single-tool runs {#single-tool-runs}
 
 `kapi exec <tool>`, and the MCP tools that run one registry tool over a
 caller's text, place the steps themselves (`host/toolrun_redact.go`). When the
@@ -179,7 +179,7 @@ leaves the block as it was and records a failing
 flow run reports it beside its other findings, and `kapi up` prints it under
 the run's summary and exits 3.
 
-### The deeper look
+### The deeper look {#the-deeper-look}
 
 `host/contextdeeper.go` sends chunks of block text to a model. A chunk holds
 blocks under one policy only and is redacted under that policy first. Each
@@ -187,7 +187,7 @@ chunk carries the policy and the values read back from the vault, so the rest
 of its request is redacted as described below. The deeper look reads the
 project vault and writes nothing back to it.
 
-### The operation log
+### The operation log {#the-operation-log}
 
 The recorder redacts the runs and the note it keeps of each document under
 that document's policy, vaulting each run sequence under its edition and
@@ -206,7 +206,7 @@ them the edition reads whole. Elsewhere it reads with its placeholders. Under a
 policy that detects entities, a record keeps revisions and hashes only and the
 workspace home keeps no edition.
 
-### Commands outside a tool run
+### Commands outside a tool run {#commands-outside-a-tool-run}
 
 - `kapi voice check --ai` runs its tool between redact and unredact
   (`host.VoiceCheckTools`) under the policy of the file it reads, or
@@ -218,9 +218,9 @@ workspace home keeps no edition.
   pre-review) run their tool through `host.RedactionChain` under the policy of
   the unit's file.
 
-## Redacting a model request
+## Redacting a model request {#redacting-a-model-request}
 
-### What a request carries
+### What a request carries {#what-a-request-carries}
 
 | String | Source | Prompts |
 | --- | --- | --- |
@@ -238,7 +238,7 @@ workspace home keeps no edition.
 
 The rejection reasons are phrases kapi writes and are sent as they are.
 
-### The egress wrapper
+### The egress wrapper {#the-egress-wrapper}
 
 The redact step leaves its policy (`redaction.Policy`: the rule detector and
 the placeholder options) on every block it reads in-process, in the block's
@@ -261,7 +261,7 @@ beside the block too. A JSON payload (the translate batch) holds each string
 escaped, so the Egress reads the unescaped text and replaces each match at its
 escaped span with an escaped token.
 
-### Token sharing
+### Token sharing {#token-sharing}
 
 - A value a block withholds is drawn as the token the request already shows
   for it: its placeholder tag when the prompt carries runs as tags
@@ -284,7 +284,7 @@ product and company names adds 250 values to the 23 the redact step recorded,
 across 136 blocks, at most 2 in one block, because the voice profile names both
 and every request carries it.
 
-### Text-only prompts and machine translation
+### Text-only prompts and machine translation {#text-only-prompts-and-machine-translation}
 
 A prompt that carries text alone (review, quality check, term-extract,
 voice-check, voice-infer, entity-extract, axis inference, the media-refine
@@ -301,14 +301,14 @@ withheld value is a placeholder element
 unredact restores it by id. The engine never reads the visible token as text,
 because it could translate the token.
 
-### Not covered
+### Not covered {#not-covered}
 
 | Path | What is sent to the provider |
 | --- | --- |
 | Media payloads (media-refine's image crop, speech clip, video frame) | The media as recognised; the rules match text, and a crop or clip holds none |
 | Machine-translation plugin engines (`translate` with an MT provider) | The redacted block, each withheld value a placeholder element. The request goes through the plugin's provider, outside `aiprovider.Redacting`, so anything the plugin adds is outside the policy |
 
-## CLI surface
+## CLI surface {#cli-surface}
 
 - `kapi run secure-translate -i <file> --target-lang <l>`: the in-process flow
   `reader → redact → translate → unredact → writer`.
@@ -319,7 +319,7 @@ because it could translate the token.
 - `kapi merge`: restores originals from the batch sidecar after applying the
   returned target; `--no-restore` skips the target restore.
 
-## Code map
+## Code map {#code-map}
 
 Where the parts of [C-10](/contribute/architecture/context/c-10-redaction) are
 in the code. The package is `core/redaction/`.

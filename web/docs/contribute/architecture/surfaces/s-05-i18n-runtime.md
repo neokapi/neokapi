@@ -10,7 +10,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # S-05: The i18n runtime for React
 
-## Summary
+## Summary {#summary}
 
 `@neokapi/i18n-react` extracts translatable content directly from React and JSX
 source at build time, producing `Block` records whose source edition is a
@@ -24,7 +24,7 @@ A lint package (`@neokapi/i18n-react-lint`) keeps the source extractable, and a
 review layer lets a person fix the translation **on the running app**, writing
 back into the same interchange files the pipeline already uses.
 
-## Context
+## Context {#context}
 
 A React-native multilingual story has two hard parts and one that only appears
 later.
@@ -45,9 +45,9 @@ German wraps to two lines, or that the register is wrong for a destructive-actio
 dialog. Everything that makes a translation right or wrong is a property of
 *where it renders*, exactly what extraction discards.
 
-## Decision
+## Decision {#decision}
 
-### Build-time extraction into `Run[]`
+### Build-time extraction into `Run[]` {#build-time-extraction-into-run}
 
 An SWC-AST walker (`src/extract/walker.ts`) descends each module looking for
 translatable JSX. Translatability comes from element vocabulary plus
@@ -126,7 +126,7 @@ often a DOM prop, an enum key, or a data-binding field than copy, and extracting
 those swept strings nobody wanted translated into the catalog. One predicate
 makes the choice, and both the walker and the transform call it.
 
-### The key is the text
+### The key is the text {#the-key-is-the-text}
 
 **The key is FNV-1a 64 over `JSON.stringify(flatText) + "|" + desc`,
 base62-encoded**, where `flatText` is the block's flat template (text verbatim,
@@ -167,7 +167,7 @@ plugin **must** be configured identically. A desync is silent: both sides run
 without error and compute different keys, so every affected string falls
 back to source. Projects should keep one configuration file that both sides read.
 
-### One template builder, two consumers
+### One template builder, two consumers {#one-template-builder-two-consumers}
 
 Extract and transform must agree on the flat template **byte for byte**: extract
 hashes it into the interchange file, transform hashes it to look the translation
@@ -182,7 +182,7 @@ the source to rewrite the JSX. Parity is a property of the code shape, not of tw
 authors remembering to keep two walks in step. Any future front end plugs in at
 the same seam.
 
-### Runtime rendering
+### Runtime rendering {#runtime-rendering}
 
 <PipelineDiagram
   stages={[
@@ -258,7 +258,7 @@ fallback: the dictionary fetch disappears, the small resolver stays. Emitting th
 source-locale form, or trying to inline a runtime choice, is either silently
 wrong or invalid JSX.
 
-### Entry points
+### Entry points {#entry-points}
 
 The package exposes one build adapter per bundler (`./vite`, `./webpack`,
 `./rollup`, `./esbuild`), the runtime (`./runtime`, with `./runtime/pseudo` for
@@ -276,7 +276,7 @@ two more that exist for hosts the adapters cannot reach:
 - `./storybook` supplies a locale toolbar and a decorator that applies a
   dictionary to a story, so a published Storybook renders in each locale.
 
-### Lint keeps the source extractable
+### Lint keeps the source extractable {#lint-keeps-the-source-extractable}
 
 `@neokapi/i18n-react-lint` is a source-authoring plugin that works unchanged for
 both ESLint flat config and oxlint (oxlint's plugin API is a strict subset of
@@ -291,7 +291,7 @@ and label props or expressions that should be wrapped. It validates the *source*
 not translated output: translation checks route through kapi, and the compile step
 only flattens target runs into per-locale dictionaries.
 
-### Head strings have no DOM node
+### Head strings have no DOM node {#head-strings-have-no-dom-node}
 
 A `<title>`, a meta description, or a card title is page metadata, not rendered
 content, so there is nothing to hover and nothing to outline, and these are
@@ -312,9 +312,9 @@ listed and edited through the identical write-back a body string uses. Nothing
 scrapes arbitrary head markup: only strings the pipeline translated register, and
 a page with none shows no panel.
 
-## Review on the running app
+## Review on the running app {#review-on-the-running-app}
 
-### Stamp the DOM at build time
+### Stamp the DOM at build time {#stamp-the-dom-at-build-time}
 
 Under `review: true` (or `KAPI_REVIEW=1`), the transform adds three attributes to
 each extracted element:
@@ -344,7 +344,7 @@ no runtime identification machinery.
 This is a dev and staging facility, gated behind an explicit flag: it puts source
 paths in the DOM and mounts a middleware that writes to disk.
 
-### The dev server serves the interchange tree
+### The dev server serves the interchange tree {#the-dev-server-serves-the-interchange-tree}
 
 The Vite plugin mounts a middleware at `/__kapi/review`, written against plain
 Node HTTP so it ports to any dev server, over the local interchange directory:
@@ -359,7 +359,7 @@ Node HTTP so it ports to any dev server, over the local interchange directory:
 The index rebuilds whenever a block file or an overlay sidecar changes on disk,
 so an out-of-band translation or check pass shows up without a restart.
 
-### A review is a diff
+### A review is a diff {#a-review-is-a-diff}
 
 A reviewed target is written into the block's own file as the block's edition
 for that locale, recorded as a person's edit. The
@@ -378,7 +378,7 @@ The cost is that local review has no workflow state (assignment, approval,
 threaded comments). That is deliberate: those belong to a platform tier, and the
 same stamping and the same hashes carry the overlay there unchanged.
 
-### Reading a string inside the component that ships it
+### Reading a string inside the component that ships it {#reading-a-string-inside-the-component-that-ships-it}
 
 A catalog shows a reviewer the text of a string; the component can show what it
 looks like in the button. For a JSX project the component is usually already
@@ -397,7 +397,7 @@ the runtime looks a string up by is the block hash, which the KBF reader carries
 into block properties so a block in a bundle has the same address inside a
 running page.
 
-### Content addressing makes review render-mode-independent
+### Content addressing makes review render-mode-independent {#content-addressing-makes-review-render-mode-independent}
 
 `data-kapi-id` is the block's content hash, computed identically whether the
 build **inlines** the translation for a static or server-rendered page or emits a
@@ -416,7 +416,7 @@ plurals save to the store but are not repainted live. Richer manifests, covering
 every locale and the term and check annotations, still come from the compile step
 over the whole tree.
 
-### Findings are painted beside the DOM
+### Findings are painted beside the DOM {#findings-are-painted-beside-the-dom}
 
 Terminology and check findings are stand-off annotations anchored to run-index
 ranges, the framework's existing overlay model
@@ -432,7 +432,7 @@ untouched, so what the reviewer sees is the application, not the application plu
 the instrument. Mapping a stand-off range to a `Range` is direct, because both are
 offsets into the same flat text the block already carries.
 
-### Shipping a locale
+### Shipping a locale {#shipping-a-locale}
 
 A separate subpath turns the project's ship status into a language picker's
 render model. A minimal manifest, emitted by the CLI, keys each locale to
@@ -447,7 +447,7 @@ label table is needed; an explicit label still wins, for the codes `Intl` cannot
 name. See [C-04](../context/c-04-block-state-and-decisions.md) for what the gates
 mean.
 
-## Consequences
+## Consequences {#consequences}
 
 - **One block per translatable element.** Inline structure stays inside the
   block, so content memory keys on whole sentences and translators see sentences
@@ -484,7 +484,7 @@ mean.
   writer, and bakes a manifest: appropriate for development and preview deploys,
   and off for the production build end users get.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): run sequences, inline codes, stand-off overlays, projections at boundaries
 - [F-03: Identity](../foundations/f-03-identity.md): content-addressed block identity

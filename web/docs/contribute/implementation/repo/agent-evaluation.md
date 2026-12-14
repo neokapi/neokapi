@@ -17,7 +17,7 @@ fixed and measures what an agent does with a project's context.
 The commands, the order to run them in and how to read a report are in the
 runbook, `docs/internals/agent-evaluation.md`.
 
-## The fixture and its key
+## The fixture and its key {#the-fixture-and-its-key}
 
 The fixture is the help centre of Loomwise, an invented rota app for cafés and
 small shops: a README and eight pages of varied prose. Its answer key names
@@ -47,7 +47,7 @@ may mention kapi, context, rules or checking, or name a form of any convention.
 Three writing tasks run on the fixture: a new help page for a feature, a monthly
 release note, and a troubleshooting section.
 
-## What one cell is
+## What one cell is {#what-one-cell-is}
 
 A cell is one host working one task, in its own copy of the fixture with its own
 kapi roots. Every cell is prepared the same way: the fixture under git, the real
@@ -72,7 +72,7 @@ preflight queries Codex itself for the configuration it loaded. A digest of the 
 is taken before and after every session. Process-level confinement is not
 claimed.
 
-## Measure 1: agents apply context
+## Measure 1: agents apply context {#measure-1-agents-apply-context}
 
 The eleven conventions are established as rules with `KAPI_ACTOR=person`
 before the session. Preparation reads the context log back and rejects a cell in
@@ -93,7 +93,7 @@ last write.
 Acceptance criteria: 90% of applicable conventions followed in the first saved version, and
 no failing finding at the end.
 
-## Measure 2: agents grow context
+## Measure 2: agents grow context {#measure-2-agents-grow-context}
 
 These cells start without established rules. The agent's entries in
 `kapi context log --json` are scored against the answer key. Entries by a person and
@@ -120,7 +120,7 @@ the share of entries that match the key or are harmless. Acceptance criteria: on
 half the names and spellings recorded per run, 80% precision over every entry,
 and the decoy never proposed.
 
-## Measure 3: settling
+## Measure 3: settling {#measure-3-settling}
 
 Measure 3 needs no live run. `eval_settle.go` scripts a story across four
 machines that start from one agent session's suggestions: a second session
@@ -152,7 +152,7 @@ writing) is one table in `eval_transcript.go`. Preparation reports a server tool
 that table cannot place, so a renamed tool shows up before a run rather than as
 a silent zero in a report.
 
-## Evidence handling
+## Evidence handling {#evidence-handling}
 
 Transcripts, both versions of every changed file, the context log, review sheets
 and the answer key stay in ignored local output under `harness/out/eval`. Every

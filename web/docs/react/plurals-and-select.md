@@ -11,7 +11,7 @@ import { PluralSelectExplorer } from "@site/src/components/react/PluralSelectExp
 
 `<Plural>` and `<Select>` let you write count-aware and choice-based text as React children, one child per form. Your source holds no ICU strings, and translators still receive the ICU template their tools expect.
 
-## Plurals: the authoring form
+## Plurals: the authoring form {#plurals-the-authoring-form}
 
 ```tsx
 import { Plural, Zero, One, Two, Few, Many, Other } from "@neokapi/i18n-react/runtime";
@@ -27,7 +27,7 @@ import { Plural, Zero, One, Two, Few, Many, Other } from "@neokapi/i18n-react/ru
 
 At render time, `<Plural>` applies the CLDR plural rules of the active locale and picks the matching form. For English `n = 1` resolves to `<One>`, everything else to `<Other>`. For Arabic, `<Zero>`, `<One>`, `<Two>`, `<Few>`, `<Many>`, `<Other>` all have distinct rules.
 
-## Select: choice-based text
+## Select: choice-based text {#select-choice-based-text}
 
 ```tsx
 import { Select, Case, Other } from "@neokapi/i18n-react/runtime";
@@ -44,7 +44,7 @@ import { Select, Case, Other } from "@neokapi/i18n-react/runtime";
 
 `<Select>` picks the `<Case>` whose `when` prop equals the source value, or falls back to `<Other>`.
 
-## Why children, not props
+## Why children, not props {#why-children-not-props}
 
 Traditional i18n libraries express plurals as a single ICU message:
 
@@ -64,7 +64,7 @@ Move the count and change the locale to see which form the runtime selects with 
 
 <PluralSelectExplorer />
 
-## Mixing inline elements inside a plural form
+## Mixing inline elements inside a plural form {#mixing-inline-elements-inside-a-plural-form}
 
 ```tsx
 <p>
@@ -82,7 +82,7 @@ Move the count and change the locale to see which form the runtime selects with 
 
 Each form is extracted as a typed run sequence: `<strong>` becomes a position token (`{=m0}`), `{items.length}` becomes a placeholder (`{items.length}` or deduped like `{itemsLength}`). The translator can reorder the bold element freely within each form.
 
-## Which forms to declare
+## Which forms to declare {#which-forms-to-declare}
 
 Declare the forms your product ships. You can add a language later without a source change: its translation supplies that language's forms, and the runtime picks the right one.
 
@@ -96,7 +96,7 @@ Declare the forms your product ships. You can add a language later without a sou
 
 Source authors usually only need `one` + `other`, plus optional `zero` for UX polish ("No messages" vs. "0 messages"). Translators fill the rest per locale.
 
-## `<Plural>` with a source pivot
+## `<Plural>` with a source pivot {#plural-with-a-source-pivot}
 
 Sometimes the count variable's name doesn't match what you want translators to reference:
 
@@ -117,7 +117,7 @@ const n = cart.items.length;
 </Plural>;
 ```
 
-## Translator-authored plurals
+## Translator-authored plurals {#translator-authored-plurals}
 
 Not every language needs plurals for every string. Italian uses the same form for 1 vs many in some constructs, Japanese has only one form, while German might want a count form where English didn't.
 
@@ -130,7 +130,7 @@ other: Sie haben {n} Nachrichten
 
 The English source stays flat, and your code does not change. The count is a placeholder the source already has, here `{n}`. `neokapi-i18n compile` accepts the per-form target, and at render time the runtime picks the form from the count and the active locale's plural rules.
 
-## Runtime resolution
+## Runtime resolution {#runtime-resolution}
 
 `<Plural>` / `<Select>` are authoring components. At render time, a locale switch re-evaluates the form through the plural rules or the case map, without remounting them. The runtime carries the CLDR plural rules of every language, so it needs no `Intl.PluralRules` and no polyfill, including on React Native's Hermes engine.
 
@@ -140,7 +140,7 @@ The pivot (the count or the case value) is a runtime value, so the form cannot b
 
 Inside a plural branch, `#` is replaced by the count **formatted for the active locale**: `1.234` in `de`, `1,234` in `en`.
 
-## Related
+## Related {#related}
 
 - [Pipeline](./pipeline): how plural blocks round-trip through extract/translate/compile.
 - [Runtime vs. inline modes](./modes): when to pick which build mode.

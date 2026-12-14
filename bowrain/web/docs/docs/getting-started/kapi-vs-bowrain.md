@@ -18,7 +18,7 @@ real files. They differ in how many projects share it.
 > **kapi stores the context graph for one project. Bowrain stores the same graph
 > for many projects.**
 
-## What each product does
+## What each product does {#what-each-product-does}
 
 [kapi](https://neokapi.github.io/) is an Apache-2.0 content toolchain. It reads and
 writes local files, resolves project context, runs checks, drafts text and
@@ -35,7 +35,7 @@ voice profiles, terms and content memory. Bowrain also provides:
   can apply to content from several projects. See the
   [Context hub](/server/context).
 
-## From one machine to a workspace
+## From one machine to a workspace {#from-one-machine-to-a-workspace}
 
 Kapi Desktop shows where a project's context is shared, as two rungs in the
 project's **Share** section. Both rungs store the same kinds of context: rules,
@@ -79,7 +79,7 @@ decisions about it, and adds the following:
   on the server, on the organization's keys and its shared content memory and
   terms. See [`kapi up`](/cli/commands/up).
 
-## kapi in two roles
+## kapi in two roles {#kapi-in-two-roles}
 
 - **The engine underneath.** Bowrain's server runs the same format handling,
   checks and flows. Content from a content platform and content from a
@@ -89,7 +89,7 @@ decisions about it, and adds the following:
   route described in [the kapi connector](/server/connectors/kapi), one
   connector beside the content-platform, design and repository connectors.
 
-## Where each one writes
+## Where each one writes {#where-each-one-writes}
 
 **kapi writes the local files and the project configuration.** The `kapi.yaml`
 recipe, with its content collections, flows, plugins, languages, coordinates,
@@ -106,7 +106,7 @@ copy of the content. It reads and writes server data only. To source content fro
 [connector](/server/connectors), which runs *server-side* on the host the
 server runs on.
 
-## At a glance
+## At a glance {#at-a-glance}
 
 | | **kapi** | **Bowrain** |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ server runs on.
 | Automation | Local recipe rules | Server-side, event-driven |
 | Cost | Free, open source | Hosted plans / self-host |
 
-## Which one to use
+## Which one to use {#which-one-to-use}
 
 Use kapi to process local project files from a terminal, the desktop app, CI or
 an AI assistant over [MCP](/cli/mcp).

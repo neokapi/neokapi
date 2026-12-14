@@ -10,7 +10,7 @@ keywords: [flow steps format, YAML, steps, nodes, edges, StepsToGraph, flow comp
 You write a flow as a YAML list of steps, and kapi compiles the list to the
 internal graph of nodes and edges.
 
-## Format Detection
+## Format Detection {#format-detection}
 
 The flow parser auto-detects the format:
 
@@ -18,7 +18,7 @@ The flow parser auto-detects the format:
 - `spec.nodes` present -> graph format, used directly
 - Both enveloped (`apiVersion: v1`) and bare YAML are supported
 
-## Steps Format Spec
+## Steps Format Spec {#steps-format-spec}
 
 ```go
 type FlowStep struct {
@@ -29,7 +29,7 @@ type FlowStep struct {
 }
 ```
 
-## Transformers as ordered steps
+## Transformers as ordered steps {#transformers-as-ordered-steps}
 
 Tools that rewrite the source/model (redaction, a simplifier, normalization)
 are ordinary entries in `steps:`; there is no separate structural stage
@@ -55,7 +55,7 @@ flow build/load gate and emits these diagnostics:
 | `transformer-after-remote-egress` | error | a recoverable transformer (`redact`) follows a step with the remote-source-egress or process-exec side effect; exempt for the step(s) producing an input the transformer's config-resolved contract requires |
 | `transformer-late-placement` | warning | a transformer sits later than its earliest valid slot (after its last required input), forcing avoidable overlay rebasing |
 
-## Compilation
+## Compilation {#compilation}
 
 `StepsToGraph(spec)` generates:
 
@@ -75,9 +75,9 @@ the project flow runner builds one tool per step and fails on a `parallel:`
 step.
 Write a flow meant to run as ordered steps.
 
-## Examples
+## Examples {#examples}
 
-### Linear pipeline
+### Linear pipeline {#linear-pipeline}
 
 ```yaml
 steps:
@@ -87,7 +87,7 @@ steps:
   - tool: qa
 ```
 
-### Script step
+### Script step {#script-step}
 
 ```yaml
 steps:

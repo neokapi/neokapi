@@ -10,13 +10,13 @@ keywords: [core/change/filehome, file home, advisory lock, staged write, rename,
 
 The file home is the home of the change service ([E-09](../../architecture/engine/e-09-the-change-contract.md)) for documents kept as files in a working tree. This note covers how it locates a document, how a stage reads and writes it, how it adds and removes blocks, how it treats a bilingual file, how a commit settles against other writers, how editions in files of their own, and editions the workspace home keeps until their file exists, are joined and written, how it commits a document a run produced whole, and the tests that hold it to the contract.
 
-## Locating a document
+## Locating a document {#locating-a-document}
 
 `filehome.New(layout, options)` builds the home over a `Layout`, which resolves a reference into a `filehome.Doc`: the canonical reference, the file on disk (or the archive and its member for `container!entry`), a `Binding` that opens the format's reader and writer each configured for the document, the source locale and encoding, whether the format holds editions in the file, and a function that names the file of each edition kept in a file of its own.
 
 `filehome.DirLayout` serves a directory with no recipe: references resolve under its root with `filehome.ResolvePath`, which refuses a path that leaves the root and confines an archive member to an archive under it, and the format is the one detection finds. The kapi host supplies a project layout (`host/changes.go`) that reads each source file with the format and configuration its content item declares, maps each target file back to the source and locale it holds, and names a source's target files through the recipe's target template. A reference to a source file resolves on its own, through the rule that names the item claiming a path (`ProjectContext.ResolvePaths`), so locating it costs the same in any size of project; the recipe's content patterns are expanded once per service, and only for a reference that names no source file, such as the file of a translation. The layout's source locale is the one its caller names (`ChangeServiceOptions.SourceLocale`), else the recipe's: the MCP server resolves it per call, because one server serves several projects. A source code file whose comments kapi reads, and that no format reads, is refused as `unsupported` with the capability `comment`.
 
-## A stage
+## A stage {#a-stage}
 
 `Session.Stage` makes one pass over the document:
 
@@ -33,13 +33,13 @@ The service compares each changed edition with its staged file: an edition whose
 
 An archive member is read from its bytes, written to a buffer, and spliced into a copy of the archive (`container.Transform`) staged beside it, every other member copied as it was. Two members of one archive in one change set are refused as `invalid`: each would stage a copy of the archive from what it read.
 
-## A bilingual file
+## A bilingual file {#a-bilingual-file}
 
 A format that holds its translations in the document, such as PO, XLIFF or TMX, keeps one translation per language, so an edition with a tone or a channel has no place in it and is refused as `unsupported`. Some readers model a translation only when told its language: a PO catalog's `msgstr` reads as the French edition only when the reader is given `fr`. The layout gives it as `Doc.TargetLocale` (the host takes `--target-lang`), and every pass over the file hands it to the reader and to the writer. Without it the catalog's translation is not an edition a read shows, and an edit of it changes no byte, so it is refused. In a project, a bilingual source whose collection names a target holds no translation of its own: the host's layout gives it one file per edition and no `TargetLocale`, whatever language its caller was told, so the French of `po/en.po`, or of the template `po/messages.pot`, with target `po/{lang}.po` is read from and written to `po/fr.po`.
 
 A stage that removes a translation the file holds reads the staged bytes back through the format's reader (`verifyRemoved`) and refuses the removal as `unsupported` with capability `remove_edition` when the translation is still there. A translation kept in a bilingual file of its own (`fr/messages.po`, or `x/fr.xlf` under a target template) is removed from its partner block there and read back the same way, in the edition's language (`verifyEditionRemoved`). A PO catalog writes the entry with an empty `msgstr`, which reads as no translation; the XLIFF 1.2, XLIFF 2 and TMX writers, which follow the Okapi filters, write a translation of every unit and take the source where the block holds none, so a removal there is refused rather than write the source in the translation's place. Their description lists `remove_edition` for each block all the same, because `change.BaseOps` gives it to every interchange format and no writer declares that it cannot remove one. An archive member is not read back, and neither is a flow's output: `kapi exec remove-target` writing an XLIFF translation through the writer gets the source in the removed translation's place.
 
-## A commit
+## A commit {#a-commit}
 
 `Staged.LockKeys` names the lock file of every file the stage reads or changes, and `Staged.Lock` takes one. The service takes the locks of every document of a change set in the order of their keys, then calls `Staged.Settle` on each, which hashes each file again.
 
@@ -54,7 +54,7 @@ The lock is `core/storage/filelock`: `flock(2)` on Unix and `LockFileEx` on Wind
 
 `Options.BeforeSettle` is called after a stage and before its first lock is taken. A test sets it to hold two writers at a barrier once both have staged against the same content. `TestFileHome_PreparesTheLockDirectoryOnlyToCommit` reads a document and finds no lock directory, then commits an edit and finds `PrepareLocks` called first.
 
-## Editions in files of their own
+## Editions in files of their own {#editions-in-files-of-their-own}
 
 In a project, the German edition of `docs/guide.md` is a file the recipe's target template names, read monolingually: its blocks hold German as their own content. A file the layout marks `EditionFile.Bilingual` (a PO catalog `po/de.po` beside the catalog `po/en.po`, a Qt Linguist file) is a translation catalog in its own right: it is read with the edition's language, its blocks hold German as their translation, and a unit with no translation holds no edition. When a change addresses an edition kept that way, the stage first reads the document once for each block's key and translation-invariant address, then reads the edition's file and pairs its blocks with the document's (a read that joins editions reads the document once, holding its blocks while it pairs them): by key, then by address (a heading written as its own identity, so a section pairs across languages), then by position when both files hold the same number of blocks. A monolingual file whose keys all sit under a root named for its language, where the document's sit under one named for the document's (a Rails catalog, `en:` in the document and `de:` in the German file), pairs by key below the root, so a translation one of them lacks leaves the rest paired. Each document block is given the edition from its partner while the editor processes it, and has it removed again before the document's own writer receives the block.
 
@@ -73,7 +73,7 @@ An edition with no file yet, such as a held-back locale's drafts, is kept by a `
 
 A reference to the edition's file itself (`{"doc": "i18n/de/guide.md", "block": "installieren/p"}`) resolves to the document and the edition, and the block key the German file reads with is translated to the document's through the same join (`change.EditionKeyResolver`). Results echo the canonical reference. A read of the German file shows the German edition as each block's own.
 
-## Adding and removing blocks
+## Adding and removing blocks {#adding-and-removing-blocks}
 
 A session is a `change.StructuralSession` and lists the structural operations its document's writer writes (`format.StructuralOps`), the writer configured for that document; `filehome.Formats` reports the list a built-in format's writer declares with its defaults. Describing a document, its blocks' operations in a read, and `Apply` follow the session's list. A stage whose `Want` is `Structural` begins with `restructure` (`structure.go`):
 
@@ -84,7 +84,7 @@ A session is a `change.StructuralSession` and lists the structural operations it
 
 A writer's refusal (`format.StructureError`) refuses the operation it names: a key the document holds with no block (a number, a nested object) as `invalid`, anything else as `unsupported`. When the pass changes no content of a file the edits touched, the staged file is the writer's result itself; otherwise the pass's writer writes the result with the content edits in it. A structural edit holds the file whole in memory, and the streaming path applies to every other change. `Settle` makes the whole stage again, structural edits included, when a file moved.
 
-## A document a run produced
+## A document a run produced {#a-document-a-run-produced}
 
 A flow, a pull and a convergence pass's delivery write a document whole, and they commit it through the home too. `Home.Produce(ctx, path, before, write)` stages what `write` produces beside the file at `path` (`atomicfile.StageWithParents`), with the file's mode, hashing the bytes as they are written; `before` is the file's digest when the producer read it (`filehome.Digest`, empty for a file that did not exist). `Produced.Commit` opens the lock file the file's change sets lock (`Home.lockPath`, the same directory and the same `PrepareLocks`), takes it, and hashes the file again:
 
@@ -96,11 +96,11 @@ The home holds the producer's bytes and not its operations, so a moved file is n
 
 A change's record (`change.EditionChange.Block`) is a copy of the block as the change left it, with its set of editions copied: the home takes the editions it joined from their own files out of the block once the writer has seen it, and the record still reads the stamp the change left on such an edition (`TestFileHome_TheRecordReadsAnEditionInItsOwnFileAsTheChangeLeftIt`).
 
-## Preview
+## Preview {#preview}
 
 A preview stages each document and settles none: the service releases every stage after the commit check, so the temporary files are removed and the documents keep their bytes. `Staged.Diff` renders a unified diff of each file it would write, from the staged bytes against the file, when both are text of at most 1 MiB; an archive member is diffed as the member.
 
-## Tests
+## Tests {#tests}
 
 - `changetest.Run` is the conformance suite, run by `TestFileHome_Conformance` on two JSON documents with mode `0640`, a French PO catalog whose translation it removes and creates again, and a JSON document whose French it removes from `fr/d.json` and creates again there; its interleaving cases run a second sender from `Options.BeforeSettle`. `TestFileHome_RemovesATranslationFromItsOwnFile` removes a nested key's translation from `de/guide.json` in place and under `Options.Materialize`, `TestFileHome_RemovingEveryTranslationKeepsTheFile` leaves `{}`, and `TestFileHome_RefusesARemovalTheFormatCannotWrite` refuses one from a Markdown translation and writes nothing. `TestFileHome_ARemovalBesideAnEditTakesOutTheBlockItNames` removes a YAML translation beside an edit that makes an earlier block read as none, in place and materialized; `TestFileHome_AWriterRefusalRefusesTheRemovalAlone` refuses a sequence item's removal alone and beside an edit, which is `not_applied`; `TestFileHome_ARemovedTranslationIsCreatedAgain` removes a translation from JSON, YAML, a YAML file under its language's root and ARB, checks every other translation still pairs, and creates it again beside the block it sat by; `TestFileHome_ATranslationIsCreatedInAFileWithNoBlockLeft` and `TestFileHome_ACreationTheWriterCannotMakeIsRefused` cover an empty file and a key a number holds. The removal cells of the operations matrix (`core/formats/opsmatrix_removal_test.go`) hold JSON, YAML and ARB to their bytes, a translation created again included, a YAML sequence item to the refusal, and every other format with one edition per file to the refusal. `TestFileHome_RemovingATranslationABilingualFileHolds` removes a translation from a PO catalog and refuses the removal from XLIFF 1.2, XLIFF 2 and TMX, writing nothing; `TestFileHome_RemovingATranslationFromItsOwnBilingualFile` does the same where the translation is a catalog of its own, and leaves the document's file as it was; `TestFileHome_ABilingualRemovalRefusalHoldsTheEditBesideIt` refuses the XLIFF removal alone, the edit beside it `not_applied`.
 - `TestFileHome_TwoProcessesEditingDifferentBlocksLoseNoEdit` starts the test binary as two writer processes over 50 rounds; each stages an edit of a different paragraph of one HTML file and waits at a barrier until both have staged. A third of the rounds let the first writer finish before the second settles, a third the reverse, and a third let the lock decide. Both edits are in the file after every round. Settling without the second pass loses an edit in the first round. It skips under `GOOS=js`, which cannot start a process.

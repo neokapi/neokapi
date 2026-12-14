@@ -47,7 +47,7 @@ Each works on every one of the **<ReferenceCount kind="format" round /> file
 formats** neokapi reads: Office documents, message catalogs and data formats,
 markup, and more. See the [Format Reference](/formats) for the full list.
 
-## Why blocks, not lines
+## Why blocks, not lines {#why-blocks-not-lines}
 
 A `.docx` has no "lines" in the byte sense; a JSON catalog's meaningful units
 are keyed strings, not file rows. kapi parses a document into **blocks** of
@@ -66,7 +66,7 @@ toolbox operates on those blocks:
   table cell), to a *different* format's writer, projecting the document's
   structure into the target format.
 
-## Installation
+## Installation {#installation}
 
 The kapi CLI bundles these commands:
 
@@ -95,7 +95,7 @@ The Homebrew install adds the short names (`kgrep`, `ksed`, `kcat`, `kdiff`,
 equivalent.
 :::
 
-## Conventions shared across the toolbox
+## Conventions shared across the toolbox {#conventions-shared-across-the-toolbox}
 
 - **Standard input.** With no file argument, or when the file is `-`, input is
   read from standard input. Without a file extension to go by, the format is
@@ -120,7 +120,7 @@ equivalent.
   the same run are unaffected, and the exit status is 2. `-f FORMAT` overrides
   the guard when you mean it.
 
-## Related
+## Related {#related}
 
 - [kgrep](kgrep.md): search the text inside documents.
 - [ksed](ksed.md): rewrite it and keep each file's format.

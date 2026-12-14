@@ -34,7 +34,7 @@ named after the input and re-extensioned for the target format. With `-r`,
 directory arguments are walked and the sub-tree is mirrored under the output
 directory.
 
-## How the conversion works
+## How the conversion works {#how-the-conversion-works}
 
 `kconv` is a projection of the content model:
 
@@ -60,7 +60,7 @@ By default `kconv` projects the **source** text. `--target LOCALE` projects an
 existing translation instead, useful for emitting a translated document in a
 new format.
 
-## Supported output formats
+## Supported output formats {#supported-output-formats}
 
 You can convert from any format with an installed reader. The target writer
 must be able to generate a document from the blocks the source provides.
@@ -85,7 +85,7 @@ reader recovers. You can also try the [Conversion lab](/learn/conversion).
   formats such as PDF can be converted **from**, but not **to** (they are written
   by updating an existing file of that format).
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Read the subject and plain-text body of an email as Markdown
@@ -113,7 +113,7 @@ kconv ~/Downloads/* --to md -o converted/
 kconv -r docs --to html -o site/
 ```
 
-## Options
+## Options {#options}
 
 | Flag | Meaning |
 | ---- | ------- |
@@ -125,7 +125,7 @@ kconv -r docs --to html -o site/
 | `--source-lang` | Source language (default `en`). |
 | `--encoding` | Input/output encoding (default `UTF-8`). |
 
-## Writing to a directory
+## Writing to a directory {#writing-to-a-directory}
 
 An output directory is created if it does not exist. Each input becomes
 `<name>.<ext>` under it, where `<ext>` is the target format's own extension, and
@@ -141,7 +141,7 @@ The rest of the run continues; the exit status is 2.
 
 Without a directory, `-o` names a single output file and takes a single input.
 
-## Faithful vs. clean
+## Faithful vs. clean {#faithful-vs-clean}
 
 Converting to the **same** format is a faithful round-trip: everything,
 including styling and non-translatable content, is preserved (see [ksed](ksed.md)

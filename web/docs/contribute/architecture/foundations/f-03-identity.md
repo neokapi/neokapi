@@ -8,7 +8,7 @@ keywords: [entity ID, base62, crypto/rand, block identity, block key, edition re
 
 # F-03: Identity
 
-## Summary
+## Summary {#summary}
 
 The framework has four identity primitives, each answering a different question.
 **Entity IDs** (`core/id`) are 8-character base62 strings from `crypto/rand`
@@ -24,7 +24,7 @@ against. The block-addressed store
 (`core/blockstore`) keys on a derived value that namespaces the block by its
 source file, so blocks from different files never collide.
 
-## Context
+## Context {#context}
 
 IDs appear everywhere: command output, log lines, API responses, internal
 references. UUID v4 is globally unique and collision-proof, but 36 characters in
@@ -42,9 +42,9 @@ translation, and a content-memory entry are all recorded against a block, and th
 source file is re-read after every edit. Something has to say which block in the
 new read is which block from the old one, and neither hash can answer that alone.
 
-## Decision
+## Decision {#decision}
 
-### Short base62 IDs
+### Short base62 IDs {#short-base62-ids}
 
 All entity IDs come from `core/id.New()`:
 
@@ -89,7 +89,7 @@ an OS-level problem, and continuing with weak randomness would silently produce
 predictable IDs, which is worse than crashing. This matches the standard library's own
 convention.
 
-### Content-addressable block identity
+### Content-addressable block identity {#content-addressable-block-identity}
 
 Blocks carry no allocated entity ID at the framework level. `BlockIdentity`
 derives identity from the block itself:
@@ -118,7 +118,7 @@ offset), and a locator moves whenever anything above it moves, so hashing one
 would report an untouched block as changed every time a blank line was added
 earlier in the file.
 
-### The record hash: what a transfer compares
+### The record hash: what a transfer compares {#the-record-hash-what-a-transfer-compares}
 
 A third value is derived rather than stored beside the pair.
 `model.ComputeRecordHash` folds both halves and the revision of the block's
@@ -150,7 +150,7 @@ copied to content already stored elsewhere. Anything a block is persisted with
 belongs in one half or the other, and anything computed rather than read belongs
 behind the advisory prefix.
 
-### Edition revisions
+### Edition revisions {#edition-revisions}
 
 A block holds its content as peer editions ([F-02](f-02-content-model.md)), and a
 change or a decision is about one of them. `model.EditionRevision(block, key)`
@@ -188,7 +188,7 @@ and the context hash identify which block a read is, and stay the keys sync, the
 content memory and reconciliation match on. The revision identifies which content of
 which edition a write or a decision was made against.
 
-### Two producers, two vintages
+### Two producers, two vintages {#two-producers-two-vintages}
 
 Delivering a field to content already stored raises the mirror question: what
 stops an *older* producer from taking it away again? A fleet is not one version:
@@ -215,7 +215,7 @@ deliberate downgrade is a legitimate thing to want and an accidental one is not.
 The epoch moves only when produced content gains fidelity an older kapi cannot
 reproduce from the same file; a new block property is never a reason to move it.
 
-### Identity across revisions
+### Identity across revisions {#identity-across-revisions}
 
 The two hashes answer "is this the same content?" at a point in time. An iterative
 project needs the second answer, and neither hash can give it alone, nor can a
@@ -276,7 +276,7 @@ context pass still claims it.
 Whatever nothing claims is minted from both hashes, so a project with no history
 reconciles to the same keys on a second run.
 
-#### Scope, and why documents have identity too
+#### Scope, and why documents have identity too {#scope-and-why-documents-have-identity-too}
 
 A block's name is unique only inside its own file: every Markdown document has a
 `para1`. Matching on context alone across a project would let a paragraph in one
@@ -310,7 +310,7 @@ they were and are consumed as the context signal. Reconciliation sits beside the
 readers rather than inside them so that readers keep reporting what the file
 actually contains.
 
-#### Where the key lands
+#### Where the key lands {#where-the-key-lands}
 
 `host.ResolveIdentity(byPath, priors)` runs the two gradings for a tree of
 documents: documents first, then each document's blocks against the whole prior
@@ -324,7 +324,7 @@ block that matches a prior takes that prior's key: resolving against keys a
 venue already holds returns them unchanged, only new content is minted, and
 nothing is ever re-keyed.
 
-#### Identity across languages
+#### Identity across languages {#identity-across-languages}
 
 Everything above answers "is this the same block as before?" within one language.
 Pairing a source file with its translation is a different question, and a
@@ -352,7 +352,7 @@ pairing (`host.OverlayTargets`) therefore matches on the name, then on the
 address, and only then falls back to document position under an equal-block-count
 guard, which is the last resort for formats that compose no address.
 
-### The store key
+### The store key {#the-store-key}
 
 Reconciled identity determines which block is which. The block-addressed store
 (`core/blockstore`) needs a second thing: one string that keys a block and its
@@ -388,7 +388,7 @@ rather than rewriting blocks. This is the substrate flows run against; see
 [C-01: The project model](../context/c-01-project-model.md) and
 [C-03: The context store and graph](../context/c-03-context-store-and-graph.md).
 
-### Operation ids and content addresses
+### Operation ids and content addresses {#operation-ids-and-content-addresses}
 
 Every change to a project's context is an operation in the workspace's log
 ([C-11](../context/c-11-context-operations.md#operation-ids)), and an operation
@@ -401,7 +401,7 @@ log already holds is the one already there. A decision's operation
 scoped by project, and the large payloads operations name are blobs addressed by
 the SHA-256 of their bytes.
 
-## Consequences
+## Consequences {#consequences}
 
 - Paths and command output stay short and readable (`aB3xK9mL` rather than a
   36-character canonical UUID).
@@ -419,7 +419,7 @@ the SHA-256 of their bytes.
   files that each call their first block `tu1` without a three-part composite key
   appearing anywhere else in the stack.
 
-## See also
+## See also {#see-also}
 
 - [F-01: The framework and its modules](f-01-framework-and-modules.md)
 - [F-02: The content model](f-02-content-model.md): where `BlockIdentity` sits on a Block

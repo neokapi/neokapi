@@ -32,7 +32,7 @@ covers selecting a model, supplying credentials and setting a default, step by
 step, including on-device translation with Ollama.
 :::
 
-## A single tool
+## A single tool {#a-single-tool}
 
 Because every backend is a value of `--provider` on the same `translate`
 command, switching between them is a configuration change only. Replace
@@ -40,7 +40,7 @@ command, switching between them is a configuration change only. Replace
 unchanged. kapi never reads the API key from the recipe; you supply credentials
 out of band (see the recipe).
 
-## Related AI tools
+## Related AI tools {#related-ai-tools}
 
 Translation composes with other LLM-backed tools in the same [flow](/framework/flows):
 
@@ -55,7 +55,7 @@ The `qa` tool runs deterministic rule-based checks by default, and an
 LLM-judged review with `--mode ai`. See
 [Rule-based checks](/framework/checks/rule-checks) for the full check catalogue.
 
-## Composing in flows
+## Composing in flows {#composing-in-flows}
 
 The `translate` tool composes into [flows](/framework/flows) like any other
 stage. A production flow typically chains
@@ -71,7 +71,7 @@ steps:
   - tool: qa
 ```
 
-## Prompts
+## Prompts {#prompts}
 
 Every prompt kapi sends is built in `core/ai/prompt/`, composed from framework
 rules (return only the translation; preserve placeholders and inline tags) plus
@@ -92,7 +92,7 @@ that prior version as reference under `reuse: prior` (the default), gated by the
 governing context, so the model revises that earlier version. `reuse: none`
 turns it off.
 
-## Related
+## Related {#related}
 
 - [Prompts](/framework/prompts): what the translate step sends to the model.
 - [Content memory](/framework/content-memory): the `recycle` step that runs first.

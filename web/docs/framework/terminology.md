@@ -15,7 +15,7 @@ terms, each carrying a lifecycle status and optional grammatical metadata. The
 same model backs the `kapi terms` commands, the `term-check`, `dnt-check` and
 `term-extract` pipeline tools, and the `terms/` Go library.
 
-## Concept-oriented model
+## Concept-oriented model {#concept-oriented-model}
 
 A **concept** is a language-neutral knowledge unit. It carries a domain and a
 definition, and groups **terms** across locales. Each term has a lifecycle
@@ -40,7 +40,7 @@ Unlike a flat list of source→target pairs, a concept can hold several terms
 per locale, drive enforcement by status, and carry metadata on one
 language-neutral unit.
 
-### Term lifecycle statuses
+### Term lifecycle statuses {#term-lifecycle-statuses}
 
 | Status       | Meaning                       | Usage                           |
 | ------------ | ----------------------------- | ------------------------------- |
@@ -58,7 +58,7 @@ failing. `kapi context review --keep <id> --advisory` and `kapi terms import --a
 the marking, as do an `x-advisory` descrip in TBX, an `advisory` column in CSV,
 and `"advisory": true` on a `kind: term` change-set entry.
 
-## Concept relations
+## Concept relations {#concept-relations}
 
 A terms store persists typed, directed **relations**
 between concepts, so a renamed product points at its replacement and a
@@ -103,7 +103,7 @@ type from the vocabulary above, an optional note, and an optional validity
 (below). The terms store validates that the type is known and that both concepts
 exist before persisting an edge.
 
-### Relation and term validity
+### Relation and term validity {#relation-and-term-validity}
 
 A relation, and an individual term, may carry a **validity**: a half-open time
 interval `[valid-from, valid-to)` plus a set of free-form tags. A query supplies
@@ -116,7 +116,7 @@ preferred *as of* last quarter, or which relations hold *within* a given market.
 Tags are open-ended (the framework assigns them no meaning); a caller chooses a
 tag vocabulary (for example a `market` key) and uses it consistently.
 
-### Status transitions
+### Status transitions {#status-transitions}
 
 A term's status changes over its lifetime. `ValidateTransition(from, to)`
 accepts any transition between known statuses (history is the guard), while
@@ -126,7 +126,7 @@ consequential enough to deserve review: any transition **to** `forbidden` or
 classifies. An application built on it sets the review a governed transition
 needs.
 
-## Storage backends
+## Storage backends {#storage-backends}
 
 Two backends ship in the `terms/` package, both thread-safe
 (RWMutex-protected) and implementing the full `Terminology` interface:
@@ -139,9 +139,9 @@ Two backends ship in the `terms/` package, both thread-safe
 The `Terminology` interface also accommodates server-side backends for multi-user
 deployments with project scoping, terminology streams, and workspace isolation.
 
-## CLI usage
+## CLI usage {#cli-usage}
 
-### Resource location
+### Resource location {#resource-location}
 
 All `kapi terms` commands (except `list`) accept these mutually exclusive flags:
 
@@ -197,7 +197,7 @@ timeline. There you add, retype, scope and remove edges. Each edge is a
 `ConceptRelation` record in the terms store, read through the
 [Go API](#go-library) below.
 
-## Pipeline integration
+## Pipeline integration {#pipeline-integration}
 
 Three pipeline tools bring terminology into the flow:
 
@@ -241,9 +241,9 @@ not list them. The runner appends both automatically behind any registered tool
 whose schema declares that it requires terms, whenever a terms store is open,
 so a flow step gets the lookup and the enforcement without naming either.
 
-## Go library
+## Go library {#go-library}
 
-### Interface
+### Interface {#interface}
 
 ```go
 type Terminology interface {
@@ -277,7 +277,7 @@ default `LookupAll` matches
 case-insensitively (terminology should be recognized regardless of
 capitalization); set `CaseSensitive` to override.
 
-### Key types
+### Key types {#key-types}
 
 ```go
 type Concept struct {
@@ -332,7 +332,7 @@ type LookupOptions struct {
 `Concept` helpers: `SourceTerm(locale)`, `TargetTerms(locale)`,
 `PreferredTerm(locale)`.
 
-### Example
+### Example {#example}
 
 ```go
 package main
@@ -370,7 +370,7 @@ func main() {
 }
 ```
 
-### Import / export
+### Import / export {#import--export}
 
 ```go
 // JSON preserves the full concept-oriented structure
@@ -415,7 +415,7 @@ each concept as an edit at that version:
 }
 ```
 
-## Terminology and content memory
+## Terminology and content memory {#terminology-and-content-memory}
 
 Terminology and [content memory](/framework/content-memory) are separate
 systems that answer different questions:
@@ -427,7 +427,7 @@ systems that answer different questions:
 Both write to the `Block` annotation system, so any downstream tool or editor
 can read memory matches and term matches.
 
-## Related
+## Related {#related}
 
 - [Content preparation](/framework/content-preparation): terminology beside segmentation, before translation.
 - [Rule-based checks](/framework/checks/rule-checks): `term-check` among the other checks.

@@ -17,7 +17,7 @@ workspace and back out to the files on disk.
 Choose it among the [other connectors](/server/connectors) when the person who
 owns the content also owns the repository.
 
-## When to choose it
+## When to choose it {#when-to-choose-it}
 
 Use kapi when:
 
@@ -39,7 +39,7 @@ outside a repository.
 You can combine them. A repository can deliver through GitHub while a
 developer runs kapi locally against the same project.
 
-## How it fits
+## How it fits {#how-it-fits}
 
 kapi is a **source connector**: it pushes to and pulls from the workspace, as a
 checkout does with a git remote. You work locally, and push and pull to share.
@@ -48,7 +48,7 @@ Content from a checkout and content from a server-side connector meet in the
 same project. Once inside, both use the same voice profile, terms, content
 memory and review session.
 
-## Setting it up
+## Setting it up {#setting-it-up}
 
 kapi is a separate CLI, and Bowrain support ships as a plugin for it:
 
@@ -70,7 +70,7 @@ The wizard signs you in and connects the project, writing a `kapi.yaml` recipe
 at the project root and a sibling `.kapi/` directory. The recipe's
 `bowrain:` block is what makes the project connected.
 
-## Everyday use
+## Everyday use {#everyday-use}
 
 ```bash
 kapi up          # catch the project up; runs on the server
@@ -87,7 +87,7 @@ team's [review session](/server/review).
 The full command reference is in the [CLI section](/cli/overview); the
 mechanics of a run are in [Keeping content caught up](/the-loop).
 
-## In CI
+## In CI {#in-ci}
 
 A CI job has a server token and no AI provider keys. The run executes on the
 server venue, so provider credentials stay in the workspace. The release gate
@@ -104,7 +104,7 @@ target languages are behind; only this gate fails on them.
 See [The loop in CI](/cli/ci/overview) for GitHub Actions, GitLab CI, and the
 exit-code contract.
 
-## What stays local
+## What stays local {#what-stays-local}
 
 kapi writes the local files and the project configuration. The `kapi.yaml`
 recipe, with its content collections, flows, plugins, languages, coordinates and
@@ -118,7 +118,7 @@ Bowrain's own clients read projects from the server only. The Bowrain desktop
 app runs the web app against the server and keeps no local copy; see
 [How Bowrain and kapi fit together](/getting-started/kapi-vs-bowrain).
 
-## Related
+## Related {#related}
 
 - [Connectors](/server/connectors): the full connector row
 - [GitHub / GitLab connector](/server/connectors/github): the same repository, without a CLI

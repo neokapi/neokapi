@@ -8,7 +8,7 @@ keywords: [neokapi, architecture decision, format system, DataFormatReader, Data
 
 # E-02: The format system
 
-## Summary
+## Summary {#summary}
 
 Formats are pluggable readers and writers that convert between on-disk
 representations and the Part stream. The framework ships a broad set of built-in
@@ -21,7 +21,7 @@ that every reader and writer pair wires the same way, and a reader classifies
 its input **three** ways: translatable content, pure structure, and
 non-translatable-but-meaningful context that the reader *surfaces* to tools.
 
-## Context
+## Context {#context}
 
 The framework must read a large variety of file formats and write them back with
 byte-exact fidelity: every newline, every entity reference, every attribute
@@ -41,9 +41,9 @@ config-excluded values, and comments. A two-way classification, where a fragment
 becomes either a translatable Block or opaque skeleton bytes, makes everything
 the first consumer skips invisible to the second.
 
-## Decision
+## Decision {#decision}
 
-### Reader and writer interfaces
+### Reader and writer interfaces {#reader-and-writer-interfaces}
 
 These interfaces implement the `file` *source* and *sink* binding in
 [E-04](e-04-flows-and-io-binding.md). Other bindings (the project store, a
@@ -87,7 +87,7 @@ Every read and write runs inside a span on the framework's observation seam
 [E-01](e-01-processing-engine.md#observation-seam)), which is a no-op unless a
 host registers a tracer.
 
-### BaseFormatReader and BaseFormatWriter
+### BaseFormatReader and BaseFormatWriter {#baseformatreader-and-baseformatwriter}
 
 `BaseFormatReader` and `BaseFormatWriter` provide shared behaviour that concrete
 formats embed:
@@ -127,7 +127,7 @@ is applied, and the base writer wraps its output stream with the post-encode cha
 (newline conversion → BOM policy → charset encoding), so every writer that embeds
 the base inherits the behaviour with no per-format code.
 
-### Built-in formats
+### Built-in formats {#built-in-formats}
 
 The built-in formats under `core/formats/` span several families:
 
@@ -154,7 +154,7 @@ A format package under `core/formats/<name>/` typically contains `reader.go`,
 `formats.RegisterAll(reg, opts...)` in `core/formats/register.go` registers
 every built-in factory, and the host calls it when it builds its registry.
 
-### FormatRegistry
+### FormatRegistry {#formatregistry}
 
 A single `*registry.FormatRegistry` exposes factory lookup. Names are the
 `FormatID` string type; registration takes a factory plus static metadata, so no
@@ -191,7 +191,7 @@ any other names the engine whose format for the same extensions the reference
 means (`FormatRegistry.EngineFormat`). The registry resolves the reference to
 the appropriate factory.
 
-### Format detection
+### Format detection {#format-detection}
 
 `Detect(path, DetectOptions)` resolves the format for a path, and
 `Resolve(path, DetectOptions)` is the same call with the decision reported
@@ -236,7 +236,7 @@ reports `.json` for all of them, so extension-driven code goes through
 `format.Ext` / `TrimExt` / `Stem` instead, which return the most specific
 registered suffix.
 
-### The skeleton store
+### The skeleton store {#the-skeleton-store}
 
 Non-translatable content is preserved for write-back by one mechanism:
 `format.SkeletonStore`, an append-only sequence of typed entries the reader
@@ -279,7 +279,7 @@ no-source cases; a same-format run always has the store. See
 [Skeleton store and streaming](/contribute/implementation/engine/skeleton-store)
 for the entry format, the sub-skeleton and the streaming protocol.
 
-### Streaming readers and bounded-memory I/O
+### Streaming readers and bounded-memory I/O {#streaming-readers-and-bounded-memory-io}
 
 The read → process → write path streams end-to-end so peak memory tracks a
 bounded window, not the document size. Three edges cooperate:
@@ -327,7 +327,7 @@ path drives one archive entry through `FileRunner.RunStream` (bytes in, bytes
 out, no temp file); a streaming-capable inner format is not even buffered whole
 ([E-04](e-04-flows-and-io-binding.md)).
 
-### Writer output modes: generative vs skeleton-bound
+### Writer output modes: generative vs skeleton-bound {#writer-output-modes-generative-vs-skeleton-bound}
 
 A skeleton is **format-specific**: it is the non-translatable scaffolding of
 *one* file, captured by that format's reader. So a writer's ability to produce
@@ -381,7 +381,7 @@ Two derived flags sit beside them. `FormatInfo.RoundTrip`, probed from
 changes only the edited text. `FormatInfo.Editable` (a reader and a writer, and
 not interchange) is the set a caller-supplied content edit can target.
 
-### Marks a writer can draw
+### Marks a writer can draw {#marks-a-writer-can-draw}
 
 A block's runs carry what the source document structurally contained. What a
 governance pass concluded about that content rides stand-off on a
@@ -431,7 +431,7 @@ inside an element whose partner sits outside.
 A span a segmentation cannot carry, one straddling two `<segment>` elements,
 is recorded on the writer (`UnplacedTermMarks`) rather than half-drawn.
 
-### Edits a writer can write
+### Edits a writer can write {#edits-a-writer-can-write}
 
 A same-format writer replays its skeleton and writes the text of the blocks an
 edit changed. Some edits change more than text: the target of a link, or a new
@@ -539,7 +539,7 @@ centrally, not left to each call site. A cross-format conversion therefore never
 feeds a foreign skeleton into the target writer; that writer takes the generative
 content-model route every writer shares.
 
-### Blocks a writer can add and remove
+### Blocks a writer can add and remove {#blocks-a-writer-can-add-and-remove}
 
 A skeleton has a slot for every block the reader read and none for a block
 nobody read, so replaying it can change a block's content and nothing more.
@@ -600,7 +600,7 @@ The JSON, YAML and ARB writers declare both operations:
   that precedes it, and a removed message takes its metadata with it. An id
   starting with `@` is refused.
 
-### Reader output policy: three destinations
+### Reader output policy: three destinations {#reader-output-policy-three-destinations}
 
 The skeleton is not the only home for non-translatable content. A reader
 classifies each fragment three ways:
@@ -621,7 +621,7 @@ This introduces no new content-model type. The `Translatable` flag, the
 ([F-02](../foundations/f-02-content-model.md)); the skeleton and sub-skeleton
 mechanisms are this AD's.
 
-#### Two surfacing channels
+#### Two surfacing channels {#two-surfacing-channels}
 
 What a fragment *is* determines which channel carries it. Renderable content,
 text that has a place in the rendered document, becomes a content block;
@@ -640,7 +640,7 @@ non-translatable cell as `RoleTableCell`), and is flagged so translation skips i
 to a content block would misrepresent the document's structure; it stays a `Data`
 part or a note that ingestion can read and the editor can show.
 
-#### The comment layer
+#### The comment layer {#the-comment-layer}
 
 A check reads comments as prose through a third path that leaves both channels
 as they are. The comment layer (`core/comment`) locates each comment with a
@@ -961,7 +961,7 @@ canary fails, no comment of that language is written. A file's edits apply from
 its last comment to its first, the file is read again before it is written, and
 a check scoped to the written change comes back with the result.
 
-#### Default on, via an inverted opt-out
+#### Default on, via an inverted opt-out {#default-on-via-an-inverted-opt-out}
 
 Surfacing is the **default**, controlled per format by a single boolean,
 `extract_non_translatable_content`, exposed as a schema property in the generated
@@ -998,7 +998,7 @@ the [Format Reference](/formats);
 [content-fidelity](/contribute/implementation/engine/content-fidelity) is the
 recipe for adding surfacing to a format.
 
-#### Round-trip, translation-skip, and parity all still hold
+#### Round-trip, translation-skip, and parity all still hold {#round-trip-translation-skip-and-parity-all-still-hold}
 
 Surfacing is additive over the existing guarantees.
 
@@ -1034,7 +1034,7 @@ surrounding math is replayed byte-for-byte
 ([M-04](../multilingual/m-04-math-and-equations.md); see
 [Skeleton Store](/contribute/implementation/engine/skeleton-store)).
 
-### Reader-assigned identity
+### Reader-assigned identity {#reader-assigned-identity}
 
 A reader mints each block's `ID` from what the format offers (an XLIFF unit id,
 a key path, a positional name) and keeps it unique within the document through
@@ -1048,7 +1048,7 @@ part) qualifies the member's ids with the child layer's id through
 These ids are file-local; how they become durable identity across reads is
 [F-03](../foundations/f-03-identity.md).
 
-### Editions a reader reads and a writer writes
+### Editions a reader reads and a writer writes {#editions-a-reader-reads-and-a-writer-writes}
 
 A block holds its content as peer editions
 ([F-02](../foundations/f-02-content-model.md)). A reader files the edition it
@@ -1080,7 +1080,7 @@ reader (`@neokapi/kapi-format`) also read schema `1.0`, whose `source` runs and
 [content bundle reference](/reference/serialization/content-bundle) is the
 normative schema.
 
-### Deciding translatability
+### Deciding translatability {#deciding-translatability}
 
 Which text belongs to the translator is decided once per family rather than per
 reader. The markup readers (`markdown`, `mdx`) classify elements with the W3C
@@ -1094,7 +1094,7 @@ reader classifies as code (a code span, `<kbd>`, `<samp>`) stays a run marked
 translation path leaves untouched, and a span the model cannot take is skipped
 and reported rather than costing the page its translation.
 
-### Subfilters and nested layers
+### Subfilters and nested layers {#subfilters-and-nested-layers}
 
 Format readers can emit child Layers when they encounter embedded content in a
 different format (HTML inside JSON, Markdown inside CSV). The child reader is
@@ -1102,7 +1102,7 @@ resolved via a `SubfilterResolver` injected by the `FormatRegistry`. The
 mechanism is defined in [F-02](../foundations/f-02-content-model.md); format
 readers implement `SubfilterAware` and declare patterns in their config.
 
-### Implementing a new format
+### Implementing a new format {#implementing-a-new-format}
 
 1. Create `core/formats/<name>/` with `reader.go`, `writer.go`, and `config.go`.
 2. Implement `DataFormatReader` by embedding `BaseFormatReader` and providing the
@@ -1132,7 +1132,7 @@ walkthrough, and
 [Skeleton store and streaming](/contribute/implementation/engine/skeleton-store)
 for the store's details.
 
-## Consequences
+## Consequences {#consequences}
 
 - Format readers emit the same streaming Part protocol regardless of source
   format, so tools never need format-specific code.
@@ -1152,7 +1152,7 @@ for the store's details.
   parse, and the inverted opt-out means a format that has not thought about the
   question still surfaces context.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): the Parts readers produce and writers consume; the Run model that drives write-back fidelity; the `SemanticRole` taxonomy
 - [E-01: The processing engine](e-01-processing-engine.md): how readers and writers plug into the pipeline

@@ -10,7 +10,7 @@ keywords: [voice profile, term rule, constraints, kapi voice, starter packs, imp
 The schema and the command surface of the voice profile subsystem. Parent AD:
 [C-07](/contribute/architecture/context/c-07-voice-profiles).
 
-## The schema
+## The schema {#the-schema}
 
 `VoiceProfile` (`core/profile`) is loaded from YAML by `profile.LoadProfileYAML`.
 
@@ -30,7 +30,7 @@ The schema and the command surface of the voice profile subsystem. Parent AD:
 - **`Constraints`**: see [Shared constraints](#shared-constraints).
 - Versioning fields: a version snapshot per update, and named tag references.
 
-## Term rule fields
+## Term rule fields {#term-rule-fields}
 
 A `profile.TermRule` holds the form to reject (`term` and its `forms`), the form
 to use (`replacement`), a note, `advisory`, `competitor` for a rival's name,
@@ -61,7 +61,7 @@ rule marked `competitor`, and a preferred term a preferred form, or an advisory
 rule when it names a different replacement. A finding a bound pack's terms
 raise names the pack (`pack technical-docs`) in its `from` metadata.
 
-## Shared constraints
+## Shared constraints {#shared-constraints}
 
 Each constraint carries an ID, version, source reference and statement, and a
 `kind` of `prohibited_pattern` (an RE2 expression that cannot match empty text),
@@ -96,7 +96,7 @@ stored value, and an explicit empty array removes it. The desktop profile-file
 writer follows the same rule. A visual editor may preserve constraint records
 without offering controls for them.
 
-## Profile sources
+## Profile sources {#profile-sources}
 
 `kapi voice` resolves a profile from one of three mutually exclusive sources:
 
@@ -113,7 +113,7 @@ claims the file, else the recipe's `defaults.voice`, so `kapi voice check
 DRAFT.md` works flag-free inside a project. `--locale` and `--channel` apply
 overrides on top; an explicit `--channel` wins over the recipe's.
 
-## The command tree
+## The command tree {#the-command-tree}
 
 | Command | Purpose |
 | --- | --- |
@@ -139,7 +139,7 @@ spellings matched and the reason. The exit code stays 0. A profile read from the
 voice store carries no word rules, so the project's terms are applied by
 `kapi check` and fixed through `kapi apply`.
 
-## Editing
+## Editing {#editing}
 
 `kapi voice edit` writes the stored profile to a temporary file through the
 snapshot serializer, opens `$VISUAL` or `$EDITOR`, validates what comes back as
@@ -166,7 +166,7 @@ The context policy rejects the operation before anything is written when an
 agent applies it. An entry that uses a `voice` operation is refused with a
 message that gives the `term` form.
 
-## Binding
+## Binding {#binding}
 
 `kapi store import` reads the profiles a layout carries: `voice.yaml` at the top
 of the layout is the project's, and `profiles/<name>/voice.yaml` belongs to that
@@ -187,14 +187,14 @@ transfer file carry the store without it.
 `kapi voice pack <name>` is suggested for a missing binding only when a starter
 pack carries that name.
 
-## MCP tools
+## MCP tools {#mcp-tools}
 
 `host/mcp_voice.go` registers `voice_check` (the voice's patterns and the word
 rules its file carries) and `voice_rewrite` (substitution with a `skipped`
 report) on the `kapi mcp` server. They are hand-authored because each wraps a
 resource rather than a single processing tool.
 
-## Code map
+## Code map {#code-map}
 
 Where the parts of [C-07](/contribute/architecture/context/c-07-voice-profiles)
 are in the code. The profile package is `core/profile`.

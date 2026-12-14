@@ -9,13 +9,13 @@ Set up a project in the current directory and, with the bowrain plugin installed
 
 `kapi init` creates a `kapi.yaml` recipe at the project root, with collections proposed from the files in the tree, and sets the project up for the coding agents that work in it. The project's context (terms, content memory, voice profile and the decision record) is stored in your workspace. `.kapi/` beside the recipe is a cache for this checkout, kept out of git.
 
-## Usage
+## Usage {#usage}
 
 ```bash
 kapi init [flags]
 ```
 
-## Interactive mode
+## Interactive mode {#interactive-mode}
 
 When run in a terminal without flags, `kapi init` presents an interactive wizard.
 
@@ -37,7 +37,7 @@ filtering (press `/` to search) for the source locale.
 Authenticated paths include a **workspace selector** where you can choose an
 existing workspace or create a new one.
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Interactive mode (recommended)
@@ -62,7 +62,7 @@ kapi init --server https://app.bowrain.cloud --project abc123
 kapi init --server https://app.bowrain.cloud --workspace acme
 ```
 
-## What happens
+## What happens {#what-happens}
 
 1. Checks that no `kapi.yaml` recipe already exists (fails fast if one does)
 2. Proposes a collection for each kind of content it finds in the tree, unless a preset already named them
@@ -74,7 +74,7 @@ kapi init --server https://app.bowrain.cloud --workspace acme
 After initialization, you can run `kapi status`, `kapi up`, `kapi run <flow>`,
 and other commands from anywhere within the project tree.
 
-## Options
+## Options {#options}
 
 | Flag          | Description                                 | Default                        |
 | ------------- | ------------------------------------------- | ------------------------------ |
@@ -93,7 +93,7 @@ and other commands from anywhere within the project tree.
 `--server`, `--workspace`, `--project`, `--anonymous` and `--email` are
 contributed by the bowrain plugin.
 
-## JSON output
+## JSON output {#json-output}
 
 Use `--json` for machine-readable output (useful in CI/CD):
 
@@ -113,7 +113,7 @@ kapi init --anonymous --name "My App" --source en --json
 }
 ```
 
-## Recipe file
+## Recipe file {#recipe-file}
 
 `kapi init` creates `kapi.yaml` at the project root with this structure. The
 `name:` field contains the project's human-readable label; it defaults to the
@@ -141,7 +141,7 @@ bowrain:
 
 See [Project Model](/cli/project-model) for the full recipe schema.
 
-## Server URL resolution
+## Server URL resolution {#server-url-resolution}
 
 The server URL is resolved from (first match wins):
 
@@ -159,7 +159,7 @@ Set it once globally with:
 kapi config set bowrain.server.url https://app.bowrain.cloud
 ```
 
-## Project discovery
+## Project discovery {#project-discovery}
 
 Once initialized, kapi searches for a `kapi.yaml` recipe by walking up the directory tree
 (like git). You can run commands from any subdirectory:
@@ -169,7 +169,7 @@ cd my-project/src/locales/
 kapi status  # finds kapi.yaml up the tree
 ```
 
-## Version control
+## Version control {#version-control}
 
 **Commit to git**:
 
@@ -180,7 +180,7 @@ kapi status  # finds kapi.yaml up the tree
 
 Auth tokens stay out of the project. They live in the OS keychain (keys `bowrain-auth:<server-url>` and `bowrain-refresh:<server-url>`). Non-secret metadata sits in `auth.json` in the bowrain config directory (`~/.config/bowrain` on Linux, `~/Library/Application Support/bowrain` on macOS).
 
-## Next steps
+## Next steps {#next-steps}
 
 After initialization:
 

@@ -10,7 +10,7 @@ import { AxisLadderDiagram } from "@neokapi/docs-shared";
 
 # C-04: Block state and the decision record
 
-## Summary
+## Summary {#summary}
 
 A kapi project has three kinds of information. The **recipe** is
 configuration and the **files** are the deliverable. Between them is the
@@ -33,7 +33,7 @@ either half changes, and applies again if the pairing returns. The shards under
 The end-user view of the ladders, the gates and the review queue is
 [Convergence](/kapi/convergence) and [the project store](/kapi/project-store).
 
-## Context
+## Context {#context}
 
 Convergence grades every `(block, locale)` on a target ladder and every block
 on a source ladder:
@@ -65,9 +65,9 @@ behind this block's translation?* The two have different keys and lifecycles,
 so the content memory never carries a review outcome. An approved pair may
 also land in the content memory as leverage.
 
-## Decision
+## Decision {#decision}
 
-### Three kinds of state, three homes
+### Three kinds of state, three homes {#three-kinds-of-state-three-homes}
 
 | Kind | Examples | Home | Authoritative |
 | --- | --- | --- | --- |
@@ -80,7 +80,7 @@ checkout of the project reads it there. A decision on a held-back draft binds
 to the revision the workspace home holds, as one on a delivered translation
 binds to the revision its file holds.
 
-### The ledger holds decisions, addressed by content
+### The ledger holds decisions, addressed by content {#the-ledger-holds-decisions-addressed-by-content}
 
 Each entry is a decision record with its actor, origin and moment. An entry
 records a decision when it carries a review state, a rung above translated, a
@@ -155,7 +155,7 @@ The grading rules, the source revisions accepted under each reader's key and
 the three ship states are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#the-two-halves-of-the-pairing).
 
-### Stale and rejected blocks are work
+### Stale and rejected blocks are work {#stale-and-rejected-blocks-are-work}
 
 A stale block is pending work on any scope: the fan-out treats it as it treats
 a missing translation, and `kapi up --plan` prices it. A loop can draft but
@@ -181,7 +181,7 @@ stale awaiting review, and rejected awaiting a draft. The counters, the plan's
 pricing and the record absorber's rule for a pairing the record contradicts are
 in [Note: Decision ledger](../../implementation/context/decision-ledger.md#stale-and-rejected-blocks-as-work).
 
-### What governed the decision
+### What governed the decision {#what-governed-the-decision}
 
 A record also carries `governingFingerprint`: the fingerprint of the voice
 guidance, the term rules, the surface guidance and the slot limits
@@ -198,7 +198,7 @@ which identifies *which block* this is. Most delivered formats hold strings and
 nothing else, so the record is the durable carrier of what governed a
 translation.
 
-### Decision context
+### Decision context {#decision-context}
 
 Every decision has an instant, and every change to the context before it is an
 operation in the log. The **decision context** of a record is the context that
@@ -208,7 +208,7 @@ what applies now. It answers *what did the reviewer see* and *what has changed
 since*, and the fingerprint the record carries checks the reconstruction. It is
 one of the navigation questions of [C-06](c-06-retrieval.md#navigating-the-graph).
 
-### Who decides
+### Who decides {#who-decides}
 
 Every decision is a `decide` operation sent to the change service
 ([E-09](../engine/e-09-the-change-contract.md)), from the CLI, the desktop, MCP
@@ -223,7 +223,7 @@ everything, so a single-person project's decisions are the person's. An actor
 class with narrower rights is a change in that one function, which is why actor
 and origin ride on every entry.
 
-### A venue is authoritative for what it accepts
+### A venue is authoritative for what it accepts {#a-venue-is-authoritative-for-what-it-accepts}
 
 A connected venue enforces its own review policy. A push sends the record
 whole; the venue keeps what it accepts and reports what it refused, and the
@@ -233,7 +233,7 @@ ref ([C-05](c-05-freshness.md)) agrees again and the next push has nothing to
 send. A venue identifies a pairing by revision alone. The details are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#a-venue-answers-a-pushed-record).
 
-### The shards are a view; the log is the record
+### The shards are a view; the log is the record {#the-shards-are-a-view-the-log-is-the-record}
 
 A recorded decision is durable at once, with no publish step. The shards
 under `.kapi/state/` hold one line per block, one shard per document, so an
@@ -262,7 +262,7 @@ cannot:
 The ledger, a checkout's view and the convergence model (the ladder types and
 rung helpers) are framework packages, so every surface agrees on the rungs. The orchestration that reads files stays with its IO.
 
-## Consequences
+## Consequences {#consequences}
 
 - **A decision cannot silently outlive the text it approved.** Block-keying
   plus the pairing is what makes it so, and the graph's `blesses` edge carries
@@ -280,7 +280,7 @@ rung helpers) are framework packages, so every surface agrees on the rungs. The 
   location is fixed by the project layout and the ledger's database by the
   workspace.
 
-## See also
+## See also {#see-also}
 
 - [C-03: The context store and graph](c-03-context-store-and-graph.md): the
   store the ledger sits in, and the `blesses` edge.

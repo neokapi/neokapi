@@ -25,7 +25,7 @@ into a picker model.
   caption="The gates in the recipe decide each locale's state, and the picker reads the manifest kapi writes."
 />
 
-## Two gates decide what ships
+## Two gates decide what ships {#two-gates-decide-what-ships}
 
 A project's maintainers decide which translated versions to offer its users.
 They declare that decision as **two gates** in `kapi.yaml`, and kapi evaluates
@@ -44,7 +44,7 @@ A locale that ships `translated` is AI work, and the picker marks it. A project
 that delivers only approved content sets that in its ship gate
 (`ship_gate: { established: 100 }`).
 
-## Declaring the approval gate
+## Declaring the approval gate {#declaring-the-approval-gate}
 
 The approval gate uses the same three additive forms and the same
 precedence as the ship gate, and resolves a `gate:` name against the shared
@@ -82,7 +82,7 @@ locale whether or not a gate matches it.
 
 :::
 
-## Emitting the manifest
+## Emitting the manifest {#emitting-the-manifest}
 
 `kapi status --ship` writes each locale's standing as a small manifest that a
 language picker reads. Write it into your app's static assets as part of the
@@ -139,7 +139,7 @@ For dashboards, the `kapi status --json` report carries `shippable` and the
 state, as `ship_state`, per collection and locale, with the full coverage
 percentages.
 
-## A hosted feed instead of a built file
+## A hosted feed instead of a built file {#a-hosted-feed-instead-of-a-built-file}
 
 The loader takes a URL, so it can read the manifest from a **hosted feed** as
 well as from a built file. A hosted feed is a server that serves the per-locale
@@ -163,7 +163,7 @@ The same `languagePickerModel` transform and the same `useShipStatus` hook (whos
 second argument is the manifest URL) drive the picker for a built file and a
 hosted feed alike.
 
-## Driving the picker
+## Driving the picker {#driving-the-picker}
 
 `@neokapi/i18n-react/ship` provides a dependency-free loader and a headless
 transform. If the manifest is missing or malformed, the loader resolves to an
@@ -238,7 +238,7 @@ are not part of the ship manifest; name them through the `labels` override map
 if you list them in the picker, or surface them separately in your own dev
 tooling.
 
-## Compatibility
+## Compatibility {#compatibility}
 
 The approval gate is additive. A recipe that declares none has every
 shipping locale read `translated`. The picker helper degrades safely when
@@ -247,7 +247,7 @@ flag alone, so a project can adopt the manifest and the picker independently.
 A recipe that still carries `verified_gate` fails to load with an error that names
 `established_gate`.
 
-## Related
+## Related {#related}
 
 - [Ship gates and CI](/kapi/recipes/ship-gates-and-ci): declaring gates and failing a release on them.
 - [Runtime vs. inline mode](./modes): loading the locales the picker offers.

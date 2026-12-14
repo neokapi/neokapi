@@ -18,7 +18,7 @@ binaries, disclosed by a one-time notice on first use, and disabled by any
 of the switches below. Builds you compile yourself carry no reporting key
 and send nothing.
 
-## What is collected
+## What is collected {#what-is-collected}
 
 Two events exist. There are no others.
 
@@ -54,7 +54,7 @@ generated.
 `kapi telemetry status` prints the current state, the reason when disabled,
 and this payload shape.
 
-## What is never collected
+## What is never collected {#what-is-never-collected}
 
 Under no circumstances do events contain:
 
@@ -68,7 +68,7 @@ Help and shell-completion invocations (`--help`, `kapi help`,
 `kapi completion`, and the hidden completion machinery) emit nothing, and
 the `kapi telemetry` command group itself is never reported.
 
-## Turning it off
+## Turning it off {#turning-it-off}
 
 Telemetry is disabled when **any** of the following is true; a single switch is
 enough:
@@ -85,7 +85,7 @@ enough:
 When telemetry is disabled, no events are sent, no first-run notice is shown,
 and no identifier is generated.
 
-## Delivery
+## Delivery {#delivery}
 
 Each event is written to a file under `~/.cache/kapi/telemetry`
 (`$XDG_CACHE_HOME/kapi/telemetry` when that is set). The next command sends
@@ -101,7 +101,7 @@ older than 7 days; past either bound the oldest events are deleted. Turning
 telemetry off, with any of the switches above, deletes the folder at the
 next command, and `kapi telemetry off` deletes it at once.
 
-## The first-run notice
+## The first-run notice {#the-first-run-notice}
 
 The first time an eligible command runs in an enabled build, kapi prints a
 short notice to stderr stating what is collected, what never is, the

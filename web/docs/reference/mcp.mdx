@@ -33,7 +33,7 @@ asking it for its tools and its resources. A CI drift gate fails the build if
 they stop matching the binary.
 :::
 
-## Quick Start
+## Quick Start {#quick-start}
 
 Start the MCP server:
 
@@ -45,9 +45,9 @@ This launches a JSON-RPC server on stdio. You don't run it manually; your AI
 tool starts it as a subprocess. With no flags it serves the
 [writing set](#available-tools); `--tools` names others.
 
-## Setup
+## Setup {#setup}
 
-### Claude Desktop
+### Claude Desktop {#claude-desktop}
 
 Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 
@@ -64,7 +64,7 @@ Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_
 
 Restart Claude Desktop. Kapi tools will appear in the tool picker.
 
-### Claude Code
+### Claude Code {#claude-code}
 
 Add to your project's `.mcp.json` file (or create it at the repository root):
 
@@ -81,7 +81,7 @@ Add to your project's `.mcp.json` file (or create it at the repository root):
 
 Claude Code will automatically discover and connect to the kapi MCP server.
 
-### VS Code (GitHub Copilot / Copilot Chat)
+### VS Code (GitHub Copilot / Copilot Chat) {#vs-code-github-copilot--copilot-chat}
 
 Add to your VS Code settings (`.vscode/settings.json` or user settings):
 
@@ -111,7 +111,7 @@ Or add to `.vscode/mcp.json` in your project:
 }
 ```
 
-### Cursor
+### Cursor {#cursor}
 
 Add to your Cursor MCP config (`~/.cursor/mcp.json`):
 
@@ -126,7 +126,7 @@ Add to your Cursor MCP config (`~/.cursor/mcp.json`):
 }
 ```
 
-### Windsurf
+### Windsurf {#windsurf}
 
 Add to your Windsurf MCP config (`~/.windsurf/mcp.json`):
 
@@ -145,7 +145,7 @@ Add to your Windsurf MCP config (`~/.windsurf/mcp.json`):
 If `kapi` is not in your `$PATH`, use the full path to the binary (e.g. `/usr/local/bin/kapi` or `$HOME/go/bin/kapi`).
 :::
 
-## Available tools
+## Available tools {#available-tools}
 
 `kapi mcp` serves tools in named sets. An assistant reads every tool description
 it is offered and chooses among them, so a server offers the sets its work
@@ -183,7 +183,7 @@ git-style upward walk, exactly as the CLI discovers it), the tool set is
 narrowed to the sources the recipe declares and the project's first target
 language becomes the default for the translating tools.
 
-### Tools from installed plugins
+### Tools from installed plugins {#tools-from-installed-plugins}
 
 An installed plugin adds its own tools to this surface. `kapi mcp` starts each
 plugin's server once per session and passes calls through, so the tools a plugin
@@ -195,7 +195,7 @@ installed adds nothing, one that fails to start is left off with a note on
 stderr while the rest of the surface continues to work, and a plugin tool whose name
 kapi already uses is skipped so the name stays with the kapi tool.
 
-### Widening the surface
+### Widening the surface {#widening-the-surface}
 
 Two flags on `kapi mcp` add tools that are in no set, for debugging and for callers
 who really are assembling a pipeline by hand:
@@ -211,7 +211,7 @@ Two tools are withheld from every surface, including the widened ones:
 a different class of decision from "show me every tool". Both remain available
 through `kapi exec`.
 
-## Available resources
+## Available resources {#available-resources}
 
 Retrieval comes in two shapes, a tool and a resource. Asking what a word
 means is a call with arguments, so it is the `context_search` tool. Asking what
@@ -255,16 +255,16 @@ The CLI half is [`kapi context <path>`](/reference/commands/context), which
 calls the same host function and prints the same markdown. A conformance test
 asserts that the two surfaces return the same result.
 
-## Example conversations
+## Example conversations {#example-conversations}
 
-### "How many words need translating?"
+### "How many words need translating?" {#how-many-words-need-translating}
 
 > How many translatable words are in `src/locales/en.json`?
 
 The assistant calls `stats` with the file path and returns a structured answer
 with word, block, character, and segment counts.
 
-### "What do we call this here?"
+### "What do we call this here?" {#what-do-we-call-this-here}
 
 > Is "sign-in" the term we use, and how do we say it in French?
 
@@ -284,7 +284,7 @@ without resolving them: when the terms changed, an assistant should query again 
 because the wording it had settled on was chosen against a context that has
 since changed.
 
-### "Show me the content of this file"
+### "Show me the content of this file" {#show-me-the-content-of-this-file}
 
 > Show me the translatable strings in `messages.json`
 
@@ -293,7 +293,7 @@ of blocks: each block's reference and revision, its text with inline codes as
 `<x id="…"/>` placeholders, the codes and their attributes, and the operations
 the block accepts.
 
-### "Edit the content, then check it"
+### "Edit the content, then check it" {#edit-the-content-then-check-it}
 
 > Tighten the intro paragraph in `report.docx`, keeping it on brand
 
@@ -304,7 +304,7 @@ read reported and guarded by its `rev`. kapi writes it through the format's
 writer, keeping the document's structure and inline codes, then the assistant
 calls `check_file` to confirm the gate passes, looping until it does.
 
-### "Catch the project up"
+### "Catch the project up" {#catch-the-project-up}
 
 > What translation work is outstanding, and how much would it cost?
 
@@ -315,7 +315,7 @@ then does the work: re-extract what drifted, reuse the content memory, translate
 the rest, run the project's checks, and loop until every gated locale is
 shippable or ready for review.
 
-### "Review this translation"
+### "Review this translation" {#review-this-translation}
 
 > Show me the French blocks waiting for review, and pre-review them for me
 
@@ -337,9 +337,9 @@ one that has work. `review_block` reads a source-language block the same way it
 reads a translation, from the source file, and returns its point and
 neighbourhood with no target half.
 
-## Tool reference
+## Tool reference {#tool-reference}
 
-### context_read
+### context_read {#context_read}
 
 Read everything that applies to one file: the voice in full, the words to use
 and to avoid, the old names that stay correct there, and what has been
@@ -355,14 +355,14 @@ file instead of its content.
 
 <McpToolParams name="context_read" />
 
-### context_search
+### context_search {#context_search}
 
 A word somebody has suggested a rule or a note about comes back under
 `suggestions`, apart from the terms in force.
 
 <McpToolParams name="context_search" />
 
-### context_note
+### context_note {#context_note}
 
 Record consistent wording in the files, or what the person changed. Use `text` for
 a note, or `term` and `instead_of` for a suggested term rule: kapi adds the
@@ -382,7 +382,7 @@ applies it more widely. It is the same recording as
 
 <McpToolParams name="context_note" />
 
-### context_session_summary
+### context_session_summary {#context_session_summary}
 
 An assistant calls it only after it recorded a note. It returns what this
 session recorded and what became of it, counted as `observed`,
@@ -422,7 +422,7 @@ through `kapi context review`, `reset` and `sync` or Kapi Desktop, and are
 excluded from the MCP tools. See
 [Growing context](/kapi/context-decisions).
 
-### read_blocks
+### read_blocks {#read_blocks}
 
 Read a document's blocks, a page at a time. Each block has `ref`, the
 reference an operation names (`doc`, `block` and, for a translation,
@@ -441,7 +441,7 @@ capability `comment`: edit a comment in the file itself, then run
 
 <McpToolParams name="read_blocks" />
 
-### apply_edits
+### apply_edits {#apply_edits}
 
 The write verb. `apply_edits` takes a `kapi.change/v1` change set, the contract
 every kapi surface sends ([E-09](/contribute/architecture/engine/e-09-the-change-contract)),
@@ -504,7 +504,7 @@ and a person keeps it. A review decision is a person's too: an
 assistant's `decide` takes only the outcome `prereview`, with the score it gives.
 A person sends the same operations with `kapi apply` in a terminal.
 
-### describe_format
+### describe_format {#describe_format}
 
 What `apply_edits` can do in a format: whether the format stores a document's
 translations in one file (`in-file`) or one per file (`one-per-file`), and for
@@ -512,31 +512,31 @@ each operation what it accepts, or `null` where the format does not support it.
 
 <McpToolParams name="describe_format" />
 
-### check_file
+### check_file {#check_file}
 
 <McpToolParams name="check_file" />
 
-### check_text
+### check_text {#check_text}
 
 <McpToolParams name="check_text" />
 
-### stats
+### stats {#stats}
 
 <McpToolParams name="stats" />
 
-### up_plan
+### up_plan {#up_plan}
 
 <McpToolParams name="up_plan" />
 
-### up
+### up {#up}
 
 <McpToolParams name="up" />
 
-### detect_format
+### detect_format {#detect_format}
 
 <McpToolParams name="detect_format" />
 
-## How it works
+## How it works {#how-it-works}
 
 Kapi MCP uses the same machinery as the CLI commands: the format registry for
 detection, the executor for flow orchestration, and the same built-in tools.
@@ -557,7 +557,7 @@ content memory cannot cover) need a provider credential, which they read from
 the same credential store the CLI uses (`kapi credentials add`).
 :::
 
-## Related
+## Related {#related}
 
 - [Use the Kapi Agent Skills](/kapi/get-started/use-with-claude): the agent-skills path.
 - [Kapi CLI guides](/kapi/cli)

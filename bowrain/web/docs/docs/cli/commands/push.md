@@ -13,13 +13,13 @@ workspace, where the browser, Kapi Desktop and every other checkout read them.
 `bowrain.converge` policy at its default `on-push`, the server starts a run
 when it receives the push.
 
-## Usage
+## Usage {#usage}
 
 ```bash
 kapi push [paths...] [flags]
 ```
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Push all local changes to the server
@@ -41,7 +41,7 @@ kapi push --concepts
 # Pushed 47 blocks (scanned 12 files)
 ```
 
-## Options
+## Options {#options}
 
 | Flag         | Description                                                                 | Default |
 | ------------ | --------------------------------------------------------------------------- | ------- |
@@ -50,7 +50,7 @@ kapi push --concepts
 | `--stream`   | Target stream (default: auto-detected from git/CI)                          | `$auto` |
 | `--concepts` | Sync only local terms edits to the workspace (direct edits + governed change-set); no content transport, no automations | `false` |
 
-## The protocol
+## The protocol {#the-protocol}
 
 A push declares its tree and uploads only what the server lacks. The same
 protocol serves `kapi push`, `kapi up`, and the server-side connectors, and
@@ -92,7 +92,7 @@ ref it was committed as. It is gitignored and survives deleting the checkout's `
 Deleting it loses an anonymous project's claim token. Otherwise the next push
 declares the tree again, and the server returns the items it is missing.
 
-## Decisions the server accepts
+## Decisions the server accepts {#decisions-the-server-accepts}
 
 Push sends the project's committed decision record with the content it
 applies to. The server applies the review rules, so an approval sent this way
@@ -196,7 +196,7 @@ in its NDJSON stream, with the field names `kapi push --json` uses:
 {"type":"governance","verdicts_refused":[{"locale":"nb","kind":"demotion","reason":"the rejection names a translation the platform no longer holds","count":1}],"verdicts_retired":1}
 ```
 
-## Terms edits
+## Terms edits {#terms-edits}
 
 When the project is claimed into a workspace and a baseline was pulled (see
 [`kapi pull`](/cli/commands/pull)), push also reconciles local terms edits in
@@ -209,7 +209,7 @@ review, with the same separation of duties the
 [Context](/server/context#tiered-governance) hub enforces. Push reports what
 applied directly and what it proposed, with a link to review the change-set.
 
-## The voice binding
+## The voice binding {#the-voice-binding}
 
 When the recipe binds a voice profile (`defaults.voice`, or a profile's own
 `voice:`), push sends it to the
@@ -220,19 +220,19 @@ version history, and vocabulary rules the server promoted from corrections are
 kept. The output reports whether the voice was carried, skipped, or would be
 pushed on a dry run.
 
-## Exit codes
+## Exit codes {#exit-codes}
 
 - `0`: success (changes pushed or already up to date)
 - `1`: error (server rejected, network error, and so on)
 
-## Related commands
+## Related commands {#related-commands}
 
 - [`kapi pull`](/cli/commands/pull): fetch the server's changes into the tree
 - [`kapi status`](/cli/commands/status): coverage, ship standing, and what is pending
 - [`kapi diff`](/cli/commands/diff): the changed blocks, per file
 - [`kapi up`](/cli/commands/up): push, run on the server, pull
 
-## When to use
+## When to use {#when-to-use}
 
 Push to Bowrain Server to:
 
@@ -244,7 +244,7 @@ Push to Bowrain Server to:
 - **Integrate with CI/CD** pipelines, where `kapi up` is usually the better
   verb because it also waits for the run and pulls the results
 
-## Best practices
+## Best practices {#best-practices}
 
 1. **Run `kapi status`** before pushing to see what changed
 2. **Pull first** if working with a team, so the tree you declare is current

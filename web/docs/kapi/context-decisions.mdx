@@ -36,7 +36,7 @@ state from **Sessions**, under Assistants in Project Settings. On the command li
 | `kapi context note` | record what you found, or what a person changed (an assistant runs this) |
 | `kapi context log` | list what was recorded, or what one assistant session recorded |
 
-## An assistant notes as it works
+## An assistant notes as it works {#an-assistant-notes-as-it-works}
 
 A coding agent using kapi's [MCP server](/reference/mcp) records with the
 `context_note` tool; one running kapi from its shell runs `kapi context note`.
@@ -119,7 +119,7 @@ no key for the one configured, the command fails before it records anything;
 still calls the model and records nothing. In Kapi Desktop, **Deeper look with
 AI** on the Overview does the same.
 
-## A suggestion never stops your work
+## A suggestion never stops your work {#a-suggestion-never-stops-your-work}
 
 Checks report a suggestion at once: `kapi context <path>` lists it under
 *Suggested, not yet established*, and checks report text that goes against it.
@@ -269,7 +269,7 @@ Keep everything one session suggested that no other suggestion contradicts:
 kapi context review --session s4980103f5148 --keep all
 ```
 
-## Dropping a suggestion or a rule
+## Dropping a suggestion or a rule {#dropping-a-suggestion-or-a-rule}
 
 ```bash
 kapi context review --drop 0pjby7f9fx --note "we say it both ways on purpose"
@@ -310,7 +310,7 @@ your content moving to a form it avoids after it was recorded. Any of these
 beside evidence from you leaves the suggestion open for you to decide. A
 suggestion never becomes a rule because time passes.
 
-## When two suggestions disagree
+## When two suggestions disagree {#when-two-suggestions-disagree}
 
 Two suggestions that name different forms for one word are **contested**.
 Checks still report both, review shows them together under *Needs you*, and neither
@@ -350,7 +350,7 @@ A rule applied to the workspace applies in every project you work on, and
 project with its own decision about the word keeps that decision, because the
 more specific decision wins.
 
-## Going back to an earlier state
+## Going back to an earlier state {#going-back-to-an-earlier-state}
 
 An assistant run can record a great deal in an evening. Go back to how the
 context stood before it:
@@ -378,7 +378,7 @@ would be set aside without doing it.
 Reset works on the whole context from a point onward. To change one rule,
 decide again in review.
 
-## Who may do what
+## Who may do what {#who-may-do-what}
 
 People and assistants both record notes. Only a person keeps, drops or chooses
 a suggestion, changes somebody else's suggestion, applies a rule more widely,
@@ -410,7 +410,7 @@ is unavailable, each command is its own session unless `KAPI_AGENT_SESSION` is
 set. When kapi cannot identify the caller, it treats the caller as an assistant, so what it
 records stays a suggestion for you to review.
 
-## `kapi apply` writes the same history
+## `kapi apply` writes the same history {#kapi-apply-writes-the-same-history}
 
 The term and content-memory changes of `kapi apply` are decisions about the
 same context, and appear in `kapi context log` beside the rest:
@@ -427,7 +427,7 @@ person's decision. The assistant records the rule with
 `kapi context note` instead, and you keep it. `kapi store import` also adds
 context directly, and records each file it read.
 
-## What to read next
+## What to read next {#what-to-read-next}
 
 - [Context](./context.mdx): what applies before you write, and where a rule
   applies.

@@ -10,7 +10,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # F-01: The framework and its modules
 
-## Summary
+## Summary {#summary}
 
 neokapi is an open content engine and Go framework,
 distributed under Apache-2.0. It ships as independent Go modules: the framework
@@ -22,7 +22,7 @@ plugin modules sit outside it. Every module declares its own dependency
 footprint, and a `GOWORK=off` build of each module proves the declaration is
 real.
 
-## Context
+## Context {#context}
 
 One codebase has to serve several deployment targets: a standalone
 file-processing CLI for engineers, a visual desktop app for content and language
@@ -36,9 +36,9 @@ Separately-licensed layers built on top of it must consume framework interfaces
 without pushing their dependencies down into the framework. That boundary is
 enforced by the build rather than by convention.
 
-## Decision
+## Decision {#decision}
 
-### Identity
+### Identity {#identity}
 
 neokapi provides format-aware document parsing into one content model, a
 channel-based concurrent processing engine, faithful write-back, and composable
@@ -79,7 +79,7 @@ Five design principles shape the module layout:
    codebase produces the `kapi` CLI and the desktop app with no JVM, no Node.js
    runtime, and no container required for basic usage.
 
-### The modules
+### The modules {#the-modules}
 
 | Module | Import path | Directory | Role |
 | --- | --- | --- | --- |
@@ -109,7 +109,7 @@ is the reason the runtime and the command shell are separate modules at all:
   ]}
 />
 
-### Dependency rules
+### Dependency rules {#dependency-rules}
 
 - **Framework** is library code: no UI toolkit, no HTTP server, no command
   framework, no identity protocol. Nothing here imports Wails, an HTTP server
@@ -135,7 +135,7 @@ is the reason the runtime and the command shell are separate modules at all:
   reach the portable `kapi` binary. See
   [E-05: The plugin system](../engine/e-05-plugin-system.md).
 
-### How the rules are enforced
+### How the rules are enforced {#how-the-rules-are-enforced}
 
 Each application module declares the dependencies it can build against on its
 own. `make audit-modules` builds its packages with `GOWORK=off` and checks
@@ -153,7 +153,7 @@ isolated builds. CI also runs `make ci-tidy` for application modules and the
 plugins under `plugins/`. To apply a reported diff, run `GOWORK=off go mod tidy`
 in the affected module.
 
-### License posture
+### License posture {#license-posture}
 
 The framework and every binary built from it (framework, host, cli, kapi,
 kapi-desktop, and the plugin modules under `plugins/`) are Apache-2.0 end to end
@@ -171,7 +171,7 @@ keep in step. No file states the license it is under, so the import
 assertions above are the only thing standing between that property and an
 accident.
 
-### Framework package layout
+### Framework package layout {#framework-package-layout}
 
 Within the framework module, packages group by responsibility. These are the
 primary groups rather than an exhaustive listing; the source tree is the
@@ -225,7 +225,7 @@ providers/
     mt/               package mtprovider: translation providers
 ```
 
-### Workspace and versioning
+### Workspace and versioning {#workspace-and-versioning}
 
 The root `go.work` file coordinates local development across the framework, host,
 cli, kapi, and desktop modules, plus build-support modules under `scripts/`. With
@@ -244,7 +244,7 @@ All modules target Go 1.27 or later.
 `make help` is the authoritative catalog of build, test, vet, and lint targets;
 it is self-documenting and current.
 
-### Configuration
+### Configuration {#configuration}
 
 Layered application configuration is in `host/config`, built on
 [Viper](https://github.com/spf13/viper). Precedence, highest first:
@@ -265,7 +265,7 @@ from the current directory, and it is absent from the config search
 path: the two share a filename and nothing else. See
 [C-01: The project model](../context/c-01-project-model.md).
 
-### Locale handling
+### Locale handling {#locale-handling}
 
 `model.LocaleID` is a `string` typedef holding BCP-47 tags in canonical form
 (`en`, `fr`, `pt-BR`). `core/locale` provides validation, normalization, and
@@ -293,7 +293,7 @@ and command flags all call `Canonical` at their boundaries, so an invalid code
 never propagates silently and the rest of the system compares locales as plain
 strings.
 
-## Consequences
+## Consequences {#consequences}
 
 - The `kapi` binary links no UI toolkit, no HTTP server, and no ML runtime; it
   stays small and fast to build, and the heavy dependencies are in plugin
@@ -311,7 +311,7 @@ strings.
   command on local files and a team driving a full project through the desktop
   app.
 
-## See also
+## See also {#see-also}
 
 - [F-02: The content model](f-02-content-model.md): the Part/Block/Run types every module shares
 - [F-03: Identity](f-03-identity.md): hashes, reconciliation, and the store key

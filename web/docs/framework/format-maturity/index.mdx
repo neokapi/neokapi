@@ -17,7 +17,7 @@ implementations change.
 A deterministic scorer derives the maturity levels from that evidence. Repeated
 runs over the same evidence produce the same levels.
 
-## Score and tier
+## Score and tier {#score-and-tier}
 
 Each format has a maturity score and a published support tier.
 
@@ -66,7 +66,7 @@ may never claim more than its gating axes support), but the published tier
 moves only by a human-approved promotion or demotion. A tier claim is valid
 only while a CI gate enforces it.
 
-## What it detects
+## What it detects {#what-it-detects}
 
 Format readers and writers must preserve content and structure during edits
 (see [Formats](/framework/formats)). Changes to an implementation or an upstream
@@ -79,13 +79,13 @@ falls on the next run; when a gate stops running, the tier cannot be
 claimed. Scheduled maintenance keeps the measurement current with the code (see [Keeping it
 alive](/framework/format-maturity/keeping-it-alive)).
 
-## The live dashboard
+## The live dashboard {#the-live-dashboard}
 
 The per-format scores, tiers, and trends are published on the live
 [/format-maturity dashboard](/format-maturity). The upkeep loop regenerates
 it, and the formats it reports come from the format directories in the build.
 
-## Read next
+## Read next {#read-next}
 
 - [The axes](/framework/format-maturity/axes): the three families and what each
   axis measures.

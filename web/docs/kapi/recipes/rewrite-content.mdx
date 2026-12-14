@@ -97,15 +97,15 @@ kapi check guide.md --max-chars 500 --forbid "utilize"
 
 A rejection exits with code `3`, distinct from an operational error: read the affected blocks again and resend with fresh revisions. A change set that does not decode exits `2` before anything is read. Resending a change set that was already written writes nothing: the revisions it contains have moved, so it is rejected as stale with each block's current text. An operation whose revision still matches and whose text the block already has reports `unchanged`. The same change set can include a term or a content memory pair ([Create content](/kapi/recipes/create-content)) or a review decision ([The kapi loop](/kapi/convergence#review-the-state-record)), applied after the content; `kapi apply --schema` prints every operation.
 
-## What "faithfully" means
+## What "faithfully" means {#what-faithfully-means}
 
 Only the extracted prose changes; everything outside it (`.docx` character styles and table borders, JSON keys and non-string values, Markdown headings and fences) is reproduced byte for byte. So you can edit binary office formats (`.docx`, `.pptx`) safely; `kapi formats` marks such formats `faithful` in its Edit column.
 
-## In a project
+## In a project {#in-a-project}
 
 In a [kapi project](/kapi/get-started/first-project), `kapi inspect` and `kapi check` run against the recipe's declared content with no file argument. `inspect` names each document by its project-relative path and lists each translation among a block's `editions`, and `kapi apply` resolves those references in the same project.
 
-## Next
+## Next {#next}
 
 - [Checks](/framework/checks): rule families, profiles, scoring, and the gate exit codes.
 - [Create content](/kapi/recipes/create-content): the author → parse → check loop and the mixed change-set.

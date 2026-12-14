@@ -10,7 +10,7 @@ import { PhaseFlow, StreamDiagram } from "@neokapi/docs-shared";
 
 # M-03: Multimodal content
 
-## Summary
+## Summary {#summary}
 
 Recovering translatable content from a **non-text medium** (text rendered into
 an image, speech in an audio track, captions and on-screen text in video) is
@@ -30,7 +30,7 @@ provenance record, and the multimodal message is the provider interface's. What
 this decision adds is the escalation tier, one generic transform that implements
 it, and the plugin symmetry that makes audio and video reuse the image path.
 
-## Every medium is an adaptable asset first
+## Every medium is an adaptable asset first {#every-medium-is-an-adaptable-asset-first}
 
 Adapting a document that contains an image is not one problem, and treating
 "image" as "OCR" conflates them. The distinct modes are:
@@ -59,7 +59,7 @@ enrichment: `ocr` runs in-image text recognition, and `layout` runs ML layout
 detection when OCR runs. With `ocr` off, or with the plugin absent, an image is
 a media asset and nothing else.
 
-### Alt text
+### Alt text {#alt-text}
 
 An image's accessible text is translated as content, not as a media field. When
 an `<image>.alt.txt` sidecar sits beside the source, the reader attaches its
@@ -74,7 +74,7 @@ Modelling alt text as a linked block rather than mutating the single alt-text
 field in place is what makes it per-locale and what lets it reuse the whole
 translation stack.
 
-### Metadata
+### Metadata {#metadata}
 
 Embedded document metadata is document-level, not anchored to any run, so it
 is on the layer rather than in a run-anchored overlay. A shared helper splits
@@ -91,7 +91,7 @@ format re-applies the field, and a cross-format conversion carries the metadata
 blocks into the output document. The byte-copy image writer preserves the source
 image's original embedded metadata unchanged.
 
-### The pseudo variant
+### The pseudo variant {#the-pseudo-variant}
 
 The first image transform is the **pseudo variant**, the visual analogue of
 pseudo-translated text. On encountering an image media part, the
@@ -102,7 +102,7 @@ proof, in a build artefact or a UI, that the asset was actually swapped rather
 than passed through. It is deterministic and dependency-free, standard-library
 raster operations only.
 
-## The extraction plugins
+## The extraction plugins {#the-extraction-plugins}
 
 The ML capabilities carry native-stack weight, so they are in plugins and never
 in `kapi`, on the same reasoning as the ML segmenter
@@ -131,7 +131,7 @@ registries shaped exactly like the segment registry, so a capability is absent
 when its plugin is not installed and a browser build can register a
 WebAssembly-backed engine under the same name.
 
-### What the extractors record
+### What the extractors record {#what-the-extractors-record}
 
 Each extractor's block builder populates two things on every block it emits, and
 they are all the escalation tier needs:
@@ -147,7 +147,7 @@ A block is therefore self-describing when it is passed to the refinement tier: a
 to gate on, an anchor that identifies which slice of the source to re-read, and an
 engine for the audit trail.
 
-### Layout gives structure a third tier
+### Layout gives structure a third tier {#layout-gives-structure-a-third-tier}
 
 OCR alone produces lines with pixel geometry, which a geometric analyser turns
 into inferred structure. With layout enabled, the detector returns already-decoded
@@ -164,7 +164,7 @@ is in [E-08](../engine/e-08-document-structure-tiers.md); vision is its
 top-tier engine, and because it is format-agnostic over rasters it serves any
 format that can produce one.
 
-## Confidence-gated escalation
+## Confidence-gated escalation {#confidence-gated-escalation}
 
 A larger multimodal model may resolve handwriting, damaged scans, noisy speech
 or ambiguous on-screen text that a small specialised model cannot read. It also
@@ -202,7 +202,7 @@ its declared input modalities are checked against the slice's modality, so an
 unconfigured or incapable provider is a clear error rather than a silent
 degradation.
 
-## The media-refine transform
+## The media-refine transform {#the-media-refine-transform}
 
 One tool implements the tier, dispatched by modality behind a slicer interface:
 
@@ -244,7 +244,7 @@ the source before annotation and translation. It must reach the source raster or
 track while it still exists, so it runs inside the extraction boundary with the
 slicer holding the source reference, not as an arbitrary downstream tool.
 
-### Guards
+### Guards {#guards}
 
 The confabulation risk is identical across modalities, so the guards are too:
 
@@ -264,7 +264,7 @@ provider, model and key from the same credential path
 ([E-07](../engine/e-07-model-providers.md),
 [S-01](../surfaces/s-01-kapi-cli.md)).
 
-## Two output modes
+## Two output modes {#two-output-modes}
 
 Extraction feeds two independent adaptation modes, and one asset can use both.
 
@@ -298,7 +298,7 @@ reprocessing the source, while a missing variant falls through to the flow to
 produce a pseudo or copy fallback. The engine never synthesizes per-locale media;
 a replacement is a file a person or a connector provides.
 
-## Video is composition
+## Video is composition {#video-is-composition}
 
 <StreamDiagram
   title="video reader"
@@ -327,7 +327,7 @@ video, demuxes it in the browser into an audio track and sampled frames before
 running the same two engines. Nothing is mocked: a lab that showed a stub would
 be demonstrating the plumbing rather than the capability.
 
-## Consequences
+## Consequences {#consequences}
 
 - "Image", "audio" and "video" stay generic, adaptable formats. Recognition and
   layout are optional layers that degrade gracefully (absent plugin, or toggled
@@ -341,7 +341,7 @@ be demonstrating the plumbing rather than the capability.
   emitted as media, written per locale, pseudo-variant for proof, and an existing
   variant treated as authoritative.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): media parts, anchor facets, child layers, source provenance
 - [E-02: The format system](../engine/e-02-format-system.md): the image, audio, video and timed-text formats and their writers

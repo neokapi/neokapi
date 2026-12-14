@@ -9,7 +9,7 @@ description: Fixes for the problems that come up in normal use, from sync confli
 Each entry below is a problem that comes up in normal use, with what Bowrain
 does and what you do next.
 
-## Push and pull are out of sync
+## Push and pull are out of sync {#push-and-pull-are-out-of-sync}
 
 kapi keeps a project in step with the server the way git keeps a checkout in step
 with a remote. It compares content by hash, so a push or pull transfers only what
@@ -34,7 +34,7 @@ want to skip the content-hash comparison, because they do more work.
 
 See [the developer route](/cli/overview) for the full command set.
 
-## AI operations are blocked ("out of credits")
+## AI operations are blocked ("out of credits") {#ai-operations-are-blocked-out-of-credits}
 
 Hosted workspaces meter AI work in credits: paid plans have a monthly
 allowance, and every workspace receives a one-time grant of trial credits at
@@ -59,7 +59,7 @@ runs go to your own provider account), and a **self-hosted deployment** (which
 runs without the billing pipeline and imposes no credit limit). See
 [Security and privacy](/server/security-and-privacy#bring-your-own-ai-keys).
 
-## A connector sync failed
+## A connector sync failed {#a-connector-sync-failed}
 
 A connector reports its standing through its status: the time of the last sync,
 the count of items pending pull (changed upstream) and pending push (changed
@@ -75,7 +75,7 @@ like push and pull, it compares content and moves only what changed.
 
 See [Connectors](/server/connectors).
 
-## The desktop app cannot reach the server
+## The desktop app cannot reach the server {#the-desktop-app-cannot-reach-the-server}
 
 The Bowrain desktop app works against your server and keeps no copy of the
 content, so it needs a connection to that server.
@@ -91,7 +91,7 @@ content, so it needs a connection to that server.
 If the browser reaches the same server while the desktop app does not, check
 the server URL the app signed in to. See [The desktop app](/server/desktop-app).
 
-## Sign-in or session problems
+## Sign-in or session problems {#sign-in-or-session-problems}
 
 Access tokens are deliberately short-lived and the clients refresh them silently
 in the background, so a session that has been idle usually recovers automatically. If
@@ -109,7 +109,7 @@ sign-in fails outright:
 - **Clock skew.** Because sessions use short-lived, time-bounded tokens, a client
   whose clock is far off can fail validation. Correct the system clock.
 
-## Where to see automation run logs
+## Where to see automation run logs {#where-to-see-automation-run-logs}
 
 Automation runs are recorded per project. Each run captures its trigger, its
 steps, and the outcome of each step; each step keeps its own log lines. Open a

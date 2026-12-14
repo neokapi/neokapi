@@ -10,7 +10,7 @@ import { RoundTripDiagram } from "@neokapi/docs-shared";
 
 # M-01: Bilingual format interop
 
-## Summary
+## Summary {#summary}
 
 `kapi extract` emits a bilingual file for a translator or reviewer; `kapi merge`
 applies the returned targets to the translations of the project's sources,
@@ -51,7 +51,7 @@ turn segmentation on or off between extractions without breaking a merge.
   caption="One loop, two carriers: the native bilingual .kpz and the XLIFF/PO interop tier use the same verbs."
 />
 
-## The two verbs
+## The two verbs {#the-two-verbs}
 
 `extract` and `merge` are top-level commands rather than named flows. An
 engineer reading `kapi --help` sees them beside `run`, and their flag shapes (a
@@ -100,7 +100,7 @@ document whose source gained or lost a block is written again, the new block
 in the source's language. A collection that names no `target` is source-only and gets no file.
 With neither a project nor a workspace it reports an error rather than guessing.
 
-## The monolingual sibling
+## The monolingual sibling {#the-monolingual-sibling}
 
 `extract`/`merge` are the **bilingual** round trip: source out, target back.
 There is a parallel **monolingual** round trip on the same content model for
@@ -129,7 +129,7 @@ Folding `apply` into `merge` would contaminate the memory with monolingual
 source edits; folding `merge` into `apply` would lose the conflict policy and
 the bilingual span mapping.
 
-## Carriers
+## Carriers {#carriers}
 
 **Native: the bilingual `.kpz`.** A task-scoped profile of the `.kpz`
 container ([M-06](m-06-content-packages.md)): one source→target pair, the blocks
@@ -164,7 +164,7 @@ available as ordinary format support with their own readers and writers
 ([/formats](/formats)). They are not selectable as an extract carrier: a project
 whose sources are in one of them extracts *from* it into a carrier above.
 
-## Annotations cross the carrier
+## Annotations cross the carrier {#annotations-cross-the-carrier}
 
 A block's runs carry what the source document structurally contained; what a
 governance pass concluded about that content rides stand-off on an anchor
@@ -192,7 +192,7 @@ does not nest inside one element, which is exactly what an anchor exists to
 express. A span straddling two `<segment>` elements is the one it cannot draw,
 and that is recorded rather than half-drawn.
 
-## What a returned unit names
+## What a returned unit names {#what-a-returned-unit-names}
 
 A returned unit names its block by the id the reader assigned it: the XLIFF
 unit's `id`, the PO entry's `kapi-block` comment, the block of a `.kpz`
@@ -229,7 +229,7 @@ block when there is no overlay; when one is present, extract iterates its spans
 and calls `LookupSegment` for sentence-level leverage
 ([C-09](../context/c-09-content-memory.md)).
 
-## Extraction bookkeeping
+## Extraction bookkeeping {#extraction-bookkeeping}
 
 Each `kapi extract` run writes a manifest under
 `work/cache/extractions/<batch-id>/` in the checkout's state directory, alongside the per-source skeletons,
@@ -286,7 +286,7 @@ or PO small and friendly to a third-party tool, and keeps the memory absorb
 cheap. The project directory is already the unit of portability: `git push`
 ships it.
 
-## The memory loop
+## The memory loop {#the-memory-loop}
 
 **On extract**, kapi queries the project's content memory for every segment it
 emits:
@@ -311,7 +311,7 @@ write-back, leverage decays to zero, and making it opt-in would leave most
 projects' memories empty. Read-only memories imported into a project are never
 written to, so imported TMX stays reproducible from its source file.
 
-## Conflict policy and stale units
+## Conflict policy and stale units {#conflict-policy-and-stale-units}
 
 Merge compiles a returned file into one `set_content` per translated unit, on
 the edition of the unit's language, with the unit's `if-match` as its
@@ -364,7 +364,7 @@ paragraph) pairs by that position, so once the source gains or loses a block
 the blocks after it in that section pair with their neighbours' translations;
 a return for such a file carries every unit.
 
-## Recipe surface
+## Recipe surface {#recipe-surface}
 
 ```yaml
 defaults:
@@ -382,7 +382,7 @@ defaults:
 Unknown fields are rejected with a clear error and enum values are validated
 against the allowed set. Each section's defaults apply when it is absent.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): runs, overlays, and why segmentation does not move a block's identity
 - [F-03: Identity](../foundations/f-03-identity.md): the content hash that is the merge key

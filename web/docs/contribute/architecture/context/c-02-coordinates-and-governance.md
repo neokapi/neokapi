@@ -10,7 +10,7 @@ import { AxisLadderDiagram, TypeDiagram } from "@neokapi/docs-shared";
 
 # C-02: Coordinates and governance
 
-## Summary
+## Summary {#summary}
 
 Content is written for a **point** in the context space: where it ships and for
 whom. Two axes are **structural**. A key under `profiles:` is the **product**,
@@ -36,7 +36,7 @@ legal passage, a product name) are overlays on the content
 ([F-02](../foundations/f-02-content-model.md#span-facts)), never points.
 Governance resolves at the block's point, and its rules may target span kinds.
 
-## Context
+## Context {#context}
 
 A project is not always one voice, and a voice does not read the same
 everywhere. One repository can ship several products, and a single strings file
@@ -50,9 +50,9 @@ channels it ships on are one declaration. The axes a project names for itself
 are stated once and inherited, as `defaults.voice` is a default with a
 per-collection override.
 
-## Decision
+## Decision {#decision}
 
-### The structural axes
+### The structural axes {#the-structural-axes}
 
 ```yaml
 profiles:
@@ -89,7 +89,7 @@ scoped to a profile. Content memory and the decision record stay project-wide,
 because a recycled translation and an approval are facts about a unit wherever
 it is governed from.
 
-### Declared axes
+### Declared axes {#declared-axes}
 
 The coordinate map is open. The wire carries it as `map<string,string>`, the
 context entry's hash folds it in sorted order, and the graph writes each axis
@@ -120,7 +120,7 @@ the Diátaxis sense, with `tutorial`, `how-to`, `reference` and `explanation` as
 conventional values. Style depends on mode: hedging is wrong in a tutorial and
 right in an explanation.
 
-### Declared axes can be typed
+### Declared axes can be typed {#declared-axes-can-be-typed}
 
 An untyped axis is an open category: any slug is legal, and values match by
 equality. The top-level `axes:` block types the axes that need more, and the
@@ -141,7 +141,7 @@ values can overlap at all.
 An axis absent from `axes:` stays an open category, so recipes without the
 block load unchanged.
 
-### Resolution layers, down to the block
+### Resolution layers, down to the block {#resolution-layers-down-to-the-block}
 
 <AxisLadderDiagram
   rungs={[
@@ -225,7 +225,7 @@ document or collection and does not yet recompute a placed block's context.
 Tracked in #4251.
 :::
 
-### Three levels: point, span facts, governance
+### Three levels: point, span facts, governance {#three-levels-point-span-facts-governance}
 
 <TypeDiagram
   caption="A block sits at one or more points. Governance binds at points, and its rules may target span facts, which overlay the block's runs."
@@ -297,7 +297,7 @@ It picks spans by role or by language and resolves with the voice, so its
 scope and exceptions narrow it like any other constraint. A check of a
 translation reports each span the rule picks that the translation changed.
 
-### What governance binds
+### What governance binds {#what-governance-binds}
 
 Four kinds of governance bind at a point and resolve together:
 
@@ -378,7 +378,7 @@ project's operation log, as the voice profiles do, and the op-log projector
 folds them for a venue that holds the log and no store. A server that attaches none resolves a surface as a coordinate with no
 guidance and no allowance.
 
-### One resolver
+### One resolver {#one-resolver}
 
 `GovernancePoint` names the point and the instant: a profile named directly, a
 collection, or a project-relative path, with flags for a file's comments and
@@ -403,7 +403,7 @@ from (so an unloadable profile names the line to fix), the validity window and
 any fallback. The struct listings and the comment-claim rules are in
 [kapi.yaml project file](../../implementation/context/kapi-project-file.md#the-context-space).
 
-### Governance expires
+### Governance expires {#governance-expires}
 
 A profile bounds its governance with `valid_from` and `valid_to`, a bare date
 or an RFC3339 instant. The window is the half-open model terms and graph edges
@@ -439,7 +439,7 @@ covered, each axis compared as `axes:` types it
 ([C-11](c-11-context-operations.md)). A rule proposed from a reference page
 does not apply to a tutorial until a person widens it.
 
-### Validation at load
+### Validation at load {#validation-at-load}
 
 Every collection and item is resolved when the recipe loads, so a project that
 loaded cleanly has no channel reference left to fail. The `places:` and `axes:`
@@ -453,7 +453,7 @@ A `recipe` operation in a `kapi apply` change set edits the coordinate surface
 recipe's single-field setter, with the same refusals. A collection is addressed by name,
 because an index moves when an unrelated entry is added above it.
 
-### Runs and checks
+### Runs and checks {#runs-and-checks}
 
 A run builds its tool chain before reading content, so it resolves governance
 per file, groups the files by what they resolve to, and executes once per
@@ -467,7 +467,7 @@ point for each unit and language ([C-08](c-08-terms.md#the-terms-gate)). A
 unit where neither the bound terms nor the recipe's rules answer for its
 language counts as not governed.
 
-## Consequences
+## Consequences {#consequences}
 
 - A repository holding several products has several profiles, and a project
   states its brand once.
@@ -480,7 +480,7 @@ language counts as not governed.
 - Span facts keep the context space to places and audiences, so a quotation or
   a product name never fragments a block's point.
 
-## See also
+## See also {#see-also}
 
 - [C-01: The project model](c-01-project-model.md): the recipe these bindings
   are in.

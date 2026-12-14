@@ -8,7 +8,7 @@ keywords: [wire schema, protobuf, protojson, content model, canonical serializat
 
 # F-04: The content-model wire schema
 
-## Summary
+## Summary {#summary}
 
 The content model has exactly one canonical wire representation: the protobuf
 messages in `core/proto/content/v1/content.proto` (proto package
@@ -18,7 +18,7 @@ either imports this schema or is an explicitly-labeled **projection**: a lossy,
 purpose-built shape that is never a model contract. A guard test rejects new
 Block, Run, or Segment message definitions outside the canonical package.
 
-## Context
+## Context {#context}
 
 A content model that crosses process boundaries (plugin subprocesses, generated
 frontend types, JSON on disk) invites a second definition of itself at every
@@ -26,9 +26,9 @@ crossing. Two definitions drift, and the drift is silent: each side keeps
 compiling while the fields they disagree about quietly vanish. The remedy is a
 single definition plus a test that fails when a second one appears.
 
-## Decision
+## Decision {#decision}
 
-### The canonical schema
+### The canonical schema {#the-canonical-schema}
 
 `core/proto/content/v1/content.proto` defines the complete, symmetric message set
 for the model: `PartMessage`, `BlockMessage`, the `RunMessage` discriminated union
@@ -72,7 +72,7 @@ another key, so a host that sends it one through a step that returns the block,
 rather than through a writer that matches the locale it writes, gets the edition
 back under that key.
 
-### Canonical JSON
+### Canonical JSON {#canonical-json}
 
 The canonical JSON for the content model is **protojson of the canonical proto**,
 with the fixed options in `core/proto/content/v1/json.go` (`MarshalJSON`,
@@ -105,7 +105,7 @@ projections such as the content tree, KBF, and flow traces. The wire form nests
 the text payload as `{"text":{"text":"literal"}}`. The two are not
 interchangeable, and neither is a bug in the other.
 
-### Generated artifacts
+### Generated artifacts {#generated-artifacts}
 
 `scripts/gen-contract-types`, drift-gated by `make check-contract-types` in the
 reference-data-drift workflow, derives two artifacts from the canonical schema:
@@ -119,7 +119,7 @@ reference-data-drift workflow, derives two artifacts from the canonical schema:
   generated from the proto descriptors for non-proto consumers. The protojson
   golden files are the binding contract; the schema is a generated convenience.
 
-### Projections
+### Projections {#projections}
 
 A projection is a lossy, purpose-built serialization. It must be
 labeled as such where it is defined, and it is never the model contract:
@@ -139,7 +139,7 @@ block's durable `unit` key and `*_json` escapes around canonical payloads, and
 conversion to `protoconvert`. An envelope adds context around canonical
 payloads; it never redefines them.
 
-### Compatibility policy
+### Compatibility policy {#compatibility-policy}
 
 - Field numbers in `neokapi.content.v1` are frozen: never renumbered, never
   repurposed. Removed fields become `reserved`.
@@ -152,7 +152,7 @@ payloads; it never redefines them.
   is used on these messages, and the guard test keeps it that way by keeping the
   definitions in one place.
 
-### Enforcement
+### Enforcement {#enforcement}
 
 `core/proto/content/guard_test.go` walks every `.proto` in the repository and
 fails on any message whose name defines Block, Run, or Segment content outside the
@@ -168,7 +168,7 @@ define, each entry an envelope around canonical payloads. A second check fails w
 an allowlisted message *disappears*, so the allowlist shrinks in step with the
 code rather than accumulating stale exemptions.
 
-## Consequences
+## Consequences {#consequences}
 
 - There is one place to change the content model's serialization, and one test
   that fails when someone adds a second.
@@ -182,7 +182,7 @@ code rather than accumulating stale exemptions.
 - Consumers that need a shape the canonical schema does not carry write a labeled
   projection instead of widening the contract, which keeps the contract small.
 
-## See also
+## See also {#see-also}
 
 - [F-02: The content model](f-02-content-model.md): the types this schema serializes
 - [F-03: Identity](f-03-identity.md): the hashes the wire carries

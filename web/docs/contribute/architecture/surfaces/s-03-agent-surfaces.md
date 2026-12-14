@@ -10,7 +10,7 @@ import { CycleDiagram } from "@neokapi/docs-shared";
 
 # S-03: Agent surfaces: MCP and skills
 
-## Summary
+## Summary {#summary}
 
 An AI assistant uses kapi through two surfaces over one implementation. The
 **Agent Skill**, one short `SKILL.md` sourced at `host/skills/data/kapi/`,
@@ -28,7 +28,7 @@ agent reads a document's blocks with `read_blocks` and sends the same change
 set with `apply_edits`. A pre-review is a `decide` operation with outcome
 `prereview` in such a change set, and a review decision stays a person's.
 
-## Context
+## Context {#context}
 
 The assistant already writes the prose and the code. What it lacks is the
 project's own context (what a thing is called here, what wording is approved,
@@ -47,7 +47,7 @@ document describing every kapi command would crowd out the task. Hence a skill
 that stays small, and reference topics the assistant requests from the binary only
 when the task matches.
 
-## Decision
+## Decision {#decision}
 
 ### A skill is a directory, and its source sits beside the CLI {#a-skill-is-a-directory-and-its-source-lives-beside-the-cli}
 
@@ -122,7 +122,7 @@ Skill content is **agent-actionable only**: when to trigger, which command,
 what footgun to avoid. Architecture and implementation belong in these
 documents, not in a file an assistant loads into a live context window.
 
-### The skill is a copy, never a second tree
+### The skill is a copy, never a second tree {#the-skill-is-a-copy-never-a-second-tree}
 
 The following targets distribute copies from one source tree:
 
@@ -230,7 +230,7 @@ Four properties hold for the rules files:
   `AGENTS.md` and `CLAUDE.md` out of them; `kapi init --no-rules-files` opts a
   project out.
 
-### The MCP server introduces itself
+### The MCP server introduces itself {#the-mcp-server-introduces-itself}
 
 `initialize` carries an `instructions` string to every client, ahead of the
 tool list and whether or not the host loads a skill. It is the only text a
@@ -283,7 +283,7 @@ attempts and distinguish these outcomes from human judgments of the content.
 The [paired evaluation runner](../../implementation/repo/paired-agent-evaluation.md)
 records the model and integration configuration for each attempt.
 
-### Three hooks, and a protocol for failing open
+### Three hooks, and a protocol for failing open {#three-hooks-and-a-protocol-for-failing-open}
 
 The Claude Code plugin ships three project-scoped hooks that drive kapi rather
 than being kapi:
@@ -339,7 +339,7 @@ session outside a project noisy, which is how a guard gets uninstalled.
 
 These are the assistant-integration hooks.
 
-### The two loops the skill drives
+### The two loops the skill drives {#the-two-loops-the-skill-drives}
 
 <CycleDiagram
   steps={[
@@ -390,7 +390,7 @@ This binds the same voice and terms without reading the destination file.
 Explicit profile overrides belong to unscoped snippet checks and cannot be
 combined with `context_path`. A bound-context failure is an operation error.
 
-### `kapi apply`, the write verb for content and assets
+### `kapi apply`, the write verb for content and assets {#kapi-apply-the-write-verb-for-content-and-assets}
 
 Every deliberate, reviewed change to content or to an asset is an operation of
 a kapi.change/v1 change set, and on the command line every one lands through
@@ -452,7 +452,7 @@ person working the queue reads it beside the block. An agent's `establish`,
 is written to the decision ledger through the desktop, `kapi apply` run as a person,
 or a hosted review session.
 
-### Governance at commit
+### Governance at commit {#governance-at-commit}
 
 The change service (`core/change`) checks the editions a change set changes
 before it writes anything, through two hooks a host supplies: a commit check
@@ -512,7 +512,7 @@ carries a person's decision sends it as that person. The transport names the
 sender, and a sender of any other kind, or of none, is refused every
 operation.
 
-### Format editability is declarative
+### Format editability is declarative {#format-editability-is-declarative}
 
 A skill needs to know, before it edits, whether a format can be written back.
 [`kapi formats`](/reference/commands/formats) carries an **Edit** column, and its JSON adds `editable`,
@@ -524,7 +524,7 @@ skeleton, so an edit changes only the edited text. *Generative* gates authoring
 from scratch. All three resolve declaratively, without loading a plugin
 ([E-02](../engine/e-02-format-system.md)).
 
-### The MCP server is curated
+### The MCP server is curated {#the-mcp-server-is-curated}
 
 An MCP session binds to an explicit recipe (`kapi mcp -p project.kapi.yaml`) or
 an implicitly discovered project. An explicit path wins when discovery is
@@ -534,7 +534,7 @@ the recipe path the call resolved and resolve the file's effective profile at
 that path. CLI and MCP reports share finding, gate and execution semantics.
 Their transport and timing boundaries remain distinct.
 
-### The project is an argument of the call
+### The project is an argument of the call {#the-project-is-an-argument-of-the-call}
 
 An assistant works in more than one project, and an MCP server outlives any one
 of them. So every project-scoped tool takes an optional `project`, and the
@@ -634,7 +634,7 @@ Tests assert three curation rules:
 In project mode the set narrows further to tools whose source the recipe
 declares, and the project's first target language becomes the default.
 
-### The edit contract over MCP
+### The edit contract over MCP {#the-edit-contract-over-mcp}
 
 Three tools carry the change contract ([E-09](../engine/e-09-the-change-contract.md))
 to an agent, each over the change service the host builds for the call's
@@ -672,7 +672,7 @@ suggestion instead. An applied edit that writes the form a suggestion prefers
 adds to that suggestion's standing as an agent signal
 ([C-11](../context/c-11-context-operations.md)).
 
-### Asking a location is a resource
+### Asking a location is a resource {#asking-a-location-is-a-resource}
 
 Context retrieval is split by the shape of the question
 ([C-06](../context/c-06-retrieval.md)). Asking what a *word* means is a call with
@@ -720,7 +720,7 @@ the block holds now, and an agent's decision refused as `not_permitted`.
 The suite is in `kapi/e2e` and runs in the `Kapi CLI E2E` job on pull requests
 that change `cli/`, `host/` or `kapi/`.
 
-### The skill drives the CLI
+### The skill drives the CLI {#the-skill-drives-the-cli}
 
 The bundled skill issues shell commands and can use the CLI's full set of
 checks, credential management and project operations. MCP provides structured
@@ -730,7 +730,7 @@ The skill relies on the [exit-code contract](s-01-kapi-cli.md): a failing check
 has a distinct code from an operational error, allowing the assistant to choose
 between revising content and troubleshooting the command.
 
-## Consequences
+## Consequences {#consequences}
 
 - One source tree feeds the plugin bundle, the portable skill, the binary's
   embedded copy and the in-repo dogfood by copy, and it sits beside the CLI it
@@ -764,7 +764,7 @@ between revising content and troubleshooting the command.
   and never fail on it, so a session that records the wrong thing costs a person one
   decision rather than a bad established rule.
 
-## Related
+## Related {#related}
 
 - [S-01: The kapi CLI](s-01-kapi-cli.md): the command surface the skill drives and the exit-code contract it consumes
 - [S-04: Toolbox utilities](s-04-toolbox.md): the format-aware utilities a skill uses; `kapi apply` is the deliberate, reviewed sibling of `ksed`'s regex substitution

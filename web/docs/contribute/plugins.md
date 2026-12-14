@@ -19,7 +19,7 @@ contains the design rationale; the [Plugin model note](/contribute/implementatio
 covers the in-process side: how the Go code _inside_ a plugin
 binary wires its features into the shared `cli.App`.
 
-## The manifest
+## The manifest {#the-manifest}
 
 Every plugin's directory contains a `manifest.json` declaring its identity
 (`plugin`, `version`, `binary`, `license`, `min_kapi_version`, `group`) and the
@@ -70,7 +70,7 @@ kapi reads every manifest at startup and builds dispatch tables from them. A
 capability dispatches only if a manifest declares it; kapi never falls back to a
 name match or a `$PATH` lookup.
 
-## Discovery
+## Discovery {#discovery}
 
 Plugins are discovered structurally by location, in precedence order:
 
@@ -97,7 +97,7 @@ capability to none of them. A consolidated dispatch cache at
 `$XDG_CACHE_HOME/kapi/plugins-cache.json` skips manifest parsing when nothing
 discovery read has changed.
 
-### Which plugins kapi runs
+### Which plugins kapi runs {#which-plugins-kapi-runs}
 
 A plugin is an executable kapi runs as you, so kapi loads one only when no
 other user can replace it. For the binary, the plugin's directory and the root
@@ -126,7 +126,7 @@ The check does not cover:
   kapi does not do that, so on Windows the check rejects nothing;
 - a change between the check and the moment the binary starts.
 
-## Three transport modes
+## Three transport modes {#three-transport-modes}
 
 A plugin declares one or more capability sections; kapi picks the transport per
 capability type.
@@ -156,7 +156,7 @@ The host-side runtime (discovery, dispatch, the daemon pool, the registry
 client, and signature verification) is in
 [`host/pluginhost/`](https://github.com/neokapi/neokapi/tree/main/host/pluginhost).
 
-## Declaring a plugin dependency
+## Declaring a plugin dependency {#declaring-a-plugin-dependency}
 
 A `kapi.yaml` recipe declares the plugins it needs as a map of name → semver
 constraint:
@@ -187,7 +187,7 @@ recipe's binding to a remote convergence venue. kapi reads `url:` and
 block by the flag rather than by the key's name. See
 [E-05](/contribute/architecture/engine/e-05-plugin-system#the-venue-extension).
 
-## Lifecycle commands
+## Lifecycle commands {#lifecycle-commands}
 
 ```bash
 kapi plugin list                       # show installed plugins
@@ -209,7 +209,7 @@ OIDC; install verifies the SHA-256 and the signing certificate against the
 registry-pinned identity before unpacking. Installing an unsigned plugin fails
 without `--unsafe`.
 
-## Standard plugins
+## Standard plugins {#standard-plugins}
 
 - **A platform plugin**: cloud-server sync (`push` / `pull` / `auth`),
   distributed separately on its own license terms. It demonstrates how a
@@ -242,7 +242,7 @@ A minimal Go reference plugin in
 [`examples/plugins/hello/`](https://github.com/neokapi/neokapi/tree/main/examples/plugins/hello)
 covers Mode A + B with no third-party dependencies.
 
-## Retiring a plugin
+## Retiring a plugin {#retiring-a-plugin}
 
 kapi marks a superseded plugin **retired**. `kapi-llm` is one: the built-in
 Ollama provider does its work. An installed binary can still sit on disk, and
@@ -267,7 +267,7 @@ removes retired user installs after confirmation (`--yes`, `--dry-run`), prints
 the OS command for system (Homebrew) installs, and leaves those installs,
 downloaded model caches and configuration alone.
 
-## Related
+## Related {#related}
 
 - [E-05: Plugin System](/contribute/architecture/engine/e-05-plugin-system): full design rationale and the registry/signing model
 - [Plugin model note](/contribute/implementation/engine/plugin-model): the in-process registry contract a plugin binary uses to wire features into `cli.App`

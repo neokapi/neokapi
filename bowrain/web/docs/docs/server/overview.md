@@ -12,7 +12,7 @@ code repositories and developers' checkouts. It checks and drafts that content
 against the context that applies at each point, and serves the profiles, terms and
 content memory to people and AI tools, with full version history.
 
-## What the server adds
+## What the server adds {#what-the-server-adds}
 
 Beyond a single source system or a single local checkout, the server adds:
 
@@ -30,7 +30,7 @@ Beyond a single source system or a single local checkout, the server adds:
   viewer) across multiple workspaces, with grants bound to a language or a
   point
 
-## Workspaces
+## Workspaces {#workspaces}
 
 Each workspace is an isolated environment with its own projects, members,
 profiles, terms and content memory. One Bowrain Server can host any number of
@@ -41,7 +41,7 @@ workspaces. For example:
 | `acme` | Website, Mobile App | alice, bob, carol |
 | `contoso` | Documentation | dave, eve |
 
-## When to run a server
+## When to run a server {#when-to-run-a-server}
 
 Deploy Bowrain Server when more than one checkout needs the same context graph:
 
@@ -53,13 +53,13 @@ For one person working on files in one checkout, the
 [kapi toolchain](/getting-started/kapi-vs-bowrain) stores the same graph with no
 server.
 
-## Deployment
+## Deployment {#deployment}
 
 See [Installation](/server/installation) for Docker and native binary setup, and
 [Self-Hosting](/server/self-hosting) for production configuration with TLS,
 persistent storage, and backups.
 
-## Next Steps
+## Next Steps {#next-steps}
 
 - [Installation](/server/installation)
 - [Configuration](/server/configuration)

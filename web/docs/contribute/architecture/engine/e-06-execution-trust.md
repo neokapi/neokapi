@@ -8,7 +8,7 @@ keywords: [neokapi, architecture decision, execution trust, exec class, external
 
 # E-06: Execution trust
 
-## Summary
+## Summary {#summary}
 
 Two built-in tools exist to run code a *file* chooses: `external-command` spawns
 a subprocess from its own config, and `script` evaluates recipe-supplied
@@ -34,9 +34,9 @@ would run it: `kapi apply` prompts once per formatter configuration and records 
 Comment edits run through `kapi apply` alone, so the MCP surface starts no
 formatter.
 
-## Context
+## Context {#context}
 
-### Discovery makes a recipe an ambient input
+### Discovery makes a recipe an ambient input {#discovery-makes-a-recipe-an-ambient-input}
 
 `core/project.ResolveLayout` finds a project by walking up from the working
 directory, the way `git` finds a repository. This is the right behaviour for a
@@ -54,7 +54,7 @@ This is the `npm postinstall` threat model. What distinguishes that model is
 that running the code was never surfaced as a decision; build tooling runs code
 constantly.
 
-### The same classification, applied on every surface
+### The same classification, applied on every surface {#the-same-classification-applied-on-every-surface}
 
 Two surfaces reject exec-class tools outright, because neither has a user to prompt:
 
@@ -70,9 +70,9 @@ Two surfaces reject exec-class tools outright, because neither has a user to pro
 The recipe arm is the one case where the answer legitimately varies, so it is the
 one arm that prompts.
 
-## Decision
+## Decision {#decision}
 
-### A sticky, per-project decision, keyed to what was approved
+### A sticky, per-project decision, keyed to what was approved {#a-sticky-per-project-decision-keyed-to-what-was-approved}
 
 The gate is in `host.LoadProjectInteractive`, the wrapper every project-aware
 command already routes through, so every command inherits it at once.
@@ -151,7 +151,7 @@ The stored record answers *what was approved*, not *which project was trusted*:
 Declines are recorded too. A declined recipe prints how to answer again,
 so a person is never prompted repeatedly for an answer they have already given.
 
-### A recipe's commands run from the project root
+### A recipe's commands run from the project root {#a-recipes-commands-run-from-the-project-root}
 
 A recipe is found by walking up from wherever the person stands, so a
 command that ran in the invoking directory would mean a different
@@ -168,7 +168,7 @@ directory. A project's formatter already follows the same rule: it runs in
 the directory of the configuration file that selects it, with its executable
 resolved to an absolute path.
 
-### `kapi trust` is the record's front door
+### `kapi trust` is the record's front door {#kapi-trust-is-the-records-front-door}
 
 The record is read and changed through one command family, in `host/exectrustadmin.go`
 with a cobra shell in `cli/trust.go`. Exec is the only trust decision kapi
@@ -188,7 +188,7 @@ installs has not. The environment grant stays process-scoped: `show` reports
 it, and neither `allow` nor the gate records it. `list` and `show` take
 `--out json`.
 
-### `--yes` does not grant execution trust
+### `--yes` does not grant execution trust {#--yes-does-not-grant-execution-trust}
 
 `--yes` means *"do not stop for prompts I would obviously accept"*, and it is
 already passed by every unattended script that enables plugin auto-install. Reusing
@@ -208,7 +208,7 @@ With no terminal and no opt-in, kapi **stops**, and prints the recipe, the sites
 and the ways to answer: `kapi trust allow` from a terminal, or the opt-in.
 Assuming yes when no person can be prompted would make the gate a formality.
 
-### Refusal is enforced at load and under tool construction
+### Refusal is enforced at load and under tool construction {#refusal-is-enforced-at-load-and-under-tool-construction}
 
 The prompt is the user experience; it is not the enforcement point. A handful of
 internal paths load a recipe directly rather than through
@@ -223,7 +223,7 @@ record instead, so a project already approved keeps working on those paths.
 `kapi exec <tool>` is untouched. It builds from the registry with an argv the
 user typed, which is the user's own intent rather than a file's.
 
-### A project's formatter is an exec site at the edit that runs it
+### A project's formatter is an exec site at the edit that runs it {#a-projects-formatter-is-an-exec-site-at-the-edit-that-runs-it}
 
 A comment edit in a language a plugin writes is held to the formatter the edited
 file's project configures ([E-02](e-02-format-system.md)). That formatter runs
@@ -262,7 +262,7 @@ comment, so its row in the table above holds for formatters too: an agent that
 may write files can write the configuration a formatter loads, and nobody is
 present to ask. A decision is recorded only by answering that prompt.
 
-## Consequences
+## Consequences {#consequences}
 
 - **No recipe in this repository arms an exec-class tool.** No recipe here, no
   sample, and no example names one. A comment edit in this repository's own
@@ -284,7 +284,7 @@ present to ask. A decision is recorded only by answering that prompt.
   an error. `kapi trust revoke` withdraws a decision, and the file is plain
   JSON for a person reading it.
 
-## Related
+## Related {#related}
 
 - [E-03: The tool system](e-03-tool-system.md): `external-command` and `script` as ordinary tools
 - [E-02: The format system](e-02-format-system.md): the `exec` format that reads by shelling out, and the project formatter a comment edit runs under execution trust

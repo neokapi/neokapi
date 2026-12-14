@@ -13,7 +13,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 The mode determines how translated text is delivered to the browser. Runtime mode ships one bundle and fetches a dict for the active locale, and inline mode builds one bundle per locale with the translated text already in it. Pick the one that matches how you deploy.
 
-## Runtime mode
+## Runtime mode {#runtime-mode}
 
 ```ts
 neokapi({ mode: "runtime" });
@@ -44,14 +44,14 @@ Every translatable JSX site gets rewritten to a `__t(hash, fallback, params)` ca
 
 The runtime is ~2 kB gzipped; it holds the active dict and a subscriber set. When `loadTranslations(locale, url)` resolves, every subscribed component re-renders.
 
-### When runtime mode fits
+### When runtime mode fits {#when-runtime-mode-fits}
 
 - You ship a single JS bundle to a CDN and flip locales based on user preference.
 - You want to add new locales without re-deploying your JS.
 - You have more than a handful of locales; the per-locale JSON is a small download compared to your JS bundle.
 - You want to switch locale in the page (language picker, A/B).
 
-### Load once, subscribe to changes
+### Load once, subscribe to changes {#load-once-subscribe-to-changes}
 
 ```tsx
 import { loadTranslations, setTranslations, useNeokapi } from "@neokapi/i18n-react/runtime";
@@ -89,7 +89,7 @@ ReactDOM.createRoot(root).render(
 
 A remount discards the component state below it. That is usually fine on a locale switch and usually wrong in the middle of a form. `useNeokapi()` re-renders only the components that subscribe, and `NeokapiProvider` re-renders every component in the tree.
 
-### Fallback chain
+### Fallback chain {#fallback-chain}
 
 `loadTranslations` takes a list of URLs as well as a single one. The list is a fallback chain: fallbacks first, primary last:
 
@@ -101,7 +101,7 @@ Everything merges into one dict, with later entries overriding earlier ones, so 
 
 `loadTranslations` and `setTranslations` also set `<html lang>` and `<html dir>` to the new locale, which screen readers, fonts, hyphenation and RTL layout depend on. Opt out with `{ syncDocumentLocale: false }` if your app owns those attributes. Details: [Configuration → HTML `lang` and `dir`](./configuration#html-lang-and-dir-attributes).
 
-### Lazy loading per route (code splitting)
+### Lazy loading per route (code splitting) {#lazy-loading-per-route-code-splitting}
 
 In a larger app, one catalog per locale means the user downloads every string, including those for routes they never visit. The plugin and the runtime can split translations along the same lines the bundler splits code:
 
@@ -143,7 +143,7 @@ A missing hash renders the source text baked into its `__t` / `__tx` call at bui
 
 With `merge: true`, `setTranslations` and `loadTranslations` merge the incoming entries into the existing dict instead of replacing it. `loadTranslationChunk` uses this internally. Switching locale without `merge` drops any in-flight chunk loads for the previous locale, so their payloads can't overwrite entries in the new dict.
 
-### Runtime pseudo-translation
+### Runtime pseudo-translation {#runtime-pseudo-translation}
 
 Runtime mode can pseudo-translate **on the fly**, with no build step and no catalog. Use it during development to check layout and to see which strings pass through translation:
 
@@ -200,7 +200,7 @@ setStringTransform((text, context) => {
 });
 ```
 
-## Inline mode
+## Inline mode {#inline-mode}
 
 ```ts
 neokapi({
@@ -241,7 +241,7 @@ Rich text is rebuilt as JSX, so a translator is free to move the link, and the m
 <p>Lies zuerst die <a href="/docs">Dokumentation</a>.</p>
 ```
 
-### The ICU exception
+### The ICU exception {#the-icu-exception}
 
 Inline mode is zero-runtime with one documented exception: **`<Plural>`, `<Select>`, and any string a translator gave an ICU format to keep a runtime call.**
 
@@ -249,14 +249,14 @@ A plural's pivot (the count) is known only when the component renders, so no bui
 
 If you have no plurals and no ICU formats, inline mode ships nothing. If you have one, you ship the resolver. Either way the output is valid JSX, and the string renders in the target language.
 
-### When inline mode fits
+### When inline mode fits {#when-inline-mode-fits}
 
 - You ship per-locale builds (`www-fr.example.com`, `www-de.example.com`).
 - You care about first-paint bundle size: no runtime, no dict fetch.
 - You have SSR / SSG and want pre-rendered HTML in the target locale.
 - Your locale set is small and rarely changes.
 
-### Typical inline setup
+### Typical inline setup {#typical-inline-setup}
 
 ```bash
 # Build one app per locale in CI
@@ -281,7 +281,7 @@ export default defineConfig({
 
 `strict: "error"` turns missing translations into a build error: nothing untranslated ships. For a market-by-market rollout, keep `strict: "warn"` (the default) during development and switch to `"error"` for the release build.
 
-### Build-time fallback chain
+### Build-time fallback chain {#build-time-fallback-chain}
 
 Inline mode has its own fallback chain, resolved at build rather than at load (the runtime-mode equivalent is [`loadTranslations` with a URL list](#fallback-chain)). When a translation is missing in the primary locale, it consults fallback locales before giving up:
 
@@ -295,7 +295,7 @@ neokapi({
 
 For the Austrian-German build, a missing `de-AT` entry falls back to `de`, then to `en`, then to the source text.
 
-## Hybrid: inline core, runtime optional locales
+## Hybrid: inline core, runtime optional locales {#hybrid-inline-core-runtime-optional-locales}
 
 A common pattern is to inline the primary locale at build time (so the default market loads instantly) and make secondary locales available via the runtime dict:
 
@@ -309,7 +309,7 @@ neokapi({ mode: "inline", locale: "en" });
 
 A single build uses one mode, and you choose the mode per deploy.
 
-## Mode comparison
+## Mode comparison {#mode-comparison}
 
 |                         | runtime                     | inline                                       |
 | ----------------------- | --------------------------- | -------------------------------------------- |
@@ -322,14 +322,14 @@ A single build uses one mode, and you choose the mode per deploy.
 
 A translation that is present but unsound counts as missing too: `neokapi-i18n compile` leaves out any target that does not carry every placeholder its source has, so in runtime mode that entry falls back to source text until the next translation pass repairs it.
 
-## What doesn't change between modes
+## What doesn't change between modes {#what-doesnt-change-between-modes}
 
 - The extractor (`neokapi-i18n extract`) produces the same `.kbf.json` regardless of mode.
 - Hashes are mode-independent.
 - `<Plural>` / `<Select>` / `t()` all work the same in authoring.
 - Unmapped-component warnings fire identically.
 
-## Related
+## Related {#related}
 
 - [Translating with kapi](./translating-with-kapi): AI translation, pseudo-translation, round-trip checks.
 - [Configuration](./configuration): componentMap, rules, Storybook, custom warning routing.

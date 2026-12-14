@@ -20,7 +20,7 @@ control.
 Tactical detail (SQL schemas, wire formats, algorithm pseudocode) is separated
 into [Implementation Notes](/contribute/implementation/index).
 
-## How the corpus is organized
+## How the corpus is organized {#how-the-corpus-is-organized}
 
 Six series, by concern. A decision's identifier is its series letter and its
 position within the series, and it does not change when a neighbour is added or
@@ -39,7 +39,7 @@ Each series is a directory, and its decisions sort by `sidebar_position` within
 it. The sidebar is generated from the directory, so adding a decision means adding a
 file.
 
-## F: Foundations
+## F: Foundations {#f-foundations}
 
 | AD | Title | Scope |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ file.
 | [F-03](foundations/f-03-identity.md) | Identity | short ids, the durable content key, occurrences |
 | [F-04](foundations/f-04-wire-schema.md) | The content-model wire schema | the canonical proto, `protoconvert`, frozen field numbers, the drift guard |
 
-## E: Engine
+## E: Engine {#e-engine}
 
 | AD | Title | Scope |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ file.
 | [E-08](engine/e-08-document-structure-tiers.md) | Document structure tiers | tagged structure versus geometric reconstruction, the native and browser readers |
 | [E-09](engine/e-09-the-change-contract.md) | The change contract | the change set, revisions and preconditions, the change service, homes and the file home, the commit hooks |
 
-## C: Context
+## C: Context {#c-context}
 
 | AD | Title | Scope |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ file.
 | [C-12](context/c-12-places.md) | Places | the gazetteer a geo axis reads, declared places, containment and overlap, the map's outlines |
 | [C-13](context/c-13-surface-profiles.md) | Surface profiles | rendering environments and their guidance per slot kind, the strength of guidance against hard slot limits, the allowance |
 
-## S: Surfaces
+## S: Surfaces {#s-surfaces}
 
 | AD | Title | Scope |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ file.
 | [S-05](surfaces/s-05-i18n-runtime.md) | The i18n runtime for React | the runtime, build-time extraction, re-attach, in-context review |
 | [S-06](surfaces/s-06-visual-editor.md) | The visual editor data model | the render projection, the shared preview kit, the edit round-trip |
 
-## M: Multilingual
+## M: Multilingual {#m-multilingual}
 
 | AD | Title | Scope |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ file.
 | [M-06](multilingual/m-06-content-packages.md) | Content packages | the block bundle and the project parcel |
 | [M-07](multilingual/m-07-metadata-i18n.md) | Metadata in other languages | tool, format and plugin metadata, compiled catalogs |
 
-## A: Assurance
+## A: Assurance {#a-assurance}
 
 | AD | Title | Scope |
 | --- | --- | --- |

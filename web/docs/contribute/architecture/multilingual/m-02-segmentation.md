@@ -10,7 +10,7 @@ import { StreamDiagram, PipelineDiagram } from "@neokapi/docs-shared";
 
 # M-02: Segmentation
 
-## Summary
+## Summary {#summary}
 
 Segmentation makes prior translations reusable, and lets translation and checks
 operate on a unit small enough to be right about. In neokapi it is a **run-anchored stand-off overlay**. The
@@ -26,7 +26,7 @@ daemon transport. An engine that is not linked into a given binary is absent
 from the registry, and selecting it reports an actionable error rather than
 failing a build.
 
-## A segment is an overlay
+## A segment is an overlay {#a-segment-is-an-overlay}
 
 A block's content is a flat `[]Run` per locale
 ([F-02](../foundations/f-02-content-model.md)). Every interpretation *of* that
@@ -72,7 +72,7 @@ so every boundary anchors to the canonical runs that translation and the content
 memory will also see. When a later transform does rewrite the source, the
 applier rebases the boundaries onto the new runs.
 
-## The engine registry
+## The engine registry {#the-engine-registry}
 
 An engine registers an `EngineDescriptor` under a short name. The descriptor is
 self-describing: an identity and ordering for the engine selector, the engine's
@@ -96,7 +96,7 @@ repeat scan.
 Building an engine that no linked package registered returns
 `ErrEngineUnavailable`, listing the names that are available.
 
-## The engines
+## The engines {#the-engines}
 
 | Engine | Boundaries from | Requires | Layer |
 | --- | --- | --- | --- |
@@ -106,7 +106,7 @@ Building an engine that no linked package registered returns
 | `llm` | a model asked to chunk semantically | a configured model provider | `llm-chunk` |
 | plugin-declared | whatever the plugin implements | the plugin installed | sentence |
 
-### SRX, the default
+### SRX, the default {#srx-the-default}
 
 SRX (Segmentation Rules eXchange) is the standard rule format: an ordered list
 of break and no-break rules, scoped by language. neokapi ships a pure-Go SRX 2.0
@@ -138,7 +138,7 @@ An explicit ruleset path overrides the adaptive default in either mode. One file
 serves both sides, because SRX rules are keyed by language: the same ruleset
 supplies the source rules and, when target segmentation is on, the target rules.
 
-### The Unicode baseline
+### The Unicode baseline {#the-unicode-baseline}
 
 `uax29` is the bare Unicode default sentence boundaries with no exception rules.
 Natively it is ICU over cgo; in the browser the same name is registered by a
@@ -146,14 +146,14 @@ bridge to ICU4X running as a companion WebAssembly module, so `engine: uax29`
 selects the same concept in both places. `intl` is the browser-only alternative
 that calls the platform's own `Intl.Segmenter` and downloads nothing.
 
-### The chunker
+### The chunker {#the-chunker}
 
 `llm` calls a configured model to chunk semantically and produces the
 `llm-chunk` layer rather than the sentence layer, so a coarser interpretation
 for long-form prose can sit beside the sentence segmentation instead of
 replacing it.
 
-## Selecting an engine
+## Selecting an engine {#selecting-an-engine}
 
 <PipelineDiagram
   stages={[
@@ -203,7 +203,7 @@ For a quick file-free tweak the tool also accepts an inline list of break and
 no-break regex pairs; an inline list overrides the engine selection. Beyond a
 rule or two, a real SRX file is the portable form.
 
-## A plugin-declared engine
+## A plugin-declared engine {#a-plugin-declared-engine}
 
 A plugin declares its segmenters in `capabilities.segmenters` in its manifest:
 a name, a display name and description for the engine selector, an ordering, and
@@ -226,7 +226,7 @@ are never emitted. Rune offsets rather than bytes, because that is the unit the
 overlay projection works in and the one a non-Go implementation is least likely
 to get wrong.
 
-### The SaT segmenter
+### The SaT segmenter {#the-sat-segmenter}
 
 `kapi-sat` is the reference implementation: it runs the
 [SaT / wtpsplit](https://github.com/segment-any-text/wtpsplit) *Segment any
@@ -272,7 +272,7 @@ self-check that `kapi plugin doctor` runs: it constructs the engine and lists
 the models it supports, so "installed but no working ONNX backend" is a
 diagnosable state rather than a mystery at the first segment.
 
-## Consequences
+## Consequences {#consequences}
 
 - The portable `kapi` binary stays pure-Go, small and cross-compilable. Every
   heavy engine is a separately built, separately installed plugin, and selecting
@@ -284,7 +284,7 @@ diagnosable state rather than a mystery at the first segment.
   Integrators warm the model with an explicit segment run or surface the
   plugin's progress output.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): overlays, spans, and run ranges
 - [F-03: Identity](../foundations/f-03-identity.md): why a segmentation toggle does not move a block's hash

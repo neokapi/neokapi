@@ -11,7 +11,7 @@ A flow is a YAML file that lists the tools a run applies, in order. You write it
 as a list of steps, and kapi compiles the steps into a graph of tool nodes and
 edges for execution.
 
-## Steps format
+## Steps format {#steps-format}
 
 A flow is a list of sequential steps. Each step references a tool by name and optionally provides configuration:
 
@@ -29,7 +29,7 @@ The run supplies the target locale to every step
 run` / `kapi up`), so one flow serves every locale; a `target_locale` written
 into a step's config is outranked by the run's language.
 
-### Source and sink
+### Source and sink {#source-and-sink}
 
 A flow contains only its steps. Where content enters and leaves is set by
 **bindings** that the run resolves: a file, the project store, a `.kpz`
@@ -48,7 +48,7 @@ At the CLI the binding comes from `-i` / `-o` (a plain path is detected, a
 `kapi run <flow> --explain` shows the resolved `source → sink`. See
 [E-04: Flow I/O Binding](architecture/engine/e-04-flows-and-io-binding).
 
-### Step labels
+### Step labels {#step-labels}
 
 Add a `label` for readability in the UI graph view:
 
@@ -60,7 +60,7 @@ steps:
       expansion_percent: 30
 ```
 
-## Sequential steps
+## Sequential steps {#sequential-steps}
 
 Steps execute in order. The output channel of one tool feeds into the input channel of the next:
 
@@ -82,7 +82,7 @@ steps:
 
 This creates a three-step pipeline: create the target, clean up placeholder text, then run quality checks.
 
-## Steps run in order
+## Steps run in order {#steps-run-in-order}
 
 A flow runs its steps as one ordered chain: each tool reads the Parts the step
 before it emitted. To run several checks, list them one after another:
@@ -110,7 +110,7 @@ processing, described in
 The steps parser also accepts a `parallel:` block, but no runner executes one:
 `kapi run` stops with an error before processing a flow that contains it.
 
-## Transformers
+## Transformers {#transformers}
 
 Tools that rewrite the source (redaction, whitespace/markup normalization, a
 source-mutating `script`) are ordinary steps in the same ordered list as
@@ -149,7 +149,7 @@ load with a migration error directing you to list the transformers as ordered
 steps. See the [tool-system AD](/contribute/architecture/engine/e-03-tool-system) for
 the immutability model and the producer/applier split.
 
-## How steps compile to the graph
+## How steps compile to the graph {#how-steps-compile-to-the-graph}
 
 The `StepsToGraph()` function transforms a `StepsSpec` into `FlowNode` and `FlowEdge` slices:
 
@@ -161,9 +161,9 @@ bindings ([E-04](architecture/engine/e-04-flows-and-io-binding)).
 
 The host builds the ordered tool chain from the steps, and the `Executor` runs it: each tool becomes a goroutine connected to the next by a buffered channel.
 
-## Example flows
+## Example flows {#example-flows}
 
-### Translation pipeline
+### Translation pipeline {#translation-pipeline}
 
 A typical translation flow with content-memory leverage, AI translation for new blocks, and quality checks:
 
@@ -194,7 +194,7 @@ kapi run my-translate -i input.xliff --target-lang fr
 kapi run my-translate -i input.xliff --target-lang de
 ```
 
-### Checks after pseudo-translation
+### Checks after pseudo-translation {#checks-after-pseudo-translation}
 
 Run analysis tools over pseudo-translated output:
 
@@ -215,7 +215,7 @@ steps:
 kapi run pseudo-checks -i input.json --target-lang qps
 ```
 
-### Script filtering
+### Script filtering {#script-filtering}
 
 Use the JavaScript script step to filter or transform parts programmatically:
 
@@ -235,9 +235,9 @@ steps:
   - tool: pseudo-translate
 ```
 
-## Running flows
+## Running flows {#running-flows}
 
-### From the CLI
+### From the CLI {#from-the-cli}
 
 ```bash
 # Run a built-in composed flow
@@ -272,7 +272,7 @@ rather than the recipe's target). In a project, `kapi run` without `-o` writes
 no file, so it prints nothing. See
 [E-09: The change contract](architecture/engine/e-09-the-change-contract#flows).
 
-### Programmatically
+### Programmatically {#programmatically}
 
 An ad-hoc programmatic run has no `--target-lang` to inherit, so the locale is
 passed in each step's config:
@@ -295,7 +295,7 @@ nodes, edges, err := flow.StepsToGraph(spec)
 // Build and execute with Executor...
 ```
 
-## Related
+## Related {#related}
 
 - [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): building the tools a flow names.
 - [JavaScript Script Step](/contribute/script-step): the JavaScript step used in the filtering example.

@@ -14,7 +14,7 @@ import { PendingMedia, GatedLoopDiagram, ThemedImage } from "@neokapi/docs-share
 
 **Goal:** take translations past the highest rung a machine can set. [`kapi up`](/kapi/recipes/translate-content) produces: it brings every block to *translated* and leaves the rest for review. A person approves it; an assistant can pre-review first, leaving a score and its reasons for the person to read. Each review is recorded in the project's store, bound to the revision of the exact translation it approves and of the source it approves it for, so editing either side drops the approval. The model is [the kapi loop](/kapi/convergence); the store is [the project store](/kapi/project-store).
 
-## Settle the source first
+## Settle the source first {#settle-the-source-first}
 
 The loop has a gate before the target work: `kapi up` **settles your source and stops there until the source passes its bar**, so a source that is unchecked, off-brand or empty is not translated into every language and then redone when you fix it. A block whose source has not settled is *held*: kapi produces no translations for it, spends no AI on it, and reports it.
 
@@ -65,7 +65,7 @@ defaults:
   translate_after: none      # opt out: translate every block, settled or not
 ```
 
-## Review the translations
+## Review the translations {#review-the-translations}
 
 Approving translations is the person's half of the loop. Work the queue in Kapi
 Desktop, through your assistant, or on the command line.
@@ -155,7 +155,7 @@ Piping works at scale: `kapi inspect --jsonl` through your own filter into `kapi
 This recipe's worklist is in your checkout and its decisions in the project's own store: one reviewer, one working copy at a time. When several reviewers (or a reviewer alongside an agent) need one shared queue, with assignments, live presence and per-block history, that is what connecting the project to a Bowrain server adds. See the [Bowrain documentation](https://bowrain.cloud/docs/).
 :::
 
-## Next
+## Next {#next}
 
 - [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): the `established` thresholds this state satisfies.
 - [The kapi loop](/kapi/convergence): produce / promote / release, kept separate.

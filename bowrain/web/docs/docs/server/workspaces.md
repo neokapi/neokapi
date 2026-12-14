@@ -10,9 +10,9 @@ import { ThemedImage } from "@neokapi/docs-shared";
 
 A workspace is the top-level organizational unit in Bowrain. It groups projects, members, terms, and content memory together, similar to a GitHub organization or Slack workspace. Every project belongs to exactly one workspace.
 
-## Concepts
+## Concepts {#concepts}
 
-### Workspace contents
+### Workspace contents {#workspace-contents}
 
 A workspace contains:
 
@@ -21,7 +21,7 @@ A workspace contains:
 - **Connectors**: configured content sources shared across projects
 - **Settings**: workspace-level configuration
 
-### Roles
+### Roles {#roles}
 
 Each workspace member has a role that determines their permissions:
 
@@ -32,7 +32,7 @@ Each workspace member has a role that determines their permissions:
 | **Member** | Regular team member     | Create and edit projects, push and pull content |
 | **Viewer** | Read-only access        | View projects and their content                |
 
-### Before you connect
+### Before you connect {#before-you-connect}
 
 Until the desktop app is connected to a Bowrain server, its workspace rail shows
 a single placeholder "Personal" workspace. To work on local-file projects, use
@@ -40,21 +40,21 @@ a single placeholder "Personal" workspace. To work on local-file projects, use
 have been invited to appear in the rail, and the desktop app opens their
 server-hosted projects.
 
-## Managing workspaces
+## Managing workspaces {#managing-workspaces}
 
-### Switching workspaces
+### Switching workspaces {#switching-workspaces}
 
 The workspace rail on the left side of the web and desktop apps shows all workspaces you belong to. Click a workspace to switch to it.
 
-### Creating a workspace
+### Creating a workspace {#creating-a-workspace}
 
 Click the "+" button at the bottom of the workspace rail, or go to **Settings > Create Workspace**.
 
-### Inviting members
+### Inviting members {#inviting-members}
 
 Go to **Workspace Settings > Members > Invite**. Enter the email address and choose a role. The invitation is sent by email; the recipient creates an account if they do not already have one.
 
-### Workspace settings
+### Workspace settings {#workspace-settings}
 
 Open workspace settings from the navigation panel in the web or desktop app. You can update the workspace name, slug and description, and manage member roles.
 
@@ -66,7 +66,7 @@ Open workspace settings from the navigation panel in the web or desktop app. You
   }}
 />
 
-## Next Steps
+## Next Steps {#next-steps}
 
 - [Installation](/server/installation)
 - [Self-Hosting](/server/self-hosting)

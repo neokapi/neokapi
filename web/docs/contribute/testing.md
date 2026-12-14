@@ -12,7 +12,7 @@ format's roundtrip test is the bar it must pass. Copy the patterns below for a
 new test, pick the build tag that matches its scope, and add a gate conformance
 case when you change what `kapi check` reports.
 
-## Principles
+## Principles {#principles}
 
 1. **Every format and tool has tests.** No format reader/writer or tool ships without tests.
 2. **Roundtrip is the gold standard.** For formats: read, write, compare with original.
@@ -21,7 +21,7 @@ case when you change what `kapi check` reports.
 5. **Test at the interface boundary.** Test against `DataFormatReader`/`Tool` interfaces, not internals.
 6. **Deterministic AI tests.** AI tools use mock providers in CI; real providers in manual integration tests.
 
-## Test Structure
+## Test Structure {#test-structure}
 
 ```
 neokapi/
@@ -50,9 +50,9 @@ neokapi/
     └── helpers.go                   # Common test helpers (RawDocFrom*, CollectParts/Blocks, PartsToChannel)
 ```
 
-## Test Patterns
+## Test Patterns {#test-patterns}
 
-### Roundtrip Test
+### Roundtrip Test {#roundtrip-test}
 
 The most important test for any format:
 
@@ -90,7 +90,7 @@ func TestRoundTrip(t *testing.T) {
 }
 ```
 
-### Extraction Test
+### Extraction Test {#extraction-test}
 
 Verify specific Blocks are extracted with correct content:
 
@@ -111,7 +111,7 @@ func TestExtraction(t *testing.T) {
 }
 ```
 
-### Flow Execution Test
+### Flow Execution Test {#flow-execution-test}
 
 Build a tool by embedding `tool.BaseTool` and setting handler fields, assemble a
 flow with the `flow.NewFlow(...).AddTool(...).Build()` builder (which returns
@@ -145,7 +145,7 @@ func TestFlowExecution(t *testing.T) {
 }
 ```
 
-## Running Tests
+## Running Tests {#running-tests}
 
 ```bash
 make test               # All tests
@@ -184,7 +184,7 @@ credential is supplied explicitly, for example through an environment variable
 the test names. Without it, such a test calls `t.Skip` and prints the variable
 it needs.
 
-## Test Tags
+## Test Tags {#test-tags}
 
 | Tag           | Purpose                                  | Command                                    |
 | ------------- | ---------------------------------------- | ------------------------------------------ |
@@ -198,7 +198,7 @@ separate suite in the [okapi-bridge repository](https://github.com/neokapi/okapi
 (`parity/`). It compiles against a released neokapi module and runs on a
 schedule there; see [A-02](/contribute/architecture/assurance/a-02-parity).
 
-## Gate Conformance Suite
+## Gate Conformance Suite {#gate-conformance-suite}
 
 The gate conformance suite checks the built `kapi` binary against what the gate
 claims. Each case states which findings `kapi check` reports and which it
@@ -279,12 +279,12 @@ remove. Never mark an expectation as skipped instead.
 The fixtures contain banned words on purpose. The repository's own `kapi.yaml`
 excludes `**/testdata/**`, so `kapi check` on the repository never reads them.
 
-## CI
+## CI {#ci}
 
 GitHub Actions runs the tests on every push and pull request
 (`.github/workflows/ci.yml`).
 
-## Related
+## Related {#related}
 
 - [A-01: Testing and documentation](/contribute/architecture/assurance/a-01-testing-and-documentation): the test layers and what each protects.
 - [A-02: Parity](/contribute/architecture/assurance/a-02-parity): the comparison against the Okapi Framework.

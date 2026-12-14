@@ -10,7 +10,7 @@ import { PipelineDiagram, RoundTripDiagram } from "@neokapi/docs-shared";
 
 # S-06: The visual editor data model
 
-## Summary
+## Summary {#summary}
 
 The visual editor is a **render-and-inspect surface over the content model**
 ([F-02](../foundations/f-02-content-model.md)), shipped as a kit in
@@ -46,7 +46,7 @@ whoever edited.
   caption="The top row projects model to pixels; the bottom row commits an edit and reconstructs faithful output."
 />
 
-## Context
+## Context {#context}
 
 The content model, the format system and its byte-faithful skeleton, the tool
 system, and the interchange package family each have their own decision record.
@@ -61,9 +61,9 @@ and a seam nobody wrote down is a seam that drifts.
 sends the same change set to the same service, so the contract worth pinning
 down is *read → change set → write*, and the kit's part in it is the read.
 
-## Decision
+## Decision {#decision}
 
-### The editor renders the content model
+### The editor renders the content model {#the-editor-renders-the-content-model}
 
 The bridge between the engine and any preview surface is the **`ContentTree`**
 (`core/editor/anatomy.go`): a hierarchical, JSON-serializable view of a
@@ -82,7 +82,7 @@ kit consumes the run-preserving `ContentTree`, so the editor renders exactly wha
 the model holds (inline placeholders, paired codes, plurals) rather than a
 lossy string view.
 
-### Render path
+### Render path {#render-path}
 
 <PipelineDiagram
   animated
@@ -123,7 +123,7 @@ tabs; the lab uses them for output-format pills. Downloading is the single
 header button rather than a duplicate tab, because on the desktop the local file
 is already the source of truth.
 
-### Projection is declared per run kind
+### Projection is declared per run kind {#projection-is-declared-per-run-kind}
 
 Turning a run sequence into text is the step every surface performs and the one
 easiest to get wrong. The lossy form is a loop that keeps text runs and skips
@@ -146,7 +146,7 @@ block shows its `other` branch behind a chip that marks it as a plural, and does
 as an empty line. The chip names the variable a placeholder stands for, because
 the JSX vocabulary is one the default registry loads.
 
-### Run, vocabulary, rendering
+### Run, vocabulary, rendering {#run-vocabulary-rendering}
 
 Inline runs are styled through the **vocabulary registry**. The vocabulary packs
 are canonical as a Go embed in `core/model/vocabularies`; `packages/ui/src/vocabularies`
@@ -164,7 +164,7 @@ This mirrors the model contract exactly: the vocabulary is **descriptive**. It
 drives display and editing affordances and is never consulted by writers, which
 replay each run's own data verbatim ([F-02](../foundations/f-02-content-model.md)).
 
-### Overlays become marks, keyed on type *and* span
+### Overlays become marks, keyed on type *and* span {#overlays-become-marks-keyed-on-type-and-span}
 
 Stand-off overlays become colour-coded, tooltipped marks. Three functions do the
 work, and each embodies a decision.
@@ -201,7 +201,7 @@ collapsible per-block view rendering the source run sequence, each variant's row
 per-span id, run range, text, and properties), annotation rows, the properties
 grid, and flag badges.
 
-### The kit renders and inspects; a host commits
+### The kit renders and inspects; a host commits {#the-kit-renders-and-inspects-a-host-commits}
 
 `@neokapi/ui-primitives` is the single source of truth for the kit, exported
 under `./preview`: the viewer and format preview, the file browser, the block
@@ -238,7 +238,7 @@ uses, so every surface that edits a document draws one editor over its own
 transport. The review queue builds on it in `@neokapi/review`
 ([S-07](s-07-context-centric-review.md)).
 
-### Edit path and round-trip
+### Edit path and round-trip {#edit-path-and-round-trip}
 
 The editor-side `BlockIndex` carries a flattened, string-valued view; its
 `UpdateTarget` method mutates that in-memory projection and is a **test helper**,
@@ -277,7 +277,7 @@ for a translator hand-off is the extract and merge workflow
 ([M-01](../multilingual/m-01-bilingual-interop.md)); an agent sends the same
 change set through `kapi apply` or its MCP tools ([S-03](s-03-agent-surfaces.md)).
 
-### What persists, what is reconstructed
+### What persists, what is reconstructed {#what-persists-what-is-reconstructed}
 
 Within the content model and its interchange family
 ([M-06](../multilingual/m-06-content-packages.md)):
@@ -296,7 +296,7 @@ overlays are re-attached by the tools that produce them within a session. Becaus
 overlay spans anchor to run ranges, a source rewrite shifts or drops them through
 the framework's overlay remapping; targets and annotations are unaffected.
 
-## Consequences
+## Consequences {#consequences}
 
 - The editor has one documented contract shared by every consumer, so a new
   render kind, overlay accent, or inspector row is a contained change against a
@@ -323,7 +323,7 @@ the framework's overlay remapping; targets and annotations are unaffected.
 - `BlockIndex.UpdateTarget` is a test helper. A commit is a change set
   through the change service.
 
-## Open questions
+## Open questions {#open-questions}
 
 - **Overlay persistence.** The framework has no persistence layer for positional
   overlays; the JSON-Lines sidecar is defined but not yet read or written by the
@@ -337,7 +337,7 @@ the framework's overlay remapping; targets and annotations are unaffected.
 - **Segment span ids across edits.** Whether overlay span ids stay stable when
   source text changes, or shift with rebasing.
 
-## Related
+## Related {#related}
 
 - [F-02: The content model](../foundations/f-02-content-model.md): parts, blocks, runs, overlays, annotations, targets, and the projections the editor renders
 - [E-02: The format system](../engine/e-02-format-system.md): readers, writers, and the skeleton that makes the round-trip byte-faithful

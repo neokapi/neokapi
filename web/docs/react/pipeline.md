@@ -36,7 +36,7 @@ An optional fourth phase, **split**, cuts the compiled output along your bundler
   ]}
 />
 
-## One archive through the whole round trip
+## One archive through the whole round trip {#one-archive-through-the-whole-round-trip}
 
 The `i18n/` directory is the source of truth from extraction to compile. A translation tool reads it, adds the target locale it produces, and writes the result back to the same files. Locales accumulate in one place, so you have one archive to commit, one to hand to translators and one to compile.
 
@@ -46,7 +46,7 @@ Each phase is a separate command, and none depends on how another one ran. Any p
 - AI translation with `kapi`
 - an existing translation management system
 
-## Phase 0: explain (optional)
+## Phase 0: explain (optional) {#phase-0-explain-optional}
 
 Before you extract, you can ask the extractor what it would do with a file, and why:
 
@@ -64,7 +64,7 @@ L7    <input>        [container] skipped: no translator-editable text
 
 Each line gives the element's W3C ITS classification, the rule that decided whether it extracts, and the hash it received. Use it to audit zero-config extraction. Add `--extracted` to list only the elements that reached the catalog.
 
-## Phase 1: extract
+## Phase 1: extract {#phase-1-extract}
 
 The extractor walks every `.jsx` and `.tsx` file in your project and produces translatable blocks. It parses plain `.ts`, `.mts` and `.cts` modules as TypeScript too, and extracts their `t()` calls when the glob includes them (`--src "src/**/*.{ts,tsx,jsx}"`). A file that fails to parse produces a warning that names it.
 
@@ -87,7 +87,7 @@ vp neokapi-i18n extract \
 vp neokapi-i18n extract --stream > i18n/blocks.ndjson
 ```
 
-### Extract flags
+### Extract flags {#extract-flags}
 
 | Flag              | Default              | Purpose                                                     |
 | ----------------- | -------------------- | ----------------------------------------------------------- |
@@ -101,7 +101,7 @@ vp neokapi-i18n extract --stream > i18n/blocks.ndjson
 | `--source-locale` | `en`                 | Source locale in file metadata.                             |
 | `--target-locale` | (none)               | Declared target locale (repeatable).                        |
 
-### Warnings and scripts
+### Warnings and scripts {#warnings-and-scripts}
 
 The extractor prints a warning for each unmapped React component, with the `componentMap` entry that keeps its hash stable:
 
@@ -125,7 +125,7 @@ Add the commands to your package scripts and CI:
 
 For coverage while you write code, add [`@neokapi/i18n-react-lint`](./linting). It marks `t(variable)`, `<img alt={'Logo ' + x} />` and the other patterns the build-time transform can't catch in your editor.
 
-### What's in the KBF directory
+### What's in the KBF directory {#whats-in-the-kbf-directory}
 
 The directory holds one `.kbf.json` document per source file and mirrors your source tree, so `src/App.tsx` becomes `i18n/src/App.kbf.json`. Every run keeps the mirror current. It removes the catalog of a source file you deleted, renamed or excluded from `--src`, and leaves the per-locale targets under `i18n/<lang>/` in place.
 
@@ -137,7 +137,7 @@ Each catalog is a self-contained KBF `File` with:
 
 See [Content bundle](/reference/serialization/content-bundle) for the full schema.
 
-### What becomes a block
+### What becomes a block {#what-becomes-a-block}
 
 The extractor writes one block for each:
 
@@ -153,11 +153,11 @@ Each block carries:
 - `placeholders`: metadata about each `{name}` / `{=mN}` in the source.
 - `properties`: file + line + component name + `element` (the resolved tag) + optional translator note.
 
-## Phase 2: translate
+## Phase 2: translate {#phase-2-translate}
 
 The `.kbf.json` files are what a translator works on. There are three common ways to fill them.
 
-### Path A: AI translation
+### Path A: AI translation {#path-a-ai-translation}
 
 Run a full translation pass with `kapi translate`:
 
@@ -171,7 +171,7 @@ Each run adds one target locale to the same `.kbf.json` files. It adds or update
 
 `kapi` works with the AI providers listed under [Translation](/framework/translation). It keeps placeholders, inline element tokens and plural/select structure intact in the translation.
 
-### Path B: Pseudo-translate
+### Path B: Pseudo-translate {#path-b-pseudo-translate}
 
 To check layout, pseudo-translation produces visibly altered strings with no real translation:
 
@@ -181,7 +181,7 @@ kapi pseudo-translate i18n/
 
 `Welcome` becomes `▒ Ŵéḷçőḿé ▒`, padded and accented. A string that is still English stands out at once, and layout testing shows the strings that wrap too early or too late.
 
-### Path C: CAT tools, a TMS or human translators
+### Path C: CAT tools, a TMS or human translators {#path-c-cat-tools-a-tms-or-human-translators}
 
 The `.kbf.json` file is the exchange format. A translator's workflow might be:
 
@@ -191,7 +191,7 @@ The `.kbf.json` file is the exchange format. A translator's workflow might be:
 
 A modern CAT tool shows the context each block carries: its file and line, its element, the translator note and the inline element tokens.
 
-### In place, or redirected
+### In place, or redirected {#in-place-or-redirected}
 
 For KBF inputs, `kapi` tool commands write in place: `kapi pseudo-translate i18n/` reads and writes the same files, adding or updating the requested locale and keeping the others. Pass `-o other-dir/` to write elsewhere and leave the originals untouched.
 
@@ -203,7 +203,7 @@ Other formats (JSON, XLIFF, …) hold one locale per file, so kapi writes a new 
 
 A run with no target language, such as `kapi exec redact`, rewrites each input in place, and `--output-dir DIR` writes the outputs under `DIR/`.
 
-### Layout: one tree, or a subdirectory per locale
+### Layout: one tree, or a subdirectory per locale {#layout-one-tree-or-a-subdirectory-per-locale}
 
 There are two layouts:
 
@@ -212,7 +212,7 @@ There are two layouts:
 
 Both keep everything under one `i18n/` directory. Because the source is stored under `i18n/src/`, the source glob never matches the generated `i18n/{lang}/` targets, and you need no sibling `i18n-<lang>/` trees. See the [project file reference](/reference/project-file) and [Drive it from a project](./translating-with-kapi#drive-it-from-a-project) for the recipe.
 
-### Project-driven flow with `kapi.yaml`
+### Project-driven flow with `kapi.yaml` {#project-driven-flow-with-kapiyaml}
 
 For an app you translate every release, a [`kapi.yaml` recipe](/reference/project-file) records the languages, the flow and the gates once, so you stop passing flags on every call. `kapi init --framework neokapi-i18n` writes one. Its collection reads the bundler's catalogs under `i18n/src/` and maps each to a per-locale target under `i18n/{lang}/`:
 
@@ -243,7 +243,7 @@ kapi merge
 vp neokapi-i18n compile i18n/ --out public/translations
 ```
 
-### What `kapi up` does
+### What `kapi up` does {#what-kapi-up-does}
 
 - It re-reads the collection before each pass, so it picks up a changed catalog without a separate import step.
 - A recipe with no flow of its own runs the built-in default: content memory reuse, then AI translation, then the project's bound checks.
@@ -252,7 +252,7 @@ vp neokapi-i18n compile i18n/ --out public/translations
 
 `kapi status` shows the coverage per locale without running anything. `kapi check --ship` enforces the gates, for example before a release tag. `kapi run <flow>` runs one named [flow](/framework/flows) for a single pass over the same recipe.
 
-### Ad-hoc commands (no `kapi.yaml`)
+### Ad-hoc commands (no `kapi.yaml`) {#ad-hoc-commands-no-kapiyaml}
 
 For a quick run, skip the recipe and point the commands at the archive:
 
@@ -264,7 +264,7 @@ vp neokapi-i18n compile i18n/ --out public/translations
 
 Each command reads and writes the same `.kbf.json` files. The recipe records the languages, the flow and the gates, so that `kapi up` can repeat the run.
 
-## Phase 3: compile
+## Phase 3: compile {#phase-3-compile}
 
 `neokapi-i18n compile` reads the translated `.kbf.json` files and writes one JSON dict per locale:
 
@@ -285,7 +285,7 @@ Each JSON file is a flat `{hash: renderedText}` map. The runtime `__t(hash, fall
 
 Compile leaves out a target that lacks any placeholder its source has. The runtime then shows the source text for that entry, with its count, name or link intact. The next translation pass fills the entry in once the target is sound.
 
-## Phase 4: split (optional)
+## Phase 4: split (optional) {#phase-4-split-optional}
 
 In a code-split app, a single `{locale}.json` per locale makes the user download every string, including those for routes they never visit. The bundler plugin and `neokapi-i18n split` divide the catalog along chunk boundaries, so each chunk gets its own translation subset beside its JS.
 
@@ -314,7 +314,7 @@ dist/translations/
     └── FlowEditor.json
 ```
 
-### Load a chunk with its route
+### Load a chunk with its route {#load-a-chunk-with-its-route}
 
 Split copies a hash that several chunks use into each subset, so every chunk file loads on its own. Each lazy route needs one more line:
 
@@ -339,7 +339,7 @@ const routes = [
 
 An app that ships a single bundle skips this phase and calls `loadTranslations(locale, url)` with the compiled master dict.
 
-## Round trip in one diagram
+## Round trip in one diagram {#round-trip-in-one-diagram}
 
 <PhaseFlow
   nodes={[
@@ -372,7 +372,7 @@ An app that ships a single bundle skips this phase and calls `loadTranslations(l
   ]}
 />
 
-## CI: re-extract on every build, fail on drift
+## CI: re-extract on every build, fail on drift {#ci-re-extract-on-every-build-fail-on-drift}
 
 The same source and config always extract to the same archive. CI can therefore re-extract and fail when the committed `i18n/` differs:
 
@@ -390,11 +390,11 @@ The same source and config always extract to the same archive. CI can therefore 
 
 An app with a translation backend pushes the archive to that backend instead and waits for the translated files. Either way, you extract on every change, so the translations stay in step with the source.
 
-## Incremental extracts
+## Incremental extracts {#incremental-extracts}
 
 The extractor keeps no state between runs: the same source and config always produce the same `.kbf.json`. To translate only what changed, compare two archives on the translation side. A block whose hash changed has new source text.
 
-## Related
+## Related {#related}
 
 - [Runtime vs. inline modes](./modes): shipping one bundle with OTA dicts vs. one bundle per locale.
 - [Translating with kapi](./translating-with-kapi): pseudo-translation, AI translation, checks.

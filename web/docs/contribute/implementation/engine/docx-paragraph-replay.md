@@ -23,7 +23,7 @@ with, the runs the reader merged, and the run properties it rebuilt all come
 out in the writer's spelling. Replay keeps the source's spelling wherever
 nothing changed.
 
-## What a rebuilt paragraph loses
+## What a rebuilt paragraph loses {#what-a-rebuilt-paragraph-loses}
 
 Measured over the 185 fixtures before replay existed, with each differing
 paragraph normalised one step at a time until both sides agreed. The first
@@ -58,9 +58,9 @@ separate pass, `stripWMLRevisionElements`, still removes revision markup from
 whole parts because accepting revisions is a decision about the document. With
 that in place, replay is what moves the count.
 
-## The mechanism
+## The mechanism {#the-mechanism}
 
-### The reader records the span
+### The reader records the span {#the-reader-records-the-span}
 
 `rawxml.go` gives the reader what it needs: `d.Offset()` is where the token
 the decoder last returned begins, `d.Pin(off)` holds the source window open
@@ -131,7 +131,7 @@ post-passes have run, the revision strip and the run fusions in `postWML`
 among them, and `restoreWMLReplays` puts them back last. No pass rewrites
 bytes the source wrote.
 
-### A changed paragraph keeps what did not change
+### A changed paragraph keeps what did not change {#a-changed-paragraph-keeps-what-did-not-change}
 
 For a paragraph whose block rendered differently, `replayUnchangedChildren`
 walks three lists of the paragraph's direct children: the source span's,
@@ -147,7 +147,7 @@ bytes out of an accepted document. A translated paragraph therefore keeps the
 bytes of its unchanged drawing runs, bookmarks, comment ranges and field
 markers, and renders its text.
 
-### What is not replayed
+### What is not replayed {#what-is-not-replayed}
 
 **Tracked changes.** With `AutomaticallyAcceptRevisions` set, which is the
 default, the reader's pre-pass drops what a revision deletes, the paragraph
@@ -186,7 +186,7 @@ sits, self-closing form included; upstream Okapi omits a self-closing one
 written last inside `<cp:coreProperties>`, which the parity canonicaliser
 settles on both sides.
 
-## The corpus test
+## The corpus test {#the-corpus-test}
 
 `TestWMLParagraphReplay_CorpusIsByteIdentical` in
 `wml_paragraph_replay_test.go` asserts every docx fixture in `okapi-testdata`
@@ -205,7 +205,7 @@ longer needs its entry.
 the reader extracted nothing from; its exclusions are the same predicates
 applied to a part.
 
-## The parity slice
+## The parity slice {#the-parity-slice}
 
 The openxml chain in okapi-bridge's `parity/roundtrip/coverage_test.go` compares native
 output with upstream Okapi's after canonicalisation. Replay restores what
@@ -235,7 +235,7 @@ before either change to 149 with the strip confined and 155 with replay; the
 bridge stays byte-equal on all 185. The slice has no tier floor for openxml
 native, so the tier table in a verbose run is the measurement.
 
-## Cost
+## Cost {#cost}
 
 The write half of a round trip on the five largest fixtures, measured with
 `go test -bench` on one machine before and after replay (milliseconds per

@@ -14,7 +14,7 @@ When documents are processed through the pipeline, neokapi preserves inline form
 > New to **Run**, **Block**, or **inline code**? Each term is defined once in the
 > [Concepts](/framework/concepts); this page develops the inline-code model in full.
 
-## Seeing inline codes in the content model
+## Seeing inline codes in the content model {#seeing-inline-codes-in-the-content-model}
 
 When kapi reads a file with inline markup, it moves the markup out of the text.
 Each inline element becomes an **inline-code run** (a `PcOpen`/`PcClose` pair
@@ -32,7 +32,7 @@ Every source format produces this representation. The inline-code runs mark
 _where_ inline formatting sits, and the original markup is held in the
 run's `Data` field so the writer can reconstruct it exactly.
 
-## How It Works
+## How It Works {#how-it-works}
 
 neokapi extracts inline formatting from any supported format and represents it as inline-code runs carrying semantic metadata. `<b>` (HTML), `**` (Markdown) and `<w:b/>` (DOCX) all produce a `PcOpen`/`PcClose` pair with the same semantic type (`fmt:bold`), so a tool processes them the same way.
 
@@ -44,7 +44,7 @@ Each inline-code run carries metadata that editors can use to guide translators:
 
 See [Vocabularies](/framework/vocabularies) for the full semantic type system.
 
-## Constraint Rules
+## Constraint Rules {#constraint-rules}
 
 Each inline code carries constraint metadata that defines what translators may do with it:
 
@@ -67,7 +67,7 @@ Each inline code carries constraint metadata that defines what translators may d
 
 Editors can use these constraints to prevent invalid changes and provide real-time validation (e.g., warning about missing required tags or duplicate non-cloneable tags).
 
-## Editing text that carries inline codes
+## Editing text that carries inline codes {#editing-text-that-carries-inline-codes}
 
 The constraints also govern what automated edits may do to a code when the
 surrounding text changes. A tool that
@@ -92,9 +92,9 @@ Edits and checks resolve each code's deletability from the same vocabulary, so
 an edit and a translation follow one definition of which codes are required.
 The framework primitive is `model.ApplyTextEdits`.
 
-## Format-Independent Processing
+## Format-Independent Processing {#format-independent-processing}
 
-### HTML Files
+### HTML Files {#html-files}
 
 HTML inline elements (`<b>`, `<a href="...">`, `<br/>`) are extracted as inline-code runs: paired tags as `PcOpen`/`PcClose`, void elements as `Ph`. Block-level elements form Block boundaries.
 
@@ -102,7 +102,7 @@ HTML inline elements (`<b>`, `<a href="...">`, `<br/>`) are extracted as inline-
 
 > Click **here** to visit our _website_ for more information.
 
-### Markdown Files
+### Markdown Files {#markdown-files}
 
 Markdown emphasis (`**`, `*`, backticks, `[]()`) maps to the same semantic types as HTML. `**bold**` and `<b>bold</b>` both resolve to `fmt:bold`.
 
@@ -110,18 +110,18 @@ Markdown emphasis (`**`, `*`, backticks, `[]()`) maps to the same semantic types
 
 > Run `kapi init` to set up your project. See the [documentation](https://docs.example.com) for details.
 
-### JSON/YAML Message Catalogs
+### JSON/YAML Message Catalogs {#jsonyaml-message-catalogs}
 
 i18n variables like `{userName}` or `{count}` become `Ph` runs marked as non-deletable. They can be rearranged to match target language word order:
 
 > Hello \{userName\}, you have \{count\} new messages.
 > Bonjour \{userName\}, vous avez \{count\} nouveaux messages.
 
-### XLIFF Exchange Files
+### XLIFF Exchange Files {#xliff-exchange-files}
 
 XLIFF `<pc>` maps to a `PcOpen`/`PcClose` pair, `<ph>` to a `Ph` run, and `<sc>`/`<ec>` to a `PcOpen`/`PcClose` pair. XLIFF content therefore uses the same run model as every other format.
 
-## Related
+## Related {#related}
 
 - [Vocabularies](/framework/vocabularies): the semantic types and constraints behind each code.
 - [Content Model](/framework/content-model): where runs sit in a block.

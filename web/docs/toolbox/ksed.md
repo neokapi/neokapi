@@ -35,7 +35,7 @@ bytes anyway. Redirected and piped output is never inspected, so `ksed … >
 out.docx` and `ksed … | kcat -` write the document as usual. `gzip` and `xz`
 follow the same convention for the same reason.
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # Normalise spelling across a Markdown guide (to stdout)
@@ -57,7 +57,7 @@ ksed 's/(\w+), (\w+)/\2 \1/' names.txt
 ksed -R -i 's/colour/color/g' docs
 ```
 
-## Options
+## Options {#options}
 
 | Flag | Meaning |
 | ---- | ------- |
@@ -75,7 +75,7 @@ Recursion is `-R`, not the `-r` the other utilities use. In sed, `-r` means
 directory tree for someone who only asked for a different regexp dialect. `-r`
 is therefore left unbound, and typing it is an error.
 
-## Faithful round-trips
+## Faithful round-trips {#faithful-round-trips}
 
 `ksed` reuses kapi's reader/writer pipeline, so editing a structured format and
 writing it back preserves everything that is not the edited text. For formats
@@ -97,7 +97,7 @@ ksed leaves no empty `<b></b>` behind. A non-deletable code (a line break, a
 variable, a placeholder, a subblock reference) is always kept, even when the text
 around it is replaced.
 
-## Character references
+## Character references {#character-references}
 
 HTML, Markdown and WebVTT can spell a character as a reference, such as
 `&eacute;` for *é* or `&amp;` for *&*. The pattern matches the character a

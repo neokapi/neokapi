@@ -13,7 +13,7 @@ A vocabulary is the set of semantic types that classifies inline codes, such as
 what vocabularies are and why they exist, see
 [Vocabularies](/framework/vocabularies).
 
-## Vocabulary file format
+## Vocabulary file format {#vocabulary-file-format}
 
 Each vocabulary is a JSON file. Types are keyed by a `category:name` identifier
 and carry rendering, display, color, and constraint metadata:
@@ -70,7 +70,7 @@ and carry rendering, display, color, and constraint metadata:
 }
 ```
 
-### Field reference
+### Field reference {#field-reference}
 
 | Field           | Required | Description                                        |
 | --------------- | -------- | -------------------------------------------------- |
@@ -81,12 +81,12 @@ and carry rendering, display, color, and constraint metadata:
 | `types`         | Yes      | Map of type name → `SpanTypeInfo`                  |
 | `fallback`      | No       | Default rendering for unknown types                |
 
-### Type name convention
+### Type name convention {#type-name-convention}
 
 Type names follow the `category:name` pattern: `fmt:bold`, `link:hyperlink`,
 `code:variable`, `struct:break`.
 
-### Constraint semantics
+### Constraint semantics {#constraint-semantics}
 
 | Constraint    | `true`                                | `false`                                   |
 | ------------- | ------------------------------------- | ----------------------------------------- |
@@ -94,7 +94,7 @@ Type names follow the `category:name` pattern: `fmt:bold`, `link:hyperlink`,
 | `cloneable`   | Translator may duplicate the tag      | Tag count must not exceed source count    |
 | `reorderable` | Translator may rearrange tag position | Tag position relative to others is locked |
 
-## Using vocabularies in a format reader
+## Using vocabularies in a format reader {#using-vocabularies-in-a-format-reader}
 
 A format reader initializes a `VocabularyRegistry` and uses it to populate
 inline-code metadata as it builds a Block's `[]model.Run` sequence:
@@ -173,7 +173,7 @@ func (r *Reader) phRun(semType, subType, id, nativeMarkup string) model.Run {
 }
 ```
 
-### Mapping native elements to semantic types
+### Mapping native elements to semantic types {#mapping-native-elements-to-semantic-types}
 
 Each format maps its native constructs to semantic types. The HTML reader keys a
 name → type map on the element name:
@@ -204,16 +204,16 @@ resolving to the same vocabulary types:
 The reader emits a soft line break as inline text continuation (see
 `softBreakContinuation`), with no `struct:break` placeholder.
 
-### SubType conventions
+### SubType conventions {#subtype-conventions}
 
 The `SubType` field records format-specific provenance using a prefix
 convention: `html:` (`html:b`, `html:span`), `md:` (`md:strong`), `xlf:`
 (`xlf:var`), `docx:` (`docx:w:b`). Custom formats should use a reverse-domain
 prefix: `com.acme:custom-tag`.
 
-## Creating a custom vocabulary
+## Creating a custom vocabulary {#creating-a-custom-vocabulary}
 
-### 1. Create the JSON file
+### 1. Create the JSON file {#1-create-the-json-file}
 
 Create a JSON file under `core/model/vocabularies/`:
 
@@ -241,7 +241,7 @@ Create a JSON file under `core/model/vocabularies/`:
 }
 ```
 
-### 2. Load it into the registry
+### 2. Load it into the registry {#2-load-it-into-the-registry}
 
 `LoadDefaults()` loads the embedded vocabularies. To add one at runtime:
 
@@ -253,7 +253,7 @@ customData, _ := os.ReadFile("my-domain.json")
 vocab.Load(customData)
 ```
 
-### 3. Map it in your reader
+### 3. Map it in your reader {#3-map-it-in-your-reader}
 
 Add the new type to your format reader's semantic type mapping:
 
@@ -263,7 +263,7 @@ var myFormatSemanticTypes = map[string]string{
 }
 ```
 
-## SpanClassify tool
+## SpanClassify tool {#spanclassify-tool}
 
 For formats that do not perform full semantic classification (for example, when
 content is read via the Okapi bridge), the `span-classify` tool reclassifies
@@ -279,7 +279,7 @@ type strings, parse `Data` for an HTML element name, look that name up in the
 semantic type map, and otherwise leave the run as `code:markup`. Flow definitions
 name it `span-classify`.
 
-## Testing vocabularies
+## Testing vocabularies {#testing-vocabularies}
 
 ```go
 func TestMyVocabulary(t *testing.T) {
@@ -297,7 +297,7 @@ func TestMyVocabulary(t *testing.T) {
 }
 ```
 
-## Best practices
+## Best practices {#best-practices}
 
 1. **Use existing types when possible.** Map to `fmt:bold` rather than creating `my-format:bold`.
 2. **Set constraints conservatively.** Mark code tokens non-deletable; formatting fully flexible.
@@ -305,7 +305,7 @@ func TestMyVocabulary(t *testing.T) {
 4. **Test roundtrip fidelity.** Vocabulary types affect rendering, but each run's `Data` drives output, so verify both.
 5. **Extend rather than replace.** Use `extends` to build on `common-formatting`.
 
-## Related
+## Related {#related}
 
 - [Vocabularies](/framework/vocabularies): the concept and built-in vocabularies.
 - [Implementing a Format](/contribute/formats): building readers and writers.

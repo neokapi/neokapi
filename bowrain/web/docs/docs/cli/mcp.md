@@ -9,7 +9,7 @@ An AI assistant connected through MCP works from the same workspace context as y
 
 kapi with the bowrain plugin serves these as an [MCP](https://modelcontextprotocol.io/) (Model Context Protocol) server. Claude, GitHub Copilot, Cursor, Windsurf and other MCP-compatible agents call them as structured tools.
 
-## Quick start
+## Quick start {#quick-start}
 
 Start the MCP server:
 
@@ -23,9 +23,9 @@ This launches a JSON-RPC server on stdio. You don't run it manually; your AI too
 For ad-hoc file processing without a project, the same `kapi mcp` serves the [kapi MCP tools](https://neokapi.github.io/reference/mcp).
 :::
 
-## Setup
+## Setup {#setup}
 
-### Claude Desktop
+### Claude Desktop {#claude-desktop}
 
 Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 
@@ -42,7 +42,7 @@ Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_
 
 Restart Claude Desktop. The tools appear in the tool picker.
 
-### Claude Code
+### Claude Code {#claude-code}
 
 Add to your project's `.mcp.json` file (or create it at the repository root):
 
@@ -59,7 +59,7 @@ Add to your project's `.mcp.json` file (or create it at the repository root):
 
 Claude Code discovers and connects to the server automatically.
 
-### VS Code (GitHub Copilot / Copilot Chat)
+### VS Code (GitHub Copilot / Copilot Chat) {#vs-code-github-copilot--copilot-chat}
 
 Add to `.vscode/mcp.json` in your project:
 
@@ -89,7 +89,7 @@ Or add to your VS Code settings (`.vscode/settings.json`):
 }
 ```
 
-### Cursor
+### Cursor {#cursor}
 
 Add to your Cursor MCP config (`~/.cursor/mcp.json`):
 
@@ -104,7 +104,7 @@ Add to your Cursor MCP config (`~/.cursor/mcp.json`):
 }
 ```
 
-### Windsurf
+### Windsurf {#windsurf}
 
 Add to your Windsurf MCP config (`~/.windsurf/mcp.json`):
 
@@ -123,7 +123,7 @@ Add to your Windsurf MCP config (`~/.windsurf/mcp.json`):
 If `kapi` is not in your `$PATH`, use the full path to the binary (for example `/usr/local/bin/kapi` or `$HOME/go/bin/kapi`).
 :::
 
-## Available tools
+## Available tools {#available-tools}
 
 Once connected, your AI assistant can call these tools beside the [kapi MCP tools](https://neokapi.github.io/reference/mcp):
 
@@ -147,9 +147,9 @@ Two more tools are served only by the plugin's own MCP server, `kapi-bowrain mcp
 
 kapi's own tools read the recipe. `context_search` among the kapi tools returns the name a project uses for something, and `concept_search` reads the workspace graph.
 
-## Example conversations
+## Example conversations {#example-conversations}
 
-### "What's the state of my project?"
+### "What's the state of my project?" {#whats-the-state-of-my-project}
 
 Ask your AI assistant:
 
@@ -157,51 +157,51 @@ Ask your AI assistant:
 
 The assistant calls `project_status` and returns a summary: how many files, words, and blocks are tracked, how many changes are pending push or pull, and whether the project is synced with the server.
 
-### "Which files have changed?"
+### "Which files have changed?" {#which-files-have-changed}
 
 > Which content files have local changes?
 
 The assistant calls `project_ls` with `dirty: true` and returns only files with uncommitted changes, along with block and word counts.
 
-### "How big is this project?"
+### "How big is this project?" {#how-big-is-this-project}
 
 > How many words and files are in this project?
 
 The assistant calls `project_ls` with `stats: true` and returns a breakdown of every tracked file with block counts, word counts, and totals.
 
-### "Push my changes"
+### "Push my changes" {#push-my-changes}
 
 > Push the latest changes to the server
 
 The assistant calls `project_push` and returns how many blocks were uploaded, the word count, and how many files were scanned.
 
-### "Pull latest results"
+### "Pull latest results" {#pull-latest-results}
 
 > Pull the latest French and German results from the server
 
 The assistant calls `project_pull` with `locales: ["fr", "de"]` and returns how many blocks were downloaded and files were updated.
 
-### "Preview before pushing"
+### "Preview before pushing" {#preview-before-pushing}
 
 > What would get pushed if I push now? Don't actually push yet.
 
 The assistant calls `project_push` with `dry_run: true` and shows what would be uploaded without making any changes.
 
-### "How did this term get its status?"
+### "How did this term get its status?" {#how-did-this-term-get-its-status}
 
 > Why is "e-shop" deprecated?
 
 The assistant calls `concept_story` with the concept's ID and reads the revisions, observations and comments that led to the status.
 
-## Tool reference
+## Tool reference {#tool-reference}
 
-### project_status
+### project_status {#project_status}
 
 Show project sync status. Returns local project info when no server is configured.
 
 No parameters.
 
-### project_ls
+### project_ls {#project_ls}
 
 List files tracked by the project.
 
@@ -211,7 +211,7 @@ List files tracked by the project.
 | `stats`   | bool     | no       | Include block and word counts per file |
 | `dirty`   | bool     | no       | Show only files with local changes     |
 
-### project_push
+### project_push {#project_push}
 
 Upload local changes to Bowrain Server.
 
@@ -221,7 +221,7 @@ Upload local changes to Bowrain Server.
 | `force`   | bool     | no       | Re-upload everything even if unchanged      |
 | `dry_run` | bool     | no       | Show what would be uploaded without sending |
 
-### project_pull
+### project_pull {#project_pull}
 
 Download results from Bowrain Server.
 
@@ -231,7 +231,7 @@ Download results from Bowrain Server.
 | `force`   | bool     | no       | Re-download everything even if unchanged     |
 | `dry_run` | bool     | no       | Show what would change without writing files |
 
-### concept_story
+### concept_story {#concept_story}
 
 Show the chronological timeline of a governed concept: revisions, observations, comments, and change-sets.
 
@@ -239,7 +239,7 @@ Show the chronological timeline of a governed concept: revisions, observations, 
 | ------------ | ------ | -------- | ------------------------------------ |
 | `concept_id` | string | yes      | The concept ID whose timeline to fetch |
 
-### experiment_status
+### experiment_status {#experiment_status}
 
 Report context-graph change-sets. With a `changeset_id`, returns that change-set's detail and a blast-radius summary (affected blocks, new violations, resolved violations, words); without one, lists the workspace's change-sets.
 
@@ -248,15 +248,15 @@ Report context-graph change-sets. With a `changeset_id`, returns that change-set
 | `changeset_id` | string | no       | A change-set ID to detail; omit to list all change-sets                |
 | `status`       | string | no       | When listing, filter by status (draft, in_review, approved, merged, abandoned) |
 
-### Served only by `kapi-bowrain mcp-server`
+### Served only by `kapi-bowrain mcp-server` {#served-only-by-kapi-bowrain-mcp-server}
 
-#### project_config
+#### project_config {#project_config}
 
 Read project configuration from the `kapi.yaml` recipe at the project root.
 
 No parameters.
 
-#### concept_search
+#### concept_search {#concept_search}
 
 Search the workspace [context graph](/server/context) for governed concepts (terms, status, domain) matching a query.
 
@@ -268,11 +268,11 @@ Search the workspace [context graph](/server/context) for governed concepts (ter
 | `domain`  | string | no       | Filter by subject-field domain                                           |
 | `limit`   | int    | no       | Maximum number of concepts to return (default 50)                        |
 
-## How it works
+## How it works {#how-it-works}
 
 You run no server process, open no ports and set up no extra authentication. Your AI tool starts `kapi mcp` as a subprocess, talks to it over stdin/stdout, and shuts it down when the session ends. It finds your project as the CLI does, by walking up the directory tree to the nearest `kapi.yaml` recipe.
 
-## Related
+## Related {#related}
 
 - [CLI Overview](/cli/overview)
 - [Project Model](/cli/project-model)

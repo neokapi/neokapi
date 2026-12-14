@@ -27,7 +27,7 @@ run a [context scan](/server/context-scan).
   outdated="wording"
 />
 
-## Profiles
+## Profiles {#profiles}
 
 The hub opens on **Profiles**: one card per point the workspace's content sits
 at. A point is a coordinate such as a product, channel, brand or market. A
@@ -51,7 +51,7 @@ to recover the profiles. A recipe's own `profiles:` regions stay in the
 project, which resolves them and sends only the result. One broad profile that
 applies to two points therefore appears here as two points.
 
-### Who holds a point
+### Who holds a point {#who-holds-a-point}
 
 Custodians are members with a `manage_voice` or `manage_terms` grant at the point
 or an ancestor. The card lists their grants and scopes. Points without a
@@ -59,7 +59,7 @@ custodian are marked as unassigned; this does not prevent content processing.
 Custodian assignments also determine custodian seat usage. See
 [Members and roles](/server/members-and-roles#custodians-and-points).
 
-### Axes
+### Axes {#axes}
 
 Projects declare axes in their recipes. Approving an axis proposed by a
 [context scan](/server/context-scan) records a pending recipe change. The next
@@ -70,7 +70,7 @@ approved for a specific collection and written to its `channel:` field.
 The server accepts content at the new coordinate after the updated recipe is
 pushed. It rejects coordinates whose axes are absent from the recipe.
 
-### Channel names
+### Channel names {#channel-names}
 
 Projects can use different names for the same channel. Bowrain identifies
 possible matches across a workspace and proposes them for review.
@@ -80,7 +80,7 @@ Dismissing it records that they are distinct. Either decision prevents the pair
 from being proposed again. These decisions leave recipe slugs and local
 coordinate resolution unchanged.
 
-## Concepts
+## Concepts {#concepts}
 
 The hub works with **concepts**. A concept is the language-neutral notion
 behind [terms](/server/terminology). It groups terms across locales, each with
@@ -105,7 +105,7 @@ or market, and select a concept to see beside the list:
 Select a related concept to open it in the pane. A link to one concept, from
 Activity, the dashboard or a review, opens the list with that concept selected.
 
-## Relations
+## Relations {#relations}
 
 Concepts connect to one another through typed **relations**, drawn from the
 framework's SKOS-aligned vocabulary. They fall into a few families: hierarchy (a
@@ -138,7 +138,7 @@ market. A relation can apply in one market and not in another, or only after a
 launch date. A concept shows the relations that apply *as of* the chosen date
 and *within* the chosen market.
 
-## Markets
+## Markets {#markets}
 
 A **market** is a workspace-defined scope, a name plus the locales it covers
 (for example a `dach` market covering `de-DE`, `de-AT`, and `de-CH`). Markets give
@@ -150,7 +150,7 @@ the markets that cover it, a relation scoped to a window shows the dates it
 applies between, and the Concepts list narrows to one market. Plans also limit the number
 of markets; see [Billing and credits](/server/billing-and-credits#markets-and-brands).
 
-## The concept story
+## The concept story {#the-concept-story}
 
 Every concept has a **story**, shown on the **History** tab of its detail pane.
 It lists, newest first and with who acted and when:
@@ -165,7 +165,7 @@ The **Discussion** and **Evidence** tabs beside it hold the comments and the
 observations in full. Compliance scores are reported per project and locale on
 the hub's [Dashboard](#the-dashboard-and-the-decision-inbox).
 
-### Observations: what others say
+### Observations: what others say {#observations-what-others-say}
 
 An **observation** attaches external evidence to a concept: a competitor's
 phrasing, customer language from a support ticket, a style-guide citation, a
@@ -173,13 +173,13 @@ regulatory requirement. Each observation has a kind, a quote, a source, and an
 optional locale and market. Observations are evidence. They inform proposals
 and appear in the story, and no check enforces them.
 
-### Comments
+### Comments {#comments}
 
 Concepts have threaded comments with @mentions, which notify the person
 mentioned. Discussion happens where the decision is made: on the concept, or on
 the change-set under review. Resolved threads stay in the story.
 
-## Voice and corrections
+## Voice and corrections {#voice-and-corrections}
 
 The **Voice** section lists voice profiles and correction records. Repeated
 corrections can produce candidate rules for a reviewer to promote into a profile.
@@ -187,7 +187,7 @@ Every promoted rule references the concept it applies to. See
 [Voice and corrections](/server/context-voice) for candidate review,
 blast-radius previews and progressive autonomy.
 
-## Experiments: change-sets and pilots
+## Experiments: change-sets and pilots {#experiments-change-sets-and-pilots}
 
 The hub's **Experiments** section stores consequential changes as reviewable
 drafts.
@@ -214,7 +214,7 @@ can evaluate a draft in two ways before approval:
   removes the pilot overrides. Abandoning removes the overrides without applying
   the draft.
 
-## Tiered governance
+## Tiered governance {#tiered-governance}
 
 Edits are classified as **ordinary** or **governed**. Only governed edits require
 approval by another person.
@@ -271,7 +271,7 @@ case:
   caption="A governed change-set moves draft → in review → approved → merged; an ordinary one merges straight from draft. Merge re-validates each op against the current revision, so conflicting edits are rejected."
 />
 
-## The dashboard and the decision inbox
+## The dashboard and the decision inbox {#the-dashboard-and-the-decision-inbox}
 
 The **Dashboard** opens on the workspace's counts: projects, concepts,
 suggested rules, what needs you, active experiments and voice profiles.
@@ -304,7 +304,7 @@ gained and lost, observations and comments added, change-sets submitted,
 approved, merged, and abandoned, and pilots started and stopped. It is the
 workspace-wide counterpart to a single concept's story.
 
-## The hub in the desktop app, CI and assistants
+## The hub in the desktop app, CI and assistants {#the-hub-in-the-desktop-app-ci-and-assistants}
 
 The Context hub is the same in the web app and the desktop app. The desktop app
 runs the same application and reads the same API. You edit concepts and
@@ -325,7 +325,7 @@ AI assistants retrieve the same approved context through the bowrain plugin's
 [MCP](/cli/mcp) tools: concept search, a concept's story and change-set status.
 An assistant works from the hub's terms.
 
-## Related
+## Related {#related}
 
 - [The context graph](/getting-started/the-context-graph): the model the hub is a
   view onto.

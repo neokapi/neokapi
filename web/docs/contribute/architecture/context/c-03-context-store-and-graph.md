@@ -10,7 +10,7 @@ import { PipelineDiagram, RelationGraphDiagram } from "@neokapi/docs-shared";
 
 # C-03: The context store and graph
 
-## Summary
+## Summary {#summary}
 
 neokapi is the context graph for content. The **logical model** is a graph of
 things and their relations: a block sits in a collection and at a point, a
@@ -35,7 +35,7 @@ The graph is held in **typed stores**, each owned by its subsystem:
 Every authored store is a projection of the operation log. `core/projector` is
 its only writer, and `kapi store rebuild` replays the log into the same rows.
 
-## Context
+## Context {#context}
 
 Context is relational. Retrieval ([C-06](c-06-retrieval.md)), governance
 ([C-02](c-02-coordinates-and-governance.md)) and the freshness gate
@@ -48,9 +48,9 @@ be rebuilt from it. Authored context must survive the deletion of a checkout
 and hold across clones and worktrees. Separate databases give the two
 independent lifetimes and independent write locks.
 
-## Decision
+## Decision {#decision}
 
-### The context graph is the logical model
+### The context graph is the logical model {#the-context-graph-is-the-logical-model}
 
 <RelationGraphDiagram
   nodes={[
@@ -115,7 +115,7 @@ overlays on a block's runs ([F-02](../foundations/f-02-content-model.md)). They
 are properties of the words and never nodes of the graph, and a span never
 takes a point of its own.
 
-### Two pools and a workspace
+### Two pools and a workspace {#two-pools-and-a-workspace}
 
 The **projection** stays with the checkout because a long extraction rewrites
 large parts of it, and a second checkout of the same project keeps its own.
@@ -249,7 +249,7 @@ own, such as a source a `.kpz` carries.
 Folding, rebasing, settling and delivery are in
 [Note: Workspace storage](../../implementation/context/workspace-storage.md#the-workspace-home).
 
-### Sharing through a backend and a remote
+### Sharing through a backend and a remote {#sharing-through-a-backend-and-a-remote}
 
 `core/workspace.Backend` is where a workspace's authoritative copy is held;
 one adapter ships, `workspace.LocalBackend`, the directory of SQLite files.
@@ -300,7 +300,7 @@ point as a checkout of the same recipe does. A project whose log holds no
 admitted governance write resolves each collection at the point its push
 recorded and traces nothing.
 
-### The graph copy answers traversals
+### The graph copy answers traversals {#the-graph-copy-answers-traversals}
 
 `graph_nodes` and `graph_edges` are a property graph in `workspace.db`:
 labelled nodes and labelled, optionally time-bounded edges.
@@ -340,7 +340,7 @@ specified against the logical model so that either answer serves it.
 The labels, the id scheme, the term-occurrence index and the queries are in
 [Note: Context graph](../../implementation/context/context-graph.md).
 
-### Access: no daemon, ordered writes, unblocked reads
+### Access: no daemon, ordered writes, unblocked reads {#access-no-daemon-ordered-writes-unblocked-reads}
 
 Every process (the CLI, an agent's MCP server, the desktop) opens the
 databases directly; nothing has to be running. Every pool is opened with an
@@ -384,7 +384,7 @@ temporary directory, so no test reaches a developer's context. The resolution
 order is in
 [Note: Workspace storage](../../implementation/context/workspace-storage.md#where-the-workspace-is-stored).
 
-## Consequences
+## Consequences {#consequences}
 
 - **Clones and worktrees share authored context.** A second checkout of a
   project with an `id:` opens with its terms, voice profiles, content memory
@@ -406,7 +406,7 @@ order is in
 - **The graph copy is as fresh as the last extraction**, and every surface that
   reads a count from it says so.
 
-## See also
+## See also {#see-also}
 
 - [C-01: The project model](c-01-project-model.md): the layout the projection
   sits in.

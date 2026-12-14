@@ -10,7 +10,7 @@ kapi and the bowrain plugin, and, if you want reviewers in the browser, review
 the drafts in a Bowrain workspace. A language is one more coordinate, so the
 context that applies to the source applies to each target too.
 
-## Overview
+## Overview {#overview}
 
 1. Initialize a project and map your website's files.
 2. Catch up with `kapi up`: AI drafting, content-memory reuse, and checks
@@ -18,7 +18,7 @@ context that applies to the source applies to each target too.
 3. Review locally, or push to a workspace and review in the session.
 4. Keep the project in step with the workspace.
 
-## Step 1: initialize the project
+## Step 1: initialize the project {#step-1-initialize-the-project}
 
 Create a project in your website repository:
 
@@ -54,7 +54,7 @@ collections:
     format: json
 ```
 
-## Step 2: catch up with `kapi up`
+## Step 2: catch up with `kapi up` {#step-2-catch-up-with-kapi-up}
 
 `kapi up` brings every target language up to date with the current source. It
 reuses content memory, drafts the rest with AI and runs the checks. Re-run it
@@ -90,7 +90,7 @@ steps:
   - tool: qa
 ```
 
-### Tools and flows
+### Tools and flows {#tools-and-flows}
 
 kapi tools and flows run on your local files:
 
@@ -102,7 +102,7 @@ kapi tools and flows run on your local files:
 
 Tools and flows process every file that matches your recipe's `collections:`.
 
-## Step 3: review
+## Step 3: review {#step-3-review}
 
 Locally, `kapi status --review` lists the translated blocks awaiting a
 decision, and `kapi apply` records one in the project's decision ledger, where
@@ -114,14 +114,14 @@ It shows source and draft side by side, with the checks and the terms inline.
 A reviewer can approve everything that passes in one action, and the per-locale
 ship state shows what can go out today.
 
-### Using terms
+### Using terms {#using-terms}
 
 1. Import terms (TBX, CSV, JSON) with `kapi terms import`; they are stored in the project's terms store
 2. Every run and check reads the project's terms store with nothing bound; `kapi store import` reads a terms bundle into it
 3. Add `term-check` to your flow to check each target against the terms that apply
 4. In a workspace, the editor's context panel shows matched terms per block
 
-## Step 4: sync with a Bowrain workspace (optional)
+## Step 4: sync with a Bowrain workspace (optional) {#step-4-sync-with-a-bowrain-workspace-optional}
 
 For team collaboration, connect your project to a Bowrain workspace:
 
@@ -150,7 +150,7 @@ The push/pull workflow is similar to git:
 
 kapi declares its tree on every push, so only changed blocks transfer over the network. On a connected project, `kapi up` runs the loop on the server and does push, catch up and pull in one command.
 
-## Tips
+## Tips {#tips}
 
 - **Initialize projects with `kapi init`** to write a `kapi.yaml` recipe and the checkout's `.kapi/` cache
 - **Bind a voice profile and a terms store** in `defaults:` so drafts and checks read the same context
@@ -161,7 +161,7 @@ kapi declares its tree on every push, so only changed blocks transfer over the n
 - **Commit `kapi.yaml`** to git. `kapi init` keeps `.kapi/`, this checkout's cache, out of git
 - **Check `kapi status`** before pushing to see what changed
 
-## Related
+## Related {#related}
 
 - [Walkthrough](/walkthroughs/bowrain-getting-started)
 - [kapi init](/cli/commands/init)

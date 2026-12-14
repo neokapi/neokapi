@@ -13,7 +13,7 @@ content memory and a terms store, plus stand-off annotations and media. The
 **Kapi format family** gives each of those atoms a native, deterministic, *lossless*
 format, and the **`.kpz` package** bundles them into one portable artifact.
 
-## Two tiers: native vs interchange
+## Two tiers: native vs interchange {#two-tiers-native-vs-interchange}
 
 For every atom there are two serializations, playing the same two roles KBF and
 XLIFF play for blocks (see [KBF vs XLIFF](/reference/serialization/choosing)):
@@ -49,7 +49,7 @@ content hashing and git diffing. The content-memory bundle reuses the same `Run`
 model as KBF blocks for its variant content, so inline codes, placeholders, and
 plural/select constructs serialize identically.
 
-## One bundle per store
+## One bundle per store {#one-bundle-per-store}
 
 Each store has a native bundle format:
 
@@ -74,7 +74,7 @@ wherever it likes and may keep several. An import reads the bundles in the
 layout it is given ([Context files](/reference/project-file#context-files)),
 and an explicit `-o` path names one outright.
 
-### Where a bundle sits when nothing binds it
+### Where a bundle sits when nothing binds it {#where-a-bundle-sits-when-nothing-binds-it}
 
 [`kapi store import`](/reference/commands/store-import) reads
 **`.kapi/terms.json`** by default. A snapshot writes `terms.json` under the
@@ -88,7 +88,7 @@ many content-memory bundles**, typically one per content surface. This
 repository's own dogfood keeps a bundle per surface under `.kapi/memory/`
 against a single `.kapi/terms.json`, and an import reads every one of them.
 
-## The `.kpz` package
+## The `.kpz` package {#the-kpz-package}
 
 A `.kpz` is a deterministic zip bundling a project's **authoritative** content,
 one member per content type: the same content-type set the
@@ -138,7 +138,7 @@ hashes) rebuild faithfully from it. The manifest's per-member SHA-256 and Merkle
 the package, and each member, a stable content identity; unpacking verifies
 both before trusting the contents.
 
-### What a package leaves out
+### What a package leaves out {#what-a-package-leaves-out}
 
 A `.kpz` packs the **source of truth** and leaves the regenerable index behind. It excludes
 the checkout's `work/store.db` and everything under the checkout's `work/cache/`, which rebuild on demand,
@@ -154,7 +154,7 @@ to re-extract offline). And `kapi pack` **exits with an error instead of writing
 (a project with nothing extracted/translated yet), like `git bundle` failing on an
 empty bundle; share the `kapi.yaml` recipe via git instead.
 
-### Redacted packages
+### Redacted packages {#redacted-packages}
 
 A package written under a [redaction policy](/framework/redaction) holds a
 visible placeholder wherever the policy withholds a value, in every member. Its
@@ -172,7 +172,7 @@ and stops before it writes a file when that vault is absent. The field is
 metadata, kept out of the `rootHash`, and a package with no withheld values
 has none.
 
-## Working state: hand-off and resume
+## Working state: hand-off and resume {#working-state-hand-off-and-resume}
 
 A `.kpz` is an at-rest snapshot of finished content, and it can also carry
 **in-progress working state**, so work can stop, move between machines, and resume
@@ -216,7 +216,7 @@ multi-document package are scoped per source, since block ids are only unique
 within one document. A `recipe` block in the manifest (not a content member, so
 out of the `rootHash`) carries the workspace's target locales and output layout.
 
-### Progress is derived from content
+### Progress is derived from content {#progress-is-derived-from-content}
 
 Because the block store is append-only and content-addressed, *"has step X run?"*
 is a pure function of the content: does X's overlay exist for the current block
@@ -232,7 +232,7 @@ subordinate to content: excluded from the package `rootHash`, never read to
 decide anything, and safe to delete with no loss of work. A default `pack` (no
 `--log`) is byte-deterministic.
 
-## When to use it
+## When to use it {#when-to-use-it}
 
 Use a `.kpz` to move a whole project losslessly: backup and archival, seeding a
 fresh server or an offline desktop working copy, transferring a project between
@@ -241,7 +241,7 @@ machines without a server, or building a deterministic test fixture. Use the
 the wider translation industry (a translation vendor, an external CAT tool, or
 a TMS) and the lossy, standards-based subset is what the other side requires.
 
-## See also
+## See also {#see-also}
 
 - [M-06: KBF Family and the .kpz Package](/contribute/architecture/multilingual/m-06-content-packages): the decision and rationale.
 - [Specification](/reference/serialization/content-bundle): the KBF block format the family is built around.

@@ -8,7 +8,7 @@ keywords: [context retrieval, kapi context, context search, MCP, resources, rule
 
 # C-06: Context retrieval
 
-## Summary
+## Summary {#summary}
 
 A project's context is retrieved through **two primitives, offered
 identically on the CLI and over MCP**:
@@ -30,7 +30,7 @@ reads the whole context at once. **Navigation** walks the context graph
 ([C-03](c-03-context-store-and-graph.md#the-context-graph-is-the-logical-model))
 from one thing to the things related to it.
 
-## Context
+## Context {#context}
 
 A caller has a question, not a store. The assistant asking *what applies here*,
 the check asking *does this rule fire* and the engine asking *may this approved
@@ -46,9 +46,9 @@ The same pressure applies across surfaces. The agent skill drives the CLI, so
 the surface the skill teaches and the surface an agent uses over MCP must be
 the same surface.
 
-## Decision
+## Decision {#decision}
 
-### One question, two shapes
+### One question, two shapes {#one-question-two-shapes}
 
 **By location** answers *what applies here*: the point the location resolves
 to, the voice profile that applies, its rendered guidance, the terms bound at
@@ -69,7 +69,7 @@ The content memory is recycled by the loop and never offered as *search for
 prior translations*. What by-content serves from it is **precedent**: how this
 project has said this before, for a caller writing source content.
 
-### Two address forms, one rendering property
+### Two address forms, one rendering property {#two-address-forms-one-rendering-property}
 
 The by-location primitive has two addresses, because an ad-hoc caller has no
 path to resolve:
@@ -131,7 +131,7 @@ rules in force change. An unattended run therefore touches only files kapi
 owns. The rendering, caps and refresh triggers are in
 [Note: Context retrieval](../../implementation/context/context-retrieval.md#rules-files).
 
-### What folds in, and what does not
+### What folds in, and what does not {#what-folds-in-and-what-does-not}
 
 The fold is on the **MCP surface**: an agent gets the two primitives and no
 voice-guide, term-lookup or memory-search tool, and a curation test keeps a
@@ -146,7 +146,7 @@ for debugging; the tools that run arbitrary commands are never exposed over MCP
 opened a store on purpose. The skill teaches `kapi context`. Management verbs
 (import, export, audit) operate on a store and are not retrieval.
 
-### Scope, coverage and provenance
+### Scope, coverage and provenance {#scope-coverage-and-provenance}
 
 The same call returns less at a narrower scope and says so. Every answer
 carries a `scope`:
@@ -167,7 +167,7 @@ signal establishes one ([C-11](c-11-context-operations.md)). The grading and
 fields are in
 [Note: Context retrieval](../../implementation/context/context-retrieval.md#coverage-and-suggestions).
 
-### Every answer reports its own freshness
+### Every answer reports its own freshness {#every-answer-reports-its-own-freshness}
 
 The first of an answer's notes reports whether the governing context, the
 terms or the decisions changed since this process last read them, compared
@@ -178,7 +178,7 @@ rule's own window is evaluated at the answer's instant, so an answer contains
 the rules a check would apply at that instant
 ([C-11](c-11-context-operations.md#a-rule-holds-for-a-window-of-time)).
 
-### The atlas reads the whole context
+### The atlas reads the whole context {#the-atlas-reads-the-whole-context}
 
 `kapi context atlas` returns one document holding
 every context record of a project, or of the workspace with
@@ -290,7 +290,7 @@ table, so it holds whatever the graph's storage becomes. The mapping onto the
 stores is in
 [Note: Context graph](../../implementation/context/context-graph.md#navigation-over-the-graph).
 
-## Consequences
+## Consequences {#consequences}
 
 - **The skill and the MCP client learn the same model**, and parity is a test:
   the CLI verb, the MCP resource body and its JSON are pinned to one rendering,
@@ -317,7 +317,7 @@ Points resolve down to the block, so the by-location answer and explain can
 answer for a block within a file. Tracked in #4053.
 :::
 
-## See also
+## See also {#see-also}
 
 - [C-02: Coordinates and governance](c-02-coordinates-and-governance.md): the
   resolution the by-location answer renders.

@@ -17,7 +17,7 @@ A Bowrain deployment runs as several cooperating services:
 
 The steps below set up a stack for local evaluation. For a production stack with TLS, backups and a reverse proxy, see [Self-Hosting](/server/self-hosting), which also covers the full architecture and the complete environment-variable set.
 
-## One-command local stack
+## One-command local stack {#one-command-local-stack}
 
 The repository ships a self-contained local stack at [`bowrain/compose.full.yaml`](https://github.com/neokapi/neokapi/blob/main/bowrain/compose.full.yaml): server, worker, PostgreSQL, ElasticMQ (SQS-compatible job queue), Redis, MinIO, Keycloak (with a pre-imported realm), and Mailpit. It defaults to the offline `demo` provider, so the full push → draft → pull cycle works with no API keys and no OIDC setup:
 
@@ -44,7 +44,7 @@ For real drafts, set `BOWRAIN_PLATFORM_PROVIDER` (for example `gemini`) and the 
 
 Tear down with `docker compose -f bowrain/compose.full.yaml down -v`.
 
-## Self-hosting from published images
+## Self-hosting from published images {#self-hosting-from-published-images}
 
 To run from the published `ghcr.io/neokapi/` images against your own OIDC provider, use the reference stack at [`bowrain/deploy/docker/compose.yaml`](https://github.com/neokapi/neokapi/blob/main/bowrain/deploy/docker/compose.yaml): Traefik, PostgreSQL, ElasticMQ, Redis, the server, the worker, and the web UI.
 
@@ -65,7 +65,7 @@ BOWRAIN_PLATFORM_API_KEY=...                   # provider API key
 
 See [Self-Hosting](/server/self-hosting) for the full production walkthrough, including TLS, backups, and the complete service topology.
 
-## Building the binaries
+## Building the binaries {#building-the-binaries}
 
 You build the server and worker from source. The GitHub Releases for this
 repository contain the kapi CLI, the `kapi-bowrain` plugin and the Bowrain
@@ -96,7 +96,7 @@ bowrain-server \
 
 The schema is created automatically on first start; migrations run on startup. The async worker is configured entirely through environment variables; see [Configuration](/server/configuration).
 
-### systemd service
+### systemd service {#systemd-service}
 
 `/etc/systemd/system/bowrain-server.service`:
 
@@ -135,14 +135,14 @@ sudo systemctl enable --now bowrain-server
 sudo systemctl status bowrain-server
 ```
 
-## OIDC provider setup
+## OIDC provider setup {#oidc-provider-setup}
 
 Bowrain Server requires an OIDC provider for authentication. Any OIDC-compliant
 provider works (Keycloak, Auth0, Okta, Azure AD, Dex). The local stack above
 imports a pre-configured Keycloak realm automatically; for your own provider see
 the [OIDC provider setup in Self-Hosting](/server/self-hosting#oidc-provider-setup).
 
-## Health check
+## Health check {#health-check}
 
 Verify the server is running:
 
@@ -150,7 +150,7 @@ Verify the server is running:
 curl http://localhost:8080/api/v1/health
 ```
 
-## Next steps
+## Next steps {#next-steps}
 
 - [Configuration](/server/configuration): the complete environment-variable and CLI-flag reference.
 - [Getting Started](/server/getting-started): first login, workspaces, invitations.

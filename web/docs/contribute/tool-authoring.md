@@ -11,7 +11,7 @@ You build a tool on `tool.BaseTool` and declare its parameters in a config struc
 The CLI and the desktop UI generate configuration forms from that schema and
 validate user input against it.
 
-## Tool basics
+## Tool basics {#tool-basics}
 
 Every tool is built on `tool.BaseTool`. For Blocks (the unit of text) a
 tool sets exactly one capability-typed handler, and the view it receives bounds
@@ -64,7 +64,7 @@ func NewMyTool(cfg *MyToolConfig) *tool.BaseTool {
 }
 ```
 
-## Declaring a parameter schema with struct tags
+## Declaring a parameter schema with struct tags {#declaring-a-parameter-schema-with-struct-tags}
 
 Define a config struct with exported fields. The `schema` struct tag controls how each field appears in the generated schema:
 
@@ -77,7 +77,7 @@ type MyToolConfig struct {
 }
 ```
 
-### Supported struct tag keys
+### Supported struct tag keys {#supported-struct-tag-keys}
 
 | Key           | Example                     | Purpose                          |
 | ------------- | --------------------------- | -------------------------------- |
@@ -90,7 +90,7 @@ type MyToolConfig struct {
 | `placeholder` | `placeholder=en`            | Input placeholder text           |
 | `group`       | `group=validation`          | Parameter group ID               |
 
-### Go type to JSON Schema type mapping
+### Go type to JSON Schema type mapping {#go-type-to-json-schema-type-mapping}
 
 | Go type                      | JSON Schema type |
 | ---------------------------- | ---------------- |
@@ -103,7 +103,7 @@ type MyToolConfig struct {
 
 `schema.FromStruct()` skips interface, function and channel fields.
 
-## How schema.FromStruct() works
+## How schema.FromStruct() works {#how-schemafromstruct-works}
 
 The `schema.FromStruct()` function uses Go reflection to inspect a config struct and produce a `ComponentSchema`:
 
@@ -126,7 +126,7 @@ The function:
 5. Uses `json` struct tags for field names, falling back to the field name in snake_case (`FillIfTargetIsEmpty` becomes `fill_if_target_is_empty`). Config keys are snake_case; a `json` tag must be too
 6. Generates a `ComponentSchema` with `toolMeta` metadata
 
-### Parameter groups
+### Parameter groups {#parameter-groups}
 
 Fields with a `group` tag are organized into collapsible sections in the UI:
 
@@ -140,7 +140,7 @@ type CheckConfig struct {
 
 This produces two collapsible groups ("Whitespace" and "Content") in the generated form.
 
-## Registering with RegisterWithSchema()
+## Registering with RegisterWithSchema() {#registering-with-registerwithschema}
 
 Use `RegisterWithSchema()` instead of `Register()` to include the schema in the
 registry, and pair it with `SetConfigFactory()` so a YAML step's `config:` map
@@ -205,7 +205,7 @@ Once registered with a schema:
 - The CLI can validate tool config before execution
 - `reg.Schema("my-tool")` returns the schema for programmatic access
 
-## Full example: creating a custom tool
+## Full example: creating a custom tool {#full-example-creating-a-custom-tool}
 
 This tool wraps text in a prefix and a suffix, and declares both as parameters:
 
@@ -323,7 +323,7 @@ names one adds `Accepts: []string{schema.AcceptsTargetLanguage}`, and one whose
 result depends on the source language adds `schema.AcceptsSourceLanguage`. See
 [E-03: locale cardinality](/contribute/architecture/engine/e-03-tool-system#locale-cardinality).
 
-## Related
+## Related {#related}
 
 - [E-03: The tool system](/contribute/architecture/engine/e-03-tool-system): the handler views, locale cardinality and side effects.
 - [YAML Flow Authoring](/contribute/flow-authoring): placing a tool in a flow.

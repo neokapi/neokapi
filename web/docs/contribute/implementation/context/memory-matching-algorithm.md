@@ -11,7 +11,7 @@ The content memory derives matching keys from each entry, matches in tiers, and
 keeps a version chain per block. Parent AD:
 [C-09](/contribute/architecture/context/c-09-content-memory).
 
-## The entry
+## The entry {#the-entry}
 
 ```go
 type Entry struct {
@@ -58,7 +58,7 @@ written before the locale was normalized may hold rows under another spelling;
 `kapi status` and `kapi up` report them and name the rebuild, because no lookup
 finds them again.
 
-## Derived matching keys
+## Derived matching keys {#derived-matching-keys}
 
 Each variant stores its runs (F-02). Matching representations are derived from
 those runs at storage time and indexed. The `memory` package computes them with
@@ -90,7 +90,7 @@ normalization (`golang.org/x/text/unicode/norm`) before whitespace
 normalization. This covers Arabic tashkeel as separate or combined characters,
 Hangul jamo against composed syllables, and accented Latin composed two ways.
 
-## The exact tiers and the point rules
+## The exact tiers and the point rules {#the-exact-tiers-and-the-point-rules}
 
 The exact tiers, in order of reuse:
 
@@ -118,7 +118,7 @@ pre-fill, a full-score recycle) skip them rather than picking by storage order.
 Identical targets are not ambiguous. Results order deterministically by (score
 desc, match-type priority, entry ID).
 
-## Automatic reuse
+## Automatic reuse {#automatic-reuse}
 
 An automatic fill asks one question of the corpus, on every venue: has this
 source, in these words, been approved before. `LookupOptions.ExactOrCosmetic`
@@ -144,7 +144,7 @@ nothing its provider did not classify. Extract's pre-fill and the `kapi up`
 plan ask the same question. A block with no exact or cosmetic match goes to the
 drafter, which asks for its prior version.
 
-## Entity Adaptation
+## Entity Adaptation {#entity-adaptation}
 
 When a generalized match is found, the match result carries adaptation
 information to substitute entity values from the current source into the stored
@@ -174,7 +174,7 @@ the stored value with no letter, digit or mark joined to either end.
 target as stored so one substitution never feeds the next; a placeholder takes
 the new value as its data.
 
-## The lookup interface
+## The lookup interface {#the-lookup-interface}
 
 ```go
 type ContentMemory interface {
@@ -197,7 +197,7 @@ for sentence-level leverage. `LookupText` is the flattened form, for entries a
 block form cannot reach; a producer uses it after the block form finds nothing.
 A store that keeps version chains also implements `VersionReader`.
 
-## Version chains
+## Version chains {#version-chains}
 
 An entry carries `Unit`, the block's history key (`model.Block.ChainKey`: the
 block key, else its structural address, else its name; the `unit` column on
@@ -241,7 +241,7 @@ Compiling a bundle into the store also writes each entry's fingerprint onto the
 record row for the unit it answers, where the row holds none and is about that
 translation, so the absorber that runs after the compile finds it there.
 
-## Absorbing the committed translations
+## Absorbing the committed translations {#absorbing-the-committed-translations}
 
 A run imports source and target pairs from the working tree, using content
 digests to skip writes for unchanged inputs. The report lists pairs seen,
@@ -271,7 +271,7 @@ A bundle read by `kapi store import` lands in the same tables through the same
 importer, so a project seeded from bundles and one grown from its own
 translations hold the same shape of entry.
 
-## Fuzzy Candidate Retrieval
+## Fuzzy Candidate Retrieval {#fuzzy-candidate-retrieval}
 
 Fuzzy search serves a person's lookup (`kapi memory lookup --min-score`, the
 memory panels). Generalized, structural and plain fuzzy matching score
@@ -280,7 +280,7 @@ same project. Trigram candidate retrieval reduces 100K entries to about 200
 candidates before scoring; scoring every entry in a locale pair would be a full
 table scan.
 
-### SQLite: FTS5 Trigram Tokenizer
+### SQLite: FTS5 Trigram Tokenizer {#sqlite-fts5-trigram-tokenizer}
 
 Two FTS5 virtual tables backed by the `tm_variants` table, kept in sync on write:
 
@@ -298,7 +298,7 @@ rebuild functions for bulk imports.
 
 Falls back to length-based pre-filtering (`LENGTH(plain) BETWEEN min AND max`) if FTS5 trigram is unavailable at runtime.
 
-### A second SQL dialect
+### A second SQL dialect {#a-second-sql-dialect}
 
 The `memory/schema` package declares the tables once and emits them in two
 dialects. Beside the SQLite definitions it carries a second SQL dialect whose
@@ -308,7 +308,7 @@ index. The framework ships only the SQLite backend; a wider backend built on
 the second dialect runs the same fuzzy scoring in Go over the candidates its
 indexes retrieve.
 
-### Performance
+### Performance {#performance}
 
 | Dataset      | Before (full scan) | After (trigram + Levenshtein) |
 | ------------ | ------------------ | ----------------------------- |
@@ -316,14 +316,14 @@ indexes retrieve.
 | 10K entries  | ~50ms              | ~5ms                          |
 | 100K entries | ~500ms+            | ~10-15ms                      |
 
-## Storage Backends
+## Storage Backends {#storage-backends}
 
 1. **In-memory**: fast, ephemeral; for session-scoped leverage during batch processing.
 2. **SQLite** (via `modernc.org/sqlite`): persistent; matching keys are pre-computed and indexed. FTS5 trigram indexes for fuzzy candidate retrieval; FTS5 word tokenizer for ranked UI search. Pure Go with no CGo dependencies in the default build.
 
 Exact matching on every key is an indexed lookup, fast even for large memories.
 
-## TMX element mapping
+## TMX element mapping {#tmx-element-mapping}
 
 The import/export layer maps between inline-code runs and TMX inline elements:
 
@@ -335,7 +335,7 @@ The import/export layer maps between inline-code runs and TMX inline elements:
 
 Entity metadata is carried as `<prop>` elements on the TMX `<tu>`. A TMX file carrying only plain text (no inline codes) imports as `Text`-only run sequences with no entity mappings; those entries participate in plain matching only.
 
-## Code map
+## Code map {#code-map}
 
 Where the parts of [C-09](/contribute/architecture/context/c-09-content-memory)
 are in the code. The store is the `memory/` package.

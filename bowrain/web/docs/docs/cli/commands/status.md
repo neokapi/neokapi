@@ -11,15 +11,15 @@ The same coverage and ship states appear on the project dashboard in the
 browser. `kapi status` always exits `0`, because a locale that is behind is
 pending work.
 
-## Usage
+## Usage {#usage}
 
 ```bash
 kapi status [flags]
 ```
 
-## What it shows
+## What it shows {#what-it-shows}
 
-### The coverage grid
+### The coverage grid {#the-coverage-grid}
 
 One row per scope, a locale or a `locale/collection` pair, with the number of
 blocks, one column per rung of the target ladder (the share of blocks that have
@@ -35,7 +35,7 @@ Under the grid, two lines report how many translations have a decision made
 against content that has since changed, and how many nobody has judged yet. A
 project with no target language is reported as monolingual.
 
-### The server section
+### The server section {#the-server-section}
 
 On a connected project (the recipe declares a `bowrain:` block), the plugin
 adds the server's standing: the server URL and project, blocks pending push and
@@ -51,13 +51,13 @@ two more lines:
   compare with the workspace's, so you see a divergence before a push reports
   it.
 
-### The venue
+### The venue {#the-venue}
 
 Where `kapi up` would run the loop, `server` or `local`, with the recipe's
 `bowrain.converge` policy, and a note when the venue is degraded (a server is
 declared but the bowrain plugin is missing).
 
-## Options
+## Options {#options}
 
 | Flag             | Description                                                                 |
 | ---------------- | --------------------------------------------------------------------------- |
@@ -74,7 +74,7 @@ the server publishes at `GET /api/v1/projects/:id/ship.json`, so a site built
 from a checkout and a site reading the server agree. See
 [Ship states](/server/review#ship-states).
 
-## Examples
+## Examples {#examples}
 
 ```bash
 # The coverage grid, the server delta and the venue
@@ -94,12 +94,12 @@ kapi status --ship --emit public/ship.json
 kapi status --json
 ```
 
-## Exit codes
+## Exit codes {#exit-codes}
 
 - `0`: status displayed (behind is pending work, not an error)
 - `1`: error (project not found, and so on)
 
-## Related commands
+## Related commands {#related-commands}
 
 - [`kapi diff`](/cli/commands/diff): the changed blocks, per file
 - [`kapi pull`](/cli/commands/pull): fetch the server's changes
@@ -107,7 +107,7 @@ kapi status --json
 - [`kapi up`](/cli/commands/up): catch the project up
 - [`kapi check --ship`](/cli/ci/overview): the gate that fails a build
 
-## When to use
+## When to use {#when-to-use}
 
 Run `kapi status` to:
 

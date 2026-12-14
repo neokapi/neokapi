@@ -27,7 +27,7 @@ you bind repositories from a project's Connectors page (below).
 
 :::
 
-## What it syncs
+## What it syncs {#what-it-syncs}
 
 Content files matching the connector's glob `patterns` on the tracked branch.
 Target files land at the conventional per-locale path: a path segment or
@@ -39,7 +39,7 @@ When a run leaves work waiting for review, the pull/merge request description
 states that. Approvals made in the project's [review session](/server/review)
 are included in a later delivery.
 
-## Setup with a token
+## Setup with a token {#setup-with-a-token}
 
 Create the connector, then point a webhook at the server:
 
@@ -74,7 +74,7 @@ Credentials are encrypted at rest like every connector secret. The connector
 ignores pushes to other branches, including the delivery branch, so its own
 deliveries never start another run.
 
-## GitHub App mode (no tokens, no per-repo webhooks)
+## GitHub App mode (no tokens, no per-repo webhooks) {#github-app-mode-no-tokens-no-per-repo-webhooks}
 
 With a GitHub App registered for your server, connectors on GitHub need neither
 a token nor a webhook secret. GitHub routes every installed repository's pushes
@@ -124,7 +124,7 @@ access token.
 
 See [The Bowrain GitHub App](/cli/ci/github-app) for the end-to-end walkthrough.
 
-## Delivering files your CI produced
+## Delivering files your CI produced {#delivering-files-your-ci-produced}
 
 When `kapi up` runs in your CI, the files it brings home are already in the
 CI checkout. A delivery-only connector carries them to the repository as a
@@ -151,7 +151,7 @@ them into the branch as it stands. `base` must be a commit of the tracked
 branch. Files that match `base` open nothing. The token's member needs to
 manage connectors.
 
-## Related
+## Related {#related}
 
 - [Connectors](/server/connectors): the full connector row
 - [kapi connector](/server/connectors/kapi): the same repository, driven by a developer
