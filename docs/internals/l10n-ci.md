@@ -489,7 +489,6 @@ reversibly.
 | `l10n-loop-owned-paths` / `l10n-owned-paths` | the target tier, and the union the erasure gate and the delivery step classify against |
 | `l10n-report` | coverage and placeholder parity over the target tier, reported and never gating |
 | `l10n-content-pairs` | what each derived artifact derives from, defined once for the report and the gate |
-| `l10n-pulled-pairs` | the subset `kapi pull` writes and `l10n-compile` reads, which the pull-translations action gates before it compiles |
 | `l10n-content-check` | the soundness question over the whole committed tier: the standing burndown of what is already in git |
 | `l10n-collapse-check` | existence, not coverage: a catalog that carried entries may not come back empty, asserted in the walk that produced it |
 | `l10n-review-export` | emits the lossy interchange views (TMX/CSV) a human reviewer asks for; read-only, and wording is still decided in the ledger |

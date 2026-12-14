@@ -16,12 +16,17 @@ inputs:
 
 outputs:
   pulled:
-    description: "true when the build carries freshly pulled translations, false when it carries the committed ones"
+    description: "true when the build carries pulled translations (live, or the last known ones), false when it carries the committed ones"
     value: ${{ steps.result.outputs.pulled }}
+  level:
+    description: "which translations kapi pull wrote: live, last-known or source; empty when the pull did not run"
+    value: ${{ steps.pull.outputs.level }}
 
 runs:
   using: composite
   steps:
+    # The last known translations are cached per server, project and stream:
+    # the recipe's bowrain.url names the first two, and the stream is main.
     - name: Decide whether to pull
       id: armed
       shell: bash
@@ -29,20 +34,25 @@ runs:
         if [ -z "${BOWRAIN_AUTH_TOKEN:-}" ]; then
           echo "::notice title=Committed translations::no Bowrain token in this run, so the build carries the committed translations"
           echo "armed=false" >> "$GITHUB_OUTPUT"
-        else
-          echo "armed=true" >> "$GITHUB_OUTPUT"
+          exit 0
         fi
+        echo "armed=true" >> "$GITHUB_OUTPUT"
+        url="$(awk '/^bowrain:/ { b = 1; next } /^[^ #]/ { b = 0 } b && $1 == "url:" { gsub(/"/, "", $2); print $2; exit }' kapi.yaml)"
+        owner="$(printf '%s' "${url#*://}" | tr -c 'A-Za-z0-9.' '-')"
+        echo "cache-prefix=kapi-last-known-v1-${owner:-unknown}-main-" >> "$GITHUB_OUTPUT"
 
     # The released CLI and plugin, the pair the push workflow uses. Both
-    # workflows bump this pin together.
+    # workflows bump this pin together. 1.5.0-rc4 is the first pair whose
+    # pull holds back an unsound translation and falls back to the last known
+    # translations when the server cannot be reached.
     - name: Install kapi and the bowrain plugin
       if: steps.armed.outputs.armed == 'true'
       id: kapi
       continue-on-error: true
       uses: neokapi/setup-kapi@v1
       with:
-        version: 1.4.0
-        plugins: bowrain@1.4.0
+        version: 1.5.0-rc4
+        plugins: bowrain@1.5.0-rc4
         auth-token: ${{ env.BOWRAIN_AUTH_TOKEN }}
 
     # Every step from here on continues on error: the action falls back to
@@ -62,6 +72,18 @@ runs:
         go-version: "1.27.5"
         cache: false
 
+    # What the last pull that reached the server brought, for a pull that
+    # cannot reach it. Main saves it after a live pull; every run restores
+    # the newest copy main saved.
+    - name: Restore the last known translations
+      if: steps.armed.outputs.armed == 'true'
+      continue-on-error: true
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/kapi-last-known
+        key: ${{ steps.armed.outputs.cache-prefix }}${{ github.sha }}
+        restore-keys: ${{ steps.armed.outputs.cache-prefix }}
+
     # Pulling writes into the files the extracted catalogs name, so the
     # source catalogs come first. They are build output, gitignored.
     - name: Extract the source catalogs
@@ -74,7 +96,9 @@ runs:
     # Writing a translation into its file runs the project's checks, which
     # read the voice profiles and terms the project keeps on Bowrain. A
     # runner's store starts empty, so the context comes first; --no-push
-    # shares nothing back.
+    # shares nothing back. The pull runs whether or not this step reached the
+    # server, because a pull that cannot reach it writes the last known
+    # translations.
     - name: Read the project's context
       if: steps.extract.outcome == 'success'
       id: context
@@ -84,8 +108,14 @@ runs:
         BOWRAIN_SERVER_URL: https://app.bowrain.cloud
       run: kapi context sync --no-push
 
+    # kapi pull checks each translation against its source before it writes
+    # it. A translation that lost a placeholder, an inline code, a tag, link
+    # or template action, or no longer parses as its source's ICU message is
+    # held back, and its string keeps what the file held. When the server
+    # cannot be reached, pull writes the last known translations through the
+    # same checks. "level" in its output says which it wrote.
     - name: Pull the approved translations
-      if: steps.context.outcome == 'success'
+      if: steps.extract.outcome == 'success'
       id: pull
       continue-on-error: true
       shell: bash
@@ -94,31 +124,21 @@ runs:
         # Translations converge on main. Without this a tag or branch build
         # resolves its stream from the ref it runs on and pulls nothing.
         BOWRAIN_STREAM: main
-      run: |
-        set -o pipefail
-        kapi pull | tee "$RUNNER_TEMP/kapi-pull.log"
-
-    # The gate the nightly ran before delivery: a string that does not parse,
-    # lost a placeholder, changed its markup, links or template actions, or
-    # translated a machine identifier is removed and named, and the product
-    # falls back to its source for it.
-    #
-    # It runs in two passes because compile reads some of what the pull wrote.
-    # The first reads the catalogs kapi pull writes and compile reads (the Go
-    # catalogs become MO, the reference datasets derive from them), so compile
-    # only ever sees gated content.
-    - name: Hold back unsound translations before compiling
-      if: steps.pull.outcome == 'success'
-      id: gate-pulled
-      continue-on-error: true
-      shell: bash
+        LAST_KNOWN: ${{ runner.temp }}/kapi-last-known/main.json.gz
       run: |
         set -euo pipefail
-        pairs="$(make -s l10n-pulled-pairs)"
-        ./scripts/check-loop-output.sh --hold-back --decisions 0 --pairs "$pairs"
+        out="$RUNNER_TEMP/kapi-pull.json"
+        kapi pull --json --last-known "$LAST_KNOWN" > "$out"
+        level="$(jq -r '.level // ""' "$out")"
+        echo "level=${level}" >> "$GITHUB_OUTPUT"
+        if [ "$level" != "live" ] && [ "$level" != "last-known" ]; then
+          reason="$(jq -r '.level_reason // "" | tostring | gsub("[[:cntrl:]]"; " ") | .[0:200]' "$out")"
+          echo "::warning title=No translations pulled::kapi pull wrote no translations (level ${level:-unknown}: ${reason})"
+          exit 1
+        fi
 
     - name: Compile the catalogs into what the products load
-      if: steps.gate-pulled.outcome == 'success'
+      if: steps.pull.outcome == 'success'
       id: compile
       continue-on-error: true
       shell: bash
@@ -127,15 +147,15 @@ runs:
         make l10n-compile
         make app-qps QPS_KAPI="$(command -v kapi)"
 
-    # The second pass reads what compile wrote out of the per-surface catalogs:
-    # the apps' runtime dictionaries and the rendered email templates. Nothing
-    # compiles from them, so holding a string back here is the last step.
-    - name: Hold back unsound translations in what compile wrote
-      if: steps.compile.outcome == 'success'
-      id: gate
+    # Only a live pull on main is saved. The key ends in the commit, so each
+    # save is a new copy, and scripts/ci-cache-budget.py keeps the newest.
+    - name: Save the last known translations
+      if: github.ref == 'refs/heads/main' && steps.pull.outputs.level == 'live'
       continue-on-error: true
-      shell: bash
-      run: ./scripts/check-loop-output.sh --hold-back --decisions 0
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/kapi-last-known
+        key: ${{ steps.armed.outputs.cache-prefix }}${{ github.sha }}
 
     - name: Keep the committed translations when the pull did not finish
       id: result
@@ -148,24 +168,59 @@ runs:
         EXTRACT: ${{ steps.extract.outcome }}
         CONTEXT: ${{ steps.context.outcome }}
         PULL: ${{ steps.pull.outcome }}
-        GATE_PULLED: ${{ steps.gate-pulled.outcome }}
         COMPILE: ${{ steps.compile.outcome }}
-        GATE: ${{ steps.gate.outcome }}
+        LEVEL: ${{ steps.pull.outputs.level }}
       run: |
         set -f
-        if [ "$GATE" = "success" ]; then
+        out="$RUNNER_TEMP/kapi-pull.json"
+        if [ "$COMPILE" = "success" ]; then
           echo "pulled=true" >> "$GITHUB_OUTPUT"
+          # A file, a block and a reason come from the server and the
+          # checkout. Each field is one bounded line with no control
+          # character and no backtick, so none can close the code fence it
+          # is shown in or add a line to the summary.
+          held="$(jq -r 'def plain: tostring | gsub("[[:cntrl:]`]"; " ") | .[0:400];
+            .held[]? | "\(.file | plain) (\(.language | plain)), block \(.block | plain), \(.rule // "" | plain): \(.reason | plain)"' "$out")"
+          unwritten="$(jq -r 'def plain: tostring | gsub("[[:cntrl:]`]"; " ") | .[0:400];
+            .unwritten[]? | "\(.file | plain) (\(.language | plain)), block \(.block | plain): \(.reason | plain)"' "$out")"
           {
             echo "## Translations pulled from Bowrain"
             echo
-            echo '```'
-            tail -n 5 "$RUNNER_TEMP/kapi-pull.log" 2>/dev/null || true
-            echo '```'
+            jq -r 'def plain: tostring | gsub("[[:cntrl:]`]"; " ") | .[0:200];
+              "Level: \(.level | plain). Pulled \(.blocks_pulled // 0) block(s) for \(.locales_count // 0) language(s) and wrote \(.files_written // 0) file(s)."
+              + (if (.level_reason // "") != "" then " Why: \(.level_reason | plain)" else "" end)' "$out"
+            if [ -n "$held" ]; then
+              echo
+              echo "### Held back"
+              echo
+              echo "Each string below keeps what its file held until its translation passes the checks: the committed translation, or the source in a file no pull wrote before."
+              echo
+              echo '```'
+              printf '%s\n' "$held"
+              echo '```'
+            fi
+            if [ -n "$unwritten" ]; then
+              echo
+              echo "### Not written"
+              echo
+              echo '```'
+              printf '%s\n' "$unwritten"
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$held" ]; then
+            echo "::warning title=Translations held back::kapi pull held back $(printf '%s\n' "$held" | wc -l | tr -d ' ') translation(s); the job summary names each one"
+          fi
+          if [ "$LEVEL" = "last-known" ]; then
+            echo "::warning title=Last known translations::kapi pull could not reach the server, so this build carries the translations of the last pull that reached it"
+          fi
+          if [ "$CONTEXT" = "failure" ]; then
+            echo "::warning title=Context not read::kapi context sync did not finish, so the pull checked each translation without the project's voice profiles and terms"
+          fi
           exit 0
         fi
         failed=kapi
-        for step in KAPI NODE GO EXTRACT CONTEXT PULL GATE_PULLED COMPILE GATE; do
+        for step in KAPI NODE GO EXTRACT PULL COMPILE; do
           if [ "${!step}" = "failure" ]; then failed="$(echo "$step" | tr '[:upper:]_' '[:lower:]-')"; break; fi
         done
         # Put every owned artifact back as git has it, and drop what the pull
