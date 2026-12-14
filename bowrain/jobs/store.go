@@ -52,7 +52,7 @@ type JobStore interface {
 	SetErrorClass(ctx context.Context, id, class string) error
 	// DeleteUnstartedPushJobs removes the push's jobs that never started: the
 	// queued ones, and the ones a stopped batch skipped before they ran
-	// (error 'skipped: …' with no block done). A run that pauses calls it, so
+	// (error 'skipped: …' with no block done). A run whose work is held calls it, so
 	// the work it had not started is neither run later nor counted as failed.
 	// Returns how many it removed.
 	DeleteUnstartedPushJobs(ctx context.Context, pushID string) (int, error)

@@ -31,6 +31,7 @@ type WebhookHandler struct {
 	planSyncer    WorkspacePlanSyncer
 	notifier      *BillingNotifier
 	tracker       EventTracker
+	creditsAdded  func(ctx context.Context, workspaceID string)
 	webhookSecret string
 }
 
@@ -51,6 +52,12 @@ func (h *WebhookHandler) SetPlanSyncer(syncer WorkspacePlanSyncer) {
 // SetNotifier configures the billing email notifier.
 func (h *WebhookHandler) SetNotifier(notifier *BillingNotifier) {
 	h.notifier = notifier
+}
+
+// SetCreditsAdded configures what runs after credits are added to a
+// workspace, such as releasing work held for want of credits.
+func (h *WebhookHandler) SetCreditsAdded(fn func(ctx context.Context, workspaceID string)) {
+	h.creditsAdded = fn
 }
 
 // SetEventTracker configures the event tracker for conversion tracking.
@@ -183,6 +190,9 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 	if sess.Metadata["type"] == "credit_pack" {
 		if _, err := h.store.GrantPurchasedCredits(ctx, workspaceID, CreditPackCredits, sess.ID); err != nil {
 			return fmt.Errorf("grant credits: %w", err)
+		}
+		if h.creditsAdded != nil {
+			h.creditsAdded(ctx, workspaceID)
 		}
 		h.track(workspaceID, analytics.EventCheckoutCompleted, map[string]any{
 			"workspace_id": workspaceID,

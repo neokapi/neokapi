@@ -396,6 +396,8 @@ function stoppedActionOf(reason: string, who: Who): string | undefined {
       return t("stopped because the AI provider's quota ran out");
     case "no_target_locales":
       return t("stopped because the project has no target languages");
+    case "needs_person":
+      return t("left some files for a person to translate");
     case "source_not_ready":
       return t(
         "{who, select, you {are waiting for the source text to be reviewed} other {is waiting for the source text to be reviewed}}",

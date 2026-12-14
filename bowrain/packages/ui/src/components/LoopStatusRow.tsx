@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Rocket,
 } from "./icons";
+import { isHeldRun } from "../types/api";
 
 // ---------------------------------------------------------------------------
 // Data shapes
@@ -44,7 +45,7 @@ export interface LoopVoiceHealth {
  * (GET /:ws/loop-rollup).
  */
 export interface LoopRunStatus {
-  /** running | converged | parked | paused | superseded | failed | canceled */
+  /** running | converged | parked | failed | canceled */
   state: string;
   /** Why a run waiting for review or a failed run did not converge (needs_credits | …). */
   stallReason?: string;
@@ -121,8 +122,6 @@ const RUN_STATE_LABELS: Record<string, string> = {
   running: "Running",
   converged: "Converged",
   parked: "Waiting for review",
-  paused: "Paused",
-  superseded: "Replaced",
   failed: "Failed",
   canceled: "Canceled",
 };
@@ -261,7 +260,9 @@ export function LoopStatusRow({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-lg font-semibold leading-none">
-                {RUN_STATE_LABELS[latestRun.state] ?? latestRun.state}
+                {isHeldRun({ state: latestRun.state, stall_reason: latestRun.stallReason })
+                  ? "Held"
+                  : (RUN_STATE_LABELS[latestRun.state] ?? latestRun.state)}
               </span>
               {latestRun.stallReason && (
                 <Badge variant="outline" className="gap-1 text-[11px] font-normal">

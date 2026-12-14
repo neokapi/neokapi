@@ -369,6 +369,11 @@
       "identity": "bd4d529a53d9684a37f615b6158ca7c0",
       "names": ["convergence run loop-observability columns (stall_reason, stage, activity)"]
     },
+    "60": {
+      "description": "convergence work holds replace paused runs",
+      "identity": "219909819aee59da51ce94ea3ba913da",
+      "names": ["convergence work holds replace paused runs"]
+    },
     "7": {
       "description": "source-first convergence: blocked-on-source count on a run",
       "identity": "d591829db0dfbd06f9719a945518418e",
@@ -702,6 +707,11 @@
       "description": "convergence work states and draft attempts",
       "identity": "b12e9b6093f48b1e1427384b8f227a95",
       "names": ["convergence work states and draft attempts"]
+    },
+    "88": {
+      "description": "convergence work holds replace paused runs",
+      "identity": "59beff61bcde2aeadc5a887d4eb41ba8",
+      "names": ["convergence work holds replace paused runs"]
     }
   },
   "tb_schema_migrations": {

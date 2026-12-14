@@ -120,6 +120,7 @@ describe("feed card sentences", () => {
       "stopped because the AI provider's quota ran out",
     );
     expect(parked("no_target_locales")).toBe("stopped because the project has no target languages");
+    expect(parked("needs_person")).toBe("left some files for a person to translate");
     expect(parked("something_new")).toBe("stopped before finishing");
   });
 

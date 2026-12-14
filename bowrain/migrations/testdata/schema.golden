@@ -460,6 +460,7 @@ convergence_runs.stream text NOT NULL DEFAULT ''::text
 convergence_runs.trigger text NOT NULL DEFAULT 'manual'::text
 convergence_work.attempts integer NOT NULL DEFAULT 0
 convergence_work.generation bigint NOT NULL DEFAULT 1
+convergence_work.hold_reason text NOT NULL DEFAULT ''::text
 convergence_work.item text NOT NULL DEFAULT ''::text
 convergence_work.kind text NOT NULL DEFAULT 'draft'::text
 convergence_work.locale text NOT NULL DEFAULT ''::text
@@ -1870,8 +1871,8 @@ CREATE INDEX idx_connector_configs_ws ON public.connector_configs USING btree (w
 CREATE INDEX idx_context_scan_jobs_processing_updated ON public.context_scan_jobs USING btree (updated_at) WHERE (status = 'processing'::text)
 CREATE INDEX idx_context_scan_jobs_status ON public.context_scan_jobs USING btree (status)
 CREATE INDEX idx_context_scan_jobs_workspace ON public.context_scan_jobs USING btree (workspace_slug, created_at DESC)
-CREATE INDEX idx_convergence_runs_paused ON public.convergence_runs USING btree (project_id) WHERE (state = 'paused'::text)
 CREATE INDEX idx_convergence_runs_project ON public.convergence_runs USING btree (project_id, created_at DESC)
+CREATE INDEX idx_convergence_work_held ON public.convergence_work USING btree (hold_reason, marked_at) WHERE (state = 'held'::text)
 CREATE INDEX idx_convergence_work_unread ON public.convergence_work USING btree (project_id, stream) WHERE (generation > read_generation)
 CREATE INDEX idx_credit_ledger_workspace ON public.credit_ledger USING btree (workspace_id, created_at)
 CREATE INDEX idx_deny_rules_workspace ON public.deny_rules USING btree (workspace_id)

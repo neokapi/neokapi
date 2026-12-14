@@ -182,22 +182,17 @@ describe("ConvergenceRunView — source hold", () => {
   });
 });
 
-describe("ConvergenceRunView — a paused run", () => {
-  const paused: ConvergenceRunModel = { ...liveModel, done: true, finalState: "paused" };
+describe("ConvergenceRunView — a run that ended mid-pass", () => {
+  const ended: ConvergenceRunModel = { ...liveModel, done: true, finalState: "parked" };
 
-  it("shows the row it left mid-way as paused, not working", () => {
+  it("shows the row it left mid-way as stopped, not working", () => {
     const { container } = render(
-      <ConvergenceRunView model={paused} run={{ id: "run-12345678", trigger: "manual" }} />,
+      <ConvergenceRunView model={ended} run={{ id: "run-12345678", trigger: "hold_released" }} />,
     );
     const de = container.querySelector('[data-locale="de-DE"]')!;
     expect(de.querySelector(".animate-spin")).toBeNull();
     expect(container.querySelector(".animate-spin")).toBeNull();
-    expect(screen.getAllByText("Paused").length).toBeGreaterThan(0);
-    expect(screen.queryByText("paused")).toBeNull();
-  });
-
-  it("names a run a newer one replaced", () => {
-    render(<ConvergenceRunView model={{ ...paused, finalState: "superseded" }} />);
-    expect(screen.getByText("Replaced")).toBeInTheDocument();
+    expect(screen.getAllByText("Waiting for review").length).toBeGreaterThan(0);
+    expect(screen.getByText("Hold released")).toBeInTheDocument();
   });
 });

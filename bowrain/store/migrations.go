@@ -2710,4 +2710,30 @@ var Migrations = []storage.Migration{
 			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS updated_at TEXT NOT NULL DEFAULT '';
 		`,
 	},
+	{
+		Version:     88,
+		Description: "convergence work holds replace paused runs",
+		SQL: `
+			-- A gate that refuses work (the platform's AI outage, credits, the
+			-- monthly AI quota) holds the rows of the needs-work set with its
+			-- reason, instead of pausing the run (#4398). A release moves them
+			-- back to needs_work.
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS hold_reason TEXT NOT NULL DEFAULT '';
+			CREATE INDEX IF NOT EXISTS idx_convergence_work_held
+				ON convergence_work (hold_reason, marked_at) WHERE state = 'held';
+			-- A paused run's stream holds its work on the outage, and the run
+			-- ends parked: the outage monitor releases the stream, and a new
+			-- run derives it.
+			INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation,
+				marked_at, updated_at, state, hold_reason)
+			SELECT DISTINCT project_id, CASE WHEN stream = '' THEN 'main' ELSE stream END, '', '', 'draft', 1, 1,
+				created_at, created_at, 'held', 'ai_unavailable'
+			FROM convergence_runs WHERE state = 'paused'
+			ON CONFLICT (project_id, stream, item, locale) DO UPDATE SET
+				state = 'held', hold_reason = 'ai_unavailable';
+			UPDATE convergence_runs SET state = 'parked' WHERE state = 'paused';
+			UPDATE convergence_runs SET state = 'canceled' WHERE state = 'superseded';
+			DROP INDEX IF EXISTS idx_convergence_runs_paused;
+		`,
+	},
 }

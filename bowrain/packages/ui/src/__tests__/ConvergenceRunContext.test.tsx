@@ -125,27 +125,23 @@ describe("ConvergenceRunContext no target languages", () => {
 });
 
 describe("ConvergenceRunContext AI outage", () => {
-  it("says a paused run waits for the AI service and resumes on its own", () => {
+  it("says a run held on the AI service starts again on its own", () => {
     render(
       <ConvergenceRunContext
         run={makeRun({
-          state: "paused",
+          state: "parked",
           stall_reason: "ai_unavailable",
-          error:
-            "The AI service is unavailable on our side. We have been alerted, and this work resumes on its own when it is back.",
+          error: "The AI service is unavailable on our side.",
         })}
       />,
     );
 
-    expect(screen.getByText("Paused")).toBeInTheDocument();
-    expect(screen.getByText(/resumes on its own when it is back/)).toBeInTheDocument();
+    expect(screen.getByText("Waiting for the AI service")).toBeInTheDocument();
+    expect(
+      screen.getByText(/starts again on its own when the service is back/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Waiting for review")).not.toBeInTheDocument();
     expect(screen.queryByText("Run failed")).not.toBeInTheDocument();
     expect(screen.queryByText(/awaiting review/)).not.toBeInTheDocument();
-  });
-
-  it("says a superseded run was replaced by a newer one", () => {
-    render(<ConvergenceRunContext run={makeRun({ state: "superseded" })} />);
-
-    expect(screen.getByText("Replaced by a newer run")).toBeInTheDocument();
   });
 });

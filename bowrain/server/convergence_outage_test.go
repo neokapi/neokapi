@@ -17,13 +17,14 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// These tests drive the pause and the resume end to end: the real run loop,
+// These tests drive the hold and the release end to end: the real run loop,
 // the real translation worker, PostgreSQL for every store. Only the AI service
 // is fake, so its calls can be counted and its outage switched on and off.
 
@@ -175,8 +176,8 @@ func (p *fakeLLM) ChatStructured(ctx context.Context, messages []aiprovider.Mess
 }
 
 // outageHarness is one platform: PostgreSQL stores, a translation worker, a
-// bus that records flow.failed, and the server whose orchestrator pauses and
-// resumes. second builds another server over the same database.
+// bus that records flow.failed, and the server whose orchestrator holds and
+// releases. second builds another server over the same database.
 type outageHarness struct {
 	t        *testing.T
 	s        *Server
@@ -187,7 +188,7 @@ type outageHarness struct {
 	db       *storage.PgDB
 	failures atomic.Int32
 	alerts   atomic.Int32
-	alerted  atomic.Int32 // paused runs the last alert reported
+	alerted  atomic.Int32 // held runs the last alert reported
 }
 
 func newOutageHarness(t *testing.T) *outageHarness {
@@ -248,11 +249,11 @@ func (h *outageHarness) server(queue jobs.Queue, bus platev.EventBus) *Server {
 	s.convergence = newConvergenceOrchestrator(s)
 	s.convergence.outage.alertAfter = 0
 	s.convergence.outage.probeBase = 0
-	s.convergence.outage.resumeEvery = time.Hour // one slot per test
+	s.convergence.outage.releaseEvery = time.Hour // one slot per test
 	s.convergence.outage.probe = func(context.Context) error { return theOutageFake.call("probe") }
 	s.convergence.outage.alert = func(o jobs.AIOutage) {
 		h.alerts.Add(1)
-		h.alerted.Store(int32(o.PausedRuns))
+		h.alerted.Store(int32(o.Holds))
 	}
 	return s
 }
@@ -260,10 +261,15 @@ func (h *outageHarness) server(queue jobs.Queue, bus platev.EventBus) *Server {
 // project creates a project translated into French, with two items whose
 // blocks are told apart by the words Alpha and Bravo.
 func (h *outageHarness) project(name string) string {
+	return h.projectIn(name, "")
+}
+
+// projectIn creates the project in a workspace.
+func (h *outageHarness) projectIn(name, workspaceID string) string {
 	t := h.t
 	ctx := t.Context()
 	p := &platstore.Project{
-		Name: name, DefaultSourceLanguage: model.LocaleEnglish,
+		Name: name, WorkspaceID: workspaceID, DefaultSourceLanguage: model.LocaleEnglish,
 		TargetLanguages: []model.LocaleID{model.LocaleFrench},
 	}
 	require.NoError(t, h.cs.CreateProject(ctx, p))
@@ -318,12 +324,62 @@ func (h *outageHarness) frenchTargets(projectID, word string) int {
 	return n
 }
 
-// A run that meets the platform's spend limit pauses: no flow.failed for the
-// workspace, nothing it had not started left failed, and the operators alerted
-// once however many jobs and runs met it. Recovery resumes the run on the
-// project's current state, and what was translated before the pause is not
-// sent to the AI service again.
-func TestAIOutage_PauseThenResumeWithoutDoubleWork(t *testing.T) {
+// latestRun returns the project's newest run.
+func (h *outageHarness) latestRun(projectID string) *bstore.ConvergenceRun {
+	h.t.Helper()
+	runs, err := h.runs.ListRuns(h.t.Context(), projectID, 1)
+	require.NoError(h.t, err)
+	require.NotEmpty(h.t, runs)
+	return runs[0]
+}
+
+// runCount counts the project's runs.
+func (h *outageHarness) runCount(projectID string) int {
+	h.t.Helper()
+	runs, err := h.runs.ListRuns(h.t.Context(), projectID, 100)
+	require.NoError(h.t, err)
+	return len(runs)
+}
+
+// held returns the project's main-stream rows held for reason, as
+// "item/locale".
+func (h *outageHarness) held(projectID string, reason convergence.StallReason) []string {
+	h.t.Helper()
+	work, err := h.runs.HeldWork(h.t.Context(), projectID, "main")
+	require.NoError(h.t, err)
+	var out []string
+	for _, r := range work[reason] {
+		out = append(out, r[0]+"/"+r[1])
+	}
+	return out
+}
+
+// awaitRelease waits for the run a release started on the project, the one
+// after `after`, to end, and returns it.
+func (h *outageHarness) awaitRelease(projectID, after string) *bstore.ConvergenceRun {
+	h.t.Helper()
+	var next string
+	require.Eventually(h.t, func() bool {
+		r := h.latestRun(projectID)
+		if r.ID == after {
+			return false
+		}
+		next = r.ID
+		return true
+	}, 30*time.Second, 50*time.Millisecond, "no run started for project %s", projectID)
+	r := h.await(next)
+	assert.Equal(h.t, triggerHoldReleased, r.Trigger)
+	return r
+}
+
+// A run that meets the platform's spend limit holds its work: no flow.failed
+// for the workspace, nothing it had not started left failed, the items it was
+// drafting held with ai_unavailable, and the operators alerted once however
+// many jobs and runs met it. Recovery releases each stream's held work,
+// newest first and one stream per slot, and the run the release starts
+// finishes it without sending what was translated before the outage to the
+// AI service again.
+func TestAIOutage_HoldThenReleaseWithoutDoubleWork(t *testing.T) {
 	h := newOutageHarness(t)
 	ctx := context.Background()
 	p1 := h.project("first")
@@ -333,11 +389,13 @@ func TestAIOutage_PauseThenResumeWithoutDoubleWork(t *testing.T) {
 	// translated, the Bravo item is refused.
 	theOutageFake.refuse("Bravo")
 	r1 := h.await(h.start(h.s, p1).ID)
-	assert.Equal(t, bstore.ConvergenceRunPaused, r1.State)
+	assert.Equal(t, bstore.ConvergenceRunParked, r1.State)
 	assert.Equal(t, StallAIUnavailable, r1.StallReason)
 	assert.Equal(t, resilience.ReasonAIUnavailable, r1.Error)
 	assert.Equal(t, 3, h.frenchTargets(p1, "Alpha"), "work done before the outage is kept")
 	assert.Zero(t, h.frenchTargets(p1, "Bravo"))
+	assert.ElementsMatch(t, []string{"a.json/fr", "b.json/fr"}, h.held(p1, StallAIUnavailable),
+		"the items the run was drafting are held")
 
 	open, err := h.outage.Open(ctx)
 	require.NoError(t, err)
@@ -351,25 +409,28 @@ func TestAIOutage_PauseThenResumeWithoutDoubleWork(t *testing.T) {
 	assert.True(t, open, "a refused probe confirms the job's refusal and opens the outage")
 	assert.Zero(t, h.alerts.Load(), "the alert waits for its tick")
 
-	// A second project's run, started during the outage, pauses before it
-	// reaches the service.
+	// A second project's run, started during the outage, holds its work
+	// before it reaches the service, and queues no job.
 	before := theOutageFake.total()
 	r2 := h.await(h.start(h.s, p2).ID)
-	assert.Equal(t, bstore.ConvergenceRunPaused, r2.State)
+	assert.Equal(t, bstore.ConvergenceRunParked, r2.State)
+	assert.Equal(t, StallAIUnavailable, r2.StallReason)
 	assert.Equal(t, before, theOutageFake.total(), "no call while the outage is open")
+	assert.ElementsMatch(t, []string{"a.json/fr", "b.json/fr"}, h.held(p2, StallAIUnavailable))
 
 	assert.Zero(t, h.failures.Load(), "nobody in the workspace is told about the outage")
 	pushJobs, err := h.jobs.ListJobs(ctx, "_anon", 100)
 	require.NoError(t, err)
 	for _, j := range pushJobs {
+		assert.NotEqual(t, p2, j.ProjectID, "the held run queued no job")
 		if j.Status == jobs.StatusFailed {
 			assert.Equal(t, string(resilience.FailurePlatformAI), j.ErrorClass, "a job that met the outage carries its class")
 			assert.Equal(t, "b.json", j.ItemName, "only the job that reached the service failed")
 		}
 	}
 
-	// Ticks on two servers alert once, with both paused runs counted. The
-	// service is still refusing, so neither resumes anything.
+	// Ticks on two servers alert once, with both holds counted. The service
+	// is still refusing, so neither releases anything.
 	theOutageFake.refuse("*")
 	second := h.server(jobs.NewChannelQueue(1), nil)
 	for range 3 {
@@ -377,44 +438,55 @@ func TestAIOutage_PauseThenResumeWithoutDoubleWork(t *testing.T) {
 		second.convergence.outageTick(ctx)
 	}
 	assert.Equal(t, int32(1), h.alerts.Load(), "one alert per outage")
-	assert.Equal(t, int32(2), h.alerted.Load(), "the alert says how many runs the outage paused")
+	assert.Equal(t, int32(2), h.alerted.Load(), "the alert says how many runs the outage held")
 	open, err = h.outage.Open(ctx)
 	require.NoError(t, err)
 	assert.True(t, open, "a refused probe keeps the outage open")
+	assert.Equal(t, 1, h.runCount(p1), "nothing is released while the outage is open")
+	assert.Equal(t, 1, h.runCount(p2))
 
-	// The service is back. One tick probes, closes the outage and resumes
-	// one run; the pace holds the other for the next slot.
+	// The service is back. One tick probes, closes the outage and releases
+	// one stream: the second project's, whose marks are newest. The pace
+	// holds the first for the next slot.
 	theOutageFake.refuse("")
-	callsBeforeResume := theOutageFake.callsWith("Alpha")
-	require.Positive(t, callsBeforeResume, "the Alpha blocks were sent once, before the pause")
+	require.Positive(t, theOutageFake.callsWith("Alpha"), "the first project's Alpha blocks were sent before the outage")
 	h.s.convergence.outageTick(ctx)
 	open, err = h.outage.Open(ctx)
 	require.NoError(t, err)
 	assert.False(t, open)
 
-	resumed := h.await(r1.ID)
-	assert.Equal(t, bstore.ConvergenceRunConverged, resumed.State, "the run resumed and finished the pending work")
-	assert.Equal(t, 3, h.frenchTargets(p1, "Bravo"))
-	assert.Equal(t, callsBeforeResume, theOutageFake.callsWith("Alpha"),
-		"blocks translated before the pause are not sent to the AI service again")
-
-	still, err := h.runs.GetRun(ctx, r2.ID)
-	require.NoError(t, err)
-	assert.Equal(t, bstore.ConvergenceRunPaused, still.State, "one run per slot: the second waits")
-
-	require.NoError(t, h.outageSlotNow())
-	h.s.convergence.outageTick(ctx)
-	assert.Equal(t, bstore.ConvergenceRunConverged, h.await(r2.ID).State)
+	released := h.awaitRelease(p2, r2.ID)
+	assert.Equal(t, bstore.ConvergenceRunConverged, released.State, "the released work converges")
 	assert.Equal(t, 3, h.frenchTargets(p2, "Alpha"))
 	assert.Equal(t, 3, h.frenchTargets(p2, "Bravo"))
+	assert.Empty(t, h.held(p2, StallAIUnavailable))
+	assert.Equal(t, 1, h.runCount(p1), "one stream per slot: the first project waits")
+	assert.NotEmpty(t, h.held(p1, StallAIUnavailable))
+
+	// Both projects hold the same sentences, so the first project's Alpha
+	// calls are counted from here.
+	callsBeforeRelease := theOutageFake.callsWith("Alpha")
+	require.NoError(t, h.outageSlotNow())
+	h.s.convergence.outageTick(ctx)
+	assert.Equal(t, bstore.ConvergenceRunConverged, h.awaitRelease(p1, r1.ID).State)
+	assert.Equal(t, 3, h.frenchTargets(p1, "Bravo"))
+	assert.Empty(t, h.held(p1, StallAIUnavailable))
+	assert.Equal(t, callsBeforeRelease, theOutageFake.callsWith("Alpha"),
+		"blocks translated before the outage are not sent to the AI service again")
 	assert.Equal(t, int32(1), h.alerts.Load())
 	assert.Zero(t, h.failures.Load())
+
+	// Nothing is held any more, so a later slot starts nothing.
+	require.NoError(t, h.outageSlotNow())
+	h.s.convergence.outageTick(ctx)
+	assert.Equal(t, 2, h.runCount(p1))
+	assert.Equal(t, 2, h.runCount(p2))
 }
 
-// One workspace's refusal, which the probe does not confirm, pauses its own
-// run and nobody else's: a run that starts meanwhile goes ahead, the outage
-// never opens, no operator is alerted, and the paused run resumes.
-func TestAIOutage_UnconfirmedRefusalPausesNoOneElse(t *testing.T) {
+// One workspace's refusal, which the probe does not confirm, holds its own
+// work and nobody else's: a run that starts meanwhile goes ahead, the outage
+// never opens, no operator is alerted, and the held work is released.
+func TestAIOutage_UnconfirmedRefusalHoldsNoOneElse(t *testing.T) {
 	h := newOutageHarness(t)
 	ctx := context.Background()
 	p1 := h.project("refused")
@@ -422,27 +494,28 @@ func TestAIOutage_UnconfirmedRefusalPausesNoOneElse(t *testing.T) {
 
 	theOutageFake.refuse("Bravo")
 	r1 := h.await(h.start(h.s, p1).ID)
-	require.Equal(t, bstore.ConvergenceRunPaused, r1.State)
+	require.Equal(t, StallAIUnavailable, r1.StallReason)
 
 	// The service answers everyone else. A run that starts while the
-	// refusal is unconfirmed is not paused.
+	// refusal is unconfirmed is not held.
 	theOutageFake.refuse("")
 	r2 := h.await(h.start(h.s, p2).ID)
 	assert.Equal(t, bstore.ConvergenceRunConverged, r2.State, "another workspace's run goes ahead")
+	assert.Empty(t, h.held(p2, StallAIUnavailable))
 
 	// The probe is answered: the suspicion clears, nothing opens, and the
-	// paused run resumes.
+	// held work is released.
 	h.s.convergence.outageTick(ctx)
 	open, err := h.outage.Open(ctx)
 	require.NoError(t, err)
 	assert.False(t, open, "an unconfirmed refusal opens no outage")
-	assert.Equal(t, bstore.ConvergenceRunConverged, h.await(r1.ID).State, "the paused run resumes")
+	assert.Equal(t, bstore.ConvergenceRunConverged, h.awaitRelease(p1, r1.ID).State, "the held work is released")
 	h.s.convergence.outageTick(ctx)
 	assert.Zero(t, h.alerts.Load(), "no operator is alerted for one request")
 }
 
 // A failure whose text reads as a quota or a rate limit, because it carries
-// the tenant's own content, is never taken for the account's: no run pauses
+// the tenant's own content, is never taken for the account's: no work is held
 // and no outage opens, even while the service would refuse a probe.
 func TestAIOutage_TenantTextOpensNothing(t *testing.T) {
 	h := newOutageHarness(t)
@@ -451,7 +524,8 @@ func TestAIOutage_TenantTextOpensNothing(t *testing.T) {
 
 	theOutageFake.refuseEchoing("Bravo")
 	r := h.await(h.start(h.s, p).ID)
-	assert.NotEqual(t, bstore.ConvergenceRunPaused, r.State, "the tenant's words do not pause the run")
+	assert.NotEqual(t, StallAIUnavailable, r.StallReason, "the tenant's words hold nothing")
+	assert.Empty(t, h.held(p, StallAIUnavailable))
 
 	all, err := h.jobs.ListJobs(ctx, "_anon", 100)
 	require.NoError(t, err)
@@ -475,104 +549,89 @@ func TestAIOutage_TenantTextOpensNothing(t *testing.T) {
 	assert.Zero(t, theOutageFake.callsWith("probe"), "nothing asked for a probe")
 }
 
-// outageSlotNow makes the next resume slot due, as the passing of the pace
+// outageSlotNow makes the next release slot due, as the passing of the pace
 // interval does.
 func (h *outageHarness) outageSlotNow() error {
 	_, err := h.db.ExecContext(context.Background(), `UPDATE ai_outage SET next_resume_at = NOW()`)
 	return err
 }
 
-// A push during the outage starts a newer run, which pauses too. Recovery
-// resumes one run for the project, the newest, and marks the older one
-// superseded. A project whose newer run finished during the outage resumes
-// nothing at all.
-func TestAIOutage_NewerRunSupersedes(t *testing.T) {
+// A push during the outage starts a run that asks the gate again and holds
+// the same work again: the stream has one set of held rows, and recovery
+// releases it with one run. A mark on a held row returns it to needs_work.
+func TestAIOutage_APushDuringTheOutageHoldsAgain(t *testing.T) {
 	h := newOutageHarness(t)
 	ctx := context.Background()
 	p := h.project("pushed")
-	q := h.project("finished")
 
 	theOutageFake.refuse("*")
-	older := h.await(h.start(h.s, p).ID)
-	require.Equal(t, bstore.ConvergenceRunPaused, older.State)
+	first := h.await(h.start(h.s, p).ID)
+	require.Equal(t, StallAIUnavailable, first.StallReason)
+	require.Len(t, h.held(p, StallAIUnavailable), 2)
+
+	// A push marks one of the held items: it is needs_work again, and its run
+	// holds it again.
+	require.NoError(t, h.runs.MarkWork(ctx, p, "main", []bstore.WorkMark{{Item: "a.json", Kind: bstore.WorkDraft, Source: true}}))
+	assert.Equal(t, []string{"b.json/fr"}, h.held(p, StallAIUnavailable), "a mark returns a held row to needs_work")
 	newer := h.await(h.start(h.s, p).ID)
-	require.Equal(t, bstore.ConvergenceRunPaused, newer.State)
+	require.Equal(t, StallAIUnavailable, newer.StallReason)
+	assert.Len(t, h.held(p, StallAIUnavailable), 2, "the newer run holds the stream's work again")
+	streams, err := h.runs.StreamsWithUnreadWork(ctx, p)
+	require.NoError(t, err)
+	assert.Empty(t, streams, "held work starts no follow-up")
 
-	stale := h.await(h.start(h.s, q).ID)
-	require.Equal(t, bstore.ConvergenceRunPaused, stale.State)
-	// A run of the second project finished after the pause, as a run that
-	// found nothing to send to the service would.
-	finished := &bstore.ConvergenceRun{
-		ProjectID: q, Stream: "main", Trigger: "push", State: bstore.ConvergenceRunConverged,
-		CreatedAt: time.Now().UTC().Add(time.Second),
-	}
-	require.NoError(t, h.runs.CreateRun(ctx, finished))
-
+	// The suspicion clears and the service answers.
+	_, cleared, err := h.outage.ClaimConfirm(ctx, 0)
+	require.NoError(t, err)
+	require.True(t, cleared)
 	theOutageFake.refuse("")
-	callsBefore := theOutageFake.total()
 	h.s.convergence.outageTick(ctx)
-
-	assert.Equal(t, bstore.ConvergenceRunConverged, h.await(newer.ID).State, "the newest paused run resumes")
-	got, err := h.runs.GetRun(ctx, older.ID)
-	require.NoError(t, err)
-	assert.Equal(t, bstore.ConvergenceRunSuperseded, got.State, "the older paused run of the same project does not")
-	got, err = h.runs.GetRun(ctx, stale.ID)
-	require.NoError(t, err)
-	assert.Equal(t, bstore.ConvergenceRunSuperseded, got.State, "a newer finished run supersedes the paused one")
-
-	listed, err := h.runs.ListRuns(ctx, q, 10)
-	require.NoError(t, err)
-	for _, r := range listed {
-		assert.NotEqual(t, bstore.ConvergenceRunRunning, r.State, "nothing starts for the project whose newer run finished")
-	}
-	// Only the resumed run reached the service: both projects hold the same
-	// sentences, and only the first project's are translated.
-	assert.Positive(t, theOutageFake.total()-callsBefore)
+	assert.Equal(t, bstore.ConvergenceRunConverged, h.awaitRelease(p, newer.ID).State)
 	assert.Equal(t, 6, h.frenchTargets(p, "sentence"))
-	assert.Zero(t, h.frenchTargets(q, "sentence"), "the superseded project's run translated nothing")
+	assert.Equal(t, 3, h.runCount(p), "one run for the released stream")
+
+	work, err := h.runs.HeldWork(ctx, p, "main")
+	require.NoError(t, err)
+	assert.Empty(t, work)
 }
 
-// Two servers racing to resume the same paused runs start one run.
-func TestAIOutage_TwoServersResumeOneRun(t *testing.T) {
+// Two servers racing to release the same stream start one run, and of two
+// servers asking for a release slot at once, one gets it.
+func TestAIOutage_TwoServersReleaseOneStream(t *testing.T) {
 	h := newOutageHarness(t)
 	ctx := context.Background()
 	p := h.project("raced")
 
 	theOutageFake.refuse("*")
-	paused := h.await(h.start(h.s, p).ID)
-	require.Equal(t, bstore.ConvergenceRunPaused, paused.State)
-	// The suspicion clears, as an answered probe clears it.
-	_, cleared, err := h.outage.ClaimConfirm(ctx, 0)
-	require.NoError(t, err)
-	require.True(t, cleared)
+	held := h.await(h.start(h.s, p).ID)
+	require.Equal(t, StallAIUnavailable, held.StallReason)
 	theOutageFake.refuse("")
 
 	second := h.server(h.s.JobQueue, nil)
-	list, err := h.runs.ListPausedRuns(ctx, 0)
-	require.NoError(t, err)
-	require.Len(t, list, 1)
-
-	var started atomic.Int32
+	var released atomic.Int32
 	var wg sync.WaitGroup
 	for _, s := range []*Server{h.s, second, h.s, second} {
 		wg.Go(func() {
-			if s.convergence.resumeOne(ctx, list) != nil {
-				started.Add(1)
+			if s.convergence.releaseStream(ctx, p, "main", StallAIUnavailable) {
+				released.Add(1)
 			}
 		})
 	}
 	wg.Wait()
-	assert.Equal(t, int32(1), started.Load(), "one server resumes the run")
-	assert.Equal(t, bstore.ConvergenceRunConverged, h.await(paused.ID).State)
+	assert.Equal(t, int32(1), released.Load(), "one server releases the stream")
+	assert.Equal(t, bstore.ConvergenceRunConverged, h.awaitRelease(p, held.ID).State)
+	assert.Equal(t, 2, h.runCount(p))
 
 	// The pace is shared too: of two servers ticking at once, one holds the
 	// slot.
-	_, err = h.outage.ClaimResume(ctx, 0)
+	_, _, err := h.outage.ClaimConfirm(ctx, 0)
+	require.NoError(t, err)
+	_, err = h.outage.ClaimRelease(ctx, 0)
 	require.NoError(t, err)
 	var slots atomic.Int32
 	for range 4 {
 		wg.Go(func() {
-			if ok, _ := h.outage.ClaimResume(ctx, time.Hour); ok {
+			if ok, _ := h.outage.ClaimRelease(ctx, time.Hour); ok {
 				slots.Add(1)
 			}
 		})

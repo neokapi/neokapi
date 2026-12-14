@@ -29,7 +29,7 @@ func TestAIOutageStop(t *testing.T) {
 	tests := []struct {
 		name  string
 		jobs  []*jobs.TranslationJob
-		pause bool
+		hold  bool
 		cause string
 	}{
 		{name: "no jobs", jobs: nil},
@@ -38,9 +38,9 @@ func TestAIOutageStop(t *testing.T) {
 		{name: "a request the service refused keeps going", jobs: []*jobs.TranslationJob{failed("upstream refused", resilience.FailureAIRejected)}},
 		{name: "a workspace's own provider keeps going", jobs: []*jobs.TranslationJob{failed("insufficient_quota", resilience.FailureWorkspaceAI)}},
 		{
-			name:  "the platform's AI service refusing pauses",
-			jobs:  []*jobs.TranslationJob{done, failed("translate chunk 0-2: upstream said no", resilience.FailurePlatformAI), queued},
-			pause: true, cause: "translate chunk 0-2: upstream said no",
+			name: "the platform's AI service refusing holds",
+			jobs: []*jobs.TranslationJob{done, failed("translate chunk 0-2: upstream said no", resilience.FailurePlatformAI), queued},
+			hold: true, cause: "translate chunk 0-2: upstream said no",
 		},
 		{
 			name: "a server error keeps going",
@@ -62,12 +62,12 @@ func TestAIOutageStop(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			stop := aiOutageStop(tt.jobs)
-			if !tt.pause {
+			if !tt.hold {
 				assert.Nil(t, stop)
 				return
 			}
 			require.NotNil(t, stop)
-			assert.True(t, stop.paused)
+			assert.True(t, stop.hold)
 			assert.Equal(t, StallAIUnavailable, stop.reason)
 			assert.Equal(t, resilience.ReasonAIUnavailable, stop.message, "the run says it in plain terms")
 			assert.Equal(t, tt.cause, stop.cause, "the raw failure is kept for the operator")
@@ -75,11 +75,11 @@ func TestAIOutageStop(t *testing.T) {
 	}
 }
 
-// TestOrchestrator_DrivePausesOnAIOutage asserts a run whose production meets
-// the platform's AI outage ends paused after the first pass, says so in plain
-// terms, and starts no further pass, where an ordinary park would retry up to
-// MaxPasses.
-func TestOrchestrator_DrivePausesOnAIOutage(t *testing.T) {
+// TestOrchestrator_DriveHoldsOnAIOutage asserts a run whose production meets
+// the platform's AI outage parks after the first pass with ai_unavailable,
+// says so in plain terms, starts no further pass, where an ordinary park would
+// retry up to MaxPasses, and announces nothing to the workspace.
+func TestOrchestrator_DriveHoldsOnAIOutage(t *testing.T) {
 	s, runStore := newOrchestratorHarness(t)
 	ctx := context.Background()
 	run := &bstore.ConvergenceRun{ProjectID: "proj-1", Trigger: "push", State: bstore.ConvergenceRunRunning}
@@ -95,27 +95,27 @@ func TestOrchestrator_DrivePausesOnAIOutage(t *testing.T) {
 		},
 		Produce: func(context.Context, string, int, *convergence.Emitter) (convergence.PassProduction, error) {
 			produces.Add(1)
-			return convergence.PassProduction{}, pausedStall("openai: API error 429: insufficient_quota")
+			return convergence.PassProduction{}, outageHold("openai: API error 429: insufficient_quota")
 		},
 	}
 	s.convergence.driveWith(ctx, run, funcs)
 
 	got, err := runStore.GetRun(ctx, run.ID)
 	require.NoError(t, err)
-	assert.Equal(t, bstore.ConvergenceRunPaused, got.State)
+	assert.Equal(t, bstore.ConvergenceRunParked, got.State)
 	assert.Equal(t, StallAIUnavailable, got.StallReason)
 	assert.Equal(t, resilience.ReasonAIUnavailable, got.Error)
 	assert.NotContains(t, got.Error, "insufficient_quota")
-	assert.NotNil(t, got.FinishedAt, "finished_at records when the run paused")
+	assert.NotNil(t, got.FinishedAt)
 	assert.Equal(t, 1, got.Passes)
 	assert.Equal(t, int32(1), produces.Load(), "no second pass on the outage")
 
 	active, err := runStore.ActiveRun(ctx, "proj-1", "main")
 	require.NoError(t, err)
-	assert.Nil(t, active, "a paused run holds no project's one-run guard")
+	assert.Nil(t, active, "a held run holds no stream's one-run guard")
 }
 
-// TestHoldUnstartedJobs asserts a paused run takes back its push's jobs that
+// TestHoldUnstartedJobs asserts a held run takes back its push's jobs that
 // never started, the queued ones and the ones a stopped batch skipped, and
 // leaves running, finished, and unrelated jobs alone. None of them is left
 // failed.
@@ -149,7 +149,7 @@ func TestHoldUnstartedJobs(t *testing.T) {
 
 	for _, gone := range []string{queued.ID, skipped.ID} {
 		_, err := js.GetJob(ctx, gone)
-		require.Error(t, err, "an unstarted job of the paused run is taken back, not failed")
+		require.Error(t, err, "an unstarted job of the held run is taken back, not failed")
 	}
 	row, err := js.GetJob(ctx, running.ID)
 	require.NoError(t, err)
