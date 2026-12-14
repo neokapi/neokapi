@@ -21,7 +21,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useTranslation } from "react-i18next";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import {
   CoordinateCellSheet,
@@ -43,13 +43,31 @@ function placeOf(coords: Record<string, string> | undefined): string {
   return [coords.product, coords.channel].filter(Boolean).join(" / ");
 }
 
+/** A change's chip: what changed, and the place or language it changed at. */
+function chipText(change: CoordinateChange, where: string, language: string): string {
+  switch (change.kind) {
+    case "point_added":
+      return t("New: {where}", { where });
+    case "point_removed":
+      return t("Removed: {where}", { where });
+    case "point_moved":
+      return t("Moved: {where}", { where });
+    case "voice_changed":
+      return change.voice ? t("Voice: {where}", { where }) : t("No voice: {where}", { where });
+    case "source_only_changed":
+      return change.sourceOnly
+        ? t("Source only: {where}", { where })
+        : t("Now translated: {where}", { where });
+    case "language_added":
+      return t("Added: {language}", { language });
+    case "language_removed":
+      return t("Removed: {language}", { language });
+  }
+}
+
 function ChangeChip({ change, lang }: { change: CoordinateChange; lang: (l: string) => string }) {
-  const { t } = useTranslation();
   const where = placeOf(change.coordinates) || change.collection || "";
-  let key: string = change.kind;
-  if (change.kind === "voice_changed" && !change.voice) key = "voice_removed";
-  if (change.kind === "source_only_changed" && !change.sourceOnly) key = "source_only_cleared";
-  const text = t(`plan.coordinates.chip.${key}`, { where, language: lang(change.locale ?? "") });
+  const text = chipText(change, where, lang(change.locale ?? ""));
   const tone =
     change.kind === "point_removed" || change.kind === "language_removed"
       ? "bg-removed"
@@ -66,7 +84,6 @@ function ChangeChip({ change, lang }: { change: CoordinateChange; lang: (l: stri
 }
 
 function Legend({ shown, lang }: { shown: string[]; lang: (l: string) => string }) {
-  const { t } = useTranslation();
   const colors = useMapColors();
   return (
     <View testID="coordinates-legend" className="gap-2 px-5 pt-3">
@@ -84,22 +101,22 @@ function Legend({ shown, lang }: { shown: string[]; lang: (l: string) => string 
         </View>
         <View className="flex-row items-center gap-1">
           <View className="h-3 w-4 rounded-sm border-2" style={{ borderColor: colors.added }} />
-          <Text className="text-muted-foreground text-[11px]">
-            {t("plan.coordinates.outlineNew")}
-          </Text>
+          <Text className="text-muted-foreground text-[11px]">New</Text>
         </View>
         <View className="flex-row items-center gap-1">
           <View className="h-3 w-4 rounded-sm border-2" style={{ borderColor: colors.changed }} />
-          <Text className="text-muted-foreground text-[11px]">
-            {t("plan.coordinates.outlineChanged")}
-          </Text>
+          <Text className="text-muted-foreground text-[11px]">Changed</Text>
         </View>
       </View>
       {shown.length > 0 ? (
         <Text className="text-muted-foreground text-xs leading-4">
-          {t(shown.length > 1 ? "plan.coordinates.shadeLowest" : "plan.coordinates.shade", {
-            languages: shown.map(lang).join(", "),
-          })}
+          {shown.length > 1
+            ? t("Shade: share established in the language furthest behind of {languages}", {
+                languages: shown.map(lang).join(", "),
+              })
+            : t("Shade: share established in {languages}", {
+                languages: shown.map(lang).join(", "),
+              })}
         </Text>
       ) : null}
     </View>
@@ -107,7 +124,6 @@ function Legend({ shown, lang }: { shown: string[]; lang: (l: string) => string 
 }
 
 export default function CoordinatesScreen() {
-  const { t, i18n } = useTranslation();
   // languages narrows the shading to the named target languages,
   // comma-separated; every target language when unset.
   const { ws, project, languages } = useLocalSearchParams<{
@@ -142,19 +158,19 @@ export default function CoordinatesScreen() {
   const confirm = useMutation({
     mutationFn: () => client.confirmCoordinates(scope),
     onSuccess: () => void refresh(),
-    onError: (e: Error) => Alert.alert(t("plan.failed"), e.message),
+    onError: (e: Error) => Alert.alert(t("That didn't go through"), e.message),
   });
 
   if (!map.data) {
     return (
       <View className="bg-background flex-1">
-        <Stack.Screen options={{ title: t("plan.coordinates.mapTitle") }} />
+        <Stack.Screen options={{ title: t("Coordinates map") }} />
         <QueryState query={map} />
       </View>
     );
   }
   const { coordinates: c, cells } = map.data;
-  const lang = (l: string) => languageLabel(l, i18n.language);
+  const lang = (l: string) => languageLabel(l, activeLocale());
   const wanted = languages ? languages.split(",").filter(Boolean) : [];
   const shown =
     wanted.length > 0 ? c.targetLanguages.filter((l) => wanted.includes(l)) : c.targetLanguages;
@@ -170,7 +186,7 @@ export default function CoordinatesScreen() {
 
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen options={{ title: t("plan.coordinates.mapTitle") }} />
+      <Stack.Screen options={{ title: t("Coordinates map") }} />
       <ScrollView
         testID="coordinates-screen"
         contentInsetAdjustmentBehavior="automatic"
@@ -178,7 +194,7 @@ export default function CoordinatesScreen() {
         refreshControl={<RefreshControl {...pull} />}
       >
         <Text className="text-muted-foreground px-5 pb-3 text-sm leading-5">
-          {t("plan.coordinates.languages", {
+          {t("{source} into {targets}", {
             source: lang(c.sourceLanguage),
             targets: c.targetLanguages.map(lang).join(", ") || "-",
           })}
@@ -187,15 +203,18 @@ export default function CoordinatesScreen() {
         <View testID="coordinates-changes" className="mx-4 mb-3 gap-2">
           {!c.confirmed ? (
             <Text className="text-foreground text-sm leading-5">
-              {t("plan.coordinates.neverConfirmed")}
+              Nobody has confirmed these coordinates yet. One confirmation settles the step for the
+              whole team.
             </Text>
           ) : (
             <>
               <Text className="text-muted-foreground text-xs font-semibold uppercase">
-                {name ? t("plan.coordinates.since", { name }) : t("plan.coordinates.sinceSomeone")}
+                {name ? t("Since {name} confirmed", { name }) : t("Since the last confirmation")}
               </Text>
               {c.changes.length === 0 ? (
-                <Text className="text-foreground text-sm">{t("plan.coordinates.noChanges")}</Text>
+                <Text className="text-foreground text-sm">
+                  Nothing changed since the last confirmation.
+                </Text>
               ) : (
                 <View className="flex-row flex-wrap gap-1.5">
                   {c.changes.map((ch, i) => (
@@ -212,7 +231,9 @@ export default function CoordinatesScreen() {
         </View>
 
         {cells.length === 0 ? (
-          <Text className="text-muted-foreground px-5 text-sm">{t("plan.coordinates.empty")}</Text>
+          <Text className="text-muted-foreground px-5 text-sm">
+            This project has no collections yet.
+          </Text>
         ) : (
           <>
             <View className="min-h-8 justify-center px-4 pb-1">
@@ -221,8 +242,8 @@ export default function CoordinatesScreen() {
               ) : (
                 <Text className="text-muted-foreground text-xs">
                   {zoomed === null
-                    ? t("plan.coordinates.zoomHint")
-                    : t("plan.coordinates.tileHint")}
+                    ? t("Tap a product to see its channels.")
+                    : t("Tap a channel for its collections.")}
                 </Text>
               )}
             </View>
@@ -243,9 +264,7 @@ export default function CoordinatesScreen() {
 
         {removed.length > 0 ? (
           <View testID="coordinates-removed" className="gap-1 px-5 pt-4">
-            <Text className="text-muted-foreground text-xs font-semibold uppercase">
-              {t("plan.coordinates.removed")}
-            </Text>
+            <Text className="text-muted-foreground text-xs font-semibold uppercase">Removed</Text>
             {removed.map((ch, i) => (
               <Text key={`${ch.collection}-${i}`} className="text-foreground text-sm">
                 {[placeOf(ch.coordinates), ch.collection].filter(Boolean).join(" · ")}
@@ -261,18 +280,20 @@ export default function CoordinatesScreen() {
             disabled={confirm.isPending}
             onPress={() =>
               Alert.alert(
-                t("plan.coordinates.confirmChanges"),
-                t("plan.coordinates.confirmChangesBody"),
+                t("Confirm these coordinates"),
+                t(
+                  "This records the map as it stands now, for the whole team. Later changes are listed against it.",
+                ),
                 [
-                  { text: t("common.cancel"), style: "cancel" },
-                  { text: t("plan.coordinates.confirm"), onPress: () => confirm.mutate() },
+                  { text: t("Cancel"), style: "cancel" },
+                  { text: t("Confirm coordinates"), onPress: () => confirm.mutate() },
                 ],
               )
             }
             className={`bg-primary mx-4 mt-5 items-center px-4 py-3 ${large ? "rounded-3xl" : "rounded-full"}`}
           >
             <Text className="text-primary-foreground text-center text-base font-semibold">
-              {t("plan.coordinates.confirmChanges")}
+              Confirm these coordinates
             </Text>
           </Pressable>
         ) : null}

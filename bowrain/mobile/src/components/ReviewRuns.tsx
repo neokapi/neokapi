@@ -5,7 +5,7 @@
 // one component, so the run renderer behind it changes in one place.
 import type { Run } from "@neokapi/kapi-format";
 import { Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { RunText } from "./RunText";
 
@@ -21,12 +21,13 @@ export function LanguageChip({
   side: ReviewSide;
   testID?: string;
 }) {
-  const { t } = useTranslation();
   const translation = side === "translation";
   return (
     <View
       testID={testID}
-      accessibilityLabel={t(`reading.sideLabel.${side}`, { locale })}
+      accessibilityLabel={
+        translation ? t("Translation, {locale}", { locale }) : t("Source, {locale}", { locale })
+      }
       className={`rounded-md px-1.5 py-0.5 ${translation ? "bg-translation-chip" : "bg-muted"}`}
     >
       <Text
@@ -52,7 +53,6 @@ export function ReviewRuns({
   size: "base" | "lg" | "xl";
   testID?: string;
 }) {
-  const { t } = useTranslation();
   const translation = side === "translation";
   return (
     <View className="gap-1.5">
@@ -60,7 +60,7 @@ export function ReviewRuns({
         <Text
           className={`text-xs font-semibold tracking-wide uppercase ${translation ? "text-translation" : "text-muted-foreground"}`}
         >
-          {t(translation ? "card.translation" : "card.source")}
+          {translation ? t("Translation") : t("Source")}
         </Text>
         {locale ? <LanguageChip locale={locale} side={side} testID={`${testID}-locale`} /> : null}
       </View>
@@ -74,7 +74,7 @@ export function ReviewRuns({
         />
       ) : (
         <Text className="text-muted-foreground text-lg italic">
-          {t(translation ? "card.noTranslation" : "card.noSource")}
+          {translation ? t("No translation yet.") : t("No source text.")}
         </Text>
       )}
     </View>

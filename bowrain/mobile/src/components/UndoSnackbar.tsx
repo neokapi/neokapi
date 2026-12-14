@@ -12,7 +12,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { GRACE_MS, type LoggedDecision } from "../lib/decisions";
 
@@ -25,9 +25,15 @@ export function UndoSnackbar({
   online: boolean;
   onUndo: () => void;
 }) {
-  const { t } = useTranslation();
   const { id, kind, madeAt } = entry.vars;
-  const label = t(`undo.decided.${kind}`);
+  const label =
+    kind === "approve"
+      ? t("Approved")
+      : kind === "reject"
+        ? t("Rejected")
+        : kind === "fix"
+          ? t("Corrected")
+          : t("Withdrawn");
   const left = useSharedValue(1);
 
   useEffect(() => {
@@ -37,7 +43,9 @@ export function UndoSnackbar({
   }, [id, madeAt, left]);
 
   useEffect(() => {
-    AccessibilityInfo.announceForAccessibility(t("undo.announce", { decision: label }));
+    AccessibilityInfo.announceForAccessibility(
+      t("{decision}. Undo is available for a few seconds.", { decision: label }),
+    );
   }, [id, label, t]);
 
   const bar = useAnimatedStyle(() => ({ width: `${left.value * 100}%` }));
@@ -54,18 +62,18 @@ export function UndoSnackbar({
         <View className="flex-1">
           <Text className="text-background text-sm font-semibold">{label}</Text>
           {!online ? (
-            <Text className="text-background/70 text-xs">{t("undo.whenOnline")}</Text>
+            <Text className="text-background/70 text-xs">Sends when you're online.</Text>
           ) : null}
         </View>
         <Pressable
           testID="undo-snackbar-undo"
           accessibilityRole="button"
-          accessibilityHint={t("undo.hint")}
+          accessibilityHint="Takes back the last decision."
           onPress={onUndo}
           hitSlop={8}
           className="rounded-full px-4 py-2 active:opacity-70"
         >
-          <Text className="text-background text-sm font-bold">{t("undo.button")}</Text>
+          <Text className="text-background text-sm font-bold">Undo</Text>
         </Pressable>
       </View>
       <Animated.View className="bg-background/40 h-0.5" style={bar} />

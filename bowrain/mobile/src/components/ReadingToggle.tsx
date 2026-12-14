@@ -2,7 +2,7 @@
 // Translation, Source or Both. The choice is the person's, remembered on the
 // device (lib/reading.ts), so the deck and the context page agree.
 import { Pressable, Text, View } from "react-native";
-import { useTranslation } from "react-i18next";
+import { t } from "@neokapi/i18n-react/runtime";
 
 import { READINGS, type Reading } from "../lib/reading";
 
@@ -16,11 +16,10 @@ export function ReadingToggle({
   /** Each segment's testID is `${testIDPrefix}-${reading}`. */
   testIDPrefix?: string;
 }) {
-  const { t } = useTranslation();
   return (
     <View
       accessibilityRole="tablist"
-      accessibilityLabel={t("reading.label")}
+      accessibilityLabel="Show"
       className="bg-muted flex-row self-start rounded-lg p-0.5"
     >
       {READINGS.map((r) => {
@@ -38,7 +37,7 @@ export function ReadingToggle({
             <Text
               className={`text-sm ${on ? "text-foreground font-semibold" : "text-muted-foreground"}`}
             >
-              {t(`reading.${r}`)}
+              {r === "translation" ? t("Translation") : r === "source" ? t("Source") : t("Both")}
             </Text>
           </Pressable>
         );

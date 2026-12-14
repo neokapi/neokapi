@@ -1518,6 +1518,7 @@ LANDING_EXTRACT_SRC       := --src "src/**/*.{tsx,jsx}"
 # entry is a glob: an Expo Router segment such as [ws] is spelled [[]ws[]],
 # since a bare [ws] is a character class and matches no file.
 BOWRAIN_MOBILE_EXTRACT_SRC := \
+	--src "src/app/(tabs)/(home)/[[]ws[]]/[[]project[]]/index.tsx" \
 	--src "src/app/(tabs)/(home)/[[]ws[]]/index.tsx" \
 	--src "src/app/(tabs)/(home)/_layout.tsx" \
 	--src "src/app/(tabs)/(home)/workspaces.tsx" \
@@ -1526,15 +1527,21 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/app/(tabs)/activity/index.tsx" \
 	--src "src/app/(tabs)/activity/pick.tsx" \
 	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/document.tsx" \
+	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/node.tsx" \
 	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/period.tsx" \
 	--src "src/app/(tabs)/explore/_layout.tsx" \
 	--src "src/app/(tabs)/explore/pick.tsx" \
+	--src "src/app/(tabs)/pinned/[[]ws[]]/[[]project[]]/[[]cid[]].tsx" \
 	--src "src/app/(tabs)/pinned/[[]ws[]]/[[]project[]]/preview.tsx" \
 	--src "src/app/(tabs)/pinned/_layout.tsx" \
 	--src "src/app/(tabs)/pinned/index.tsx" \
 	--src "src/app/(tabs)/pinned/pick.tsx" \
 	--src "src/app/(tabs)/review/[[]ws[]]/[[]project[]]/[[]locale[]].tsx" \
 	--src "src/app/(tabs)/review/_layout.tsx" \
+	--src "src/app/(tabs)/review/index.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/[[]locale[]].tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/coordinates.tsx" \
+	--src "src/app/[[]ws[]]/[[]project[]]/languages.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/page.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/pin.tsx" \
 	--src "src/app/_layout.tsx" \
@@ -1543,21 +1550,35 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/app/server.tsx" \
 	--src "src/app/sign-in.tsx" \
 	--src "src/components/ActionBar.tsx" \
+	--src "src/components/CoAuthoredToggle.tsx" \
+	--src "src/components/CodeChip.tsx" \
 	--src "src/components/ContextSession.tsx" \
+	--src "src/components/ContextSheet.tsx" \
+	--src "src/components/InContextView.tsx" \
 	--src "src/components/List.tsx" \
+	--src "src/components/PagesList.tsx" \
 	--src "src/components/ProjectPicker.tsx" \
+	--src "src/components/ReadingToggle.tsx" \
 	--src "src/components/RetryButton.tsx" \
+	--src "src/components/ReviewCard.tsx" \
+	--src "src/components/ReviewRuns.tsx" \
 	--src "src/components/RuleExamples.tsx" \
 	--src "src/components/RunEditor.tsx" \
 	--src "src/components/SwipeCard.tsx" \
+	--src "src/components/TermSheet.tsx" \
+	--src "src/components/UndoSnackbar.tsx" \
 	--src "src/components/UpdateBanner.tsx" \
+	--src "src/components/explore/BlockPage.tsx" \
 	--src "src/components/explore/DocumentView.tsx" \
+	--src "src/components/explore/ExploreMap.tsx" \
 	--src "src/components/explore/PinButton.tsx" \
 	--src "src/components/explore/ShareActions.tsx" \
 	--src "src/components/explore/TermPage.tsx" \
 	--src "src/components/feed/TouchedLink.tsx" \
 	--src "src/components/home/AccountButton.tsx" \
-	--src "src/components/home/parts.tsx"
+	--src "src/components/home/parts.tsx" \
+	--src "src/lib/labels.ts" \
+	--src "src/lib/languages.ts"
 
 # A surface whose own wrapper components render translatable text carries a
 # componentMap in a neokapi-i18n.config.json, and *both* halves of the pipeline
