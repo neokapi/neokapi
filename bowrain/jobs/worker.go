@@ -97,6 +97,10 @@ type WorkerDeps struct {
 	ProviderStore ProviderConfigResolver
 	Queue         Queue
 	QuotaStore    QuotaStore // optional; nil disables quota enforcement
+	// DraftWork counts the drafts of an item and language that left it owing
+	// work, and names the ones that need a person (draftAttempt). Optional;
+	// nil counts nothing and drafts every item.
+	DraftWork DraftWorkStore
 	// Outage records the platform's AI outage when a job fails on it
 	// (resilience.FailurePlatformAI). Optional; nil records nothing.
 	Outage   *AIOutageStore
@@ -761,6 +765,17 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	}
 	storedBlocks = owed
 
+	// An item and language whose drafts kept leaving it owing work is left to
+	// a person: this job drafts nothing. Otherwise the job is one attempt,
+	// recorded when it has drafted (attempt.finish).
+	attempt := beginDraftAttempt(ctx, deps, job, jobStream, len(owed))
+	if attempt.needsPerson {
+		emitLog(deps, job.StepID, "info",
+			"This file is left for a person to translate in this language, so no draft was made.",
+			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
+		return nil
+	}
+
 	// The drafts this job writes go through the stream's change service, as
 	// the tool that produced them: the state each block was read in is
 	// recorded before the recycle pass and the translate tool change it.
@@ -833,6 +848,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 	// Nothing left for AI (everything recycled or already translated): done.
 	if totalBlocks == 0 {
+		attempt.finish(ctx, false)
 		return nil
 	}
 
@@ -1049,6 +1065,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// Update total token usage on the job.
 	job.TokensUsed = totalTokensUsed
 
+	attempt.finish(ctx, len(translateTool.FailedDrafts())+repeats.count() > 0)
 	return nil
 }
 

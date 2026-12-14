@@ -1,0 +1,72 @@
+package jobs
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+)
+
+// DraftWorkStore counts the drafts of an item and language that left it
+// owing work, in the needs-work set of server convergence (#4398).
+// *bstore.ConvergenceRunStore implements it.
+type DraftWorkStore interface {
+	ReadDraftScope(ctx context.Context, projectID, stream, item, locale string) (bstore.DraftScope, error)
+	RecordDraftAttempt(ctx context.Context, projectID, stream, item, locale string, sourceGeneration int64, stillOwed bool) (string, error)
+}
+
+// draftAttempt is one draft job's attempt at its item and language. A draft
+// job that has units to draft reads the scope's row first: an item and
+// language that needs a person is not drafted, and the count of the drafts
+// before this one belongs to the source generation read here. When the job
+// ends it records whether the item still owes work (finish).
+type draftAttempt struct {
+	deps        *WorkerDeps
+	job         *TranslationJob
+	stream      string
+	scope       bstore.DraftScope
+	counted     bool
+	needsPerson bool
+}
+
+// beginDraftAttempt reads the job's scope. Only a draft job with units to
+// draft is an attempt: a re-draft is a person's request, and a job with
+// nothing owed drafts nothing. A row that cannot be read counts nothing and
+// stops nothing.
+func beginDraftAttempt(ctx context.Context, deps *WorkerDeps, job *TranslationJob, stream string, owed int) *draftAttempt {
+	a := &draftAttempt{deps: deps, job: job, stream: stream}
+	if deps.DraftWork == nil || owed == 0 || !isDraftJob(job) {
+		return a
+	}
+	scope, err := deps.DraftWork.ReadDraftScope(ctx, job.ProjectID, stream, job.ItemName, job.TargetLocale)
+	if err != nil {
+		slog.WarnContext(ctx, "reading the item's draft attempts failed; drafting without counting",
+			"job_id", job.ID, "error", err)
+		return a
+	}
+	a.scope = scope
+	a.counted = true
+	a.needsPerson = scope.State == bstore.WorkNeedsPerson
+	return a
+}
+
+// finish records the attempt: stillOwed says units the job drafted are owed
+// a draft still, because the model's reply was refused or repeated wording a
+// reviewer had rejected.
+func (a *draftAttempt) finish(ctx context.Context, stillOwed bool) {
+	if !a.counted || a.needsPerson {
+		return
+	}
+	state, err := a.deps.DraftWork.RecordDraftAttempt(ctx, a.job.ProjectID, a.stream, a.job.ItemName,
+		a.job.TargetLocale, a.scope.SourceGeneration, stillOwed)
+	if err != nil {
+		slog.WarnContext(ctx, "recording the item's draft attempt failed", "job_id", a.job.ID, "error", err)
+		return
+	}
+	if state == bstore.WorkNeedsPerson {
+		emitLog(a.deps, a.job.StepID, "warn",
+			fmt.Sprintf("This file's drafts in this language left work owed %d times against the same source, so it is left for a person to translate. A change to its source, or a translation written by a person, returns it to the loop.", bstore.MaxDraftAttempts),
+			map[string]string{"item": a.job.ItemName, "locale": a.job.TargetLocale})
+	}
+}

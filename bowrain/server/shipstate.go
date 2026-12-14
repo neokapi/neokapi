@@ -416,9 +416,18 @@ func (c basisCounts) owed() int { return c.Owed + c.RejectedOwed }
 // Locale keys are normalized on both sides (locale.Normalize), so a ledger
 // variant and a project's declared target language cannot miss each other over
 // a difference in spelling.
+//
+// byItem keeps each item's counts per locale, for the convergence derive,
+// which leaves the items that need a person out of what a run owes.
 type basisRollup struct {
 	project map[string]basisCounts
 	byColl  map[string]map[string]basisCounts
+	byItem  map[string]map[string]basisCounts
+}
+
+// forItem returns one item's counts for one locale.
+func (r basisRollup) forItem(item, loc string) basisCounts {
+	return r.byItem[item][basisLocaleKey(loc)]
 }
 
 // forLocale returns the project-wide counts for one locale as the dashboard
@@ -447,7 +456,8 @@ func basisLocaleKey(loc string) string {
 // gives, and the honest one: a store that keeps no decisions holds no basis to
 // contradict.
 func tallyDecisionBasis(ctx context.Context, cs store.ContentStore, projectID, stream string, collByItem map[string]string) (basisRollup, error) {
-	out := basisRollup{project: map[string]basisCounts{}, byColl: map[string]map[string]basisCounts{}}
+	out := basisRollup{project: map[string]basisCounts{}, byColl: map[string]map[string]basisCounts{},
+		byItem: map[string]map[string]basisCounts{}}
 	ds, ok := cs.(store.DecisionStore)
 	if !ok {
 		return out, nil
@@ -483,6 +493,16 @@ func tallyDecisionBasis(ctx context.Context, cs store.ContentStore, projectID, s
 		c.Owed += t.Owed
 		c.RejectedOwed += t.RejectedOwed
 		out.byColl[cid][loc] = c
+
+		if out.byItem[t.ItemName] == nil {
+			out.byItem[t.ItemName] = map[string]basisCounts{}
+		}
+		i := out.byItem[t.ItemName][loc]
+		i.Stale += t.Stale
+		i.BasisUnknown += t.BasisUnknown
+		i.Owed += t.Owed
+		i.RejectedOwed += t.RejectedOwed
+		out.byItem[t.ItemName][loc] = i
 	}
 	return out, nil
 }

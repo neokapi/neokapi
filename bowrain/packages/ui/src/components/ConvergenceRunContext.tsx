@@ -12,6 +12,7 @@ import type { ConvergenceRun } from "../types/api";
  *  - source_not_ready → "Source not ready — settle N blocks" + Review source
  *  - needs_credits    → "Out of credits, N translations left for the AI" + Buy credits
  *  - quota_exceeded   → "AI usage limit reached" (resume when the limit resets)
+ *  - needs_person     → "Needs a person" (files whose drafts kept failing)
  *  - no_target_locales → "No target languages configured" (add one in settings)
  *  - paused           → "Paused" (the AI service is unavailable; resumes on its own)
  *  - superseded       → "Replaced by a newer run"
@@ -240,6 +241,16 @@ function stallBanner(
         variant="destructive"
         title="AI usage limit reached"
         body="This workspace has reached its monthly AI usage limit, so no more translation jobs were started. Work so far is saved; run again when the limit resets or is raised."
+      />
+    );
+  }
+
+  if (reason === "needs_person") {
+    return (
+      <BannerAlert
+        variant="warning"
+        title="Needs a person"
+        body="Some files kept failing to draft in a language, so they are left for a person to translate. A change to their source, or a translation written by a person, returns them to the loop."
       />
     );
   }

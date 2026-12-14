@@ -458,6 +458,7 @@ convergence_runs.standing text NOT NULL DEFAULT '{}'::text
 convergence_runs.state text NOT NULL DEFAULT 'running'::text
 convergence_runs.stream text NOT NULL DEFAULT ''::text
 convergence_runs.trigger text NOT NULL DEFAULT 'manual'::text
+convergence_work.attempts integer NOT NULL DEFAULT 0
 convergence_work.generation bigint NOT NULL DEFAULT 1
 convergence_work.item text NOT NULL DEFAULT ''::text
 convergence_work.kind text NOT NULL DEFAULT 'draft'::text
@@ -465,7 +466,10 @@ convergence_work.locale text NOT NULL DEFAULT ''::text
 convergence_work.marked_at text NOT NULL DEFAULT ''::text
 convergence_work.project_id text NOT NULL
 convergence_work.read_generation bigint NOT NULL DEFAULT 0
+convergence_work.source_generation bigint NOT NULL DEFAULT 0
+convergence_work.state text NOT NULL DEFAULT 'needs_work'::text
 convergence_work.stream text NOT NULL
+convergence_work.updated_at text NOT NULL DEFAULT ''::text
 credit_allocations.created_at timestamp with time zone NOT NULL DEFAULT now()
 credit_allocations.credits_total bigint NOT NULL
 credit_allocations.credits_used bigint NOT NULL DEFAULT 0

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextnav"
@@ -149,6 +151,12 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 	if err := s.JobQueue.Enqueue(ctx, job.ID); err != nil {
 		_ = s.JobStore.DeleteJob(ctx, job.ID)
 		return serverErr(c, fmt.Errorf("enqueue failed: %w", err))
+	}
+	// The item and language owe a draft. The queued job drafts the block; the
+	// mark starts no run, and the stream's next run reads it.
+	if s.convergence != nil {
+		s.convergence.markWork(context.WithoutCancel(ctx), proj.ID, stream,
+			bstore.WorkMark{Item: document, Locale: locale, Kind: bstore.WorkDraft})
 	}
 	s.emitAudit(c, auditEvent{
 		Type:         platev.EventBlockRedraftRequested,
