@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import { relativeTime } from "@neokapi/ui";
 
 /**
  * Subtle cache freshness indicator for Pulse pages.
@@ -37,7 +38,7 @@ export function CacheFreshness({ queryKeyPrefix }: { queryKeyPrefix: string[] })
 
   if (latestUpdate === 0) return null;
 
-  const ago = formatRelative(Date.now() - latestUpdate);
+  const ago = relativeTime(latestUpdate);
   const untilRefresh = earliestStale - Date.now();
 
   return (
@@ -45,17 +46,8 @@ export function CacheFreshness({ queryKeyPrefix }: { queryKeyPrefix: string[] })
       <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin text-primary/50" : ""}`} />
       <span>
         Updated {ago}
-        {untilRefresh > 0 && !isFetching && <> · refreshes in {formatRelative(untilRefresh)}</>}
+        {untilRefresh > 0 && !isFetching && <> · refreshes {relativeTime(earliestStale)}</>}
       </span>
     </div>
   );
-}
-
-function formatRelative(ms: number): string {
-  const sec = Math.round(ms / 1000);
-  if (sec < 5) return "just now";
-  if (sec < 60) return `${sec}s`;
-  const min = Math.round(sec / 60);
-  if (min < 60) return `${min}m`;
-  return `${Math.round(min / 60)}h`;
 }

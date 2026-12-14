@@ -11,6 +11,7 @@ import {
   PageHeader,
   cn,
   PageContainer,
+  When,
 } from "@neokapi/ui-primitives";
 import { useCallback, useState } from "react";
 import type { DragEvent } from "react";
@@ -40,24 +41,6 @@ import {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** Compute relative time string from an ISO timestamp. */
-function relativeTime(iso: string): string {
-  const now = Date.now();
-  const then = new Date(iso).getTime();
-  const diff = now - then;
-  const seconds = Math.floor(diff / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  return `${Math.floor(months / 12)}y ago`;
-}
 
 /**
  * Word count for a project card: prefer the server-computed aggregate (the
@@ -332,7 +315,9 @@ function ProjectCard({
         {project.modified_at && (
           <div className="flex items-center gap-1 mt-3 pt-3 border-t border-border/30 text-[11px] text-muted-foreground">
             <Clock className="w-3 h-3" />
-            <span>Updated {relativeTime(project.modified_at)}</span>
+            <span>
+              Updated <When iso={project.modified_at} relative />
+            </span>
           </div>
         )}
       </CardContent>

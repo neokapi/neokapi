@@ -1,4 +1,4 @@
-import { Badge, cn } from "@neokapi/ui-primitives";
+import { Badge, cn, When } from "@neokapi/ui-primitives";
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { ActivityInfo, TaskInfo } from "../types/api";
 import { Clock, CircleCheck } from "./icons";
@@ -6,17 +6,6 @@ import { Clock, CircleCheck } from "./icons";
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
-
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
-}
 
 function useClickOutside(ref: React.RefObject<HTMLDivElement | null>, onClose: () => void) {
   useEffect(() => {
@@ -144,7 +133,7 @@ export function ActivityIndicator({
                       <span className="text-muted-foreground">{a.summary}</span>
                     </p>
                     <div className="text-[10px] text-muted-foreground/60 mt-0.5">
-                      {timeAgo(a.created_at)}
+                      <When iso={a.created_at} relative />
                     </div>
                   </div>
                 </div>
@@ -263,7 +252,7 @@ export function TaskIndicator({
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <span className="text-[10px] text-muted-foreground/60">
-                          {timeAgo(t.created_at)}
+                          <When iso={t.created_at} relative />
                         </span>
                         {isOverdue && (
                           <span className="text-[10px] text-destructive font-medium">Overdue</span>

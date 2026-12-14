@@ -1,4 +1,4 @@
-import { cn } from "@neokapi/ui-primitives";
+import { cn, When } from "@neokapi/ui-primitives";
 import type { BravoConversation } from "../../types/api";
 
 export interface BravoConversationListProps {
@@ -8,17 +8,6 @@ export interface BravoConversationListProps {
   onDelete?: (conv: BravoConversation) => void;
   onNew?: () => void;
   loading?: boolean;
-}
-
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
 }
 
 function statusDot(status: BravoConversation["status"]): string {
@@ -65,7 +54,9 @@ export function BravoConversationList({
           <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", statusDot(conv.status))} />
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{conv.title || "Untitled"}</div>
-            <div className="text-xs text-muted-foreground">{timeAgo(conv.updated_at)}</div>
+            <div className="text-xs text-muted-foreground">
+              <When iso={conv.updated_at} relative />
+            </div>
           </div>
           {onDelete && (
             <button

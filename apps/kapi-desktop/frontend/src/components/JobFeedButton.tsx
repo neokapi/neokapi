@@ -9,7 +9,7 @@ import {
   Trash2,
   ExternalLink,
 } from "lucide-react";
-import { Button, RunErrorNotice, ScrollArea, SimpleTooltip } from "@neokapi/ui-primitives";
+import { Button, RunErrorNotice, ScrollArea, SimpleTooltip, When } from "@neokapi/ui-primitives";
 import { useJobFeed, type Job } from "../context/JobFeedContext";
 
 /**
@@ -67,14 +67,6 @@ export function JobFeedButton({
     if (ms < 1000) return `${ms}ms`;
     if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
     return `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`;
-  };
-
-  const relativeTime = (ts: number) => {
-    const diff = Date.now() - ts;
-    if (diff < 5_000) return "just now";
-    if (diff < 60_000) return `${Math.floor(diff / 1000)}s ago`;
-    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-    return `${Math.floor(diff / 3_600_000)}h ago`;
   };
 
   const jobTitle = (job: Job) => {
@@ -156,8 +148,9 @@ export function JobFeedButton({
                         {jobTitle(job)}
                       </span>
                       <span className="text-[10px] text-muted-foreground shrink-0">
-                        {(job.status === "complete" || job.status === "error") &&
-                          relativeTime(job.startTime)}
+                        {(job.status === "complete" || job.status === "error") && (
+                          <When iso={job.startTime} relative />
+                        )}
                       </span>
                     </div>
 

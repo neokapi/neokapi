@@ -149,6 +149,9 @@ export {
   Tooltip,
   TooltipTrigger,
   TooltipContent,
+  When,
+  formatWhen,
+  relativeTime,
 } from "@neokapi/ui-primitives";
 export type { ChartConfig, MarkdownProps, PageWidth } from "@neokapi/ui-primitives";
 export type {

@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Skeleton } from "@neokapi/ui-primitives";
+import { Badge, Button, Card, Skeleton, When } from "@neokapi/ui-primitives";
 import { useState, useMemo, useCallback } from "react";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import type { AuditEntry, AuditChainVerification, ProjectInfo } from "../types/api";
@@ -129,33 +129,6 @@ function getCategoryFromType(eventType: string): string {
 function getEventIcon(eventType: string) {
   const category = getCategoryFromType(eventType);
   return EVENT_CATEGORIES[category]?.icon ?? Package;
-}
-
-/** How long ago an entry was recorded, worded by the UI language. */
-function relativeTime(dateStr: string, locale: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffSec = Math.floor(diffMs / 1000);
-  const diffMin = Math.floor(diffSec / 60);
-  const diffHr = Math.floor(diffMin / 60);
-  const diffDay = Math.floor(diffHr / 24);
-
-  if (diffSec < 60) return t("just now");
-  let rtf: Intl.RelativeTimeFormat;
-  try {
-    rtf = new Intl.RelativeTimeFormat(locale || "en", { numeric: "auto", style: "narrow" });
-  } catch {
-    rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto", style: "narrow" });
-  }
-  if (diffMin < 60) return rtf.format(-diffMin, "minute");
-  if (diffHr < 24) return rtf.format(-diffHr, "hour");
-  if (diffDay < 30) return rtf.format(-diffDay, "day");
-  return date.toLocaleDateString(locale || undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
 }
 
 function parseData(dataStr: string): Record<string, string> {
@@ -496,7 +469,7 @@ export function AuditLogView({
                       <div className="flex items-center gap-3 mt-1 text-[12px] text-muted-foreground/60">
                         <span>{projectName}</span>
                         <span>·</span>
-                        <span>{relativeTime(entry.created_at, locale)}</span>
+                        <When iso={entry.created_at} relative uiLocale={locale} />
                         {entry.ip && (
                           <>
                             <span>·</span>
