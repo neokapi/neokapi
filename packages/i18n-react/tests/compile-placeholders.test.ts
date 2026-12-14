@@ -12,11 +12,16 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { Block, File, Run } from "@neokapi/kapi-format";
+import type { Block, File, PlaceholderRun, Run } from "@neokapi/kapi-format";
 import { newFile, marshalFile, sourceEditions } from "@neokapi/kapi-format";
 
 import { runCompile } from "../src/commands/compile.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
+
+// ph builds a placeholder run the way the extractor writes a JSX variable.
+function ph(id: string, equiv: string): PlaceholderRun {
+  return { ph: { id, type: "jsx:var", data: `{${equiv}}`, equiv } };
+}
 
 // block builds a catalog block from its source runs and its translations by
 // language, each filed as an edition under its key.
@@ -68,8 +73,8 @@ describe("compile — a target keeps its source's placeholders or it does not sh
     const dict = await compile([
       block({
         hash: "kept",
-        source: [{ text: "Reset on " }, { ph: { id: "1", equiv: "date" } }],
-        targets: { nb: [{ text: "Nullstilles " }, { ph: { id: "1", equiv: "date" } }] },
+        source: [{ text: "Reset on " }, ph("1", "date")],
+        targets: { nb: [{ text: "Nullstilles " }, ph("1", "date")] },
       }),
     ]);
     expect(dict.kept).toBe("Nullstilles {date}");
@@ -79,7 +84,7 @@ describe("compile — a target keeps its source's placeholders or it does not sh
     const dict = await compile([
       block({
         hash: "dropped",
-        source: [{ text: "Reset on " }, { ph: { id: "1", equiv: "date" } }],
+        source: [{ text: "Reset on " }, ph("1", "date")],
         targets: { nb: [{ text: "Nullstilles på nytt" }] },
       }),
     ]);
@@ -93,9 +98,9 @@ describe("compile — a target keeps its source's placeholders or it does not sh
       block({
         hash: "unpaired",
         source: [
-          { pcOpen: { id: "0", type: "jsx:element" } },
+          { pcOpen: { id: "0", type: "jsx:element", data: "<a>", equiv: "=m0" } },
           { text: "docs" },
-          { pcClose: { id: "0", type: "jsx:element" } },
+          { pcClose: { id: "0", type: "jsx:element", data: "</a>" } },
         ],
         targets: { nb: [{ text: "dokumentasjon" }] },
       }),
@@ -110,7 +115,7 @@ describe("compile — a target keeps its source's placeholders or it does not sh
       block({
         hash: "invented",
         source: [{ text: "Welcome" }],
-        targets: { nb: [{ text: "Velkommen " }, { ph: { id: "1", equiv: "name" } }] },
+        targets: { nb: [{ text: "Velkommen " }, ph("1", "name")] },
       }),
     ]);
     expect(dict).not.toHaveProperty("invented");
@@ -120,12 +125,8 @@ describe("compile — a target keeps its source's placeholders or it does not sh
     const dict = await compile([
       block({
         hash: "halved",
-        source: [
-          { ph: { id: "1", equiv: "from" } },
-          { text: " to " },
-          { ph: { id: "2", equiv: "to" } },
-        ],
-        targets: { nb: [{ ph: { id: "1", equiv: "from" } }, { text: " til " }] },
+        source: [ph("1", "from"), { text: " to " }, ph("2", "to")],
+        targets: { nb: [ph("1", "from"), { text: " til " }] },
       }),
     ]);
     expect(dict).not.toHaveProperty("halved");
@@ -140,7 +141,7 @@ describe("compile — a target keeps its source's placeholders or it does not sh
       }),
       block({
         hash: "unsound",
-        source: [{ text: "Reset on " }, { ph: { id: "1", equiv: "date" } }],
+        source: [{ text: "Reset on " }, ph("1", "date")],
         targets: { nb: [{ text: "Nullstilles" }] },
       }),
     ]);
@@ -235,7 +236,7 @@ describe("compile — a target keeps its source's placeholders or it does not sh
             select: {
               pivot: "role",
               cases: {
-                admin: [{ text: "Admin " }, { ph: { id: "1", equiv: "name" } }],
+                admin: [{ text: "Admin " }, ph("1", "name")],
                 other: [{ text: "Guest view" }],
               },
             },
@@ -289,8 +290,8 @@ describe("compile — a target keeps its source's placeholders or it does not sh
             plural: {
               pivot: "count",
               forms: {
-                one: [{ text: "1 file for " }, { ph: { id: "1", equiv: "name" } }],
-                other: [{ text: "# files for " }, { ph: { id: "1", equiv: "name" } }],
+                one: [{ text: "1 file for " }, ph("1", "name")],
+                other: [{ text: "# files for " }, ph("1", "name")],
               },
             },
           },
@@ -312,12 +313,12 @@ describe("compile — a target keeps its source's placeholders or it does not sh
         hash: "numberarg",
         source: [
           { text: "Updated {n, number} for " },
-          { ph: { id: "1", equiv: "name" } },
+          ph("1", "name"),
           { text: " and " },
-          { ph: { id: "2", equiv: "name" } },
+          ph("2", "name"),
         ],
         targets: {
-          nb: [{ text: "Oppdatert {n, number} for " }, { ph: { id: "1", equiv: "name" } }],
+          nb: [{ text: "Oppdatert {n, number} for " }, ph("1", "name")],
         },
       }),
     ]);
@@ -328,7 +329,7 @@ describe("compile — a target keeps its source's placeholders or it does not sh
   // categories the source's did not. The target opens a plural on the
   // argument the source has as a plain placeholder, and ships.
   it("ships a flat message made plural on its own placeholder", async () => {
-    const count = { ph: { id: "1", equiv: "count", data: "{count}" } };
+    const count = ph("1", "count");
     const dict = await compile([
       block({
         hash: "made",
@@ -352,11 +353,7 @@ describe("compile — a target keeps its source's placeholders or it does not sh
     const dict = await compile([
       block({
         hash: "madeshort",
-        source: [
-          { ph: { id: "1", equiv: "count" } },
-          { text: " files for " },
-          { ph: { id: "2", equiv: "user" } },
-        ],
+        source: [ph("1", "count"), { text: " files for " }, ph("2", "user")],
         targets: {
           nb: [{ plural: { pivot: "count", forms: { other: [{ text: "# filer" }] } } }],
         },
@@ -369,13 +366,13 @@ describe("compile — a target keeps its source's placeholders or it does not sh
     const dict = await compile([
       block({
         hash: "madeunknown",
-        source: [{ ph: { id: "1", equiv: "count" } }, { text: " files" }],
+        source: [ph("1", "count"), { text: " files" }],
         targets: {
           nb: [
             {
               plural: {
                 pivot: "total",
-                forms: { other: [{ ph: { id: "1", equiv: "count" } }, { text: " filer" }] },
+                forms: { other: [ph("1", "count"), { text: " filer" }] },
               },
             },
           ],

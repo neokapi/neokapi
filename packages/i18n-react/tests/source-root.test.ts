@@ -21,7 +21,7 @@ import { join } from "node:path";
 
 import type { File } from "@neokapi/kapi-format";
 import { runExtract } from "../src/commands/extract.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 /**
  * A workspace shaped like the real one: a package that is extracted from, and a

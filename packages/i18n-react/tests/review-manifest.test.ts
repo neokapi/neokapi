@@ -7,7 +7,7 @@ import { newFile, marshalFile, sourceEditions } from "@neokapi/kapi-format";
 
 import { buildReviewManifest, type ReviewManifest } from "../src/review/manifest.ts";
 import { runCompile } from "../src/commands/compile.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 // block builds a catalog block with translations by language, each filed as
 // an edition under its key.

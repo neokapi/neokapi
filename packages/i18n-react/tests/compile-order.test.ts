@@ -12,7 +12,7 @@ import type { Block } from "@neokapi/kapi-format";
 import { marshalFile, newFile, sourceEditions } from "@neokapi/kapi-format";
 
 import { runCompile } from "../src/commands/compile.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 function block(hash: string, text: string): Block {
   return {

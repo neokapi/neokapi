@@ -14,7 +14,7 @@ import { extractDocument } from "../src/extract/walker.ts";
 import { transform } from "../src/plugin/transform.ts";
 import { hashKey } from "../src/plugin/hash.ts";
 import { ReviewStore, handleReviewRequest } from "../src/review/store.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 const tmp: string[] = [];
 afterEach(() => {

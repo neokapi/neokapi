@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { runExtract } from "../src/commands/extract.ts";
-import { tempDir } from "./temp-dir";
+import { tempDir } from "./temp-dir.ts";
 
 /** A package with the given source files, extracted with `args`; returns the root. */
 async function extractIn(sources: Record<string, string>, args: string[]): Promise<string> {

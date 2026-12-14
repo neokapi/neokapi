@@ -46,7 +46,7 @@ describe("neokapiGlobalType", () => {
   it('falls back to "en" when locales is empty', () => {
     const result = neokapiGlobalType({ locales: [] });
     expect(result.defaultValue).toBe("en");
-    expect(result.toolbar.items).toEqual([]);
+    expect(result.toolbar?.items).toEqual([]);
   });
 });
 
