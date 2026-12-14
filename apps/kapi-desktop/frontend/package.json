@@ -18,8 +18,8 @@
     "compile:nb": "vpx neokapi-i18n compile i18n-nb/ --out public/translations --locale nb"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.0",
-    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@lexical/react": "^0.54.0",
     "@neokapi/concept-ui": "*",
     "@neokapi/context-atlas": "*",
