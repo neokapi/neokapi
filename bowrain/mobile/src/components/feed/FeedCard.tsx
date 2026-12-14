@@ -11,13 +11,13 @@ import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import {
-  actionOf,
   actorLabel,
   actorName,
   ageLabel,
   authorByline,
   authorOf,
-  foldedActionOf,
+  entrySentence,
+  foldedSentence,
   languageLabel,
 } from "../../lib/feed";
 import { Avatar } from "./Avatar";
@@ -45,7 +45,7 @@ function MilestoneCard({
     <Pressable
       testID={`feed-card-${entry.id}`}
       accessibilityRole="button"
-      accessibilityLabel={actionOf(entry, activeLocale())}
+      accessibilityLabel={entrySentence(entry, activeLocale())}
       onPress={() => locale && onOpenLanguage(locale)}
       className={`${CARD} overflow-hidden p-0 active:opacity-90`}
     >
@@ -79,7 +79,7 @@ function FoldedList({ entries }: { entries: FeedEntry[] }) {
         <View key={e.id} className="flex-row items-baseline gap-2">
           <View className="bg-muted-foreground h-1.5 w-1.5 translate-y-[-2px] rounded-full" />
           <Text className="text-foreground flex-1 text-[14px]" numberOfLines={2}>
-            {actionOf(e, activeLocale())}
+            {entrySentence(e, activeLocale())}
           </Text>
           <Text className="text-muted-foreground text-[13px]">
             {ageLabel(e.at, activeLocale())}
@@ -97,8 +97,7 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
   if (lead.kind === "coverage_milestone") {
     return <MilestoneCard entry={lead} onOpenLanguage={onOpenLanguage} />;
   }
-  const name = actorName(lead);
-  const action = foldedActionOf(card, activeLocale());
+  const sentence = foldedSentence(card, activeLocale());
   const folded = card.entries.length > 1;
   const meta = [authorByline(lead), ageLabel(lead.at, activeLocale())].filter(Boolean).join(" · ");
 
@@ -110,14 +109,18 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
     <View testID={`feed-card-${lead.id}`} className={CARD}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${name} ${action}. ${meta}`}
+        accessibilityLabel={`${sentence}. ${meta}`}
         onPress={() => onOpen(lead)}
         className="flex-row gap-3 active:opacity-70"
       >
         <Avatar actor={authorOf(lead)} name={actorLabel(lead)} />
         <View className="min-w-0 flex-1 justify-center">
           <Text className="text-foreground text-[15px] leading-5">
-            <Text className="font-semibold">{name}</Text> {action}
+            {foldedSentence(
+              card,
+              activeLocale(),
+              <Text className="font-semibold">{actorName(lead)}</Text>,
+            )}
           </Text>
           <Text className="text-muted-foreground mt-0.5 text-[13px]">{meta}</Text>
         </View>
