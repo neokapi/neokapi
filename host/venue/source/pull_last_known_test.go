@@ -36,8 +36,8 @@ func TestPull_FallsBackToTheLastKnownTranslations(t *testing.T) {
 	opts := venueconn.PullOptions{Locales: []model.LocaleID{"nb"}, LastKnown: lastKnown}
 
 	t.Run("with nothing recorded, an unreachable server leaves the source", func(t *testing.T) {
-		p.down = true
-		defer func() { p.down = false }()
+		p.down.Store(true)
+		defer func() { p.down.Store(false) }()
 		res, err := p.conn.Pull(ctx, opts)
 		require.NoError(t, err)
 		assert.Equal(t, venueconn.LevelSource, res.Level)
@@ -54,8 +54,8 @@ func TestPull_FallsBackToTheLastKnownTranslations(t *testing.T) {
 
 	t.Run("an unreachable server leaves the last known translations", func(t *testing.T) {
 		require.NoError(t, os.Remove(filepath.Join(p.root, "msgs", "nb.json")))
-		p.down = true
-		defer func() { p.down = false }()
+		p.down.Store(true)
+		defer func() { p.down.Store(false) }()
 		res, err := p.conn.Pull(ctx, opts)
 		require.NoError(t, err)
 		assert.Equal(t, venueconn.LevelLastKnown, res.Level)
@@ -70,8 +70,8 @@ func TestPull_FallsBackToTheLastKnownTranslations(t *testing.T) {
 	})
 
 	t.Run("a server that refuses is an error, not an outage", func(t *testing.T) {
-		p.status = http.StatusUnauthorized
-		defer func() { p.status = 0 }()
+		p.status.Store(http.StatusUnauthorized)
+		defer func() { p.status.Store(0) }()
 		_, err := p.conn.Pull(ctx, opts)
 		require.Error(t, err)
 	})
@@ -186,7 +186,7 @@ func TestPull_LastKnownGoesThroughTheGate(t *testing.T) {
 	require.Len(t, res.Held, 1)
 
 	require.NoError(t, os.Remove(filepath.Join(p.root, "msgs", "nb.json")))
-	p.down = true
+	p.down.Store(true)
 	res, err = p.conn.Pull(ctx, opts)
 	require.NoError(t, err)
 	assert.Equal(t, venueconn.LevelLastKnown, res.Level)

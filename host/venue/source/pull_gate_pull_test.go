@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -72,9 +73,11 @@ type gateProject struct {
 	conn   *Connector
 	served []apiclient.SyncBlock
 	// down makes the server drop every pull without an answer; status
-	// makes it answer every pull with that status.
-	down   bool
-	status int
+	// makes it answer every pull with that status. The test goroutine sets
+	// them while the server's handler goroutines read them, and a dropped
+	// pull can be retried after the test has moved on.
+	down   atomic.Bool
+	status atomic.Int32
 }
 
 func newGateProject(t *testing.T) *gateProject {
@@ -98,15 +101,15 @@ func newGateProject(t *testing.T) *gateProject {
 		_ = json.NewEncoder(w).Encode(apiclient.ProjectMetadata{ID: "proj123", DefaultSourceLanguage: "en", TargetLanguages: []string{"nb", "ja"}})
 	})
 	mux.HandleFunc(metaPath+"/sync/main/pull", func(w http.ResponseWriter, r *http.Request) {
-		if p.down {
+		if p.down.Load() {
 			conn, _, err := http.NewResponseController(w).Hijack()
 			if err == nil {
 				_ = conn.Close()
 			}
 			return
 		}
-		if p.status != 0 {
-			http.Error(w, http.StatusText(p.status), p.status)
+		if status := int(p.status.Load()); status != 0 {
+			http.Error(w, http.StatusText(status), status)
 			return
 		}
 		blocks := p.served
