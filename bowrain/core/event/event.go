@@ -169,6 +169,40 @@ const (
 	EventConvergenceRunCompleted EventType = "convergence.run.completed"
 	EventSyncCompleted           EventType = "connector.sync.completed"
 
+	// Convergence state events (#4398). The reconciler publishes them once
+	// per stream when the stream goes quiet, or when its oldest unsummarized
+	// view is an hour old, so a burst of changes yields one event of each
+	// kind. Data carries workspace_id, workspace_slug, stream, ended (quiet
+	// or cap), since and until; each event adds its own fields.
+	//
+	// EventWorkDrafted: drafts were queued. items, items_count, locales,
+	// drafted_count (item and language pairs).
+	EventWorkDrafted EventType = "work.drafted"
+	// EventWorkCheckFailed: rechecks failed and became drafts. count.
+	EventWorkCheckFailed EventType = "work.check_failed"
+	// EventWorkHeld: a gate held work. reasons (comma-separated hold
+	// reasons), held_count, held (JSON rows by reason).
+	EventWorkHeld EventType = "work.held"
+	// EventWorkNeedsPerson: drafts kept leaving work owed, and the rows are
+	// left to a person. count.
+	EventWorkNeedsPerson EventType = "work.needs_person"
+	// EventItemConverged: items were found current. items, items_count,
+	// rows_count, all_items (the whole stream).
+	EventItemConverged EventType = "item.converged"
+	// EventLanguagePassedCheck: languages that owe no work on the stream,
+	// and owed some, or had no state, when it last went quiet. locales.
+	// Published only when the stream goes quiet.
+	EventLanguagePassedCheck EventType = "language.passed_check"
+	// EventLanguageFellBehind: languages that had passed owe work again.
+	// locales. Published only when the stream goes quiet.
+	EventLanguageFellBehind EventType = "language.fell_behind"
+	// EventConvergenceActivitySummarized summarizes a stream's views since
+	// its last summary: views, state, stall_reason, passes, produced_count,
+	// locales, locales_count, the counts of the events above,
+	// languages_passed, languages_behind, and deliver ("true" when an item
+	// of main converged since main last went quiet, and main is quiet now).
+	EventConvergenceActivitySummarized EventType = "convergence.activity.summarized"
+
 	// Flow events
 	EventFlowStarted   EventType = "flow.started"
 	EventFlowCompleted EventType = "flow.completed"

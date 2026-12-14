@@ -146,6 +146,7 @@ func (o *convergenceOrchestrator) markRecheckFailures(ctx context.Context, vw *v
 			"project", vw.projectID, "stream", vw.stream, "error", err)
 		return
 	}
+	vw.recordCheckFailed(n)
 	if n > 0 {
 		slog.InfoContext(ctx, "convergence: rechecks failed; the failing items are drafted",
 			"project", vw.projectID, "stream", vw.stream, "rows", n)

@@ -394,6 +394,11 @@
       "identity": "9b6a42d0cae38ade693d27c06d27d97c",
       "names": ["convergence work rows a recheck failed"]
     },
+    "64": {
+      "description": "convergence stream activity",
+      "identity": "8cf266668b22329420ed8ade19ec30df",
+      "names": ["convergence stream activity"]
+    },
     "7": {
       "description": "source-first convergence: blocked-on-source count on a run",
       "identity": "d591829db0dfbd06f9719a945518418e",
@@ -747,6 +752,11 @@
       "description": "convergence work rows a recheck failed",
       "identity": "086ae5f7bdc65ac77a8e6fb8b1109626",
       "names": ["convergence work rows a recheck failed"]
+    },
+    "92": {
+      "description": "convergence stream activity",
+      "identity": "987596d349a53aeca4d33587cb60874a",
+      "names": ["convergence stream activity"]
     }
   },
   "tb_schema_migrations": {

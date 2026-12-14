@@ -113,6 +113,11 @@ type convergenceOrchestrator struct {
 	// fullPassEvery is how long a stream goes without a view that derives
 	// the whole of it (convergence_scope.go).
 	fullPassEvery time.Duration
+	// activityQuiet is how long a stream goes without a view ending before
+	// it counts as quiet, and activityCap how old its oldest unsummarized
+	// view may get (convergence_activity.go).
+	activityQuiet time.Duration
+	activityCap   time.Duration
 
 	// The reconciler (convergence_reconciler.go). stopReconciler ends its
 	// loop and the views it drives, and reconcilerDone closes when the loop
@@ -163,6 +168,8 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		runLease:        streamLeaseTTL,
 		markSettle:      markSettleAge,
 		fullPassEvery:   fullPassEvery,
+		activityQuiet:   activityQuietAfter,
+		activityCap:     activityCap,
 		reconcileEvery:  reconcileInterval,
 		nudges:          make(chan struct{}, 1),
 		working:         map[streamKey]bool{},
@@ -757,7 +764,8 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// owed stays for the stream's next view, and a mark made after the last
 	// derive stays unread, so the reconciler takes the stream again for it.
 	// Held work stays for its release.
-	vw.finish(context.WithoutCancel(ctx))
+	cleared := vw.finish(context.WithoutCancel(ctx))
+	tokens := o.takeRunTokens(run.ID) // read once, terminal state: also frees the entry
 
 	// A run whose work the platform's AI outage held announces nothing:
 	// announcing it would put the platform's outage in the workspace's
@@ -766,6 +774,10 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	if outageHeld {
 		return
 	}
+
+	// The stream's activity: the reconciler summarizes it when the stream
+	// goes quiet (convergence_activity.go).
+	o.recordViewActivity(context.WithoutCancel(ctx), run, vw, cleared, standing, tokens)
 
 	// Announce the terminal state on the bus: the forge delivery tier, the
 	// activity recorder, and any future subscriber react to finished runs
@@ -805,7 +817,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		})
 	}
 
-	o.trackRunCompleted(context.WithoutCancel(ctx), run, standing)
+	o.trackRunCompleted(context.WithoutCancel(ctx), run, standing, tokens)
 }
 
 // deriveFunc builds the server venue's Derive: coverage from the block store,
@@ -1374,6 +1386,9 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		if len(jobIDs) == 0 {
 			return convergence.PassProduction{}, nil
 		}
+		if vw := viewWorkFrom(ctx); vw != nil {
+			vw.recordDrafted(locale, itemNames)
+		}
 		// The gate let the drafts through: work a gate held earlier is
 		// needs_work again, and the run clears it when it ends.
 		o.releaseHeldItems(ctx, projectID, stream, locale, itemNames)
@@ -1686,8 +1701,7 @@ func (o *convergenceOrchestrator) trackRunStarted(ctx context.Context, run *bsto
 // how much of its work TM covered for free, plus the first-run cohort marker,
 // so "how big must the new-workspace grant be to cover a first project?" is
 // answerable from realized spend rather than from a yes/no coverage flag.
-func (o *convergenceOrchestrator) trackRunCompleted(ctx context.Context, run *bstore.ConvergenceRun, standing *convergence.Standing) {
-	tokens := o.takeRunTokens(run.ID) // read once, terminal state: also frees the entry
+func (o *convergenceOrchestrator) trackRunCompleted(ctx context.Context, run *bstore.ConvergenceRun, standing *convergence.Standing, tokens int) {
 	if o.server.PostHogClient == nil {
 		return
 	}

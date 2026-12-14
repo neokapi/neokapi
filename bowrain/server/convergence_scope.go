@@ -73,6 +73,10 @@ type viewWork struct {
 	locales     map[string]bool
 	owed        map[string]map[string]bool
 	unnamed     bool
+
+	// What the view did, for the stream's activity
+	// (convergence_activity.go).
+	act viewActivity
 }
 
 type viewWorkKey struct{}
@@ -239,15 +243,16 @@ func (vw *viewWork) derivedAs(full bool, locales []string, allLocales bool, owed
 // finish settles the needs-work set when the view ends: it deletes the rows
 // the last derive found current, writes a read row for each item and language
 // a whole-stream derive found owed, and records a whole-stream derive's time.
-func (vw *viewWork) finish(ctx context.Context) {
+// It returns the rows it deleted.
+func (vw *viewWork) finish(ctx context.Context) []bstore.WorkRow {
 	runs := vw.o.server.ConvergenceRunStore
 	if runs == nil {
-		return
+		return nil
 	}
 	vw.mu.Lock()
 	if !vw.derived {
 		vw.mu.Unlock()
-		return
+		return nil
 	}
 	answered, owed := vw.settle()
 	full := vw.derivedFull
@@ -260,7 +265,8 @@ func (vw *viewWork) finish(ctx context.Context) {
 		// rows: the stream stays whole.
 		answered = slices.DeleteFunc(answered, func(r bstore.WorkRow) bool { return r.Item == "" })
 	}
-	if _, err := runs.ClearWork(ctx, vw.projectID, vw.stream, answered); err != nil {
+	cleared, err := runs.ClearWork(ctx, vw.projectID, vw.stream, answered)
+	if err != nil {
 		slog.WarnContext(ctx, "convergence: clearing the work a view answered failed",
 			"project", vw.projectID, "stream", vw.stream, "error", err)
 	}
@@ -270,6 +276,7 @@ func (vw *viewWork) finish(ctx context.Context) {
 				"project", vw.projectID, "stream", vw.stream, "error", err)
 		}
 	}
+	return cleared
 }
 
 // settle returns the rows the last derive answered and the owed rows to

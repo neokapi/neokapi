@@ -65,6 +65,7 @@ func (o *convergenceOrchestrator) StartReconciler() {
 		defer ticker.Stop()
 		for {
 			o.reconcile(ctx)
+			o.summarizeActivity(ctx)
 			select {
 			case <-ctx.Done():
 				return

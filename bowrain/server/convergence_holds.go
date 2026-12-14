@@ -48,6 +48,9 @@ func (o *convergenceOrchestrator) holdWork(ctx context.Context, projectID, strea
 	if runs == nil {
 		return
 	}
+	if vw := viewWorkFrom(ctx); vw != nil {
+		vw.recordHeld(reason, len(items))
+	}
 	ctx = context.WithoutCancel(ctx)
 	if err := runs.HoldWork(ctx, projectID, runStream(stream), locale, items, reason); err != nil {
 		slog.WarnContext(ctx, "convergence: holding refused work failed",

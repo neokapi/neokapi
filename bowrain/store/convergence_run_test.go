@@ -334,7 +334,7 @@ func TestConvergenceWork_AMarkAfterTheReadOutlivesTheRun(t *testing.T) {
 
 			cleared, err := rs.ClearWork(ctx, "proj-1", "main", read)
 			require.NoError(t, err)
-			assert.Equal(t, 1, cleared, "only the row no mark changed since the read is cleared")
+			assert.Len(t, cleared, 1, "only the row no mark changed since the read is cleared")
 			streams, err = unreadStreams(ctx, rs, "proj-1")
 			require.NoError(t, err)
 			assert.Equal(t, []string{"main"}, streams, "the mark after the read waits for the next view")
