@@ -12,6 +12,7 @@
 
 import { RELATION_TYPES } from "./types";
 import type { Market, Relation, RelationType, Term } from "./types";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // ── Relations ────────────────────────────────────────────────────────────────
 
@@ -116,7 +117,7 @@ export function termsByMarket(terms: Term[], markets: Market[]): MarketTermGroup
   if (other.length > 0) {
     groups.push({
       market: null,
-      name: "Other locales",
+      name: t("Other locales"),
       locales: other.map((loc) => ({ locale: loc, terms: byLocale.get(loc)! })),
     });
   }

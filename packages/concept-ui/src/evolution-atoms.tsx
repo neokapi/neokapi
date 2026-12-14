@@ -25,6 +25,7 @@ import type { LucideProps } from "lucide-react";
 import { TERM_STATUS_LABEL } from "./concept-meta";
 import type { EvolutionExtent, EvolutionSpan, EvolutionTone, SpanCap } from "./evolution-types";
 import type { TermStatus } from "./types";
+import { t } from "@neokapi/i18n-react/runtime";
 
 type IconType = ComponentType<LucideProps>;
 
@@ -45,61 +46,81 @@ export const TONE_META: Record<EvolutionTone, ToneMeta> = {
     icon: Sparkles,
     dot: "bg-success text-success-foreground",
     accent: "text-success",
-    label: "Created",
+    get label() {
+      return t("Created", "kind of change in a concept's history");
+    },
   },
   rename: {
     icon: GitFork,
     dot: "bg-primary text-primary-foreground",
     accent: "text-primary",
-    label: "Renamed",
+    get label() {
+      return t("Renamed", "kind of change in a concept's history");
+    },
   },
   promote: {
     icon: Star,
     dot: "bg-success text-success-foreground",
     accent: "text-success",
-    label: "Preferred",
+    get label() {
+      return t("Preferred", "kind of change in a concept's history");
+    },
   },
   ban: {
     icon: Ban,
     dot: "bg-destructive text-destructive-foreground",
     accent: "text-destructive",
-    label: "Banned",
+    get label() {
+      return t("Banned", "kind of change in a concept's history");
+    },
   },
   sibling: {
     icon: GitBranch,
     dot: "bg-primary text-primary-foreground",
     accent: "text-primary",
-    label: "Sibling",
+    get label() {
+      return t("Sibling", "kind of change in a concept's history");
+    },
   },
   relation: {
     icon: Share2,
     dot: "bg-primary/80 text-primary-foreground",
     accent: "text-primary",
-    label: "Relation",
+    get label() {
+      return t("Relation", "kind of change in a concept's history");
+    },
   },
   governed: {
     icon: GitCommitHorizontal,
     dot: "bg-primary text-primary-foreground",
     accent: "text-primary",
-    label: "Change-set",
+    get label() {
+      return t("Change-set", "kind of change in a concept's history");
+    },
   },
   edit: {
     icon: PencilLine,
     dot: "bg-muted text-muted-foreground",
     accent: "text-muted-foreground",
-    label: "Edit",
+    get label() {
+      return t("Edit", "kind of change in a concept's history");
+    },
   },
   evidence: {
     icon: Quote,
     dot: "bg-muted text-muted-foreground",
     accent: "text-muted-foreground",
-    label: "Observation",
+    get label() {
+      return t("Observation", "kind of change in a concept's history");
+    },
   },
   discussion: {
     icon: MessageSquare,
     dot: "bg-muted text-muted-foreground",
     accent: "text-muted-foreground",
-    label: "Comment",
+    get label() {
+      return t("Comment", "kind of change in a concept's history");
+    },
   },
 };
 
@@ -226,6 +247,7 @@ export function AxisLabels({
     <div className={cn("relative h-4", className)}>
       {ticks.map((tick) => (
         <span
+          translate="no"
           key={tick.at}
           className={cn(
             "absolute -translate-x-1/2 whitespace-nowrap text-[10px] leading-none",
@@ -243,10 +265,18 @@ export function AxisLabels({
 // ── Span bar ─────────────────────────────────────────────────────────────────
 
 const CAP_TITLE: Record<SpanCap, string> = {
-  open: "current",
-  bounded: "valid until",
-  expired: "expired",
-  banned: "banned: do not use after",
+  get open() {
+    return t("current", "how a term's validity span ends");
+  },
+  get bounded() {
+    return t("valid until", "how a term's validity span ends");
+  },
+  get expired() {
+    return t("expired", "how a term's validity span ends");
+  },
+  get banned() {
+    return t("banned: do not use after", "how a term's validity span ends");
+  },
 };
 
 /**

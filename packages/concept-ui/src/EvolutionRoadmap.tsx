@@ -35,6 +35,7 @@ import type {
 } from "./evolution-types";
 import type { EvolutionViewProps } from "./evolution-view";
 import type { TermStatus } from "./types";
+import { t } from "@neokapi/i18n-react/runtime";
 
 /** Percent-from-left CSS value for an instant, rounded for stable hydration. */
 function leftPct(scale: TimeScale, at: string): string {
@@ -188,7 +189,11 @@ export function EvolutionRoadmap({ model, onNavigate, className }: EvolutionView
                 ) : (
                   <ChevronRight aria-hidden className="size-3.5" />
                 )}
-                {showMore ? "Fewer languages" : `+${model.moreLanes.length} more languages`}
+                {showMore
+                  ? t("Fewer languages")
+                  : t("{count, plural, one {+# more language} other {+# more languages}}", {
+                      count: model.moreLanes.length,
+                    })}
               </Button>
               {showMore
                 ? model.moreLanes.map((lane) => (
@@ -375,7 +380,9 @@ function RoadmapCluster({
                   >
                     <MilestoneDot tone={item.tone} size="sm" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs text-foreground">{item.summary}</span>
+                      <span translate="no" className="block truncate text-xs text-foreground">
+                        {item.summary}
+                      </span>
                       <span className="block text-[10px] text-muted-foreground">
                         {item.actor ? `${item.actor} · ` : ""}
                         {formatRelative(item.at)}

@@ -328,6 +328,7 @@ function PointRow({
     >
       <div className="flex items-start justify-between gap-2">
         <button
+          translate="no"
           type="button"
           disabled={!navigable}
           onClick={go}
@@ -395,7 +396,9 @@ function ClusterRow({
               <li key={item.id} className="flex items-start gap-2">
                 <MilestoneDot tone={item.tone} size="sm" title={item.summary} onClick={go} />
                 <div className="min-w-0 pt-0.5">
-                  <p className="truncate text-xs leading-snug text-foreground">{item.summary}</p>
+                  <p translate="no" className="truncate text-xs leading-snug text-foreground">
+                    {item.summary}
+                  </p>
                   <p className="text-[11px] text-muted-foreground">
                     {item.actor ? `${item.actor} · ` : ""}
                     <time dateTime={item.at}>{formatRelative(item.at)}</time>

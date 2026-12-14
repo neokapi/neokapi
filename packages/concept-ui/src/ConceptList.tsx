@@ -25,12 +25,17 @@ import { ConceptNamingProvider, useConceptName } from "./naming";
 import { termsByLocale } from "./grouping";
 import { StatusChip, LocalePill, EmptyHint, ErrorHint } from "./atoms";
 import { useResource } from "./useResource";
+import { t } from "@neokapi/i18n-react/runtime";
 
 const ALL = "all";
 
 const SOURCE_LABEL: Record<TermSource, string> = {
-  terminology: "Terminology",
-  brand_vocabulary: "Brand vocabulary",
+  get terminology() {
+    return t("Terminology", "where a concept comes from");
+  },
+  get brand_vocabulary() {
+    return t("Brand vocabulary", "where a concept comes from");
+  },
 };
 
 export interface ConceptListProps {
@@ -226,7 +231,9 @@ export function ConceptList({
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">
-              {result.data.total} concept{result.data.total === 1 ? "" : "s"}
+              {t("{count, plural, one {# concept} other {# concepts}}", {
+                count: result.data.total,
+              })}
             </p>
           ))}
       </div>
@@ -290,7 +297,7 @@ function ConceptRow({
           </div>
         </div>
         <span className="shrink-0 pt-0.5 text-xs text-muted-foreground">
-          {concept.terms.length} term{concept.terms.length === 1 ? "" : "s"}
+          {t("{count, plural, one {# term} other {# terms}}", { count: concept.terms.length })}
         </span>
       </button>
     </li>
