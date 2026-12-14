@@ -65,6 +65,18 @@ matches() {
 
 echo ""
 
+# ── Installed dependencies ────────────────────────────────────────────────
+
+# Stop before any check when node_modules is missing or does not match
+# pnpm-lock.yaml. A fresh worktree otherwise resolves packages from the main
+# checkout and fails the oxfmt tests and the js/wasm store suites for reasons
+# the diff does not explain. The check never installs; it says to run
+# `vp install`.
+if ! ./scripts/require-node-modules.sh; then
+    fail "Installed dependencies are missing or stale. Run 'vp install', then 'make pre-push' again."
+    exit 1
+fi
+
 # ── Repo guards (scripts/guards/) ─────────────────────────────────────────
 
 # Every guard of the pre-push lane. One with no GUARD_PATHS runs on every push;
