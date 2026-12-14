@@ -42,17 +42,18 @@ runs:
         echo "cache-prefix=kapi-last-known-v1-${owner:-unknown}-main-" >> "$GITHUB_OUTPUT"
 
     # The released CLI and plugin, the pair the push workflow uses. Both
-    # workflows bump this pin together. 1.5.0-rc4 is the first pair whose
-    # pull holds back an unsound translation and falls back to the last known
-    # translations when the server cannot be reached.
+    # workflows bump this pin together. The pull needs a pair that holds back
+    # an unsound translation, writes each target from its source, and falls
+    # back to the last known translations when the server cannot be reached,
+    # also with no voice profile on the runner.
     - name: Install kapi and the bowrain plugin
       if: steps.armed.outputs.armed == 'true'
       id: kapi
       continue-on-error: true
       uses: neokapi/setup-kapi@v1
       with:
-        version: 1.5.0-rc4
-        plugins: bowrain@1.5.0-rc4
+        version: 1.5.0-rc5
+        plugins: bowrain@1.5.0-rc5
         auth-token: ${{ env.BOWRAIN_AUTH_TOKEN }}
         # setup-kapi saves the parse cache on whatever ref runs it, and only
         # main may save a cache, so the pull parses without one.
