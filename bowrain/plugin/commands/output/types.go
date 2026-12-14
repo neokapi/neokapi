@@ -203,13 +203,26 @@ type PullOutput struct {
 	// file, block, language, rule and reason. None was written and none fails
 	// the pull.
 	Held []connector.UnwrittenEdition `json:"held,omitempty"`
+
+	// Level says which translations the pull wrote: "live" (the server's),
+	// "last-known" (the last pull that reached the server, when this one could
+	// not), or "source" (none: the server could not be reached and no pull had
+	// recorded any). LevelReason says why a pull fell back.
+	Level       string `json:"level,omitempty"`
+	LevelReason string `json:"level_reason,omitempty"`
 }
 
 func (o PullOutput) FormatText(w io.Writer) error {
 	if o.Stream != "" && o.Stream != "main" {
 		fmt.Fprintf(w, "Stream: %s\n", o.Stream)
 	}
+	connector.WriteLevel(w, o.Level, o.LevelReason)
 	switch {
+	case o.Level == connector.LevelSource:
+	case o.Level == connector.LevelLastKnown:
+		if o.FilesWritten > 0 {
+			fmt.Fprintf(w, "Updated %d file(s)\n", o.FilesWritten)
+		}
 	case o.DryRun:
 		fmt.Fprintf(w, "Would pull %d blocks for %d locales\n", o.BlocksPulled, o.LocalesCount)
 	case o.UpToDate:

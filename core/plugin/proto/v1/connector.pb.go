@@ -706,7 +706,10 @@ type PullRequest struct {
 	ListsUnwritten bool `protobuf:"varint,5,opt,name=lists_unwritten,json=listsUnwritten,proto3" json:"lists_unwritten,omitempty"`
 	// The stream to pull from, as `--stream` names it. Empty asks the daemon to
 	// resolve the stream for this request from the project's checkout.
-	Stream        string `protobuf:"bytes,6,opt,name=stream,proto3" json:"stream,omitempty"`
+	Stream string `protobuf:"bytes,6,opt,name=stream,proto3" json:"stream,omitempty"`
+	// The file the last known translations are kept in, as `--last-known`
+	// names it. Empty keeps them in the checkout's sync state.
+	LastKnown     string `protobuf:"bytes,7,opt,name=last_known,json=lastKnown,proto3" json:"last_known,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -783,6 +786,13 @@ func (x *PullRequest) GetStream() string {
 	return ""
 }
 
+func (x *PullRequest) GetLastKnown() string {
+	if x != nil {
+		return x.LastKnown
+	}
+	return ""
+}
+
 type PullResponse struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	BlocksPulled int32                  `protobuf:"varint,1,opt,name=blocks_pulled,json=blocksPulled,proto3" json:"blocks_pulled,omitempty"`
@@ -826,7 +836,14 @@ type PullResponse struct {
 	// The translations the pull gate held back: each one is unsound against its
 	// source, so it was not written, and its block keeps what the file held.
 	// Each names its rule. A held translation never fails the pull.
-	Held          []*UnwrittenEdition `protobuf:"bytes,14,rep,name=held,proto3" json:"held,omitempty"`
+	Held []*UnwrittenEdition `protobuf:"bytes,14,rep,name=held,proto3" json:"held,omitempty"`
+	// Which translations the pull wrote: "live" (the server's), "last-known"
+	// (the last pull that reached the server, when this one could not) or
+	// "source" (none: the server could not be reached and no pull had recorded
+	// any). level_reason says why a pull fell back. Empty from a plugin older
+	// than the field.
+	Level         string `protobuf:"bytes,15,opt,name=level,proto3" json:"level,omitempty"`
+	LevelReason   string `protobuf:"bytes,16,opt,name=level_reason,json=levelReason,proto3" json:"level_reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -957,6 +974,20 @@ func (x *PullResponse) GetHeld() []*UnwrittenEdition {
 		return x.Held
 	}
 	return nil
+}
+
+func (x *PullResponse) GetLevel() string {
+	if x != nil {
+		return x.Level
+	}
+	return ""
+}
+
+func (x *PullResponse) GetLevelReason() string {
+	if x != nil {
+		return x.LevelReason
+	}
+	return ""
 }
 
 // One translation a pull could not write into its file.
@@ -1275,14 +1306,16 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x11terminology_error\x18\x10 \x01(\tR\x10terminologyError\x12\x16\n" +
 	"\x06report\x18\x11 \x01(\tR\x06report\x12)\n" +
 	"\x10automation_error\x18\x12 \x01(\tR\x0fautomationError\x12\x16\n" +
-	"\x06stream\x18\x13 \x01(\tR\x06stream\"\xd0\x01\n" +
+	"\x06stream\x18\x13 \x01(\tR\x06stream\"\xef\x01\n" +
 	"\vPullRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x18\n" +
 	"\alocales\x18\x02 \x03(\tR\alocales\x12\x14\n" +
 	"\x05force\x18\x03 \x01(\bR\x05force\x12\x17\n" +
 	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12'\n" +
 	"\x0flists_unwritten\x18\x05 \x01(\bR\x0elistsUnwritten\x12\x16\n" +
-	"\x06stream\x18\x06 \x01(\tR\x06stream\"\x88\x05\n" +
+	"\x06stream\x18\x06 \x01(\tR\x06stream\x12\x1d\n" +
+	"\n" +
+	"last_known\x18\a \x01(\tR\tlastKnown\"\xc1\x05\n" +
 	"\fPullResponse\x12#\n" +
 	"\rblocks_pulled\x18\x01 \x01(\x05R\fblocksPulled\x12#\n" +
 	"\rfiles_written\x18\x02 \x01(\x05R\ffilesWritten\x12#\n" +
@@ -1298,7 +1331,9 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x10terms_projection\x18\v \x01(\tR\x0ftermsProjection\x12A\n" +
 	"\tunwritten\x18\f \x03(\v2#.neokapi.plugin.v1.UnwrittenEditionR\tunwritten\x12\x16\n" +
 	"\x06stream\x18\r \x01(\tR\x06stream\x127\n" +
-	"\x04held\x18\x0e \x03(\v2#.neokapi.plugin.v1.UnwrittenEditionR\x04held\"\x84\x01\n" +
+	"\x04held\x18\x0e \x03(\v2#.neokapi.plugin.v1.UnwrittenEditionR\x04held\x12\x14\n" +
+	"\x05level\x18\x0f \x01(\tR\x05level\x12!\n" +
+	"\flevel_reason\x18\x10 \x01(\tR\vlevelReason\"\x84\x01\n" +
 	"\x10UnwrittenEdition\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x14\n" +
 	"\x05block\x18\x02 \x01(\tR\x05block\x12\x1a\n" +

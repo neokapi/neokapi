@@ -51,6 +51,9 @@ type SourceConnectorCall struct {
 	// JSON makes pull print its result as one JSON object (--json) rather
 	// than as lines of text.
 	JSON bool
+	// LastKnown is the file pull keeps the last known translations in
+	// (--last-known). Empty keeps them in the checkout's sync state.
+	LastKnown string
 }
 
 // genericSourceConnectorDispatcher routes "push", "pull", "status" and "ls" to
@@ -144,8 +147,9 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
 		flags.StringSliceVar(&call.Locales, "locale", nil, "languages to download (e.g. fr,de)")
-		flags.BoolVar(&call.FailOnUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, instead of reporting it and writing the rest")
+		flags.BoolVar(&call.FailOnUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, or when the server could not be reached and no last known translations were recorded")
 		flags.StringVar(&call.Stream, "stream", "", "stream to pull from (default: the checkout's branch or CI branch)")
+		flags.StringVar(&call.LastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
 	default:
 		return nil, false, fmt.Errorf("unknown source-connector op %q", call.Op)
 	}
@@ -259,6 +263,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			// This kapi prints the translations the pull could not write.
 			ListsUnwritten: true,
 			Stream:         call.Stream,
+			LastKnown:      call.LastKnown,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Pull: %w", err)
@@ -274,10 +279,22 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			if te := resp.GetTerminologyError(); te != "" {
 				return fmt.Errorf("the content was pulled; the workspace terminology was not: %s", te)
 			}
+			if err := connector.LevelError(resp.GetLevel(), resp.GetLevelReason(), call.FailOnUnwritten); err != nil {
+				return err
+			}
 			return connector.UnwrittenError(unwritten, call.FailOnUnwritten)
 		}
-		fmt.Printf("pulled %d blocks across %d locales; wrote %d files\n",
-			resp.GetBlocksPulled(), resp.GetLocalesCount(), resp.GetFilesWritten())
+		// A pull that fell back says so first: a build log reads it as the
+		// reason its languages show what they show.
+		connector.WriteLevel(os.Stdout, resp.GetLevel(), resp.GetLevelReason())
+		if lvl := resp.GetLevel(); lvl == connector.LevelLastKnown || lvl == connector.LevelSource {
+			if n := resp.GetFilesWritten(); n > 0 {
+				fmt.Printf("wrote %d files\n", n)
+			}
+		} else {
+			fmt.Printf("pulled %d blocks across %d locales; wrote %d files\n",
+				resp.GetBlocksPulled(), resp.GetLocalesCount(), resp.GetFilesWritten())
+		}
 		if n := resp.GetDecisionsStaged(); n > 0 {
 			fmt.Printf("recorded %d block-state update(s) from the server ledger\n", n)
 		}
@@ -291,6 +308,9 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		connector.WriteHeld(os.Stdout, held)
 		if te := resp.GetTerminologyError(); te != "" {
 			return fmt.Errorf("the content above was pulled; the workspace terminology was not: %s", te)
+		}
+		if err := connector.LevelError(resp.GetLevel(), resp.GetLevelReason(), call.FailOnUnwritten); err != nil {
+			return err
 		}
 		return connector.UnwrittenError(unwritten, call.FailOnUnwritten)
 	}
@@ -329,6 +349,8 @@ type pullJSON struct {
 	CollectionsObserved    int                          `json:"collections_observed,omitempty"`
 	GovernanceDiverged     []string                     `json:"governance_diverged,omitempty"`
 	Stream                 string                       `json:"stream,omitempty"`
+	Level                  string                       `json:"level,omitempty"`
+	LevelReason            string                       `json:"level_reason,omitempty"`
 	Unwritten              []connector.UnwrittenEdition `json:"unwritten"`
 	Held                   []connector.UnwrittenEdition `json:"held"`
 }
@@ -347,6 +369,8 @@ func printPullJSON(w io.Writer, resp *pb.PullResponse, unwritten, held []connect
 		CollectionsObserved:    int(resp.GetCollectionsObserved()),
 		GovernanceDiverged:     resp.GetGovernanceDiverged(),
 		Stream:                 resp.GetStream(),
+		Level:                  resp.GetLevel(),
+		LevelReason:            resp.GetLevelReason(),
 		Unwritten:              nonNil(unwritten),
 		Held:                   nonNil(held),
 	}

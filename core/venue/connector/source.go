@@ -19,7 +19,23 @@ type PullOptions struct {
 	Locales []model.LocaleID // Target locales to pull (empty = all)
 	Force   bool             // Overwrite local changes
 	DryRun  bool             // Report what would be pulled without writing
+	// LastKnown is the file the last known translations are kept in. Empty
+	// keeps them in the checkout's sync state. A build names a file its CI
+	// caches, so a runner that starts empty still has the last pull's.
+	LastKnown string
 }
+
+// Levels a pull reports in PullResult.Level, in the order a build uses them.
+const (
+	// LevelLive is the server's translations, read on this pull.
+	LevelLive = "live"
+	// LevelLastKnown is the translations of the last pull that reached the
+	// server: this pull could not reach it.
+	LevelLastKnown = "last-known"
+	// LevelSource is no translations: the server could not be reached and
+	// no pull had recorded any, so every file keeps what it held.
+	LevelSource = "source"
+)
 
 // PushResult summarizes the result of a push operation.
 type PushResult struct {
@@ -143,6 +159,11 @@ type PullResult struct {
 	// translation was refused is not written, and when it does not exist the
 	// list also names each other translation it holds.
 	Unwritten []UnwrittenEdition
+
+	// Level says which translations the pull wrote: LevelLive, LevelLastKnown
+	// or LevelSource. LevelReason says why it fell back, for the two others.
+	Level       string
+	LevelReason string
 
 	// Held lists the translations the pull gate held back: each one dropped a
 	// code, a placeholder, a tag, link or template action its source holds, or

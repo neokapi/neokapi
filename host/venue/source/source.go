@@ -1370,10 +1370,16 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	// computed on either side.
 	mediaByItem := map[string][]apiclient.SyncMedia{}
 
+	// offline is why the server could not be reached, when it could not.
+	var offline error
 	for {
 		resp, err := c.client.Pull(ctx, cursor, locales, 1000)
 		if err != nil {
-			return nil, fmt.Errorf("pull: %w", err)
+			if opts.DryRun || !unreachable(err) {
+				return nil, fmt.Errorf("pull: %w", err)
+			}
+			offline = err
+			break
 		}
 
 		totalPulled += len(resp.Blocks)
@@ -1404,7 +1410,30 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 		return &bowrainconn.PullResult{
 			BlocksPulled: totalPulled,
 			LocalesCount: len(locales),
+			Level:        bowrainconn.LevelLive,
 		}, nil
+	}
+
+	// A server that could not be reached leaves the last known translations.
+	// What a page brought before the failure is set aside with the rest of
+	// the answer: the pull writes one consistent set.
+	lastKnown := c.lastKnownPath(opts.LastKnown)
+	var lastKnownSaved time.Time
+	if offline != nil {
+		lk, err := readLastKnown(lastKnown, c.lastKnownOwnerOf())
+		if err != nil {
+			slog.WarnContext(ctx, "the last known translations could not be read; the files keep what they hold", "path", lastKnown, "error", err)
+		}
+		if lk == nil {
+			return &bowrainconn.PullResult{
+				LocalesCount: len(locales),
+				Level:        bowrainconn.LevelSource,
+				LevelReason:  fmt.Sprintf("the server could not be reached (%v), and no pull has recorded last known translations at %s", offline, lastKnown),
+			}, nil
+		}
+		allBlocks, contexts, decisions, served, totalPulled = lk.Blocks, nil, nil, nil, 0
+		mediaByItem = map[string][]apiclient.SyncMedia{}
+		lastKnownSaved = lk.Saved
 	}
 
 	// Reconcile the server's decision ledger into the project's. A pulled
@@ -1425,7 +1454,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	// same block from the server takes the held one's place. A pull that
 	// reads the feed from its start is sent every translation again and
 	// tries none of the held ones.
-	held := newHeldEditions(c.cache.Unwritten[heldStream(c.stream)], locales, from == 0)
+	held := newHeldEditions(c.cache.Unwritten[heldStream(c.stream)], locales, from == 0 || offline != nil)
 	allBlocks = append(held.blocks, allBlocks...)
 
 	// Group pulled blocks by item name.
@@ -1606,6 +1635,22 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 			len(writeErrs), errors.Join(writeErrs...))
 	}
 
+	// A pull from the last known translations read nothing from the server,
+	// so it moves nothing the checkout holds about it: not the position, not
+	// the translations kept for the next pull, not the last known file.
+	if offline != nil {
+		return &bowrainconn.PullResult{
+			LocalesCount: len(locales),
+			FilesWritten: filesWritten,
+			ItemsRetired: itemsRetired,
+			Unwritten:    held.unwritten(),
+			Held:         held.gated(),
+			Level:        bowrainconn.LevelLastKnown,
+			LevelReason: fmt.Sprintf("the server could not be reached (%v); wrote the translations of the last pull that reached it, at %s",
+				offline, lastKnownSaved.Format(time.RFC3339)),
+		}, nil
+	}
+
 	// The translations the change service refused are kept in the sync cache,
 	// with the ones this pull did not try. The cache is saved below before the
 	// position is, so a pull that cannot keep them leaves the saved position
@@ -1648,6 +1693,13 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	c.noteCache()
 	c.noteRefs()
 
+	// What the server sent is the last known translations from here on. A
+	// file that cannot be written costs the next outage its fallback, not
+	// this pull its result.
+	if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(), allBlocks, time.Now()); err != nil {
+		slog.WarnContext(ctx, "the last known translations could not be recorded", "path", lastKnown, "error", err)
+	}
+
 	return &bowrainconn.PullResult{
 		BlocksPulled:         totalPulled,
 		LocalesCount:         len(locales),
@@ -1660,6 +1712,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 		GovernanceDivergence: contextResult.DivergedDetail,
 		Unwritten:            held.unwritten(),
 		Held:                 held.gated(),
+		Level:                bowrainconn.LevelLive,
 	}, nil
 }
 
