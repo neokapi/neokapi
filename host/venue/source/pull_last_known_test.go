@@ -64,12 +64,60 @@ func TestPull_FallsBackToTheLastKnownTranslations(t *testing.T) {
 		assert.Equal(t, position, p.conn.refs.Ref("main").Content, "the position does not move")
 	})
 
+	t.Run("another branch of the checkout keeps its own last known file", func(t *testing.T) {
+		assert.NotEqual(t, p.conn.lastKnownPath(""), (&BowrainSourceConnector{project: p.conn.project, stream: "feature/x"}).lastKnownPath(""))
+		assert.Equal(t, "feature%2Fx.json.gz", filepath.Base((&BowrainSourceConnector{project: p.conn.project, stream: "feature/x"}).lastKnownPath("")))
+	})
+
 	t.Run("a server that refuses is an error, not an outage", func(t *testing.T) {
 		p.status = http.StatusUnauthorized
 		defer func() { p.status = 0 }()
 		_, err := p.conn.Pull(ctx, opts)
 		require.Error(t, err)
 	})
+}
+
+// testOwner is the owner the last known file tests read and write for.
+var testOwner = lastKnownOwner{Server: "https://bowrain.example", Project: "proj123", Stream: "main"}
+
+func lastKnownBlock(name, nb string) apiclient.SyncBlock {
+	return apiclient.SyncBlock{ItemName: "msgs/en.json", Name: name, SourceText: name, Targets: map[string][]apiclient.SyncSegment{
+		"nb": {{ID: "0", Runs: []apiclient.SyncRun{{Text: &apiclient.SyncTextRun{Text: nb}}}}},
+	}}
+}
+
+// TestLastKnown_BelongsToOneOwner pins that a last known file is read and
+// written only for the server, project and stream that wrote it. A file of
+// another branch, or copied from another project, is no fallback, and a pull
+// that records over one replaces it rather than merging with it.
+func TestLastKnown_BelongsToOneOwner(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name  string
+		other lastKnownOwner
+	}{
+		{name: "another stream", other: lastKnownOwner{Server: testOwner.Server, Project: testOwner.Project, Stream: "feature/x"}},
+		{name: "another project", other: lastKnownOwner{Server: testOwner.Server, Project: "proj999", Stream: testOwner.Stream}},
+		{name: "another server", other: lastKnownOwner{Server: "https://elsewhere.example", Project: testOwner.Project, Stream: testOwner.Stream}},
+	} {
+		t.Run(tc.name+"'s file is not read", func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "lk.json.gz")
+			require.NoError(t, recordLastKnown(path, tc.other, []apiclient.SyncBlock{lastKnownBlock("a", "fremmed")}, now))
+			lk, err := readLastKnown(path, testOwner)
+			require.NoError(t, err)
+			assert.Nil(t, lk)
+		})
+		t.Run("a write over "+tc.name+"'s file replaces it", func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "lk.json.gz")
+			require.NoError(t, recordLastKnown(path, tc.other, []apiclient.SyncBlock{lastKnownBlock("a", "fremmed")}, now))
+			require.NoError(t, recordLastKnown(path, testOwner, []apiclient.SyncBlock{lastKnownBlock("b", "egen")}, now))
+			lk, err := readLastKnown(path, testOwner)
+			require.NoError(t, err)
+			require.NotNil(t, lk)
+			require.Len(t, lk.Blocks, 1, "nothing of the other owner's file is merged")
+			assert.Equal(t, "b", lk.Blocks[0].Name)
+		})
+	}
 }
 
 // TestRecordLastKnown_MergesLanguagesAndBlocks pins what the last known file
@@ -91,10 +139,10 @@ func TestRecordLastKnown_MergesLanguagesAndBlocks(t *testing.T) {
 		return b
 	}
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, recordLastKnown(path, "main", []apiclient.SyncBlock{block("a", "en", "ichi"), block("b", "to", "")}, now))
-	require.NoError(t, recordLastKnown(path, "main", []apiclient.SyncBlock{block("a", "ein", ""), block("c", "tre", "")}, now.Add(time.Hour)))
+	require.NoError(t, recordLastKnown(path, testOwner, []apiclient.SyncBlock{block("a", "en", "ichi"), block("b", "to", "")}, now))
+	require.NoError(t, recordLastKnown(path, testOwner, []apiclient.SyncBlock{block("a", "ein", ""), block("c", "tre", "")}, now.Add(time.Hour)))
 
-	lk, err := readLastKnown(path)
+	lk, err := readLastKnown(path, testOwner)
 	require.NoError(t, err)
 	require.NotNil(t, lk)
 	assert.Equal(t, now.Add(time.Hour), lk.Saved)
@@ -106,7 +154,7 @@ func TestRecordLastKnown_MergesLanguagesAndBlocks(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{"a/nb": "ein", "a/ja": "ichi", "b/nb": "to", "c/nb": "tre"}, got)
 
-	missing, err := readLastKnown(filepath.Join(t.TempDir(), "none.json.gz"))
+	missing, err := readLastKnown(filepath.Join(t.TempDir(), "none.json.gz"), testOwner)
 	require.NoError(t, err)
 	assert.Nil(t, missing, "no file is no translations, and no error")
 }
@@ -118,4 +166,33 @@ func TestUnreachable(t *testing.T) {
 	assert.True(t, unreachable(fmt.Errorf("pull: %w", apiclient.NewStatusError("pull", http.StatusBadGateway, nil))))
 	assert.False(t, unreachable(apiclient.NewStatusError("pull", http.StatusUnauthorized, nil)))
 	assert.False(t, unreachable(errors.New("decode pull response: unexpected EOF")))
+}
+
+// TestPull_LastKnownGoesThroughTheGate pins that a pull from the last known
+// translations writes through the same gate as a live one: a translation the
+// gate holds is recorded with the rest and is held again, so the file keeps
+// its source.
+func TestPull_LastKnownGoesThroughTheGate(t *testing.T) {
+	ctx := context.Background()
+	p := newGateProject(t)
+	p.serve(t, "msgs/en.json", "json", "nb", map[string][]model.Run{
+		"saved": {model.TextR("Lagret")},
+		"done":  {model.TextR("Ferdig")},
+	})
+	opts := bowrainconn.PullOptions{Locales: []model.LocaleID{"nb"}, LastKnown: filepath.Join(t.TempDir(), "last-known.json.gz")}
+
+	res, err := p.conn.Pull(ctx, opts)
+	require.NoError(t, err)
+	require.Len(t, res.Held, 1)
+
+	require.NoError(t, os.Remove(filepath.Join(p.root, "msgs", "nb.json")))
+	p.down = true
+	res, err = p.conn.Pull(ctx, opts)
+	require.NoError(t, err)
+	assert.Equal(t, bowrainconn.LevelLastKnown, res.Level)
+	assert.JSONEq(t, `{"saved": "Saved to {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"),
+		"the held translation in the last known file is not written")
+	require.Len(t, res.Held, 1)
+	assert.Equal(t, "saved", res.Held[0].Block)
+	assert.Equal(t, gatePlaceholders, res.Held[0].Rule)
 }

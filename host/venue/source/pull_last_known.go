@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"net"
 	"net/url"
@@ -33,13 +34,29 @@ import (
 // keep their source.
 
 // lastKnownVersion is the version of the last known file's shape.
-const lastKnownVersion = 1
+const lastKnownVersion = 2
+
+// lastKnownOwner is whose translations a last known file holds: one stream
+// of one project on one server. A file is read and written only for its
+// owner. A file of another branch, or copied from another project, is never
+// served as this one's fallback, and never merged with what this one pulls.
+type lastKnownOwner struct {
+	Server  string `json:"server"`
+	Project string `json:"project"`
+	Stream  string `json:"stream"`
+}
+
+// lastKnownOwnerOf is the owner of what c pulls.
+func (c *BowrainSourceConnector) lastKnownOwnerOf() lastKnownOwner {
+	return lastKnownOwner{Server: c.refs.ServerURL, Project: c.refs.ProjectID, Stream: heldStream(c.stream)}
+}
 
 // lastKnownFile is what the last known file holds.
 type lastKnownFile struct {
 	Version int `json:"version"`
-	// Stream is the stream the translations were pulled from.
-	Stream string `json:"stream"`
+	// Owner is the server, project and stream the translations were pulled
+	// from.
+	Owner lastKnownOwner `json:"owner"`
 	// Saved is when a pull last recorded into the file.
 	Saved time.Time `json:"saved"`
 	// Blocks are the blocks the server sent with translations, each with
@@ -53,12 +70,29 @@ func (c *BowrainSourceConnector) lastKnownPath(given string) string {
 	if given != "" {
 		return given
 	}
-	return filepath.Join(c.project.Layout.SyncDir(), "last-known", heldStream(c.stream)+".json.gz")
+	// One file per stream, so two branches of one checkout keep their own.
+	// The stream is escaped, so a branch name with a slash is one file name.
+	return filepath.Join(c.project.Layout.SyncDir(), "last-known", url.PathEscape(heldStream(c.stream))+".json.gz")
 }
 
-// readLastKnown reads the last known file at path. A missing file is no
-// translations and no error.
-func readLastKnown(path string) (*lastKnownFile, error) {
+// readLastKnown reads the last known file at path for owner. A missing
+// file, or one another owner wrote, is no translations and no error.
+func readLastKnown(path string, owner lastKnownOwner) (*lastKnownFile, error) {
+	lk, err := readLastKnownFile(path)
+	if err != nil || lk == nil {
+		return nil, err
+	}
+	if lk.Owner != owner {
+		slog.Warn("the last known translations belong to another project or stream; not used",
+			"path", path, "file_server", lk.Owner.Server, "file_project", lk.Owner.Project, "file_stream", lk.Owner.Stream,
+			"server", owner.Server, "project", owner.Project, "stream", owner.Stream)
+		return nil, nil
+	}
+	return lk, nil
+}
+
+// readLastKnownFile reads the last known file at path, whoever wrote it.
+func readLastKnownFile(path string) (*lastKnownFile, error) {
 	dir, err := os.OpenRoot(filepath.Dir(path))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -102,10 +136,12 @@ func lastKnownKeyOf(b apiclient.SyncBlock) lastKnownKey {
 // language, and the file keeps its other languages. It writes the file whole,
 // through a temporary file renamed over it, so a pull that stops halfway
 // leaves the earlier one.
-func recordLastKnown(path, stream string, pulled []apiclient.SyncBlock, now time.Time) error {
-	lk, err := readLastKnown(path)
+//
+// A file of another owner, or one this kapi cannot read, is replaced by what
+// this pull brought: nothing of it is merged.
+func recordLastKnown(path string, owner lastKnownOwner, pulled []apiclient.SyncBlock, now time.Time) error {
+	lk, err := readLastKnown(path, owner)
 	if err != nil || lk == nil {
-		// A file this kapi cannot read is replaced by what this pull brought.
 		lk = &lastKnownFile{}
 	}
 	byKey := make(map[lastKnownKey]int, len(lk.Blocks))
@@ -136,7 +172,7 @@ func recordLastKnown(path, stream string, pulled []apiclient.SyncBlock, now time
 		ka, kb := lastKnownKeyOf(a), lastKnownKeyOf(b)
 		return cmp.Or(cmp.Compare(ka.item, kb.item), cmp.Compare(ka.match, kb.match))
 	})
-	lk.Version, lk.Stream, lk.Saved = lastKnownVersion, stream, now.UTC()
+	lk.Version, lk.Owner, lk.Saved = lastKnownVersion, owner, now.UTC()
 
 	dir, err := openDirRoot(filepath.Dir(path))
 	if err != nil {

@@ -170,9 +170,11 @@ A pull that falls back moves nothing your checkout holds about the server, and
 pulls no governed terms. The next pull that reaches the server continues where
 the last one stopped.
 
-The last known translations are kept in your checkout's sync state. A CI
-runner starts empty, so name a file with `--last-known` and cache it between
-runs:
+The last known translations are kept in your checkout's sync state, one file
+per stream, so each branch falls back to its own. A file records the server,
+project and stream it came from. Pull ignores a file recorded for another
+one, and replaces it on the next pull that reaches the server. A CI runner
+starts empty, so name a file with `--last-known` and cache it between runs:
 
 ```bash
 kapi pull --last-known .cache/kapi/last-known.json.gz

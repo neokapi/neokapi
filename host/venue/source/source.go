@@ -1420,7 +1420,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	lastKnown := c.lastKnownPath(opts.LastKnown)
 	var lastKnownSaved time.Time
 	if offline != nil {
-		lk, err := readLastKnown(lastKnown)
+		lk, err := readLastKnown(lastKnown, c.lastKnownOwnerOf())
 		if err != nil {
 			slog.WarnContext(ctx, "the last known translations could not be read; the files keep what they hold", "path", lastKnown, "error", err)
 		}
@@ -1696,7 +1696,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	// What the server sent is the last known translations from here on. A
 	// file that cannot be written costs the next outage its fallback, not
 	// this pull its result.
-	if err := recordLastKnown(lastKnown, heldStream(c.stream), allBlocks, time.Now()); err != nil {
+	if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(), allBlocks, time.Now()); err != nil {
 		slog.WarnContext(ctx, "the last known translations could not be recorded", "path", lastKnown, "error", err)
 	}
 
