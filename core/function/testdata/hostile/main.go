@@ -40,7 +40,9 @@ func check(ctx *sdk.Context, req *sdk.CheckRequest) error {
 			return &functionv1.Finding{BlockId: b.GetId(), Message: strings.Repeat("x", 1<<20)}
 		})
 	case "logflood":
-		for i := range 100_000 {
+		// Over the host call limit of the call-limit test, and about 60
+		// times the log cap of the log test, in a few thousand calls.
+		for i := range 5_000 {
 			ctx.Logf("line %d", i)
 		}
 	case "stdout":
