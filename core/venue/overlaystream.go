@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
+	"strings"
 )
 
 // An overlay stream holds a proposed change to a base stream: only what the
@@ -74,4 +76,19 @@ func (o OverlayOrigin) String() string {
 		return o.Kind
 	}
 	return o.Kind + " " + o.Ref
+}
+
+// GitHubPullRequest returns the repository ("owner/repo") and number of a
+// GitHub pull request origin, and false for any other origin or a reference
+// that does not validate.
+func (o OverlayOrigin) GitHubPullRequest() (string, int, bool) {
+	if o.Kind != OriginGitHubPullRequest || o.Validate() != nil {
+		return "", 0, false
+	}
+	i := strings.LastIndexByte(o.Ref, '#')
+	n, err := strconv.Atoi(o.Ref[i+1:])
+	if err != nil {
+		return "", 0, false
+	}
+	return o.Ref[:i], n, true
 }

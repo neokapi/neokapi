@@ -136,6 +136,10 @@ type Server struct {
 	// GitHubApp authenticates forge delivery as an installed GitHub App
 	// (nil unless the GITHUB_APP_* config is complete).
 	GitHubApp *forge.GitHubApp
+	// overlayReported holds the last overlay report posted per project,
+	// overlay and pull request head, so a derivation that changes nothing
+	// posts no second check run (overlay_report.go).
+	overlayReported sync.Map
 
 	// EmailSender sends raw transactional emails. Prefer Mailer for
 	// template-rendered messages. Kept for backward compatibility with tests.

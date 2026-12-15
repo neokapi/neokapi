@@ -37,3 +37,19 @@ func TestOverlayOrigin_Validate(t *testing.T) {
 		}
 	}
 }
+
+func TestOverlayOrigin_GitHubPullRequest(t *testing.T) {
+	repo, n, ok := OverlayOrigin{Kind: OriginGitHubPullRequest, Ref: "neokapi/demo#142"}.GitHubPullRequest()
+	assert.True(t, ok)
+	assert.Equal(t, "neokapi/demo", repo)
+	assert.Equal(t, 142, n)
+
+	for _, o := range []OverlayOrigin{
+		{Kind: OriginGitHubPullRequest, Ref: "#142"},
+		{Kind: OriginGitLabMergeRequest, Ref: "group/project!3"},
+		{Kind: OriginPreview},
+	} {
+		_, _, ok := o.GitHubPullRequest()
+		assert.False(t, ok, o.String())
+	}
+}

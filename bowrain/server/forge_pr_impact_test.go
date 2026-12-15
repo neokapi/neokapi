@@ -76,6 +76,10 @@ func (f *fakePRGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"token":"ghs_x","expires_at":"2099-01-01T00:00:00Z"}`))
 		return
 	}
+	if r.Method == http.MethodGet && p == "/repos/acme/site/installation" {
+		_, _ = w.Write([]byte(`{"id":42}`))
+		return
+	}
 	if r.Header.Get("Authorization") != "Bearer ghs_x" {
 		f.t.Errorf("request without the installation token: %s %s", r.Method, p)
 		w.WriteHeader(http.StatusUnauthorized)
