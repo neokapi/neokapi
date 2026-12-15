@@ -798,6 +798,20 @@ notifications.task_id text NOT NULL DEFAULT ''::text
 notifications.title text NOT NULL
 notifications.type text NOT NULL DEFAULT 'general'::text
 notifications.user_id text NOT NULL
+overlay_pending_carries.claimed_until timestamp with time zone NULL
+overlay_pending_carries.held_at timestamp with time zone NOT NULL DEFAULT now()
+overlay_pending_carries.item_name text NOT NULL
+overlay_pending_carries.note text NOT NULL DEFAULT ''::text
+overlay_pending_carries.overlay text NOT NULL DEFAULT ''::text
+overlay_pending_carries.project_id text NOT NULL
+overlay_pending_carries.review_state text NOT NULL DEFAULT ''::text
+overlay_pending_carries.reviewed_at timestamp with time zone NOT NULL
+overlay_pending_carries.reviewed_by text NOT NULL
+overlay_pending_carries.revision text NOT NULL DEFAULT ''::text
+overlay_pending_carries.source_revision text NOT NULL DEFAULT ''::text
+overlay_pending_carries.status text NOT NULL DEFAULT ''::text
+overlay_pending_carries.unit text NOT NULL
+overlay_pending_carries.variant text NOT NULL
 overlays_ext.block_id text NOT NULL
 overlays_ext.kind text NOT NULL
 overlays_ext.payload jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -1701,6 +1715,8 @@ model_sweep_schema_migrations model_sweep_schema_migrations_pkey PRIMARY KEY (ve
 notification_group_members notification_group_members_pkey PRIMARY KEY (group_key, member_id)
 notification_preferences notification_preferences_user_id_workspace_id_category_key UNIQUE (user_id, workspace_id, category)
 notifications notifications_pkey PRIMARY KEY (id)
+overlay_pending_carries overlay_pending_carries_pkey PRIMARY KEY (project_id, item_name, unit, variant)
+overlay_pending_carries overlay_pending_carries_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 overlays_ext overlays_ext_pkey PRIMARY KEY (project_id, stream, block_id, kind)
 overlays_ext overlays_ext_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 overlays_ext_p0 overlays_ext_p0_pkey PRIMARY KEY (project_id, stream, block_id, kind)
@@ -1967,6 +1983,7 @@ CREATE INDEX idx_model_sweep_project_locale ON public.model_sweep_results USING 
 CREATE INDEX idx_notif_pref_user ON public.notification_preferences USING btree (user_id, workspace_id)
 CREATE INDEX idx_notification_group_members_created ON public.notification_group_members USING btree (created_at)
 CREATE INDEX idx_notifications_user ON public.notifications USING btree (user_id, read, created_at DESC)
+CREATE INDEX idx_overlay_pending_carries_held ON public.overlay_pending_carries USING btree (held_at)
 CREATE INDEX idx_overlays_ext_project_block ON ONLY public.overlays_ext USING btree (project_id, stream, block_id)
 CREATE INDEX idx_overlays_ext_project_kind ON ONLY public.overlays_ext USING btree (project_id, stream, kind)
 CREATE INDEX idx_pending_recipe_changes_project ON public.pending_recipe_changes USING btree (project_id, status)
@@ -2199,6 +2216,7 @@ CREATE UNIQUE INDEX notification_group_members_pkey ON public.notification_group
 CREATE UNIQUE INDEX notification_preferences_user_id_workspace_id_category_key ON public.notification_preferences USING btree (user_id, workspace_id, category)
 CREATE UNIQUE INDEX notifications_pkey ON public.notifications USING btree (id)
 CREATE UNIQUE INDEX notifications_user_source_event ON public.notifications USING btree (user_id, source_event_id) WHERE (source_event_id <> ''::text)
+CREATE UNIQUE INDEX overlay_pending_carries_pkey ON public.overlay_pending_carries USING btree (project_id, item_name, unit, variant)
 CREATE UNIQUE INDEX overlays_ext_p0_pkey ON public.overlays_ext_p0 USING btree (project_id, stream, block_id, kind)
 CREATE UNIQUE INDEX overlays_ext_p1_pkey ON public.overlays_ext_p1 USING btree (project_id, stream, block_id, kind)
 CREATE UNIQUE INDEX overlays_ext_p2_pkey ON public.overlays_ext_p2 USING btree (project_id, stream, block_id, kind)

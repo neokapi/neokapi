@@ -713,7 +713,8 @@ func TestOverlayClose_SeparationOfDutiesIsJudgedOnMain(t *testing.T) {
 
 // A decision is carried only onto the translation it blesses: when main
 // holds another translation of the block, or does not hold the block yet,
-// nothing is written.
+// nothing is written to main at the merge. A decision on a block main does
+// not hold yet waits as a pending carry (overlay_pending_carry_test.go).
 func TestOverlayClose_CarriesNothingOntoAnotherTranslation(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

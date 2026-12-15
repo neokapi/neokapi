@@ -802,6 +802,11 @@
       "description": "connector deliveries",
       "identity": "ce2f0e5c6781e33067f24a1146509805",
       "names": ["connector deliveries"]
+    },
+    "97": {
+      "description": "overlay pending carries",
+      "identity": "23b66af83d651667c3591917c5a8e3d0",
+      "names": ["overlay pending carries"]
     }
   },
   "tb_schema_migrations": {
