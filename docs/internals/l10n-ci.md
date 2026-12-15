@@ -437,8 +437,11 @@ connector. Bowrain commits the files as its GitHub App on the connector's
 delivery branch (`bowrain/translations`) and opens or refreshes the one pull
 request from it against main, titled "Converged content from Bowrain". A person
 reads approved wording before it ships, and because the App made the commit,
-the pull request's checks start without approval. A night that brought nothing
-home sends nothing. Both scripts carry a `--self-test` that runs in the
+the pull request's checks start without approval. Bowrain accepts the files
+and delivers them in the background, and the script polls the delivery until
+it ends, then logs whether it opened the pull request, updated it, or changed
+nothing because the files already match. A night that brought nothing home
+sends nothing. Both scripts carry a `--self-test` that runs in the
 repo-guards job, because nothing on a pull request exercises either of them.
 
 The connector is `auth: app` with `delivery_only: true`, bound to the dogfood

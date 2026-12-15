@@ -72,6 +72,7 @@ func TestGitHubEnsureDeliveryPR_CreatesWhenNoneOpen(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 7, pr.Number)
 	assert.Equal(t, "https://github.com/acme/site/pull/7", pr.URL)
+	assert.True(t, pr.Opened, "a request it created is opened")
 	assert.Equal(t, "bowrain/translations", createdBody["head"])
 	assert.Equal(t, "main", createdBody["base"])
 	assert.True(t, labeled)
@@ -99,6 +100,7 @@ func TestGitHubEnsureDeliveryPR_UpdatesExisting(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 3, pr.Number)
+	assert.False(t, pr.Opened, "a request it found open is updated")
 	assert.Equal(t, "fresh report", patched["body"])
 }
 
@@ -133,6 +135,7 @@ func TestGitLabEnsureDeliveryPR_CreateAndUpdate(t *testing.T) {
 	pr, err := c.EnsureDeliveryPR(context.Background(), req)
 	require.NoError(t, err)
 	assert.Equal(t, 11, pr.Number)
+	assert.True(t, pr.Opened)
 	assert.Equal(t, "b", created["source_branch"])
 	assert.Equal(t, "translations,kapi", created["labels"])
 
@@ -141,6 +144,7 @@ func TestGitLabEnsureDeliveryPR_CreateAndUpdate(t *testing.T) {
 	pr, err = c.EnsureDeliveryPR(context.Background(), req)
 	require.NoError(t, err)
 	assert.Equal(t, 11, pr.Number)
+	assert.False(t, pr.Opened)
 	assert.Equal(t, "second report", updated["description"])
 }
 

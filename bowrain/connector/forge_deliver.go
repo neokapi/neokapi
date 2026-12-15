@@ -24,14 +24,43 @@ type FileDelivery struct {
 	Message string
 	Title   string
 	Body    string
+	// Progress, when set, is told how many of the files are written each
+	// time more of them are.
+	Progress func(written, total int)
 }
 
-// DeliveryResult says what a delivery did. A delivery whose files match the
-// base commit leaves Commit and PR empty.
+// DeliveryOutcome says what a delivery did to the pull request.
+type DeliveryOutcome string
+
+const (
+	// DeliveryOpened committed the files and opened the pull request.
+	DeliveryOpened DeliveryOutcome = "opened"
+	// DeliveryUpdated committed the files and updated the open pull request.
+	DeliveryUpdated DeliveryOutcome = "updated"
+	// DeliveryUnchanged found the files match the base commit, so it
+	// committed nothing and left the pull request alone.
+	DeliveryUnchanged DeliveryOutcome = "unchanged"
+)
+
+// DeliveryResult says what a delivery did. An unchanged delivery leaves
+// Commit and PR empty.
 type DeliveryResult struct {
-	Commit string   `json:"commit,omitempty"`
-	PR     forge.PR `json:"pull_request"`
+	Outcome DeliveryOutcome `json:"outcome"`
+	Commit  string          `json:"commit,omitempty"`
+	PR      *forge.PR       `json:"pull_request,omitempty"`
 }
+
+// FileDeliverer delivers files a client produced. The forge connector is
+// one.
+type FileDeliverer interface {
+	ID() string
+	// CheckDelivery refuses a delivery for what it asks, before anything
+	// reaches the forge.
+	CheckDelivery(d FileDelivery) error
+	DeliverFiles(ctx context.Context, d FileDelivery) (DeliveryResult, error)
+}
+
+var _ FileDeliverer = (*ForgeConnector)(nil)
 
 // ErrDeliveryRefused marks a delivery refused for what it asked, before
 // anything reached the forge.
@@ -46,30 +75,8 @@ func refuse(format string, args ...any) error {
 // from that branch open against the tracked branch. It works through the
 // forge's API and clones nothing. Only GitHub offers that API here.
 func (c *ForgeConnector) DeliverFiles(ctx context.Context, d FileDelivery) (DeliveryResult, error) {
-	if !isCommitSHA(d.BaseSHA) {
-		return DeliveryResult{}, refuse("base must be a full commit SHA")
-	}
-	if len(d.Files) == 0 {
-		return DeliveryResult{}, refuse("no files")
-	}
-	if len(d.Files) > MaxDeliveredFiles {
-		return DeliveryResult{}, refuse("more than %d files", MaxDeliveredFiles)
-	}
-	seen := make(map[string]bool, len(d.Files))
-	for _, f := range d.Files {
-		if err := validDeliveryPath(f.Path); err != nil {
-			return DeliveryResult{}, refuse("%q: %v", f.Path, err)
-		}
-		if seen[f.Path] {
-			return DeliveryResult{}, refuse("%q appears twice", f.Path)
-		}
-		seen[f.Path] = true
-		if f.Mode != "" && f.Mode != "100644" && f.Mode != "100755" {
-			return DeliveryResult{}, refuse("%q: mode %q is not 100644 or 100755", f.Path, f.Mode)
-		}
-	}
-	if c.kind != forge.KindGitHub {
-		return DeliveryResult{}, refuse("delivering files is supported on GitHub only")
+	if err := c.CheckDelivery(d); err != nil {
+		return DeliveryResult{}, err
 	}
 
 	token, err := c.tokenFor(ctx)
@@ -92,6 +99,7 @@ func (c *ForgeConnector) DeliverFiles(ctx context.Context, d FileDelivery) (Deli
 		HeadBranch:    c.deliveryBranch,
 		Message:       message,
 		Files:         d.Files,
+		Progress:      d.Progress,
 	})
 	if errors.Is(err, forge.ErrBaseNotOnBranch) {
 		return DeliveryResult{}, refuse("base %s is not on %s", d.BaseSHA, c.git.branch)
@@ -100,7 +108,7 @@ func (c *ForgeConnector) DeliverFiles(ctx context.Context, d FileDelivery) (Deli
 		return DeliveryResult{}, err
 	}
 	if commit == "" {
-		return DeliveryResult{}, nil
+		return DeliveryResult{Outcome: DeliveryUnchanged}, nil
 	}
 
 	title := d.Title
@@ -120,7 +128,44 @@ func (c *ForgeConnector) DeliverFiles(ctx context.Context, d FileDelivery) (Deli
 	}
 	slog.InfoContext(ctx, "forge delivery: client files delivered",
 		"connector", c.ID(), "project", c.projectID, "files", len(d.Files), "commit", commit, "pr", pr.URL)
-	return DeliveryResult{Commit: commit, PR: pr}, nil
+	outcome := DeliveryUpdated
+	if pr.Opened {
+		outcome = DeliveryOpened
+	}
+	return DeliveryResult{Outcome: outcome, Commit: commit, PR: &pr}, nil
+}
+
+// CheckDelivery refuses a delivery for what it asks, before anything reaches
+// the forge: a base that is not a full commit SHA, no files or too many, a
+// path outside the repository or inside .git, a path named twice, a mode git
+// does not store for a file, or a forge other than GitHub.
+func (c *ForgeConnector) CheckDelivery(d FileDelivery) error {
+	if !isCommitSHA(d.BaseSHA) {
+		return refuse("base must be a full commit SHA")
+	}
+	if len(d.Files) == 0 {
+		return refuse("no files")
+	}
+	if len(d.Files) > MaxDeliveredFiles {
+		return refuse("more than %d files", MaxDeliveredFiles)
+	}
+	seen := make(map[string]bool, len(d.Files))
+	for _, f := range d.Files {
+		if err := validDeliveryPath(f.Path); err != nil {
+			return refuse("%q: %v", f.Path, err)
+		}
+		if seen[f.Path] {
+			return refuse("%q appears twice", f.Path)
+		}
+		seen[f.Path] = true
+		if f.Mode != "" && f.Mode != "100644" && f.Mode != "100755" {
+			return refuse("%q: mode %q is not 100644 or 100755", f.Path, f.Mode)
+		}
+	}
+	if c.kind != forge.KindGitHub {
+		return refuse("delivering files is supported on GitHub only")
+	}
+	return nil
 }
 
 func isCommitSHA(s string) bool {

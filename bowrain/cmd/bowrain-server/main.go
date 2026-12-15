@@ -330,6 +330,16 @@ func run() error {
 			cfg.AgentMaxConcurrent = n
 		}
 	}
+	if v := os.Getenv("BOWRAIN_CONNECTOR_DELIVERY_MAX"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.ConnectorDeliveryMax = n
+		}
+	}
+	if v := os.Getenv("BOWRAIN_CONNECTOR_DELIVERY_WORKSPACE_MAX"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.ConnectorDeliveryWorkspaceMax = n
+		}
+	}
 	if v := os.Getenv("BOWRAIN_AGENT_DOCKER_HOST"); v != "" {
 		cfg.AgentDockerHost = v
 	}
