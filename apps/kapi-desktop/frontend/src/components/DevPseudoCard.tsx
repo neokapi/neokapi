@@ -37,13 +37,14 @@ const DEFAULT_EXPANSION_CHAR = "\u00b7"; // ·
 const SAMPLE_TEXT = "Sample translatable string";
 
 type SetMode = (cfg: PseudoConfig | null) => void;
+type Preview = (text: string, cfg: PseudoConfig) => string;
 
 const ALPHABET_OPTIONS: ReadonlyArray<{
   value: AlphabetName;
   label: string;
   sample: string;
 }> = [
-  { value: "accented", label: "Accented (uniform)", sample: "Ĥéļļö ŵöŕļđ" },
+  { value: "accented", label: "Accented (uniform)", sample: "Ĥéĺĺö ŵöŕĺḋ" },
   {
     value: "wobbly",
     label: "Wobbly (mixed tilt)",
@@ -148,14 +149,17 @@ function DevPseudoControls() {
   );
   const [alphabet, setAlphabet] = useState<AlphabetName>(initial?.alphabet ?? "accented");
   const [setMode, setSetMode] = useState<SetMode | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
 
-  // Dynamic import so the accent map (+ pseudo-translate code) only
-  // loads in the dev bundle. Runs once per SettingsPage mount;
+  // Dynamic import so the accent tables and the transform only
+  // load in the dev bundle. Runs once per SettingsPage mount;
   // repeated mounts hit the module cache.
   useEffect(() => {
     let alive = true;
     void import("@neokapi/i18n-react/runtime/pseudo").then((mod) => {
-      if (alive) setSetMode(() => mod.setPseudoMode);
+      if (!alive) return;
+      setSetMode(() => mod.setPseudoMode);
+      setPreview(() => (text: string, cfg: PseudoConfig) => mod.pseudoTransform(text, cfg));
     });
     return () => {
       alive = false;
@@ -182,15 +186,12 @@ function DevPseudoControls() {
     apply({ prefix, suffix, expansion, expansionChar, alphabet });
   }, [setMode, enabled, prefix, suffix, expansion, expansionChar, alphabet, apply]);
 
-  const previewSample = enabled
-    ? applyPreview(SAMPLE_TEXT, {
-        prefix,
-        suffix,
-        expansion,
-        expansionChar,
-        alphabet,
-      })
-    : SAMPLE_TEXT;
+  // The preview runs the runtime's own transform, loaded with it, so it shows
+  // exactly what the switch applies to the app.
+  const previewSample =
+    enabled && preview
+      ? preview(SAMPLE_TEXT, { prefix, suffix, expansion, expansionChar, alphabet })
+      : SAMPLE_TEXT;
 
   return (
     // translate="no" on the card root opts the whole subtree out of
@@ -362,211 +363,4 @@ function DevPseudoControls() {
       </CardContent>
     </Card>
   );
-}
-
-// Mirror of the transform in @neokapi/i18n-react/runtime/pseudo —
-// duplicated here only to render the preview without forcing a
-// dynamic import on every keystroke. Stays in lockstep with the
-// real transform because both use the same constants + approach.
-const ACCENTED: Record<string, string> = {
-  a: "\u00e0",
-  b: "\u0183",
-  c: "\u00e7",
-  d: "\u0111",
-  e: "\u00e9",
-  f: "\u0192",
-  g: "\u011d",
-  h: "\u0125",
-  i: "\u00ee",
-  j: "\u0135",
-  k: "\u0137",
-  l: "\u013c",
-  m: "\u1e3f",
-  n: "\u00f1",
-  o: "\u00f6",
-  p: "\u00fe",
-  q: "\u01eb",
-  r: "\u0155",
-  s: "\u0161",
-  t: "\u0163",
-  u: "\u00fc",
-  v: "\u1e7d",
-  w: "\u0175",
-  x: "\u1e8b",
-  y: "\u00fd",
-  z: "\u017e",
-  A: "\u00c0",
-  B: "\u0182",
-  C: "\u00c7",
-  D: "\u0110",
-  E: "\u00c9",
-  F: "\u0191",
-  G: "\u011c",
-  H: "\u0124",
-  I: "\u00ce",
-  J: "\u0134",
-  K: "\u0136",
-  L: "\u013b",
-  M: "\u1e3e",
-  N: "\u00d1",
-  O: "\u00d6",
-  P: "\u00de",
-  Q: "\u01ea",
-  R: "\u0154",
-  S: "\u0160",
-  T: "\u0162",
-  U: "\u00dc",
-  V: "\u1e7c",
-  W: "\u0174",
-  X: "\u1e8a",
-  Y: "\u00dd",
-  Z: "\u017d",
-};
-// Mirror of the WOBBLY map in @neokapi/i18n-react/runtime/pseudo. Cycles
-// three Mathematical Alphanumeric blocks per letter (italic → sans
-// → script) so the preview renders with visibly mixed angles and
-// weights. Reserved codepoints use their Letterlike-Symbols
-// substitutes. Astral escapes iterate correctly via `for…of`.
-const WOBBLY: Record<string, string> = {
-  a: "\u{1D44E}",
-  b: "\u{1D5BB}",
-  c: "\u{1D4B8}",
-  d: "\u{1D451}",
-  e: "\u{1D5BE}",
-  f: "\u{1D4BB}",
-  g: "\u{1D454}",
-  h: "\u{1D5C1}",
-  i: "\u{1D4BE}",
-  j: "\u{1D457}",
-  k: "\u{1D5C4}",
-  l: "\u{1D4C1}",
-  m: "\u{1D45A}",
-  n: "\u{1D5C7}",
-  o: "\u{2134}",
-  p: "\u{1D45D}",
-  q: "\u{1D5CA}",
-  r: "\u{1D4C7}",
-  s: "\u{1D460}",
-  t: "\u{1D5CD}",
-  u: "\u{1D4CA}",
-  v: "\u{1D463}",
-  w: "\u{1D5D0}",
-  x: "\u{1D4CD}",
-  y: "\u{1D466}",
-  z: "\u{1D5D3}",
-  A: "\u{1D434}",
-  B: "\u{1D5A1}",
-  C: "\u{1D49E}",
-  D: "\u{1D437}",
-  E: "\u{1D5A4}",
-  F: "\u{2131}",
-  G: "\u{1D43A}",
-  H: "\u{1D5A7}",
-  I: "\u{2110}",
-  J: "\u{1D43D}",
-  K: "\u{1D5AA}",
-  L: "\u{2112}",
-  M: "\u{1D440}",
-  N: "\u{1D5AD}",
-  O: "\u{1D4AA}",
-  P: "\u{1D443}",
-  Q: "\u{1D5B0}",
-  R: "\u{211B}",
-  S: "\u{1D446}",
-  T: "\u{1D5B3}",
-  U: "\u{1D4B0}",
-  V: "\u{1D449}",
-  W: "\u{1D5B6}",
-  X: "\u{1D4B3}",
-  Y: "\u{1D44C}",
-  Z: "\u{1D5B9}",
-};
-const ALPHABETS: Record<AlphabetName, Record<string, string>> = {
-  accented: ACCENTED,
-  wobbly: WOBBLY,
-  none: {},
-};
-
-// Mirror of `pseudoTransform` in @neokapi/i18n-react/runtime/pseudo. Kept in
-// sync manually (one file, ~40 lines) so live preview updates
-// without forcing a dynamic import on every keystroke.
-function applyPreview(text: string, cfg: Required<PseudoConfig>): string {
-  const alphabet = ALPHABETS[cfg.alphabet];
-  const expansion = Math.max(0, Math.min(100, cfg.expansion));
-  const chars: string[] = [];
-  const isLetter: boolean[] = [];
-  const isSpace: boolean[] = [];
-  let depth = 0;
-  for (const ch of text) {
-    if (ch === "{") {
-      depth++;
-      chars.push(ch);
-      isLetter.push(false);
-      isSpace.push(false);
-      continue;
-    }
-    if (ch === "}") {
-      if (depth > 0) depth--;
-      chars.push(ch);
-      isLetter.push(false);
-      isSpace.push(false);
-      continue;
-    }
-    if (depth > 0) {
-      chars.push(ch);
-      isLetter.push(false);
-      isSpace.push(false);
-      continue;
-    }
-    const ws = ch === " " || ch === "\t" || ch === "\n";
-    chars.push(alphabet[ch] ?? ch);
-    isLetter.push(!ws);
-    isSpace.push(ws);
-  }
-
-  let body = "";
-  if (expansion === 0 || !cfg.expansionChar) {
-    body = chars.join("");
-  } else if (expansion >= 100) {
-    const rate = expansion / 100;
-    let accum = 0;
-    for (let i = 0; i < chars.length; i++) {
-      body += chars[i];
-      if (!isLetter[i]) continue;
-      accum += rate;
-      while (accum >= 1) {
-        body += cfg.expansionChar;
-        accum -= 1;
-      }
-    }
-  } else {
-    const letterCount = isLetter.reduce((n, b) => n + (b ? 1 : 0), 0);
-    const wanted = Math.round((letterCount * expansion) / 100);
-    const spaceIndices: number[] = [];
-    for (let i = 0; i < isSpace.length; i++) if (isSpace[i]) spaceIndices.push(i);
-    const insertAfter: number[] = Array.from({ length: chars.length }, () => 0);
-    let leading = 0;
-    let trailing = 0;
-    if (spaceIndices.length === 0) {
-      leading = Math.ceil(wanted / 2);
-      trailing = wanted - leading;
-    } else if (wanted <= spaceIndices.length) {
-      for (let k = 0; k < wanted; k++) {
-        const idx = spaceIndices[Math.floor((k * spaceIndices.length) / wanted)];
-        insertAfter[idx] += 1;
-      }
-    } else {
-      for (const idx of spaceIndices) insertAfter[idx] += 1;
-      const remaining = wanted - spaceIndices.length;
-      leading = Math.ceil(remaining / 2);
-      trailing = remaining - leading;
-    }
-    body += cfg.expansionChar.repeat(leading);
-    for (let i = 0; i < chars.length; i++) {
-      body += chars[i];
-      if (insertAfter[i] > 0) body += cfg.expansionChar.repeat(insertAfter[i]);
-    }
-    body += cfg.expansionChar.repeat(trailing);
-  }
-  return cfg.prefix + body + cfg.suffix;
 }

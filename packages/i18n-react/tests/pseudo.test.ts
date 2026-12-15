@@ -5,13 +5,13 @@ import { pseudoTransform, setPseudoMode, getPseudoMode } from "../src/runtime/ps
 
 describe("pseudoTransform", () => {
   it("accents ASCII letters and wraps with default markers", () => {
-    expect(pseudoTransform("Hello")).toBe("\u2592 \u0124\u00e9\u013c\u013c\u00f6 \u2592");
+    expect(pseudoTransform("Hello")).toBe("\u2592 \u0124\u00e9\u013a\u013a\u00f6 \u2592");
   });
 
   it("preserves {placeholder} tokens verbatim", () => {
     const out = pseudoTransform("{count} items found");
     expect(out).toContain("{count}"); // name untouched
-    expect(out).not.toContain("{\u00e7\u00f6\u00fc\u00f1\u0163}"); // wasn't accented inside braces
+    expect(out).not.toContain("{\u0107\u00f6\u00fc\u00f1\u0165}"); // wasn't accented inside braces
   });
 
   it("preserves {=m0} JSX element tokens verbatim", () => {
@@ -27,18 +27,18 @@ describe("pseudoTransform", () => {
 
   it("at 100% expansion, interleaves a filler after every letter", () => {
     // 4 letters at 100% → 4 fillers, one per letter.
-    const out = pseudoTransform("Save", { expansion: 100 });
+    const out = pseudoTransform("Save", { expansion: 100, expansionChar: "\u00b7" });
     expect((out.match(/\u00b7/g) ?? []).length).toBe(4);
   });
 
   it("at sub-100% with spaces, places fillers only at word boundaries", () => {
     // "Hello world" has 1 space. 20% × 10 letters = 2 fillers wanted.
     // 2 > 1 space → one at the space, one remaining split start/end.
-    const out = pseudoTransform("Hello world", { expansion: 20 });
+    const out = pseudoTransform("Hello world", { expansion: 20, expansionChar: "\u00b7" });
     // The word "Hello" should NOT have any mid-word middle-dot.
     const body = out.slice("\u2592 ".length, -" \u2592".length);
     // Letters of "Hello" in accented form — no filler between them.
-    const helloAccented = "\u0124\u00e9\u013c\u013c\u00f6"; // Ĥéļļö
+    const helloAccented = "\u0124\u00e9\u013a\u013a\u00f6"; // Ĥéĺĺö
     expect(body).toContain(helloAccented);
     // Two fillers in total.
     expect((out.match(/\u00b7/g) ?? []).length).toBe(2);
@@ -47,7 +47,7 @@ describe("pseudoTransform", () => {
   it("at sub-100% with enough spaces, distributes among spaces only (no start/end pad)", () => {
     // "a b c d e" — 4 spaces; 5 letters at 40% → 2 fillers wanted.
     // Both land at spaces, none at start/end.
-    const out = pseudoTransform("a b c d e", { expansion: 40 });
+    const out = pseudoTransform("a b c d e", { expansion: 40, expansionChar: "\u00b7" });
     expect(out.startsWith("\u2592 \u00e0")).toBe(true); // starts with accented 'a'
     expect(out.endsWith("\u00e9 \u2592")).toBe(true); // ends with accented 'e'
     expect((out.match(/\u00b7/g) ?? []).length).toBe(2);
@@ -55,7 +55,7 @@ describe("pseudoTransform", () => {
 
   it("at sub-100% with no spaces, pads start and end", () => {
     // Single word, no space boundaries → fillers go outside the word.
-    const out = pseudoTransform("Save", { expansion: 50 });
+    const out = pseudoTransform("Save", { expansion: 50, expansionChar: "\u00b7" });
     // body between the prefix/suffix markers
     const body = out.slice("\u2592 ".length, -" \u2592".length);
     // Accented "Save" = "Šàṽé"; it should appear contiguous (no
@@ -71,7 +71,7 @@ describe("pseudoTransform", () => {
   });
 
   it("doesn't insert fillers inside {placeholder} braces", () => {
-    const out = pseudoTransform("{count} items", { expansion: 100 });
+    const out = pseudoTransform("{count} items", { expansion: 100, expansionChar: "\u00b7" });
     expect(out).toContain("{count}"); // braces preserved literally
   });
 

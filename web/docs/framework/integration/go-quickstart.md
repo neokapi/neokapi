@@ -192,7 +192,7 @@ Running it prints what each Block looks like after the tool and writes
 `messages.xlf`:
 
 ```text
-block tu1        source="Hello, world" target="[Ĥéļļö, ŵöŕļđ]"
+block tu1        source="Hello, world" target="[Ĥéĺĺö, ŵöŕĺḋ]"
 block tu2        source="Goodbye" target="[Ĝööđƃýé]"
 wrote messages.xlf
 ```
@@ -204,7 +204,7 @@ wrote messages.xlf
     <unit id="tu1" name="greeting">
       <segment>
         <source>Hello, world</source>
-        <target>[Ĥéļļö, ŵöŕļđ]</target>
+        <target>[Ĥéĺĺö, ŵöŕĺḋ]</target>
       </segment>
     </unit>
     <unit id="tu2" name="farewell">

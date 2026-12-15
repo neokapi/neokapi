@@ -222,7 +222,7 @@ func TestNumerusFormsAreWrittenOrRefused(t *testing.T) {
 			edit: pseudoTranslate(t),
 			want: strings.Replace(lupdateDoc,
 				`<translation type="unfinished"></translation>`,
-				`<translation type="unfinished">▒ Öþéñ ƒîļé ▒</translation>`, 1),
+				`<translation type="unfinished">▒ Öṕéñ ḟîĺé ▒</translation>`, 1),
 		},
 		{
 			name: "an MT translation over forms read empty",
@@ -234,7 +234,7 @@ func TestNumerusFormsAreWrittenOrRefused(t *testing.T) {
 			name: "a tool's translation of a one-form message is written whole",
 			doc:  singleFormDoc,
 			edit: pseudoTranslate(t),
-			want: strings.Replace(singleFormDoc, "Des articles", "▒ Ŵé üšé %n îţéḿ(š) ▒", 1),
+			want: strings.Replace(singleFormDoc, "Des articles", "▒ Ŵé üšé %n îťéḿ(š) ▒", 1),
 		},
 	}
 	for _, tc := range tests {

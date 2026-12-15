@@ -89,7 +89,7 @@ function generatedHead(locale: string): LocaleMeta {
 const LOCALE_LABELS: Record<string, string> = {
   en: "English",
   nb: "Norsk (bokmål)",
-  qps: "Þšéüđö Éñĝļîšĥ",
+  qps: "Ṕšéüḋö Éñĝĺîšĥ",
 };
 
 const localeMenu = [

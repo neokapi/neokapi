@@ -1,14 +1,14 @@
 {
-  "credits-exhausted": "▒ Ýöüŕ ÀÎ çŕéđîţš àŕé éẋĥàüšţéđ ({{.WorkspaceName}}) ▒",
-  "credits-warning": "▒ Ýöüŕ ÀÎ çŕéđîţš àŕé ŕüññîñĝ ļöŵ ({{.WorkspaceName}}) ▒",
-  "email-change-verify": "▒ Çöñƒîŕḿ ýöüŕ ñéŵ Ƃöŵŕàîñ éḿàîļ ▒",
-  "invite": "▒ Ýöü'ṽé ƃééñ îñṽîţéđ ţö ĵöîñ {{.WorkspaceName}} öñ Ƃöŵŕàîñ ▒",
-  "job-failed": "▒ À {{.JobKind}} ĵöƃ đîđ ñöţ ƒîñîšĥ ({{.WorkspaceName}}) ▒",
-  "job-failures": "▒ {{.Count}} {{.JobKind}} ĵöƃš đîđ ñöţ ƒîñîšĥ ({{.WorkspaceName}}) ▒",
-  "notification": "▒ {{.Title}} (Ƃöŵŕàîñ) ▒",
-  "payment-failed": "▒ Þàýḿéñţ ƒàîļéđ ƒöŕ ýöüŕ šüƃšçŕîþţîöñ ({{.WorkspaceName}}) ▒",
-  "review-request": "▒ Ŵàîţîñĝ ƒöŕ ýöüŕ ŕéṽîéŵ: {{.ChangeSetName}} ({{.WorkspaceName}}) ▒",
-  "subscription-changed": "▒ Ýöüŕ šüƃšçŕîþţîöñ ĥàš ƃééñ üþđàţéđ ({{.WorkspaceName}}) ▒",
+  "credits-exhausted": "▒ Ýöüŕ ÀÎ ćŕéḋîťš àŕé éẋĥàüšťéḋ ({{.WorkspaceName}}) ▒",
+  "credits-warning": "▒ Ýöüŕ ÀÎ ćŕéḋîťš àŕé ŕüññîñĝ ĺöŵ ({{.WorkspaceName}}) ▒",
+  "email-change-verify": "▒ Ćöñḟîŕḿ ýöüŕ ñéŵ Ḃöŵŕàîñ éḿàîĺ ▒",
+  "invite": "▒ Ýöü'ṽé ḃééñ îñṽîťéḋ ťö ĵöîñ {{.WorkspaceName}} öñ Ḃöŵŕàîñ ▒",
+  "job-failed": "▒ À {{.JobKind}} ĵöḃ ḋîḋ ñöť ḟîñîšĥ ({{.WorkspaceName}}) ▒",
+  "job-failures": "▒ {{.Count}} {{.JobKind}} ĵöḃš ḋîḋ ñöť ḟîñîšĥ ({{.WorkspaceName}}) ▒",
+  "notification": "▒ {{.Title}} (Ḃöŵŕàîñ) ▒",
+  "payment-failed": "▒ Ṕàýḿéñť ḟàîĺéḋ ḟöŕ ýöüŕ šüḃšćŕîṕťîöñ ({{.WorkspaceName}}) ▒",
+  "review-request": "▒ Ŵàîťîñĝ ḟöŕ ýöüŕ ŕéṽîéŵ: {{.ChangeSetName}} ({{.WorkspaceName}}) ▒",
+  "subscription-changed": "▒ Ýöüŕ šüḃšćŕîṕťîöñ ĥàš ḃééñ üṕḋàťéḋ ({{.WorkspaceName}}) ▒",
   "task-assigned": "▒ {{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}}) ▒",
-  "welcome": "▒ Ŵéļçöḿé ţö Ƃöŵŕàîñ ({{.WorkspaceName}}) ▒"
+  "welcome": "▒ Ŵéĺćöḿé ťö Ḃöŵŕàîñ ({{.WorkspaceName}}) ▒"
 }
