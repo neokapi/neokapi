@@ -5939,6 +5939,17 @@ export class UpPlanOutput {
              */
             this["drift"] = (new project$0.StoreDrift());
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Redraft is what the run does with the stored AI translations made with
+             * an older prompt (Totals.OlderPrompt): keep or redraft. Empty when
+             * --redraft did not say, which keeps them unless a person at a terminal
+             * answers otherwise.
+             * @member
+             * @type {string | undefined}
+             */
+            this["redraft"] = undefined;
+        }
         if (!("note" in $$source)) {
             /**
              * Note documents the estimation method for agents reading the JSON.
@@ -6104,6 +6115,27 @@ export class UpPlanScope {
              * @type {number | undefined}
              */
             this["drafts"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * OlderPrompt is the count of counted units whose stored AI translation
+             * was made with an older prompt contract and would serve if kept
+             * (tool.OlderPromptReuser). Kept, they are counted under Drafts as well;
+             * translated again (--redraft=redraft), under AIRemaining.
+             * @member
+             * @type {number | undefined}
+             */
+            this["older_prompt"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * OlderPromptTokens estimates the input tokens translating the OlderPrompt
+             * units again would take, on the TokenEstimate heuristic. Zero for a flow
+             * that calls no provider.
+             * @member
+             * @type {number | undefined}
+             */
+            this["older_prompt_tokens"] = undefined;
         }
         if (!("ai_remaining" in $$source)) {
             /**
