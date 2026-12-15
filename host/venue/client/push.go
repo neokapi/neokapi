@@ -57,6 +57,12 @@ type PushInitRequest struct {
 	// stamps every source revision under its own and would read every basis
 	// the push carries as stale.
 	SourceLanguage model.LocaleID `json:"source_language,omitempty"`
+
+	// Preview and Origin say the push is a preview into an overlay of that
+	// origin. The venue refuses at init a push its stream's kind or origin
+	// does not take, so a refused push uploads nothing.
+	Preview bool                 `json:"preview,omitempty"`
+	Origin  *venue.OverlayOrigin `json:"origin,omitempty"`
 }
 
 // PushInitResponse is the response from the init endpoint.
@@ -168,10 +174,10 @@ type PushCommitRequest struct {
 	// overlay stream over main that no AI provider drafts. A preview carries
 	// no context, decisions, writes, terms or context objects.
 	Preview bool `json:"preview,omitempty"`
-	// PullRequest is the number of the pull request a preview is for. The
-	// overlay stream is named after it ("pr/<n>"), and the venue refuses a
-	// preview whose stream has another name.
-	PullRequest int `json:"pull_request,omitempty"`
+	// Origin says where a preview's overlay came from. The venue records it
+	// when the preview creates the overlay, and refuses a preview without
+	// one, or one whose origin differs from the overlay's.
+	Origin *venue.OverlayOrigin `json:"origin,omitempty"`
 }
 
 // PushUnchanged is the push id a push reports when the negotiation found
@@ -194,14 +200,14 @@ type pushSettings struct {
 	terms          *TermsEdits
 	ledger         []ContextObjectWire
 	preview        bool
-	pullRequest    int
+	origin         venue.OverlayOrigin
 }
 
-// AsPreview makes the push a preview for the numbered pull request: content
-// only, into its overlay stream. The context, decisions, writes, terms and
+// AsPreview makes the push a preview: content only, into an overlay stream
+// of the given origin. The context, decisions, writes, terms and
 // context objects the other options and arguments name are left out of it.
-func AsPreview(pullRequest int) PushOption {
-	return func(s *pushSettings) { s.preview, s.pullRequest = true, pullRequest }
+func AsPreview(origin venue.OverlayOrigin) PushOption {
+	return func(s *pushSettings) { s.preview, s.origin = true, origin }
 }
 
 // AssertRef makes the push a compare-and-swap over the governance it carries:
@@ -434,6 +440,8 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		ContentModelEpoch:   venue.ContentModelEpoch,
 		AllowModelDowngrade: settings.allowDowngrade,
 		SourceLanguage:      settings.source,
+		Preview:             settings.preview,
+		Origin:              previewOrigin(settings),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("push init: %w", err)
@@ -618,7 +626,7 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		Terms:             settings.terms,
 		ContextObjects:    settings.ledger,
 		Preview:           settings.preview,
-		PullRequest:       settings.pullRequest,
+		Origin:            previewOrigin(settings),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("push commit: %w", err)
@@ -703,4 +711,14 @@ func (c *Client) pushCommit(ctx context.Context, req PushCommitRequest) (*SyncPu
 	}
 	var result SyncPushResponse
 	return &result, json.NewDecoder(resp.Body).Decode(&result)
+}
+
+// previewOrigin is the origin a commit carries: a preview's, and none for any
+// other push.
+func previewOrigin(s pushSettings) *venue.OverlayOrigin {
+	if !s.preview {
+		return nil
+	}
+	o := s.origin
+	return &o
 }

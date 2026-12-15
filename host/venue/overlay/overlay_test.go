@@ -3,53 +3,81 @@ package overlay
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-// A pull request's overlay is "pr/" and the number. Only such a name is an
-// overlay's: a branch named "pr/fix-typo" stays an ordinary stream.
-func TestStreamNames(t *testing.T) {
-	assert.Equal(t, "pr/142", StreamName(142))
-	for name, want := range map[string]int{
-		"pr/142":      142,
-		"pr/1":        1,
-		"pr/0":        0,
-		"pr/007":      0,
-		"pr/":         0,
-		"pr/fix-typo": 0,
-		"pr/12/x":     0,
-		"pr/-3":       0,
-		"main":        0,
-		"feature/pr":  0,
-	} {
-		assert.Equal(t, want, PullRequestOf(name), name)
-		assert.Equal(t, want > 0, IsStreamName(name), name)
+func clearCI(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{"GITHUB_ACTIONS", "GITHUB_REF", "GITHUB_REPOSITORY", "GITLAB_CI", "CI_MERGE_REQUEST_IID", "CI_PROJECT_PATH"} {
+		t.Setenv(key, "")
 	}
 }
 
-// A preview push names its overlay after the pull request its CI job runs
-// for. GitHub Actions gives the number in GITHUB_REF on a pull_request event,
-// and GitLab CI in CI_MERGE_REQUEST_IID. A job for a branch push is for no
-// pull request.
-func TestDetectPullRequest(t *testing.T) {
+// A preview names its overlay by --stream, by --pr for a GitHub pull
+// request, or from the CI job. The GitHub and GitLab bindings name the
+// overlay after their request and record it as the origin; a named overlay
+// records a named preview.
+func TestResolve(t *testing.T) {
+	dir := t.TempDir() // no git remote
 	for _, tc := range []struct {
-		name string
-		env  map[string]string
-		want int
+		name           string
+		env            map[string]string
+		stream, pr     string
+		want           Target
+		wantErrContain string
 	}{
-		{name: "outside CI", want: 0},
-		{name: "a GitHub pull request", env: map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_REF": "refs/pull/142/merge"}, want: 142},
-		{name: "a GitHub pull request's head", env: map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_REF": "refs/pull/7/head"}, want: 7},
-		{name: "a GitHub branch push", env: map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_REF": "refs/heads/main"}, want: 0},
-		{name: "a GitHub ref with no number", env: map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_REF": "refs/pull/x/merge"}, want: 0},
-		{name: "a GitLab merge request", env: map[string]string{"GITLAB_CI": "true", "CI_MERGE_REQUEST_IID": "31"}, want: 31},
-		{name: "a GitLab branch pipeline", env: map[string]string{"GITLAB_CI": "true"}, want: 0},
+		{name: "a named overlay", stream: "try-glossary", want: Target{Stream: "try-glossary", Origin: venue.OverlayOrigin{Kind: venue.OriginPreview}}},
+		{name: "a pull request with its repository", pr: "neokapi/neokapi#142", want: Target{Stream: "pr/142", Origin: venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "neokapi/neokapi#142"}}},
+		{name: "a pull request number in a GitHub job", pr: "7", env: map[string]string{"GITHUB_REPOSITORY": "o/r"}, want: Target{Stream: "pr/7", Origin: venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "o/r#7"}}},
+		{name: "a pull request whose repository is unknown", pr: "7", wantErrContain: "owner/repo#7"},
+		{name: "a malformed --pr", pr: "o/r#x", wantErrContain: "--pr is a pull request number"},
+		{name: "--pr and another --stream", pr: "o/r#7", stream: "x", wantErrContain: "pass one of them"},
+		{name: "--pr and its own --stream", pr: "o/r#7", stream: "pr/7", want: Target{Stream: "pr/7", Origin: venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "o/r#7"}}},
+		{name: "main", stream: "main", wantErrContain: "never main"},
+		{name: "a GitHub pull request job", env: map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_REF": "refs/pull/142/merge", "GITHUB_REPOSITORY": "o/r"}, want: Target{Stream: "pr/142", Origin: venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "o/r#142"}}},
+		{name: "a GitLab merge request job", env: map[string]string{"GITLAB_CI": "true", "CI_MERGE_REQUEST_IID": "31", "CI_PROJECT_PATH": "g/p"}, want: Target{Stream: "mr/31", Origin: venue.OverlayOrigin{Kind: venue.OriginGitLabMergeRequest, Ref: "g/p!31"}}},
+		{name: "a GitHub branch job", env: map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_REF": "refs/heads/main", "GITHUB_REPOSITORY": "o/r"}, wantErrContain: "none was named"},
+		{name: "outside CI", wantErrContain: "none was named"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, key := range []string{"GITHUB_ACTIONS", "GITHUB_REF", "GITLAB_CI", "CI_MERGE_REQUEST_IID"} {
-				t.Setenv(key, tc.env[key])
+			clearCI(t)
+			for k, v := range tc.env {
+				t.Setenv(k, v)
 			}
-			assert.Equal(t, tc.want, DetectPullRequest())
+			got, err := Resolve(t.Context(), dir, tc.stream, tc.pr)
+			if tc.wantErrContain != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErrContain)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestGitHubRepoOf(t *testing.T) {
+	for remote, want := range map[string]string{
+		"https://github.com/neokapi/neokapi.git":       "neokapi/neokapi",
+		"https://github.com/neokapi/neokapi":           "neokapi/neokapi",
+		"https://token@github.com/neokapi/neokapi.git": "neokapi/neokapi",
+		"git@github.com:neokapi/neokapi.git":           "neokapi/neokapi",
+		"ssh://git@github.com/neokapi/neokapi.git":     "neokapi/neokapi",
+		"https://gitlab.com/g/p.git":                   "",
+		"":                                             "",
+	} {
+		assert.Equal(t, want, GitHubRepoOf(remote), remote)
+	}
+}
+
+// A cobra command run without Execute has a nil context. Resolve answers
+// rather than panicking, asking for the repository it could not look up.
+func TestResolve_NilContext(t *testing.T) {
+	clearCI(t)
+	//nolint:staticcheck // a nil context is what such a command passes
+	_, err := Resolve(nil, t.TempDir(), "", "7")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "owner/repo#7")
 }

@@ -761,7 +761,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	}
 	storedBlocks = owed
 
-	// A pull request's overlay (#4487) recycles from content memory and
+	// An overlay (#4487) recycles from content memory and
 	// drafts nothing: no AI provider is called for it, whatever queued the
 	// job. Its recycling is no draft attempt.
 	overlay, err := IsOverlayStream(ctx, deps.ContentStore, job.ProjectID, jobStream)
@@ -859,7 +859,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		}
 		if totalBlocks > 0 {
 			emitLog(deps, job.StepID, "info",
-				fmt.Sprintf("%d block(s) are left untranslated: this stream is a pull request's overlay, which nothing drafts with AI.", totalBlocks),
+				fmt.Sprintf("%d block(s) are left untranslated: this stream is an overlay, which nothing drafts with AI.", totalBlocks),
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "untranslated": strconv.Itoa(totalBlocks)})
 		}
 		return nil
@@ -1488,7 +1488,7 @@ func withoutFailedDrafts(blocks []*model.Block, failed []tools.FailedDraft) []*m
 	return out
 }
 
-// IsOverlayStream reports whether a project's stream is a pull request's
+// IsOverlayStream reports whether a project's stream is an
 // overlay (#4487). Main is never one, and a stream with no row is not one: an
 // overlay's row is written before any content lands in it. Any other failure
 // to read the row is an error, so a job never drafts on a stream it could not

@@ -405,16 +405,24 @@ type Event struct {
 }
 
 // DataStreamKind is the Data key that names the kind of the stream an event
-// is about, set only for a pull request's overlay (StreamKindOverlay).
+// is about, set only for an overlay (StreamKindOverlay).
 const DataStreamKind = "stream_kind"
 
-// StreamKindOverlay is the DataStreamKind value of a pull request's overlay
-// stream (#4487).
+// StreamKindOverlay is the DataStreamKind value of an overlay stream (#4487).
 const StreamKindOverlay = "overlay"
 
-// OnOverlay reports whether the event is about a pull request's overlay. An
-// overlay is shown on its pull request only, so the activity feed and the
-// notifications leave such an event out.
+// DataOverlayOriginKind and DataOverlayOriginRef name the origin of the
+// overlay a source.preview.pushed event is about (core/venue.OverlayOrigin),
+// so a forge's binding can tell its own overlays from others.
+const (
+	DataOverlayOriginKind = "overlay_origin_kind"
+	DataOverlayOriginRef  = "overlay_origin_ref"
+)
+
+// OnOverlay reports whether the event is about an overlay. An overlay is
+// shown where it came from (a pull request's check and page) and not in the
+// project's feed, so the activity feed and the notifications leave such an
+// event out.
 func (e Event) OnOverlay() bool { return e.Data[DataStreamKind] == StreamKindOverlay }
 
 // EventHandler processes an event. Fan-out delivery is best-effort: a

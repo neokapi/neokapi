@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -48,4 +49,29 @@ func TestStreamKind_RoundTrips(t *testing.T) {
 	assert.Equal(t, map[string]platstore.StreamKind{
 		"main": "", "feature/x": "", "pr-7": platstore.StreamKindOverlay,
 	}, kinds)
+}
+
+// An overlay keeps the origin its first preview recorded, so a forge finds
+// its overlay by the reference its own events carry. A branch stream has no
+// origin, whatever its properties hold.
+func TestStreamOrigin_RoundTrips(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := createTestProject(t, s)
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "main"}))
+
+	origin := venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "neokapi/demo#7"}
+	overlay := &platstore.Stream{ProjectID: p.ID, Name: "pr/7", Parent: "main", Kind: platstore.StreamKindOverlay}
+	overlay.SetOrigin(origin)
+	require.NoError(t, s.CreateStream(ctx, overlay))
+	branch := &platstore.Stream{ProjectID: p.ID, Name: "feature/x", Parent: "main"}
+	branch.SetOrigin(origin)
+	require.NoError(t, s.CreateStream(ctx, branch))
+
+	got, err := s.GetStream(ctx, p.ID, "pr/7")
+	require.NoError(t, err)
+	assert.Equal(t, origin, got.Origin())
+	other, err := s.GetStream(ctx, p.ID, "feature/x")
+	require.NoError(t, err)
+	assert.Equal(t, venue.OverlayOrigin{}, other.Origin())
 }

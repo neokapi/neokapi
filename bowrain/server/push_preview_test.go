@@ -39,23 +39,31 @@ func commitOnStream(t *testing.T, s *Server, projectID, stream string, body map[
 	return rec
 }
 
-// A preview push (#4487) carries content only, into its pull request's
-// overlay, "pr/<n>": the commit refuses one that names no pull request or
-// another stream, or that carries anything that writes the project. A stream
-// keeps its kind, so a preview never lands in a branch stream, and a push that
-// is no preview never lands in an overlay or in a stream named like one. What
-// it accepts reaches the worker marked as a preview, with its pull request.
+// gh is a GitHub pull request's origin, as a commit body carries it.
+func gh(n string) map[string]any {
+	return map[string]any{"kind": venue.OriginGitHubPullRequest, "ref": "neokapi/demo#" + n}
+}
+
+// A preview push (#4487) carries content only, into an overlay stream it
+// names, with the overlay's origin: the commit refuses one with no origin, an
+// origin its kind does not take, main, or anything that writes the project.
+// A stream keeps its kind and its origin, so a preview never lands in a
+// branch stream or in another origin's overlay, and a push that is no preview
+// never lands in an overlay. What it accepts reaches the worker marked as a
+// preview, with its origin. An overlay's name implies no forge: a stream
+// named "pr/<n>" that is not an overlay takes an ordinary push.
 func TestSyncPushCommit_PreviewLandsOnlyInAnOverlay(t *testing.T) {
 	srv, token := newTestServer(t)
 	pid := createProject(t, srv, token)
 	branches, ok := srv.ContentStore.(platstore.StreamBranchStore)
 	require.True(t, ok, "the test server's store makes streams")
-	// A branch stream with an overlay's name, made before such names were
-	// kept for overlays.
 	require.NoError(t, branches.CreateStream(t.Context(), &platstore.Stream{ProjectID: pid, Name: "pr/6", Parent: "main"}))
-	require.NoError(t, branches.CreateStream(t.Context(), &platstore.Stream{
-		ProjectID: pid, Name: "pr/7", Parent: "main", Kind: platstore.StreamKindOverlay,
-	}))
+	overlay7 := &platstore.Stream{ProjectID: pid, Name: "pr/7", Parent: "main", Kind: platstore.StreamKindOverlay}
+	overlay7.SetOrigin(venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "neokapi/demo#7"})
+	require.NoError(t, branches.CreateStream(t.Context(), overlay7))
+	named := &platstore.Stream{ProjectID: pid, Name: "try-terms", Parent: "main", Kind: platstore.StreamKindOverlay}
+	named.SetOrigin(venue.OverlayOrigin{Kind: venue.OriginPreview})
+	require.NoError(t, branches.CreateStream(t.Context(), named))
 
 	for _, tc := range []struct {
 		name   string
@@ -65,37 +73,52 @@ func TestSyncPushCommit_PreviewLandsOnlyInAnOverlay(t *testing.T) {
 		says   string
 	}{
 		{
-			name: "a preview naming no pull request", stream: "pr/8",
-			body: map[string]any{"preview": true}, code: http.StatusBadRequest, says: "names none",
+			// What a kapi-bowrain from before origins sends: the number alone.
+			name: "a preview naming no origin", stream: "pr/8",
+			body: map[string]any{"preview": true, "pull_request": 8}, code: http.StatusBadRequest, says: "predates overlay origins",
+		},
+		{
+			name: "a preview whose reference lacks its repository", stream: "pr/8",
+			body: map[string]any{"preview": true, "origin": map[string]any{"kind": venue.OriginGitHubPullRequest, "ref": "#8"}},
+			code: http.StatusBadRequest, says: "owner/repo#",
+		},
+		{
+			name: "a preview of an unknown origin", stream: "pr/8",
+			body: map[string]any{"preview": true, "origin": map[string]any{"kind": "bitbucket", "ref": "a/b#8"}},
+			code: http.StatusBadRequest, says: "bitbucket",
 		},
 		{
 			name: "a preview to main", stream: "main",
-			body: map[string]any{"preview": true, "pull_request": 8}, code: http.StatusBadRequest, says: `pr/8\"`,
+			body: map[string]any{"preview": true, "origin": gh("8")}, code: http.StatusBadRequest, says: "never in main",
 		},
 		{
-			name: "a preview to another pull request's overlay", stream: "pr/7",
-			body: map[string]any{"preview": true, "pull_request": 8}, code: http.StatusBadRequest, says: `pr/8\"`,
+			name: "a preview to another origin's overlay", stream: "pr/7",
+			body: map[string]any{"preview": true, "origin": gh("8")}, code: http.StatusConflict, says: "neokapi/demo#7",
+		},
+		{
+			name: "a pull request's preview to a named overlay", stream: "try-terms",
+			body: map[string]any{"preview": true, "origin": gh("8")}, code: http.StatusConflict, says: "overlay of preview",
 		},
 		{
 			name: "a preview carrying decisions", stream: "pr/8",
-			body: map[string]any{"preview": true, "pull_request": 8, "decisions": []venue.UnitDecision{{ItemName: "a.json", Unit: "k"}}},
+			body: map[string]any{"preview": true, "origin": gh("8"), "decisions": []venue.UnitDecision{{ItemName: "a.json", Unit: "k"}}},
 			code: http.StatusBadRequest, says: "content only",
 		},
 		{
 			name: "a preview carrying terminology edits", stream: "pr/8",
-			body: map[string]any{"preview": true, "pull_request": 8, "terms": map[string]any{"creates": []any{map[string]any{"domain": "ui"}}}},
+			body: map[string]any{"preview": true, "origin": gh("8"), "terms": map[string]any{"creates": []any{map[string]any{"domain": "ui"}}}},
 			code: http.StatusBadRequest, says: "terminology",
 		},
 		{
 			name: "a preview to a branch stream", stream: "pr/6",
-			body: map[string]any{"preview": true, "pull_request": 6}, code: http.StatusConflict, says: "branch stream",
+			body: map[string]any{"preview": true, "origin": gh("6")}, code: http.StatusConflict, says: "branch stream",
 		},
 		{
-			name: "a push that is no preview to an overlay", stream: "pr/7",
+			name: "a push that is no preview to a pull request's overlay", stream: "pr/7",
 			body: map[string]any{"connector_id": "kapi"}, code: http.StatusConflict, says: "--preview",
 		},
 		{
-			name: "a push that is no preview to a new stream named like an overlay", stream: "pr/10",
+			name: "a push that is no preview to a named overlay", stream: "try-terms",
 			body: map[string]any{"connector_id": "kapi"}, code: http.StatusConflict, says: "--preview",
 		},
 	} {
@@ -108,16 +131,98 @@ func TestSyncPushCommit_PreviewLandsOnlyInAnOverlay(t *testing.T) {
 	}
 
 	t.Run("a preview to a new overlay reaches the worker as one", func(t *testing.T) {
-		rec := commitOnStream(t, srv, pid, "pr/9", map[string]any{"preview": true, "pull_request": 9})
+		rec := commitOnStream(t, srv, pid, "pr/9", map[string]any{"preview": true, "origin": gh("9")})
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		m := queuedManifest(t, srv, rec)
 		assert.True(t, m.Preview)
-		assert.Equal(t, 9, m.PullRequest)
+		require.NotNil(t, m.Origin)
+		assert.Equal(t, venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "neokapi/demo#9"}, *m.Origin)
 		assert.Equal(t, "pr/9", m.Stream)
 	})
 
-	t.Run("a preview to its overlay is accepted", func(t *testing.T) {
-		rec := commitOnStream(t, srv, pid, "pr/7", map[string]any{"preview": true, "pull_request": 7})
+	t.Run("a named preview to a new overlay is accepted", func(t *testing.T) {
+		rec := commitOnStream(t, srv, pid, "try-voice", map[string]any{"preview": true, "origin": map[string]any{"kind": venue.OriginPreview}})
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 	})
+
+	t.Run("a preview to its own overlay is accepted", func(t *testing.T) {
+		rec := commitOnStream(t, srv, pid, "pr/7", map[string]any{"preview": true, "origin": gh("7")})
+		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	})
+
+	t.Run("an ordinary push to a new stream named pr/<n> is accepted", func(t *testing.T) {
+		rec := commitOnStream(t, srv, pid, "pr/10", map[string]any{"connector_id": "kapi"})
+		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	})
+}
+
+// An overlay's origin is the server's to set: the stream API refuses an
+// overlay_ property on a create or an update, so no edit can make a forge's
+// lookup miss its overlay or find another.
+func TestStreamAPI_RefusesOverlayProperties(t *testing.T) {
+	srv, token := newTestServer(t)
+	pid := createProject(t, srv, token)
+	branches, ok := srv.ContentStore.(platstore.StreamBranchStore)
+	require.True(t, ok)
+	overlay := &platstore.Stream{ProjectID: pid, Name: "try-terms", Parent: "main", Kind: platstore.StreamKindOverlay}
+	overlay.SetOrigin(venue.OverlayOrigin{Kind: venue.OriginPreview})
+	require.NoError(t, branches.CreateStream(t.Context(), overlay))
+
+	send := func(method, path string, body map[string]any) *httptest.ResponseRecorder {
+		payload, err := json.Marshal(body)
+		require.NoError(t, err)
+		r := httptest.NewRequest(method, "/api/v1/test/"+pid+path, bytes.NewReader(payload))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		srv.GetEcho().ServeHTTP(rec, r)
+		return rec
+	}
+
+	rec := send(http.MethodPatch, "/streams/try-terms", map[string]any{"properties": map[string]string{platstore.StreamPropertyOriginKind: venue.OriginGitHubPullRequest, platstore.StreamPropertyOriginRef: "neokapi/demo#8"}})
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	rec = send(http.MethodPost, "/streams", map[string]any{"name": "x", "properties": map[string]string{platstore.StreamPropertyOriginKind: venue.OriginPreview}})
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+
+	got, err := srv.ContentStore.GetStream(t.Context(), pid, "try-terms")
+	require.NoError(t, err)
+	assert.Equal(t, venue.OverlayOrigin{Kind: venue.OriginPreview}, got.Origin())
+
+	// Other properties still update.
+	rec = send(http.MethodPatch, "/streams/try-terms", map[string]any{"properties": map[string]string{"note": "kept"}})
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+// The push's init refuses what its commit would, before anything is uploaded:
+// an ordinary push to an overlay, and a preview into another origin's overlay.
+func TestSyncPushInit_RefusesByKindAndOrigin(t *testing.T) {
+	srv, token := newTestServer(t)
+	pid := createProject(t, srv, token)
+	branches, ok := srv.ContentStore.(platstore.StreamBranchStore)
+	require.True(t, ok)
+	overlay := &platstore.Stream{ProjectID: pid, Name: "pr/7", Parent: "main", Kind: platstore.StreamKindOverlay}
+	overlay.SetOrigin(venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "neokapi/demo#7"})
+	require.NoError(t, branches.CreateStream(t.Context(), overlay))
+
+	initOn := func(body map[string]any) *httptest.ResponseRecorder {
+		payload, err := json.Marshal(body)
+		require.NoError(t, err)
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/test/"+pid+"/sync/pr%2F7/push/init", bytes.NewReader(payload))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		srv.GetEcho().ServeHTTP(rec, r)
+		return rec
+	}
+
+	rec := initOn(map[string]any{"item_hashes": map[string]string{}})
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "--preview")
+
+	rec = initOn(map[string]any{"preview": true, "origin": gh("8")})
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "neokapi/demo#7")
+
+	rec = initOn(map[string]any{"preview": true, "origin": gh("7")})
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }

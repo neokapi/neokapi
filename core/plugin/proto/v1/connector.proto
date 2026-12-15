@@ -126,13 +126,20 @@ message PushRequest {
   // Push the content only, into an overlay stream over main that the server
   // drafts nothing in. A daemon older than the field would ignore it and push
   // normally, so the dispatcher sends it only to a daemon whose
-  // HealthResponse.features names FEATURE_PUSH_PREVIEW ("push.preview").
+  // HealthResponse.features names FEATURE_PUSH_PREVIEW_ORIGIN
+  // ("push.preview.origin"). A preview names its overlay in stream.
   bool preview = 6;
 
-  // The number of the pull request a preview is for. The preview lands in
-  // the overlay stream named after it ("pr/<n>"), and the dispatcher also
-  // sends that name as stream.
-  int32 pull_request = 7;
+  // Field 7 carried a preview's pull request number before overlays had an
+  // origin. A daemon refuses a preview that names no origin.
+  reserved 7;
+  reserved "pull_request";
+
+  // Where a preview's overlay came from (core/venue.OverlayOrigin): a kind,
+  // such as "preview" or "github_pull_request", and the reference that
+  // names it there, such as "owner/repo#142".
+  string overlay_origin_kind = 8;
+  string overlay_origin_ref = 9;
 }
 
 message PushResponse {

@@ -184,7 +184,10 @@ func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, ma
 	if manifest.Preview {
 		typ = platev.EventPreviewPushed
 		data[platev.DataStreamKind] = platev.StreamKindOverlay
-		data["pull_request"] = strconv.Itoa(manifest.PullRequest)
+		if o := manifest.Origin; o != nil {
+			data[platev.DataOverlayOriginKind] = o.Kind
+			data[platev.DataOverlayOriginRef] = o.Ref
+		}
 	}
 	deps.EventBus.Publish(platev.Event{
 		Type:      typ,

@@ -458,7 +458,7 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 		return nil, nil
 	}
 	providerConfigID, model := s.translationJobProvider(ctx, proj)
-	// A pull request's overlay (#4487) recycles from content memory and calls
+	// An overlay (#4487) recycles from content memory and calls
 	// no provider (the worker refuses to), so the AI gates below have nothing
 	// to guard on it.
 	overlay, err := jobs.IsOverlayStream(ctx, s.ContentStore, proj.ID, stream)

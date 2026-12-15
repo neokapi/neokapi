@@ -16,6 +16,7 @@ import (
 
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/spf13/pflag"
@@ -53,9 +54,12 @@ type SourceConnectorCall struct {
 	// Preview makes a push a preview: the content only, into an overlay
 	// stream over main that the server drafts nothing in.
 	Preview bool
-	// PullRequest is the pull request a preview is for. Zero takes it from
-	// the CI job (overlay.DetectPullRequest).
-	PullRequest int
+	// PullRequest is --pr: the GitHub pull request a preview is for, as a
+	// number or "owner/repo#<n>". overlay.Resolve names the overlay from it,
+	// from Stream, or from the CI job.
+	PullRequest string
+	// Origin is the resolved origin of a preview's overlay.
+	Origin venue.OverlayOrigin
 	// JSON makes pull print its result as one JSON object (--json) rather
 	// than as lines of text.
 	JSON bool
@@ -154,8 +158,8 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.Force, "force", false, "re-upload everything, even unchanged blocks")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would be uploaded without sending it")
 		flags.StringVar(&call.Stream, "stream", "", "stream to push to (default: the checkout's branch or CI branch)")
-		flags.BoolVar(&call.Preview, "preview", false, "push the content only, into the pull request's overlay over main, which no AI drafts")
-		flags.IntVar(&call.PullRequest, "pr", 0, "pull request a --preview is for (default: the pull request of the CI job)")
+		flags.BoolVar(&call.Preview, "preview", false, "push the content only, into an overlay stream over main, which no AI drafts: name it with --stream or --pr (default: the pull or merge request of the CI job)")
+		flags.StringVar(&call.PullRequest, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
 	case "pull":
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
@@ -240,25 +244,26 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		return nil
 
 	case "push":
-		if call.PullRequest != 0 && !call.Preview {
+		if call.PullRequest != "" && !call.Preview {
 			return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
 		}
 		if call.Preview {
 			if err := previewTaken(ctx, pb.NewDaemonControlServiceClient(client.Conn)); err != nil {
 				return err
 			}
-			if err := previewStream(&call); err != nil {
+			if err := previewStream(ctx, &call); err != nil {
 				return err
 			}
 		}
 		resp, err := sc.Push(ctx, &pb.PushRequest{
-			Project:     ref,
-			Paths:       call.Paths,
-			Force:       call.Force,
-			DryRun:      call.DryRun,
-			Stream:      call.Stream,
-			Preview:     call.Preview,
-			PullRequest: int32(call.PullRequest),
+			Project:           ref,
+			Paths:             call.Paths,
+			Force:             call.Force,
+			DryRun:            call.DryRun,
+			Stream:            call.Stream,
+			Preview:           call.Preview,
+			OverlayOriginKind: call.Origin.Kind,
+			OverlayOriginRef:  call.Origin.Ref,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Push: %w", err)
@@ -359,12 +364,13 @@ func streamHonoured(op, asked, answered string) error {
 }
 
 // FeaturePushPreview is the HealthResponse feature of a daemon that acts on
-// PushRequest.preview.
-const FeaturePushPreview = "push.preview"
+// PushRequest.preview and its overlay origin. A daemon that names only the
+// older "push.preview" sends a pull request number the server now refuses.
+const FeaturePushPreview = "push.preview.origin"
 
 // previewTaken refuses a preview push before anything is sent when the daemon
-// does not say it acts on PushRequest.preview. A daemon older than the field
-// would push the content normally, into a stream the server drafts with AI.
+// does not say it acts on PushRequest.preview and its origin. A daemon older
+// than either would push normally, or send a preview the server refuses.
 func previewTaken(ctx context.Context, dc pb.DaemonControlServiceClient) error {
 	callCtx, cancel := context.WithTimeout(ctx, connectorRPCTimeout)
 	defer cancel()
@@ -375,24 +381,18 @@ func previewTaken(ctx context.Context, dc pb.DaemonControlServiceClient) error {
 	if slices.Contains(h.GetFeatures(), FeaturePushPreview) {
 		return nil
 	}
-	return errors.New("kapi push --preview did not run: the plugin serving it predates --preview, and would push to a stream the server drafts with AI. Update the plugin with kapi plugin update")
+	return errors.New("kapi push --preview did not run: the plugin serving it predates overlay origins. Update the plugin with kapi plugin update")
 }
 
-// previewStream names the pull request a preview push is for, from --pr or
-// the CI job, and sets the push's stream to its overlay ("pr/<n>"), so the
-// daemon resolves the overlay rather than the checkout's branch.
-func previewStream(call *SourceConnectorCall) error {
-	if call.PullRequest == 0 {
-		call.PullRequest = overlay.DetectPullRequest()
+// previewStream names the overlay a preview push writes, from --stream, --pr
+// or the CI job, and its origin. The push's stream is the overlay, so the
+// daemon resolves it rather than the checkout's branch.
+func previewStream(ctx context.Context, call *SourceConnectorCall) error {
+	t, err := overlay.Resolve(ctx, call.ProjectRoot, call.Stream, call.PullRequest)
+	if err != nil {
+		return err
 	}
-	if call.PullRequest < 1 {
-		return errors.New("kapi push --preview is for a pull request, and none was named: pass --pr, or run it in a pull request's CI job")
-	}
-	name := overlay.StreamName(call.PullRequest)
-	if call.Stream != "" && call.Stream != name {
-		return fmt.Errorf("a preview push lands in its pull request's overlay, %s, and --stream names %s: leave --stream out", name, call.Stream)
-	}
-	call.Stream = name
+	call.Stream, call.Origin = t.Stream, t.Origin
 	return nil
 }
 

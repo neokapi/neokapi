@@ -62,7 +62,7 @@ func (s *Server) handleConvergenceShipGates(ev platev.Event) error {
 	if ev.ProjectID == "" || !announcesShipGates(ev) {
 		return nil
 	}
-	// A pull request's overlay announces nothing (announceShipGates), so
+	// An overlay announces nothing (announceShipGates), so
 	// its ship states are not derived here either.
 	if s.overlayStream(context.Background(), ev.ProjectID, ev.Data["stream"]) {
 		return nil

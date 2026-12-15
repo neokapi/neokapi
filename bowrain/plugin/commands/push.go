@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -19,7 +20,7 @@ var (
 	pushDryRun  bool
 	pushStream  string
 	pushPreview bool
-	pushPR      int
+	pushPR      string
 )
 
 var pushCmd = &cobra.Command{
@@ -50,11 +51,12 @@ changed voice lands as a new version with server-side edits archived rather
 than overwritten. A collection the recipe no longer names is reported, never
 deleted.
 
---preview pushes the content alone into a pull request's overlay stream over
-main, named pr/<n>: no structure, terminology, context or decisions travel
-with it. The server recycles translations from content memory and checks
-them, and drafts nothing with AI. --pr names the pull request; in a pull
-request's CI job it is read from the job.`,
+--preview pushes the content alone into an overlay stream over main: no
+structure, terminology, context or decisions travel with it. The server
+recycles translations from content memory and checks them, and drafts
+nothing with AI. Name the overlay with --stream, or with --pr for a GitHub
+pull request (its overlay is pr/<n>). In a pull or merge request's CI job
+the overlay is named after the request.`,
 	RunE: runPush,
 }
 
@@ -68,18 +70,24 @@ func runPush(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer conn.Close()
-	pr := pushPR
-	if pushPreview && pr == 0 {
-		pr = overlay.DetectPullRequest()
+	opts := transfer.PushOptions{
+		Paths:   args,
+		Force:   pushForce,
+		DryRun:  pushDryRun,
+		Stream:  pushStream,
+		Preview: pushPreview,
 	}
-	_, err = PushProject(cmd, proj, conn, transfer.PushOptions{
-		Paths:       args,
-		Force:       pushForce,
-		DryRun:      pushDryRun,
-		Stream:      pushStream,
-		Preview:     pushPreview,
-		PullRequest: pr,
-	})
+	if pushPR != "" && !pushPreview {
+		return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
+	}
+	if pushPreview {
+		t, err := overlay.Resolve(cmd.Context(), proj.Root, pushStream, pushPR)
+		if err != nil {
+			return err
+		}
+		opts.Stream, opts.Origin = t.Stream, t.Origin
+	}
+	_, err = PushProject(cmd, proj, conn, opts)
 	return err
 }
 
@@ -221,7 +229,7 @@ func init() {
 	pushCmd.Flags().BoolVar(&pushForce, "force", false, "Re-upload everything, even unchanged blocks")
 	pushCmd.Flags().BoolVar(&pushDryRun, "dry-run", false, "Show what would be uploaded without sending")
 	pushCmd.Flags().StringVar(&pushStream, "stream", "", "Target stream (default: auto-detect from git/CI)")
-	pushCmd.Flags().BoolVar(&pushPreview, "preview", false, "Push the content only, into the pull request's overlay over main, which no AI drafts")
-	pushCmd.Flags().IntVar(&pushPR, "pr", 0, "Pull request a --preview is for (default: the pull request of the CI job)")
+	pushCmd.Flags().BoolVar(&pushPreview, "preview", false, "Push the content only, into an overlay stream over main, which no AI drafts: name it with --stream or --pr (default: the pull or merge request of the CI job)")
+	pushCmd.Flags().StringVar(&pushPR, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pushCmd) })
 }

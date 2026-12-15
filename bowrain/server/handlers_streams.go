@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -56,6 +57,9 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 	}
 	if req.Name == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "stream name is required"})
+	}
+	if err := serverOwnedStreamProperty(req.Properties); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 	if req.Parent == "" {
 		req.Parent = "main"
@@ -144,6 +148,9 @@ func (s *Server) HandleUpdateStream(c *echo.Context) error {
 		Properties  map[string]string `json:"properties,omitempty"`
 	}
 	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if err := serverOwnedStreamProperty(req.Properties); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
@@ -500,4 +507,16 @@ func (s *Server) HandleListProjectTags(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, tags)
+}
+
+// serverOwnedStreamProperty refuses a stream property only the server sets:
+// an overlay's own properties, such as its origin, by which a forge finds
+// the overlay.
+func serverOwnedStreamProperty(props map[string]string) error {
+	for k := range props {
+		if strings.HasPrefix(k, store.StreamPropertyOverlayPrefix) {
+			return fmt.Errorf("stream property %q is set by the server", k)
+		}
+	}
+	return nil
 }

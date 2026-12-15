@@ -74,9 +74,9 @@ func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, str
 		return
 	}
 	stream = runStream(stream)
-	// A pull request's overlay shows its ship states on the pull request
-	// only (#4487): no quality.gate event, so no notification, automation or
-	// feed entry, and no failure record to clear later.
+	// An overlay shows its ship states where it came from, such as a pull
+	// request's check (#4487): no quality.gate event, so no notification,
+	// automation or feed entry, and no failure record to clear later.
 	if s.overlayStream(ctx, proj.ID, stream) {
 		return
 	}

@@ -517,8 +517,8 @@ func plural(kind string, n int) string {
 	return kind + "s"
 }
 
-// ConvergePreview is PushOutput.Converge for a preview push, which lands in a
-// pull request's overlay: the server recycles and checks it and drafts
+// ConvergePreview is PushOutput.Converge for a preview push, which lands in an
+// overlay stream: the server recycles and checks it and drafts
 // nothing.
 const ConvergePreview = "preview"
 
