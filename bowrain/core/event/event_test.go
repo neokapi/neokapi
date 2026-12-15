@@ -142,6 +142,7 @@ func pinnedEventTypes() []struct {
 		{event.EventLanguagePassedCheck, "language.passed_check"},
 		{event.EventLanguageFellBehind, "language.fell_behind"},
 		{event.EventConvergenceActivitySummarized, "convergence.activity.summarized"},
+		{event.EventConvergenceStreamChanged, "convergence.stream.changed"},
 		{event.EventSyncCompleted, "connector.sync.completed"},
 		{event.EventFlowStarted, "flow.started"},
 		{event.EventFlowCompleted, "flow.completed"},

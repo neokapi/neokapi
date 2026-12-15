@@ -97,6 +97,8 @@ func TestProjectFeed_EveryKind(t *testing.T) {
 		Data: map[string]string{
 			"run_id": "run-1", "views": "2", "state": "parked", "stall_reason": "no_progress", "passes": "2", "locales": "nb,de",
 			"locales_count": "2", "produced_count": "40", "workspace_id": "test-ws", "workspace_slug": "test",
+			"stream": "main", "drafted_count": "40", "converged_count": "12", "held_count": "3", "needs_person": "1",
+			"check_failed": "0", "languages_passed": "nb", "languages_behind": "de",
 			"standing": `[{"locale":"nb","state":"shippable","units":30,"produced":30},{"locale":"de","state":"pending","units":20,"produced":10}]`,
 		},
 	})
@@ -161,7 +163,7 @@ func TestProjectFeed_EveryKind(t *testing.T) {
 		Locales: []string{"nb"}, Counts: map[string]int{"percent": 90, "blocks": 36}, CreatedAt: at.Add(7 * time.Minute),
 	}))
 
-	code, resp := getFeed(t, srv, token, "p-feed", nil)
+	code, resp := getFeed(t, srv, token, "p-feed", url.Values{"known": {"convergence_activity"}})
 	require.Equal(t, http.StatusOK, code)
 	by := entriesByKind(resp)
 	for _, k := range bstore.FeedKinds {
@@ -175,14 +177,33 @@ func TestProjectFeed_EveryKind(t *testing.T) {
 	assert.Equal(t, FeedLink{Screen: FeedScreenStream, ID: "push-1", Stream: "main"}, push.Link)
 	assert.True(t, push.At.Equal(at), "the entry carries the event's own time, got %s", push.At)
 
-	run := by["convergence_run"][0]
+	run := by["convergence_activity"][0]
 	assert.Equal(t, "parked", run.State)
 	assert.Equal(t, "no_progress", run.StallReason)
 	assert.Equal(t, "tool", run.Actor.Kind)
 	assert.Equal(t, []string{"nb", "de"}, run.Locales)
 	assert.Equal(t, map[string]int{"passes": 2, "locales": 2, "produced": 40}, run.Counts)
-	assert.Equal(t, FeedLink{Screen: FeedScreenRun, ID: "run-1"}, run.Link)
+	assert.Equal(t, "main", run.Stream)
+	assert.Equal(t, FeedLink{Screen: FeedScreenRun, ID: "run-1", Stream: "main"}, run.Link)
 	assert.Equal(t, []FeedStanding{{Locale: "nb", State: "shippable", Units: 30, Produced: 30}, {Locale: "de", State: "pending", Units: 20, Produced: 10}}, run.Standing)
+	assert.Equal(t, &FeedStreamActivity{
+		Views: 2, Drafted: 40, Converged: 12, Held: 3, NeedsPerson: 1,
+		LanguagesPassed: []string{"nb"}, LanguagesBehind: []string{"de"},
+	}, run.Activity)
+
+	// A client that does not know convergence_activity reads the entry as
+	// convergence_run, and filters it by that kind.
+	code, legacy := getFeed(t, srv, token, "p-feed", nil)
+	require.Equal(t, http.StatusOK, code)
+	legacyRuns := entriesByKind(legacy)["convergence_run"]
+	require.Len(t, legacyRuns, 1)
+	assert.Equal(t, run.ID, legacyRuns[0].ID)
+	assert.Equal(t, "parked", legacyRuns[0].State)
+	assert.Empty(t, entriesByKind(legacy)["convergence_activity"])
+	code, filtered := getFeed(t, srv, token, "p-feed", url.Values{"kind": {"convergence_run"}})
+	require.Equal(t, http.StatusOK, code)
+	require.Len(t, filtered.Entries, 1)
+	assert.Equal(t, run.ID, filtered.Entries[0].ID)
 
 	require.Len(t, by["review_summary"], 2)
 	reviews := map[string]FeedEntry{}

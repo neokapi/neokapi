@@ -369,6 +369,7 @@ func (o *convergenceOrchestrator) openView(ctx context.Context, projectID, strea
 		return nil, false, err
 	}
 	o.trackRunStarted(ctx, run)
+	o.publishStreamChanged(ctx, run)
 	return run, true, nil
 }
 
@@ -394,6 +395,7 @@ func (o *convergenceOrchestrator) Cancel(ctx context.Context, run *bstore.Conver
 		if err := o.server.ConvergenceRunStore.UpdateRun(ctx, run); err != nil {
 			return false, err
 		}
+		o.publishStreamChanged(ctx, run)
 	}
 	return false, nil
 }
