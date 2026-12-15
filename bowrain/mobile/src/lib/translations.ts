@@ -9,6 +9,11 @@
 // that passed is kept on the device, so a broken dictionary in an update
 // leaves the person with the previous text rather than a screen that cannot
 // render. English is the source: it needs no dictionary.
+//
+// The app follows the device's language. A development build can set a
+// language of its own on the account screen, which is how the pseudo locales
+// (qps, and qpa, which the pseudo-ai provider drafts) are reached. The choice
+// is kept on the device and goes ahead of the device's languages.
 import {
   acceptTranslations,
   negotiateLocale,
@@ -18,10 +23,17 @@ import {
 } from "@neokapi/i18n-react/runtime";
 import { getLocales } from "expo-localization";
 import Storage from "expo-sqlite/kv-store";
+import { useSyncExternalStore } from "react";
+
+import { localeName } from "./localeName";
 
 export const SOURCE_LOCALE = "en";
 
+/** The pseudo locales a development build offers: classic, and AI-drafted. */
+export const PSEUDO_LOCALES = ["qps", "qpa"] as const;
+
 const KEY_PREFIX = "bowrain.translations.";
+const LANGUAGE_KEY = "bowrain.ui-language";
 
 /** The dictionaries bundled with this build, by locale. */
 export function bundledDictionaries(): Record<string, unknown> {
@@ -48,6 +60,36 @@ export function deviceLocales(): string[] {
   return getLocales().map((l) => l.languageTag);
 }
 
+/** Where the language chosen on the account screen is kept. */
+export interface LanguageStore {
+  read(): string | null;
+  write(locale: string | null): void;
+}
+
+export const languageStore: LanguageStore = {
+  read: () => Storage.getItemSync(LANGUAGE_KEY),
+  write: (locale) => {
+    if (locale === null) Storage.removeItemSync(LANGUAGE_KEY);
+    else Storage.setItemSync(LANGUAGE_KEY, locale);
+  },
+};
+
+function readLanguage(store: LanguageStore): string | null {
+  try {
+    return store.read() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** The languages to negotiate: the chosen one first, then the device's. */
+export function preferredLocales(
+  chosen: string | null,
+  device: readonly string[] = deviceLocales(),
+): string[] {
+  return chosen ? [chosen, ...device] : [...device];
+}
+
 /**
  * Activates the dictionary for the device's language. Returns which locale it
  * chose and what was activated, so a caller can report a refused dictionary.
@@ -70,10 +112,84 @@ export function activateTranslations(
   return { locale, result };
 }
 
-const { locale, result } = activateTranslations();
-if (result.source !== "loaded" && __DEV__) {
-  console.warn(
-    `[translations] the ${locale} dictionary was refused (${result.reason}); ` +
-      (result.source === "last-good" ? "showing the last good one." : "showing English."),
+function report({ locale, result }: { locale: string; result: AcceptResult }) {
+  if (result.source !== "loaded" && __DEV__) {
+    console.warn(
+      `[translations] the ${locale} dictionary was refused (${result.reason}); ` +
+        (result.source === "last-good" ? "showing the last good one." : "showing English."),
+    );
+  }
+}
+
+/**
+ * The languages the account screen offers, or an empty list when it offers
+ * none. A development build offers English, every dictionary the build
+ * carries and the pseudo locales. A release build offers them only to a
+ * person who already chose one, so they can go back to the device's language.
+ */
+export function languageChoices(
+  dev: boolean,
+  chosen: string | null,
+  bundled: readonly string[] = Object.keys(bundledDictionaries()),
+): string[] {
+  if (!dev && !chosen) return [];
+  const out = [SOURCE_LOCALE, ...bundled, ...PSEUDO_LOCALES];
+  if (chosen) out.push(chosen);
+  return [...new Set(out)];
+}
+
+const PSEUDO_NAMES: Record<string, string> = {
+  qps: "Pseudo English",
+  qpa: "Pseudo English (AI)",
+};
+
+/**
+ * A language's name as the picker shows it: in that language where the
+ * runtime knows it ("norsk bokmål"), the pseudo locales by what they are, and
+ * otherwise the code. The names are not UI text, so none is extracted.
+ */
+export function languageName(code: string): string {
+  if (code === SOURCE_LOCALE) return "English";
+  const pseudo = PSEUDO_NAMES[code];
+  if (pseudo) return pseudo;
+  return localeName(code, code) ?? code;
+}
+
+let chosenLanguage = readLanguage(languageStore);
+const languageListeners = new Set<() => void>();
+
+/**
+ * Keep a language for the app, or null to follow the device, and activate
+ * the dictionary that negotiation then picks. Returns that locale. A screen
+ * under <NeokapiProvider> renders in it at once.
+ */
+export function setLanguage(
+  locale: string | null,
+  store: LanguageStore = languageStore,
+  dictionaries: Record<string, unknown> = bundledDictionaries(),
+  device: readonly string[] = deviceLocales(),
+): string {
+  chosenLanguage = locale;
+  try {
+    store.write(locale);
+  } catch {
+    // The choice holds for this run; the next start follows what was kept.
+  }
+  const activated = activateTranslations(preferredLocales(locale, device), dictionaries);
+  report(activated);
+  for (const l of languageListeners) l();
+  return activated.locale;
+}
+
+/** The language chosen on the account screen, or null for the device's. */
+export function useChosenLanguage(): string | null {
+  return useSyncExternalStore(
+    (l) => {
+      languageListeners.add(l);
+      return () => languageListeners.delete(l);
+    },
+    () => chosenLanguage,
   );
 }
+
+report(activateTranslations(preferredLocales(chosenLanguage)));

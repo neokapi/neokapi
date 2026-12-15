@@ -3,7 +3,14 @@
 // out in favour of the last good one.
 import { __t, type LastGoodStore } from "@neokapi/i18n-react/runtime";
 
-import { activateTranslations } from "../lib/translations";
+import {
+  activateTranslations,
+  languageChoices,
+  languageName,
+  preferredLocales,
+  setLanguage,
+  type LanguageStore,
+} from "../lib/translations";
 
 function memoryStore(initial: Record<string, string> = {}): LastGoodStore & {
   data: Record<string, string>;
@@ -50,5 +57,66 @@ describe("activateTranslations", () => {
       reason: "value of 3Wl78Vm5ZgZ is object, not text",
     });
     expect(__t("3Wl78Vm5ZgZ", "Sign in")).toBe("Logg inn");
+  });
+});
+
+// A development build can set the app's language on the account screen, which
+// is how the pseudo locales are reached. The choice goes ahead of the device's.
+describe("the chosen language", () => {
+  function languageMemory(initial: string | null = null) {
+    const s = {
+      value: initial,
+      read: () => s.value,
+      write: (locale: string | null) => {
+        s.value = locale;
+      },
+    };
+    return s satisfies LanguageStore;
+  }
+
+  it("goes ahead of the device's languages", () => {
+    expect(preferredLocales("qpa", ["nb-NO", "en-US"])).toEqual(["qpa", "nb-NO", "en-US"]);
+    expect(preferredLocales(null, ["nb-NO"])).toEqual(["nb-NO"]);
+  });
+
+  it("is offered in a development build, with the pseudo locales", () => {
+    expect(languageChoices(true, null, ["nb"])).toEqual(["en", "nb", "qps", "qpa"]);
+  });
+
+  it("is offered in a release build only to a person who chose one", () => {
+    expect(languageChoices(false, null, ["nb", "qpa"])).toEqual([]);
+    expect(languageChoices(false, "qpa", ["nb"])).toEqual(["en", "nb", "qps", "qpa"]);
+  });
+
+  it("activates the chosen dictionary and keeps the choice", () => {
+    const store = languageMemory();
+    const locale = setLanguage(
+      "qpa",
+      store,
+      { qpa: { "3Wl78Vm5ZgZ": "[qpa] Sign in" }, nb: { "3Wl78Vm5ZgZ": "Logg inn" } },
+      ["nb-NO"],
+    );
+    expect(locale).toBe("qpa");
+    expect(store.value).toBe("qpa");
+    expect(__t("3Wl78Vm5ZgZ", "Sign in")).toBe("[qpa] Sign in");
+  });
+
+  it("falls back to the device's language when the build has no dictionary for it", () => {
+    const dictionaries = { nb: { "3Wl78Vm5ZgZ": "Logg inn" } };
+    expect(setLanguage("qpa", languageMemory(), dictionaries, ["nb-NO"])).toBe("nb");
+    expect(__t("3Wl78Vm5ZgZ", "Sign in")).toBe("Logg inn");
+  });
+
+  it("follows the device again when cleared", () => {
+    const store = languageMemory("qpa");
+    expect(setLanguage(null, store, { qpa: {} }, ["en-US"])).toBe("en");
+    expect(store.value).toBeNull();
+    expect(__t("3Wl78Vm5ZgZ", "Sign in")).toBe("Sign in");
+  });
+
+  it("names the pseudo locales by what they are", () => {
+    expect(languageName("qps")).toBe("Pseudo English");
+    expect(languageName("qpa")).toBe("Pseudo English (AI)");
+    expect(languageName("en")).toBe("English");
   });
 });

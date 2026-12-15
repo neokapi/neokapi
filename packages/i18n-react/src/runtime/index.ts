@@ -648,8 +648,14 @@ export type { MarkerToken, MarkerTranslate };
 
 /**
  * React hook for reactive translations. Re-renders when translations change.
+ *
+ * It and NeokapiProvider read the module's `currentLocale` and `generation`,
+ * which the React Compiler takes for constants. A host that compiles this
+ * package (a workspace link is not under node_modules) would then memoize
+ * their output on the first render and never see a switch, so both opt out.
  */
 export function useNeokapi() {
+  "use no memo";
   const subscribe = useCallback((callback: () => void) => {
     listeners.add(callback);
     return () => {
@@ -692,6 +698,7 @@ export function useNeokapi() {
  * the provider then simply makes subsequent switches reactive.
  */
 export function NeokapiProvider({ children }: { children: ReactNode }): ReactNode {
+  "use no memo"; // see useNeokapi
   useNeokapi(); // subscribe → re-render this provider when the store changes
   return createElement(Fragment, { key: `${currentLocale}:${generation}` }, children);
 }
