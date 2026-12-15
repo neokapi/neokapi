@@ -200,7 +200,7 @@ func protoToVariant(msg *pb.VariantMessage) model.EditionKey {
 func spanToProto(s model.Span) *pb.SpanMessage {
 	msg := &pb.SpanMessage{
 		Id:    s.ID,
-		Range: anchorToProto(s.Range),
+		Range: AnchorToProto(s.Range),
 		Props: s.Props,
 	}
 	if s.Value != nil {
@@ -212,7 +212,7 @@ func spanToProto(s model.Span) *pb.SpanMessage {
 func protoToSpan(msg *pb.SpanMessage) model.Span {
 	s := model.Span{
 		ID:    msg.Id,
-		Range: protoToAnchor(msg.Range),
+		Range: ProtoToAnchor(msg.Range),
 		Props: msg.Props,
 	}
 	if msg.Value != nil {
@@ -277,7 +277,8 @@ func protoToRunPath(msgs []*pb.RunPathStepMessage) model.RunPath {
 	return out
 }
 
-func anchorToProto(a model.Anchor) *pb.AnchorMessage {
+// AnchorToProto converts a model anchor to its wire form.
+func AnchorToProto(a model.Anchor) *pb.AnchorMessage {
 	return &pb.AnchorMessage{
 		Kind:  string(a.Kind),
 		Path:  runPathToProto(a.Path),
@@ -288,7 +289,8 @@ func anchorToProto(a model.Anchor) *pb.AnchorMessage {
 	}
 }
 
-func protoToAnchor(msg *pb.AnchorMessage) model.Anchor {
+// ProtoToAnchor converts a wire anchor to the model. A nil message is the zero anchor.
+func ProtoToAnchor(msg *pb.AnchorMessage) model.Anchor {
 	if msg == nil {
 		return model.Anchor{}
 	}

@@ -1,0 +1,231 @@
+// function.proto: the wire contract between a function host and a function
+// compiled to WebAssembly.
+//
+// A function is a WebAssembly module that speaks this contract through one
+// import and one export (see core/function for the host,
+// core/function/protocol for the session both sides share, and
+// core/function/sdk for the Go guest side):
+//
+//   import  "kapi_function_v1" "call"
+//           (req_ptr i32, req_len i32, resp_ptr i32, resp_cap i32) -> i64
+//   export  "kapi_function_v1_invoke" () -> i32
+//
+// Every crossing carries one HostCall from the guest and one HostReply from
+// the host, encoded as protobuf bytes. The host calls the export once per
+// invocation. The guest asks for its InvokeRequest, pulls its input in
+// batches, emits its outputs as it goes, and ends with SetOutput.
+//
+// A function never receives its whole input in one buffer. Blocks arrive in
+// batches (the first may come inline in the request); large or binary input
+// and output (documents, images, audio) travel as blob handles that the guest
+// reads and writes in chunks. A handle is an opaque name the host resolves; the
+// guest never sees where the bytes are stored or a credential for them.
+//
+// Blocks travel as the canonical content model (core/proto/content/v1), so
+// runs, placeholders, paired codes and plurals reach the function intact.
+//
+// Compatibility policy is the one content.proto states: field numbers are
+// frozen, fields are never renamed, new fields take fresh numbers.
+
+syntax = "proto3";
+
+package neokapi.function.v1;
+
+import "core/proto/content/v1/content.proto";
+
+option go_package = "github.com/neokapi/neokapi/core/proto/function/v1;functionv1";
+
+// AbiVersion is the version of the import/export pair and of this envelope.
+// The host sends it in every InvokeRequest; a guest built for another version
+// answers with an error.
+enum AbiVersion {
+  ABI_VERSION_UNSPECIFIED = 0;
+  ABI_VERSION_1 = 1;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Invocation
+// ─────────────────────────────────────────────────────────────────────────
+
+// InvokeRequest is what one invocation asks of a function. Exactly one kind
+// is set; a function that does not handle the kind answers with an error.
+message InvokeRequest {
+  AbiVersion abi_version = 1;
+  // Function is the name the function was declared under, for logs.
+  string function = 2;
+  // Config holds the settings the declaration passed to the function.
+  map<string, string> config = 3;
+  // Inputs names the blobs the invocation may read, by the name the
+  // function knows them under.
+  map<string, Blob> inputs = 4;
+
+  oneof kind {
+    CheckRequest check = 10;
+  }
+}
+
+// InvokeResponse ends an invocation. Outputs were emitted during the run; the
+// response only says whether the function finished its work.
+message InvokeResponse {
+  // Error reports that the function could not do its work. A function that
+  // ran and found problems in the content reports them as findings, never
+  // as an error. Outputs emitted before an error are partial.
+  string error = 1;
+}
+
+// BlockBatch is one batch of the blocks an invocation runs over.
+message BlockBatch {
+  repeated neokapi.content.v1.ContentBlock blocks = 1;
+  // More says that further batches follow; NextBatch fetches the next one.
+  bool more = 2;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Checks: findings on blocks
+// ─────────────────────────────────────────────────────────────────────────
+
+// CheckRequest starts a check over a stream of blocks. The function reports
+// findings with EmitFindings as it reads.
+message CheckRequest {
+  string source_locale = 1;
+  // Target_locale names the language under check. Empty checks the source.
+  string target_locale = 2;
+  // First_batch carries the first blocks inline. When first_batch.more is
+  // set, NextBatch returns the rest.
+  BlockBatch first_batch = 3;
+}
+
+// Finding is one result of a check, in the shape of the engine's check
+// findings (core/check.Finding). The host stamps the name of the function on
+// each finding it accepts.
+message Finding {
+  // Block_id is the ContentBlock.id the finding applies to. It must name a
+  // block the host has already delivered.
+  string block_id = 1;
+  // Locale is the side of the block the position refers to: empty for the
+  // source, otherwise the target locale.
+  string locale = 2;
+  string category = 3;
+  bool fails = 4;
+  string message = 5;
+  string suggestion = 6;
+  neokapi.content.v1.AnchorMessage position = 7;
+  string original_text = 8;
+  map<string, string> metadata = 9;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Blobs: large and binary data by handle
+// ─────────────────────────────────────────────────────────────────────────
+
+// Blob names a sequence of bytes the host holds. The handle is opaque and
+// valid for one invocation.
+message Blob {
+  string handle = 1;
+  string media_type = 2;
+  // Size is the length in bytes; for a blob still being written, the length
+  // so far.
+  int64 size = 3;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Host calls: the single import
+// ─────────────────────────────────────────────────────────────────────────
+
+// HostCall is the request a guest passes to the import. Exactly one call is
+// set.
+message HostCall {
+  oneof call {
+    GetInput get_input = 1;
+    SetOutput set_output = 2;
+    Log log = 3;
+    NextBatch next_batch = 4;
+    EmitFindings emit_findings = 5;
+    BlobRead blob_read = 6;
+    BlobCreate blob_create = 7;
+    BlobWrite blob_write = 8;
+    BlobClose blob_close = 9;
+    EmitBlob emit_blob = 10;
+  }
+}
+
+// HostReply is the host's answer to a HostCall. Error is set when the host
+// refused the call; the guest SDK turns it into a Go error. A call that
+// breaks the ABI or a limit gets no reply: the invocation ends.
+message HostReply {
+  string error = 1;
+
+  oneof reply {
+    InvokeRequest input = 2;
+    BlockBatch blocks = 3;
+    Blob blob = 4;
+    BlobData data = 5;
+  }
+}
+
+// GetInput asks for the InvokeRequest of the running invocation.
+message GetInput {}
+
+// SetOutput ends the invocation with its response.
+message SetOutput {
+  InvokeResponse response = 1;
+}
+
+// Log writes one line to the invocation's log.
+message Log {
+  enum Level {
+    LEVEL_UNSPECIFIED = 0;
+    LEVEL_DEBUG = 1;
+    LEVEL_INFO = 2;
+    LEVEL_WARN = 3;
+    LEVEL_ERROR = 4;
+  }
+  Level level = 1;
+  string message = 2;
+}
+
+// NextBatch asks for the next batch of blocks. The reply is a BlockBatch;
+// an empty batch with more unset means the stream has ended.
+message NextBatch {}
+
+// EmitFindings reports findings on blocks already delivered.
+message EmitFindings {
+  repeated Finding findings = 1;
+}
+
+// BlobRead reads up to length bytes of a blob from offset. The host may
+// return fewer; the reply's eof says the end was reached.
+message BlobRead {
+  string handle = 1;
+  int64 offset = 2;
+  int32 length = 3;
+}
+
+// BlobData is the reply to BlobRead.
+message BlobData {
+  bytes data = 1;
+  bool eof = 2;
+}
+
+// BlobCreate starts a new blob for writing. The reply names its handle.
+message BlobCreate {
+  string media_type = 1;
+}
+
+// BlobWrite appends bytes to a blob the guest created and has not closed.
+message BlobWrite {
+  string handle = 1;
+  bytes data = 2;
+}
+
+// BlobClose finishes a blob. The reply carries its final size. A closed
+// blob can be read and emitted, and not written.
+message BlobClose {
+  string handle = 1;
+}
+
+// EmitBlob hands a closed blob back as a named output of the invocation.
+message EmitBlob {
+  string name = 1;
+  string handle = 2;
+}
