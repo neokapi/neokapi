@@ -43,7 +43,14 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
   },
   lint: {
-    ignorePatterns: ["dist/**", "public/translations/**", "i18n/**", "i18n-qps/**", "i18n-nb/**", "i18n-qpa/**"],
+    ignorePatterns: [
+      "dist/**",
+      "public/translations/**",
+      "i18n/**",
+      "i18n-qps/**",
+      "i18n-nb/**",
+      "i18n-qpa/**",
+    ],
     options: {
       typeAware: true,
       typeCheck: false,
@@ -51,6 +58,13 @@ export default defineConfig({
   },
   fmt: {
     singleQuote: false,
-    ignorePatterns: ["dist/**", "public/translations/**", "i18n/**", "i18n-qps/**", "i18n-nb/**", "i18n-qpa/**"],
+    ignorePatterns: [
+      "dist/**",
+      "public/translations/**",
+      "i18n/**",
+      "i18n-qps/**",
+      "i18n-nb/**",
+      "i18n-qpa/**",
+    ],
   },
 });
