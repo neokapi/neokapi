@@ -235,7 +235,7 @@ const config: Config = {
       // cannot parse this entry has learned what the build does before clicking
       // it. htmlLang stays "en" because the text IS English, mangled — telling a
       // screen reader otherwise would be a lie.
-      qps: { label: "Þšéüđö Éñĝļîšĥ", htmlLang: "en" },
+      qps: { label: "Ṕšéüḋö Éñĝĺîšĥ", htmlLang: "en" },
     },
   },
 

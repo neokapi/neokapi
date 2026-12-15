@@ -217,7 +217,7 @@ func TestOverlayKey_UnitsSharingAnIDInOneFileDoNotCollide(t *testing.T) {
 
 			written, err := os.ReadFile(out)
 			require.NoError(t, err)
-			for _, want := range []string{"Ƒîļé", "Éđîţ", "Ĥéļþ"} {
+			for _, want := range []string{"Ḟîĺé", "Éḋîť", "Ĥéĺṕ"} {
 				assert.Contains(t, string(written), want,
 					"each unit must carry the pseudo-translation of its own source")
 			}

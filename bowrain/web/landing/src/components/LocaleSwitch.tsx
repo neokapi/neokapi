@@ -6,7 +6,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 // language menu follows: a reader looking for their language recognises it
 // written the way they write it, not translated into a language they do not
 // read. For the pseudo-locale that means the label is itself pseudo-mangled,
-// "Þšéüđö Éñĝļîšĥ", so the entry demonstrates the transformation it selects
+// "Ṕšéüḋö Éñĝĺîšĥ", so the entry demonstrates the transformation it selects
 // before you click it. Labels are therefore NOT passed through t().
 export function LocaleSwitch() {
   const [open, setOpen] = useState(false);

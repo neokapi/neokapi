@@ -6,6 +6,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/pseudo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,7 +63,7 @@ func TestProtectTermsKeepsProductNames(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			runs := protectTerms(tc.in, terms)
+			runs := pseudo.ProtectTerms(tc.in, terms)
 			assert.Equal(t, tc.in, model.RunsText(runs), "runs must rebuild the text")
 			got, _ := protectedText(runs)
 			assert.Equal(t, tc.protected, got)
@@ -101,25 +102,9 @@ func untranslatedOf(runs []model.Run) string {
 			out.WriteString(r.Text.Text)
 			continue
 		}
-		out.WriteString(unaccent(r.Text.Text))
+		out.WriteString(pseudo.Unaccent(r.Text.Text))
 	}
 	return out.String()
-}
-
-func unaccent(s string) string {
-	rev := map[rune]rune{}
-	for a, b := range accentMap {
-		rev[b] = a
-	}
-	out := make([]rune, 0, len(s))
-	for _, r := range s {
-		if orig, ok := rev[r]; ok {
-			out = append(out, orig)
-			continue
-		}
-		out = append(out, r)
-	}
-	return string(out)
 }
 
 // A rule with a replacement is a translation decision, and says nothing about a
@@ -136,7 +121,7 @@ func TestDNTTermsIgnoresOrdinaryRules(t *testing.T) {
 // Without a terms store nothing changes, which is what keeps `kapi
 // pseudo-translate` on a loose file behaving as it always has.
 func TestNoTermRulesLeavesEverythingTranslatable(t *testing.T) {
-	runs := protectTerms("Install kapi to begin", dntTerms(&PseudoConfig{}))
+	runs := pseudo.ProtectTerms("Install kapi to begin", dntTerms(&PseudoConfig{}))
 	require.Len(t, runs, 1)
 	assert.False(t, runs[0].Text.NoTranslate)
 }
@@ -151,18 +136,18 @@ func TestProtectTermsCannotTellSensesApart(t *testing.T) {
 	terms := dntTerms(&PseudoConfig{TermRules: dntRules("Okapi", "okapi-bridge")})
 
 	// The framework, and the common noun beside it that should still translate.
-	runs := protectTerms("the Okapi Framework", terms)
+	runs := pseudo.ProtectTerms("the Okapi Framework", terms)
 	got, rest := protectedText(runs)
 	assert.Equal(t, []string{"Okapi"}, got)
 	assert.Equal(t, []string{"the ", " Framework"}, rest)
 
 	// Longest first: the bridge keeps its second half.
-	runs = protectTerms("through okapi-bridge", terms)
+	runs = pseudo.ProtectTerms("through okapi-bridge", terms)
 	got, _ = protectedText(runs)
 	assert.Equal(t, []string{"okapi-bridge"}, got)
 
 	// And the animal is protected too, for want of a way to tell.
-	runs = protectTerms("The okapi is a forest giraffe", terms)
+	runs = pseudo.ProtectTerms("The okapi is a forest giraffe", terms)
 	got, _ = protectedText(runs)
 	assert.Equal(t, []string{"okapi"}, got)
 }

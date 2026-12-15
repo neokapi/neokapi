@@ -99,7 +99,7 @@ describe("pseudoTransform with protected markers", () => {
   it("carries a kbd hint through verbatim", () => {
     const out = pseudoTransform("Press {=m0}Ctrl{/=m0} to stop", {}, { markers: { "=m0": "no" } });
     expect(out).toContain("{=m0}Ctrl{/=m0}");
-    expect(out).toContain("ţö"); // ţö
+    expect(out).toContain("ťö"); // ťö
   });
 
   it("keeps a flag inside the span, so the command still runs", () => {
@@ -138,7 +138,7 @@ describe("pseudoTransform with protected markers", () => {
     const text = "ab {=m0}wxyz{/=m0} cd";
     const markers = { "=m0": "no" } as const;
     // Four letters outside the span at 100% → four fillers, one per letter.
-    const out = pseudoTransform(text, { expansion: 100 }, { markers });
+    const out = pseudoTransform(text, { expansion: 100, expansionChar: "·" }, { markers });
     expect((out.match(/·/g) ?? []).length).toBe(4);
     expect(out).toContain("{=m0}wxyz{/=m0}");
   });
@@ -146,7 +146,7 @@ describe("pseudoTransform with protected markers", () => {
   it("places no word-boundary filler inside a protected span", () => {
     const out = pseudoTransform(
       "one {=m0}a b c d{/=m0} two",
-      { expansion: 50 },
+      { expansion: 50, expansionChar: "·" },
       { markers: { "=m0": "no" } },
     );
     expect(out).toContain("{=m0}a b c d{/=m0}");
@@ -222,7 +222,7 @@ describe("setPseudoMode over a __tx call site", () => {
     setPseudoMode({});
     const out = __tx(hashKey(SOURCE, "p"), SOURCE, {}, undefined, { "=m0": "no" });
     expect(out).toBe(
-      "\u2592 \u0160\u00e0\u00fd json \u0192\u00f6\u0155 \u0163\u0125\u00e9 \u0155\u00e9\u00e0\u0111\u00e9\u0155\u0161. \u2592",
+      "\u2592 \u0160\u00e0\u00fd json \u1e1f\u00f6\u0155 \u0165\u0125\u00e9 \u0155\u00e9\u00e0\u1e0b\u00e9\u0155\u0161. \u2592",
     );
     setPseudoMode(null);
   });
@@ -231,7 +231,7 @@ describe("setPseudoMode over a __tx call site", () => {
     setPseudoMode({});
     const out = __tx(hashKey(SOURCE, "p"), SOURCE, {});
     expect(out).toBe(
-      "\u2592 \u0160\u00e0\u00fd \u0135\u0161\u00f6\u00f1 \u0192\u00f6\u0155 \u0163\u0125\u00e9 \u0155\u00e9\u00e0\u0111\u00e9\u0155\u0161. \u2592",
+      "\u2592 \u0160\u00e0\u00fd \u0135\u0161\u00f6\u00f1 \u1e1f\u00f6\u0155 \u0165\u0125\u00e9 \u0155\u00e9\u00e0\u1e0b\u00e9\u0155\u0161. \u2592",
     );
     setPseudoMode(null);
   });

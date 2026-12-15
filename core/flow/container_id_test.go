@@ -132,7 +132,7 @@ func TestContainers_MembersSharingABlockIDKeepTheirOwnTargets(t *testing.T) {
 			}
 
 			if tc.writesMembersBack {
-				for _, want := range []string{"Ƒîļé", "Éđîţ", "Ĥéļþ"} {
+				for _, want := range []string{"Ḟîĺé", "Éḋîť", "Ĥéĺṕ"} {
 					assert.Contains(t, text, want,
 						"each member must carry the translation of its own source, "+
 							"including on the pass that reads what the first one stored")

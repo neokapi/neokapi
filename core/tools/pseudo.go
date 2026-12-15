@@ -1,4 +1,4 @@
-// Package tools provides additional localization tools for the neokapi pipeline.
+// Package tools provides additional tools for the neokapi pipeline.
 package tools
 
 import (
@@ -6,78 +6,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/imageops"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/pseudo"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/schema"
 	"github.com/neokapi/neokapi/core/tool"
 )
-
-// accentMap maps ASCII characters to accented equivalents for pseudo-translation.
-var accentMap = map[rune]rune{
-	'a': '\u00e0', // a -> à
-	'b': '\u0183', // b -> ƃ
-	'c': '\u00e7', // c -> ç
-	'd': '\u0111', // d -> đ
-	'e': '\u00e9', // e -> é
-	'f': '\u0192', // f -> ƒ
-	'g': '\u011d', // g -> ĝ
-	'h': '\u0125', // h -> ĥ
-	'i': '\u00ee', // i -> î
-	'j': '\u0135', // j -> ĵ
-	'k': '\u0137', // k -> ķ
-	'l': '\u013c', // l -> ļ
-	'm': '\u1e3f', // m -> ḿ
-	'n': '\u00f1', // n -> ñ
-	'o': '\u00f6', // o -> ö
-	'p': '\u00fe', // p -> þ
-	'q': '\u01eb', // q -> ǫ
-	'r': '\u0155', // r -> ŕ
-	's': '\u0161', // s -> š
-	't': '\u0163', // t -> ţ
-	'u': '\u00fc', // u -> ü
-	'v': '\u1e7d', // v -> ṽ
-	'w': '\u0175', // w -> ŵ
-	'x': '\u1e8b', // x -> ẋ
-	'y': '\u00fd', // y -> ý
-	'z': '\u017e', // z -> ž
-	'A': '\u00c0', // A -> À
-	'B': '\u0182', // B -> Ƃ
-	'C': '\u00c7', // C -> Ç
-	'D': '\u0110', // D -> Đ
-	'E': '\u00c9', // E -> É
-	'F': '\u0191', // F -> Ƒ
-	'G': '\u011c', // G -> Ĝ
-	'H': '\u0124', // H -> Ĥ
-	'I': '\u00ce', // I -> Î
-	'J': '\u0134', // J -> Ĵ
-	'K': '\u0136', // K -> Ķ
-	'L': '\u013b', // L -> Ļ
-	'M': '\u1e3e', // M -> Ḿ
-	'N': '\u00d1', // N -> Ñ
-	'O': '\u00d6', // O -> Ö
-	'P': '\u00de', // P -> Þ
-	'Q': '\u01ea', // Q -> Ǫ
-	'R': '\u0154', // R -> Ŕ
-	'S': '\u0160', // S -> Š
-	'T': '\u0162', // T -> Ţ
-	'U': '\u00dc', // U -> Ü
-	'V': '\u1e7c', // V -> Ṽ
-	'W': '\u0174', // W -> Ŵ
-	'X': '\u1e8a', // X -> Ẋ
-	'Y': '\u00dd', // Y -> Ý
-	'Z': '\u017d', // Z -> Ž
-}
 
 // PseudoConfig holds configuration for the pseudo-translation tool.
 type PseudoConfig struct {
@@ -477,10 +419,6 @@ func isImageMedia(m *model.Media) bool {
 	return false
 }
 
-// runsHaveInline reports whether the run sequence contains any
-// non-text run (placeholder, paired code, subblock reference, or
-// structured plural/select construct). Used by pseudo-translate to
-// pick between the text-only fast path and the Run-walker path.
 // shouldWalkRuns reports whether a block has to go through the run walk instead
 // of the shortcut that flattens it to one string.
 //
@@ -497,6 +435,10 @@ func shouldWalkRuns(runs []model.Run, cfg *PseudoConfig) bool {
 	return runsHaveInline(runs) || len(dntTerms(cfg)) > 0
 }
 
+// runsHaveInline reports whether the run sequence contains any
+// non-text run (placeholder, paired code, subblock reference, or
+// structured plural/select construct). Used by pseudo-translate to
+// pick between the text-only fast path and the Run-walker path.
 func runsHaveInline(runs []model.Run) bool {
 	for _, r := range runs {
 		if r.Text == nil {
@@ -515,280 +457,29 @@ func runsHaveInline(runs []model.Run) bool {
 	return false
 }
 
-// pseudoTranslateRuns walks a run sequence and pseudo-translates
-// the text of TextRuns in place, leaving every other run type
-// unchanged. Also recurses into plural/select form runs so inline
-// markup stays protected inside structured constructs.
-//
-// Wrapping (prefix/suffix) is applied to the WHOLE sequence exactly
-// once — a block with placeholders renders as `▒ pre {ph} post ▒`,
-// not `▒ pre ▒ {ph} ▒ post ▒`. The old per-run wrapping created
-// false visual splices that looked like source-side concatenation
-// bugs.
+// pseudoOptions is the shared transform's configuration for this tool's
+// settings: the above-accent style of the qps locale, with the configured
+// markers, expansion and do-not-translate terms.
+func pseudoOptions(cfg *PseudoConfig) pseudo.Options {
+	return pseudo.Options{
+		Style:            pseudo.Above,
+		Prefix:           cfg.Prefix,
+		Suffix:           cfg.Suffix,
+		ExpansionPercent: cfg.ExpansionPercent,
+		DoNotTranslate:   dntTerms(cfg),
+	}
+}
+
+// pseudoTranslateRuns pseudo-translates a run sequence through the shared
+// transform: text runs are accented, every other run passes through, and the
+// markers wrap the whole sequence once.
 func pseudoTranslateRuns(runs []model.Run, cfg *PseudoConfig) []model.Run {
-	if len(runs) == 0 {
-		return runs
-	}
-
-	// Pass 1: accent-only transform per run. Each TextRun gets its
-	// characters replaced; plural/select forms recurse (and pick up
-	// their own wrapping there).
-	out := make([]model.Run, 0, len(runs)+2)
-	totalTextRunes := 0
-	for _, r := range runs {
-		switch {
-		case r.Text != nil && r.Text.NoTranslate:
-			// A code span, a <kbd>, a <samp>. Mangling it is how `kapi check
-			// --ship` became `ķàþî çĥéçķ --šĥîþ` on the docs site: the marker
-			// survived and the command did not. Carried through untouched,
-			// flag and all, so the writer puts back what it read.
-			out = append(out, model.Run{Text: &model.TextRun{Text: r.Text.Text, NoTranslate: true}})
-		case r.Text != nil:
-			// A do-not-translate term inside otherwise ordinary prose splits the
-			// run: the product name comes through as itself, the sentence
-			// around it is accented. Protected text is left out of the
-			// expansion count for the same reason the flagged runs above are —
-			// it is not going to grow in a real translation.
-			for _, piece := range protectTerms(r.Text.Text, dntTerms(cfg)) {
-				if piece.Text.NoTranslate {
-					out = append(out, piece)
-					continue
-				}
-				accented := accentTransform(piece.Text.Text)
-				totalTextRunes += len([]rune(accented))
-				out = append(out, model.TextR(accented))
-			}
-		case r.Plural != nil:
-			forms := make(map[model.PluralForm][]model.Run, len(r.Plural.Forms))
-			for k, v := range r.Plural.Forms {
-				forms[k] = pseudoTranslateRuns(v, cfg)
-			}
-			out = append(out, model.PluralR(model.PluralRun{Pivot: r.Plural.Pivot, Forms: forms}))
-		case r.Select != nil:
-			cases := make(map[string][]model.Run, len(r.Select.Cases))
-			for k, v := range r.Select.Cases {
-				cases[k] = pseudoTranslateRuns(v, cfg)
-			}
-			out = append(out, model.SelectR(model.SelectRun{Pivot: r.Select.Pivot, Cases: cases}))
-		default:
-			out = append(out, r)
-		}
-	}
-
-	// Pass 2: append expansion padding to the last text run (or add
-	// a new tail text run) so the padding sits inside the wrap.
-	if cfg.ExpansionPercent > 0 && totalTextRunes > 0 {
-		paddingLen := (totalTextRunes * cfg.ExpansionPercent) / 100
-		if paddingLen > 0 {
-			padding := " " + strings.Repeat("~", paddingLen)
-			last := out[len(out)-1]
-			if last.Text != nil {
-				last.Text.Text += padding
-				out[len(out)-1] = last
-			} else {
-				out = append(out, model.TextR(padding))
-			}
-		}
-	}
-
-	// Pass 3: wrap the whole sequence exactly once. Prefix goes in
-	// a new leading text run, suffix in a new trailing text run.
-	// An empty marker adds NO run. A wrap run carrying "" still changes the
-	// run sequence, and a consumer that compares a target's shape against its
-	// source rejects the target for it — which is how a paragraph came back
-	// untranslated on a site configured for markerless pseudo: the KBF
-	// compiler dropped every block whose runs no longer matched.
-	prefix, suffix := effectiveWrap(cfg)
-	if prefix != "" {
-		out = append([]model.Run{model.TextR(prefix)}, out...)
-	}
-	if suffix != "" {
-		out = append(out, model.TextR(suffix))
-	}
-	return out
+	return pseudo.Runs(runs, pseudoOptions(cfg))
 }
 
-// pseudoTranslate applies pseudo-translation transformations to a
-// single string (no placeholders). Used for simple blocks that
-// have no inline runs; the runs path uses pseudoTranslateRuns.
+// pseudoTranslate pseudo-translates a single string with no inline runs.
 func pseudoTranslate(text string, cfg *PseudoConfig) string {
-	result := accentTransform(text)
-
-	if cfg.ExpansionPercent > 0 {
-		originalLen := len([]rune(result))
-		paddingLen := (originalLen * cfg.ExpansionPercent) / 100
-		if paddingLen > 0 {
-			padding := strings.Repeat("~", paddingLen)
-			result = result + " " + padding
-		}
-	}
-
-	prefix, suffix := effectiveWrap(cfg)
-	return prefix + result + suffix
-}
-
-// accentTransform replaces ASCII letters with their accented
-// equivalents, leaving every other rune untouched. Shared by the
-// string and runs paths so both produce identical glyphs.
-//
-// A `{...}` argument is passed through verbatim: its braces and name are keys
-// the runtime uses for parameter substitution, and accenting them would break
-// the lookup (`{count}` → `{çöüñţ}` no longer matches). An ICU plural,
-// selectordinal or select argument is the exception. Its name, keyword and
-// selectors stay as written and the message of each form is transformed, so an
-// untranslated form shows in the pseudo locale like any other text.
-//
-// A printf conversion is passed through the same way. A catalog read as plain
-// JSON carries `%d` as text rather than as a placeholder run, and the runtime
-// formats it: Go prints an accented `%đ` as `%!đ(int=3)`.
-func accentTransform(text string) string {
-	var b strings.Builder
-	b.Grow(len(text))
-	for i := 0; i < len(text); {
-		r, size := utf8.DecodeRuneInString(text[i:])
-		switch {
-		case r == '{':
-			end := closingBrace(text, i)
-			if end < 0 {
-				// The braces do not balance, so the rest is no argument a runtime
-				// reads. It is copied as written.
-				b.WriteString(text[i:])
-				return b.String()
-			}
-			b.WriteString(accentArgument(text[i : end+1]))
-			i = end + 1
-			continue
-		case r == '%':
-			if verb := printfVerb.FindString(text[i:]); verb != "" {
-				b.WriteString(verb)
-				i += len(verb)
-				continue
-			}
-		case r == '<':
-			if tag := markupTag.FindString(text[i:]); tag != "" {
-				b.WriteString(tag)
-				i += len(tag)
-				continue
-			}
-		default:
-			if replacement, ok := accentMap[r]; ok {
-				r = replacement
-			}
-		}
-		b.WriteRune(r)
-		i += size
-	}
-	return b.String()
-}
-
-// closingBrace returns the index of the `}` that closes the `{` at open, or -1
-// when the braces do not balance.
-func closingBrace(text string, open int) int {
-	depth := 0
-	for i := open; i < len(text); i++ {
-		switch text[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-	}
-	return -1
-}
-
-// accentArgument transforms one `{...}` argument. A plural, selectordinal or
-// select argument keeps its name, keyword, offset and selectors, and the
-// message of each form is transformed. Any other argument (`{name}`,
-// `{n, number}`, `{{name}}`, a brace in a code sample) is returned unchanged.
-func accentArgument(arg string) string {
-	inner := arg[1 : len(arg)-1]
-	name, rest, ok := strings.Cut(inner, ",")
-	if !ok || strings.ContainsAny(name, "{}") {
-		return arg
-	}
-	kind, forms, ok := strings.Cut(rest, ",")
-	if !ok {
-		return arg
-	}
-	switch strings.TrimSpace(kind) {
-	case "plural", "selectordinal", "select":
-	default:
-		return arg
-	}
-	transformed, ok := accentForms(forms)
-	if !ok {
-		return arg
-	}
-	return "{" + name + "," + kind + "," + transformed + "}"
-}
-
-// accentForms transforms the `selector {message}` pairs of a plural or select
-// argument. Whitespace and selectors (`=0`, `one`, `offset:1`) are kept as
-// written. It reports false when the text is not a sequence of such pairs, and
-// the caller then leaves the argument alone.
-func accentForms(forms string) (string, bool) {
-	var b strings.Builder
-	b.Grow(len(forms))
-	sawForm := false
-	for i := 0; i < len(forms); {
-		switch c := forms[i]; c {
-		case ' ', '\t', '\n', '\r':
-			b.WriteByte(c)
-			i++
-		case '{':
-			end := closingBrace(forms, i)
-			if end < 0 {
-				return "", false
-			}
-			b.WriteByte('{')
-			b.WriteString(accentTransform(forms[i+1 : end]))
-			b.WriteByte('}')
-			sawForm = true
-			i = end + 1
-		case '}':
-			return "", false
-		default:
-			// A selector or an offset, up to the next space or brace.
-			j := i
-			for j < len(forms) && !strings.ContainsRune(" \t\n\r{}", rune(forms[j])) {
-				j++
-			}
-			b.WriteString(forms[i:j])
-			i = j
-		}
-	}
-	return b.String(), sawForm
-}
-
-// printfVerb matches one printf conversion at the start of a string: `%%`, a
-// Python mapping key (`%(name)s`), Go's explicit argument index (`%[1]d`), a
-// positional argument (`%1$s`), flags, width and precision, a C length
-// modifier (`%lld`) and Objective-C's `%@`. It covers every printf form
-// check.PlaceholderToken recognizes. A space is not read as a flag, so the
-// `% o` in "50% of" stays prose.
-var printfVerb = regexp.MustCompile(`^%(?:%|(?:\([^)]+\))?(?:\[\d+\])?[-+#0]*(?:\d+\$)?(?:\*|\d+)?(?:\.(?:\*|\d+)?)?(?:hh|h|ll|l|L|q|j|z|t)?[A-Za-z@])`)
-
-// markupTag matches one HTML or XML tag at the start of a string: an opening
-// tag with optional attributes, a closing tag, or a self-closing tag. A value
-// read as plain text (a YAML or JSON string, a properties entry) carries its
-// markup as text rather than as code runs, and the consumer parses it: an
-// accented `<ƃ>` is no longer the element it was. The name must start right
-// after `<` (or `</`) with a letter, so prose such as "a < b" or "<3" stays
-// text and is accented.
-var markupTag = regexp.MustCompile(`^</?[A-Za-z][A-Za-z0-9:_-]*(?:\s+[^<>]*?)?\s*/?>`)
-
-// effectiveWrap returns the markers to emit, exactly as configured.
-//
-// It used to substitute the shade markers for an empty field, which made "wrap
-// nothing" impossible to ask for: a demo site wants the mangled text as its
-// signal and the brackets are scaffolding. Reset() declares the default, and
-// every entry point applies it before this runs, so an empty field here means
-// the caller asked for empty.
-func effectiveWrap(cfg *PseudoConfig) (string, string) {
-	return cfg.Prefix, cfg.Suffix
+	return pseudo.Text(text, pseudoOptions(cfg))
 }
 
 // dntTerms collects the do-not-translate strings from the project's term rules,
@@ -807,76 +498,4 @@ func dntTerms(cfg *PseudoConfig) []string {
 	}
 	sort.Slice(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
 	return out
-}
-
-// protectTerms splits text around every do-not-translate term it contains,
-// marking each match so the accent pass leaves it alone.
-//
-// Matching is case-insensitive and the source's own casing is kept. The docs
-// navbar writes "Kapi" and the prose writes "kapi"; both name the product, and
-// a probe that mangles one of them reports a bug that is not there. Whether the
-// capital is the right one is a vocabulary question, and term-check answers it.
-//
-// A match must be a whole word, so a longer word that merely starts with a
-// product name is still ordinary prose.
-func protectTerms(text string, terms []string) []model.Run {
-	if text == "" || len(terms) == 0 {
-		return []model.Run{{Text: &model.TextRun{Text: text}}}
-	}
-	lower := strings.ToLower(text)
-
-	var runs []model.Run
-	add := func(s string, dnt bool) {
-		if s == "" {
-			return
-		}
-		runs = append(runs, model.Run{Text: &model.TextRun{Text: s, NoTranslate: dnt}})
-	}
-
-	cursor := 0
-	for i := 0; i < len(text); {
-		matched := 0
-		for _, term := range terms {
-			if !strings.HasPrefix(lower[i:], strings.ToLower(term)) {
-				continue
-			}
-			if !boundedAt(text, i, len(term)) {
-				continue
-			}
-			matched = len(term)
-			break
-		}
-		if matched == 0 {
-			i++
-			continue
-		}
-		add(text[cursor:i], false)
-		add(text[i:i+matched], true)
-		i += matched
-		cursor = i
-	}
-	add(text[cursor:], false)
-
-	if len(runs) == 0 {
-		return []model.Run{{Text: &model.TextRun{Text: text}}}
-	}
-	return runs
-}
-
-// boundedAt reports whether the slice of length n at i is a whole word: neither
-// neighbour may be a letter or a digit.
-func boundedAt(text string, i, n int) bool {
-	if i > 0 {
-		r, _ := utf8.DecodeLastRuneInString(text[:i])
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return false
-		}
-	}
-	if i+n < len(text) {
-		r, _ := utf8.DecodeRuneInString(text[i+n:])
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return false
-		}
-	}
-	return true
 }

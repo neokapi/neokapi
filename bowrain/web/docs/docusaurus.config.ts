@@ -164,7 +164,7 @@ const config: Config = {
       // before clicking it. htmlLang stays "en" because the text IS English,
       // mangled — telling a screen reader or a translator otherwise would be a
       // lie, and qps is noindex so no crawler acts on it.
-      qps: { label: "Þšéüđö Éñĝļîšĥ", htmlLang: "en" },
+      qps: { label: "Ṕšéüḋö Éñĝĺîšĥ", htmlLang: "en" },
     },
   },
 

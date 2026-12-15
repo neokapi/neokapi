@@ -103,9 +103,9 @@ func TestXLIFF2_ASourceOnlyDocumentComesBackTranslated(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			written := runXLIFF2(t, tc.doc)
 			for _, want := range []string{
-				"<target>▒ Ƒîļé ▒</target>",
-				"<target>▒ Éđîţ ▒</target>",
-				"<target>▒ Ĥéļþ ▒</target>",
+				"<target>▒ Ḟîĺé ▒</target>",
+				"<target>▒ Éḋîť ▒</target>",
+				"<target>▒ Ĥéĺṕ ▒</target>",
 			} {
 				assert.Contains(t, written, want,
 					"a translation the run produced has to reach the file, not only the store")
@@ -136,7 +136,7 @@ func TestXLIFF2_AnInjectedTargetKeepsTheDocumentsShape(t *testing.T) {
     <unit id="1">
       <segment>
         <source>File</source>
-        <target>▒ Ƒîļé ▒</target>
+        <target>▒ Ḟîĺé ▒</target>
       </segment>
     </unit>
   </file>
@@ -210,7 +210,7 @@ func TestXLIFF12_ASourceOnlyDocumentComesBackTranslated(t *testing.T) {
   </body>
  </file>
 </xliff>`)
-	for _, want := range []string{"▒ Ƒîļé ▒", "▒ Éđîţ ▒", "▒ Ĥéļþ ▒"} {
+	for _, want := range []string{"▒ Ḟîĺé ▒", "▒ Éḋîť ▒", "▒ Ĥéĺṕ ▒"} {
 		assert.Contains(t, written, want)
 	}
 	assert.Equal(t, 3, strings.Count(written, "<target"),

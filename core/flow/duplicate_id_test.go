@@ -170,9 +170,9 @@ msgstr ""
 			// The .properties writer escapes non-ASCII, which is the format's
 			// own rule and not this test's concern.
 			want: []string{
-				`\u0191\u00ee\u013c\u00e9`, // Ƒîļé
-				`\u00c9\u0111\u00ee\u0163`, // Éđîţ
-				`\u0124\u00e9\u013c\u00fe`, // Ĥéļþ
+				`\u1e1e\u00ee\u013a\u00e9`, // Ḟîĺé
+				`\u00c9\u1e0b\u00ee\u0165`, // Éḋîť
+				`\u0124\u00e9\u013a\u1e55`, // Ĥéĺṕ
 			},
 		},
 		{
@@ -228,7 +228,7 @@ msgstr ""
 		t.Run(tc.name, func(t *testing.T) {
 			want := tc.want
 			if want == nil {
-				want = []string{"Ƒîļé", "Éđîţ", "Ĥéļþ"}
+				want = []string{"Ḟîĺé", "Éḋîť", "Ĥéĺṕ"}
 			}
 
 			root, _, store, reg := overlayKeyFixture(t)
