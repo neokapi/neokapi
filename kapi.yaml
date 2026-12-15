@@ -269,8 +269,13 @@ collections:
       kind: storybook
       url: https://neokapi.github.io/storybook/kapi/
     content:
+      # The extractor writes one catalog per source file, mirroring the source
+      # tree, so two catalogs can share a file name (index.kbf.json,
+      # _layout.kbf.json). {relpath} keeps the tree in the target; {filename}
+      # would send both to one target file, and the run then writes neither.
+      # l10n-compile reads the target tree recursively.
       - path: i18n/**/*.kbf.json
-        target: i18n-{lang}/{filename}
+        target: i18n-{lang}/{relpath}
   - name: bowrain-app
     channel: bowrain/app
     priority: high
@@ -280,7 +285,7 @@ collections:
       url: https://neokapi.github.io/storybook/bowrain/
     content:
       - path: i18n/**/*.kbf.json
-        target: i18n-{lang}/{filename}
+        target: i18n-{lang}/{relpath}
   - name: bowrain-ctrl
     channel: bowrain/ctrl
     priority: low
@@ -290,7 +295,7 @@ collections:
       url: https://neokapi.github.io/storybook/bowrain/
     content:
       - path: i18n/**/*.kbf.json
-        target: i18n-{lang}/{filename}
+        target: i18n-{lang}/{relpath}
   - name: bowrain-pulse
     channel: bowrain/pulse
     priority: low
@@ -300,7 +305,7 @@ collections:
       url: https://neokapi.github.io/storybook/bowrain/
     content:
       - path: i18n/**/*.kbf.json
-        target: i18n-{lang}/{filename}
+        target: i18n-{lang}/{relpath}
   - name: neokapi-docs
     channel: neokapi/docs
     base: web
@@ -397,7 +402,7 @@ collections:
     base: bowrain/emails
     content:
       - path: i18n/**/*.kbf.json
-        target: i18n-{lang}/{filename}
+        target: i18n-{lang}/{relpath}
   - name: bowrain-email-subjects
     channel: bowrain/email
     base: bowrain/mailer/subjects
@@ -412,7 +417,7 @@ collections:
     base: bowrain/web/landing
     content:
       - path: i18n/**/*.kbf.json
-        target: i18n-{lang}/{filename}
+        target: i18n-{lang}/{relpath}
   - name: bowrain-mobile
     channel: bowrain/mobile
     priority: high
@@ -425,7 +430,7 @@ collections:
       # The screens moved onto @neokapi/i18n-react (#4364): KBF catalogs the
       # extractor writes from the JSX, compiled into translations/<lang>.json.
       - path: i18n/**/*.kbf.json
-        target: i18n-{lang}/{filename}
+        target: i18n-{lang}/{relpath}
   # Distribution metadata: the description a user reads in a package manager
   # before anything is installed, and the one Windows shows in file properties.
   # Both are product copy that no docs sweep has ever looked at, and neither is
