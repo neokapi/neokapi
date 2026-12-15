@@ -208,7 +208,8 @@ func (t Translate) constraints(preserveTags bool) []Section {
 			Origin: "framework (block has inline codes)",
 			Text: "The text contains XML tags. Reproduce every tag exactly as it appears. " +
 				"Do not modify, reorder, add or remove any tag, and place each one where it " +
-				"belongs in the target language.",
+				"belongs in the target language. Where the text shows &lt;x, that is literal " +
+				"text, not a tag: copy it as written.",
 		})
 	}
 	return out
