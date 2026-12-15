@@ -155,7 +155,7 @@ const config: Config = {
     // switcher advertised them as Norwegian. That is the defect the apex router
     // had on the landing side, reintroduced one level down. nb returns here in
     // the change that starts producing Norwegian docs.
-    locales: ["en", "qps"],
+    locales: ["en", "qps", "qpa"],
     localeConfigs: {
       en: { label: "English" },
       // The pseudo-locale probe. Its own label is written in the pseudo
@@ -165,6 +165,11 @@ const config: Config = {
       // mangled — telling a screen reader or a translator otherwise would be a
       // lie, and qps is noindex so no crawler acts on it.
       qps: { label: "Ṕšéüḋö Éñĝĺîšĥ", htmlLang: "en" },
+      // The pseudo-ai locale the dogfood loop drafts, labelled the way qpa
+      // writes text: marks below the letter, and "(AI)" to tell it from qps.
+      // It is a probe like qps, so the nb argument above does not hold: until
+      // i18n/qpa/ has content its pages show the English source.
+      qpa: { label: "P̣ṣẹụḍọ Ẹṇg̣ḷịṣḥ (AI)", htmlLang: "en" },
     },
   },
 
