@@ -52,6 +52,12 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 		return fmt.Errorf("insert stream: %w", err)
 	}
 
+	// A pull request's overlay starts empty and holds only the items that
+	// differ from its parent (CopyItemsFromParent).
+	if st.IsOverlay() {
+		return nil
+	}
+
 	// Copy content, translations and approvals with their existing IDs so the
 	// branch remains comparable to its parent and retains review decisions.
 	parentStream := storeutil.DefaultStream(st.Parent)
@@ -113,6 +119,84 @@ func branchStreamContent(ctx context.Context, ex Execer, projectID, from, to str
 		}
 	}
 	return nil
+}
+
+// CopyItemsFromParent copies the named items of the overlay's parent into the
+// overlay, with their blocks, translations, annotations, reviews and unit
+// decisions, ids intact, as a branch copies its parent whole. A preview push
+// calls it for each item it is about to change that the overlay does not hold
+// yet, so the blocks the change leaves alone keep the parent's translations.
+// An item the overlay already holds, or the parent lacks, is skipped.
+func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, overlay string, items []string) error {
+	if len(items) == 0 {
+		return nil
+	}
+	st, err := s.GetStream(ctx, projectID, overlay)
+	if err != nil {
+		return fmt.Errorf("read overlay %q: %w", overlay, err)
+	}
+	parent := storeutil.DefaultStream(st.Parent)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Only the items the overlay does not hold already.
+	rows, err := tx.QueryContext(ctx,
+		`SELECT name FROM items WHERE project_id = $1 AND stream = $2 AND name = ANY($3)
+		 AND name NOT IN (SELECT name FROM items WHERE project_id = $1 AND stream = $4)`,
+		projectID, parent, items, overlay)
+	if err != nil {
+		return fmt.Errorf("list the items to copy: %w", err)
+	}
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		names = append(names, n)
+	}
+	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(names) == 0 {
+		return nil
+	}
+
+	now := time.Now().UTC()
+	for _, c := range branchStreamCopies {
+		cols := "stream, " + c.columns
+		sel := "$1, " + c.columns
+		args := []any{overlay}
+		next := 2
+		if c.stamp != "" {
+			cols += ", " + c.stamp
+			sel += fmt.Sprintf(", $%d", next)
+			args = append(args, now)
+			next++
+		}
+		var filter string
+		switch c.table {
+		case "items":
+			filter = fmt.Sprintf("name = ANY($%d)", next+2)
+		case "blocks", "unit_decisions":
+			filter = fmt.Sprintf("item_name = ANY($%d)", next+2)
+		default:
+			filter = fmt.Sprintf(`block_id IN (SELECT id FROM blocks WHERE project_id = $%d AND stream = $%d AND item_name = ANY($%d))`,
+				next, next+1, next+2)
+		}
+		q := fmt.Sprintf(`INSERT INTO %s (%s) SELECT %s FROM %s WHERE project_id = $%d AND stream = $%d AND %s`,
+			c.table, cols, sel, c.table, next, next+1, filter)
+		args = append(args, projectID, parent, names)
+		if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+			return fmt.Errorf("copy %s into the overlay: %w", c.table, err)
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *PostgresStore) GetStream(ctx context.Context, projectID, name string) (*platstore.Stream, error) {

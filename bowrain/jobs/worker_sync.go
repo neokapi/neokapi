@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"sort"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -337,9 +338,23 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// 2. Stage every chunk. Nothing is written here: the chunks are
 	// downloaded, verified against the hashes the manifest promised, decoded,
 	// and checked against the state the push started from.
+	// A preview writes only what differs from main into its overlay
+	// (worker_sync_overlay.go).
+	var overlay *overlayChange
+	if manifest.Preview {
+		overlay, err = overlayDifferences(ctx, deps, projectID, stream, &manifest)
+		if err != nil {
+			markJobFailed(ctx, deps, job.ID, "the overlay could not be compared with main")
+			return fmt.Errorf("preview push to %q: %w", stream, err)
+		}
+	}
+
 	staged, err := stagePush(ctx, deps, job, &manifest, projectID, stream, itemMetaMap)
 	if err != nil {
 		return err
+	}
+	if overlay != nil {
+		staged = overlay.keep(staged)
 	}
 
 	// Which document each declared entry IS, resolved against what the project
@@ -649,6 +664,13 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// rather than failing the job. The bucket-lifecycle backstop (a TTL rule on
 	// the staging prefix) lives in bowrain-infra.
 	reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks)
+
+	if overlay != nil {
+		if err := recordOverlay(ctx, deps, projectID, stream, overlay.Removed, time.Now()); err != nil {
+			slog.Warn("sync push: recording the overlay's removals failed; the next preview records them",
+				"project_id", projectID, "stream", stream, "error", err)
+		}
+	}
 
 	completed := newPushApplyRecord(parts, outcome, contextResult, termsResult)
 	completed.Correlation = correlation

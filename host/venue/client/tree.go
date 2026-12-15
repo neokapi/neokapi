@@ -58,6 +58,18 @@ type TreeResponse struct {
 // 8 KB URL limit of the CDN in front of a hosted server. A server that predates
 // the POST route answers 404 or 405, and the scope is then sent as a query.
 func (c *Client) Tree(ctx context.Context, scope venue.Scope) (*TreeResponse, error) {
+	return c.tree(ctx, scope, "")
+}
+
+// OverlayTree fetches the tree a preview into an overlay is diffed against:
+// main's tree with the overlay's own items over it. An overlay that no preview
+// has created yet reads as main, so a first preview sends only what main
+// lacks.
+func (c *Client) OverlayTree(ctx context.Context, scope venue.Scope) (*TreeResponse, error) {
+	return c.tree(ctx, scope, "overlay=1")
+}
+
+func (c *Client) tree(ctx context.Context, scope venue.Scope, query string) (*TreeResponse, error) {
 	if c == nil {
 		return nil, errNotConnected()
 	}
@@ -67,20 +79,24 @@ func (c *Client) Tree(ctx context.Context, scope venue.Scope) (*TreeResponse, er
 			patterns = append(patterns, pat)
 		}
 	}
+	endpoint := c.streamPrefix() + "/tree"
+	if query != "" {
+		endpoint += "?" + query
+	}
 	if len(patterns) == 0 {
-		return c.fetchTree(ctx, http.MethodGet, c.streamPrefix()+"/tree", nil)
+		return c.fetchTree(ctx, http.MethodGet, endpoint, nil)
 	}
 	body, err := json.Marshal(map[string][]string{"scope": patterns})
 	if err != nil {
 		return nil, err
 	}
-	tree, err := c.fetchTree(ctx, http.MethodPost, c.streamPrefix()+"/tree", body)
+	tree, err := c.fetchTree(ctx, http.MethodPost, endpoint, body)
 	var se *StatusError
 	if err == nil || !errors.As(err, &se) ||
 		(se.StatusCode != http.StatusNotFound && se.StatusCode != http.StatusMethodNotAllowed) {
 		return tree, err
 	}
-	q := url.Values{}
+	q, _ := url.ParseQuery(query)
 	for _, pat := range patterns {
 		q.Add("scope", pat)
 	}

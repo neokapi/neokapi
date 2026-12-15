@@ -756,7 +756,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// the venue to drop every translation it holds.
 	var serverTree *apiclient.TreeResponse
 	if c.client != nil {
-		if fetched, terr := c.client.Tree(ctx, scope); terr == nil {
+		fetch := c.client.Tree
+		if c.preview {
+			fetch = c.client.OverlayTree
+		}
+		if fetched, terr := fetch(ctx, scope); terr == nil {
 			serverTree = fetched
 		} else {
 			slog.Warn("could not fetch the venue's tree; falling back to the local cache, so this push sends what this machine last recorded rather than what the venue lacks",
