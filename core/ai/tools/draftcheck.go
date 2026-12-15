@@ -90,8 +90,8 @@ func validateDraft(tgtLocale model.LocaleID, source, reply string, sourceRuns, t
 			return reject("the inline codes differ from the source: %s", strings.Join(parts, ", "))
 		}
 		srcVisible, tgtVisible = model.RunsText(sourceRuns), model.RunsText(targetRuns)
-		if strings.Contains(tgtVisible, `<x id="`) {
-			return reject("the reply holds a tag the source does not have")
+		if tag, ok := literalTagNotInSource(srcVisible, tgtVisible); ok {
+			return reject("the reply holds a tag the source does not have: %s", tag)
 		}
 	}
 	if problems := coretools.PlaceholderParityProblems(tgtLocale, srcVisible, tgtVisible); len(problems) > 0 {
@@ -113,6 +113,31 @@ func validateDraft(tgtLocale model.LocaleID, source, reply string, sourceRuns, t
 		}
 	}
 	return nil
+}
+
+// literalTagRe matches tag syntax in visible text, whole or cut short: what a
+// reply holds when a tag it wrote did not parse as one of the source's codes.
+var literalTagRe = regexp.MustCompile(`<x\s+id="(?:[^"]*")?`)
+
+// literalTagNotInSource returns tag syntax the reply's visible text holds more
+// often than the source's does. Documentation of the tag syntax holds it as
+// text, and a reply that carries such a literal is a faithful translation. A
+// tag the source does not hold as text is one the model made up or mangled.
+func literalTagNotInSource(srcVisible, tgtVisible string) (string, bool) {
+	if !strings.Contains(tgtVisible, "<x") {
+		return "", false
+	}
+	held := map[string]int{}
+	for _, tag := range literalTagRe.FindAllString(srcVisible, -1) {
+		held[tag]++
+	}
+	for _, tag := range literalTagRe.FindAllString(tgtVisible, -1) {
+		if held[tag] == 0 {
+			return tag, true
+		}
+		held[tag]--
+	}
+	return "", false
 }
 
 // isEnglish reports whether a locale is English in any region.

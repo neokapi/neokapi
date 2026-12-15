@@ -91,3 +91,30 @@ func TestValidateDraft_Plain(t *testing.T) {
 		})
 	}
 }
+
+// Tag syntax the source holds as text may be carried by the reply; tag syntax
+// the source does not hold as text is refused.
+func TestValidateDraft_LiteralTags(t *testing.T) {
+	src := []model.Run{
+		model.TextR(`Write `),
+		model.PcOpenR(model.PcOpenRun{ID: "1", Type: "fmt:code"}),
+		model.TextR(`<x id="1"/>`),
+		model.PcCloseR(model.PcCloseRun{ID: "1", Type: "fmt:code"}),
+		model.TextR(`.`),
+	}
+	source, codes := model.RunsModelText(src)
+	check := func(reply string) error {
+		return validateDraft("nb", source, reply, src, codes.ParseRuns(reply, src), codes)
+	}
+
+	require.NoError(t, check(source), "the literal the source holds")
+	require.NoError(t, check(`Skriv <x id="b1"/>&lt;x id="1"/><x id="e1"/>.`))
+
+	err := check(`Skriv <x id="b1"/>&lt;x id="1"/><x id="e1"/> &lt;x id="1"/>.`)
+	require.Error(t, err, "the literal twice")
+	assert.Contains(t, err.Error(), `a tag the source does not have: <x id="1"`)
+	require.Error(t, check(`Skriv <x id="b1"/>&lt;x id="2"/><x id="e1"/>.`), "another literal")
+	require.Error(t, check(`Skriv <x id="b1"/>&lt;x id="1"/><x id="e1"/> <x id="b1">.`), "a tag cut short")
+	require.Error(t, check(`Skriv <x id="b1"/><x id="1"/><x id="e1"/>.`), "the literal read as a code")
+	require.Error(t, check(`Skriv <x id="b1"/>&lt;x id="1"/>.`), "a dropped code")
+}

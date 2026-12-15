@@ -702,6 +702,35 @@ func deferInterruptedJob(ctx context.Context, deps *WorkerDeps, job *Translation
 	return &deferredError{err: cause, dependency: "worker-shutdown"}
 }
 
+// maxRefusedListed bounds how many refused drafts a log line names, and
+// maxRefusalRunes how much of each reason it carries. A job over a large
+// document can refuse hundreds of units for one cause; the first few name it.
+const (
+	maxRefusedListed = 10
+	maxRefusalRunes  = 200
+)
+
+// refusedDrafts names the first refused drafts with their reasons, for the run
+// log by unit key and for the service log by block id, each bounded.
+func refusedDrafts(failed []tools.FailedDraft) (units string, blocks []string) {
+	shown := failed[:min(len(failed), maxRefusedListed)]
+	unitList := make([]string, 0, len(shown)+1)
+	blocks = make([]string, 0, len(shown)+1)
+	for _, f := range shown {
+		reason := f.Reason
+		if r := []rune(reason); len(r) > maxRefusalRunes {
+			reason = string(r[:maxRefusalRunes]) + "…"
+		}
+		unitList = append(unitList, f.UnitKey+": "+reason)
+		blocks = append(blocks, f.BlockID+": "+reason)
+	}
+	if more := len(failed) - len(shown); more > 0 {
+		unitList = append(unitList, fmt.Sprintf("and %d more", more))
+		blocks = append(blocks, fmt.Sprintf("and %d more", more))
+	}
+	return strings.Join(unitList, "; "), blocks
+}
+
 func emitLog(deps *WorkerDeps, stepID, level, message string, data map[string]string) {
 	if deps.LogFunc != nil && stepID != "" {
 		deps.LogFunc(stepID, level, message, data)
@@ -1105,14 +1134,15 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	}
 
 	if failed := translateTool.FailedDrafts(); len(failed) > 0 {
-		reasons := make([]string, 0, len(failed))
-		for _, f := range failed {
-			reasons = append(reasons, f.UnitKey+": "+f.Reason)
-		}
+		units, blocks := refusedDrafts(failed)
 		emitLog(deps, job.StepID, "warn",
 			fmt.Sprintf("%d drafts were refused because the model's reply was not a usable translation, even after one corrected request. Those units got no draft and stay owed: %s",
-				len(failed), strings.Join(reasons, "; ")),
+				len(failed), units),
 			map[string]string{"failed_drafts": strconv.Itoa(len(failed))})
+		slog.WarnContext(ctx, "translation drafts refused",
+			"job_id", job.ID, "step_id", job.StepID, "project_id", job.ProjectID,
+			"item", job.ItemName, "locale", job.TargetLocale,
+			"refused", len(failed), "blocks", blocks)
 	}
 
 	if n := repeats.count(); n > 0 {

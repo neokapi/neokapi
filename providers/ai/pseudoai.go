@@ -438,14 +438,15 @@ func (p *PseudoAIProvider) reply(ctx context.Context, userTurn string, schema *J
 }
 
 // keptSpan matches the `[[…]]` sentinels the translate tool masks
-// do-not-translate spans with. A model passes them through, and so does this
-// provider.
-var keptSpan = regexp.MustCompile(`\[\[[^\[\]]*\]\]`)
+// do-not-translate spans with, and tag syntax the source holds as text, which
+// the translate tool shows escaped (model.EscapeLiteralTags). A model passes
+// both through, and so does this provider.
+var keptSpan = regexp.MustCompile(`\[\[[^\[\]]*\]\]|&(?:amp;)*lt;x\s[^<>]*>`)
 
 // PseudoAITranslate is the reply to a translate prompt: the qpa
-// pseudo-translation of the source. Inline-code tags, `{…}` arguments, printf
-// conversions and `[[…]]` sentinels pass through; the text around them is
-// accented below the letter. qpa has no markers and no padding, so the reply
+// pseudo-translation of the source. Inline-code tags, escaped tag syntax,
+// `{…}` arguments, printf conversions and `[[…]]` sentinels pass through; the
+// text around them is accented below the letter. qpa has no markers and no padding, so the reply
 // keeps the length of the source.
 func PseudoAITranslate(source string) string {
 	var b strings.Builder

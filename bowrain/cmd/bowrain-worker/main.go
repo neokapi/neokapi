@@ -257,8 +257,15 @@ func runWorker(dbURL string) error {
 		CredStore:     credStore,
 		ProviderStore: providerStore,
 		PseudoAI:      pseudoAI,
-		Queue:         translationQueue,
-		QuotaStore:    pgQS,
+		// A warning or an error a job writes to its run log reaches the
+		// service log too. Progress lines, one per chunk, stay in the run log.
+		LogFunc: func(stepID, level, message string, _ map[string]string) {
+			if level == "warn" || level == "error" {
+				slog.Warn("translation: "+message, "step_id", stepID, "level", level)
+			}
+		},
+		Queue:      translationQueue,
+		QuotaStore: pgQS,
 		// content memory-first convergence: give the worker per-workspace content memory access so a
 		// convergence translation job recycles exact/near-exact matches before
 		// paying for AI, and ingest seeds pushed targets into the content memory. Mirrors the
