@@ -236,6 +236,26 @@ func (s *PostgresStore) ListStreams(ctx context.Context, projectID string, inclu
 	return result, rows.Err()
 }
 
+// ListOverlays returns every overlay stream of every project.
+func (s *PostgresStore) ListOverlays(ctx context.Context) ([]*platstore.Stream, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
+		 FROM streams WHERE kind = $1 ORDER BY project_id, name`, string(platstore.StreamKindOverlay))
+	if err != nil {
+		return nil, fmt.Errorf("list overlays: %w", err)
+	}
+	defer rows.Close()
+	var result []*platstore.Stream
+	for rows.Next() {
+		st, err := scanStreamPg(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, st)
+	}
+	return result, rows.Err()
+}
+
 func (s *PostgresStore) UpdateStream(ctx context.Context, st *platstore.Stream) error {
 	propsJSON, err := json.Marshal(st.Properties)
 	if err != nil {

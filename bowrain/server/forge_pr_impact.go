@@ -25,6 +25,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/primpact"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -162,6 +163,9 @@ func (s *Server) handlePullRequestEvent(c *echo.Context, body []byte) error {
 	switch ev.Action {
 	case "closed":
 		s.prImpact.cancel(key)
+		s.closeOverlaysOf(ctx, cfg, venue.OverlayOrigin{
+			Kind: venue.OriginGitHubPullRequest, Ref: ev.RepoPath + "#" + strconv.Itoa(ev.Number),
+		})
 		if s.PRImpactHeads != nil {
 			if err := s.PRImpactHeads.Forget(ctx, ev.RepoPath, ev.Number); err != nil {
 				slog.WarnContext(ctx, "pull request impact: forgetting a closed pull request failed",

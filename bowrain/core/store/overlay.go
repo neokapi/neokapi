@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"time"
 )
 
 // OverlayStore is the optional capability behind an overlay
@@ -16,6 +17,10 @@ type OverlayStore interface {
 	// the rest. Items the overlay holds already, or the parent lacks, are
 	// skipped.
 	CopyItemsFromParent(ctx context.Context, projectID, overlay string, items []string) error
+
+	// ListOverlays returns every overlay stream of every project, for the
+	// idle sweep.
+	ListOverlays(ctx context.Context) ([]*Stream, error)
 }
 
 // Overlays finds the overlay store behind a content store, looking through
@@ -54,4 +59,21 @@ func (s *Stream) OverlayRemoved() []string {
 		return nil
 	}
 	return removed
+}
+
+// OverlayIdleAfter is how long an overlay is kept after its latest preview.
+// An overlay whose change was abandoned without its origin closing it is
+// deleted once this has passed (#4487).
+const OverlayIdleAfter = 14 * 24 * time.Hour
+
+// LastPreviewed returns the time of an overlay's latest preview push, or its
+// creation when no preview recorded one.
+func (s *Stream) LastPreviewed() time.Time {
+	if s == nil {
+		return time.Time{}
+	}
+	if t, err := time.Parse(time.RFC3339, s.Properties[StreamPropertyPreviewedAt]); err == nil {
+		return t
+	}
+	return s.CreatedAt
 }
