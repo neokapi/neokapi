@@ -71,6 +71,9 @@ func (s *stubJobStore) PushParts(ctx context.Context, pushID string) (string, er
 func (s *stubJobStore) ClaimJob(ctx context.Context, id string) (bool, int64, error) {
 	return true, 1, nil
 }
+func (s *stubJobStore) ClaimJobWithinShare(ctx context.Context, id string, share float64) (bool, bool, int64, error) {
+	return true, false, 1, nil
+}
 func (s *stubJobStore) RenewLease(ctx context.Context, id string, epoch int64) (bool, error) {
 	return true, nil
 }

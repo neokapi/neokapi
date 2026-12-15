@@ -94,6 +94,11 @@
       "description": "drop the convergence run of a translation job",
       "identity": "bfa4e94b52666c331caa2a39cb754cc0",
       "names": ["drop the convergence run of a translation job"]
+    },
+    "19": {
+      "description": "count a workspace's queued and running translation jobs",
+      "identity": "071b82cf3d0a4af15a871227c0276e80",
+      "names": ["count a workspace's queued and running translation jobs"]
     }
   },
   "knowledge_schema_migrations": {

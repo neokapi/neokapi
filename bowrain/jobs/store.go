@@ -89,6 +89,12 @@ type JobStore interface {
 	// and passes it to RenewLease so a job resurrected by the sweeper (which
 	// bumps the epoch on re-claim) invalidates the abandoned worker's writes.
 	ClaimJob(ctx context.Context, id string) (claimed bool, epoch int64, err error)
+	// ClaimJobWithinShare is ClaimJob under a workspace's fair share of the
+	// workers (fair_share.go). When the claim would take the job's workspace
+	// above share of the AI jobs running while another workspace has one
+	// waiting, it returns held=true and leaves the row as it was: queued, its
+	// attempts and deferrals unspent. A share of 1 or more holds nothing.
+	ClaimJobWithinShare(ctx context.Context, id string, share float64) (claimed, held bool, epoch int64, err error)
 	// RenewLease refreshes the job's updated_at heartbeat while the caller still
 	// holds the lease (status still 'processing' AND claim_epoch == epoch). It
 	// returns owner=false once the job has been swept back to 'queued' or
@@ -163,7 +169,7 @@ type JobStore interface {
 //
 // The baseline is version 10, above every number issued, so an existing
 // database applies it once and its bookkeeping is repaired. Retired numbers
-// are never reused; versions 11 to 13 follow it, and the next is 14.
+// are never reused; versions 11 to 19 follow it, and the next is 20.
 var JobMigrations = []storage.Migration{
 	{
 		Version:     10,
@@ -366,6 +372,17 @@ var JobMigrations = []storage.Migration{
 			ALTER TABLE translation_jobs DROP COLUMN IF EXISTS run_id;
 		`,
 	},
+	{
+		Version:     19,
+		Description: "count a workspace's queued and running translation jobs",
+		SQL: `
+			-- A claim compares the jobs its workspace runs with the jobs other
+			-- workspaces run and have waiting (fair_share.go), on every claim.
+			CREATE INDEX IF NOT EXISTS idx_translation_jobs_workspace_active
+				ON translation_jobs(status, workspace_slug)
+				WHERE status IN ('queued', 'processing');
+		`,
+	},
 }
 
 // jobStore implements JobStore using PostgreSQL.
@@ -487,6 +504,21 @@ func (s *jobStore) ClaimJob(ctx context.Context, id string) (bool, int64, error)
 		return false, 0, fmt.Errorf("claim job: %w", err)
 	}
 	return true, epoch, nil
+}
+
+func (s *jobStore) ClaimJobWithinShare(ctx context.Context, id string, share float64) (bool, bool, int64, error) {
+	if share > 0 && share < 1 {
+		var held bool
+		err := s.db.QueryRowContext(ctx, heldByShareSQL, id, share).Scan(&held)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, false, 0, fmt.Errorf("claim job: read the workspace's share: %w", err)
+		}
+		if held {
+			return false, true, 0, nil
+		}
+	}
+	claimed, epoch, err := s.ClaimJob(ctx, id)
+	return claimed, false, epoch, err
 }
 
 func (s *jobStore) RenewLease(ctx context.Context, id string, epoch int64) (bool, error) {

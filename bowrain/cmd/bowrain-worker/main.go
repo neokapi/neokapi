@@ -247,16 +247,24 @@ func runWorker(dbURL string) error {
 	}
 	jobs.UseAIRateLimiter(jobs.NewAIRateLimiter(pgdb, platformLimits))
 
+	// One workspace runs at most this share of the AI jobs while another
+	// workspace has AI jobs waiting.
+	workspaceShare, err := jobs.WorkspaceShareFromEnv()
+	if err != nil {
+		return err
+	}
+
 	// Build translation worker dependencies.
 	translationDeps := &jobs.WorkerDeps{
 		// Jobs run side by side: a drafting job mostly waits on the model.
-		Concurrency:   translationConcurrency(),
-		QueueName:     "translation",
-		JobStore:      pgJS,
-		ContentStore:  cs,
-		CredStore:     credStore,
-		ProviderStore: providerStore,
-		PseudoAI:      pseudoAI,
+		Concurrency:    translationConcurrency(),
+		WorkspaceShare: workspaceShare,
+		QueueName:      "translation",
+		JobStore:       pgJS,
+		ContentStore:   cs,
+		CredStore:      credStore,
+		ProviderStore:  providerStore,
+		PseudoAI:       pseudoAI,
 		// A warning or an error a job writes to its run log reaches the
 		// service log too. Progress lines, one per chunk, stay in the run log.
 		LogFunc: func(stepID, level, message string, _ map[string]string) {

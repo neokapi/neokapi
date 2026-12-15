@@ -152,6 +152,13 @@ type WorkerDeps struct {
 	// defaultWorkerConcurrency. The calls the jobs make are held to the
 	// providers' limits by the shared AIRateLimiter, whatever the number.
 	Concurrency int
+	// WorkspaceShare is the fraction of the AI jobs running across every task
+	// that one workspace may hold while another workspace has AI jobs waiting
+	// (fair_share.go). Zero uses defaultWorkspaceShare; 1 turns it off.
+	WorkspaceShare float64
+	// ShareHoldDelay is how long a job its workspace's share held waits before
+	// its next delivery. Zero uses fairShareHoldDelay.
+	ShareHoldDelay time.Duration
 	// MemoryResolver returns the project's server content memory for a workspace, so a
 	// convergence translation job can recycle exact/near-exact matches before
 	// paying for AI (content memory-first convergence). Optional; when nil the job falls
@@ -396,6 +403,23 @@ func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 		observe.JobsInFlight.WithLabelValues(queueLabel).Dec()
 		stopDrain()
 		if processErr != nil {
+			if errors.Is(processErr, errHeldByShare) {
+				observe.JobsProcessedTotal.WithLabelValues(queueLabel, "held").Inc()
+				// Held by the workspace's share: the row is still queued and
+				// nothing was spent. Send the job again after a short delay as
+				// a fresh message and delete this one, so the hold counts
+				// nothing towards the queue's dead-letter limit and the
+				// message is not hidden for the visibility timeout.
+				if eqErr := enqueueAfter(postCtx, deps.Queue, jobID, deps.holdDelay()); eqErr != nil {
+					slog.WarnContext(postCtx, "job held at its workspace's share; re-enqueue failed, nacking instead",
+						"job_id", jobID, "enqueue_error", eqErr)
+					nack()
+				} else {
+					slog.DebugContext(postCtx, "job held at its workspace's share", "job_id", jobID)
+					ack()
+				}
+				continue
+			}
 			if de, ok := errors.AsType[*deferredError](processErr); ok {
 				observe.JobsProcessedTotal.WithLabelValues(queueLabel, "deferred").Inc()
 				// Parked on a known-down dependency. Re-enqueue with a delay
@@ -473,9 +497,15 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// double-processing when multiple workers dequeue the same job ID. The
 	// returned epoch is our lease token: it invalidates our writes if the job is
 	// later swept and re-claimed by a fresh worker.
-	claimed, epoch, err := deps.JobStore.ClaimJob(ctx, jobID)
+	//
+	// The claim also keeps the job's workspace to its share of the workers
+	// while another workspace waits (fair_share.go); a held job is sent again.
+	claimed, held, epoch, err := deps.JobStore.ClaimJobWithinShare(ctx, jobID, deps.workspaceShare())
 	if err != nil {
 		return fmt.Errorf("claim job: %w", err)
+	}
+	if held {
+		return errHeldByShare
 	}
 	if !claimed {
 		slog.DebugContext(ctx, "job already claimed, skipping", "job_id", jobID)
