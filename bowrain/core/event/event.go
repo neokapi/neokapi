@@ -193,6 +193,11 @@ const (
 	// items, reopened_count, kept_count (rows left because a person
 	// translated in them since).
 	EventWorkTriedAgain EventType = "work.tried_again"
+	// EventWorkRechecked: a person asked for a stream's translations to be
+	// held to the checks again, and the ones a model drafted that fail to be
+	// drafted again. Published at once, by the request. stream, locale (empty
+	// for every language).
+	EventWorkRechecked EventType = "work.rechecked"
 	// EventItemConverged: items were found current. items, items_count,
 	// rows_count, all_items (the whole stream).
 	EventItemConverged EventType = "item.converged"

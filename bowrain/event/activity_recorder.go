@@ -285,6 +285,15 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 			a.Locales = []string{l}
 			a.Summary += " in " + l
 		}
+	case platev.EventWorkRechecked:
+		a.Type = bstore.ActivityWorkRechecked
+		a.EntityType = "stream"
+		a.EntityID = ev.Data["stream"]
+		a.Summary = "asked for the translations to be checked again"
+		if l := ev.Data["locale"]; l != "" {
+			a.Locales = []string{l}
+			a.Summary += " in " + l
+		}
 
 	// Flows
 	case platev.EventFlowCompleted:

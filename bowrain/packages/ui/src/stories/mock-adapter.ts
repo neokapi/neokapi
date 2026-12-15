@@ -1713,6 +1713,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     }),
     cancelConvergenceRun: async () => {},
     tryNeedsPersonAgain: async () => ({ reopened: [], kept: [] }),
+    recheckStream: async () => ({}),
 
     // --- Tasks (Bowrain AD-014) -----------------------------------------------------
     listTasks: async () => ({ tasks: [], next_cursor: "" }),

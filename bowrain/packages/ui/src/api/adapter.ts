@@ -88,6 +88,7 @@ import type {
   ConvergenceRun,
   ConvergenceStream,
   TryAgainResult,
+  RecheckResult,
   ConvergenceEstimate,
   LoopRollup,
   ConvergenceRunScope,
@@ -1340,6 +1341,17 @@ export interface ApiAdapter {
     stream: string,
     opts?: { locale?: string; items?: string[] },
   ): Promise<TryAgainResult>;
+  /**
+   * Check the stream's translations again in one language, or every
+   * language, and draft again the ones a model wrote that fail the checks.
+   * A translation a person wrote is kept. Needs manage-project permission.
+   */
+  recheckStream(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+    opts?: { locale?: string },
+  ): Promise<RecheckResult>;
   /**
    * The provider-free pre-flight estimate for the next run of one stream of a
    * project (main when `stream` is omitted, as for a started run): source

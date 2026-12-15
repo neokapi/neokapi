@@ -68,6 +68,7 @@ webhook delivery live in `bowrain/event`.
 | `work.held`                  | Work was held, with the hold reasons in `reasons` |
 | `work.needs_person`          | Drafts kept leaving work owed, and the rows are left to a person |
 | `work.tried_again`           | A person sent work that needed a person back to drafting |
+| `work.rechecked`             | A person asked for a stream's translations to be checked again |
 | `item.converged`             | Items were found current                       |
 | `language.passed_check` / `language.fell_behind` | A language owes no work on a quiet stream, or owes work again |
 | `flow.started`               | A flow begins execution                        |

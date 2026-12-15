@@ -170,4 +170,38 @@ describe("ConvergenceRunContext — needs a person", () => {
 
     expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
   });
+
+  it("offers Recheck beside Try again", async () => {
+    const onRecheck = vi.fn();
+    render(<ConvergenceRunContext run={parked()} onTryAgain={vi.fn()} onRecheck={onRecheck} />);
+
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Recheck" }));
+    expect(onRecheck).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ConvergenceRunContext — recheck", () => {
+  const parked = () => makeRun({ state: "parked", stall_reason: "checks_failing" });
+
+  it("offers Recheck beside Open review on a parked run", async () => {
+    const onRecheck = vi.fn();
+    render(<ConvergenceRunContext run={parked()} onOpenReview={vi.fn()} onRecheck={onRecheck} />);
+
+    expect(screen.getByRole("button", { name: "Open review" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Recheck" }));
+    expect(onRecheck).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no Recheck without the callback", () => {
+    render(<ConvergenceRunContext run={parked()} onOpenReview={vi.fn()} />);
+
+    expect(screen.queryByRole("button", { name: "Recheck" })).not.toBeInTheDocument();
+  });
+
+  it("disables Recheck while a request is in flight", () => {
+    render(<ConvergenceRunContext run={parked()} onRecheck={vi.fn()} rechecking />);
+
+    expect(screen.getByRole("button", { name: "Recheck" })).toBeDisabled();
+  });
 });

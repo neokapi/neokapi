@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -128,6 +129,13 @@ func (f *outageFake) callsWith(s string) int {
 		}
 	}
 	return n
+}
+
+// snapshot returns the recorded calls' texts, in order.
+func (f *outageFake) snapshot() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
 }
 
 func (f *outageFake) total() int {

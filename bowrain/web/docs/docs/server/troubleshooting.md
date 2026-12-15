@@ -79,6 +79,22 @@ The body may name a `locale` and `items`; an empty body covers every file and
 language. The answer lists the `reopened` and `kept` rows and the `run_id` of
 the run that drafts them.
 
+## Drafts fail the checks after a fix {#recheck}
+
+A change to the terms, the voice or the decisions has the runs check every
+translation it reaches again. A fault elsewhere, such as a drafting fault that
+a later release fixes, leaves failing drafts that nothing checks again. A
+member who manages the project selects **Recheck** on the run's banner. A run
+starts and checks the stream's translations with no AI. Each failing
+translation that a model wrote is drafted again. A failing translation that a
+person wrote stays as it is, for a person to review. The action is recorded
+in the audit log and the activity feed under the member's name.
+
+With the API, send
+`POST /api/v1/<workspace>/<project>/convergence/streams/<stream>/recheck`.
+The body may name a `locale`; an empty body covers every target language. The
+answer carries the `run_id` of the run that rechecks the stream.
+
 ## A connector sync failed {#a-connector-sync-failed}
 
 A connector reports its standing through its status: the time of the last sync,
