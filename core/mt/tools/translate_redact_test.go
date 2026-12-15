@@ -39,7 +39,7 @@ func TestMTTranslate_ReadsAWithheldValueAsAPlaceholderElement(t *testing.T) {
 	b.Translatable = true
 	part := processPart(t, redact, &model.Part{Type: model.PartBlock, Resource: b})
 	part = processPart(t, tl, part)
-	assert.Equal(t, `Write to <span data-type="redaction:person"/> today.`, mock.lastRequest.Source,
+	assert.Equal(t, `Write to <span data-type="redaction:person"></span> today.`, mock.lastRequest.Source,
 		"the engine reads a placeholder element where the value was")
 	part = processPart(t, unredact, part)
 	assert.Equal(t, "FR Write to Ada Lovelace today.", part.Resource.(*model.Block).TargetText(model.LocaleFrench))

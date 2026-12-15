@@ -58,14 +58,62 @@ func extractTagName(html string) string {
 	return ""
 }
 
+// wireTagRe reads the opening tag of a vocabulary HTML template: its element
+// name and its attributes.
+var wireTagRe = regexp.MustCompile(`^<(\w[\w-]*)((?:\s+[\w:-]+="[^"]*")*)\s*/?>`)
+
+// wireAttrRe matches one attribute of an opening tag.
+var wireAttrRe = regexp.MustCompile(`\s+[\w:-]+="[^"]*"`)
+
+// wireElement is the element a vocabulary HTML template is sent to an MT
+// provider as: its name and the attributes that hold no template field. A
+// template is written for a preview, which fills in fields such as {equiv},
+// {subType} and {id}. Those are left out rather than filled: a field can hold
+// a value the block withholds, and an element name made of one ("<{subType}>")
+// is no element at all. A template that names no element is a span.
+func wireElement(template string) (name, attrs string) {
+	m := wireTagRe.FindStringSubmatch(template)
+	if m == nil {
+		return "span", ""
+	}
+	var kept strings.Builder
+	for _, a := range wireAttrRe.FindAllString(m[2], -1) {
+		if !strings.Contains(a, "{") {
+			kept.WriteString(a)
+		}
+	}
+	return m[1], kept.String()
+}
+
+// wireOpenTag is the opening tag of a template's wire element.
+func wireOpenTag(template string) string {
+	name, attrs := wireElement(template)
+	return "<" + name + attrs + ">"
+}
+
+// wirePlaceholder is the element a placeholder is sent to an MT provider as:
+// an element with no content, so the provider has nothing in it to translate.
+// A template with content, such as <span class="tab">\t</span> or a JSX
+// variable's {equiv}, is sent without it. A void element such as <br/> closes
+// itself; any other is an empty pair, <span class="tab"></span>, because an
+// HTML parser reads <span/> as an opening tag and the provider would give back
+// a span around the text after it.
+func wirePlaceholder(template string) string {
+	name, attrs := wireElement(template)
+	if isSelfClosingTag(name) {
+		return "<" + name + attrs + "/>"
+	}
+	return "<" + name + attrs + "></" + name + ">"
+}
+
 // RunsSemanticHTML renders a Run sequence as semantic HTML using the
 // vocabulary registry to map run types to HTML elements. This is the
 // projection used for MT APIs that handle HTML natively.
 //
 // PcOpen runs become `<tag>` openers, PcClose runs become `</tag>`
-// closers, and Ph runs become self-closing placeholder elements. Sub
-// runs and plural/select runs render their flattened text fallback so
-// the wire shape is always well-formed.
+// closers, and Ph runs become empty placeholder elements (wireElement,
+// wirePlaceholder). Sub runs and plural/select runs render their flattened
+// text fallback so the wire shape is always well-formed.
 func RunsSemanticHTML(runs []Run, reg *VocabularyRegistry) string {
 	if len(runs) == 0 {
 		return ""
@@ -81,11 +129,13 @@ func appendRunsSemanticHTML(buf *strings.Builder, runs []Run, reg *VocabularyReg
 		case r.Text != nil:
 			buf.WriteString(r.Text.Text)
 		case r.PcOpen != nil:
-			buf.WriteString(reg.HTMLOpen(r.PcOpen.Type))
+			name, attrs := wireElement(reg.HTMLOpen(r.PcOpen.Type))
+			buf.WriteString("<" + name + attrs + ">")
 		case r.PcClose != nil:
-			buf.WriteString(reg.HTMLClose(r.PcClose.Type))
+			name, _ := wireElement(reg.HTMLOpen(r.PcClose.Type))
+			buf.WriteString("</" + name + ">")
 		case r.Ph != nil:
-			buf.WriteString(reg.HTMLPlaceholder(r.Ph.Type))
+			buf.WriteString(wirePlaceholder(reg.HTMLPlaceholder(r.Ph.Type)))
 		case r.Sub != nil:
 			buf.WriteString(r.Sub.Equiv)
 		case r.Plural != nil:
@@ -123,8 +173,9 @@ func appendRunsSemanticHTML(buf *strings.Builder, runs []Run, reg *VocabularyReg
 // source, the surplus runs receive synthetic ids assigned via
 // assignSequentialRunIDs so the result is still well-formed.
 func ParseRunsSemanticHTML(html string, sourceRuns []Run, reg *VocabularyRegistry) []Run {
-	var pcOpens, pcCloses, phs []Run
-	indexRunsForHTMLLookup(&pcOpens, &pcCloses, &phs, sourceRuns)
+	var idx htmlLookup
+	idx.add(sourceRuns)
+	pcOpens, pcCloses, phs := idx.pcOpens, idx.pcCloses, idx.phs
 
 	htmlToType := buildHTMLToTypeMap(reg)
 
@@ -142,9 +193,27 @@ func ParseRunsSemanticHTML(html string, sourceRuns []Run, reg *VocabularyRegistr
 		out = append(out, Run{Text: &TextRun{Text: s}})
 	}
 
-	for _, loc := range semanticHTMLTagRe.FindAllStringSubmatchIndex(html, -1) {
+	tags := semanticHTMLTagRe.FindAllStringSubmatchIndex(html, -1)
+	for i := 0; i < len(tags); i++ {
+		loc := tags[i]
 		if loc[0] > lastEnd {
 			appendText(html[lastEnd:loc[0]])
+		}
+
+		// A placeholder is sent as an empty pair, <span class="tab"></span>.
+		// A pair that spells the placeholder the source holds next is that
+		// placeholder. An empty paired code can spell the same, so when the
+		// paired code the source holds next spells it too, the one that comes
+		// first in the source is read.
+		if phIdx < len(phs) && i+1 < len(tags) &&
+			emptyPairSpells(html, loc, tags[i+1], wireOpenTag(reg.HTMLPlaceholder(phs[phIdx].Ph.Type))) &&
+			(openIdx >= len(pcOpens) || idx.phOrder[phIdx] < idx.openOrder[openIdx] ||
+				!emptyPairSpells(html, loc, tags[i+1], wireOpenTag(reg.HTMLOpen(pcOpens[openIdx].PcOpen.Type)))) {
+			out = append(out, phs[phIdx])
+			phIdx++
+			lastEnd = tags[i+1][1]
+			i++
+			continue
 		}
 
 		isClosing := html[loc[2]:loc[3]] == "/"
@@ -199,22 +268,45 @@ func ParseRunsSemanticHTML(html string, sourceRuns []Run, reg *VocabularyRegistr
 	return out
 }
 
-func indexRunsForHTMLLookup(pcOpens, pcCloses, phs *[]Run, runs []Run) {
+// emptyPairSpells reports whether the tag at open, with the tag at next right
+// after it, is an empty element pair whose opening tag is want.
+func emptyPairSpells(html string, open, next []int, want string) bool {
+	opens := html[open[2]:open[3]] == "" && html[open[8]:open[9]] == ""
+	if next[0] != open[1] || !opens || html[next[2]:next[3]] != "/" {
+		return false
+	}
+	if html[next[4]:next[5]] != html[open[4]:open[5]] {
+		return false
+	}
+	return strings.TrimSuffix(want, ">") == strings.TrimRight(html[open[0]:open[1]-1], " ")
+}
+
+// htmlLookup holds a source's codes in the order the source has them: its
+// opening codes, its closing codes and its placeholders, with the position of
+// each placeholder and opening code among both.
+type htmlLookup struct {
+	pcOpens, pcCloses, phs []Run
+	openOrder, phOrder     []int
+}
+
+func (l *htmlLookup) add(runs []Run) {
 	for _, r := range runs {
 		switch {
 		case r.PcOpen != nil:
-			*pcOpens = append(*pcOpens, r)
+			l.openOrder = append(l.openOrder, len(l.pcOpens)+len(l.phs))
+			l.pcOpens = append(l.pcOpens, r)
 		case r.PcClose != nil:
-			*pcCloses = append(*pcCloses, r)
+			l.pcCloses = append(l.pcCloses, r)
 		case r.Ph != nil:
-			*phs = append(*phs, r)
+			l.phOrder = append(l.phOrder, len(l.pcOpens)+len(l.phs))
+			l.phs = append(l.phs, r)
 		case r.Plural != nil:
 			for _, form := range r.Plural.Forms {
-				indexRunsForHTMLLookup(pcOpens, pcCloses, phs, form)
+				l.add(form)
 			}
 		case r.Select != nil:
 			for _, form := range r.Select.Cases {
-				indexRunsForHTMLLookup(pcOpens, pcCloses, phs, form)
+				l.add(form)
 			}
 		}
 	}
@@ -224,7 +316,7 @@ func indexRunsForHTMLLookup(pcOpens, pcCloses, phs *[]Run, runs []Run) {
 // numeric IDs to runs that lack one. Opening / closing pairs share the
 // id of the matching opener (LIFO). Used by ParseRunsSemanticHTML when
 // the target HTML produced extra inline codes that have no source
-// match — the synthetic ids keep the wire shape well-formed.
+// match. The synthetic ids keep the wire shape well-formed.
 func assignSequentialRunIDs(runs []Run) {
 	nextID := 1
 	allHaveIDs := true
