@@ -1,5 +1,10 @@
 import type { ReviewInvolvement, ServerReviewPlan } from "@neokapi/bowrain-client";
-import { ROUTES as BOWRAIN_ROUTES, feedQueryString, lensFromServer } from "@neokapi/bowrain-client";
+import {
+  ROUTES as BOWRAIN_ROUTES,
+  feedQueryString,
+  lensFromServer,
+  normalizeFeedEntry,
+} from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
@@ -94,6 +99,7 @@ import type {
   FeedPage,
   FeedQuery,
   ConvergenceRun,
+  ConvergenceStream,
   ConvergenceEstimate,
   LoopRollup,
   ConvergenceRunScope,
@@ -3043,13 +3049,35 @@ export class RestApiAdapter implements ApiAdapter {
     const page = await this.fetchJSON<FeedPage>(
       `/api/v1${BOWRAIN_ROUTES.feed(workspaceSlug, projectId)}${feedQueryString(query)}`,
     );
-    return { entries: page.entries ?? [], next_cursor: page.next_cursor || undefined };
+    return {
+      entries: (page.entries ?? []).map(normalizeFeedEntry),
+      next_cursor: page.next_cursor || undefined,
+    };
   }
 
   // ── Convergence runs (server-side `kapi up`) — Bowrain AD-022 ────────────
 
   private convergenceRunsEp(ws: string, projectId: string) {
     return `${this.projectEp(ws, projectId)}/convergence/runs`;
+  }
+
+  /**
+   * A stream's state and its recent views, or null from a server that
+   * predates stream state (404), whose caller reads the run list instead.
+   */
+  async getConvergenceStream(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+  ): Promise<ConvergenceStream | null> {
+    try {
+      return await this.fetchJSON<ConvergenceStream>(
+        `${this.projectEp(workspaceSlug, projectId)}/convergence/streams/${encodeURIComponent(stream || "main")}`,
+      );
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
   }
 
   async listConvergenceRuns(

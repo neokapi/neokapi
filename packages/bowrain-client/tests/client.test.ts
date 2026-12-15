@@ -8,6 +8,7 @@ import {
   approveSet,
   createBowrainClient,
   feedQueryString,
+  normalizeFeedEntry,
   diffRuns,
   placeholderForm,
   fixSet,
@@ -458,15 +459,32 @@ describe("client", () => {
       limit: 20,
     });
     expect(urls[0]).toBe(
-      "http://server/api/v1/ws/p/feed?kind=push%2Ccontext_change&coordinate=product%3Akapi&coordinate=channel%3Aweb&actor_kind=agent&limit=20",
+      "http://server/api/v1/ws/p/feed?kind=push%2Ccontext_change&coordinate=product%3Akapi&coordinate=channel%3Aweb&actor_kind=agent&limit=20&known=convergence_activity",
     );
     expect(page.entries[0].counts).toEqual({ files: 3, blocks: 40 });
     expect(page.next_cursor).toBeUndefined();
   });
   it("closes a feed period with until beside since", () => {
     expect(feedQueryString({ since: "2026-12-01T00:00:00Z", until: "2026-12-02T00:00:00Z" })).toBe(
-      "?since=2026-12-01T00%3A00%3A00Z&until=2026-12-02T00%3A00%3A00Z",
+      "?since=2026-12-01T00%3A00%3A00Z&until=2026-12-02T00%3A00%3A00Z&known=convergence_activity",
     );
+  });
+  it("filters stream activity under the kind every server knows", () => {
+    expect(feedQueryString({ kinds: ["convergence_activity", "push"] })).toBe(
+      "?kind=convergence_run%2Cpush&known=convergence_activity",
+    );
+  });
+  it("reads a convergence_run entry from an older server as stream activity", () => {
+    const e = {
+      id: "e1",
+      kind: "convergence_run",
+      at: "2026-12-15T00:00:00Z",
+      actor: { id: "x", kind: "tool" as const },
+      counts: {},
+      link: { screen: "run" as const },
+    };
+    expect(normalizeFeedEntry(e).kind).toBe("convergence_activity");
+    expect(normalizeFeedEntry({ ...e, kind: "push" }).kind).toBe("push");
   });
   it("reads the review inbox, and null from a server without it", async () => {
     const language = {

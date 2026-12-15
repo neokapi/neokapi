@@ -53,7 +53,7 @@ describe("feed card sentences", () => {
     expect(
       entrySentence(
         entry({
-          kind: "convergence_run",
+          kind: "convergence_activity",
           state: "converged",
           locales: ["nb", "de", "fr"],
           counts: { produced: 40 },
@@ -97,7 +97,7 @@ describe("feed card sentences", () => {
     const parked = (stall_reason?: string) =>
       entrySentence(
         entry({
-          kind: "convergence_run",
+          kind: "convergence_activity",
           state: "parked",
           stall_reason,
           locales: ["nb"],
@@ -136,7 +136,7 @@ describe("feed card sentences", () => {
     expect(entrySentence(own, "en")).toBe("You pushed 12 blocks to main");
     expect(entryMeta(own, "en")).toMatch(/^You/);
     const waiting = entry({
-      kind: "convergence_run",
+      kind: "convergence_activity",
       actor: { id: "u1", kind: "person", name: "Ada", viewer: true },
       state: "parked",
       counts: { produced: 0 },
@@ -212,7 +212,7 @@ describe("feed card sentences", () => {
   });
 
   it("says how many times a folded card's actor acted", () => {
-    const run = entry({ kind: "convergence_run", counts: { produced: 3 } });
+    const run = entry({ kind: "convergence_activity", counts: { produced: 3 } });
     expect(foldedSentence({ key: "k", entries: [run, run, run] }, "en")).toBe("Ada ran 3 times");
   });
 
@@ -230,7 +230,7 @@ describe("feed card sentences", () => {
 
   it("selects on the reader where English verbs agree", () => {
     const mine = entry({
-      kind: "convergence_run",
+      kind: "convergence_activity",
       actor: { id: "u1", kind: "person", name: "Ada", viewer: true },
       state: "parked",
       stall_reason: "source_not_ready",
@@ -259,16 +259,16 @@ describe("feed card sentences", () => {
 describe("feed rows", () => {
   it("names the kind and its object on the primary line", () => {
     expect(entryTitle(entry({ stream: "main" }), "en")).toBe("Push · main");
-    expect(entryTitle(entry({ kind: "convergence_run", state: "converged" }), "en")).toBe(
+    expect(entryTitle(entry({ kind: "convergence_activity", state: "converged" }), "en")).toBe(
       "Run · converged",
     );
     expect(
       entryTitle(
-        entry({ kind: "convergence_run", state: "parked", stall_reason: "quota_exceeded" }),
+        entry({ kind: "convergence_activity", state: "parked", stall_reason: "quota_exceeded" }),
         "en",
       ),
     ).toBe("Run · stopped");
-    expect(entryTitle(entry({ kind: "convergence_run", state: "parked" }), "en")).toBe(
+    expect(entryTitle(entry({ kind: "convergence_activity", state: "parked" }), "en")).toBe(
       "Run · waiting for review",
     );
     expect(entryTitle(entry({ kind: "review_summary", locales: ["fr"] }), "en")).toBe(

@@ -18,7 +18,7 @@ export function kindLabel(kind: string): string {
   switch (kind) {
     case "push":
       return t("Push", "project feed kind");
-    case "convergence_run":
+    case "convergence_activity":
       return t("Run", "project feed kind");
     case "review_summary":
       return t("Review", "project feed kind");
@@ -206,7 +206,7 @@ export function entryTitle(e: FeedEntry, locale: string): string {
     case "push":
       object = e.stream;
       break;
-    case "convergence_run":
+    case "convergence_activity":
     case "change_set":
       object = e.state ? stateLabel(e.state) : undefined;
       break;
@@ -511,7 +511,7 @@ export function entrySentence(e: FeedEntry, locale: string, actor?: ReactNode): 
   switch (e.kind) {
     case "push":
       return pushSentence(e, who);
-    case "convergence_run":
+    case "convergence_activity":
       return runSentence(e, locale, who);
     case "review_summary":
       return reviewSentence(e, locale, who);
@@ -552,7 +552,7 @@ export function foldedSentence(card: FeedCard, locale: string, actor?: ReactNode
           actor: who,
           count,
         });
-      case "convergence_run":
+      case "convergence_activity":
         return tx("{count, plural, one {{actor} ran # time} other {{actor} ran # times}}", {
           actor: who,
           count,

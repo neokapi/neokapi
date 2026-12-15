@@ -29,7 +29,7 @@ describe("feed", () => {
       [
         entry("push", new Date(2026, 10, 14, 9, 0)),
         entry("push", new Date(2026, 10, 14, 0, 5)),
-        entry("convergence_run", new Date(2026, 10, 13, 23, 55)),
+        entry("convergence_activity", new Date(2026, 10, 13, 23, 55)),
         entry("change_set", new Date(2026, 10, 10, 12, 0)),
       ],
       now,
@@ -80,7 +80,7 @@ describe("feed", () => {
   it("drops quiet runs and folds one actor's runs into one card", () => {
     const t0 = new Date(2026, 10, 14, 12, 0);
     const run = (minutesAgo: number, produced: number, state = "converged") => ({
-      ...entry("convergence_run", new Date(t0.getTime() - minutesAgo * 60_000), { produced }),
+      ...entry("convergence_activity", new Date(t0.getTime() - minutesAgo * 60_000), { produced }),
       id: `r${minutesAgo}`,
       state,
       actor: { id: "system", kind: "tool" as const, name: "convergence" },

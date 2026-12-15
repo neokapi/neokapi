@@ -308,7 +308,7 @@ export function Preview(props: PreviewProps) {
   switch (props.entry.kind) {
     case "push":
       return <PushPreview {...props} />;
-    case "convergence_run":
+    case "convergence_activity":
       return <RunPreview {...props} />;
     case "review_summary":
       return <ReviewPreview {...props} />;

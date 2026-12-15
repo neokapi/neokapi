@@ -241,7 +241,7 @@ export function FeedPreview({
           ) : null}
         </div>
       );
-    case "convergence_run": {
+    case "convergence_activity": {
       const standing = entry.standing ?? [];
       if (standing.length === 0) {
         return (

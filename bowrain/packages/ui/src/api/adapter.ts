@@ -86,6 +86,7 @@ import type {
   FeedPage,
   FeedQuery,
   ConvergenceRun,
+  ConvergenceStream,
   ConvergenceEstimate,
   LoopRollup,
   ConvergenceRunScope,
@@ -1295,6 +1296,15 @@ export interface ApiAdapter {
   listProjectFeed(workspaceSlug: string, projectId: string, query?: FeedQuery): Promise<FeedPage>;
 
   // Convergence runs (server-side `kapi up`): Bowrain AD-022
+  /**
+   * A stream's state (its owed work, languages and recent views); null from a
+   * server that predates stream state.
+   */
+  getConvergenceStream(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+  ): Promise<ConvergenceStream | null>;
   listConvergenceRuns(
     workspaceSlug: string,
     projectId: string,

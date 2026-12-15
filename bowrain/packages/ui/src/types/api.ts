@@ -1637,7 +1637,38 @@ export interface LoopRollupShip {
  */
 export interface LoopRollup {
   latest_run?: LoopRollupRun;
+  /** The state of the stream the latest run viewed. */
+  latest_stream?: ConvergenceStream & { project_name?: string };
   ship?: LoopRollupShip;
+}
+
+/** A stream's state: working, held, needs_person, behind or converged. */
+export type ConvergenceStreamState = "working" | "held" | "needs_person" | "behind" | "converged";
+
+/**
+ * A stream's state (GET /:ws/:id/convergence/streams/:stream): its owed work
+ * by state, each language's state when it last went quiet, and its views —
+ * matches `convergenceStreamView` in bowrain/server/convergence_stream_state.go.
+ */
+export interface ConvergenceStream {
+  project_id: string;
+  stream: string;
+  state: ConvergenceStreamState | (string & {});
+  /** On a held stream: ai_unavailable, needs_credits, quota_exceeded or source_not_ready. */
+  hold_reason?: string;
+  work: {
+    needs_work: number;
+    unread: number;
+    held: number;
+    held_reasons?: Record<string, number>;
+    needs_person: number;
+  };
+  /** Each language's state (passed or behind) when the stream last went quiet. */
+  languages?: { locale: string; state: string }[];
+  last_active_at?: string;
+  latest_run?: ConvergenceRun;
+  /** The stream's recent views, newest first. */
+  runs?: ConvergenceRun[];
 }
 
 /** The source-first readiness split of a convergence estimate. */
