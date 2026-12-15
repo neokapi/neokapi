@@ -67,9 +67,11 @@ func TestDogfoodRecipeResolves(t *testing.T) {
 			collection: "bowrain-app",
 			profile:    "bowrain",
 			channel:    "app",
-			source:     "bowrain/packages/app/i18n/en/app.kbf.json",
+			// The extractor mirrors the source tree under i18n/, and two
+			// catalogs can share a file name, so the target keeps the tree.
+			source:     "bowrain/packages/app/i18n/components/review/FilePreview.kbf.json",
 			wantPath:   "bowrain/packages/app/i18n/**/*.kbf.json",
-			wantTarget: "bowrain/packages/app/i18n-nb/app.kbf.json",
+			wantTarget: "bowrain/packages/app/i18n-nb/components/review/FilePreview.kbf.json",
 		},
 		{
 			collection: "bowrain-email-subjects",
