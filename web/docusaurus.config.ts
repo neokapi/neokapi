@@ -237,10 +237,12 @@ const config: Config = {
       // screen reader otherwise would be a lie.
       qps: { label: "Ṕšéüḋö Éñĝĺîšĥ", htmlLang: "en" },
       // The pseudo-ai locale, drafted by the dogfood loop through the whole AI
-      // path. Its pages are English with marks added, so htmlLang is "en".
+      // path. Its label is written the way qpa writes text, with the marks
+      // below the letter (core/pseudo's qpa style), and "(AI)" tells it apart
+      // from qps. Its pages are English with marks added, so htmlLang is "en".
       // When web/i18n/qpa/ is partial or absent, its pages fall back to the
       // English source, and link problems only warn (linkIntegrity above).
-      qpa: { label: "Pseudo (AI)", htmlLang: "en" },
+      qpa: { label: "P̣ṣẹụḍọ Ẹṇg̣ḷịṣḥ (AI)", htmlLang: "en" },
     },
   },
 
