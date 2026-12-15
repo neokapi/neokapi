@@ -457,7 +457,7 @@ export function mixLabel(group: string, count: number): string {
 
 const FEED_KINDS: Phrases = {
   push: () => t("Push"),
-  convergence_run: () => t("Run"),
+  convergence_activity: () => t("Run"),
   review_summary: () => t("Review"),
   recipe_change: () => t("Recipe"),
   context_change: () => t("Context"),

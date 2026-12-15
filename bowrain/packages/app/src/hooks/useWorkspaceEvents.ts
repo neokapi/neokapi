@@ -92,7 +92,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   }
 
   // Item add/remove → project (item list) + list aggregates + dashboard.
-  if (t.startsWith("item.")) {
+  if (t.startsWith("item.") && t !== "item.converged") {
     immediate(projectKey);
     debounced(["projects", ws], dashboardKey);
     return plan;
@@ -141,11 +141,18 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     return plan;
   }
 
-  // Convergence run lifecycle (the bus announces terminal states) → the run
-  // lists, the workspace loop rollup (the home's latest-run/ship cards), and
-  // the dashboard aggregates a completed run's translations moved. All
-  // debounced: a run burst must not refetch once per frame.
-  if (t.startsWith("convergence.")) {
+  // Convergence: a view of a stream opening or ending
+  // (convergence.stream.changed), and the state events of a stream that went
+  // quiet (work.*, item.converged, language.*, convergence.activity.summarized)
+  // → the stream's state and runs, the workspace loop rollup, and the
+  // dashboard aggregates the drafts moved. All debounced: a burst must not
+  // refetch once per event.
+  if (
+    t.startsWith("convergence.") ||
+    t.startsWith("work.") ||
+    t.startsWith("language.") ||
+    t === "item.converged"
+  ) {
     immediate(["activities", ws]);
     debounced(
       id ? ["convergenceRuns", ws, id] : ["convergenceRuns", ws],

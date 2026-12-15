@@ -112,7 +112,7 @@ export function mainCount(entry: FeedEntry): FeedCount | undefined {
   switch (entry.kind) {
     case "push":
       return pick("blocks") ?? pick("files");
-    case "convergence_run":
+    case "convergence_activity":
       return pick("produced");
     case "review_summary": {
       const n = REVIEW_COUNTS.reduce((sum, k) => sum + (c[k] ?? 0), 0);
@@ -148,7 +148,7 @@ export function countsOf(entry: FeedEntry): FeedCount[] {
  */
 export function isQuietEntry(entry: FeedEntry): boolean {
   return (
-    entry.kind === "convergence_run" &&
+    entry.kind === "convergence_activity" &&
     (entry.state === "converged" || entry.state === undefined) &&
     (entry.counts?.produced ?? 0) === 0
   );
@@ -167,7 +167,7 @@ export interface FeedCard {
 export const FOLD_WINDOW_MS = 30 * 60 * 1000;
 
 /** The kinds whose entries fold together; the others stand alone. */
-const FOLDING_KINDS = ["push", "convergence_run", "context_change", "change_set"];
+const FOLDING_KINDS = ["push", "convergence_activity", "context_change", "change_set"];
 
 function actorKey(e: FeedEntry): string {
   return `${e.actor.kind}:${e.actor.id}:${e.actor.name ?? ""}`;

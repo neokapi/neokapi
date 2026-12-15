@@ -96,6 +96,7 @@ import type {
   DeckGroup,
   DeckNote,
   FeedDecisions,
+  FeedEntry,
   FeedPage,
   FeedQuery,
   FixCandidate,
@@ -546,13 +547,26 @@ export const ROUTES = {
   pinned: (s: ProjectScope) => `/${enc(s.workspace)}/${enc(s.project)}/context/pinned`,
 };
 
+/**
+ * A feed entry in the kinds this client renders: a server that predates
+ * stream activity sends it as convergence_run.
+ */
+export function normalizeFeedEntry(e: FeedEntry): FeedEntry {
+  return e.kind === "convergence_run" ? { ...e, kind: "convergence_activity" } : e;
+}
+
 /** The query string of a feed request; `coordinate` repeats once per axis. */
 export function feedQueryString(q: FeedQuery = {}): string {
   const parts: string[] = [];
   const add = (k: string, v: string | number | undefined) => {
     if (v !== undefined && v !== "") parts.push(`${enc(k)}=${enc(String(v))}`);
   };
-  add("kind", q.kinds?.join(","));
+  // A stream's convergence activity is filtered under the kind every server
+  // knows, convergence_run; a server that knows both lists them as one.
+  add(
+    "kind",
+    q.kinds?.map((k) => (k === "convergence_activity" ? "convergence_run" : k)).join(","),
+  );
   add("locale", q.locale);
   for (const [axis, value] of Object.entries(q.coordinates ?? {}))
     add("coordinate", `${axis}:${value}`);
@@ -562,6 +576,8 @@ export function feedQueryString(q: FeedQuery = {}): string {
   add("until", q.until);
   add("cursor", q.cursor);
   add("limit", q.limit);
+  // The kinds this client knows beyond the ones every client knows.
+  add("known", "convergence_activity");
   return parts.length ? `?${parts.join("&")}` : "";
 }
 
@@ -1104,7 +1120,10 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
 
     async feed(ws, pid, q) {
       const page = await get<FeedPage>(`${ROUTES.feed(ws, pid)}${feedQueryString(q)}`);
-      return { entries: page.entries ?? [], next_cursor: page.next_cursor || undefined };
+      return {
+        entries: (page.entries ?? []).map(normalizeFeedEntry),
+        next_cursor: page.next_cursor || undefined,
+      };
     },
 
     async feedDecisions(ws, pid, entry) {

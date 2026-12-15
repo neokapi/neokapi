@@ -20,6 +20,7 @@ import type { ConvergenceRunScope } from "@neokapi/ui";
 import {
   convergenceEstimateQueryOptions,
   convergenceRunsQueryOptions,
+  convergenceStreamQueryOptions,
   projectQueryOptions,
 } from "../../queries";
 import { useConvergenceRunEvents } from "../../hooks/useConvergenceRunEvents";
@@ -51,11 +52,18 @@ export function RunsRoute() {
     }
   }, [activeWorkspace]);
 
-  const runsQuery = useQuery({
-    ...convergenceRunsQueryOptions(api, ws, projectId ?? ""),
+  // The stream's state and its views. A server that predates stream state
+  // answers null, and the page lists the project's runs instead.
+  const streamQuery = useQuery({
+    ...convergenceStreamQueryOptions(api, ws, projectId ?? "", stream),
     enabled: !!ws && !!projectId,
   });
-  const runs = runsQuery.data ?? [];
+  const streamState = streamQuery.data;
+  const runsQuery = useQuery({
+    ...convergenceRunsQueryOptions(api, ws, projectId ?? ""),
+    enabled: !!ws && !!projectId && streamQuery.isSuccess && streamState === null,
+  });
+  const runs = streamState?.runs ?? runsQuery.data ?? [];
 
   // The project's review-workflow setting gates the awaiting-review element on
   // completed runs. Governed review is opt-out: only an explicit "false" hides
@@ -179,7 +187,8 @@ export function RunsRoute() {
     <PageContainer width="wide" className="space-y-6">
       <ConvergenceRunsList
         runs={runs}
-        loading={runsQuery.isLoading}
+        stream={streamState}
+        loading={streamQuery.isLoading || (streamState === null && runsQuery.isLoading)}
         selectedRunId={selectedRunId}
         starting={startRun.isPending}
         cancelingRunId={cancelRun.isPending ? cancelRun.variables : null}

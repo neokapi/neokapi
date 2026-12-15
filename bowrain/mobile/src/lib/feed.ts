@@ -253,7 +253,7 @@ function sentenceIn(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
             { ...s, count: c.blocks },
           );
     }
-    case "convergence_run":
+    case "convergence_activity":
       return runSentence(e, s, uiLanguage);
     case "review_summary":
       return reviewSentence(e, s, uiLanguage);
@@ -618,7 +618,7 @@ export function foldedSentence(card: FeedCard, uiLanguage: string, actor?: React
           "{count, plural, one {{actor} pushed {count, number} time} other {{actor} pushed {count, number} times}}",
           { ...s, count },
         );
-      case "convergence_run":
+      case "convergence_activity":
         return tx(
           "{count, plural, one {{actor} ran {count, number} time} other {{actor} ran {count, number} times}}",
           { ...s, count },
@@ -658,7 +658,7 @@ function objectOf(e: FeedEntry, uiLanguage: string): string | undefined {
   switch (e.kind) {
     case "push":
       return e.stream;
-    case "convergence_run":
+    case "convergence_activity":
       if (e.state === "parked" && !waitsForReview(e)) return t("stopped");
       return e.state ? stateLabel(e.state) : undefined;
     case "change_set":

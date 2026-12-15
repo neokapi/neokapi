@@ -734,6 +734,8 @@ export type {
   FeedRecipeDiff,
   FeedScreen,
   ConvergenceRun,
+  ConvergenceStream,
+  ConvergenceStreamState,
   ConvergenceRunState,
   ConvergenceLocaleStanding,
   ConvergenceEstimate,

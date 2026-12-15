@@ -1690,6 +1690,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     listProjectFeed: async () => ({ entries: [] }),
 
     // --- Convergence runs (Bowrain AD-022) ------------------------------------------
+    getConvergenceStream: async () => null,
     listConvergenceRuns: async () => [],
     getConvergenceRun: async (_ws, projectId, runId) => ({
       id: runId,

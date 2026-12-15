@@ -7,7 +7,7 @@ type IconName = ComponentProps<typeof Ionicons>["name"];
 
 const KIND_ICONS: Record<string, IconName> = {
   push: "cloud-upload-outline",
-  convergence_run: "sync-outline",
+  convergence_activity: "sync-outline",
   review_summary: "checkmark-done-outline",
   recipe_change: "document-text-outline",
   context_change: "book-outline",
