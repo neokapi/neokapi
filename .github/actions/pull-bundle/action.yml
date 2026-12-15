@@ -1,0 +1,88 @@
+name: Pull the published translations
+description: >-
+  Write a site's translated files from the translations bundle Bowrain
+  published to the CDN, before the build that reads them. kapi reads the
+  stream's latest.json on the CDN, checks every object against its digest, and
+  writes each target through its format writer. It reads no database and needs
+  no sign-in. A failure at any point leaves the files as they are and warns:
+  target languages lagging behind never block a build.
+
+inputs:
+  locales:
+    description: Languages to write, comma-separated.
+    required: true
+  cdn-url:
+    description: Public base URL the bundles are published under (the repository's DOCS_CDN_URL).
+    required: true
+
+outputs:
+  level:
+    description: "which translations kapi pull wrote: bundle, last-known or source; empty when the pull did not run"
+    value: ${{ steps.pull.outputs.level }}
+
+runs:
+  using: composite
+  steps:
+    # kapi and the bowrain plugin are built from this commit, so the reader
+    # of the bundle is the one in the tree and needs no release to carry it.
+    - id: go
+      continue-on-error: true
+      uses: actions/setup-go@v7
+      with:
+        go-version: "1.27.5"
+        cache: false
+
+    # The kapi build links ICU through cgo.
+    - id: icu
+      if: steps.go.outcome == 'success' && runner.os == 'Linux'
+      continue-on-error: true
+      uses: ./.github/actions/apt-install
+      with:
+        packages: libicu-dev pkg-config
+
+    - name: Build kapi and the bowrain plugin
+      if: steps.go.outcome == 'success' && steps.icu.outcome != 'failure'
+      id: kapi
+      continue-on-error: true
+      shell: bash
+      env:
+        GOFLAGS: -trimpath
+      run: |
+        set -euo pipefail
+        make build build-bowrain-plugin
+        plugins="$RUNNER_TEMP/kapi-plugins"
+        mkdir -p "$plugins/bowrain"
+        cp bin/kapi-bowrain bowrain/plugin/cmd/kapi-bowrain/manifest.json bowrain/plugin/LICENSE "$plugins/bowrain/"
+        echo "plugins=$plugins" >> "$GITHUB_OUTPUT"
+
+    # The bundle is the project's latest publication on main. A bundle not
+    # published yet, or a CDN that cannot be reached, leaves the files the
+    # checkout holds, and the build falls back to the source language.
+    - name: Pull the bundle
+      if: steps.kapi.outcome == 'success'
+      id: pull
+      continue-on-error: true
+      shell: bash
+      env:
+        KAPI_BUNDLE_BASE: ${{ inputs.cdn-url }}
+        KAPI_PLUGINS_DIR: ${{ steps.kapi.outputs.plugins }}
+        KAPI_PLUGINS_DIR_ONLY: "1"
+        KAPI_TELEMETRY: "0"
+        LOCALES: ${{ inputs.locales }}
+      run: |
+        set -euo pipefail
+        out="$RUNNER_TEMP/kapi-pull-bundle.json"
+        bin/kapi pull --bundle latest --stream main --locale "$LOCALES" --json > "$out"
+        level="$(jq -r '.level // ""' "$out")"
+        echo "level=${level}" >> "$GITHUB_OUTPUT"
+        jq -r 'def plain: tostring | gsub("[[:cntrl:]`]"; " ") | .[0:200];
+          "## Translations from the published bundle\n\nLevel: \(.level | plain). Wrote \(.files_written // 0) file(s) for \(.locales_count // 0) language(s)."
+          + (if (.level_reason // "") != "" then " \(.level_reason | plain)" else "" end)' "$out" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$level" != "bundle" ]; then
+          echo "::warning title=No published translations::kapi pull wrote ${level:-nothing} rather than the published bundle; the target languages fall back to the source"
+        fi
+
+    - name: Warn when the pull did not finish
+      if: steps.go.outcome != 'success' || steps.kapi.outcome != 'success' || steps.pull.outcome != 'success'
+      shell: bash
+      run: echo "::warning title=No published translations::the bundle pull did not finish, so this build carries the files the checkout holds"

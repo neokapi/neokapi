@@ -349,6 +349,17 @@ jobs:
         with:
           site: web
 
+      # nb and qpa come from the translations bundle Bowrain publishes to the
+      # CDN, read without the server or its database. When no bundle is
+      # published yet, or the CDN cannot be reached, the step warns and the
+      # build carries the files the checkout holds.
+      - name: Pull the published translations
+        if: contains(steps.locales.outputs.list, 'nb') || contains(steps.locales.outputs.list, 'qpa')
+        uses: ./.github/actions/pull-bundle
+        with:
+          locales: nb,qpa
+          cdn-url: ${{ vars.DOCS_CDN_URL }}
+
       - name: Build kapi Docusaurus site
         run: vp run build
         working-directory: web

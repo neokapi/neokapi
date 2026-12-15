@@ -85,6 +85,15 @@ jobs:
         with:
           site: bowrain/web/docs
 
+      # qpa comes from the translations bundle Bowrain publishes to the CDN,
+      # read without the server or its database. When no bundle is published
+      # yet, the step warns and the build carries the files the checkout holds.
+      - name: Pull the published translations
+        uses: ./.github/actions/pull-bundle
+        with:
+          locales: qpa
+          cdn-url: ${{ vars.DOCS_CDN_URL }}
+
       - name: Build bowrain Docusaurus site
         run: vpx docusaurus build
         working-directory: bowrain/web/docs
