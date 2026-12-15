@@ -260,15 +260,6 @@ func (s *Server) subscribeConvergeOnPush() {
 			// reconciler recycles and checks it, and drafts none of it
 			// (convergence_overlay.go).
 			return s.startOnPushRun(ev, "preview")
-		case platev.EventProjectUpdated:
-			// A project.updated event that names new_locales starts a run
-			// for an on-push project. No handler publishes new_locales:
-			// a target language added through the API or a recipe arrives
-			// as recipe.changed (markAddedLanguages).
-			if ev.Data["new_locales"] == "" {
-				return nil // only a locale addition warrants a run
-			}
-			return s.startOnPushRun(ev, "push")
 		case platev.EventTermsChanged:
 			// A terms change marks the items it reaches for a recheck
 			// (convergence_context.go).
