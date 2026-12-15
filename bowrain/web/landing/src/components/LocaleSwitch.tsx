@@ -58,11 +58,11 @@ export function LocaleSwitch() {
               key={l.code}
               href={l.href}
               role="menuitem"
-              // lang tells a screen reader how to pronounce the label. qps is
-              // English text that has been mangled, so it stays "en". Claiming
+              // lang tells a screen reader how to pronounce the label. qps and
+              // qpa are English text with marks added, so they stay "en". Claiming
               // otherwise would make a screen reader attempt a language that
               // does not exist.
-              lang={l.code === "qps" ? "en" : l.code}
+              lang={l.code === "qps" || l.code === "qpa" ? "en" : l.code}
               aria-current={l.code === __LOCALE__ ? "true" : undefined}
               className={
                 "block px-3 py-1.5 text-sm transition-colors hover:bg-secondary " +
