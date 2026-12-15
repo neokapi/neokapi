@@ -9,6 +9,7 @@ import (
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/id"
@@ -145,6 +146,57 @@ func TestScope_AStaleStreamGetsAWholePass(t *testing.T) {
 	require.Equal(t, bstore.ConvergenceRunConverged, view.State)
 	assert.Equal(t, 6, view.Standing[0].Units, "the whole stream")
 	assert.Equal(t, 3, h.frenchTargets(p, "Bravo"), "b.json, which no mark named, is drafted")
+}
+
+// targetsIn counts the project's blocks on main that hold a target in the
+// language.
+func (h *outageHarness) targetsIn(projectID string, locale model.LocaleID) int {
+	h.t.Helper()
+	blocks, err := h.cs.GetBlocks(h.t.Context(), platstore.BlockQuery{ProjectID: projectID, Stream: "main"})
+	require.NoError(h.t, err)
+	n := 0
+	for _, b := range blocks {
+		if b.Block != nil && b.Block.HasTarget(locale) {
+			n++
+		}
+	}
+	return n
+}
+
+// Rows that name a language the project no longer targets choose no scope.
+// The project moves from French to German after edits marked French work on
+// both items: the next view derives the whole stream in German, and clears
+// the French rows no derive will answer.
+func TestScope_RowsOfARemovedLanguageDoNotScopeTheView(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	p := h.project("retarget")
+
+	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
+	first := h.awaitView(p)
+	require.Equal(t, bstore.ConvergenceRunConverged, first.State)
+	h.awaitSettled(p)
+
+	// Edits to the French targets mark French work on each item, as the
+	// change API does.
+	require.NoError(t, h.runs.MarkWork(ctx, p, "main", []bstore.WorkMark{
+		{Item: "a.json", Locale: "fr", Kind: bstore.WorkDraft, Read: true},
+		{Item: "b.json", Locale: "fr", Kind: bstore.WorkDraft, Read: true},
+	}))
+	proj, err := h.cs.GetProject(ctx, p)
+	require.NoError(t, err)
+	proj.TargetLanguages = []model.LocaleID{model.LocaleGerman}
+	require.NoError(t, h.cs.UpdateProject(ctx, proj))
+
+	run, opened, err := h.s.convergence.StartRun(ctx, p, "main", "cli", nil)
+	require.NoError(t, err)
+	require.True(t, opened)
+	view := h.await(run.ID)
+	require.Equal(t, bstore.ConvergenceRunConverged, view.State)
+	require.Len(t, view.Standing, 1)
+	assert.Equal(t, 6, view.Standing[0].Units, "the view derives the whole stream in German")
+	assert.Equal(t, 6, h.targetsIn(p, model.LocaleGerman), "every block is drafted in German")
+	h.awaitSettled(p) // the French rows are cleared
 }
 
 // The rows a view answers, and the owed rows it writes, from its last derive.

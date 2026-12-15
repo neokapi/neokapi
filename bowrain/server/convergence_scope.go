@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -18,6 +19,8 @@ import (
 //   - a row names every item (a forge ingest, the deploy's seed);
 //   - the stream has more rows than maxScopeRows;
 //   - the stream has no rows at all (a converge-now with nothing marked);
+//     a row that names a language the project no longer targets does not
+//     count, and the view clears it;
 //   - no view of the stream has derived the whole of it for fullPassEvery.
 //     This is the slow safety net for work no mark names: a lost mark, or a
 //     change that marks nothing.
@@ -55,6 +58,10 @@ type viewWork struct {
 	// rows are the needs-work rows the view has read, at the generation
 	// read last.
 	rows map[workKey]bstore.WorkRow
+	// retired are the rows the view has read that name a language the
+	// project no longer targets. No derive answers them, so they choose no
+	// scope, and the view clears them when it ends.
+	retired map[workKey]bstore.WorkRow
 	// settled are the items the view has settled the source of; settledAll
 	// says it settled the whole stream.
 	settled    map[string]bool
@@ -99,7 +106,8 @@ func viewWorkFrom(ctx context.Context) *viewWork {
 func (o *convergenceOrchestrator) newViewWork(ctx context.Context, projectID, stream string) *viewWork {
 	vw := &viewWork{
 		o: o, projectID: projectID, stream: runStream(stream),
-		rows: map[workKey]bstore.WorkRow{}, settled: map[string]bool{},
+		rows: map[workKey]bstore.WorkRow{}, retired: map[workKey]bstore.WorkRow{},
+		settled: map[string]bool{},
 	}
 	runs := o.server.ConvergenceRunStore
 	if runs == nil {
@@ -133,16 +141,22 @@ func (vw *viewWork) read(ctx context.Context) (items []string, all bool) {
 				"project", vw.projectID, "stream", vw.stream, "error", err)
 		}
 	}
+	targets := vw.targetLanguages(ctx)
 	vw.mu.Lock()
 	defer vw.mu.Unlock()
-	if err != nil || more || (len(rows) == 0 && len(vw.rows) == 0) {
-		vw.full = true
-	}
 	for _, r := range rows {
-		vw.rows[workKey{r.Item, r.Locale}] = r
+		k := workKey{r.Item, r.Locale}
+		if r.Locale != "" && targets != nil && !targets[r.Locale] {
+			vw.retired[k] = r
+			continue
+		}
+		vw.rows[k] = r
 		if r.Item == "" {
 			vw.full = true
 		}
+	}
+	if err != nil || more || len(vw.rows) == 0 {
+		vw.full = true
 	}
 	if vw.full {
 		if vw.settledAll {
@@ -159,6 +173,31 @@ func (vw *viewWork) read(ctx context.Context) (items []string, all bool) {
 	}
 	slices.Sort(items)
 	return items, false
+}
+
+// targetLanguages returns the project's target languages, or nil when the
+// project cannot be read or targets none: every row then counts. A project
+// with no target language is a configuration hold (errStallNoTargetLocales),
+// not a project whose every language was removed, so its work stays.
+func (vw *viewWork) targetLanguages(ctx context.Context) map[string]bool {
+	cs := vw.o.server.ContentStore
+	if cs == nil {
+		return nil
+	}
+	proj, err := cs.GetProject(ctx, vw.projectID)
+	if err != nil || proj == nil {
+		slog.WarnContext(ctx, "convergence: reading the project's target languages failed; every needs-work row counts",
+			"project", vw.projectID, "error", err)
+		return nil
+	}
+	if len(proj.TargetLanguages) == 0 {
+		return nil
+	}
+	targets := make(map[string]bool, len(proj.TargetLanguages))
+	for _, l := range proj.TargetLanguages {
+		targets[string(l)] = true
+	}
+	return targets
 }
 
 // whole reports whether the view derives the whole stream.
@@ -241,7 +280,8 @@ func (vw *viewWork) derivedAs(full bool, locales []string, allLocales bool, owed
 }
 
 // finish settles the needs-work set when the view ends: it deletes the rows
-// the last derive found current, writes a read row for each item and language
+// that name a language the project no longer targets and the rows the last
+// derive found current, writes a read row for each item and language
 // a whole-stream derive found owed, and records a whole-stream derive's time.
 // It returns the rows it deleted.
 func (vw *viewWork) finish(ctx context.Context) []bstore.WorkRow {
@@ -249,6 +289,14 @@ func (vw *viewWork) finish(ctx context.Context) []bstore.WorkRow {
 	if runs == nil {
 		return nil
 	}
+	vw.mu.Lock()
+	retired := slices.Collect(maps.Values(vw.retired))
+	vw.mu.Unlock()
+	if _, err := runs.ClearWork(ctx, vw.projectID, vw.stream, retired); err != nil {
+		slog.WarnContext(ctx, "convergence: clearing the work of languages the project no longer targets failed",
+			"project", vw.projectID, "stream", vw.stream, "error", err)
+	}
+
 	vw.mu.Lock()
 	if !vw.derived {
 		vw.mu.Unlock()
