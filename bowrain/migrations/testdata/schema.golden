@@ -462,6 +462,7 @@ convergence_runs.standing text NOT NULL DEFAULT '{}'::text
 convergence_runs.state text NOT NULL DEFAULT 'running'::text
 convergence_runs.stream text NOT NULL DEFAULT ''::text
 convergence_runs.trigger text NOT NULL DEFAULT 'manual'::text
+convergence_streams.covered_languages text NOT NULL DEFAULT ''::text
 convergence_streams.full_pass_at text NOT NULL DEFAULT ''::text
 convergence_streams.languages text NOT NULL DEFAULT ''::text
 convergence_streams.last_active_at text NOT NULL DEFAULT ''::text

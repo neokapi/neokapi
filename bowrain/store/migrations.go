@@ -2807,4 +2807,15 @@ var Migrations = []storage.Migration{
 			ALTER TABLE convergence_streams ADD COLUMN IF NOT EXISTS languages TEXT NOT NULL DEFAULT '';
 		`,
 	},
+	{
+		Version:     93,
+		Description: "convergence stream covered languages",
+		SQL: `
+			-- The target languages a whole-stream derive of the stream has
+			-- answered for, as a JSON array (#4503). A target language
+			-- outside it has never been derived: it reads behind, never
+			-- passed, and the stream's next view derives the whole stream.
+			ALTER TABLE convergence_streams ADD COLUMN IF NOT EXISTS covered_languages TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }
