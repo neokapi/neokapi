@@ -30,8 +30,12 @@ var (
 	ErrHostCallLimit = errors.New("function: host call limit reached")
 	// ErrCallTooLarge: one host call exceeded Limits.MaxCallBytes.
 	ErrCallTooLarge = errors.New("function: host call too large")
-	// ErrBlobLimit: the guest wrote more than Limits.MaxBlobBytes.
-	ErrBlobLimit = errors.New("function: blob write limit reached")
+	// ErrBlobLimit: the guest wrote more than Limits.MaxBlobBytes, or created or
+	// emitted more than Limits.MaxBlobs blobs.
+	ErrBlobLimit = errors.New("function: blob limit reached")
+	// ErrFindingLimit: the guest emitted more than Limits.MaxFindings findings
+	// or Limits.MaxFindingBytes of them.
+	ErrFindingLimit = errors.New("function: finding limit reached")
 	// ErrABI: the guest broke the ABI, by the shape of a call or by what it
 	// named in one.
 	ErrABI = errors.New("function: ABI violation")
@@ -53,6 +57,14 @@ type Limits struct {
 	ChunkBytes int
 	// MaxBlobBytes caps the bytes the guest may write to blobs. Default 64 MiB.
 	MaxBlobBytes int64
+	// MaxBlobs caps the blobs the guest may create, and the names it may emit
+	// blobs under. Default 64.
+	MaxBlobs int
+	// MaxFindings caps the findings one invocation may emit. Default 10,000.
+	MaxFindings int
+	// MaxFindingBytes caps the encoded size of all the findings one invocation
+	// emits. Default 16 MiB.
+	MaxFindingBytes int
 }
 
 // WithDefaults returns l with each zero field set to its default.
@@ -74,6 +86,15 @@ func (l Limits) WithDefaults() Limits {
 	}
 	if l.MaxBlobBytes == 0 {
 		l.MaxBlobBytes = 64 << 20
+	}
+	if l.MaxBlobs == 0 {
+		l.MaxBlobs = 64
+	}
+	if l.MaxFindings == 0 {
+		l.MaxFindings = 10_000
+	}
+	if l.MaxFindingBytes == 0 {
+		l.MaxFindingBytes = 16 << 20
 	}
 	return l
 }
@@ -130,6 +151,9 @@ type Session struct {
 	readable  map[string]bool // handles the guest may read: inputs and closed blobs
 	writable  map[string]bool // handles the guest created and has not closed
 	written   int64
+	created   int // blobs the guest created
+	findings  int // findings emitted
+	findingsB int // encoded bytes of the findings emitted
 
 	// Output is the response the guest ended with; nil until SetOutput.
 	Output *functionv1.InvokeResponse
@@ -296,6 +320,16 @@ func (s *Session) emitFindings(findings []*functionv1.Finding) (*functionv1.Host
 		}
 		if f.GetLocale() != "" && f.GetLocale() != check.GetTargetLocale() {
 			return nil, fmt.Errorf("%w: a finding names locale %q, which is not under check", ErrABI, f.GetLocale())
+		}
+		// The caps count the whole invocation, so a sink that keeps what it
+		// receives holds at most MaxFindings findings of MaxFindingBytes.
+		s.findings++
+		s.findingsB += proto.Size(f)
+		if s.findings > s.limits.MaxFindings {
+			return nil, fmt.Errorf("%w: more than %d findings", ErrFindingLimit, s.limits.MaxFindings)
+		}
+		if s.findingsB > s.limits.MaxFindingBytes {
+			return nil, fmt.Errorf("%w: more than %d bytes of findings", ErrFindingLimit, s.limits.MaxFindingBytes)
 		}
 	}
 	if s.cfg.OnFindings != nil && len(findings) > 0 {

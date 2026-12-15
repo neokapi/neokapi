@@ -66,6 +66,28 @@ func check(ctx *sdk.Context, req *sdk.CheckRequest) error {
 			// Flush now, before the next batch is fetched.
 			return nil
 		}
+	case "findingflood", "findingfat":
+		// Reports on the first block without end.
+		msg := "x"
+		if ctx.Config["mode"] == "findingfat" {
+			msg = strings.Repeat("x", 4<<10)
+		}
+		for b, err := range req.Blocks() {
+			if err != nil {
+				return err
+			}
+			for {
+				if err := ctx.Report(&functionv1.Finding{BlockId: b.GetId(), Message: msg}); err != nil {
+					return err
+				}
+			}
+		}
+	case "blobmany":
+		for {
+			if _, err := ctx.CreateBlob("text/plain"); err != nil {
+				return err
+			}
+		}
 	case "echo":
 		return report(ctx, req, func(b *contentv1.ContentBlock) *functionv1.Finding {
 			return &functionv1.Finding{BlockId: b.GetId(), Message: b.GetName()}

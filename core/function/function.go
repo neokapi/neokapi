@@ -90,6 +90,7 @@ var (
 	ErrHostCallLimit = protocol.ErrHostCallLimit
 	ErrCallTooLarge  = protocol.ErrCallTooLarge
 	ErrBlobLimit     = protocol.ErrBlobLimit
+	ErrFindingLimit  = protocol.ErrFindingLimit
 	ErrABI           = protocol.ErrABI
 )
 

@@ -179,6 +179,10 @@ func (s *Session) blobCreate(ctx context.Context, c *functionv1.BlobCreate) (*fu
 	if s.cfg.Blobs == nil {
 		return refuse("this host holds no blobs"), nil
 	}
+	s.created++
+	if s.created > s.limits.MaxBlobs {
+		return nil, fmt.Errorf("%w: more than %d blobs created", ErrBlobLimit, s.limits.MaxBlobs)
+	}
 	h, err := s.cfg.Blobs.Create(ctx, c.GetMediaType())
 	if err != nil {
 		return nil, fmt.Errorf("function: create blob: %w", err)
@@ -224,6 +228,9 @@ func (s *Session) emitBlob(ctx context.Context, e *functionv1.EmitBlob) (*functi
 	b, err := s.cfg.Blobs.Stat(ctx, e.GetHandle())
 	if err != nil {
 		return nil, fmt.Errorf("function: emit blob: %w", err)
+	}
+	if _, seen := s.Emitted[e.GetName()]; !seen && len(s.Emitted) >= s.limits.MaxBlobs {
+		return nil, fmt.Errorf("%w: more than %d blobs emitted", ErrBlobLimit, s.limits.MaxBlobs)
 	}
 	s.Emitted[e.GetName()] = b
 	return &functionv1.HostReply{}, nil

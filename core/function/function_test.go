@@ -200,6 +200,9 @@ func TestLimitsAndFailures(t *testing.T) {
 		{mode: "big", limits: Limits{Session: protocol.Limits{MaxCallBytes: 256 << 10}}, want: ErrCallTooLarge},
 		{mode: "logflood", limits: Limits{Session: protocol.Limits{MaxHostCalls: 1000}}, want: ErrHostCallLimit},
 		{mode: "blobflood", limits: Limits{Session: protocol.Limits{MaxBlobBytes: 1 << 20}}, want: ErrBlobLimit},
+		{mode: "findingflood", limits: Limits{Session: protocol.Limits{MaxFindings: 1000}}, want: ErrFindingLimit},
+		{mode: "findingfat", limits: Limits{Session: protocol.Limits{MaxFindingBytes: 1 << 20}}, want: ErrFindingLimit},
+		{mode: "blobmany", want: ErrBlobLimit},
 		{mode: "exit", want: ErrTrap},
 		{mode: "panic", want: ErrFunction},
 		{mode: "error", want: ErrFunction},
@@ -211,12 +214,15 @@ func TestLimitsAndFailures(t *testing.T) {
 			t.Parallel()
 			mod := compile(t, tc.limits, hostileModule)
 			start := time.Now()
-			_, inv, err := mod.Check(context.Background(), CheckCall{
+			found, inv, err := mod.Check(context.Background(), CheckCall{
 				Config: map[string]string{"mode": tc.mode},
 				Blocks: two(),
 				Blobs:  protocol.NewMemoryBlobs(),
 			})
 			require.ErrorIs(t, err, tc.want, "log:\n%s", logOf(inv))
+			if tc.limits.Session.MaxFindings > 0 {
+				assert.LessOrEqual(t, len(found), tc.limits.Session.MaxFindings, "the host kept no more findings than the cap")
+			}
 			if tc.logHas != "" {
 				assert.Contains(t, logOf(inv), tc.logHas)
 			}

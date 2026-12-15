@@ -171,3 +171,58 @@ func TestCallLimits(t *testing.T) {
 	_, err = do(t, s, &functionv1.HostCall{Call: &functionv1.HostCall_GetInput{GetInput: &functionv1.GetInput{}}})
 	require.ErrorIs(t, err, ErrHostCallLimit)
 }
+
+func TestFindingLimitsCountTheWholeInvocation(t *testing.T) {
+	ctx := context.Background()
+	emit := func(s *Session, n int, msg string) error {
+		fs := make([]*functionv1.Finding, n)
+		for i := range fs {
+			fs[i] = &functionv1.Finding{BlockId: "b0", Message: msg}
+		}
+		_, err := do(t, s, &functionv1.HostCall{Call: &functionv1.HostCall_EmitFindings{EmitFindings: &functionv1.EmitFindings{Findings: fs}}})
+		return err
+	}
+	t.Run("count", func(t *testing.T) {
+		kept := 0
+		s, err := New(ctx, Config{
+			Limits:     Limits{MaxFindings: 5},
+			Request:    checkRequest(nil),
+			Blocks:     Slice(blocks(1, 1)),
+			OnFindings: func(f []*functionv1.Finding) error { kept += len(f); return nil },
+		})
+		require.NoError(t, err)
+		require.NoError(t, emit(s, 3, "x"))
+		require.ErrorIs(t, emit(s, 3, "x"), ErrFindingLimit, "six findings over two calls")
+		assert.Equal(t, 3, kept, "the batch that crossed the cap reached no sink")
+	})
+	t.Run("bytes", func(t *testing.T) {
+		s, err := New(ctx, Config{Limits: Limits{MaxFindingBytes: 1000}, Request: checkRequest(nil), Blocks: Slice(blocks(1, 1))})
+		require.NoError(t, err)
+		require.NoError(t, emit(s, 1, strings.Repeat("x", 600)))
+		require.ErrorIs(t, emit(s, 1, strings.Repeat("x", 600)), ErrFindingLimit)
+	})
+}
+
+func TestBlobCountLimit(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryBlobs()
+	in := store.Put("text/plain", []byte("x"))
+	s, err := New(ctx, Config{Limits: Limits{MaxBlobs: 2}, Request: checkRequest(map[string]*functionv1.Blob{"in": in}), Blobs: store})
+	require.NoError(t, err)
+	create := func() error {
+		_, err := do(t, s, &functionv1.HostCall{Call: &functionv1.HostCall_BlobCreate{BlobCreate: &functionv1.BlobCreate{}}})
+		return err
+	}
+	require.NoError(t, create())
+	require.NoError(t, create())
+	require.ErrorIs(t, create(), ErrBlobLimit)
+
+	emit := func(name string) error {
+		_, err := do(t, s, &functionv1.HostCall{Call: &functionv1.HostCall_EmitBlob{EmitBlob: &functionv1.EmitBlob{Name: name, Handle: in.GetHandle()}}})
+		return err
+	}
+	require.NoError(t, emit("a"))
+	require.NoError(t, emit("b"))
+	require.NoError(t, emit("a"), "a name already emitted is replaced, not added")
+	require.ErrorIs(t, emit("c"), ErrBlobLimit)
+}

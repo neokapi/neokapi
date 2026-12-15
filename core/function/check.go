@@ -29,7 +29,9 @@ type CheckCall struct {
 	Inputs map[string]*functionv1.Blob
 	Blobs  protocol.BlobStore
 	// OnFinding receives each finding as the function emits it. When nil,
-	// Check collects the findings and returns them.
+	// Check collects the findings and returns them. Either way the session
+	// caps the findings of one invocation (protocol.Limits.MaxFindings and
+	// MaxFindingBytes), so what a function emits cannot outgrow the host.
 	OnFinding func(BlockFinding) error
 }
 
