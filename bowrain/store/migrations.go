@@ -2873,4 +2873,35 @@ var Migrations = []storage.Migration{
 				ON connector_deliveries (workspace_id, connector_id) WHERE state = 'running';
 		`,
 	},
+	{
+		Version:     97,
+		Description: "overlay pending carries",
+		SQL: `
+			-- A reviewer's decision in a merged pull request's overlay on
+			-- content main does not hold yet, kept until main's push brings
+			-- the content and main takes the decision, or until it expires
+			-- (#4487). held_at is the database's clock, which the expiry
+			-- compares against. claimed_until is set while a pass judges the
+			-- record, so two passes never judge it at once; a record held
+			-- again has a new held_at and no claim.
+			CREATE TABLE IF NOT EXISTS overlay_pending_carries (
+				project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				item_name       TEXT NOT NULL,
+				unit            TEXT NOT NULL,
+				variant         TEXT NOT NULL,
+				overlay         TEXT NOT NULL DEFAULT '',
+				revision        TEXT NOT NULL DEFAULT '',
+				source_revision TEXT NOT NULL DEFAULT '',
+				review_state    TEXT NOT NULL DEFAULT '',
+				status          TEXT NOT NULL DEFAULT '',
+				note            TEXT NOT NULL DEFAULT '',
+				reviewed_by     TEXT NOT NULL,
+				reviewed_at     TIMESTAMPTZ NOT NULL,
+				held_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+				claimed_until   TIMESTAMPTZ,
+				PRIMARY KEY (project_id, item_name, unit, variant)
+			);
+			CREATE INDEX IF NOT EXISTS idx_overlay_pending_carries_held ON overlay_pending_carries (held_at);
+		`,
+	},
 }

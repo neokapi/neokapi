@@ -105,6 +105,14 @@ and `source.preview.pushed` also carries the overlay's origin as
 no activity-feed entry and notifies no one, because an overlay is shown where
 it came from. No `quality.gate.*` event is published for an overlay.
 
+When a pull request merges into the tracked branch, a reviewer's decisions on
+recycled translations in its overlay become decisions on main, attributed to
+the reviewer. A decision on content main does not hold yet, such as a string
+in a file the pull request added, waits until main's next push brings the
+content and content memory recycles the same translation there. Main then
+takes it through the same checks as a decision made on main. A decision main
+has not taken after 14 days is dropped.
+
 ## EventEmittingStore {#eventemittingstore}
 
 The `EventEmittingStore` decorator wraps a `ContentStore` and emits events on all mutations:

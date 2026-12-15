@@ -353,6 +353,9 @@ type Server struct {
 	// overlaySweeper deletes overlays no preview has touched for
 	// store.OverlayIdleAfter (#4487). Nil when the store keeps no overlays.
 	overlaySweeper *jobs.OverlayIdleSweeper
+	// pendingCarryStop stops the pending carry sweep
+	// (overlay_pending_carry.go).
+	pendingCarryStop chan struct{}
 
 	// stepCompletionTracker monitors async automation steps. Nil when not configured.
 	stepCompletionTracker *event.StepCompletionTracker
@@ -861,6 +864,7 @@ func NewServer(cfg Config) *Server {
 	if overlays, ok := store.Overlays(s.ContentStore); ok {
 		s.overlaySweeper = jobs.NewOverlayIdleSweeper(jobs.OverlaySweepConfig{List: overlays, Delete: s.ContentStore})
 	}
+	s.startPendingCarrySweep()
 
 	// Wire up activity recorder (Bowrain AD-014).
 	if s.ActivityStore != nil {
@@ -1043,6 +1047,7 @@ func NewServer(cfg Config) *Server {
 	// The stream activity events create review tasks and announce ship
 	// gates (convergence_consumers.go).
 	s.subscribeConvergenceConsumers()
+	s.subscribePendingCarries()
 	// The review plan and the review inbox read a snapshot of each
 	// project's counts, recomputed in the background after changes.
 	s.startPlanSnapshots(defaultPlanSnapshotConfig)
@@ -2409,6 +2414,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.overlaySweeper != nil {
 		s.overlaySweeper.Close()
+	}
+	if s.pendingCarryStop != nil {
+		close(s.pendingCarryStop)
 	}
 	if s.progressTracker != nil {
 		s.progressTracker.Close()
