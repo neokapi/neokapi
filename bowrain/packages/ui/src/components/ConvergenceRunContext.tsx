@@ -408,7 +408,7 @@ function BannerAlert({
   variant,
   title,
   body,
-  action,
+  action: single,
   actions,
 }: {
   variant: BannerVariant;
@@ -417,7 +417,7 @@ function BannerAlert({
   action?: BannerAction;
   actions?: (BannerAction | undefined)[];
 }) {
-  const shown = [action, ...(actions ?? [])].filter((a): a is BannerAction => !!a);
+  const shown = [single, ...(actions ?? [])].filter((a): a is BannerAction => !!a);
   return (
     <Alert className={cn(bannerClass[variant])}>
       <div className="flex items-start justify-between gap-4">
@@ -427,15 +427,15 @@ function BannerAlert({
         </div>
         {shown.length > 0 && (
           <div className="flex shrink-0 gap-2">
-            {shown.map((a) => (
+            {shown.map((action) => (
               <Button
-                key={a.label}
+                key={action.label}
                 size="sm"
                 variant={variant === "destructive" ? "default" : "outline"}
-                disabled={a.disabled}
-                onClick={a.onClick}
+                disabled={action.disabled}
+                onClick={action.onClick}
               >
-                {a.label}
+                {action.label}
               </Button>
             ))}
           </div>
