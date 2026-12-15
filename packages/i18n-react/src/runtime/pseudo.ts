@@ -26,7 +26,6 @@
 import { setStringTransform, type StringTransformContext } from "./index.js";
 import { protectionMask } from "./markers.js";
 import {
-  AUTO_EXPANSION,
   MARKUP_PATTERN,
   PAD_CHAR,
   PRINTF_PATTERN,
@@ -41,8 +40,8 @@ export type AlphabetName = "accented" | "wobbly" | "none";
 export interface PseudoConfig {
   /**
    * The pseudo locale to draw: `"qps"` (accents above the letter, `▒`
-   * markers, no expansion) or `"qpa"` (accents below the letter, `⟦ ⟧`
-   * markers, 30% expansion on short strings falling to 15% on long ones).
+   * markers) or `"qpa"` (accents below the letter, no markers). Neither
+   * expands unless `expansion` is set.
    * Default `"qps"`. The style sets the defaults of every other field.
    */
   style?: PseudoStyle;
@@ -52,7 +51,7 @@ export interface PseudoConfig {
   suffix?: string;
   /**
    * Extra expansion relative to the text length, 0..100. 0 = off. Default:
-   * the style's own (0 for `qps`, the falling rule for `qpa`).
+   * 0 for both styles.
    *
    * Without `expansionChar`, the padding is a space and a run of `~` at the
    * end of the text, inside the markers, exactly as the catalog tool writes
@@ -344,19 +343,10 @@ export function visibleLength(text: string): number {
   return n;
 }
 
-/** The falling expansion rule of `qpa`, as a percentage of `n` characters. */
-export function autoExpansionPercent(n: number): number {
-  const { short, long, shortRunes, longRunes } = AUTO_EXPANSION;
-  if (n <= shortRunes) return short;
-  if (n >= longRunes) return long;
-  return short - Math.trunc(((short - long) * (n - shortRunes)) / (longRunes - shortRunes));
-}
-
 /** Tail padding for `n` visible characters: a space and the pad run, or "". */
-export function pseudoPadding(n: number, percent: number | "auto"): string {
-  const pct = percent === "auto" ? autoExpansionPercent(n) : percent;
-  if (pct <= 0 || n <= 0) return "";
-  const k = Math.trunc((n * pct) / 100);
+export function pseudoPadding(n: number, percent: number): string {
+  if (percent <= 0 || n <= 0) return "";
+  const k = Math.trunc((n * percent) / 100);
   return k > 0 ? " " + PAD_CHAR.repeat(k) : "";
 }
 

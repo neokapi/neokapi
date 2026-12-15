@@ -9,8 +9,8 @@ export interface PseudoStyleTable {
   readonly table: Readonly<Record<string, string>>;
   readonly prefix: string;
   readonly suffix: string;
-  /** Default expansion: a percentage, or "auto" for the falling rule. */
-  readonly expansion: number | "auto";
+  /** Default expansion, as a percentage of the text's length. */
+  readonly expansion: number;
 }
 
 export const PSEUDO_STYLES: Readonly<Record<PseudoStyle, PseudoStyleTable>> = {
@@ -128,14 +128,11 @@ export const PSEUDO_STYLES: Readonly<Record<PseudoStyle, PseudoStyleTable>> = {
       y: "\u1ef5",
       z: "\u1e93",
     },
-    prefix: "\u27e6 ",
-    suffix: " \u27e7",
-    expansion: "auto",
+    prefix: "",
+    suffix: "",
+    expansion: 0,
   },
 };
-
-/** The falling expansion rule: `short`% up to `shortRunes` characters, `long`% from `longRunes`, linear between. */
-export const AUTO_EXPANSION = { short: 30, long: 15, shortRunes: 20, longRunes: 100 } as const;
 
 export const PAD_CHAR = "~";
 

@@ -27,16 +27,12 @@ func TypeScriptTables() string {
 	b.WriteString("  readonly table: Readonly<Record<string, string>>;\n")
 	b.WriteString("  readonly prefix: string;\n")
 	b.WriteString("  readonly suffix: string;\n")
-	b.WriteString("  /** Default expansion: a percentage, or \"auto\" for the falling rule. */\n")
-	b.WriteString("  readonly expansion: number | \"auto\";\n")
+	b.WriteString("  /** Default expansion, as a percentage of the text's length. */\n")
+	b.WriteString("  readonly expansion: number;\n")
 	b.WriteString("}\n\n")
 	b.WriteString("export const PSEUDO_STYLES: Readonly<Record<PseudoStyle, PseudoStyleTable>> = {\n")
 	for _, s := range []Style{Above, Below} {
 		o := DefaultOptions(s)
-		expansion := "0"
-		if o.ExpansionPercent == AutoExpansion {
-			expansion = `"auto"`
-		}
 		fmt.Fprintf(&b, "  %s: {\n    table: {\n", s)
 		tbl := table(s)
 		keys := make([]rune, 0, len(tbl))
@@ -47,13 +43,10 @@ func TypeScriptTables() string {
 		for _, k := range keys {
 			fmt.Fprintf(&b, "      %s: %s,\n", string(k), tsString(tbl[k]))
 		}
-		fmt.Fprintf(&b, "    },\n    prefix: %s,\n    suffix: %s,\n    expansion: %s,\n  },\n",
-			tsString(o.Prefix), tsString(o.Suffix), expansion)
+		fmt.Fprintf(&b, "    },\n    prefix: %s,\n    suffix: %s,\n    expansion: %d,\n  },\n",
+			tsString(o.Prefix), tsString(o.Suffix), o.ExpansionPercent)
 	}
 	b.WriteString("};\n\n")
-	b.WriteString("/** The falling expansion rule: `short`% up to `shortRunes` characters, `long`% from `longRunes`, linear between. */\n")
-	fmt.Fprintf(&b, "export const AUTO_EXPANSION = { short: %d, long: %d, shortRunes: %d, longRunes: %d } as const;\n\n",
-		AutoExpansionShort, AutoExpansionLong, AutoExpansionShortRunes, AutoExpansionLongRunes)
 	fmt.Fprintf(&b, "export const PAD_CHAR = %s;\n\n", tsString(string(PadRune)))
 	b.WriteString("/** A printf conversion that passes through unaccented. */\n")
 	fmt.Fprintf(&b, "export const PRINTF_PATTERN = %s;\n\n", tsString(PrintfPattern))

@@ -556,7 +556,7 @@
                 "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
               },
               "provider": {
-                "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi"
+                "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi"
               }
             },
             "long": "Draft one block again into one language, with what governs it now and\nits prior version in the prompt. Reviewers' notes on earlier drafts go in\ntoo.\n\nThe draft is made by the project's own flow, in one pass over the block's\nfile: the content memory and the drafts kapi keeps do not answer it, and no\nother block of the file is sent to a provider. It lands where kapi up puts a\ndraft, waiting for review, and the edit is recorded with the origin\nflow:redraft.\n\nName the block by a decision, as kapi context neighbours lists it, which\nnames the language too, or by its content key with --locale. --file picks\nthe file when two files hold the same content key.",
@@ -1324,7 +1324,7 @@
                 "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
               },
               "provider": {
-                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))"
+                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))"
               },
               "source-lang": {
                 "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
@@ -1556,7 +1556,7 @@
                 "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
               },
               "provider": {
-                "usage": "Multimodal AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))"
+                "usage": "Multimodal AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))"
               },
               "source-lang": {
                 "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
@@ -1858,7 +1858,7 @@
                 "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
               },
               "provider": {
-                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))"
+                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))"
               },
               "required-chars": {
                 "usage": "Characters that must appear in target if present in source (e.g. punctuation)"
@@ -2177,7 +2177,7 @@
                 "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
               },
               "provider": {
-                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))"
+                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))"
               },
               "source-lang": {
                 "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
@@ -2575,7 +2575,7 @@
                 "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
               },
               "provider": {
-                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))"
+                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))"
               },
               "source-lang": {
                 "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
@@ -2662,7 +2662,7 @@
                 "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
               },
               "provider": {
-                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))"
+                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))"
               },
               "reuse": {
                 "usage": "Offer a block's previously approved translation to the model as reference (prior, none)"
@@ -2849,7 +2849,7 @@
                 "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
               },
               "provider": {
-                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))"
+                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))"
               },
               "source-lang": {
                 "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
@@ -2920,7 +2920,7 @@
                 "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
               },
               "provider": {
-                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))"
+                "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))"
               },
               "source-lang": {
                 "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
@@ -4006,7 +4006,7 @@
               "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
             },
             "provider": {
-              "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi"
+              "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi"
             },
             "source-lang": {
               "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
@@ -4233,7 +4233,7 @@
               "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
             },
             "provider": {
-              "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi"
+              "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi"
             },
             "source-lang": {
               "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
@@ -4789,7 +4789,7 @@
               "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
             },
             "provider": {
-              "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi"
+              "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi"
             },
             "source-lang": {
               "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
@@ -4949,7 +4949,7 @@
               "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
             },
             "provider": {
-              "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi"
+              "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi"
             },
             "recycle-only": {
               "usage": "fill only the targets the content memory answers exactly, in one pass, with no provider calls"

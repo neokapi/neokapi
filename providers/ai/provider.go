@@ -314,6 +314,10 @@ const (
 	// (not real-model) output. Used by the browser playground so AI commands
 	// run with no API keys. See demo.go.
 	Demo ProviderID = "demo"
+	// PseudoAI answers like a hosted model, with its latency, token usage and
+	// failures, and returns qpa pseudo-translations. It exercises the whole AI
+	// path at no cost. See pseudoai.go.
+	PseudoAI ProviderID = "pseudo-ai"
 )
 
 // IsLocalProvider reports whether a registered provider keeps content on the
@@ -424,6 +428,8 @@ func init() {
 		func(cfg Config) LLMProvider { return NewOllamaProvider(cfg) })
 	RegisterProvider(ProviderInfo{Name: Demo, Label: "Demo (illustrative)", Local: true},
 		func(cfg Config) LLMProvider { return NewDemoProvider(cfg) })
+	RegisterProvider(ProviderInfo{Name: PseudoAI, Label: "Pseudo AI (simulated)", Local: true, DefaultModel: PseudoAIModelName},
+		func(cfg Config) LLMProvider { return NewPseudoAIProvider(cfg) })
 }
 
 // ProviderForModel infers the provider that serves a given model name, by

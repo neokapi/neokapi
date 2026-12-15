@@ -10,10 +10,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// AutoExpansion asks for the expansion rule of the Below style
-// (AutoExpansionPercent) instead of a fixed percentage.
-const AutoExpansion = -1
-
 // Options configures one transform.
 type Options struct {
 	// Style selects the accent table.
@@ -24,23 +20,18 @@ type Options struct {
 	Prefix string
 	Suffix string
 	// ExpansionPercent pads the text by this share of its length. Zero adds
-	// no padding; AutoExpansion uses AutoExpansionPercent.
+	// no padding.
 	ExpansionPercent int
 	// DoNotTranslate lists strings that pass through unchanged wherever they
 	// occur as whole words, matched without regard to case.
 	DoNotTranslate []string
 }
 
-// DefaultOptions returns the markers and expansion a style uses by default:
-// ▒ markers and no padding for Above, ⟦ ⟧ markers and the falling expansion
-// for Below.
+// DefaultOptions returns the markers a style uses by default: ▒ for Above,
+// none for Below. Neither pads unless the caller sets ExpansionPercent.
 func DefaultOptions(s Style) Options {
 	prefix, suffix := Wrap(s)
-	o := Options{Style: s, Prefix: prefix, Suffix: suffix}
-	if s == Below {
-		o.ExpansionPercent = AutoExpansion
-	}
-	return o
+	return Options{Style: s, Prefix: prefix, Suffix: suffix}
 }
 
 // Text transforms one string: accents, padding and markers. Arguments, printf
@@ -133,9 +124,6 @@ func Runs(runs []model.Run, o Options) []model.Run {
 // Padding returns the expansion padding for a text of n visible characters: a
 // space and one PadRune per percent share, or "" when there is none.
 func Padding(n, percent int) string {
-	if percent == AutoExpansion {
-		percent = AutoExpansionPercent(n)
-	}
 	if percent <= 0 || n <= 0 {
 		return ""
 	}

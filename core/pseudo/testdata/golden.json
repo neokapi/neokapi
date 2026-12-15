@@ -11,7 +11,7 @@
       "name": "plain sentence",
       "style": "qpa",
       "input": "Save changes",
-      "want": "⟦ Ṣạṿẹ çḥạṇg̣ẹṣ ~~~ ⟧"
+      "want": "Ṣạṿẹ çḥạṇg̣ẹṣ"
     },
     {
       "name": "every lowercase letter",
@@ -23,7 +23,7 @@
       "name": "every lowercase letter",
       "style": "qpa",
       "input": "the quick brown fox jumps over a lazy dog",
-      "want": "⟦ ṭḥẹ q̣ụịçḳ ḅṛọẉṇ f̣ọx̣ j̣ụṃp̣ṣ ọṿẹṛ ạ ḷạẓỵ ḍọg̣ ~~~~~~~~~~~ ⟧"
+      "want": "ṭḥẹ q̣ụịçḳ ḅṛọẉṇ f̣ọx̣ j̣ụṃp̣ṣ ọṿẹṛ ạ ḷạẓỵ ḍọg̣"
     },
     {
       "name": "every capital",
@@ -35,7 +35,7 @@
       "name": "every capital",
       "style": "qpa",
       "input": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-      "want": "⟦ ẠḄÇḌẸF̣ĢḤỊJ̣ḲḶṂṆỌP̣Q̣ṚṢṬỤṾẈX̣ỴẒ ~~~~~~~ ⟧"
+      "want": "ẠḄÇḌẸF̣ĢḤỊJ̣ḲḶṂṆỌP̣Q̣ṚṢṬỤṾẈX̣ỴẒ"
     },
     {
       "name": "letters with combining marks",
@@ -47,7 +47,7 @@
       "name": "letters with combining marks",
       "style": "qpa",
       "input": "fjpqx FJPQX",
-      "want": "⟦ f̣j̣p̣q̣x̣ F̣J̣P̣Q̣X̣ ~~~ ⟧"
+      "want": "f̣j̣p̣q̣x̣ F̣J̣P̣Q̣X̣"
     },
     {
       "name": "placeholder",
@@ -59,7 +59,7 @@
       "name": "placeholder",
       "style": "qpa",
       "input": "{count} items found",
-      "want": "⟦ {count} ịṭẹṃṣ f̣ọụṇḍ ~~~~~ ⟧"
+      "want": "{count} ịṭẹṃṣ f̣ọụṇḍ"
     },
     {
       "name": "jsx element token",
@@ -71,7 +71,7 @@
       "name": "jsx element token",
       "style": "qpa",
       "input": "Click {=m0} to continue",
-      "want": "⟦ Çḷịçḳ {=m0} ṭọ çọṇṭịṇụẹ ~~~~~~ ⟧"
+      "want": "Çḷịçḳ {=m0} ṭọ çọṇṭịṇụẹ"
     },
     {
       "name": "icu plural",
@@ -83,7 +83,7 @@
       "name": "icu plural",
       "style": "qpa",
       "input": "{n, plural, one {# file} other {# files}}",
-      "want": "⟦ {n, plural, one {# f̣ịḷẹ} other {# f̣ịḷẹṣ}} ~~~~~~~~~~~ ⟧"
+      "want": "{n, plural, one {# f̣ịḷẹ} other {# f̣ịḷẹṣ}}"
     },
     {
       "name": "icu select with text around it",
@@ -95,7 +95,7 @@
       "name": "icu select with text around it",
       "style": "qpa",
       "input": "You came {place, selectordinal, offset:1 one {#st} other {#th}} today",
-      "want": "⟦ Ỵọụ çạṃẹ {place, selectordinal, offset:1 one {#ṣṭ} other {#ṭḥ}} ṭọḍạỵ ~~~~~~~~~~~~~~ ⟧"
+      "want": "Ỵọụ çạṃẹ {place, selectordinal, offset:1 one {#ṣṭ} other {#ṭḥ}} ṭọḍạỵ"
     },
     {
       "name": "number argument and double braces",
@@ -107,7 +107,7 @@
       "name": "number argument and double braces",
       "style": "qpa",
       "input": "{n, number, integer} of {{total}}",
-      "want": "⟦ {n, number, integer} ọf̣ {{total}} ~~~~~~~~~ ⟧"
+      "want": "{n, number, integer} ọf̣ {{total}}"
     },
     {
       "name": "unbalanced brace",
@@ -119,7 +119,7 @@
       "name": "unbalanced brace",
       "style": "qpa",
       "input": "Open { the door",
-      "want": "⟦ Ọp̣ẹṇ { the door ~~~~ ⟧"
+      "want": "Ọp̣ẹṇ { the door"
     },
     {
       "name": "printf conversions",
@@ -131,7 +131,7 @@
       "name": "printf conversions",
       "style": "qpa",
       "input": "Copied %d of %s (%1$s, %(name)s, %@) at 50% of speed",
-      "want": "⟦ Çọp̣ịẹḍ %d ọf̣ %s (%1$s, %(name)s, %@) ạṭ 50% ọf̣ ṣp̣ẹẹḍ ~~~~~~~~~~~~ ⟧"
+      "want": "Çọp̣ịẹḍ %d ọf̣ %s (%1$s, %(name)s, %@) ạṭ 50% ọf̣ ṣp̣ẹẹḍ"
     },
     {
       "name": "markup tags",
@@ -143,7 +143,7 @@
       "name": "markup tags",
       "style": "qpa",
       "input": "Press \u003cb\u003eSave\u003c/b\u003e or \u003ca href=\"/x\"\u003ecancel\u003c/a\u003e, if a \u003c b",
-      "want": "⟦ P̣ṛẹṣṣ \u003cb\u003eṢạṿẹ\u003c/b\u003e ọṛ \u003ca href=\"/x\"\u003eçạṇçẹḷ\u003c/a\u003e, ịf̣ ạ \u003c ḅ ~~~~~~~~~~~~ ⟧"
+      "want": "P̣ṛẹṣṣ \u003cb\u003eṢạṿẹ\u003c/b\u003e ọṛ \u003ca href=\"/x\"\u003eçạṇçẹḷ\u003c/a\u003e, ịf̣ ạ \u003c ḅ"
     },
     {
       "name": "digits and punctuation",
@@ -155,7 +155,7 @@
       "name": "digits and punctuation",
       "style": "qpa",
       "input": "Version 1.4.0, built 2026-12-15!",
-      "want": "⟦ Ṿẹṛṣịọṇ 1.4.0, ḅụịḷṭ 2026-12-15! ~~~~~~~~ ⟧"
+      "want": "Ṿẹṛṣịọṇ 1.4.0, ḅụịḷṭ 2026-12-15!"
     },
     {
       "name": "long paragraph",
@@ -167,7 +167,7 @@
       "name": "long paragraph",
       "style": "qpa",
       "input": "Content memory reuses approved translations for every block whose source has not changed since the last convergence run, so a reviewer only reads what is new.",
-      "want": "⟦ Çọṇṭẹṇṭ ṃẹṃọṛỵ ṛẹụṣẹṣ ạp̣p̣ṛọṿẹḍ ṭṛạṇṣḷạṭịọṇṣ f̣ọṛ ẹṿẹṛỵ ḅḷọçḳ ẉḥọṣẹ ṣọụṛçẹ ḥạṣ ṇọṭ çḥạṇg̣ẹḍ ṣịṇçẹ ṭḥẹ ḷạṣṭ çọṇṿẹṛg̣ẹṇçẹ ṛụṇ, ṣọ ạ ṛẹṿịẹẉẹṛ ọṇḷỵ ṛẹạḍṣ ẉḥạṭ ịṣ ṇẹẉ. ~~~~~~~~~~~~~~~~~~~~~~~ ⟧"
+      "want": "Çọṇṭẹṇṭ ṃẹṃọṛỵ ṛẹụṣẹṣ ạp̣p̣ṛọṿẹḍ ṭṛạṇṣḷạṭịọṇṣ f̣ọṛ ẹṿẹṛỵ ḅḷọçḳ ẉḥọṣẹ ṣọụṛçẹ ḥạṣ ṇọṭ çḥạṇg̣ẹḍ ṣịṇçẹ ṭḥẹ ḷạṣṭ çọṇṿẹṛg̣ẹṇçẹ ṛụṇ, ṣọ ạ ṛẹṿịẹẉẹṛ ọṇḷỵ ṛẹạḍṣ ẉḥạṭ ịṣ ṇẹẉ."
     },
     {
       "name": "empty",
@@ -179,7 +179,7 @@
       "name": "empty",
       "style": "qpa",
       "input": "",
-      "want": "⟦  ⟧"
+      "want": ""
     },
     {
       "name": "non-ascii passes through",
@@ -191,7 +191,7 @@
       "name": "non-ascii passes through",
       "style": "qpa",
       "input": "Smörgåsbord café naïve",
-      "want": "⟦ Ṣṃöṛg̣åṣḅọṛḍ çạf̣é ṇạïṿẹ ~~~~~~ ⟧"
+      "want": "Ṣṃöṛg̣åṣḅọṛḍ çạf̣é ṇạïṿẹ"
     },
     {
       "name": "fixed expansion",
