@@ -234,6 +234,9 @@ func NewTranslateFromConfig(config map[string]any, targetLang string) (tool.Tool
 				// An MT engine calls no LLM, so a host's injected provider
 				// means nothing to it and must not reach its config round trip.
 				dropInjected(config)
+				// Nor does it have a prompt, so a policy for translations made
+				// with an older one has nothing to apply to.
+				delete(config, tool.OlderPromptKey)
 				return mttools.NewMTTranslateFromConfig(p.ID)(config, targetLang)
 			}
 		}

@@ -380,17 +380,31 @@ block, a block failing the bound checks, or a gate the language does not meet. A
 language with none of these keeps its current content, so its unanswered blocks cost
 nothing this run and the plan reports nothing to draft for it.
 
-A block the project store already has a draft for costs nothing further. The
-drafting step checks the store before it calls a provider. It reuses a stored
-translation of the same source when that translation was made under the
-configuration and governing context the step would use now. The plan counts such
-a block under **stored drafts** and quotes no tokens for it. A language withheld
-by its gate is priced this way on every run after the one that drafted it, so you
-pay for its drafts once. The workspace stores each draft pending review together
-with the details the drafting step matches on, so a run in a checkout whose
-`work/` was deleted reuses them at no cost. A changed model, prompt, voice
-profile or term rule, or an edited sentence, puts the block back under **drafted
-by flow**.
+A block the project store already holds an AI translation for costs nothing
+further. The drafting step checks the store before it calls a provider. It
+reuses a stored translation of the same source when that translation was made
+under the configuration and governing context the step would use now. The plan
+counts such a block under **stored AI translations** and quotes no tokens for it.
+A language withheld by its gate is priced this way on every run after the one
+that translated it, so you pay for its translations once. The workspace stores
+each translation pending review together with the details the drafting step
+matches on, so a run in a checkout whose `work/` was deleted reuses them at no
+cost. A changed model, instruction, voice profile or term rule, or an edited
+sentence, puts the block back under **drafted by flow**.
+
+A kapi release that rewords the translation prompt without changing what it
+asks for leaves stored AI translations in use. A release that changes what the
+prompt asks for raises its contract version, and the AI translations made with
+the older prompt are then reported with what translating them again would cost:
+
+```text
+plan: 4 block(s) missing · 0 recycled · 4 stored · 0 AI · ≈0 tokens · 4 AI translation(s) made with an older prompt, kept (≈13 tokens to translate again with --redraft=redraft)
+```
+
+`kapi up --redraft=redraft` translates them again and `--redraft=keep` keeps
+them. Without the flag, kapi asks at a terminal and keeps them in CI or under
+`--yes`. A kept translation is recorded as current, so the question comes once
+for each contract version.
 
 ```text
 kapi up · KapiMart · flow "default (built-in)" · anthropic/claude-sonnet-4-6 (your subscription)
@@ -465,7 +479,7 @@ quotes that work before any tokens are spent:
 
 ```bash
 kapi up --plan
-# locale missing  stale  unanswered  content memory exact  stored drafts  drafted by flow  out of reach  ~tokens
+# locale missing  stale  unanswered  content memory exact  stored AI translations  drafted by flow  out of reach  ~tokens
 # de           0      1           0                     0              0                1             0        9
 #
 # 1 block(s) stale: their source changed since the translation was decided.

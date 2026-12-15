@@ -4954,6 +4954,9 @@
             "recycle-only": {
               "usage": "fill only the targets the content memory answers exactly, in one pass, with no provider calls"
             },
+            "redraft": {
+              "usage": "what to do with stored AI translations made with an older prompt: keep (serve them) or redraft (translate them again); unset asks at a terminal and keeps elsewhere"
+            },
             "server": {
               "usage": "require the server venue: fail rather than run the loop locally when the recipe has no server or the server plumbing is unavailable"
             },

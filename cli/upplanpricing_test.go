@@ -27,7 +27,7 @@ import (
 // renderer's plain-stream lines: "  nb  2/2 blocks  (recycled 1 · AI 1)",
 // with the "drafts N" segment the renderer adds for the units a pass served
 // from the block store rather than a provider.
-var runSourceLines = regexp.MustCompile(`recycled (\d+) · (?:drafts (\d+) · )?AI (\d+)`)
+var runSourceLines = regexp.MustCompile(`recycled (\d+) · (?:stored (\d+) · )?AI (\d+)`)
 
 func runCounts(t *testing.T, out string) (viaMemory, viaDraft, viaAI int) {
 	t.Helper()
@@ -157,7 +157,7 @@ func TestUpPlan_DryRunPricesTheRunThatFollows(t *testing.T) {
 		"the run served from the store the units the dry run counted as stored drafts: %s", out2)
 	assert.Equal(t, priced.Totals.AIRemaining, ai,
 		"and called the provider for what the dry run priced, which is nothing: %s", out2)
-	assert.Contains(t, out2, "3 drafts · 0 AI", "the run's own header says so before it starts: %s", out2)
+	assert.Contains(t, out2, "3 stored · 0 AI", "the run's own header says so before it starts: %s", out2)
 }
 
 // houseVoice is a voice profile, enough to give the project a governing
