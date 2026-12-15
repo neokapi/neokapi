@@ -429,7 +429,7 @@ func (m *AutomationRunManager) cancelStepJobs(ctx context.Context, step *bstore.
 // ids.
 func spawnsTranslationJobs(actionType string) bool {
 	switch actionType {
-	case "auto_translate", "auto_translate_new_locale":
+	case "auto_translate":
 		return true
 	default:
 		return false
@@ -446,7 +446,7 @@ func spawnsExtractionJobs(actionType string) bool {
 // closes its own step through CompleteStep when the flow finishes.
 func isAsyncAction(actionType string) bool {
 	switch actionType {
-	case "auto_translate", "auto_extract", "auto_translate_new_locale", "run_flow":
+	case "auto_translate", "auto_extract", "run_flow":
 		return true
 	default:
 		return false

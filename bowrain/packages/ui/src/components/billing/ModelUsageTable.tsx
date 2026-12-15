@@ -32,7 +32,6 @@ const runnerOperationLabels: Record<string, string> = {
   bravo_container: "@bravo Container",
   auto_translate: "Auto-Translate",
   auto_extract: "Auto-Extract",
-  auto_translate_new_locale: "Auto-Translate New Locale",
   automation: "Automation",
 };
 
