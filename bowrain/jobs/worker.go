@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
@@ -20,7 +21,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/resilience"
-	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	"github.com/neokapi/neokapi/bowrain/review"
 	diffcache "github.com/neokapi/neokapi/bowrain/sync"
 	"github.com/neokapi/neokapi/bowrain/voicelog"
@@ -32,7 +32,6 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/neokapi/neokapi/terms"
-	"golang.org/x/time/rate"
 )
 
 // PushTransitionFunc runs fn against one transaction, handing it each store
@@ -149,6 +148,10 @@ type WorkerDeps struct {
 	// under the orchestrator's stop timeout, or the task is killed mid-job and
 	// the grace buys nothing.
 	DrainGrace time.Duration
+	// Concurrency is how many jobs this worker runs at once. Zero uses
+	// defaultWorkerConcurrency. The calls the jobs make are held to the
+	// providers' limits by the shared AIRateLimiter, whatever the number.
+	Concurrency int
 	// MemoryResolver returns the project's server content memory for a workspace, so a
 	// convergence translation job can recycle exact/near-exact matches before
 	// paying for AI (content memory-first convergence). Optional; when nil the job falls
@@ -237,6 +240,21 @@ func (d *WorkerDeps) drainGrace() time.Duration {
 	return defaultDrainGrace
 }
 
+// defaultWorkerConcurrency is how many jobs a worker runs at once when
+// nothing sets it. A drafting job spends most of its time waiting on the
+// model, so a task runs many side by side; the providers' limits, not this
+// number, bound what reaches them.
+const defaultWorkerConcurrency = 16
+
+// concurrency returns the configured number of jobs run at once, or the
+// default.
+func (d *WorkerDeps) concurrency() int {
+	if d.Concurrency > 0 {
+		return d.Concurrency
+	}
+	return defaultWorkerConcurrency
+}
+
 // queueLabel is this worker's bounded metric label.
 func (d *WorkerDeps) queueLabel() string {
 	if d.QueueName == "" {
@@ -296,17 +314,6 @@ func drainableJobContext(parent context.Context, grace time.Duration) (context.C
 // overwritten. processJobWithDeps treats it as a clean hand-off (no failure).
 var errLeaseLost = errors.New("job lease lost (resurrected by stale-job sweeper)")
 
-// providerRateLimits maps provider types to their default rate limits (requests/sec).
-var providerRateLimits = map[string]rate.Limit{
-	"openai":      10,
-	"azureopenai": 10,
-	"anthropic":   5,
-	"gemini":      5,
-	"ollama":      100,  // effectively unlimited (local)
-	"demo":        1000, // offline stub; no network
-	"pseudo-ai":   10,   // simulates a hosted provider, so it gets openai's limit
-}
-
 // RunWorkerWithDeps runs the translation worker loop with full dependency injection.
 func RunWorkerWithDeps(ctx context.Context, deps *WorkerDeps) error {
 	slog.InfoContext(ctx, "translation worker started")
@@ -320,17 +327,34 @@ func RunWorkerWithDeps(ctx context.Context, deps *WorkerDeps) error {
 	}
 	defer slog.InfoContext(ctx, "translation worker stopped")
 
+	// Each loop takes a job only when it has none, so no message waits in a
+	// busy worker while another task could run it, and on shutdown every
+	// loop stops taking jobs and drains the one it holds.
+	n := deps.concurrency()
+	slog.InfoContext(ctx, "translation worker running jobs at once", "concurrency", n)
+	var wg sync.WaitGroup
+	for range n {
+		wg.Go(func() { runWorkerLoop(ctx, deps) })
+	}
+	wg.Wait()
+	return ctx.Err()
+}
+
+// runWorkerLoop takes jobs from the queue one at a time and runs each to its
+// end, until ctx ends. RunWorkerWithDeps runs several side by side; the claim
+// (ClaimJob) admits one loop of any task per job.
+func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return
 		default:
 		}
 
 		jobID, ack, nack, err := deps.Queue.Dequeue(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return
 			}
 			slog.WarnContext(ctx, "dequeue error", "error", err)
 			sleepCtx(ctx, 2*time.Second)
@@ -907,7 +931,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		return fmt.Errorf("resolve provider: %w", err)
 	}
 	prov := resolved.LLM
-	limiter := resolved.Limiter
 
 	cfg := jobTranslateConfig(ctx, deps, job, proj, storedBlocks)
 	repeats := watchRepeats(&cfg.ReviewFeedback)
@@ -956,14 +979,18 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			continue
 		}
 
-		// Rate limit.
-		if err := limiter.Wait(ctx); err != nil {
-			return fmt.Errorf("rate limit: %w", err)
+		// Set the chunk's tokens aside against the workspace's ceiling before
+		// they are spent, so the jobs running at once cannot each spend the
+		// same remainder. Given back once the chunk's usage is recorded.
+		reservation, err := reserveChunkQuota(ctx, deps, job, chunk)
+		if err != nil {
+			return err
 		}
 
 		parts := storedBlocksToParts(chunk)
 		outParts, err := runToolOnParts(ctx, translateTool, parts)
 		if err != nil {
+			reservation.release(ctx)
 			return fmt.Errorf("translate chunk %d-%d: %w", i, end, err)
 		}
 
@@ -975,9 +1002,11 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// making steady chunk progress additionally never looks stale.
 		owner, lerr := deps.JobStore.RenewLease(ctx, job.ID, epoch)
 		if lerr != nil {
+			reservation.release(ctx)
 			return fmt.Errorf("renew lease: %w", lerr)
 		}
 		if !owner {
+			reservation.release(ctx)
 			return errLeaseLost
 		}
 
@@ -1017,6 +1046,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 					"workspace", job.WorkspaceSlug, "model", job.Model)
 			}
 		}
+		// The chunk's usage is recorded, so its reservation is given back;
+		// in between the tokens counted twice, never not at all.
+		reservation.release(ctx)
 
 		// Deduct billing credits and report to Stripe Meters, but only for the
 		// platform-held key (resolved.Source, the shared hybrid-AI gate from
@@ -1212,14 +1244,13 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 					"job_id", job.ID, "project", job.ProjectID, "locale", job.TargetLocale, "model", rec)
 			}
 		}
-		prov, ptype, err := platform.Build(job.Model)
+		prov, _, err := platform.Build(job.Model)
 		if err != nil {
 			return nil, err
 		}
 		return &ResolvedProvider{
-			LLM:     prov,
-			Limiter: rate.NewLimiter(providerRateLimit(ptype), 1),
-			Source:  ProviderSourcePlatform,
+			LLM:    prov,
+			Source: ProviderSourcePlatform,
 		}, nil
 	}
 
@@ -1243,18 +1274,19 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 	if model == "" {
 		model = job.Model
 	}
-	prov, err := aiguard.NewProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
+	// The workspace's own key is paced under limits of its own, never the
+	// platform's.
+	prov, err := newLimitedProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
 		APIKey:  cfg.APIKey,
 		Model:   model,
 		BaseURL: cfg.BaseURL,
-	})
+	}, BYORateKey(cfg.ID))
 	if err != nil {
 		return nil, fmt.Errorf("build provider %q: %w", cfg.Type, err)
 	}
 	return &ResolvedProvider{
-		LLM:     prov,
-		Limiter: rate.NewLimiter(providerRateLimit(cfg.Type), 1),
-		Source:  ProviderSourceBYO,
+		LLM:    prov,
+		Source: ProviderSourceBYO,
 	}, nil
 }
 
@@ -1435,13 +1467,6 @@ func partsToBlocks(parts []*model.Part) []*model.Block {
 // deadlock on a bounded buffer.
 func runToolOnParts(ctx context.Context, t tool.Tool, parts []*model.Part) ([]*model.Part, error) {
 	return tool.RunOnParts(ctx, t, parts)
-}
-
-func providerRateLimit(providerType string) rate.Limit {
-	if l, ok := providerRateLimits[providerType]; ok {
-		return l
-	}
-	return 5 // conservative default
 }
 
 // sleepCtx sleeps for the duration or until ctx is cancelled.

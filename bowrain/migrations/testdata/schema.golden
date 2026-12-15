@@ -77,10 +77,26 @@ ai_outage.paused_runs integer NOT NULL DEFAULT 0
 ai_outage.probes integer NOT NULL DEFAULT 0
 ai_outage.started_at timestamp with time zone NULL
 ai_outage.suspected_at timestamp with time zone NULL
+ai_quota_reservations.expires_at timestamp with time zone NOT NULL
+ai_quota_reservations.id bigint NOT NULL DEFAULT nextval('ai_quota_reservations_id_seq'::regclass)
+ai_quota_reservations.job_id text NOT NULL DEFAULT ''::text
+ai_quota_reservations.tokens bigint NOT NULL
+ai_quota_reservations.workspace_slug text NOT NULL
 ai_quotas.monthly_limit bigint NOT NULL DEFAULT 10000000
 ai_quotas.updated_at timestamp with time zone NOT NULL DEFAULT now()
 ai_quotas.workspace_id text NOT NULL DEFAULT ''::text
 ai_quotas.workspace_slug text NOT NULL
+ai_rate_leases.expires_at timestamp with time zone NOT NULL
+ai_rate_leases.id bigint NOT NULL DEFAULT nextval('ai_rate_leases_id_seq'::regclass)
+ai_rate_leases.key text NOT NULL
+ai_rate_limits.backoff_until timestamp with time zone NOT NULL DEFAULT now()
+ai_rate_limits.concurrency integer NULL
+ai_rate_limits.key text NOT NULL
+ai_rate_limits.request_tat timestamp with time zone NOT NULL DEFAULT now()
+ai_rate_limits.rpm integer NULL
+ai_rate_limits.throttle_streak integer NOT NULL DEFAULT 0
+ai_rate_limits.token_tat timestamp with time zone NOT NULL DEFAULT now()
+ai_rate_limits.tpm integer NULL
 ai_usage.created_at timestamp with time zone NOT NULL DEFAULT now()
 ai_usage.id bigint NOT NULL DEFAULT nextval('ai_usage_id_seq'::regclass)
 ai_usage.job_id text NOT NULL DEFAULT ''::text
@@ -1532,7 +1548,10 @@ agent_tool_calls agent_tool_calls_pkey PRIMARY KEY (id)
 agent_usage agent_usage_pkey PRIMARY KEY (id)
 ai_outage ai_outage_id_check CHECK ((id = 1))
 ai_outage ai_outage_pkey PRIMARY KEY (id)
+ai_quota_reservations ai_quota_reservations_pkey PRIMARY KEY (id)
 ai_quotas ai_quotas_pkey PRIMARY KEY (workspace_slug)
+ai_rate_leases ai_rate_leases_pkey PRIMARY KEY (id)
+ai_rate_limits ai_rate_limits_pkey PRIMARY KEY (key)
 ai_usage ai_usage_pkey PRIMARY KEY (id)
 annotations annotations_pkey PRIMARY KEY (project_id, stream, block_id, kind)
 annotations annotations_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
@@ -1835,6 +1854,8 @@ CREATE INDEX idx_agent_conv_workspace_user ON public.agent_conversations USING b
 CREATE INDEX idx_agent_msg_conv ON public.agent_messages USING btree (conversation_id, created_at)
 CREATE INDEX idx_agent_tc_msg ON public.agent_tool_calls USING btree (message_id)
 CREATE INDEX idx_agent_usage_ws_created ON public.agent_usage USING btree (workspace_id, created_at)
+CREATE INDEX idx_ai_quota_reservations_workspace ON public.ai_quota_reservations USING btree (workspace_slug, expires_at)
+CREATE INDEX idx_ai_rate_leases_key ON public.ai_rate_leases USING btree (key, expires_at)
 CREATE INDEX idx_ai_usage_created_at ON public.ai_usage USING btree (created_at)
 CREATE INDEX idx_ai_usage_operation ON public.ai_usage USING btree (workspace_slug, operation, created_at)
 CREATE INDEX idx_ai_usage_workspace_id ON public.ai_usage USING btree (workspace_id, created_at)
@@ -2049,7 +2070,10 @@ CREATE UNIQUE INDEX agent_schema_migrations_pkey ON public.agent_schema_migratio
 CREATE UNIQUE INDEX agent_tool_calls_pkey ON public.agent_tool_calls USING btree (id)
 CREATE UNIQUE INDEX agent_usage_pkey ON public.agent_usage USING btree (id)
 CREATE UNIQUE INDEX ai_outage_pkey ON public.ai_outage USING btree (id)
+CREATE UNIQUE INDEX ai_quota_reservations_pkey ON public.ai_quota_reservations USING btree (id)
 CREATE UNIQUE INDEX ai_quotas_pkey ON public.ai_quotas USING btree (workspace_slug)
+CREATE UNIQUE INDEX ai_rate_leases_pkey ON public.ai_rate_leases USING btree (id)
+CREATE UNIQUE INDEX ai_rate_limits_pkey ON public.ai_rate_limits USING btree (key)
 CREATE UNIQUE INDEX ai_usage_pkey ON public.ai_usage USING btree (id)
 CREATE UNIQUE INDEX annotations_p0_pkey ON public.annotations_p0 USING btree (project_id, stream, block_id, kind)
 CREATE UNIQUE INDEX annotations_p1_pkey ON public.annotations_p1 USING btree (project_id, stream, block_id, kind)

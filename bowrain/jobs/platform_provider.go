@@ -5,12 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
 // PlatformProviderConfig configures the provider used for "platform" translation
-// jobs — the jobs created by the built-in auto-translate-on-push automation,
+// jobs: the jobs created by the built-in auto-translate-on-push automation,
 // where the job carries no per-workspace credential (ProviderConfigID is empty
 // or "platform").
 //
@@ -33,8 +32,8 @@ type PlatformProviderConfig struct {
 
 // PlatformResolver returns the current platform provider configuration for a
 // given workspace. When a worker deps carries one, it is consulted at job time
-// (rather than reading a value fixed at startup), so a runtime config change —
-// e.g. an admin switching the platform AI provider or default model in ctrl —
+// (rather than reading a value fixed at startup), so a runtime config change
+// (an admin switching the platform AI provider or default model in ctrl)
 // takes effect on the next job without restarting the worker. The workspaceID
 // lets the resolver apply a per-workspace model choice when the platform admin
 // has enabled it (an empty workspaceID, or a workspace with no preference, yields
@@ -68,11 +67,13 @@ func (c PlatformProviderConfig) Build(jobModel string) (aiprovider.LLMProvider, 
 		if model == "" {
 			model = jobModel
 		}
-		prov, err := aiguard.NewProvider(aiprovider.ProviderID(c.Provider), aiprovider.Config{
+		// In the worker the call is paced under the platform-wide limits of
+		// the provider and model (AIRateLimiter).
+		prov, err := newLimitedProvider(aiprovider.ProviderID(c.Provider), aiprovider.Config{
 			APIKey:  c.APIKey,
 			Model:   model,
 			BaseURL: c.BaseURL,
-		})
+		}, PlatformRateKey(c.Provider, model))
 		if err != nil {
 			return nil, "", fmt.Errorf("build platform provider %q: %w", c.Provider, err)
 		}

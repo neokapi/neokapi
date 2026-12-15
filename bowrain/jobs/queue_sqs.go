@@ -124,12 +124,12 @@ func (q *SQSQueue) Enqueue(ctx context.Context, jobID string) error {
 }
 
 // sqsMaxDelaySeconds is SQS's hard ceiling on DelaySeconds (15 minutes). A
-// longer deferral is clamped to it: the job simply re-checks the circuit sooner
+// longer deferral is clamped to it: the job re-checks the circuit sooner
 // than asked, finds it still open, and defers again.
 const sqsMaxDelaySeconds = 900
 
 // EnqueueAfter sends the job ID with an SQS delivery delay, making SQSQueue a
-// [DelayedQueue]. This is the broker doing the waiting rather than the worker —
+// [DelayedQueue]. This is the broker doing the waiting rather than the worker:
 // no goroutine is held, and the deferral survives a worker restart.
 func (q *SQSQueue) EnqueueAfter(ctx context.Context, jobID string, delay time.Duration) error {
 	secs := int32(delay.Round(time.Second) / time.Second)
@@ -150,11 +150,11 @@ func (q *SQSQueue) EnqueueAfter(ctx context.Context, jobID string, delay time.Du
 	return nil
 }
 
-// Dequeue long-polls for one message. Empty polls are retried internally (SQS
-// long-poll returns nothing when idle) so the caller only sees a message or a
-// real error — no per-poll error churn. ack deletes the message; nack makes it
-// immediately visible again for redelivery, which counts toward the queue's
-// maxReceiveCount before it lands in the DLQ.
+// Dequeue long-polls for one message. An SQS long poll returns nothing when the
+// queue is idle, and Dequeue polls again, so the caller sees only a message or
+// a real error. Its ack deletes the message, and its nack makes it visible
+// again at once for redelivery, which counts toward the queue's maxReceiveCount before it
+// lands in the DLQ.
 func (q *SQSQueue) Dequeue(ctx context.Context) (string, func(), func(), error) {
 	for {
 		select {
@@ -163,15 +163,28 @@ func (q *SQSQueue) Dequeue(ctx context.Context) (string, func(), func(), error) 
 		default:
 		}
 
-		out, err := q.client.ReceiveMessage(ctx, &sqs.ReceiveMessageInput{
+		// The poll outlives ctx. The broker answers a poll its client has
+		// abandoned, and a message it hands one stays hidden for the
+		// visibility timeout with no worker holding it, so a stopping worker
+		// waits out its poll (at most sqsLongPollSeconds, inside the drain
+		// grace) and puts back what the poll returns.
+		pollCtx, cancelPoll := context.WithTimeout(context.WithoutCancel(ctx),
+			(sqsLongPollSeconds+10)*time.Second)
+		out, err := q.client.ReceiveMessage(pollCtx, &sqs.ReceiveMessageInput{
 			QueueUrl:            aws.String(q.queueURL),
 			MaxNumberOfMessages: 1,
 			WaitTimeSeconds:     sqsLongPollSeconds,
 		})
-		if err != nil {
-			if ctx.Err() != nil {
-				return "", nil, nil, ctx.Err()
+		cancelPoll()
+		if ctx.Err() != nil {
+			if err == nil {
+				for _, m := range out.Messages {
+					q.release(context.WithoutCancel(ctx), m.ReceiptHandle)
+				}
 			}
+			return "", nil, nil, ctx.Err()
+		}
+		if err != nil {
 			return "", nil, nil, fmt.Errorf("sqs: receive: %w", err)
 		}
 		if len(out.Messages) == 0 {
@@ -191,15 +204,18 @@ func (q *SQSQueue) Dequeue(ctx context.Context) (string, func(), func(), error) 
 				ReceiptHandle: receipt,
 			})
 		}
-		nack := func() {
-			_, _ = q.client.ChangeMessageVisibility(settleCtx, &sqs.ChangeMessageVisibilityInput{
-				QueueUrl:          aws.String(q.queueURL),
-				ReceiptHandle:     receipt,
-				VisibilityTimeout: 0,
-			})
-		}
+		nack := func() { q.release(settleCtx, receipt) }
 		return jobID, ack, nack, nil
 	}
+}
+
+// release makes a received message visible again at once.
+func (q *SQSQueue) release(ctx context.Context, receipt *string) {
+	_, _ = q.client.ChangeMessageVisibility(ctx, &sqs.ChangeMessageVisibilityInput{
+		QueueUrl:          aws.String(q.queueURL),
+		ReceiptHandle:     receipt,
+		VisibilityTimeout: 0,
+	})
 }
 
 // Healthy is best-effort: the SQS client has no connection-level ping.

@@ -20,7 +20,6 @@ import (
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
-	"golang.org/x/time/rate"
 )
 
 // KnownTermsLoader loads known terms for a project and locale.
@@ -245,7 +244,7 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 				slog.InfoContext(ctx, "extraction superseded by a queued job of the same file", "job_id", jobID)
 				return nil
 			}
-			// Retry budget exhausted — RetryOrFail marked the job failed.
+			// Retry budget exhausted: RetryOrFail marked the job failed.
 			emitExtractionLog(deps, job.StepID, "error",
 				"Extraction failed after retries: "+err.Error(),
 				map[string]string{"item": job.ItemName})
@@ -368,7 +367,6 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	if err != nil {
 		return fmt.Errorf("resolve provider: %w", err)
 	}
-	limiter := resolved.Limiter
 
 	// The metering scope of this job: every model call the extract tool makes
 	// lands in it, and Settle records the usage and deducts the credits once.
@@ -439,10 +437,6 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 		}
 		if !owner {
 			return errLeaseLost
-		}
-
-		if err := limiter.Wait(ctx); err != nil {
-			return fmt.Errorf("rate limit: %w", err)
 		}
 
 		parts := storedBlocksToParts(chunk)
@@ -644,14 +638,13 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 		// Build resolves the generic (e.g. bedrock) or Azure path from the same
 		// config; the operator-configured Model wins over the Azure-centric
 		// modelName default for non-Azure providers.
-		prov, ptype, err := platform.Build(modelName)
+		prov, _, err := platform.Build(modelName)
 		if err != nil {
 			return ResolvedProvider{}, err
 		}
 		return ResolvedProvider{
-			LLM:     prov,
-			Limiter: rate.NewLimiter(providerRateLimit(ptype), 1),
-			Source:  ProviderSourcePlatform,
+			LLM:    prov,
+			Source: ProviderSourcePlatform,
 		}, nil
 	}
 
@@ -659,11 +652,9 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 	if err != nil {
 		return ResolvedProvider{}, err
 	}
-	cfg, _ := deps.CredStore.Get(providerConfigID)
 	return ResolvedProvider{
-		LLM:     prov,
-		Limiter: rate.NewLimiter(providerRateLimit(cfg.ProviderType), 1),
-		Source:  ProviderSourceBYO,
+		LLM:    prov,
+		Source: ProviderSourceBYO,
 	}, nil
 }
 

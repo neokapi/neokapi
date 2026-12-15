@@ -37,7 +37,6 @@ func TestResolveProvider_Platform(t *testing.T) {
 	resolved, err := resolveProvider(t.Context(), deps, job)
 	require.NoError(t, err)
 	require.NotNil(t, resolved.LLM)
-	require.NotNil(t, resolved.Limiter)
 	assert.Equal(t, ProviderSourcePlatform, resolved.Source,
 		"platform-key jobs are metered; source must be platform")
 	_ = resolved.LLM.Close()
@@ -56,7 +55,7 @@ func TestResolveProvider_EmptyProviderIsPlatform(t *testing.T) {
 func TestResolveProvider_BYO(t *testing.T) {
 	fake := &fakeProviderResolver{
 		cfg: bstore.ProviderConfig{
-			Type:   "demo", // offline, keyless — constructs without network
+			Type:   "demo", // offline and keyless: constructs without network
 			Model:  "cfg-model",
 			APIKey: "sk-byo",
 		},
@@ -72,12 +71,11 @@ func TestResolveProvider_BYO(t *testing.T) {
 	resolved, err := resolveProvider(t.Context(), deps, job)
 	require.NoError(t, err)
 	require.NotNil(t, resolved.LLM)
-	require.NotNil(t, resolved.Limiter)
 	assert.Equal(t, ProviderSourceBYO, resolved.Source,
 		"BYO-key jobs burn no credits; source must be byo")
 
 	// The resolve path scopes strictly to the job's durable workspace id and
-	// config id — the slug is never used to authorize secret retrieval.
+	// config id; the slug is never used to authorize secret retrieval.
 	assert.Equal(t, "ws-id", fake.gotWorkspaceID)
 	assert.Equal(t, "cfg-123", fake.gotID)
 	_ = resolved.LLM.Close()

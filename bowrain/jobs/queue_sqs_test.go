@@ -19,8 +19,8 @@ import (
 
 // newElasticMQ starts a throwaway ElasticMQ (SQS-compatible) container and
 // returns its endpoint. ElasticMQ is the standard fully-open SQS emulator (no
-// license), speaking the same SQS API surface — SendMessage, long-poll
-// ReceiveMessage, DeleteMessage, ChangeMessageVisibility — the code runs against
+// license), speaking the same SQS API surface (SendMessage, long-poll
+// ReceiveMessage, DeleteMessage, ChangeMessageVisibility) the code runs against
 // Amazon SQS in production, per the no-mocks rule.
 func newElasticMQ(t *testing.T) string {
 	t.Helper()
@@ -78,13 +78,13 @@ func TestSQSRoundTripAckNack(t *testing.T) {
 
 	require.NoError(t, q.Enqueue(ctx, "job-1"))
 
-	// First delivery, then nack — the job must come back.
+	// First delivery, then nack: the job must come back.
 	id, _, nack, err := q.Dequeue(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "job-1", id)
 	nack()
 
-	// Second delivery — same job, now ack it.
+	// Second delivery: the same job, now ack it.
 	id2, ack2, _, err := q.Dequeue(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "job-1", id2)
@@ -109,8 +109,8 @@ func TestNewSQSQueueMissingQueue(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// The env contract selects the backend and carries the endpoint override — no
-// container needed.
+// The env contract selects the backend and carries the endpoint override; no
+// container is needed.
 func TestSQSConfiguredFromEnv(t *testing.T) {
 	t.Setenv("BOWRAIN_QUEUE_BACKEND", "sqs")
 	t.Setenv("AWS_REGION", "eu-north-1")
@@ -127,4 +127,43 @@ func TestSQSConfiguredFromEnv(t *testing.T) {
 func TestSQSNotConfiguredByDefault(t *testing.T) {
 	t.Setenv("BOWRAIN_QUEUE_BACKEND", "")
 	assert.False(t, SQSConfigured())
+}
+
+// A worker that stops while it long-polls must not take the next message with
+// it. The broker answers a poll the client has abandoned, and a message it
+// hands that poll stays hidden for the visibility timeout (five minutes in
+// prod) with no worker holding it. Dequeue lets the poll finish and puts back
+// what it returns.
+func TestSQSDequeueStoppedMidPollLosesNoMessage(t *testing.T) {
+	endpoint := newElasticMQ(t)
+	ctx := t.Context()
+
+	raw := rawSQSClient(t, endpoint)
+	_, err := raw.CreateQueue(ctx, &sqs.CreateQueueInput{QueueName: aws.String("jobs")})
+	require.NoError(t, err)
+	q, err := NewSQSQueue(ctx, testSQSOptions(endpoint), "jobs")
+	require.NoError(t, err)
+
+	pollCtx, stop := context.WithCancel(ctx)
+	stopped := make(chan error, 1)
+	go func() {
+		_, _, _, err := q.Dequeue(pollCtx)
+		stopped <- err
+	}()
+	// Give the poll time to reach the broker, so the stop lands mid-poll. The
+	// assertions hold however the two interleave; the pause only makes the
+	// mid-poll case the one exercised.
+	time.Sleep(500 * time.Millisecond)
+	stop()
+	require.NoError(t, q.Enqueue(ctx, "job-1"))
+	require.ErrorIs(t, <-stopped, context.Canceled)
+
+	out, err := raw.ReceiveMessage(ctx, &sqs.ReceiveMessageInput{
+		QueueUrl:            aws.String(q.queueURL),
+		MaxNumberOfMessages: 1,
+		WaitTimeSeconds:     2,
+	})
+	require.NoError(t, err)
+	require.Len(t, out.Messages, 1, "the message sent while the worker stopped is still there to take")
+	assert.Equal(t, "job-1", aws.ToString(out.Messages[0].Body))
 }
