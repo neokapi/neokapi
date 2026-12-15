@@ -344,6 +344,10 @@ type Server struct {
 	// / content stores are not configured.
 	unclaimedPurger *jobs.UnclaimedProjectPurger
 
+	// overlaySweeper deletes overlays no preview has touched for
+	// store.OverlayIdleAfter (#4487). Nil when the store keeps no overlays.
+	overlaySweeper *jobs.OverlayIdleSweeper
+
 	// stepCompletionTracker monitors async automation steps. Nil when not configured.
 	stepCompletionTracker *event.StepCompletionTracker
 
@@ -845,6 +849,10 @@ func NewServer(cfg Config) *Server {
 			Projects: s.ContentStore,
 			Interval: time.Hour,
 		})
+	}
+
+	if overlays, ok := store.Overlays(s.ContentStore); ok {
+		s.overlaySweeper = jobs.NewOverlayIdleSweeper(jobs.OverlaySweepConfig{List: overlays, Delete: s.ContentStore})
 	}
 
 	// Wire up activity recorder (Bowrain AD-014).
@@ -2387,6 +2395,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.unclaimedPurger != nil {
 		s.unclaimedPurger.Close()
+	}
+	if s.overlaySweeper != nil {
+		s.overlaySweeper.Close()
 	}
 	if s.progressTracker != nil {
 		s.progressTracker.Close()

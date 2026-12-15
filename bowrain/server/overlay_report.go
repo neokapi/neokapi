@@ -4,11 +4,13 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/primpact"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -115,4 +117,44 @@ func (s *Server) reportOverlayOnGitHub(ctx context.Context, proj *platstore.Proj
 	}
 	s.overlayReported.Store(key, sent)
 	log.InfoContext(ctx, "overlay report: posted", "conclusion", rep.Conclusion(), "head", head)
+}
+
+// closeOverlaysOf deletes the overlays of an origin that has closed, such as
+// a merged or closed pull request, in the project a forge connector binds.
+// An origin's reference is matched without regard to case, as GitHub
+// matches repository names.
+func (s *Server) closeOverlaysOf(ctx context.Context, cfg bstore.ConnectorConfig, origin venue.OverlayOrigin) {
+	proj, ok := s.prImpactProject(ctx, cfg)
+	if !ok {
+		return
+	}
+	streams, err := s.ContentStore.ListStreams(ctx, proj.ID, true)
+	if err != nil {
+		slog.WarnContext(ctx, "overlay close: listing the project's streams failed", "project", proj.ID, "error", err)
+		return
+	}
+	for _, st := range streams {
+		o := st.Origin()
+		if !st.IsOverlay() || o.Kind != origin.Kind || !strings.EqualFold(o.Ref, origin.Ref) {
+			continue
+		}
+		s.closeOverlay(ctx, proj.ID, st.Name, origin.String())
+	}
+}
+
+// closeOverlay deletes an overlay with its content, and forgets the reports
+// posted for it.
+func (s *Server) closeOverlay(ctx context.Context, projectID, stream, why string) {
+	if err := s.ContentStore.DeleteStream(ctx, projectID, stream); err != nil {
+		slog.WarnContext(ctx, "overlay close: deleting the overlay failed; the idle sweep removes it later",
+			"project", projectID, "stream", stream, "origin", why, "error", err)
+		return
+	}
+	s.overlayReported.Range(func(k, _ any) bool {
+		if key, ok := k.([3]string); ok && key[0] == projectID && key[1] == stream {
+			s.overlayReported.Delete(k)
+		}
+		return true
+	})
+	slog.InfoContext(ctx, "overlay close: deleted the overlay of a closed origin", "project", projectID, "stream", stream, "origin", why)
 }

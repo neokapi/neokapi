@@ -96,3 +96,30 @@ func TestOverlayReport_PostsOnlyToItsProjectsRepository(t *testing.T) {
 
 	assert.Empty(t, overlayChecks(e))
 }
+
+// A pull request that closes, merged or not, closes its overlay in the
+// project its repository is bound to, with the content the overlay held.
+// Another pull request's overlay, and another project's overlay naming the
+// same pull request, stay.
+func TestOverlayClose_ClosedPullRequestDeletesItsOverlay(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	makeOverlay(t, e, "proj1", "pr/7", venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "Acme/Site#7"})
+	makeOverlay(t, e, "proj1", "pr/8", venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "acme/site#8"})
+	require.NoError(t, e.cs.CreateProject(t.Context(), &platstore.Project{
+		ID: "proj2", Name: "Other", DefaultSourceLanguage: "en", WorkspaceID: "test-ws",
+		TargetLanguages: []model.LocaleID{"fr"},
+	}))
+	makeOverlay(t, e, "proj2", "pr/7", venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "acme/site#7"})
+
+	e.deliver(t, "closed", 7, "head7777", "acme/site")
+
+	_, err := e.cs.GetStream(t.Context(), "proj1", "pr/7")
+	require.Error(t, err, "the closed pull request's overlay is gone")
+	items, err := e.cs.ListItems(t.Context(), "proj1", "pr/7")
+	require.NoError(t, err)
+	assert.Empty(t, items)
+	_, err = e.cs.GetStream(t.Context(), "proj1", "pr/8")
+	require.NoError(t, err, "another pull request's overlay stays")
+	_, err = e.cs.GetStream(t.Context(), "proj2", "pr/7")
+	require.NoError(t, err, "a project the repository is not bound to keeps its overlay")
+}
