@@ -19,7 +19,13 @@ import {
   type OpResult,
   type SetContentOp,
 } from "@neokapi/contract-types";
-import { joinTagged, projectRuns, type ModelRunSpec, type Run, type TaggedPiece } from "@neokapi/kapi-format";
+import {
+  joinTagged,
+  projectRuns,
+  type ModelRunSpec,
+  type Run,
+  type TaggedPiece,
+} from "@neokapi/kapi-format";
 
 import type { DeckCard, DeckCopy, FixReason } from "./types.ts";
 

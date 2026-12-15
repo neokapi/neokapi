@@ -99,11 +99,13 @@ export function editTextToSegments(
   let last = 0;
   for (const m of text.matchAll(TOKEN)) {
     const at = m.index ?? 0;
-    if (at > last) segments.push({ type: "text", value: unescapeLiteralTags(text.slice(last, at)) });
+    if (at > last)
+      segments.push({ type: "text", value: unescapeLiteralTags(text.slice(last, at)) });
     segments.push({ type: "tag", spanInfo: spanOf(m[1], codes) });
     last = at + m[0].length;
   }
-  if (last < text.length) segments.push({ type: "text", value: unescapeLiteralTags(text.slice(last)) });
+  if (last < text.length)
+    segments.push({ type: "text", value: unescapeLiteralTags(text.slice(last)) });
   return segments;
 }
 
