@@ -56,8 +56,9 @@ type ReviewPlanSnapshotStore interface {
 	// CompleteReviewPlanSnapshot stores the counts a claim computed, taken
 	// at computedAt, and releases it. A change after the claim was taken
 	// leaves the snapshot changed, due again as if first changed when the
-	// claim was taken.
-	CompleteReviewPlanSnapshot(ctx context.Context, claim ReviewPlanSnapshotClaim, data []byte, computedAt time.Time) error
+	// claim was taken. No claim takes the snapshot again before pause, so a
+	// snapshot that keeps changing is not counted back to back.
+	CompleteReviewPlanSnapshot(ctx context.Context, claim ReviewPlanSnapshotClaim, data []byte, computedAt time.Time, pause time.Duration) error
 	// ReleaseReviewPlanSnapshot gives up a claim that computed nothing. The
 	// snapshot stays changed, and no claim takes it again before retry.
 	ReleaseReviewPlanSnapshot(ctx context.Context, claim ReviewPlanSnapshotClaim, retry time.Duration) error

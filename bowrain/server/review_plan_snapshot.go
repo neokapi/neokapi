@@ -62,8 +62,14 @@ type planSnapshotConfig struct {
 	// changes it heard. Zero polls only when poll is called, which a test
 	// does to make each pass a step it controls.
 	poll time.Duration
-	// lease bounds one compute: a claim not completed by then is free.
+	// lease bounds one compute: a claim not completed by then is free, and
+	// the compute's queries are cancelled when it runs out.
 	lease time.Duration
+	// spacing holds a snapshot for this many times its last compute's
+	// duration before the next compute may claim it, capped at maxAge. A
+	// project that changes continuously then costs the database a fixed share
+	// of its time however slow the compute is. Zero does not hold it.
+	spacing int
 	// retry spaces out the computes of a snapshot that keeps failing.
 	retry time.Duration
 	// maxAge has a read mark a snapshot changed when no change has reached
@@ -81,6 +87,7 @@ var defaultPlanSnapshotConfig = planSnapshotConfig{
 	lease:   2 * time.Minute,
 	retry:   30 * time.Second,
 	maxAge:  10 * time.Minute,
+	spacing: 4,
 }
 
 // planSnapshot is the stored counts of a project's plan.
@@ -479,19 +486,25 @@ func (r *planSnapshotRefresher) poll(ctx context.Context) {
 	}
 }
 
-// refresh computes and stores one claimed snapshot. A compute that fails
-// releases the claim, and the snapshot is tried again after the retry delay.
+// refresh computes and stores one claimed snapshot within its lease. A
+// compute that fails, or outlasts the lease, releases the claim, and the
+// snapshot is tried again after the retry delay or the spacing its duration
+// asks for, whichever is longer.
 func (r *planSnapshotRefresher) refresh(ctx context.Context, c platstore.ReviewPlanSnapshotClaim) {
 	if hook := r.onCompute.Load(); hook != nil {
 		(*hook)(c)
 	}
-	snap, err := r.computeClaimed(ctx, c)
+	start := r.now()
+	cctx, cancel := context.WithTimeout(ctx, r.cfg.lease)
+	snap, err := r.computeClaimed(cctx, c)
+	cancel()
+	pause := r.pauseAfter(r.now().Sub(start))
 	if err == nil {
-		err = r.complete(ctx, c, snap)
+		err = r.complete(ctx, c, snap, pause)
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "review plan snapshot: compute failed", "project", c.ProjectID, "stream", c.Stream, "error", err)
-		if rerr := r.store.ReleaseReviewPlanSnapshot(context.WithoutCancel(ctx), c, r.cfg.retry); rerr != nil {
+		if rerr := r.store.ReleaseReviewPlanSnapshot(context.WithoutCancel(ctx), c, max(r.cfg.retry, pause)); rerr != nil {
 			slog.WarnContext(ctx, "review plan snapshot: could not release a claim", "project", c.ProjectID, "error", rerr)
 		}
 	}
@@ -524,25 +537,44 @@ func (r *planSnapshotRefresher) computeClaimed(ctx context.Context, c platstore.
 	return r.s.computePlanSnapshot(ctx, r.now, ws, proj, c.Stream, scope, pi, fp)
 }
 
-// complete stores a claim's counts with the time they were taken.
-func (r *planSnapshotRefresher) complete(ctx context.Context, c platstore.ReviewPlanSnapshotClaim, snap planSnapshot) error {
+// pauseAfter is how long a snapshot whose compute took took waits before the
+// next compute: spacing times took, at most maxAge.
+func (r *planSnapshotRefresher) pauseAfter(took time.Duration) time.Duration {
+	if r.cfg.spacing <= 0 || took <= 0 {
+		return 0
+	}
+	pause := time.Duration(r.cfg.spacing) * took
+	if r.cfg.maxAge > 0 {
+		pause = min(pause, r.cfg.maxAge)
+	}
+	return pause
+}
+
+// complete stores a claim's counts with the time they were taken, and holds
+// the snapshot for pause.
+func (r *planSnapshotRefresher) complete(ctx context.Context, c platstore.ReviewPlanSnapshotClaim, snap planSnapshot, pause time.Duration) error {
 	data, err := json.Marshal(snap)
 	if err != nil {
 		return err
 	}
 	r.computes.Add(1)
-	return r.store.CompleteReviewPlanSnapshot(context.WithoutCancel(ctx), c, data, snap.asOf)
+	return r.store.CompleteReviewPlanSnapshot(context.WithoutCancel(ctx), c, data, snap.asOf, pause)
 }
 
 // computeNow counts a snapshot on a request and stores it when it can claim
 // it. While another compute holds the claim, the counts answer the request
-// and that compute stores its own.
+// and that compute stores its own. The compute runs within the lease, like a
+// background one.
 func (r *planSnapshotRefresher) computeNow(ctx context.Context, ws *platauth.Workspace, proj *platstore.Project, stream string, scope deckScope, pi projectInvolvement, fp string) (planSnapshot, error) {
 	claim, claimed, err := r.store.ClaimReviewPlanSnapshot(ctx, proj.ID, stream, ws.ID, ws.Slug, r.cfg.lease)
 	if err != nil {
 		slog.WarnContext(ctx, "review plan snapshot: could not claim on a read", "project", proj.ID, "error", err)
 	}
-	snap, err := r.s.computePlanSnapshot(ctx, r.now, ws, proj, stream, scope, pi, fp)
+	start := r.now()
+	cctx, cancel := context.WithTimeout(ctx, r.cfg.lease)
+	snap, err := r.s.computePlanSnapshot(cctx, r.now, ws, proj, stream, scope, pi, fp)
+	cancel()
+	pause := r.pauseAfter(r.now().Sub(start))
 	if err != nil {
 		if claimed {
 			_ = r.store.ReleaseReviewPlanSnapshot(context.WithoutCancel(ctx), claim, 0)
@@ -550,7 +582,7 @@ func (r *planSnapshotRefresher) computeNow(ctx context.Context, ws *platauth.Wor
 		return planSnapshot{}, err
 	}
 	if claimed {
-		if err := r.complete(ctx, claim, snap); err != nil {
+		if err := r.complete(ctx, claim, snap, pause); err != nil {
 			slog.WarnContext(ctx, "review plan snapshot: could not store", "project", proj.ID, "error", err)
 		}
 	}
