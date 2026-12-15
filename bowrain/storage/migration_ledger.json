@@ -127,6 +127,11 @@
       "description": "index ai usage by time",
       "identity": "bc05e6203a398aa3606a9a9bf4b88872",
       "names": ["index ai usage by time"]
+    },
+    "6": {
+      "description": "shared AI rate limits and quota reservations",
+      "identity": "a2d5a8a3a49349dbb504bd81f28d1426",
+      "names": ["shared AI rate limits and quota reservations"]
     }
   },
   "runner_schema_migrations": {

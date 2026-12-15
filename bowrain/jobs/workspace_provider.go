@@ -6,9 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"golang.org/x/time/rate"
-
-	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
@@ -59,17 +56,16 @@ func workspaceExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps
 	if err := deps.PseudoAI.CheckProvider(cfg.Type, job.WorkspaceID); err != nil {
 		return ResolvedProvider{}, false, err
 	}
-	prov, err := aiguard.NewProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
+	prov, err := newLimitedProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
 		APIKey:  cfg.APIKey,
 		Model:   BYOModel(cfg),
 		BaseURL: cfg.BaseURL,
-	})
+	}, BYORateKey(cfg.ID))
 	if err != nil {
 		return ResolvedProvider{}, false, fmt.Errorf("build provider %q: %w", cfg.Type, err)
 	}
 	return ResolvedProvider{
-		LLM:     prov,
-		Limiter: rate.NewLimiter(providerRateLimit(cfg.Type), 1),
-		Source:  ProviderSourceBYO,
+		LLM:    prov,
+		Source: ProviderSourceBYO,
 	}, true, nil
 }

@@ -5,7 +5,6 @@ import (
 
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
-	"golang.org/x/time/rate"
 )
 
 // ProviderSource identifies where a resolved translation provider's key came
@@ -27,18 +26,18 @@ const (
 )
 
 // ResolvedProvider is the outcome of resolving a job's translation provider: the
-// LLM to translate with, its rate limiter, and the source that decides billing.
+// LLM to translate with and the source that decides billing. The LLM is paced
+// by the process's shared rate limiter (AIRateLimiter), not per job.
 type ResolvedProvider struct {
-	LLM     aiprovider.LLMProvider
-	Limiter *rate.Limiter
-	Source  ProviderSource
+	LLM    aiprovider.LLMProvider
+	Source ProviderSource
 }
 
 // ProviderConfigResolver resolves a saved per-workspace provider config by id,
 // scoped to the durable workspace id, returning the decrypted key plus provider
 // settings. *store.ProviderConfigStore satisfies it; a fake is used in unit
 // tests. Replaces the machine-global keychain CredStore for resolving worker
-// translation providers. Scoping is by durable workspace_id only — never by the
+// translation providers. Scoping is by durable workspace_id only, never by the
 // mutable, reusable workspace slug (a slug alone must never authorize secret
 // retrieval).
 type ProviderConfigResolver interface {

@@ -96,6 +96,36 @@ var (
 		[]string{"queue", "dependency"},
 	)
 
+	// AIRateWaitSeconds is how long a model call waited for the shared rate
+	// limit before it was sent: a request, token or concurrency budget of the
+	// provider, or the pause a 429 opened. A burst shows up here as waiting
+	// rather than as refusals from the provider.
+	// PromQL: histogram_quantile(0.95, sum by (le, provider) (rate(bowrain_ai_rate_wait_seconds_bucket[5m])))
+	AIRateWaitSeconds = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: "bowrain",
+			Subsystem: "ai_rate",
+			Name:      "wait_seconds",
+			Help:      "Time a model call waited for the shared provider rate limit before it was sent.",
+			Buckets:   []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120},
+		},
+		[]string{"provider", "source"},
+	)
+
+	// AIRateThrottledTotal counts calls a provider answered 429 for a rate
+	// limit (not an exhausted quota). Each one paused every caller of the
+	// same provider key and was sent again.
+	// PromQL: rate(bowrain_ai_rate_throttled_total[5m])
+	AIRateThrottledTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "bowrain",
+			Subsystem: "ai_rate",
+			Name:      "throttled_total",
+			Help:      "Model calls the provider refused with a rate limit, which paused the provider key and were sent again.",
+		},
+		[]string{"provider", "source"},
+	)
+
 	// EventsDroppedTotal counts events the in-process bus threw away because a
 	// subscriber's buffer was full. It has no pending list and no redelivery,
 	// so a drop here is permanent. This series is the only evidence it

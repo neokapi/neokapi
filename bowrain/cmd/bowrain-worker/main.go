@@ -238,8 +238,19 @@ func runWorker(dbURL string) error {
 		slog.Info("pseudo-ai provider enabled", "workspaces", n)
 	}
 
+	// Every model call this worker makes, in any job, is held to its
+	// provider's limits, which every worker task shares through PostgreSQL.
+	// The quota store's migrations created the limiter's tables.
+	platformLimits, err := jobs.PlatformRateLimitsFromEnv()
+	if err != nil {
+		return err
+	}
+	jobs.UseAIRateLimiter(jobs.NewAIRateLimiter(pgdb, platformLimits))
+
 	// Build translation worker dependencies.
 	translationDeps := &jobs.WorkerDeps{
+		// Jobs run side by side: a drafting job mostly waits on the model.
+		Concurrency:   translationConcurrency(),
 		QueueName:     "translation",
 		JobStore:      pgJS,
 		ContentStore:  cs,
@@ -923,6 +934,16 @@ func extractionConcurrency() int {
 		return n
 	}
 	return 4
+}
+
+// translationConcurrency is how many translation jobs the worker runs at
+// once: BOWRAIN_TRANSLATION_CONCURRENCY when it is a positive number, else
+// the jobs package default.
+func translationConcurrency() int {
+	if n, err := strconv.Atoi(os.Getenv("BOWRAIN_TRANSLATION_CONCURRENCY")); err == nil && n > 0 {
+		return n
+	}
+	return 0
 }
 
 func envOrDefault(key, fallback string) string {

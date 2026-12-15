@@ -11,7 +11,6 @@ import (
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
-	"golang.org/x/time/rate"
 )
 
 // processModelSweepJob compares candidate models for one project and locale.
@@ -138,15 +137,14 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 
 		p := *platform
 		p.Model = candidate
-		prov, ptype, err := p.Build("")
+		prov, _, err := p.Build("")
 		if err != nil {
 			return fmt.Errorf("build provider for %q: %w", candidate, err)
 		}
-		limiter := rate.NewLimiter(providerRateLimit(ptype), 1)
 
 		// Arm 1, full context: the project's voice profile, term rules, and
 		// enforced DNT terms, exactly as jobTranslateConfig binds them.
-		ctxArm, ctxTokens, err := runSweepArm(ctx, prov, limiter, fixtures, aitools.AITranslateConfig{
+		ctxArm, ctxTokens, err := runSweepArm(ctx, prov, fixtures, aitools.AITranslateConfig{
 			SourceLocale: srcLocale,
 			TargetLocale: tgtLocale,
 			Profile:      sc.Profile,
@@ -159,7 +157,7 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 
 		// Arm 2, bare: the same fixtures with no context at all. The delta is
 		// the measured steerability lift.
-		bareArm, bareTokens, err := runSweepArm(ctx, prov, limiter, fixtures, aitools.AITranslateConfig{
+		bareArm, bareTokens, err := runSweepArm(ctx, prov, fixtures, aitools.AITranslateConfig{
 			SourceLocale: srcLocale,
 			TargetLocale: tgtLocale,
 		}, tgtLocale, sc)
@@ -238,10 +236,7 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 // scores the result deterministically. Fixture blocks are constructed fresh
 // per arm (plain-text source), so no arm and no sweep ever writes into the
 // project's stored content: the translations exist only to be measured.
-func runSweepArm(ctx context.Context, prov aiprovider.LLMProvider, limiter *rate.Limiter, fixtures []SweepFixture, cfg aitools.AITranslateConfig, locale model.LocaleID, sc *SweepContext) (sweepArmScore, aiprovider.TokenUsage, error) {
-	if err := limiter.Wait(ctx); err != nil {
-		return sweepArmScore{}, aiprovider.TokenUsage{}, fmt.Errorf("rate limit: %w", err)
-	}
+func runSweepArm(ctx context.Context, prov aiprovider.LLMProvider, fixtures []SweepFixture, cfg aitools.AITranslateConfig, locale model.LocaleID, sc *SweepContext) (sweepArmScore, aiprovider.TokenUsage, error) {
 	parts := make([]*model.Part, 0, len(fixtures))
 	for _, f := range fixtures {
 		parts = append(parts, &model.Part{Type: model.PartBlock, Resource: model.NewBlock(f.BlockID, f.SourceText)})

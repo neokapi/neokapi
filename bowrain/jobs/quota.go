@@ -84,6 +84,10 @@ const DefaultMonthlyQuota int64 = 10_000_000 // 10M tokens/month (abuse ceiling)
 //
 // Version 5 indexes created_at alone, for the reads across every workspace
 // in a time range (UsageReport).
+//
+// Version 6 adds the state the worker tasks share to stay under a provider's
+// rate limits (AIRateLimiter) and the token reservations that keep jobs
+// running at once from spending past a workspace's ceiling (ReserveQuota).
 var QuotaMigrations = []storage.Migration{
 	{
 		Version:     4,
@@ -121,6 +125,45 @@ var QuotaMigrations = []storage.Migration{
 		Version:     5,
 		Description: "index ai usage by time",
 		SQL:         `CREATE INDEX IF NOT EXISTS idx_ai_usage_created_at ON ai_usage(created_at);`,
+	},
+	{
+		Version:     6,
+		Description: "shared AI rate limits and quota reservations",
+		SQL: `
+			-- One row per provider key. The *_tat columns are the times the
+			-- key's next request and next token may go; backoff_until is the
+			-- pause a rate-limit refusal opened. rpm, tpm and concurrency
+			-- override the key's default limits when set.
+			CREATE TABLE IF NOT EXISTS ai_rate_limits (
+				key             TEXT PRIMARY KEY,
+				request_tat     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				token_tat       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				backoff_until   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				throttle_streak INT NOT NULL DEFAULT 0,
+				rpm             INT,
+				tpm             INT,
+				concurrency     INT
+			);
+			-- A model call in flight; it expires if its task dies.
+			CREATE TABLE IF NOT EXISTS ai_rate_leases (
+				id         BIGSERIAL PRIMARY KEY,
+				key        TEXT NOT NULL,
+				expires_at TIMESTAMPTZ NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_ai_rate_leases_key
+				ON ai_rate_leases(key, expires_at);
+			-- Tokens a running job has set aside against its workspace's
+			-- ceiling before it spends them.
+			CREATE TABLE IF NOT EXISTS ai_quota_reservations (
+				id             BIGSERIAL PRIMARY KEY,
+				workspace_slug TEXT NOT NULL,
+				job_id         TEXT NOT NULL DEFAULT '',
+				tokens         BIGINT NOT NULL,
+				expires_at     TIMESTAMPTZ NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_ai_quota_reservations_workspace
+				ON ai_quota_reservations(workspace_slug, expires_at);
+		`,
 	},
 }
 
@@ -167,6 +210,102 @@ func (s *QuotaStoreDB) CheckQuota(ctx context.Context, workspaceSlug string) (in
 	}
 
 	return limit - used, nil
+}
+
+// QuotaReserver sets tokens aside against a workspace's ceiling before a job
+// spends them. CheckQuota alone lets jobs running at once each see the same
+// remaining tokens and together spend past it; a reservation is counted as
+// spent for every other job until it is released. *QuotaStoreDB implements it.
+type QuotaReserver interface {
+	// ReserveQuota sets tokens aside for jobID and returns QuotaReserved.
+	// Nothing is set aside when the workspace has spent too much to cover
+	// tokens (QuotaExhausted), or when it has not but other jobs hold the
+	// rest (QuotaHeld), which they give back within a chunk.
+	ReserveQuota(ctx context.Context, workspaceSlug, jobID string, tokens int64) (id int64, outcome QuotaOutcome, err error)
+	// ReleaseQuota gives back a reservation. Its tokens are counted again
+	// only as the usage the job recorded for them.
+	ReleaseQuota(ctx context.Context, id int64) error
+}
+
+// QuotaOutcome is what a reservation came to.
+type QuotaOutcome int
+
+const (
+	// QuotaReserved: the tokens are set aside.
+	QuotaReserved QuotaOutcome = iota
+	// QuotaHeld: the remainder would cover the tokens, but other jobs hold
+	// it for chunks they are running.
+	QuotaHeld
+	// QuotaExhausted: the tokens spent this month leave less than asked.
+	QuotaExhausted
+)
+
+// quotaReservationTTL bounds how long a reservation counts when the job that
+// took it died before giving it back: longer than any chunk takes.
+const quotaReservationTTL = 30 * time.Minute
+
+// ReserveQuota implements QuotaReserver. The decision runs under a
+// transaction-scoped advisory lock of the workspace, so two reservations of
+// one workspace are decided one after the other, and every expiry is read
+// against the database's clock.
+func (s *QuotaStoreDB) ReserveQuota(ctx context.Context, workspaceSlug, jobID string, tokens int64) (int64, QuotaOutcome, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, QuotaExhausted, fmt.Errorf("reserve quota: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx,
+		`SELECT pg_advisory_xact_lock(hashtextextended('ai_quota:' || $1, 0))`, workspaceSlug); err != nil {
+		return 0, QuotaExhausted, fmt.Errorf("reserve quota: lock: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM ai_quota_reservations WHERE workspace_slug = $1 AND expires_at <= NOW()`, workspaceSlug); err != nil {
+		return 0, QuotaExhausted, fmt.Errorf("reserve quota: expire: %w", err)
+	}
+	var limit int64
+	err = tx.QueryRowContext(ctx,
+		`SELECT monthly_limit FROM ai_quotas WHERE workspace_slug = $1`, workspaceSlug).Scan(&limit)
+	if errors.Is(err, sql.ErrNoRows) {
+		limit = DefaultMonthlyQuota
+	} else if err != nil {
+		return 0, QuotaExhausted, fmt.Errorf("reserve quota: limit: %w", err)
+	}
+	var used, held int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT
+		   (SELECT COALESCE(SUM(total_tokens), 0) FROM ai_usage
+		     WHERE workspace_slug = $1 AND created_at >= $2),
+		   (SELECT COALESCE(SUM(tokens), 0) FROM ai_quota_reservations
+		     WHERE workspace_slug = $1)`,
+		workspaceSlug, currentPeriodStart()).Scan(&used, &held); err != nil {
+		return 0, QuotaExhausted, fmt.Errorf("reserve quota: sum: %w", err)
+	}
+	if limit-used < tokens {
+		return 0, QuotaExhausted, nil
+	}
+	if limit-used-held < tokens {
+		return 0, QuotaHeld, nil
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx,
+		`INSERT INTO ai_quota_reservations (workspace_slug, job_id, tokens, expires_at)
+		 VALUES ($1, $2, $3, NOW() + make_interval(secs => $4)) RETURNING id`,
+		workspaceSlug, jobID, tokens, quotaReservationTTL.Seconds()).Scan(&id); err != nil {
+		return 0, QuotaExhausted, fmt.Errorf("reserve quota: insert: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, QuotaExhausted, fmt.Errorf("reserve quota: commit: %w", err)
+	}
+	return id, QuotaReserved, nil
+}
+
+// ReleaseQuota implements QuotaReserver.
+func (s *QuotaStoreDB) ReleaseQuota(ctx context.Context, id int64) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM ai_quota_reservations WHERE id = $1`, id); err != nil {
+		return fmt.Errorf("release quota: %w", err)
+	}
+	return nil
 }
 
 func (s *QuotaStoreDB) RecordUsage(ctx context.Context, usage AIUsageRecord) error {
