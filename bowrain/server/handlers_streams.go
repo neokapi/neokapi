@@ -1,6 +1,8 @@
 package server
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -238,8 +240,8 @@ func (s *Server) HandleMergeStream(c *echo.Context) error {
 	}
 	// A body that will not parse must not be read as "dry_run: false". Echo
 	// binds an empty body without error, so omitting the body still means a
-	// real merge — but a caller who sent something and got it wrong asked for
-	// something, and the something they most often ask for here is the preview.
+	// real merge. A caller who sent a body that does not parse asked for
+	// something, and what they most often ask for here is the preview.
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
@@ -273,6 +275,9 @@ func (s *Server) HandleDiffStream(c *echo.Context) error {
 		return c.JSON(http.StatusNotImplemented, ErrorResponse{Error: "this deployment's store does not branch"})
 	}
 	diff, err := bs.DiffStream(c.Request().Context(), projectID, streamName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "stream not found"})
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
