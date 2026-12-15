@@ -14,6 +14,10 @@ import (
 // placeholder, b2 and e2 for the two ends of a paired code, s3 for a
 // sub-flow. A code's own id never reaches the model, whatever characters it
 // holds.
+//
+// Text that holds the tag syntax as prose reaches the model escaped
+// (EscapeLiteralTags), so the model reads it as text and ParseRuns reads it
+// back as the same text, never as a code.
 type ModelCodes struct {
 	runs map[string]Run    // the model's id to the source's code
 	sigs map[string]string // a code's RunCodeSignature to the model's id
@@ -28,13 +32,15 @@ func RunsModelText(runs []Run) (string, ModelCodes) {
 	m := modelNamer{codes: ModelCodes{runs: map[string]Run{}, sigs: map[string]string{}, phs: map[string]string{}}, ids: map[runLookupKey]string{}, pairs: map[string]int{}}
 	var buf strings.Builder
 	m.append(&buf, runs)
+	m.flush(&buf)
 	return buf.String(), m.codes
 }
 
 // ParseRuns reads a model's reply to text RunsModelText rendered, as
 // ParseRunsPlaceholderText reads one: each tag becomes the source's code its
 // model id names, with all of that code's metadata, and the text between
-// becomes text runs. A tag naming an id the model was not shown matches no
+// becomes text runs, with each literal tag the text held unescaped
+// (UnescapeLiteralTags). A tag naming an id the model was not shown matches no
 // code of the source, so the reply's codes differ from the source's
 // (DiffRunCodes).
 func (m ModelCodes) ParseRuns(text string, sourceRuns []Run) []Run {
@@ -51,7 +57,7 @@ func (m ModelCodes) ParseRuns(text string, sourceRuns []Run) []Run {
 	}
 	last := 0
 	for _, loc := range runPlaceholderTagRe.FindAllStringSubmatchIndex(text, -1) {
-		appendText(text[last:loc[0]])
+		appendText(UnescapeLiteralTags(text[last:loc[0]]))
 		id := text[loc[2]:loc[3]]
 		if r, ok := m.runs[id]; ok {
 			out = append(out, r)
@@ -60,7 +66,7 @@ func (m ModelCodes) ParseRuns(text string, sourceRuns []Run) []Run {
 		}
 		last = loc[1]
 	}
-	appendText(text[last:])
+	appendText(UnescapeLiteralTags(text[last:]))
 	return carryNoTranslate(out, sourceRuns)
 }
 
@@ -98,6 +104,19 @@ type modelNamer struct {
 	ids   map[runLookupKey]string
 	pairs map[string]int // a paired code's id to its number
 	next  int
+	// text is the text since the last tag. It is escaped as a whole when the
+	// next tag or the end is written, so a literal tag split across two text
+	// runs, or across a plural's branch, is escaped too.
+	text strings.Builder
+}
+
+// flush writes the text since the last tag to buf, escaped.
+func (m *modelNamer) flush(buf *strings.Builder) {
+	if m.text.Len() == 0 {
+		return
+	}
+	buf.WriteString(EscapeLiteralTags(m.text.String()))
+	m.text.Reset()
 }
 
 // name returns the model id of the code of kind with id, numbering it on its
@@ -139,6 +158,7 @@ func (m *modelNamer) tag(buf *strings.Builder, r Run, kind RunKind, id string) {
 			m.codes.phs[id] = name
 		}
 	}
+	m.flush(buf)
 	buf.WriteString(`<x id="`)
 	buf.WriteString(name)
 	buf.WriteString(`"/>`)
@@ -148,7 +168,7 @@ func (m *modelNamer) append(buf *strings.Builder, runs []Run) {
 	for _, r := range runs {
 		switch {
 		case r.Text != nil:
-			buf.WriteString(r.Text.Text)
+			m.text.WriteString(r.Text.Text)
 		case r.Ph != nil:
 			m.tag(buf, r, RunKindPh, r.Ph.ID)
 		case r.PcOpen != nil:

@@ -93,3 +93,20 @@ func TestRestoredRunStaysMarked(t *testing.T) {
 	}
 	assert.True(t, marked)
 }
+
+// A link around a code span holds a code, not only protected text. The code
+// span's command comes back from the source, and neither code is dropped.
+func TestRestoreKeepsACodeInsideALink(t *testing.T) {
+	link := func(runs ...Run) []Run {
+		out := []Run{PcOpenR(PcOpenRun{ID: "1", Type: "link:hyperlink", Data: "["})}
+		out = append(out, runs...)
+		return append(out, PcCloseR(PcCloseRun{ID: "1", Type: "link:hyperlink", Data: "](/kapi)"}))
+	}
+	source := append([]Run{TextR("Install ")}, link(codeSpan("2", "kapi", true)...)...)
+	translated := append([]Run{TextR("Installer ")}, link(codeSpan("2", "kåpi", false)...)...)
+
+	got := RestoreNonTranslatable(translated, source)
+
+	assert.True(t, DiffRunCodes(source, got).Balanced(), "both codes are kept")
+	assert.Equal(t, "Installer kapi", RunsText(got))
+}

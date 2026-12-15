@@ -33,10 +33,11 @@ func RestoreNonTranslatable(target, source []Run) []Run {
 		if !ok {
 			continue
 		}
-		// Skip whatever the provider put between the brackets and write the
-		// source bytes instead.
+		// Skip the text the provider put between the brackets and write the
+		// source bytes instead. A code there is kept: the bracket held none in
+		// the source, and dropping one the reply moved in would lose it.
 		j := i + 1
-		for j < len(target) && target[j].PcClose == nil {
+		for j < len(target) && target[j].Text != nil {
 			j++
 		}
 		out = append(out, Run{Text: &TextRun{Text: text, NoTranslate: true}})
@@ -46,9 +47,11 @@ func RestoreNonTranslatable(target, source []Run) []Run {
 }
 
 // protectedByCode maps a paired code's id to the do-not-translate text it
-// encloses. Only codes whose entire content is protected are listed: a bracket
-// holding a mix is left to the ordinary path, because replacing all of it
-// would drop the part that was translatable.
+// encloses. Only codes whose entire content is protected text are listed: a
+// bracket holding a mix is left to the ordinary path, because replacing all of
+// it would drop the part that was translatable, and a bracket around another
+// code (a link around a code span) is left too, because the inner code is
+// listed itself.
 func protectedByCode(runs []Run) map[string]string {
 	var out map[string]string
 	for i, r := range runs {
@@ -61,7 +64,8 @@ func protectedByCode(runs []Run) map[string]string {
 		j := i + 1
 		for ; j < len(runs) && runs[j].PcClose == nil; j++ {
 			if runs[j].Text == nil {
-				continue
+				allProtected = false
+				break
 			}
 			sawText = true
 			if !runs[j].Text.NoTranslate {
