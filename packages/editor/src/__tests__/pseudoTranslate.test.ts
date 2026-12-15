@@ -28,8 +28,8 @@ describe("pseudoTranslate", () => {
     expect(pseudoTranslate("Hi 123!")).toBe(`${OPEN}Ĥî 123!${CLOSE}`);
   });
 
-  it("draws qpa below the letter, wrapped in its own markers", () => {
-    expect(pseudoTranslate("Hello", "qpa")).toBe("⟦ Ḥẹḷḷọ ~ ⟧");
+  it("draws qpa below the letter, with no markers or padding", () => {
+    expect(pseudoTranslate("Hello", "qpa")).toBe("Ḥẹḷḷọ");
   });
 });
 

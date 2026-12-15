@@ -183,21 +183,11 @@ func TestUnaccentReversesBothStyles(t *testing.T) {
 	}
 }
 
-func TestAutoExpansionFalls(t *testing.T) {
-	assert.Equal(t, 30, pseudo.AutoExpansionPercent(5))
-	assert.Equal(t, 30, pseudo.AutoExpansionPercent(20))
-	assert.Equal(t, 23, pseudo.AutoExpansionPercent(60))
-	assert.Equal(t, 15, pseudo.AutoExpansionPercent(100))
-	assert.Equal(t, 15, pseudo.AutoExpansionPercent(5000))
-	assert.Equal(t, " ~~~", pseudo.Padding(10, pseudo.AutoExpansion))
-	assert.Empty(t, pseudo.Padding(3, pseudo.AutoExpansion), "30% of 3 rounds down to nothing")
-}
-
-// The padding sits inside the markers, so a layout test sees the longer text
-// and the markers still close it.
-func TestBelowTextWrapsPadding(t *testing.T) {
+// qpa keeps the length of the source: no markers, no padding.
+func TestBelowKeepsTheSourceLength(t *testing.T) {
 	got := pseudo.Text("Save changes", pseudo.DefaultOptions(pseudo.Below))
-	assert.Equal(t, "⟦ Ṣạṿẹ çḥạṇg̣ẹṣ ~~~ ⟧", got)
+	assert.Equal(t, "Ṣạṿẹ çḥạṇg̣ẹṣ", got)
+	assert.Equal(t, len([]rune("Save changes")), pseudo.VisibleLen(got))
 }
 
 // Placeholders, paired codes, plural forms and protected runs survive the
@@ -218,10 +208,12 @@ func TestRunsKeepNonTextRuns(t *testing.T) {
 			model.PluralOne: {model.TextR("one file")},
 		}}),
 	}
-	out := pseudo.Runs(in, pseudo.DefaultOptions(pseudo.Below))
+	out := pseudo.Runs(in, pseudo.Options{
+		Style: pseudo.Above, Prefix: pseudo.AbovePrefix, Suffix: pseudo.AboveSuffix, ExpansionPercent: 30,
+	})
 
-	require.Equal(t, "⟦ ", out[0].Text.Text)
-	assert.Equal(t, "Ḥẹḷḷọ ", out[1].Text.Text)
+	require.Equal(t, pseudo.AbovePrefix, out[0].Text.Text)
+	assert.Equal(t, "Ĥéĺĺö ", out[1].Text.Text)
 	assert.Equal(t, ph, out[2])
 	assert.Equal(t, open, out[4])
 	assert.Equal(t, closeRun, out[6])
@@ -229,11 +221,16 @@ func TestRunsKeepNonTextRuns(t *testing.T) {
 	assert.True(t, out[7].Text.NoTranslate)
 	require.NotNil(t, out[8].Plural)
 	one := out[8].Plural.Forms[model.PluralOne]
-	assert.Equal(t, "⟦ ", one[0].Text.Text, "each plural form is wrapped on its own")
+	assert.Equal(t, pseudo.AbovePrefix, one[0].Text.Text, "each plural form is wrapped on its own")
 	last := out[len(out)-1]
-	assert.Equal(t, " ⟧", last.Text.Text)
+	assert.Equal(t, pseudo.AboveSuffix, last.Text.Text)
 	// Padding is a run of its own when the sequence ends on a non-text run.
 	assert.True(t, strings.HasPrefix(out[len(out)-2].Text.Text, " ~"))
+
+	below := pseudo.Runs(in, pseudo.DefaultOptions(pseudo.Below))
+	require.Len(t, below, len(in), "qpa adds no marker or padding runs")
+	assert.Equal(t, "Ḥẹḷḷọ ", below[0].Text.Text)
+	assert.Equal(t, ph, below[1])
 }
 
 func TestDoNotTranslateTermsPassThrough(t *testing.T) {

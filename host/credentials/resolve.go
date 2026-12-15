@@ -31,13 +31,14 @@ var providerEnvVars = providerenv.Vars
 func ProviderKeyEnvNames() []string { return providerenv.Names() }
 
 // keylessProviders are the providers that never require an API key: the local,
-// on-device ones (ollama and demo, as aiprovider.IsLocalProvider lists) plus
-// claude-code, which authenticates through the local Claude Code CLI login and
-// bills the user's Claude subscription. Kept here (not imported) to avoid an
+// on-device ones (ollama, demo and pseudo-ai, as aiprovider.IsLocalProvider
+// lists) plus claude-code, which authenticates through the local Claude Code
+// CLI login and bills the user's Claude subscription. Kept here (not imported) to avoid an
 // import cycle with the provider packages.
 var keylessProviders = map[string]bool{
 	"ollama":      true,
 	"demo":        true,
+	"pseudo-ai":   true,
 	"claude-code": true,
 }
 

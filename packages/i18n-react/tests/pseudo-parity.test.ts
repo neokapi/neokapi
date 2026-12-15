@@ -44,8 +44,8 @@ describe("pseudoTransform matches core/pseudo", () => {
     });
   }
 
-  it("draws qpa with marks below the letter and the combining dot below", () => {
+  it("draws qpa with marks below the letter only, at the length of the source", () => {
     const out = pseudoTransform("fix", { style: "qpa" });
-    expect(out).toBe("⟦ f̣ịx̣ ⟧");
+    expect(out).toBe("f̣ịx̣");
   });
 });

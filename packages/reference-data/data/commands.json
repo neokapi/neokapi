@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T23:21:57Z",
+  "generatedAt": "2026-12-15T09:30:43Z",
   "commands": [
     {
       "id": "add",
@@ -1201,7 +1201,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi",
           "default": "anthropic",
           "type": "string"
         }
@@ -2858,7 +2858,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -3318,7 +3318,7 @@
         },
         {
           "name": "provider",
-          "usage": "Multimodal AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "Multimodal AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -3925,7 +3925,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -4562,7 +4562,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -5358,7 +5358,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -5533,7 +5533,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -5913,7 +5913,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -6057,7 +6057,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative))",
+          "usage": "AI provider (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrative), Pseudo AI (simulated))",
           "default": "anthropic",
           "type": "string"
         },
@@ -8463,7 +8463,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi",
           "default": "anthropic",
           "type": "string"
         },
@@ -8944,7 +8944,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi",
           "default": "anthropic",
           "type": "string"
         },
@@ -10178,7 +10178,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi",
           "default": "anthropic",
           "type": "string"
         },
@@ -10525,7 +10525,7 @@
         },
         {
           "name": "provider",
-          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo, pseudo-ai. demo works offline with no credentials and writes illustrative output, for trying kapi",
           "default": "anthropic",
           "type": "string"
         },

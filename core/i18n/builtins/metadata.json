@@ -162,6 +162,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         }
@@ -279,6 +282,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         },
@@ -516,6 +522,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         },
@@ -678,6 +687,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         }
@@ -914,6 +926,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         }
@@ -1016,6 +1031,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         },
@@ -1112,6 +1130,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         }
@@ -1171,6 +1192,9 @@
             },
             "openai": {
               "label": "OpenAI"
+            },
+            "pseudo-ai": {
+              "label": "Pseudo AI (simulated)"
             }
           }
         }

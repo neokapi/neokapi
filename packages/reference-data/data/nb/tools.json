@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T09:39:09Z",
+  "generatedAt": "2026-12-15T09:30:43Z",
   "kind": "tool",
   "entries": [
     {
@@ -199,6 +199,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -403,6 +407,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrativ)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -567,6 +575,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -729,6 +741,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -1702,6 +1718,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrasjon)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           },
@@ -2436,6 +2456,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           },
@@ -3308,6 +3332,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ]
           }
@@ -4395,6 +4423,10 @@
               {
                 "value": "demo",
                 "label": "Demo (illustrerende)"
+              },
+              {
+                "value": "pseudo-ai",
+                "label": "Pseudo AI (simulated)"
               }
             ],
             "ui:option-sets": [
@@ -4431,6 +4463,10 @@
                   {
                     "value": "demo",
                     "label": "Demo (illustrative)"
+                  },
+                  {
+                    "value": "pseudo-ai",
+                    "label": "Pseudo AI (simulated)"
                   }
                 ]
               },

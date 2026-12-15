@@ -6,21 +6,22 @@
 // Two pseudo locales are told apart by where the accent sits. qps, written by
 // the local pseudo-translate tool, carries its marks above the letter and is
 // wrapped in ▒ markers. qpa, written through the AI path by the pseudo-ai
-// provider, carries its marks below the letter and is wrapped in ⟦ ⟧ markers.
-// A string on screen therefore says where it came from.
+// provider, carries its marks below the letter, with no markers and no
+// padding, so it keeps the length of the source. A string on screen therefore
+// says where it came from.
 package pseudo
 
 import "maps"
 
-// Style selects an accent table, a wrapper pair and an expansion rule.
+// Style selects an accent table and a wrapper pair.
 type Style string
 
 const (
 	// Above is the qps style: marks above the letter, ▒ markers, no expansion
 	// unless the caller asks for it.
 	Above Style = "qps"
-	// Below is the qpa style: marks below the letter, ⟦ ⟧ markers, and an
-	// expansion that falls from 30% on short strings to 15% on long ones.
+	// Below is the qpa style: marks below the letter only, with no markers and
+	// no expansion.
 	Below Style = "qpa"
 )
 
@@ -148,23 +149,11 @@ var belowTable = map[rune]string{
 	'Z': "Ẓ", // Ẓ
 }
 
-// Wrapper markers per style. Each marker carries the space that separates it
-// from the text, so an empty marker adds nothing.
+// The Above style's markers. Each carries the space that separates it from
+// the text. The Below style has none.
 const (
 	AbovePrefix = "▒ " // ▒
 	AboveSuffix = " ▒"
-	BelowPrefix = "⟦ " // ⟦
-	BelowSuffix = " ⟧" // ⟧
-)
-
-// The expansion rule of the Below style: AutoExpansionShort percent up to
-// AutoExpansionShortRunes runes of text, AutoExpansionLong percent from
-// AutoExpansionLongRunes runes, and a straight line between the two.
-const (
-	AutoExpansionShort      = 30
-	AutoExpansionLong       = 15
-	AutoExpansionShortRunes = 20
-	AutoExpansionLongRunes  = 100
 )
 
 // PadRune is the character expansion padding is made of.
@@ -184,24 +173,10 @@ func Table(s Style) map[rune]string {
 	return maps.Clone(table(s))
 }
 
-// Wrap returns the default markers for a style.
+// Wrap returns the default markers for a style: ▒ for Above, none for Below.
 func Wrap(s Style) (prefix, suffix string) {
 	if s == Below {
-		return BelowPrefix, BelowSuffix
+		return "", ""
 	}
 	return AbovePrefix, AboveSuffix
-}
-
-// AutoExpansionPercent is the expansion the Below style applies to a text of n
-// runes: about 30% for short strings, falling to about 15% for long ones.
-func AutoExpansionPercent(n int) int {
-	switch {
-	case n <= AutoExpansionShortRunes:
-		return AutoExpansionShort
-	case n >= AutoExpansionLongRunes:
-		return AutoExpansionLong
-	}
-	span := AutoExpansionLongRunes - AutoExpansionShortRunes
-	drop := AutoExpansionShort - AutoExpansionLong
-	return AutoExpansionShort - (drop*(n-AutoExpansionShortRunes))/span
 }
