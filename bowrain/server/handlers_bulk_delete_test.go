@@ -74,7 +74,13 @@ func TestHandleBulkDeleteMemoryEntries(t *testing.T) {
 	post := func(t *testing.T, body string) (BulkDeleteResponse, int) {
 		t.Helper()
 		c, rec := bulkDeleteCtx(t, srv, ws, withRevisions(t, body))
-		require.NoError(t, srv.HandleBulkDeleteMemoryEntries(c))
+		err := srv.HandleBulkDeleteMemoryEntries(c)
+		if rec.Code == http.StatusBadRequest {
+			require.ErrorIs(t, err, errAnswered, "a refused batch stops the handler")
+			oneBody(t, rec)
+		} else {
+			require.NoError(t, err)
+		}
 		var resp BulkDeleteResponse
 		if rec.Code == http.StatusOK {
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
@@ -169,15 +175,21 @@ func TestHandleBulkDeleteMemoryEntries(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, code)
 	})
 
-	t.Run("an oversized batch is refused", func(t *testing.T) {
+	t.Run("an oversized batch is refused and deletes nothing", func(t *testing.T) {
+		seedMemoryEntries(t, srv, ws, "kept")
 		ids := make([]string, maxBulkDeleteIDs+1)
 		for i := range ids {
-			ids[i] = "x"
+			ids[i] = "kept"
 		}
 		body, err := json.Marshal(BulkDeleteRequest{IDs: ids})
 		require.NoError(t, err)
 		_, code := post(t, string(body))
 		assert.Equal(t, http.StatusBadRequest, code)
+
+		resp, code := post(t, `{"ids":["kept"]}`)
+		require.Equal(t, http.StatusOK, code)
+		assert.Equal(t, 1, resp.Deleted, "the refused batch left the entry in place")
+		assert.Zero(t, resp.AlreadyDeleted)
 	})
 }
 
@@ -198,6 +210,7 @@ func TestHandleBulkDeleteConcepts(t *testing.T) {
 	// The body is still validated, so a caller learns about a malformed batch
 	// rather than reading the governance refusal as the answer to it.
 	c, rec = bulkDeleteCtx(t, srv, "demo", `{"ids":[]}`)
-	require.NoError(t, srv.HandleBulkDeleteConcepts(c))
+	require.ErrorIs(t, srv.HandleBulkDeleteConcepts(c), errAnswered)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	oneBody(t, rec)
 }

@@ -32,7 +32,12 @@ func addConnectorAs(t *testing.T, plan billing.Plan, connectorType string) int {
 	setCallerPermissions(c, platauth.PermManageConnectors)
 	c.Set("workspace_plan", string(plan))
 
-	require.NoError(t, s.HandleAddConnector(c))
+	err := s.HandleAddConnector(c)
+	if rec.Code == http.StatusForbidden {
+		require.ErrorIs(t, err, billing.ErrFeatureNotInPlan, "the gate stops the handler")
+	} else {
+		require.NoError(t, err)
+	}
 	return rec.Code
 }
 

@@ -93,8 +93,11 @@ func serverErrStatus(c *echo.Context, status int, err error) error {
 }
 
 // unavailableErr renders an open-circuit rejection as a typed 503 and reports
-// whether it applied. It returns (nil, false) for every other error, so a
-// handler's own error handling stays exactly as it was:
+// whether it applied. Once it has written the 503 it returns errAnswered, never
+// nil, so a guard that answers a failed read with serverErr stops its caller
+// rather than letting the handler carry on past the 503. It returns
+// (nil, false) for every other error, so a handler's own error handling stays
+// exactly as it was:
 //
 //	if err != nil {
 //	    if resp, ok := unavailableErr(c, err); ok {
@@ -119,8 +122,9 @@ func unavailableErr(c *echo.Context, err error) (error, bool) {
 	if u.Kind == resilience.KindAI {
 		code = apierror.CodeAIUnavailable
 	}
-	return apiErr(c, http.StatusServiceUnavailable, code, map[string]any{
+	_ = apiErr(c, http.StatusServiceUnavailable, code, map[string]any{
 		"dependency":          u.Dependency,
 		"retry_after_seconds": retry,
-	}), true
+	})
+	return errAnswered, true
 }
