@@ -61,6 +61,11 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		// SourceLanguage is the language the producer takes each source
 		// revision under: its recipe's source language.
 		SourceLanguage model.LocaleID `json:"source_language"`
+		// Preview and Origin say the push is a preview into an overlay of
+		// that origin, so a push the stream's kind refuses is refused before
+		// anything is uploaded (push_preview.go).
+		Preview bool                 `json:"preview,omitempty"`
+		Origin  *venue.OverlayOrigin `json:"origin,omitempty"`
 	}
 	if err := c.Bind(&req); err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
@@ -74,6 +79,10 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 
 	if s.ContentStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "content store not configured")
+	}
+
+	if status, msg := s.streamKindRefusal(c.Request().Context(), req.ProjectID, req.Stream, req.Preview, req.Origin); status != 0 {
+		return apiErr(c, status, msg)
 	}
 
 	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache)
@@ -264,9 +273,9 @@ type pushCommitHead struct {
 	// Preview makes the push a preview (#4487): content only, into an
 	// overlay stream over main that no AI provider drafts (push_preview.go).
 	Preview bool `json:"preview,omitempty"`
-	// PullRequest is the number of the pull request a preview is for. Its
-	// overlay is the stream named after it ("pr/<n>").
-	PullRequest int `json:"pull_request,omitempty"`
+	// Origin is where a preview's overlay came from. A preview without one
+	// is refused (push_preview.go).
+	Origin *venue.OverlayOrigin `json:"origin,omitempty"`
 }
 
 // HandleSyncPushCommit finalizes a push by validating the manifest and enqueuing the worker job.

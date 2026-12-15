@@ -10,7 +10,7 @@ import (
 	"github.com/neokapi/neokapi/core/convergence"
 )
 
-// A pull request's overlay (#4487) is worked like any stream, with one
+// An overlay (#4487) is worked like any stream, with one
 // difference: nothing in it is drafted with AI. A view's first production
 // pass for a language queues the jobs that recycle what content memory holds
 // (the worker calls no provider on an overlay), and the derive after it
@@ -26,7 +26,7 @@ const StallDraftingOff convergence.StallReason = "drafting_off"
 // errStallDraftingOff parks an overlay's view on the work recycling left.
 var errStallDraftingOff = &stallError{
 	reason:  StallDraftingOff,
-	message: "this pull request's overlay drafts nothing with AI. Content memory recycled what it holds; the rest is translated after the pull request merges",
+	message: "this overlay drafts nothing with AI. Content memory recycled what it holds; the rest is translated once the change reaches main",
 	hold:    true,
 }
 
@@ -92,7 +92,7 @@ type recycledKey struct{ runID, locale string }
 
 // convergesOnPush reports whether a push to the project's stream starts the
 // loop. A project's convergence policy governs drafting, so a manual project
-// converges nothing on a push, except in a pull request's overlay, which
+// converges nothing on a push, except in an overlay, which
 // drafts nothing and is still recycled and checked.
 func (s *Server) convergesOnPush(ctx context.Context, proj *platstore.Project, stream string) bool {
 	if proj == nil {
@@ -104,7 +104,7 @@ func (s *Server) convergesOnPush(ctx context.Context, proj *platstore.Project, s
 	return s.overlayStream(ctx, proj.ID, stream)
 }
 
-// overlayStream reports whether a project's stream is a pull request's
+// overlayStream reports whether a project's stream is an
 // overlay. A stream that cannot be read is logged and counted as none.
 func (s *Server) overlayStream(ctx context.Context, projectID, stream string) bool {
 	overlay, err := jobs.IsOverlayStream(ctx, s.ContentStore, projectID, runStream(stream))

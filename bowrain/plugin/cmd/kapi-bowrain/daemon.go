@@ -46,6 +46,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	cliconfig "github.com/neokapi/neokapi/host/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
@@ -457,13 +458,20 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	cmd.SetContext(ctx)
 	cmd.SetOut(&printed)
 	cmd.SetErr(&printed)
-	rep, err := commands.PushProject(cmd, entry.project, conn, transfer.PushOptions{
-		Paths:       req.GetPaths(),
-		Force:       req.GetForce(),
-		DryRun:      req.GetDryRun(),
-		Preview:     req.GetPreview(),
-		PullRequest: int(req.GetPullRequest()),
-	})
+	opts := transfer.PushOptions{
+		Paths:   req.GetPaths(),
+		Force:   req.GetForce(),
+		DryRun:  req.GetDryRun(),
+		Preview: req.GetPreview(),
+	}
+	if opts.Preview {
+		// A preview writes the overlay the request names, with its origin. A
+		// kapi that sends no origin predates origins, and transfer refuses
+		// its preview rather than read it as a named one.
+		opts.Stream = req.GetStream()
+		opts.Origin = venue.OverlayOrigin{Kind: req.GetOverlayOriginKind(), Ref: req.GetOverlayOriginRef()}
+	}
+	rep, err := commands.PushProject(cmd, entry.project, conn, opts)
 
 	// A failure after content landed rides on the response, so the content
 	// result is not lost to an RPC error. Terminology travels in the push's
@@ -589,8 +597,11 @@ func (d *daemonService) Health(ctx context.Context, req *pb.HealthRequest) (*pb.
 		Version:       pluginVersion,
 		UptimeSeconds: int64(time.Since(d.startedAt).Seconds()),
 		// host/pluginhost.FeaturePushPreview: this daemon acts on
-		// PushRequest.preview.
-		Features: []string{"push.preview"},
+		// PushRequest.preview and its overlay origin. "push.preview" stays
+		// for a kapi that predates origins: its preview reaches the daemon,
+		// which refuses it for naming no origin, rather than being refused
+		// as a feature the plugin lacks.
+		Features: []string{"push.preview", "push.preview.origin"},
 	}, nil
 }
 

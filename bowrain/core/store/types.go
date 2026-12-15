@@ -406,7 +406,7 @@ const (
 // from a parent stream at a specific cursor position (copy-on-write).
 type Stream struct {
 	ProjectID   string            `json:"project_id"`
-	Name        string            `json:"name"`           // "main", "v2.0", "feature/new-ui", "pr/142"
+	Name        string            `json:"name"`           // "main", "v2.0", "feature/new-ui"
 	Kind        StreamKind        `json:"kind,omitempty"` // "" for main and branch streams; StreamKindOverlay for a preview push's overlay
 	Parent      string            `json:"parent"`         // parent stream name; empty for "main"
 	BaseCursor  int64             `json:"base_cursor"`    // cursor in parent at branch point
@@ -426,13 +426,44 @@ type Stream struct {
 // and never changes.
 type StreamKind string
 
-// StreamKindOverlay is a pull request's stream (#4487): it holds what a
-// preview push wrote over main, and nothing in it is drafted by an AI
-// provider. Main and branch streams have the empty kind.
+// StreamKindOverlay is an overlay stream (#4487, core/venue.OverlayOrigin):
+// it holds what a preview push wrote over its parent, and nothing in it is
+// drafted by an AI provider. Main and branch streams have the empty kind.
 const StreamKindOverlay StreamKind = "overlay"
 
 // IsOverlay reports whether the stream is an overlay. A nil stream is not.
 func (s *Stream) IsOverlay() bool { return s != nil && s.Kind == StreamKindOverlay }
+
+// The stream properties that hold an overlay's origin. The preview that
+// creates the overlay sets them, and they never change.
+const (
+	StreamPropertyOriginKind = StreamPropertyOverlayPrefix + "origin_kind"
+	StreamPropertyOriginRef  = StreamPropertyOverlayPrefix + "origin_ref"
+)
+
+// StreamPropertyOverlayPrefix begins every stream property the server keeps
+// for an overlay. The stream API refuses to set one.
+const StreamPropertyOverlayPrefix = "overlay_"
+
+// Origin returns where an overlay came from: a pull request, a merge
+// request, or a named preview. Any other stream has the zero origin.
+func (s *Stream) Origin() venue.OverlayOrigin {
+	if !s.IsOverlay() {
+		return venue.OverlayOrigin{}
+	}
+	return venue.OverlayOrigin{Kind: s.Properties[StreamPropertyOriginKind], Ref: s.Properties[StreamPropertyOriginRef]}
+}
+
+// SetOrigin records an overlay's origin in its properties.
+func (s *Stream) SetOrigin(o venue.OverlayOrigin) {
+	if s.Properties == nil {
+		s.Properties = map[string]string{}
+	}
+	s.Properties[StreamPropertyOriginKind] = o.Kind
+	if o.Ref != "" {
+		s.Properties[StreamPropertyOriginRef] = o.Ref
+	}
+}
 
 // ---------------------------------------------------------------------------
 // Stream Tags

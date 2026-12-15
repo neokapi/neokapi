@@ -78,9 +78,9 @@ type syncPushManifest struct {
 	// one, and the push publishes EventPreviewPushed, which nothing that
 	// drafts with AI hears.
 	Preview bool `json:"preview,omitempty"`
-	// PullRequest is the number of the pull request a preview is for, whose
-	// overlay is the stream named after it ("pr/<n>").
-	PullRequest int `json:"pull_request,omitempty"`
+	// Origin is where a preview's overlay came from. The worker records it
+	// on the overlay it creates.
+	Origin *venue.OverlayOrigin `json:"origin,omitempty"`
 	// Scope is the set of paths this push is authoritative over: the recipe's
 	// globs (with its exclusions negated), or the resolved paths of a scoped
 	// push. Within it the declared tree is exactly what the project holds;
@@ -227,14 +227,18 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 				kind = store.StreamKindOverlay
 			}
 			baseCursor, _ := deps.ContentStore.LatestCursor(ctx, projectID, "main")
-			if cerr := bs.CreateStream(ctx, &store.Stream{
+			created := &store.Stream{
 				ProjectID:  projectID,
 				Name:       stream,
 				Kind:       kind,
 				Parent:     "main",
 				BaseCursor: baseCursor,
 				Visibility: store.StreamPublic,
-			}); cerr != nil {
+			}
+			if manifest.Preview && manifest.Origin != nil {
+				created.SetOrigin(*manifest.Origin)
+			}
+			if cerr := bs.CreateStream(ctx, created); cerr != nil {
 				slog.Warn("could not auto-create stream for sync push",
 					"project_id", projectID, "stream", stream, "error", cerr)
 			}
@@ -251,8 +255,15 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if existing != nil && existing.IsOverlay() != manifest.Preview {
 			reason := fmt.Sprintf("stream %q is a branch stream, and a preview push lands only in an overlay", stream)
 			if existing.IsOverlay() {
-				reason = fmt.Sprintf("stream %q is a pull request's overlay, which takes only a preview push", stream)
+				reason = fmt.Sprintf("stream %q is an overlay, which takes only a preview push", stream)
 			}
+			markJobFailed(ctx, deps, job.ID, reason)
+			return errors.New(reason)
+		}
+		// A create that lost a race to a preview of another origin made that
+		// origin's overlay, which this preview may not write.
+		if existing != nil && manifest.Preview && manifest.Origin != nil && existing.Origin() != *manifest.Origin {
+			reason := fmt.Sprintf("stream %q is the overlay of %s, and this preview is for %s", stream, existing.Origin(), *manifest.Origin)
 			markJobFailed(ctx, deps, job.ID, reason)
 			return errors.New(reason)
 		}

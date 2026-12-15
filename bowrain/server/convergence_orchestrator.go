@@ -1340,7 +1340,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 		itemNames = producible
 
-		// A pull request's overlay recycles once per view and drafts
+		// An overlay recycles once per view and drafts
 		// nothing: what recycling left owing is held (convergence_overlay.go).
 		overlay, err := o.overlayPass(ctx, projectID, stream, runID, locale, itemNames)
 		if err != nil {

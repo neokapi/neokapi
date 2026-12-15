@@ -3,17 +3,25 @@ package transfer
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// A preview push lands in its pull request's overlay, so one that names no
-// pull request, or a --stream other than the overlay, is refused before the
-// connector is touched.
-func TestPushPreview_RefusesWithoutItsPullRequest(t *testing.T) {
-	_, err := pushPreview(t.Context(), nil, PushOptions{Preview: true})
-	require.ErrorIs(t, err, ErrPreviewNeedsPullRequest)
+// A preview push writes the overlay stream it names, with an origin its kind
+// takes. One that names no stream, names main, or carries no valid origin is
+// refused before the connector is touched; an origin a client left out is
+// never read as a named preview.
+func TestPushPreview_RefusesWithoutAnOverlay(t *testing.T) {
+	_, err := pushPreview(t.Context(), nil, PushOptions{Preview: true, Origin: venue.OverlayOrigin{Kind: venue.OriginPreview}})
+	require.ErrorIs(t, err, ErrPreviewNeedsStream)
 
-	_, err = pushPreview(t.Context(), nil, PushOptions{Preview: true, PullRequest: 4, Stream: "feature-x"})
-	assert.ErrorContains(t, err, "pr/4")
+	_, err = pushPreview(t.Context(), nil, PushOptions{Preview: true, Stream: "main", Origin: venue.OverlayOrigin{Kind: venue.OriginPreview}})
+	require.ErrorIs(t, err, ErrPreviewNeedsStream)
+
+	_, err = pushPreview(t.Context(), nil, PushOptions{Preview: true, Stream: "pr/4"})
+	require.ErrorContains(t, err, "predates overlay origins")
+
+	_, err = pushPreview(t.Context(), nil, PushOptions{Preview: true, Stream: "pr/4", Origin: venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "#4"}})
+	assert.ErrorContains(t, err, "owner/repo#<number>")
 }

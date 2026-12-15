@@ -414,14 +414,16 @@ type PushRequest struct {
 	// Push the content only, into an overlay stream over main that the server
 	// drafts nothing in. A daemon older than the field would ignore it and push
 	// normally, so the dispatcher sends it only to a daemon whose
-	// HealthResponse.features names FEATURE_PUSH_PREVIEW ("push.preview").
+	// HealthResponse.features names FEATURE_PUSH_PREVIEW_ORIGIN
+	// ("push.preview.origin"). A preview names its overlay in stream.
 	Preview bool `protobuf:"varint,6,opt,name=preview,proto3" json:"preview,omitempty"`
-	// The number of the pull request a preview is for. The preview lands in
-	// the overlay stream named after it ("pr/<n>"), and the dispatcher also
-	// sends that name as stream.
-	PullRequest   int32 `protobuf:"varint,7,opt,name=pull_request,json=pullRequest,proto3" json:"pull_request,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Where a preview's overlay came from (core/venue.OverlayOrigin): a kind,
+	// such as "preview" or "github_pull_request", and the reference that
+	// names it there, such as "owner/repo#142".
+	OverlayOriginKind string `protobuf:"bytes,8,opt,name=overlay_origin_kind,json=overlayOriginKind,proto3" json:"overlay_origin_kind,omitempty"`
+	OverlayOriginRef  string `protobuf:"bytes,9,opt,name=overlay_origin_ref,json=overlayOriginRef,proto3" json:"overlay_origin_ref,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *PushRequest) Reset() {
@@ -496,11 +498,18 @@ func (x *PushRequest) GetPreview() bool {
 	return false
 }
 
-func (x *PushRequest) GetPullRequest() int32 {
+func (x *PushRequest) GetOverlayOriginKind() string {
 	if x != nil {
-		return x.PullRequest
+		return x.OverlayOriginKind
 	}
-	return 0
+	return ""
+}
+
+func (x *PushRequest) GetOverlayOriginRef() string {
+	if x != nil {
+		return x.OverlayOriginRef
+	}
+	return ""
 }
 
 type PushResponse struct {
@@ -1322,15 +1331,16 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\vdirty_count\x18\x05 \x01(\x05R\n" +
 	"dirtyCount\"G\n" +
 	"\x11ListFilesResponse\x122\n" +
-	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xe0\x01\n" +
+	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xaf\x02\n" +
 	"\vPushRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x14\n" +
 	"\x05force\x18\x03 \x01(\bR\x05force\x12\x17\n" +
 	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12\x16\n" +
 	"\x06stream\x18\x05 \x01(\tR\x06stream\x12\x18\n" +
-	"\apreview\x18\x06 \x01(\bR\apreview\x12!\n" +
-	"\fpull_request\x18\a \x01(\x05R\vpullRequest\"\xc3\x05\n" +
+	"\apreview\x18\x06 \x01(\bR\apreview\x12.\n" +
+	"\x13overlay_origin_kind\x18\b \x01(\tR\x11overlayOriginKind\x12,\n" +
+	"\x12overlay_origin_ref\x18\t \x01(\tR\x10overlayOriginRefJ\x04\b\a\x10\bR\fpull_request\"\xc3\x05\n" +
 	"\fPushResponse\x12#\n" +
 	"\rblocks_pushed\x18\x01 \x01(\x05R\fblocksPushed\x12#\n" +
 	"\rassets_pushed\x18\x02 \x01(\x05R\fassetsPushed\x12#\n" +

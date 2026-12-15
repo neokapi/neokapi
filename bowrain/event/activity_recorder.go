@@ -62,7 +62,7 @@ func (r *ActivityRecorder) Close() {
 // failed is worth redelivering. The entry is keyed on the event id, so the
 // second delivery of an event already filed is a no-op.
 func (r *ActivityRecorder) handleEvent(ev platev.Event) error {
-	// A pull request's overlay is shown on its pull request, never in the
+	// An overlay is shown where it came from, never in the
 	// feed (#4487).
 	if ev.OnOverlay() {
 		return nil

@@ -136,10 +136,10 @@ type Connector struct {
 	governanceAgreement *host.GovernanceAgreement
 	governanceWritten   bool
 	pushLedger          []apiclient.ContextObjectWire
-	// preview makes the next push a preview into the overlay stream of pull
-	// request pullRequest (SetPreview).
-	preview     bool
-	pullRequest int
+	// preview makes the next push a preview into an overlay stream of the
+	// given origin (SetPreview).
+	preview bool
+	origin  venue.OverlayOrigin
 }
 
 // itemBlock associates a block with its source item name.
@@ -670,14 +670,18 @@ func (c *Connector) SetPushContext(p *apiclient.PushContext) {
 	c.pushContext = p
 }
 
-// SetPreview makes the next push a preview for the numbered pull request
-// (#4487): the content only, into its overlay stream over main, which the
+// SetPreview makes the next push a preview of the given origin (#4487): the
+// content only, into the connector's stream as an overlay over main, which the
 // venue drafts nothing in. Change detection then never trusts the sync cache,
 // which records what reached any stream, and the push leaves the cache as it
-// was. Zero makes pushes ordinary again.
-func (c *Connector) SetPreview(pullRequest int) {
-	c.preview = pullRequest > 0
-	c.pullRequest = pullRequest
+// was. ClearPreview makes pushes ordinary again.
+func (c *Connector) SetPreview(origin venue.OverlayOrigin) {
+	c.preview, c.origin = true, origin
+}
+
+// ClearPreview makes the next push an ordinary one.
+func (c *Connector) ClearPreview() {
+	c.preview, c.origin = false, venue.OverlayOrigin{}
 }
 
 // SetPushParts sets the terminology edits and the context ledger objects the
@@ -947,7 +951,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		pushOpts = append(pushOpts, apiclient.AllowModelDowngrade())
 	}
 	if c.preview {
-		pushOpts = append(pushOpts, apiclient.AsPreview(c.pullRequest))
+		pushOpts = append(pushOpts, apiclient.AsPreview(c.origin))
 	}
 	resp, err := c.client.Push(ctx, blocksByItem, itemMeta, c.pushContext, decisions, pushOpts...)
 	if err != nil {
