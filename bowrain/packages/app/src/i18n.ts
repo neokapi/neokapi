@@ -17,16 +17,19 @@ import { loadTranslations, setTranslations } from "@neokapi/i18n-react/runtime";
 
 export const UI_LOCALE_STORAGE_KEY = "bowrain.ui-locale";
 
-export type UILocale = "en" | "nb" | "qps";
+export type UILocale = "en" | "nb" | "qps" | "qpa";
 
-/** Locales offered by the language picker. `qps` (pseudo) is for development and verification only. */
+/**
+ * Locales offered by the language picker. `qps` (pseudo) and `qpa` (drafted by
+ * the simulated pseudo-ai provider) are for development and verification only.
+ */
 export const UI_LOCALES: ReadonlyArray<{ value: UILocale; label: string }> = [
   { value: "en", label: "English" },
   { value: "nb", label: "Norsk bokmål" },
 ];
 
 function isUILocale(value: string): value is UILocale {
-  return value === "en" || value === "nb" || value === "qps";
+  return value === "en" || value === "nb" || value === "qps" || value === "qpa";
 }
 
 /** The persisted UI locale, defaulting to English. Safe without localStorage. */

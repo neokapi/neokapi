@@ -60,11 +60,16 @@ function TelemetryCard({ optOut }: { optOut: TelemetryOptOut }) {
 /**
  * UI-language picker. Persists the choice per browser/app install (see
  * src/i18n.ts) and applies it live — the neokapi-i18n store re-renders the tree
- * from BowrainApp's useNeokapi() subscription. The pseudo locale (qps) is
- * offered only in dev builds for layout and coverage verification.
+ * from BowrainApp's useNeokapi() subscription. The pseudo locales are offered
+ * only in dev builds, for layout and coverage verification; `qpa`, which the
+ * dogfood loop drafts, is offered in the dogfood workspace too.
  */
+/** The workspace this repository's own content converges in (kapi.yaml). */
+const DOGFOOD_WORKSPACE = "bowrain-hq";
+
 function LanguageCard() {
   const [locale, setLocale] = useState<UILocale>(() => getStoredUILocale());
+  const { activeWorkspace } = useWorkspace();
 
   const handleChange = useCallback((next: string) => {
     setLocale(next as UILocale);
@@ -74,6 +79,9 @@ function LanguageCard() {
   const options: Array<{ value: UILocale; label: string }> = [...UI_LOCALES];
   if (import.meta.env.DEV || locale === "qps") {
     options.push({ value: "qps", label: "Pseudo (qps)" });
+  }
+  if (import.meta.env.DEV || locale === "qpa" || activeWorkspace?.slug === DOGFOOD_WORKSPACE) {
+    options.push({ value: "qpa", label: "Pseudo (AI)" });
   }
 
   return (
