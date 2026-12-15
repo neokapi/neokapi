@@ -139,6 +139,7 @@ func pinnedEventTypes() []struct {
 		{event.EventWorkCheckFailed, "work.check_failed"},
 		{event.EventWorkHeld, "work.held"},
 		{event.EventWorkNeedsPerson, "work.needs_person"},
+		{event.EventWorkTriedAgain, "work.tried_again"},
 		{event.EventItemConverged, "item.converged"},
 		{event.EventLanguagePassedCheck, "language.passed_check"},
 		{event.EventLanguageFellBehind, "language.fell_behind"},

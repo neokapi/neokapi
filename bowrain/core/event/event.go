@@ -187,6 +187,12 @@ const (
 	// EventWorkNeedsPerson: drafts kept leaving work owed, and the rows are
 	// left to a person. count.
 	EventWorkNeedsPerson EventType = "work.needs_person"
+	// EventWorkTriedAgain: a person sent work that needed a person back to
+	// the runs, to be drafted again. Unlike the events above it is published
+	// at once, by the request. stream, locale (empty for every language),
+	// items, reopened_count, kept_count (rows left because a person
+	// translated in them since).
+	EventWorkTriedAgain EventType = "work.tried_again"
 	// EventItemConverged: items were found current. items, items_count,
 	// rows_count, all_items (the whole stream).
 	EventItemConverged EventType = "item.converged"

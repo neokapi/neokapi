@@ -1554,6 +1554,23 @@ export interface ConvergenceLocaleStanding {
  * toward its ship gates. Matches the REST `convergenceRunView` shape from
  * bowrain/server/handlers_convergence.go.
  */
+/** One item and language that needed a person. */
+export interface NeedsPersonRow {
+  item: string;
+  locale: string;
+}
+
+/**
+ * What trying needs-person work again did: the rows sent back to drafting,
+ * the rows kept because a person has translated in them since, and the run
+ * that drafts them when one started.
+ */
+export interface TryAgainResult {
+  reopened: NeedsPersonRow[];
+  kept: NeedsPersonRow[];
+  run_id?: string;
+}
+
 export interface ConvergenceRun {
   id: string;
   project_id: string;

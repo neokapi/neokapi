@@ -145,3 +145,29 @@ describe("ConvergenceRunContext AI outage", () => {
     expect(screen.queryByText(/awaiting review/)).not.toBeInTheDocument();
   });
 });
+
+describe("ConvergenceRunContext — needs a person", () => {
+  const parked = () => makeRun({ state: "parked", stall_reason: "needs_person" });
+
+  it("offers Try again to a member who may manage the project", async () => {
+    const onTryAgain = vi.fn();
+    render(<ConvergenceRunContext run={parked()} onTryAgain={onTryAgain} />);
+
+    expect(screen.getByText("Needs a person")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onTryAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no action without the callback", () => {
+    render(<ConvergenceRunContext run={parked()} />);
+
+    expect(screen.getByText("Needs a person")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
+  it("disables Try again while a request is in flight", () => {
+    render(<ConvergenceRunContext run={parked()} onTryAgain={vi.fn()} tryingAgain />);
+
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+  });
+});

@@ -1712,6 +1712,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       created_at: new Date().toISOString(),
     }),
     cancelConvergenceRun: async () => {},
+    tryNeedsPersonAgain: async () => ({ reopened: [], kept: [] }),
 
     // --- Tasks (Bowrain AD-014) -----------------------------------------------------
     listTasks: async () => ({ tasks: [], next_cursor: "" }),

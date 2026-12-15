@@ -87,6 +87,7 @@ import type {
   FeedQuery,
   ConvergenceRun,
   ConvergenceStream,
+  TryAgainResult,
   ConvergenceEstimate,
   LoopRollup,
   ConvergenceRunScope,
@@ -1328,6 +1329,17 @@ export interface ApiAdapter {
     },
   ): Promise<ConvergenceRun | null>;
   cancelConvergenceRun(workspaceSlug: string, projectId: string, runId: string): Promise<void>;
+  /**
+   * Send the stream's work that needs a person back to drafting: every item
+   * and language, or those named. A row a person has translated in since is
+   * kept. Needs manage-project permission.
+   */
+  tryNeedsPersonAgain(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+    opts?: { locale?: string; items?: string[] },
+  ): Promise<TryAgainResult>;
   /**
    * The provider-free pre-flight estimate for the next run of one stream of a
    * project (main when `stream` is omitted, as for a started run): source

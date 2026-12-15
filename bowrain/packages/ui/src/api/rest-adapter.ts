@@ -100,6 +100,7 @@ import type {
   FeedQuery,
   ConvergenceRun,
   ConvergenceStream,
+  TryAgainResult,
   ConvergenceEstimate,
   LoopRollup,
   ConvergenceRunScope,
@@ -3136,6 +3137,21 @@ export class RestApiAdapter implements ApiAdapter {
     await this.fetchJSON(
       `${this.convergenceRunsEp(workspaceSlug, projectId)}/${encodeURIComponent(runId)}/cancel`,
       { method: "POST" },
+    );
+  }
+
+  async tryNeedsPersonAgain(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+    opts?: { locale?: string; items?: string[] },
+  ): Promise<TryAgainResult> {
+    return this.fetchJSON<TryAgainResult>(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/streams/${encodeURIComponent(stream || "main")}/needs-person/try-again`,
+      {
+        method: "POST",
+        body: JSON.stringify({ locale: opts?.locale ?? "", items: opts?.items ?? [] }),
+      },
     );
   }
 

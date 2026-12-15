@@ -203,3 +203,60 @@ func clearRead(t *testing.T, rs *store.ConvergenceRunStore, project, stream stri
 	_, err := rs.ClearWork(t.Context(), project, stream, readWork(t, rs, project, stream))
 	require.NoError(t, err)
 }
+
+// TestConvergenceWork_TryNeedsPersonAgain: trying again sends the asked
+// needs_person rows back to needs_work with their attempts reset, and the
+// next view reads them as marks. A language or items narrow what it asks,
+// and rows in another state are left alone.
+func TestConvergenceWork_TryNeedsPersonAgain(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			be.newProject(t, "proj-1")
+			rs := store.NewConvergenceRunStore(be.db)
+			needsPerson := func(item, locale string) {
+				t.Helper()
+				for range store.MaxDraftAttempts {
+					_, err := rs.RecordDraftAttempt(ctx, "proj-1", "main", item, locale, 0, true)
+					require.NoError(t, err)
+				}
+			}
+			needsPerson("a.json", "fr")
+			needsPerson("b.json", "fr")
+			needsPerson("a.json", "de")
+			_, err := rs.RecordDraftAttempt(ctx, "proj-1", "main", "c.json", "fr", 0, true)
+			require.NoError(t, err)
+
+			got, err := rs.TryNeedsPersonAgain(ctx, "proj-1", "main", "fr", []string{"a.json"})
+			require.NoError(t, err)
+			assert.Equal(t, []store.WorkRow{{Item: "a.json", Locale: "fr", Kind: store.WorkDraft, State: store.WorkNeedsWork}}, got.Reopened)
+			assert.Empty(t, got.Kept)
+			scope, err := rs.ReadDraftScope(ctx, "proj-1", "main", "a.json", "fr")
+			require.NoError(t, err)
+			assert.Equal(t, store.WorkNeedsWork, scope.State)
+			assert.Zero(t, scope.Attempts)
+			marked := false
+			for _, r := range readWork(t, rs, "proj-1", "main") {
+				if r.Item == "a.json" && r.Locale == "fr" && r.State == store.WorkNeedsWork && r.Kind == store.WorkDraft {
+					marked = true
+				}
+			}
+			assert.True(t, marked, "the next view reads the row as a mark")
+
+			got, err = rs.TryNeedsPersonAgain(ctx, "proj-1", "main", "", nil)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, []store.WorkRow{
+				{Item: "a.json", Locale: "de", Kind: store.WorkDraft, State: store.WorkNeedsWork},
+				{Item: "b.json", Locale: "fr", Kind: store.WorkDraft, State: store.WorkNeedsWork},
+			}, got.Reopened, "every language and item")
+			left, err := rs.NeedsPerson(ctx, "proj-1", "main")
+			require.NoError(t, err)
+			assert.Empty(t, left)
+
+			scope, err = rs.ReadDraftScope(ctx, "proj-1", "main", "c.json", "fr")
+			require.NoError(t, err)
+			assert.Equal(t, 1, scope.Attempts, "a row still being drafted is left alone")
+		})
+	}
+}
