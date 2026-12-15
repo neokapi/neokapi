@@ -15,7 +15,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
-import { t } from "@neokapi/i18n-react/runtime";
+import { NeokapiProvider, t } from "@neokapi/i18n-react/runtime";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -225,7 +225,11 @@ export default function RootLayout() {
           <QueryProvider>
             <Themed>
               <StatusBar style="auto" />
-              <Screens />
+              {/* A language chosen on the account screen remounts the screens
+                  against its dictionary (lib/translations.ts). */}
+              <NeokapiProvider>
+                <Screens />
+              </NeokapiProvider>
             </Themed>
           </QueryProvider>
         </AuthProvider>

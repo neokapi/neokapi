@@ -17,6 +17,14 @@ import { APPEARANCES, setAppearance, useAppearance } from "../../lib/appearance"
 import { useAuth } from "../../lib/auth";
 import { queuedDecisions } from "../../lib/decisions";
 import { useProfile } from "../../lib/profile";
+import {
+  bundledDictionaries,
+  languageChoices,
+  languageName,
+  setLanguage,
+  SOURCE_LOCALE,
+  useChosenLanguage,
+} from "../../lib/translations";
 
 const APPEARANCE_ICONS = { system: "contrast", light: "sunny", dark: "moon" } as const;
 
@@ -54,6 +62,39 @@ function updateLabel(info: AppInfo, uiLanguage: string): string {
     when = info.updateCreatedAt.toISOString().slice(0, 16).replace("T", " ");
   }
   return `${when} · ${id}`;
+}
+
+/**
+ * The app's language, shown in development builds and to a person who chose
+ * one there: the device's language, English, the dictionaries this build
+ * carries, and the pseudo locales. A language with no dictionary in the
+ * build falls back to the device's language.
+ */
+function LanguageSection() {
+  const chosen = useChosenLanguage();
+  const choices = languageChoices(__DEV__, chosen);
+  if (choices.length === 0) return null;
+  const bundled = bundledDictionaries();
+  return (
+    <Section header={t("Language")}>
+      <Cell
+        testID="language-device"
+        title="Device language"
+        selected={chosen === null}
+        onPress={() => setLanguage(null)}
+      />
+      {choices.map((code) => (
+        <Cell
+          key={code}
+          testID={`language-${code}`}
+          title={languageName(code)}
+          value={code === SOURCE_LOCALE || code in bundled ? undefined : t("Not in this build")}
+          selected={chosen === code}
+          onPress={() => setLanguage(code)}
+        />
+      ))}
+    </Section>
+  );
 }
 
 export default function Account() {
@@ -155,6 +196,8 @@ export default function Account() {
           />
         ))}
       </Section>
+
+      <LanguageSection />
 
       <Section header={t("About")}>
         <Cell
