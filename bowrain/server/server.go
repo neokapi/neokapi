@@ -405,6 +405,10 @@ type Server struct {
 	// content store keeps none, and the plan then counts on each request.
 	planSnapshots *planSnapshotRefresher
 
+	// stopPoolLog stops the database pool's periodic log line; nil without
+	// PostgreSQL.
+	stopPoolLog func()
+
 	// termsGraph rebuilds a workspace's context graphs after its terms
 	// change; nil when no graph store is configured.
 	termsGraph *termsGraphRefresher
@@ -691,6 +695,7 @@ func NewServer(cfg Config) *Server {
 				s.wsStores.termsRecorder = s.termsRecorder(pgStore, pg.DB)
 			}
 			pgSQL := pg.DB.DB // embedded *sql.DB
+			s.stopPoolLog = observe.StartDBPoolLog(pgSQL, pg.DB.Pool(), "server", time.Minute)
 			// Workspace-scoped AI provider configs (Epic 004), sealed at rest with
 			// the same cipher. Backs the /:ws/providers handlers.
 			s.ProviderStore = bstore.NewProviderConfigStore(pgSQL, secretsCipher)
@@ -2476,6 +2481,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	// with the count so far, while the stores they read are still open. The
 	// bus is closed, so no new failure can queue another.
 	s.flushJobFailureMail(ctx)
+	if s.stopPoolLog != nil {
+		s.stopPoolLog()
+	}
 	if s.JobQueue != nil {
 		collectErr("job-queue", s.JobQueue.Close())
 	}
