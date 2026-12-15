@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
 // platformJobModel is the model a platform translation job requests when the
@@ -59,4 +60,33 @@ func (s *Server) translationJobProvider(ctx context.Context, proj *store.Project
 		model = proj.Properties["ai_model"]
 	}
 	return "platform", model
+}
+
+// draftedByMessage names the provider and model that draft a project's
+// translation jobs, for the run's log: the workspace's own provider config
+// when it has one, and the platform provider otherwise. A run on pseudo-ai
+// says that it costs nothing and no model runs.
+func (s *Server) draftedByMessage(ctx context.Context, proj *store.Project) string {
+	provider, model := "platform", ""
+	if cfg, ok := s.workspaceProviderConfig(ctx, proj.WorkspaceID); ok {
+		provider, model = cfg.Type, jobs.BYOModel(cfg)
+	} else {
+		_, model = s.translationJobProvider(ctx, proj)
+		if s.PlatformConfig != nil {
+			if p := s.platformProviderConfigForWorkspace(ctx, proj.WorkspaceID); p.Provider != "" {
+				provider = p.Provider
+				if p.Model != "" {
+					model = p.Model
+				}
+			}
+		}
+	}
+	msg := "Drafting with " + provider
+	if model != "" && model != provider {
+		msg += " (" + model + ")"
+	}
+	if aiprovider.ProviderID(provider) == aiprovider.PseudoAI {
+		msg += ": simulated, no language model runs and nothing is billed"
+	}
+	return msg
 }

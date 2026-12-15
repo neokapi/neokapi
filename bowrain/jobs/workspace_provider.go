@@ -56,6 +56,9 @@ func workspaceExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps
 	if err != nil {
 		return ResolvedProvider{}, false, fmt.Errorf("resolve provider config %q: %w", latest.ID, err)
 	}
+	if err := deps.PseudoAI.CheckProvider(cfg.Type, job.WorkspaceID); err != nil {
+		return ResolvedProvider{}, false, err
+	}
 	prov, err := aiguard.NewProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
 		APIKey:  cfg.APIKey,
 		Model:   BYOModel(cfg),

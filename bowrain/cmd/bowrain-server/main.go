@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/cmd/internal/boot"
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	"github.com/neokapi/neokapi/bowrain/functionrunner"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	pb "github.com/neokapi/neokapi/bowrain/proto/v1"
@@ -298,6 +299,11 @@ func run() error {
 	}
 	if v := os.Getenv("BOWRAIN_PLATFORM_BASE_URL"); v != "" {
 		cfg.PlatformBaseURL = v
+	}
+	// The workspaces allowed the simulated pseudo-ai provider, by id.
+	cfg.PseudoAI = jobs.ParsePseudoAIAccess(os.Getenv(jobs.PseudoAIWorkspacesEnv))
+	if n := cfg.PseudoAI.Len(); n > 0 {
+		slog.Info("pseudo-ai provider enabled", "workspaces", n)
 	}
 	if envWebUI := os.Getenv("BOWRAIN_WEB_UI_DIR"); envWebUI != "" {
 		cfg.WebUIDir = envWebUI

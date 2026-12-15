@@ -712,7 +712,7 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 	}
 	stats, err := editorAITranslate(c.Request().Context(), s.ContentStore, commit, s.ProviderStore, s.QuotaStore,
 		pid, streamParam(c), fname, req, s.BillingHooks, wsID, c.Param("ws"),
-		s.platformProviderConfigForWorkspace(c.Request().Context(), wsID), voiceCtx)
+		s.platformProviderConfigForWorkspace(c.Request().Context(), wsID), voiceCtx, s.Config.PseudoAI)
 	if err != nil {
 		// The provider is circuit-broken: nothing was sent, no credits were
 		// spent. Say so with a typed 503 the editor renders as "queued, will
@@ -1261,6 +1261,9 @@ func (s *Server) HandleSaveProviderConfig(c *echo.Context) error {
 	if req.Name == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "name is required"})
 	}
+	if err := s.Config.PseudoAI.CheckProvider(req.ProviderType, wsID); err != nil {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
+	}
 
 	saved, err := s.ProviderStore.Upsert(c.Request().Context(), &bstore.ProviderConfig{
 		ID:            req.ID,
@@ -1310,6 +1313,10 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 	var req SaveProviderConfigRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.Config.PseudoAI.CheckProvider(req.ProviderType, wsID); err != nil {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 	}
 
 	prov := editorCreateProvider(req.ProviderType, req.APIKey, req.Model)

@@ -232,6 +232,12 @@ func runWorker(dbURL string) error {
 	// Expose the DB pool's saturation as Prometheus gauges.
 	observe.RegisterDBStats(pgdb.DB, "worker")
 
+	// The workspaces allowed the simulated pseudo-ai provider, by id.
+	pseudoAI := jobs.ParsePseudoAIAccess(os.Getenv(jobs.PseudoAIWorkspacesEnv))
+	if n := pseudoAI.Len(); n > 0 {
+		slog.Info("pseudo-ai provider enabled", "workspaces", n)
+	}
+
 	// Build translation worker dependencies.
 	translationDeps := &jobs.WorkerDeps{
 		QueueName:     "translation",
@@ -239,6 +245,7 @@ func runWorker(dbURL string) error {
 		ContentStore:  cs,
 		CredStore:     credStore,
 		ProviderStore: providerStore,
+		PseudoAI:      pseudoAI,
 		Queue:         translationQueue,
 		QuotaStore:    pgQS,
 		// content memory-first convergence: give the worker per-workspace content memory access so a
@@ -648,6 +655,7 @@ func runWorker(dbURL string) error {
 		PlatformResolver: platformResolver,
 		// A workspace that saved its own provider key extracts on it.
 		ProviderStore: providerStore,
+		PseudoAI:      pseudoAI,
 		// Extraction spends the platform key, so it is metered like every
 		// other AI path: the abuse cap sees each call and the credit ledger
 		// takes one deduction per job. Nil hooks (no STRIPE_SECRET_KEY)
