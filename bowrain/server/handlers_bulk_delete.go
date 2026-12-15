@@ -58,13 +58,16 @@ func bulkDeleteIDs(c *echo.Context) ([]string, error) {
 func bulkDeleteRequest(c *echo.Context) (BulkDeleteRequest, error) {
 	var req BulkDeleteRequest
 	if err := c.Bind(&req); err != nil {
-		return req, c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+		_ = c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+		return req, errAnswered
 	}
 	if len(req.IDs) == 0 {
-		return req, c.JSON(http.StatusBadRequest, ErrorResponse{Error: "ids is required"})
+		_ = c.JSON(http.StatusBadRequest, ErrorResponse{Error: "ids is required"})
+		return req, errAnswered
 	}
 	if len(req.IDs) > maxBulkDeleteIDs {
-		return req, c.JSON(http.StatusBadRequest, ErrorResponse{Error: "too many ids in one batch"})
+		_ = c.JSON(http.StatusBadRequest, ErrorResponse{Error: "too many ids in one batch"})
+		return req, errAnswered
 	}
 	return req, nil
 }

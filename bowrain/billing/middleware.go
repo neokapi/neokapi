@@ -1,6 +1,7 @@
 package billing
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -77,7 +78,10 @@ type GuardEventFunc func(event string, workspaceID string, props map[string]any)
 // request needs a paid feature at all. It returns nil when the workspace is
 // entitled, and otherwise writes the same 403 `upgrade_required` payload the
 // middleware writes, so the client's upgrade prompt does not have to know which
-// of the two blocked it.
+// of the two blocked it. It then returns ErrFeatureNotInPlan, so a handler that
+// calls it as `if err := RequireFeature(...); err != nil { return err }` stops
+// there. Echo's error handler finds the response committed and writes nothing
+// more.
 //
 // Like PlanGuard, it allows everything when no plan is on the context (billing
 // not configured — a self-hosted deployment gates nothing).
@@ -99,11 +103,16 @@ func RequireFeature(c *echo.Context, feature Feature, onBlock ...GuardEventFunc)
 		})
 	}
 
-	return apierror.Write(c, http.StatusForbidden, "upgrade_required", map[string]any{
+	_ = apierror.Write(c, http.StatusForbidden, "upgrade_required", map[string]any{
 		"feature":      feature,
 		"minimum_plan": MinimumPlanFor(feature),
 	})
+	return ErrFeatureNotInPlan
 }
+
+// ErrFeatureNotInPlan is what RequireFeature returns once it has written its
+// 403. Returning nil there would let the handler carry on past the refusal.
+var ErrFeatureNotInPlan = errors.New("the workspace's plan does not include the feature")
 
 // QuotaGuard returns Echo middleware that rejects requests when the workspace's
 // spendable credits (monthly plan allowance + trial grant + purchased packs)

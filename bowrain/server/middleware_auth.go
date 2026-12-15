@@ -34,6 +34,11 @@ const sessionCookieName = "bowrain_session"
 // response is already committed.
 var errAccessDenied = errors.New("access denied")
 
+// errAnswered is what a helper returns once it has written the response
+// itself, a refusal other than a 403 such as a 400 or a 503, for the same
+// reason as errAccessDenied: nil would let the caller carry on past it.
+var errAnswered = errors.New("the response is written")
+
 // deny writes a 403 with the given message and returns errAccessDenied so the
 // calling handler aborts.
 func deny(c *echo.Context, msg string) error {
