@@ -2024,6 +2024,7 @@ CREATE INDEX idx_tm_ws_stream ON public.tm_entries USING btree (workspace_id, st
 CREATE INDEX idx_tm_ws_unit ON public.tm_entries USING btree (workspace_id, unit, point)
 CREATE INDEX idx_tm_ws_updated ON public.tm_entries USING btree (workspace_id, updated_at DESC)
 CREATE INDEX idx_translation_jobs_scope_active ON public.translation_jobs USING btree (project_id, item_name, target_locale) WHERE (status = ANY (ARRAY['queued'::text, 'processing'::text]))
+CREATE INDEX idx_translation_jobs_workspace_active ON public.translation_jobs USING btree (status, workspace_slug) WHERE (status = ANY (ARRAY['queued'::text, 'processing'::text]))
 CREATE INDEX idx_translations_project_block ON ONLY public.translations USING btree (project_id, stream, block_id)
 CREATE INDEX idx_translations_project_locale ON ONLY public.translations USING btree (project_id, stream, locale, updated_at DESC)
 CREATE INDEX idx_translations_waiting ON ONLY public.translations USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))

@@ -228,6 +228,14 @@ enqueues.
 | `BOWRAIN_PLATFORM_MODEL` | Default model for the provider |
 | `BOWRAIN_PLATFORM_BASE_URL` | Provider API base URL (for example self-hosted Ollama) |
 | `BOWRAIN_OPENAI_ENDPOINT` | Azure OpenAI endpoint (managed identity); consulted only when `BOWRAIN_PLATFORM_PROVIDER` is unset |
+| `BOWRAIN_TRANSLATION_CONCURRENCY` | Drafting jobs one worker runs at once; default `16` |
+| `BOWRAIN_WORKSPACE_SHARE` | The fraction of running drafting jobs one workspace may hold while another workspace has drafting jobs waiting; default `0.5`, and `1` turns the share off |
+
+The workspace share keeps one workspace's burst from delaying everyone else.
+It counts the drafting jobs running on every worker, so it holds as the number
+of workers changes. A workspace with nobody else waiting uses every worker. A
+job held back by the share stays queued and starts again a few seconds later.
+It loses no retry.
 
 Bowrain redacts nothing itself: draft jobs and editor translations send block
 content and reviewers' notes to this provider as the platform stores them. To
