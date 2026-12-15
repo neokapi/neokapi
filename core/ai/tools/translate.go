@@ -14,6 +14,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/constraint"
 
+	"github.com/neokapi/neokapi/core/ai/internal/promptcontract"
 	"github.com/neokapi/neokapi/core/ai/prompt"
 	"github.com/neokapi/neokapi/core/blockstore"
 	corememory "github.com/neokapi/neokapi/core/memory"
@@ -129,22 +130,11 @@ type AITranslateTool struct {
 	olderPrompt tool.OlderPrompt
 }
 
-// promptContract is the prompt contract new tools translate under. It is
-// prompt.TranslateContract; a test raises it to stand for a later release.
-var promptContract = prompt.TranslateContract
-
 // PromptContract is the prompt contract new tools translate under, and
-// stamp on the AI translations they make (model.Origin.PromptContract).
-func PromptContract() int { return promptContract }
-
-// RaisePromptContractForTest makes new tools translate under prompt contract
-// n, as a later release would, until the test ends. A test outside this
-// package that needs a translation made with an older prompt calls it.
-func RaisePromptContractForTest(t interface{ Cleanup(func()) }, n int) {
-	was := promptContract
-	promptContract = n
-	t.Cleanup(func() { promptContract = was })
-}
+// stamp on the AI translations they make (model.Origin.PromptContract). It
+// is prompt.TranslateContract; toolstest.RaisePromptContract raises it in a
+// test to stand for a later release.
+func PromptContract() int { return promptcontract.Current() }
 
 // translateRun is what one run of the tool counts, shared by the tools it
 // drafts placed blocks with.
@@ -807,7 +797,7 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	}
 	t.ToolName = "translate"
 	t.ToolDescription = "Translates Blocks using AI/LLM"
-	t.contract = promptContract
+	t.contract = promptcontract.Current()
 	t.olderPrompt = cfg.OlderPrompt
 	at := func(contract int) func(prompt.Translate) string {
 		return func(p prompt.Translate) string { return p.FingerprintAt(contract) }

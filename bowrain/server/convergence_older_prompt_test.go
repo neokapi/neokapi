@@ -17,7 +17,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
-	"github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/ai/tools/toolstest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -76,7 +76,7 @@ func madeWithContractOne(t *testing.T, h *outageHarness, p string) (string, int)
 	require.NotEmpty(t, person)
 	require.Positive(t, made)
 	writeTarget(t, h.s, p, person, "u-grace", "Traduction de Grace", model.Origin{Kind: model.OriginHuman})
-	tools.RaisePromptContractForTest(t, 2)
+	toolstest.RaisePromptContract(t, 2)
 	return person, made
 }
 
