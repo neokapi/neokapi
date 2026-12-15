@@ -30,6 +30,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	bowevent "github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/functionrunner"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
@@ -518,6 +519,12 @@ func runWorker(dbURL string) error {
 
 	g, ctx := errgroup.WithContext(ctx)
 
+	// Hosted functions: probe the runner when BOWRAIN_FUNCTIONS_ENABLED is
+	// set, so turning them on shows in the logs and on /readyz before any
+	// job uses them. The probe never fails the worker.
+	functions := functionrunner.ProbeFromEnv(slog.Default())
+	go functions.Run(ctx)
+
 	// Health endpoint for liveness/readiness probes.
 	healthPort := envOrDefault("BOWRAIN_HEALTH_PORT", "8081")
 	g.Go(func() error {
@@ -564,6 +571,14 @@ func runWorker(dbURL string) error {
 				if overall == "ready" {
 					overall = "degraded"
 				}
+			}
+
+			// Function runner, from the probe's last result. Down degrades;
+			// no job depends on it yet.
+			fn := functions.Status()
+			components["functions"] = comp{Status: fn.Status, Error: fn.Error}
+			if fn.Status == "down" && overall == "ready" {
+				overall = "degraded"
 			}
 
 			// Blob store (presence: the worker cannot run extraction without it).

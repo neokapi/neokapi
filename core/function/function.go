@@ -211,7 +211,15 @@ type Invocation struct {
 // cfg. cfg.Limits and cfg.Log are the runtime's. The returned Invocation is
 // non-nil whenever the module ran, so its log is available on failure too.
 func (m *Module) Invoke(ctx context.Context, cfg protocol.Config) (*Invocation, error) {
-	lim := m.r.limits
+	return m.InvokeWithin(ctx, cfg, Limits{})
+}
+
+// InvokeWithin runs one invocation, as Invoke does, under limits that may
+// lower the runtime's own for this invocation only. A zero field, or a value
+// above the runtime's, takes the runtime's. MemoryPages is ignored: memory is
+// capped per runtime, when the module is compiled.
+func (m *Module) InvokeWithin(ctx context.Context, cfg protocol.Config, within Limits) (*Invocation, error) {
+	lim := lowerLimits(m.r.limits, within)
 	st := &state{}
 	st.log.max = lim.MaxLogBytes
 	cfg.Limits = lim.Session
@@ -263,6 +271,33 @@ func (m *Module) Invoke(ctx context.Context, cfg protocol.Config) (*Invocation, 
 		return finish(fmt.Errorf("%w: %s", ErrFunction, sess.Output.GetError()))
 	}
 	return finish(nil)
+}
+
+// lowerLimits returns ceiling with each field that want sets below it
+// lowered to want's value.
+func lowerLimits(ceiling, want Limits) Limits {
+	lower := func(w, c int64) int64 {
+		if w <= 0 || w > c {
+			return c
+		}
+		return w
+	}
+	out := ceiling
+	out.Timeout = time.Duration(lower(int64(want.Timeout), int64(ceiling.Timeout)))
+	out.MaxLogBytes = int(lower(int64(want.MaxLogBytes), int64(ceiling.MaxLogBytes)))
+	s, c := want.Session, ceiling.Session
+	out.Session = protocol.Limits{
+		MaxCallBytes:    int(lower(int64(s.MaxCallBytes), int64(c.MaxCallBytes))),
+		MaxHostCalls:    int(lower(int64(s.MaxHostCalls), int64(c.MaxHostCalls))),
+		BatchBlocks:     int(lower(int64(s.BatchBlocks), int64(c.BatchBlocks))),
+		BatchBytes:      int(lower(int64(s.BatchBytes), int64(c.BatchBytes))),
+		ChunkBytes:      int(lower(int64(s.ChunkBytes), int64(c.ChunkBytes))),
+		MaxBlobBytes:    lower(s.MaxBlobBytes, c.MaxBlobBytes),
+		MaxBlobs:        int(lower(int64(s.MaxBlobs), int64(c.MaxBlobs))),
+		MaxFindings:     int(lower(int64(s.MaxFindings), int64(c.MaxFindings))),
+		MaxFindingBytes: int(lower(int64(s.MaxFindingBytes), int64(c.MaxFindingBytes))),
+	}
+	return out
 }
 
 // classify maps a wazero error to the host's errors. A limit the session

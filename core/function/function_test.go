@@ -278,6 +278,34 @@ func TestStreamingKeepsMemoryUnderTheCap(t *testing.T) {
 	})
 }
 
+func TestInvokeWithinLowersLimits(t *testing.T) {
+	t.Parallel()
+	mod := compile(t, Limits{Timeout: 30 * time.Second}, hostileModule)
+	call := func(mode string) protocol.Config {
+		return protocol.Config{
+			Request: &functionv1.InvokeRequest{
+				AbiVersion: functionv1.AbiVersion_ABI_VERSION_1,
+				Config:     map[string]string{"mode": mode},
+				Kind:       &functionv1.InvokeRequest_Check{Check: &functionv1.CheckRequest{}},
+			},
+			Blocks: protocol.Slice([]*contentv1.ContentBlock{{Id: "b1"}, {Id: "b2"}}),
+		}
+	}
+
+	start := time.Now()
+	_, err := mod.InvokeWithin(context.Background(), call("loop"), Limits{Timeout: 200 * time.Millisecond})
+	require.ErrorIs(t, err, ErrTimeout)
+	assert.Less(t, time.Since(start), 20*time.Second, "the lower timeout applies, not the runtime's")
+
+	_, err = mod.InvokeWithin(context.Background(), call("echo"), Limits{Session: protocol.Limits{MaxFindings: 1}})
+	require.ErrorIs(t, err, ErrFindingLimit)
+
+	got := lowerLimits(mod.r.limits, Limits{Timeout: time.Hour, MaxLogBytes: 10, Session: protocol.Limits{MaxHostCalls: 1 << 30}})
+	assert.Equal(t, 30*time.Second, got.Timeout, "a higher timeout is not granted")
+	assert.Equal(t, 10, got.MaxLogBytes)
+	assert.Equal(t, 10_000, got.Session.MaxHostCalls, "a higher call budget is not granted")
+}
+
 func TestBlobsByHandle(t *testing.T) {
 	t.Parallel()
 	mod := compile(t, Limits{}, hostileModule)

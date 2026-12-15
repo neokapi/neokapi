@@ -137,6 +137,7 @@ func (s *Server) readiness(ctx context.Context) (map[string]ComponentStatus, str
 		"ai":            s.checkAI(),
 		"session_store": s.checkSessionStore(ctx),
 		"email":         s.checkEmail(),
+		"functions":     s.checkFunctions(),
 	}
 
 	// An open circuit is a real, currently-enforced degradation: the platform is
@@ -263,6 +264,23 @@ func (s *Server) checkSessionStore(ctx context.Context) ComponentStatus {
 		return ComponentStatus{Status: "up", Type: "redis"}
 	}
 	return ComponentStatus{Status: "up", Type: "memory"}
+}
+
+// checkFunctions reports the function runner from the probe's last result.
+// It never calls the runner itself, so a readiness request costs nothing
+// extra. A runner that is down degrades readiness and never makes it
+// unhealthy: no request depends on functions yet.
+func (s *Server) checkFunctions() ComponentStatus {
+	if s.FunctionRunner == nil {
+		return ComponentStatus{Status: "unconfigured"}
+	}
+	st := s.FunctionRunner.Status()
+	out := ComponentStatus{Status: st.Status, Type: "function-runner", Error: st.Error}
+	if st.Status == "up" {
+		latency := st.LatencyMs
+		out.LatencyMs = &latency
+	}
+	return out
 }
 
 func (s *Server) checkEmail() ComponentStatus {

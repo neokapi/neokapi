@@ -46,6 +46,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/forge"
+	"github.com/neokapi/neokapi/bowrain/functionrunner"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
@@ -200,6 +201,11 @@ type Server struct {
 	// When set, gRPC requests (HTTP/2 with Content-Type: application/grpc)
 	// are routed to this server. When nil, gRPC is not available.
 	GRPCServer *grpc.Server
+
+	// FunctionRunner probes the hosted-functions runner and holds its
+	// client. Readiness reports it as the "functions" component. Nil, or a
+	// probe with functions off, reports "unconfigured".
+	FunctionRunner *functionrunner.Probe
 
 	// httpServer holds the underlying *http.Server for graceful shutdown.
 	// Set by Start() when gRPC multiplexing is active (h2c mode).
