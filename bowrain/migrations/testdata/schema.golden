@@ -397,6 +397,20 @@ connector_configs.name text NOT NULL DEFAULT ''::text
 connector_configs.type text NOT NULL
 connector_configs.updated_at text NOT NULL DEFAULT ''::text
 connector_configs.workspace_id text NOT NULL
+connector_deliveries.commit_sha text NOT NULL DEFAULT ''::text
+connector_deliveries.connector_id text NOT NULL
+connector_deliveries.created_at text NOT NULL
+connector_deliveries.error text NOT NULL DEFAULT ''::text
+connector_deliveries.files integer NOT NULL DEFAULT 0
+connector_deliveries.id text NOT NULL
+connector_deliveries.outcome text NOT NULL DEFAULT ''::text
+connector_deliveries.pr_number integer NOT NULL DEFAULT 0
+connector_deliveries.pr_url text NOT NULL DEFAULT ''::text
+connector_deliveries.refused boolean NOT NULL DEFAULT false
+connector_deliveries.state text NOT NULL
+connector_deliveries.updated_at text NOT NULL
+connector_deliveries.workspace_id text NOT NULL
+connector_deliveries.written integer NOT NULL DEFAULT 0
 context_assignments.assigned_at timestamp with time zone NOT NULL DEFAULT now()
 context_assignments.assigned_by text NOT NULL DEFAULT ''::text
 context_assignments.assignee text NOT NULL
@@ -1606,6 +1620,7 @@ channel_alias_proposals channel_alias_proposals_pkey PRIMARY KEY (workspace_id, 
 collections collections_pkey PRIMARY KEY (project_id, id)
 collections collections_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 connector_configs connector_configs_pkey PRIMARY KEY (workspace_id, id)
+connector_deliveries connector_deliveries_pkey PRIMARY KEY (id)
 context_assignments context_assignments_pkey PRIMARY KEY (project_id, suggestion_id)
 context_assignments context_assignments_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 context_objects context_objects_pkey PRIMARY KEY (project_id, name)
@@ -1908,6 +1923,7 @@ CREATE INDEX idx_changelog_stream ON public.change_log USING btree (project_id, 
 CREATE INDEX idx_channel_alias_proposals_ws ON public.channel_alias_proposals USING btree (workspace_id, status)
 CREATE INDEX idx_collections_project ON public.collections USING btree (project_id)
 CREATE INDEX idx_connector_configs_ws ON public.connector_configs USING btree (workspace_id)
+CREATE INDEX idx_connector_deliveries_created ON public.connector_deliveries USING btree (created_at)
 CREATE INDEX idx_context_scan_jobs_processing_updated ON public.context_scan_jobs USING btree (updated_at) WHERE (status = 'processing'::text)
 CREATE INDEX idx_context_scan_jobs_status ON public.context_scan_jobs USING btree (status)
 CREATE INDEX idx_context_scan_jobs_workspace ON public.context_scan_jobs USING btree (workspace_slug, created_at DESC)
@@ -2110,6 +2126,7 @@ CREATE UNIQUE INDEX change_log_pkey ON public.change_log USING btree (seq)
 CREATE UNIQUE INDEX channel_alias_proposals_pkey ON public.channel_alias_proposals USING btree (workspace_id, profile, proposed_channel, existing_channel)
 CREATE UNIQUE INDEX collections_pkey ON public.collections USING btree (project_id, id)
 CREATE UNIQUE INDEX connector_configs_pkey ON public.connector_configs USING btree (workspace_id, id)
+CREATE UNIQUE INDEX connector_deliveries_pkey ON public.connector_deliveries USING btree (id)
 CREATE UNIQUE INDEX context_assignments_pkey ON public.context_assignments USING btree (project_id, suggestion_id)
 CREATE UNIQUE INDEX context_objects_pkey ON public.context_objects USING btree (project_id, name)
 CREATE UNIQUE INDEX context_reach_pkey ON public.context_reach USING btree (project_id, stream, item_kind, item_profile, item_id)
@@ -2150,6 +2167,7 @@ CREATE UNIQUE INDEX groups_workspace_id_name_key ON public.groups USING btree (w
 CREATE UNIQUE INDEX idx_assets_blob ON public.assets USING btree (project_id, blob_key) WHERE (stream = 'main'::text)
 CREATE UNIQUE INDEX idx_blocks_source_id ON public.blocks USING btree (project_id, stream, item_name, source_id) WHERE (source_id <> ''::text)
 CREATE UNIQUE INDEX idx_collections_default ON public.collections USING btree (project_id) WHERE (is_default = true)
+CREATE UNIQUE INDEX idx_connector_deliveries_running ON public.connector_deliveries USING btree (workspace_id, connector_id) WHERE (state = 'running'::text)
 CREATE UNIQUE INDEX idx_convergence_runs_one_active_stream ON public.convergence_runs USING btree (project_id, stream) WHERE (state = 'running'::text)
 CREATE UNIQUE INDEX idx_extraction_jobs_held_once ON public.extraction_jobs USING btree (project_id, item_name, locale) WHERE (status = 'held'::text)
 CREATE UNIQUE INDEX idx_extraction_jobs_queued_once ON public.extraction_jobs USING btree (project_id, item_name, locale) WHERE (status = 'queued'::text)

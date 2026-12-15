@@ -148,6 +148,7 @@ func newForgeTestServer(t *testing.T, cfgID, projectID, secret string) (*Server,
 		// The GitHub App setup surface gates on installation ownership, so the
 		// harness carries the store that records it (SQLite migration 12).
 		ForgeInstallationStore: bstore.NewForgeInstallationStore(cs.DB()),
+		ConnectorDeliveries:    bstore.NewConnectorDeliveryStore(cs.DB()),
 		Services:               service.NewServices(cs, reg, formatReg, toolReg),
 		Config:                 Config{JWTSecret: "test-secret"},
 	}

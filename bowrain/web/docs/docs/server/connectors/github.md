@@ -148,8 +148,33 @@ curl -X POST "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries" \
 The App commits the files on the delivery branch, on top of `base`, and opens
 or refreshes the one pull request from that branch, so the pull request merges
 them into the branch as it stands. `base` must be a commit of the tracked
-branch. Files that match `base` open nothing. The token's member needs to
-manage connectors.
+branch. The token's member needs to manage connectors.
+
+Bowrain answers `202 Accepted` with the delivery's `id` and delivers the files
+in the background, so a large delivery is not cut short by a timeout on the
+request. A delivery it can refuse from the request alone, such as a path
+outside the repository, gets `400` at once. Poll the delivery until its
+`state` is `done` or `failed`:
+
+```bash
+curl "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries/<id>" \
+  -H "Authorization: Bearer $BOWRAIN_AUTH_TOKEN"
+```
+
+While it runs, `written` counts the files written so far out of `files`. Once
+it is `done`, `outcome` says what it did: `opened` the pull request,
+`updated` the open one, or `unchanged` when the files match `base` and
+nothing was committed. `pull_request` gives its `number` and `url`. A
+`failed` delivery carries its `error`, and `refused: true` when the request
+itself was the cause, such as a `base` the tracked branch does not hold.
+
+A connector runs one delivery at a time. While one runs, a new delivery gets
+`409 Conflict`, with the running delivery's id in `delivery` and in the
+`Location` header. Poll that one, and send yours again once it ends. The
+server runs a few deliveries at once, and fewer for any one workspace. Past
+either limit, the answer is `503` with `Retry-After`: send again after that
+many seconds. A request whose body does not arrive within 60 seconds is
+answered `408`.
 
 ## Related {#related}
 

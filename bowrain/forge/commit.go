@@ -2,7 +2,6 @@ package forge
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -43,6 +42,9 @@ type CommitRequest struct {
 	HeadBranch    string
 	Message       string
 	Files         []FileChange
+	// Progress, when set, is told how many of the files are written each
+	// time more of them are.
+	Progress func(written, total int)
 }
 
 // FileCommitter commits files through the forge's API, with no clone.
@@ -55,9 +57,9 @@ type FileCommitter interface {
 // ErrBaseNotOnBranch refuses a base commit the tracked branch does not hold.
 var ErrBaseNotOnBranch = errors.New("the base commit is not on the tracked branch")
 
-// CommitFiles writes the changes as blobs, builds a tree over the base
-// commit's tree, commits it with the base as its one parent, and force-moves
-// the head branch to it.
+// CommitFiles builds a tree of the changes over the base commit's tree,
+// commits it with the base as its one parent, and force-moves the head branch
+// to it.
 func (g *githubClient) CommitFiles(ctx context.Context, req CommitRequest) (string, error) {
 	api := g.api(req.Repo.Host) + "/repos/" + req.Repo.Path
 
@@ -84,41 +86,11 @@ func (g *githubClient) CommitFiles(ctx context.Context, req CommitRequest) (stri
 		return "", fmt.Errorf("read the base commit: %w", err)
 	}
 
-	type entry struct {
-		Path string  `json:"path"`
-		Mode string  `json:"mode"`
-		Type string  `json:"type"`
-		SHA  *string `json:"sha"` // null removes the path
+	treeSHA, err := g.buildTree(ctx, api, base.Tree.SHA, req)
+	if err != nil {
+		return "", err
 	}
-	tree := make([]entry, 0, len(req.Files))
-	for _, f := range req.Files {
-		mode := f.Mode
-		if mode == "" {
-			mode = "100644"
-		}
-		if f.Delete {
-			tree = append(tree, entry{Path: f.Path, Mode: mode, Type: "blob"})
-			continue
-		}
-		var blob struct {
-			SHA string `json:"sha"`
-		}
-		if err := g.do(ctx, http.MethodPost, api+"/git/blobs", map[string]string{
-			"content": base64.StdEncoding.EncodeToString(f.Content), "encoding": "base64",
-		}, &blob); err != nil {
-			return "", fmt.Errorf("write %s: %w", f.Path, err)
-		}
-		tree = append(tree, entry{Path: f.Path, Mode: mode, Type: "blob", SHA: &blob.SHA})
-	}
-	var newTree struct {
-		SHA string `json:"sha"`
-	}
-	if err := g.do(ctx, http.MethodPost, api+"/git/trees", map[string]any{
-		"base_tree": base.Tree.SHA, "tree": tree,
-	}, &newTree); err != nil {
-		return "", fmt.Errorf("build the tree: %w", err)
-	}
-	if newTree.SHA == base.Tree.SHA {
+	if treeSHA == base.Tree.SHA {
 		return "", nil
 	}
 
@@ -126,13 +98,13 @@ func (g *githubClient) CommitFiles(ctx context.Context, req CommitRequest) (stri
 		SHA string `json:"sha"`
 	}
 	if err := g.do(ctx, http.MethodPost, api+"/git/commits", map[string]any{
-		"message": req.Message, "tree": newTree.SHA, "parents": []string{req.BaseSHA},
+		"message": req.Message, "tree": treeSHA, "parents": []string{req.BaseSHA},
 	}, &commit); err != nil {
 		return "", fmt.Errorf("commit: %w", err)
 	}
 
 	ref := "heads/" + req.HeadBranch
-	err := g.do(ctx, http.MethodPatch, api+"/git/refs/"+ref, map[string]any{"sha": commit.SHA, "force": true}, nil)
+	err = g.do(ctx, http.MethodPatch, api+"/git/refs/"+ref, map[string]any{"sha": commit.SHA, "force": true}, nil)
 	if apiErr, ok := errors.AsType[*APIError](err); ok && apiErr.Code == http.StatusUnprocessableEntity {
 		// The branch does not exist yet.
 		err = g.do(ctx, http.MethodPost, api+"/git/refs", map[string]string{"ref": "refs/" + ref, "sha": commit.SHA}, nil)

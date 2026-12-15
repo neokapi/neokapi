@@ -1599,6 +1599,32 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     67,
+		Description: "connector deliveries",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 96.
+			CREATE TABLE IF NOT EXISTS connector_deliveries (
+				id           TEXT PRIMARY KEY,
+				workspace_id TEXT NOT NULL,
+				connector_id TEXT NOT NULL,
+				state        TEXT NOT NULL,
+				files        INTEGER NOT NULL DEFAULT 0,
+				written      INTEGER NOT NULL DEFAULT 0,
+				outcome      TEXT NOT NULL DEFAULT '',
+				commit_sha   TEXT NOT NULL DEFAULT '',
+				pr_number    INTEGER NOT NULL DEFAULT 0,
+				pr_url       TEXT NOT NULL DEFAULT '',
+				error        TEXT NOT NULL DEFAULT '',
+				refused      BOOLEAN NOT NULL DEFAULT FALSE,
+				created_at   TEXT NOT NULL,
+				updated_at   TEXT NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_connector_deliveries_created ON connector_deliveries (created_at);
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_connector_deliveries_running
+				ON connector_deliveries (workspace_id, connector_id) WHERE state = 'running';
+		`,
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

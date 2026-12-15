@@ -133,6 +133,12 @@ type Server struct {
 	// prImpact debounces pull request reports in this process.
 	prImpact prImpactRunner
 
+	// ConnectorDeliveries records client file deliveries through forge
+	// connectors, which run off the request that carried them.
+	ConnectorDeliveries *bstore.ConnectorDeliveryStore
+	// deliveries runs the deliveries this instance accepted.
+	deliveries deliveryPool
+
 	// GitHubApp authenticates forge delivery as an installed GitHub App
 	// (nil unless the GITHUB_APP_* config is complete).
 	GitHubApp *forge.GitHubApp
@@ -692,6 +698,7 @@ func NewServer(cfg Config) *Server {
 			// post-install setup endpoints gate on.
 			s.ForgeInstallationStore = bstore.NewForgeInstallationStore(pgSQL)
 			s.PRImpactHeads = bstore.NewPRImpactHeadStore(pgSQL)
+			s.ConnectorDeliveries = bstore.NewConnectorDeliveryStore(pgSQL)
 			s.AuditLogger = event.NewAuditLogger(pgSQL, s.EventBus)
 			s.AuditOutboxRelay = event.NewAuditOutboxRelay(s.AuditLogger, 0, 0)
 			s.AuditOutboxRelay.Start()
@@ -1863,6 +1870,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/connectors/:id/fetch", s.HandleFetch)
 	g.POST("/connectors/:id/publish", s.HandlePublish)
 	g.POST("/connectors/:id/deliveries", s.HandleDeliverFiles)
+	g.GET("/connectors/:id/deliveries/:delivery", s.HandleDeliveryStatus)
 
 	// Governance profiles, the points the workspace's content occupies in the
 	// context space, aggregated read-only from collections, voices and
@@ -2380,6 +2388,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	// below and the phases after this one are about to close, and each is
 	// already bounded by its own timeout.
 	s.awaitActions(ctx)
+	s.awaitDeliveries(ctx)
 	s.planSnapshots.Close(ctx)
 	s.termsGraph.Close()
 	if s.convergence != nil {

@@ -414,6 +414,11 @@
       "identity": "500d68c2b49d25cc64b43ff30e9b0851",
       "names": ["stream kinds"]
     },
+    "67": {
+      "description": "connector deliveries",
+      "identity": "ce2f0e5c6781e33067f24a1146509805",
+      "names": ["connector deliveries"]
+    },
     "7": {
       "description": "source-first convergence: blocked-on-source count on a run",
       "identity": "d591829db0dfbd06f9719a945518418e",
@@ -787,6 +792,11 @@
       "description": "decision review provenance",
       "identity": "addb6e34aba22f84671279346fa79f92",
       "names": ["decision review provenance"]
+    },
+    "96": {
+      "description": "connector deliveries",
+      "identity": "ce2f0e5c6781e33067f24a1146509805",
+      "names": ["connector deliveries"]
     }
   },
   "tb_schema_migrations": {

@@ -229,6 +229,14 @@ type Config struct {
 	// AgentMaxConcurrent is the max concurrent agent containers per workspace.
 	AgentMaxConcurrent int // default: 3
 
+	// ConnectorDeliveryMax is how many forge file deliveries this instance
+	// runs at once, across workspaces. Each holds its files in memory.
+	ConnectorDeliveryMax int // default: 4
+
+	// ConnectorDeliveryWorkspaceMax is how many of those one workspace may
+	// run, so one workspace cannot take every slot.
+	ConnectorDeliveryWorkspaceMax int // default: 2
+
 	// Docker runtime settings (when AgentRuntime == "docker").
 	AgentDockerHost    string // default: "unix:///var/run/docker.sock"
 	AgentDockerNetwork string // Docker network for agent containers (optional)

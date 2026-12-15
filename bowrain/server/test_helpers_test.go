@@ -60,6 +60,7 @@ func initTestStoresOnDB(t *testing.T, srv *Server, db *storage.PgDB) {
 	// the post-install setup endpoints gate on.
 	srv.ForgeInstallationStore = bstore.NewForgeInstallationStore(db.DB)
 	srv.PRImpactHeads = bstore.NewPRImpactHeadStore(db.DB)
+	srv.ConnectorDeliveries = bstore.NewConnectorDeliveryStore(db.DB)
 
 	if srv.Config.JWTSecret != "" {
 		as, err := auth.NewAuthStoreFromDB(db)
