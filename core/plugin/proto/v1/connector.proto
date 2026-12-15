@@ -122,6 +122,17 @@ message PushRequest {
   // older than the field ignores it, and PushResponse.stream then comes back
   // empty.
   string stream = 5;
+
+  // Push the content only, into an overlay stream over main that the server
+  // drafts nothing in. A daemon older than the field would ignore it and push
+  // normally, so the dispatcher sends it only to a daemon whose
+  // HealthResponse.features names FEATURE_PUSH_PREVIEW ("push.preview").
+  bool preview = 6;
+
+  // The number of the pull request a preview is for. The preview lands in
+  // the overlay stream named after it ("pr/<n>"), and the dispatcher also
+  // sends that name as stream.
+  int32 pull_request = 7;
 }
 
 message PushResponse {
@@ -294,6 +305,10 @@ message HealthResponse {
   string version = 1;
   // uptime in seconds since the daemon started.
   int64 uptime_seconds = 2;
+  // The request fields this daemon acts on beyond those every daemon takes,
+  // so a caller can refuse rather than have an older daemon ignore one:
+  // "push.preview" for PushRequest.preview.
+  repeated string features = 3;
 }
 
 message ShutdownRequest {

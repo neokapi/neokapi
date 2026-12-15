@@ -410,7 +410,16 @@ type PushRequest struct {
 	// resolve the stream for this request from the project's checkout. A daemon
 	// older than the field ignores it, and PushResponse.stream then comes back
 	// empty.
-	Stream        string `protobuf:"bytes,5,opt,name=stream,proto3" json:"stream,omitempty"`
+	Stream string `protobuf:"bytes,5,opt,name=stream,proto3" json:"stream,omitempty"`
+	// Push the content only, into an overlay stream over main that the server
+	// drafts nothing in. A daemon older than the field would ignore it and push
+	// normally, so the dispatcher sends it only to a daemon whose
+	// HealthResponse.features names FEATURE_PUSH_PREVIEW ("push.preview").
+	Preview bool `protobuf:"varint,6,opt,name=preview,proto3" json:"preview,omitempty"`
+	// The number of the pull request a preview is for. The preview lands in
+	// the overlay stream named after it ("pr/<n>"), and the dispatcher also
+	// sends that name as stream.
+	PullRequest   int32 `protobuf:"varint,7,opt,name=pull_request,json=pullRequest,proto3" json:"pull_request,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -478,6 +487,20 @@ func (x *PushRequest) GetStream() string {
 		return x.Stream
 	}
 	return ""
+}
+
+func (x *PushRequest) GetPreview() bool {
+	if x != nil {
+		return x.Preview
+	}
+	return false
+}
+
+func (x *PushRequest) GetPullRequest() int32 {
+	if x != nil {
+		return x.PullRequest
+	}
+	return 0
 }
 
 type PushResponse struct {
@@ -1124,6 +1147,10 @@ type HealthResponse struct {
 	Version string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
 	// uptime in seconds since the daemon started.
 	UptimeSeconds int64 `protobuf:"varint,2,opt,name=uptime_seconds,json=uptimeSeconds,proto3" json:"uptime_seconds,omitempty"`
+	// The request fields this daemon acts on beyond those every daemon takes,
+	// so a caller can refuse rather than have an older daemon ignore one:
+	// "push.preview" for PushRequest.preview.
+	Features      []string `protobuf:"bytes,3,rep,name=features,proto3" json:"features,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1170,6 +1197,13 @@ func (x *HealthResponse) GetUptimeSeconds() int64 {
 		return x.UptimeSeconds
 	}
 	return 0
+}
+
+func (x *HealthResponse) GetFeatures() []string {
+	if x != nil {
+		return x.Features
+	}
+	return nil
 }
 
 type ShutdownRequest struct {
@@ -1288,13 +1322,15 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\vdirty_count\x18\x05 \x01(\x05R\n" +
 	"dirtyCount\"G\n" +
 	"\x11ListFilesResponse\x122\n" +
-	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xa3\x01\n" +
+	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xe0\x01\n" +
 	"\vPushRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x14\n" +
 	"\x05force\x18\x03 \x01(\bR\x05force\x12\x17\n" +
 	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12\x16\n" +
-	"\x06stream\x18\x05 \x01(\tR\x06stream\"\xc3\x05\n" +
+	"\x06stream\x18\x05 \x01(\tR\x06stream\x12\x18\n" +
+	"\apreview\x18\x06 \x01(\bR\apreview\x12!\n" +
+	"\fpull_request\x18\a \x01(\x05R\vpullRequest\"\xc3\x05\n" +
 	"\fPushResponse\x12#\n" +
 	"\rblocks_pushed\x18\x01 \x01(\x05R\fblocksPushed\x12#\n" +
 	"\rassets_pushed\x18\x02 \x01(\x05R\fassetsPushed\x12#\n" +
@@ -1352,10 +1388,11 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\blanguage\x18\x03 \x01(\tR\blanguage\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x12\n" +
 	"\x04rule\x18\x05 \x01(\tR\x04rule\"\x0f\n" +
-	"\rHealthRequest\"Q\n" +
+	"\rHealthRequest\"m\n" +
 	"\x0eHealthResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12%\n" +
-	"\x0euptime_seconds\x18\x02 \x01(\x03R\ruptimeSeconds\"6\n" +
+	"\x0euptime_seconds\x18\x02 \x01(\x03R\ruptimeSeconds\x12\x1a\n" +
+	"\bfeatures\x18\x03 \x03(\tR\bfeatures\"6\n" +
 	"\x0fShutdownRequest\x12#\n" +
 	"\rgrace_seconds\x18\x01 \x01(\x05R\fgraceSeconds\"\x12\n" +
 	"\x10ShutdownResponse2\xd1\x02\n" +

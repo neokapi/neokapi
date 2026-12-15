@@ -10,12 +10,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue/connector"
+	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/spf13/pflag"
 )
 
@@ -48,6 +50,12 @@ type SourceConnectorCall struct {
 	// Stream is the stream push and pull act on. Empty leaves the daemon to
 	// resolve it from the project's checkout on this request.
 	Stream string
+	// Preview makes a push a preview: the content only, into an overlay
+	// stream over main that the server drafts nothing in.
+	Preview bool
+	// PullRequest is the pull request a preview is for. Zero takes it from
+	// the CI job (overlay.DetectPullRequest).
+	PullRequest int
 	// JSON makes pull print its result as one JSON object (--json) rather
 	// than as lines of text.
 	JSON bool
@@ -146,6 +154,8 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.Force, "force", false, "re-upload everything, even unchanged blocks")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would be uploaded without sending it")
 		flags.StringVar(&call.Stream, "stream", "", "stream to push to (default: the checkout's branch or CI branch)")
+		flags.BoolVar(&call.Preview, "preview", false, "push the content only, into the pull request's overlay over main, which no AI drafts")
+		flags.IntVar(&call.PullRequest, "pr", 0, "pull request a --preview is for (default: the pull request of the CI job)")
 	case "pull":
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
@@ -230,12 +240,25 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		return nil
 
 	case "push":
+		if call.PullRequest != 0 && !call.Preview {
+			return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
+		}
+		if call.Preview {
+			if err := previewTaken(ctx, pb.NewDaemonControlServiceClient(client.Conn)); err != nil {
+				return err
+			}
+			if err := previewStream(&call); err != nil {
+				return err
+			}
+		}
 		resp, err := sc.Push(ctx, &pb.PushRequest{
-			Project: ref,
-			Paths:   call.Paths,
-			Force:   call.Force,
-			DryRun:  call.DryRun,
-			Stream:  call.Stream,
+			Project:     ref,
+			Paths:       call.Paths,
+			Force:       call.Force,
+			DryRun:      call.DryRun,
+			Stream:      call.Stream,
+			Preview:     call.Preview,
+			PullRequest: int32(call.PullRequest),
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Push: %w", err)
@@ -333,6 +356,44 @@ func streamHonoured(op, asked, answered string) error {
 		return nil
 	}
 	return fmt.Errorf("kapi %s ran on the stream of the project's checkout, not on --stream %s: the plugin serving it predates --stream. Update the plugin with kapi plugin update", op, asked)
+}
+
+// FeaturePushPreview is the HealthResponse feature of a daemon that acts on
+// PushRequest.preview.
+const FeaturePushPreview = "push.preview"
+
+// previewTaken refuses a preview push before anything is sent when the daemon
+// does not say it acts on PushRequest.preview. A daemon older than the field
+// would push the content normally, into a stream the server drafts with AI.
+func previewTaken(ctx context.Context, dc pb.DaemonControlServiceClient) error {
+	callCtx, cancel := context.WithTimeout(ctx, connectorRPCTimeout)
+	defer cancel()
+	h, err := dc.Health(callCtx, &pb.HealthRequest{})
+	if err != nil {
+		return fmt.Errorf("daemon Health: %w", err)
+	}
+	if slices.Contains(h.GetFeatures(), FeaturePushPreview) {
+		return nil
+	}
+	return errors.New("kapi push --preview did not run: the plugin serving it predates --preview, and would push to a stream the server drafts with AI. Update the plugin with kapi plugin update")
+}
+
+// previewStream names the pull request a preview push is for, from --pr or
+// the CI job, and sets the push's stream to its overlay ("pr/<n>"), so the
+// daemon resolves the overlay rather than the checkout's branch.
+func previewStream(call *SourceConnectorCall) error {
+	if call.PullRequest == 0 {
+		call.PullRequest = overlay.DetectPullRequest()
+	}
+	if call.PullRequest < 1 {
+		return errors.New("kapi push --preview is for a pull request, and none was named: pass --pr, or run it in a pull request's CI job")
+	}
+	name := overlay.StreamName(call.PullRequest)
+	if call.Stream != "" && call.Stream != name {
+		return fmt.Errorf("a preview push lands in its pull request's overlay, %s, and --stream names %s: leave --stream out", name, call.Stream)
+	}
+	call.Stream = name
+	return nil
 }
 
 // atHonoured reports an --at the daemon did not act on. A plugin older than the

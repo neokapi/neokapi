@@ -59,6 +59,7 @@ webhook delivery live in `bowrain/event`.
 | `connector.pull.completed`   | A pull from a connector completes              |
 | `connector.push.completed`   | A push completes                               |
 | `connector.push.sent_for_review` | A push stores no content and sends source approvals for review |
+| `source.preview.pushed`      | A preview push lands in a pull request's overlay stream, which nothing drafts with AI |
 | `connector.sync.completed`   | A connector sync completes                     |
 | `push.automations.completed` | Every automation for a push has completed      |
 | `convergence.activity.summarized` | A stream goes quiet, or an hour passes while it stays busy: one summary of its runs since the last one |
@@ -93,6 +94,11 @@ webhook delivery live in `bowrain/event`.
 The canonical list is the `EventType` constants in
 `bowrain/core/event/event.go`. The automation editor offers only the types an
 execution path emits.
+
+An event about a pull request's overlay stream (named `pr/<n>`) carries
+`stream_kind: overlay` in its data. Such an event files no activity-feed entry
+and notifies no one, because an overlay is shown on its pull request only. No
+`quality.gate.*` event is published for an overlay.
 
 ## EventEmittingStore {#eventemittingstore}
 

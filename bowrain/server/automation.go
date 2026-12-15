@@ -458,11 +458,18 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 		return nil, nil
 	}
 	providerConfigID, model := s.translationJobProvider(ctx, proj)
+	// A pull request's overlay (#4487) recycles from content memory and calls
+	// no provider (the worker refuses to), so the AI gates below have nothing
+	// to guard on it.
+	overlay, err := jobs.IsOverlayStream(ctx, s.ContentStore, proj.ID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("read the stream: %w", err)
+	}
 	// Credit pre-check (Epic 004): refuse to spawn platform-key jobs for a
 	// zero-credit workspace so automation (and the convergence orchestrator)
 	// can't drive the ledger deeply negative. BYO jobs and self-hosted/unbilled
 	// deployments are never blocked.
-	if s.insufficientPlatformCredits(ctx, proj.WorkspaceID, providerConfigID) {
+	if !overlay && s.insufficientPlatformCredits(ctx, proj.WorkspaceID, providerConfigID) {
 		slog.Warn("translation jobs: skipped, workspace out of credits",
 			"workspace_id", proj.WorkspaceID, "project", proj.ID)
 		return nil, errStallNeedsCredits
@@ -470,7 +477,7 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 	// While the platform's AI service is out, a platform-key job would only
 	// meet the same refusal. The run holds its work here instead, and the
 	// outage's end releases it; a workspace's own key is not affected.
-	if isPlatformProviderConfig(providerConfigID) && s.aiOutageOpen(ctx) {
+	if !overlay && isPlatformProviderConfig(providerConfigID) && s.aiOutageOpen(ctx) {
 		slog.Info("translation jobs: skipped, the platform's AI service is out",
 			"workspace_id", proj.WorkspaceID, "project", proj.ID)
 		return nil, outageHold(errOutageOpen)
@@ -483,14 +490,13 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 	// fail on arrival and each be announced as a failure. Refuse once here
 	// instead. A check that errors lets the jobs through; the worker checks
 	// again.
-	if s.overAIQuota(ctx, wsSlug) {
+	if !overlay && s.overAIQuota(ctx, wsSlug) {
 		slog.Warn("translation jobs: skipped, workspace over its AI usage limit",
 			"workspace", wsSlug, "project", proj.ID)
 		return nil, errStallQuotaExceeded
 	}
 	// A source-only collection's items have no target language to draft.
 	var skip map[string]bool
-	var err error
 	if s.ContentStore != nil {
 		skip, err = sourceOnlyItems(ctx, s.ContentStore, proj.ID, stream)
 	}

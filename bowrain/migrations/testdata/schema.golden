@@ -1049,6 +1049,7 @@ streams.base_cursor bigint NOT NULL DEFAULT 0
 streams.created_at timestamp with time zone NOT NULL DEFAULT now()
 streams.created_by text NOT NULL DEFAULT ''::text
 streams.description text NOT NULL DEFAULT ''::text
+streams.kind text NOT NULL DEFAULT ''::text
 streams.locked boolean NOT NULL DEFAULT false
 streams.locked_at timestamp with time zone NULL
 streams.locked_by text NOT NULL DEFAULT ''::text

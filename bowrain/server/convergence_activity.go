@@ -304,6 +304,8 @@ func (o *convergenceOrchestrator) publishActivity(ctx context.Context, proj *pla
 		wsID = proj.WorkspaceID
 	}
 	slug := o.workspaceSlugFor(ctx, wsID)
+	// An overlay's events say so, and stay out of the feed (#4487).
+	overlay := o.server.overlayStream(ctx, projectID, stream)
 	publish := func(t platev.EventType, data map[string]string) {
 		base := map[string]string{
 			"workspace_id":   wsID,
@@ -312,6 +314,9 @@ func (o *convergenceOrchestrator) publishActivity(ctx context.Context, proj *pla
 			"ended":          ended,
 			"since":          sum.Since.UTC().Format(time.RFC3339),
 			"until":          now.UTC().Format(time.RFC3339),
+		}
+		if overlay {
+			base[platev.DataStreamKind] = platev.StreamKindOverlay
 		}
 		maps.Copy(base, data)
 		bus.Publish(platev.Event{

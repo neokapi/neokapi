@@ -163,6 +163,15 @@ type PushCommitRequest struct {
 	// when the project's context lives on the venue. The venue stores them in
 	// the push's transaction.
 	ContextObjects []ContextObjectWire `json:"context_objects,omitempty"`
+
+	// Preview makes the push a preview (#4487): content only, into an
+	// overlay stream over main that no AI provider drafts. A preview carries
+	// no context, decisions, writes, terms or context objects.
+	Preview bool `json:"preview,omitempty"`
+	// PullRequest is the number of the pull request a preview is for. The
+	// overlay stream is named after it ("pr/<n>"), and the venue refuses a
+	// preview whose stream has another name.
+	PullRequest int `json:"pull_request,omitempty"`
 }
 
 // PushUnchanged is the push id a push reports when the negotiation found
@@ -184,6 +193,15 @@ type pushSettings struct {
 	source         model.LocaleID
 	terms          *TermsEdits
 	ledger         []ContextObjectWire
+	preview        bool
+	pullRequest    int
+}
+
+// AsPreview makes the push a preview for the numbered pull request: content
+// only, into its overlay stream. The context, decisions, writes, terms and
+// context objects the other options and arguments name are left out of it.
+func AsPreview(pullRequest int) PushOption {
+	return func(s *pushSettings) { s.preview, s.pullRequest = true, pullRequest }
 }
 
 // AssertRef makes the push a compare-and-swap over the governance it carries:
@@ -378,6 +396,10 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 	var settings pushSettings
 	for _, opt := range opts {
 		opt(&settings)
+	}
+	if settings.preview {
+		pushCtx, decisions = nil, nil
+		settings.writes, settings.terms, settings.ledger = nil, nil, nil
 	}
 	// Guard a nil client: callers build the client from the recipe's server:
 	// block, which is absent until the project is connected. Return a clear
@@ -595,6 +617,8 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		ContentModelEpoch: venue.ContentModelEpoch,
 		Terms:             settings.terms,
 		ContextObjects:    settings.ledger,
+		Preview:           settings.preview,
+		PullRequest:       settings.pullRequest,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("push commit: %w", err)

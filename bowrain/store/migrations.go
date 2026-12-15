@@ -2818,4 +2818,14 @@ var Migrations = []storage.Migration{
 			ALTER TABLE convergence_streams ADD COLUMN IF NOT EXISTS covered_languages TEXT NOT NULL DEFAULT '';
 		`,
 	},
+	{
+		Version:     94,
+		Description: "stream kinds",
+		SQL: `
+			-- A pull request's preview push lands in an overlay stream
+			-- (#4487), which no AI provider drafts. Main and branch streams
+			-- keep the empty kind.
+			ALTER TABLE streams ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }

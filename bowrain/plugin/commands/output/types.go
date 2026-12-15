@@ -352,7 +352,7 @@ type PushOutput struct {
 
 	// Loop status (the recipe's server policy + web destinations): whether the
 	// server converges on push, and where the pushed content lands.
-	Converge   string `json:"converge,omitempty"` // on-push | manual
+	Converge   string `json:"converge,omitempty"` // on-push | manual | preview
 	ProjectURL string `json:"project_url,omitempty"`
 	ReviewURL  string `json:"review_url,omitempty"`
 }
@@ -517,6 +517,11 @@ func plural(kind string, n int) string {
 	return kind + "s"
 }
 
+// ConvergePreview is PushOutput.Converge for a preview push, which lands in a
+// pull request's overlay: the server recycles and checks it and drafts
+// nothing.
+const ConvergePreview = "preview"
+
 // formatLoopStatus closes a real push with the loop hand-off: what the server
 // does next under the project's convergence policy, and where to follow the
 // work. Silent on dry runs and no-op pushes: nothing new entered the loop.
@@ -533,6 +538,8 @@ func (o PushOutput) formatLoopStatus(w io.Writer) {
 		fmt.Fprintln(w, "Convergence: on-push. The server now translates, checks, and queues review for this push")
 	case "manual":
 		fmt.Fprintln(w, "Convergence: manual. Run 'kapi up' (or start a run from the web) to converge")
+	case ConvergePreview:
+		fmt.Fprintln(w, "Preview: content memory fills what it holds and checks run. Nothing is drafted with AI")
 	}
 	if o.ProjectURL != "" {
 		fmt.Fprintf(w, "Project: %s\n", o.ProjectURL)

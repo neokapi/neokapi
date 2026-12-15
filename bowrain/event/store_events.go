@@ -190,11 +190,15 @@ func (s *EventEmittingStore) CreateStream(ctx context.Context, st *store.Stream)
 	if err := bs.CreateStream(ctx, st); err != nil {
 		return err
 	}
+	data := map[string]string{"stream": st.Name, "parent": st.Parent}
+	if st.IsOverlay() {
+		data[platev.DataStreamKind] = platev.StreamKindOverlay
+	}
 	s.publish(ctx, platev.Event{
 		Type:      platev.EventStreamCreated,
 		Source:    "store",
 		ProjectID: st.ProjectID,
-		Data:      map[string]string{"stream": st.Name, "parent": st.Parent},
+		Data:      data,
 	})
 	return nil
 }

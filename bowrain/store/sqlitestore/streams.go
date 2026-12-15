@@ -19,7 +19,7 @@ import (
 
 func (s *SQLiteStore) GetStream(ctx context.Context, projectID, name string) (*platstore.Stream, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties
+		`SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
 		 FROM streams WHERE project_id = ? AND name = ?`,
 		projectID, name)
 	return scanStream(row)
@@ -30,11 +30,11 @@ func (s *SQLiteStore) ListStreams(ctx context.Context, projectID string, include
 	var query string
 	var args []any
 	if includeArchived {
-		query = `SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties
+		query = `SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
 				 FROM streams WHERE project_id = ? ORDER BY name`
 		args = []any{projectID}
 	} else {
-		query = `SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties
+		query = `SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
 				 FROM streams WHERE project_id = ? AND archived = 0 ORDER BY name`
 		args = []any{projectID}
 	}
@@ -330,12 +330,12 @@ func (s *SQLiteStore) ListProjectTags(ctx context.Context, projectID string, kin
 func scanStream(row scanner) (*platstore.Stream, error) {
 	var st platstore.Stream
 	var archived, locked int
-	var visibility, createdStr, lockedBy string
+	var visibility, createdStr, lockedBy, kind string
 	var lockedAtStr *string
 	var propsJSON string
 	err := row.Scan(&st.ProjectID, &st.Name, &st.Parent, &st.BaseCursor,
 		&archived, &visibility, &st.Description, &createdStr, &st.CreatedBy,
-		&locked, &lockedBy, &lockedAtStr, &propsJSON)
+		&locked, &lockedBy, &lockedAtStr, &propsJSON, &kind)
 	if err != nil {
 		return nil, fmt.Errorf("scan stream: %w", err)
 	}
@@ -355,6 +355,7 @@ func scanStream(row scanner) (*platstore.Stream, error) {
 		st.LockedAt = &t
 	}
 	st.Visibility = platstore.StreamVisibility(visibility)
+	st.Kind = platstore.StreamKind(kind)
 	if st.CreatedAt, err = storeutil.ParseStoredTime("created_at", createdStr); err != nil {
 		return nil, fmt.Errorf("stream %s: %w", st.Name, err)
 	}

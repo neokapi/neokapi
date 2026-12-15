@@ -161,6 +161,13 @@ const (
 	// and scans. Data carries stream, push_id and source_proposed.
 	EventPushSentForReview EventType = "connector.push.sent_for_review"
 
+	// EventPreviewPushed records a preview push applied to a pull request's
+	// overlay stream (#4487). Data carries what EventPushCompleted carries.
+	// It is its own event so that nothing that drafts with AI, posts or
+	// notifies hears of a preview: a consumer that acts on overlays
+	// subscribes to it on purpose.
+	EventPreviewPushed EventType = "source.preview.pushed"
+
 	EventSyncCompleted EventType = "connector.sync.completed"
 
 	// Convergence state events (#4398). The reconciler publishes them once
@@ -396,6 +403,19 @@ type Event struct {
 	IP           string            `json:"ip,omitempty"`            // client IP
 	UserAgent    string            `json:"user_agent,omitempty"`    // client user-agent
 }
+
+// DataStreamKind is the Data key that names the kind of the stream an event
+// is about, set only for a pull request's overlay (StreamKindOverlay).
+const DataStreamKind = "stream_kind"
+
+// StreamKindOverlay is the DataStreamKind value of a pull request's overlay
+// stream (#4487).
+const StreamKindOverlay = "overlay"
+
+// OnOverlay reports whether the event is about a pull request's overlay. An
+// overlay is shown on its pull request only, so the activity feed and the
+// notifications leave such an event out.
+func (e Event) OnOverlay() bool { return e.Data[DataStreamKind] == StreamKindOverlay }
 
 // EventHandler processes an event. Fan-out delivery is best-effort: a
 // subscriber reading the tail has nothing to redeliver from, so it reports

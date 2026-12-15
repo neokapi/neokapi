@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -760,10 +761,18 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	}
 	storedBlocks = owed
 
+	// A pull request's overlay (#4487) recycles from content memory and
+	// drafts nothing: no AI provider is called for it, whatever queued the
+	// job. Its recycling is no draft attempt.
+	overlay, err := IsOverlayStream(ctx, deps.ContentStore, job.ProjectID, jobStream)
+	if err != nil {
+		return fmt.Errorf("read the job's stream: %w", err)
+	}
+
 	// An item and language whose drafts kept leaving it owing work is left to
 	// a person: this job drafts nothing. Otherwise the job is one attempt,
 	// recorded when it has drafted (attempt.finish).
-	attempt := beginDraftAttempt(deps, job, jobStream, scope, scoped, len(owed))
+	attempt := beginDraftAttempt(deps, job, jobStream, scope, scoped && !overlay, len(owed))
 	if attempt.needsPerson {
 		emitLog(deps, job.StepID, "info",
 			"This file is left for a person to translate in this language, so no draft was made.",
@@ -840,6 +849,20 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			storedBlocks = append(filterStoredByRemainder(storedBlocks, res.remainder), recheck.only(storedBlocks)...)
 			totalBlocks = len(storedBlocks)
 		}
+	}
+
+	// An overlay's job ends with its recycling: what content memory did not
+	// cover stays untranslated, and no provider is called.
+	if overlay {
+		if err := deps.JobStore.UpdateJobMemorySplit(ctx, job.ID, epoch, memoryFilled, 0); err != nil {
+			slog.WarnContext(ctx, "record content memory/AI split failed", "job_id", job.ID, "error", err)
+		}
+		if totalBlocks > 0 {
+			emitLog(deps, job.StepID, "info",
+				fmt.Sprintf("%d block(s) are left untranslated: this stream is a pull request's overlay, which nothing drafts with AI.", totalBlocks),
+				map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "untranslated": strconv.Itoa(totalBlocks)})
+		}
+		return nil
 	}
 
 	// Record content-memory and AI block counts for convergence progress.
@@ -1463,4 +1486,23 @@ func withoutFailedDrafts(blocks []*model.Block, failed []tools.FailedDraft) []*m
 		out = append(out, b)
 	}
 	return out
+}
+
+// IsOverlayStream reports whether a project's stream is a pull request's
+// overlay (#4487). Main is never one, and a stream with no row is not one: an
+// overlay's row is written before any content lands in it. Any other failure
+// to read the row is an error, so a job never drafts on a stream it could not
+// tell from an overlay.
+func IsOverlayStream(ctx context.Context, cs store.ContentStore, projectID, stream string) (bool, error) {
+	if cs == nil || stream == "" || stream == "main" {
+		return false, nil
+	}
+	st, err := cs.GetStream(ctx, projectID, stream)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return st.IsOverlay(), nil
 }

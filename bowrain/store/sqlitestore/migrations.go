@@ -1588,6 +1588,17 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     66,
+		Description: "stream kinds",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 94; Apply adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "streams", []string{
+				"kind TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

@@ -99,6 +99,9 @@ type convergenceOrchestrator struct {
 	// drafters holds the runs that have named the provider drafting them, so
 	// each run names it once however many passes and locales it drafts.
 	drafters map[string]bool // runID → named
+	// recycled names each view and language an overlay's production pass
+	// has recycled (convergence_overlay.go), freed when the view ends.
+	recycled map[recycledKey][]string
 
 	// instanceID names this process on the stream leases it holds. Each
 	// orchestrator draws its own, so two tasks, or two tasks of a rolling
@@ -164,6 +167,7 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		cancels:  map[string]context.CancelFunc{},
 		tokens:   map[string]int{},
 		drafters: map[string]bool{},
+		recycled: map[recycledKey][]string{},
 
 		instanceID:      id.New(),
 		leaseRenewEvery: streamLeaseRenewEvery,
@@ -251,6 +255,11 @@ func (s *Server) subscribeConvergeOnPush() {
 		case platev.EventPushCompleted:
 			// A completed push starts a run for on-push projects.
 			return s.startOnPushRun(ev, "push")
+		case platev.EventPreviewPushed:
+			// A preview marks the overlay's work like a push. The
+			// reconciler recycles and checks it, and drafts none of it
+			// (convergence_overlay.go).
+			return s.startOnPushRun(ev, "preview")
 		case platev.EventProjectUpdated:
 			// A project.updated event that names new_locales starts a run
 			// for an on-push project. No handler publishes new_locales:
@@ -311,7 +320,7 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 			"reason", "project lookup failed", "project", ev.ProjectID, "error", err)
 		return nil
 	}
-	if platstore.NormalizeConvergePolicy(proj.ConvergePolicy) != platstore.ConvergePolicyOnPush {
+	if !s.convergesOnPush(ctx, proj, ev.Data["stream"]) {
 		slog.Info("convergence: on-push skipped",
 			"reason", "policy is manual", "project", ev.ProjectID, "policy", proj.ConvergePolicy)
 		return nil // manual: no run
@@ -698,6 +707,13 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	case len(res.Final.Pending) > 0:
 		run.State = bstore.ConvergenceRunParked
 		run.StallReason = parkedStallReason(res.Final)
+		// An overlay whose recycling filled nothing new stops here, before
+		// the pass that would hold its work: what it owes waits the same.
+		if run.StallReason == convergence.StallNoProgress &&
+			o.holdRecycled(context.WithoutCancel(ctx), run.ProjectID, run.Stream, run.ID) {
+			run.StallReason = StallDraftingOff
+			run.Error = errStallDraftingOff.message
+		}
 		// A run that stopped making progress with items left to a person
 		// waits on that person.
 		if run.StallReason == convergence.StallNoProgress &&
@@ -740,6 +756,10 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		Type: convergence.EventDone, State: run.State, StallReason: run.StallReason,
 		BlockedOnSource: run.BlockedOnSource,
 	})
+
+	// What the view recycled on an overlay is freed before the row moves out
+	// of "running", so a reader that sees the view end sees it freed.
+	o.forgetRecycled(run.ID)
 
 	run.Standing = standing.Locales()
 	// The last write the run makes, and the one that moves it out of "running".
@@ -1320,9 +1340,19 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 		itemNames = producible
 
-		// A branch's drafts queue behind main's.
-		if err := o.awaitMainDrafts(ctx, projectID, stream, emit); err != nil {
+		// A pull request's overlay recycles once per view and drafts
+		// nothing: what recycling left owing is held (convergence_overlay.go).
+		overlay, err := o.overlayPass(ctx, projectID, stream, runID, locale, itemNames)
+		if err != nil {
 			return convergence.PassProduction{}, err
+		}
+
+		// A branch's drafts queue behind main's. An overlay's recycling
+		// calls no provider, so it waits for nothing.
+		if !overlay {
+			if err := o.awaitMainDrafts(ctx, projectID, stream, emit); err != nil {
+				return convergence.PassProduction{}, err
+			}
 		}
 
 		pushID := id.New()
@@ -1341,7 +1371,9 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		if len(jobIDs) == 0 {
 			return convergence.PassProduction{}, nil
 		}
-		if o.firstDraft(runID) {
+		// Recycling is no draft: an overlay's jobs name no provider, count no
+		// attempt and ask for no review.
+		if !overlay && o.firstDraft(runID) {
 			emit.Emit(convergence.Event{
 				Type:    convergence.EventLog,
 				Stage:   convergence.StageAITranslate,
@@ -1349,7 +1381,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 				Message: s.draftedByMessage(ctx, proj),
 			})
 		}
-		if vw := viewWorkFrom(ctx); vw != nil {
+		if vw := viewWorkFrom(ctx); vw != nil && !overlay {
 			vw.recordDrafted(locale, itemNames)
 		}
 		// The gate let the drafts through: work a gate held earlier is

@@ -28,6 +28,7 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
+	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/source"
 )
@@ -48,7 +49,23 @@ type PushOptions struct {
 	// workspace baseline. They travel in the push and apply in its
 	// transaction; nil carries none.
 	Terms *apiclient.TermsEdits
+	// Preview pushes the content only, into the overlay stream of the pull
+	// request PullRequest names ("pr/<n>"), over main, which the venue drafts
+	// nothing in (#4487). It carries no declared context, governance,
+	// context ledger, terms or decisions.
+	Preview bool
+	// PullRequest is the number of the pull request a preview is for. A
+	// preview needs one.
+	PullRequest int
 }
+
+// ErrPreviewNeedsPullRequest refuses a preview push that names no pull
+// request: a preview lands in the pull request's overlay, named after it.
+var ErrPreviewNeedsPullRequest = errors.New("a preview push is for a pull request, and none was named: pass --pr, or run it in a pull request's CI job")
+
+// ErrOverlayStream refuses an ordinary push to a stream named like a pull
+// request's overlay: only a preview push writes one.
+var ErrOverlayStream = errors.New("streams named pr/<n> are pull request overlays, which only kapi push --preview writes: pass another --stream")
 
 // PushResult holds the structured result of a push.
 type PushResult struct {
@@ -173,6 +190,12 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	if opts.Stream != "" {
 		conn.SetStream(opts.Stream)
 	}
+	if opts.Preview {
+		return pushPreview(ctx, conn, opts)
+	}
+	if overlay.IsStreamName(conn.Stream()) {
+		return nil, ErrOverlayStream
+	}
 
 	pushCtx, brand, err := BuildPushContext(ctx, app, proj, opts.DryRun)
 	if err != nil {
@@ -245,6 +268,46 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	}
 	settleParts(ctx, pr, result, opts, ledger)
 	return pr, nil
+}
+
+// pushPreview pushes the project's content alone into the pull request's
+// overlay stream.
+func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) (*PushResult, error) {
+	if opts.PullRequest < 1 {
+		return nil, ErrPreviewNeedsPullRequest
+	}
+	overlayStream := overlay.StreamName(opts.PullRequest)
+	if opts.Stream != "" && opts.Stream != overlayStream {
+		return nil, fmt.Errorf("a preview push lands in its pull request's overlay, %s, and --stream names %s: leave --stream out", overlayStream, opts.Stream)
+	}
+	conn.SetStream(overlayStream)
+	// A daemon keeps the connector, so the next push through it is no
+	// preview unless it asks to be.
+	conn.SetPreview(opts.PullRequest)
+	defer conn.SetPreview(0)
+	conn.SetPushParts(nil, nil)
+	result, err := conn.Push(ctx, connector.PushOptions{
+		Paths:  opts.Paths,
+		Force:  opts.Force,
+		DryRun: opts.DryRun,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &PushResult{
+		BlocksPushed:   result.BlocksPushed,
+		BlocksUploaded: result.BlocksUploaded,
+		WordCount:      result.WordCount,
+		FilesScanned:   result.FilesScanned,
+		ChunkCount:     result.ChunkCount,
+		PushID:         result.PushID,
+		AssetsPushed:   result.AssetsPushed,
+		AssetsFailed:   result.AssetsFailed,
+		AssetErrors:    result.AssetErrors,
+		Ingest:         result.Ingest,
+		DryRun:         opts.DryRun,
+		UpToDate:       !opts.DryRun && result.BlocksPushed == 0,
+	}, nil
 }
 
 // stageRecipeGovernance decides what the push carries for the recipe's
