@@ -2068,6 +2068,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/:id/streams", s.HandleCreateStream)
 	g.GET("/:id/streams/:stream", s.HandleGetStream)
 	g.PATCH("/:id/streams/:stream", s.HandleUpdateStream)
+	g.PUT("/:id/streams/:stream/drafting", s.HandleSetOverlayDrafting)
 	g.DELETE("/:id/streams/:stream", s.HandleArchiveStream)
 	g.POST("/:id/streams/:stream/restore", s.HandleRestoreStream)
 	g.POST("/:id/streams/:stream/merge", s.HandleMergeStream)

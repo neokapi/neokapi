@@ -470,6 +470,7 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 		// its preview rather than read it as a named one.
 		opts.Stream = req.GetStream()
 		opts.Origin = venue.OverlayOrigin{Kind: req.GetOverlayOriginKind(), Ref: req.GetOverlayOriginRef()}
+		opts.Head = req.GetOverlayHead()
 	}
 	rep, err := commands.PushProject(cmd, entry.project, conn, opts)
 

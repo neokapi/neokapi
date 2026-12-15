@@ -12,6 +12,10 @@ import (
 // pull request changes, and what the project's checks found there.
 const OverlayCheckName = "Bowrain preview"
 
+// DraftLabel is the pull request label that turns drafting on in the pull
+// request's overlay.
+const DraftLabel = "bowrain:draft"
+
 // OverlayLanguage is one target language of an overlay. The counts cover
 // the blocks of the files the overlay holds, which are the files its change
 // alters.
@@ -23,12 +27,20 @@ type OverlayLanguage struct {
 }
 
 // OverlayReport is an overlay's state, shown as a check run on its pull
-// request. Nothing in an overlay is drafted with AI, so a block content
-// memory did not fill is translated once the change reaches main.
+// request. While drafting is off, nothing in an overlay is drafted with AI,
+// so a block content memory did not fill is translated once the change
+// reaches main.
 type OverlayReport struct {
 	ProjectName string
 	OverlayURL  string
 	Languages   []OverlayLanguage
+	// DraftingBy names who turned drafting on, in words anyone may read,
+	// such as "github:octocat" or "a workspace member", or is "" while
+	// drafting is off.
+	DraftingBy string
+	// DraftingSuspended says why drafting was suspended, such as a fork
+	// pushing after its pull request was labelled, or is "".
+	DraftingSuspended string
 }
 
 // Conclusion is the check run conclusion: success when every language is
@@ -53,11 +65,16 @@ func (r OverlayReport) Title() string {
 	switch {
 	case len(r.Languages) == 0:
 		return "No target languages"
+	case open == 0 && failing == 0 && r.DraftingBy != "":
+		return "Translated, checks pass"
 	case open == 0 && failing == 0:
 		return "Translated from content memory, checks pass"
 	}
 	var parts []string
-	if open > 0 {
+	switch {
+	case open > 0 && r.DraftingBy != "":
+		parts = append(parts, plural(open, "block", "blocks")+" to draft")
+	case open > 0:
 		parts = append(parts, plural(open, "block", "blocks")+" left for main")
 	}
 	if failing > 0 {
@@ -69,10 +86,19 @@ func (r OverlayReport) Title() string {
 // CheckOutput is the check run's title and summary.
 func (r OverlayReport) CheckOutput() forge.CheckRunOutput {
 	var b strings.Builder
-	b.WriteString("Content memory filled what it holds for the files this pull request changes. ")
-	b.WriteString("Nothing is drafted with AI here: the rest is translated once the change reaches main.\n\n")
+	open := "Left for main"
+	if r.DraftingBy != "" {
+		fmt.Fprintf(&b, "Drafting is on, turned on by %s. Content memory filled what it holds for the files this pull request changes, and the rest is drafted.\n\n", r.DraftingBy)
+		open = "Left to draft"
+	} else {
+		if r.DraftingSuspended != "" {
+			fmt.Fprintf(&b, "Drafting is suspended: %s. Remove and add the `%s` label again to draft the new content.\n\n", r.DraftingSuspended, DraftLabel)
+		}
+		b.WriteString("Content memory filled what it holds for the files this pull request changes. ")
+		fmt.Fprintf(&b, "Nothing is drafted with AI here: the rest is translated once the change reaches main. Add the `%s` label to draft it here.\n\n", DraftLabel)
+	}
 	if len(r.Languages) > 0 {
-		b.WriteString("| Language | Translated | Left for main | Failing checks |\n|---|---:|---:|---:|\n")
+		fmt.Fprintf(&b, "| Language | Translated | %s | Failing checks |\n|---|---:|---:|---:|\n", open)
 		for _, l := range r.Languages {
 			fmt.Fprintf(&b, "| %s | %d of %d | %d | %d |\n", l.Locale, l.Translated, l.Total, l.Total-l.Translated, l.FailingChecks)
 		}

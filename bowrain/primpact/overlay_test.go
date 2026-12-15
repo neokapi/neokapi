@@ -32,3 +32,15 @@ func TestOverlayReport(t *testing.T) {
 	assert.Equal(t, "success", OverlayReport{}.Conclusion())
 	assert.Equal(t, "No target languages", OverlayReport{}.Title())
 }
+
+// A suspended opt-in says why and how to draft again.
+func TestOverlayReport_Suspended(t *testing.T) {
+	r := OverlayReport{
+		DraftingSuspended: "the fork pushed abc1234 after drafting was turned on",
+		Languages:         []OverlayLanguage{{Locale: "fr", Translated: 1, Total: 2}},
+	}
+	out := r.CheckOutput()
+	assert.Contains(t, out.Summary, "Drafting is suspended: the fork pushed abc1234 after drafting was turned on.")
+	assert.Contains(t, out.Summary, "`bowrain:draft` label again")
+	assert.Equal(t, "1 block left for main", out.Title)
+}

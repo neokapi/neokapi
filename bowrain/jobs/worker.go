@@ -785,10 +785,10 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	}
 	storedBlocks = owed
 
-	// An overlay (#4487) recycles from content memory and
-	// drafts nothing: no AI provider is called for it, whatever queued the
-	// job. Its recycling is no draft attempt.
-	overlay, err := IsOverlayStream(ctx, deps.ContentStore, job.ProjectID, jobStream)
+	// An overlay (#4487) whose drafting is off recycles from content memory
+	// and drafts nothing: no AI provider is called for it, whatever queued
+	// the job. Its recycling is no draft attempt.
+	overlay, err := DraftsNothing(ctx, deps.ContentStore, job.ProjectID, jobStream)
 	if err != nil {
 		return fmt.Errorf("read the job's stream: %w", err)
 	}
@@ -883,7 +883,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		}
 		if totalBlocks > 0 {
 			emitLog(deps, job.StepID, "info",
-				fmt.Sprintf("%d block(s) are left untranslated: this stream is an overlay, which nothing drafts with AI.", totalBlocks),
+				fmt.Sprintf("%d block(s) are left untranslated: this stream is an overlay whose drafting is off.", totalBlocks),
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "untranslated": strconv.Itoa(totalBlocks)})
 		}
 		return nil
@@ -1511,6 +1511,25 @@ func withoutFailedDrafts(blocks []*model.Block, failed []tools.FailedDraft) []*m
 		out = append(out, b)
 	}
 	return out
+}
+
+// DraftsNothing reports whether a project's stream is an overlay that drafts
+// nothing (#4487, store.Stream.Drafts): content memory recycles what it
+// holds there and no AI provider is called. An overlay whose drafting is on
+// drafts like any stream, through the same jobs, credits, quota and rate
+// limits. Errors are as IsOverlayStream's.
+func DraftsNothing(ctx context.Context, cs store.ContentStore, projectID, stream string) (bool, error) {
+	if cs == nil || stream == "" || stream == "main" {
+		return false, nil
+	}
+	st, err := cs.GetStream(ctx, projectID, stream)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !st.Drafts(), nil
 }
 
 // IsOverlayStream reports whether a project's stream is an

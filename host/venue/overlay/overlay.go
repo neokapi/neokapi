@@ -184,3 +184,28 @@ func positiveInt(s string) int {
 	}
 	return n
 }
+
+// ContentHead returns the commit a preview's content is built from: the
+// checkout's HEAD, or, in a GitHub Actions run on a pull request's merge ref
+// (refs/pull/<n>/merge), whose checkout is the merge of the pull request
+// into its base, the merge's second parent, which is the pull request's
+// head. It returns "" when git cannot name one; the venue then drafts
+// nothing in a fork's pull request overlay.
+func ContentHead(ctx context.Context, dir string) string {
+	if ctx == nil {
+		return ""
+	}
+	rev := "HEAD"
+	if ref := os.Getenv("GITHUB_REF"); strings.HasPrefix(ref, "refs/pull/") && strings.HasSuffix(ref, "/merge") {
+		rev = "HEAD^2"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}

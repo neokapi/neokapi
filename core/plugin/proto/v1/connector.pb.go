@@ -422,8 +422,12 @@ type PushRequest struct {
 	// names it there, such as "owner/repo#142".
 	OverlayOriginKind string `protobuf:"bytes,8,opt,name=overlay_origin_kind,json=overlayOriginKind,proto3" json:"overlay_origin_kind,omitempty"`
 	OverlayOriginRef  string `protobuf:"bytes,9,opt,name=overlay_origin_ref,json=overlayOriginRef,proto3" json:"overlay_origin_ref,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// overlay_head is the commit a preview's content was built from, such as
+	// a pull request's head. The venue drafts in a pull request's overlay
+	// only while it holds the content of the head that was approved.
+	OverlayHead   string `protobuf:"bytes,10,opt,name=overlay_head,json=overlayHead,proto3" json:"overlay_head,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PushRequest) Reset() {
@@ -508,6 +512,13 @@ func (x *PushRequest) GetOverlayOriginKind() string {
 func (x *PushRequest) GetOverlayOriginRef() string {
 	if x != nil {
 		return x.OverlayOriginRef
+	}
+	return ""
+}
+
+func (x *PushRequest) GetOverlayHead() string {
+	if x != nil {
+		return x.OverlayHead
 	}
 	return ""
 }
@@ -1331,7 +1342,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\vdirty_count\x18\x05 \x01(\x05R\n" +
 	"dirtyCount\"G\n" +
 	"\x11ListFilesResponse\x122\n" +
-	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xaf\x02\n" +
+	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xd2\x02\n" +
 	"\vPushRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x14\n" +
@@ -1340,7 +1351,9 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x06stream\x18\x05 \x01(\tR\x06stream\x12\x18\n" +
 	"\apreview\x18\x06 \x01(\bR\apreview\x12.\n" +
 	"\x13overlay_origin_kind\x18\b \x01(\tR\x11overlayOriginKind\x12,\n" +
-	"\x12overlay_origin_ref\x18\t \x01(\tR\x10overlayOriginRefJ\x04\b\a\x10\bR\fpull_request\"\xc3\x05\n" +
+	"\x12overlay_origin_ref\x18\t \x01(\tR\x10overlayOriginRef\x12!\n" +
+	"\foverlay_head\x18\n" +
+	" \x01(\tR\voverlayHeadJ\x04\b\a\x10\bR\fpull_request\"\xc3\x05\n" +
 	"\fPushResponse\x12#\n" +
 	"\rblocks_pushed\x18\x01 \x01(\x05R\fblocksPushed\x12#\n" +
 	"\rassets_pushed\x18\x02 \x01(\x05R\fassetsPushed\x12#\n" +

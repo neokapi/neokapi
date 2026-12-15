@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -236,6 +237,57 @@ func (s *PostgresStore) ListStreams(ctx context.Context, projectID string, inclu
 	return result, rows.Err()
 }
 
+// jsonObject is the SQL for a stream's properties text, read as a JSON
+// object: an empty value, a JSON null and anything else that is not an
+// object read as the empty object.
+func jsonObject(column string) string {
+	v := "COALESCE(NULLIF(" + column + "::text, ''), '{}')::jsonb"
+	return "(CASE WHEN jsonb_typeof(" + v + ") = 'object' THEN " + v + " ELSE '{}'::jsonb END)"
+}
+
+// SetStreamProperties sets and removes overlay_ properties of a stream in
+// one statement, so a concurrent change to another property is never lost.
+func (s *PostgresStore) SetStreamProperties(ctx context.Context, projectID, stream string, set map[string]string, unset []string) error {
+	for key := range set {
+		if !strings.HasPrefix(key, platstore.StreamPropertyOverlayPrefix) {
+			return fmt.Errorf("stream property %q is not an overlay property", key)
+		}
+	}
+	for _, key := range unset {
+		if !strings.HasPrefix(key, platstore.StreamPropertyOverlayPrefix) {
+			return fmt.Errorf("stream property %q is not an overlay property", key)
+		}
+	}
+	if set == nil {
+		set = map[string]string{}
+	}
+	if unset == nil {
+		unset = []string{}
+	}
+	setJSON, err := json.Marshal(set)
+	if err != nil {
+		return fmt.Errorf("marshal stream properties: %w", err)
+	}
+	unsetJSON, err := json.Marshal(unset)
+	if err != nil {
+		return fmt.Errorf("marshal stream properties: %w", err)
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE streams SET properties = (
+		   (`+jsonObject("properties")+` || $1::jsonb)
+		   - ARRAY(SELECT jsonb_array_elements_text($2::jsonb))
+		 )::text
+		 WHERE project_id=$3 AND name=$4`,
+		string(setJSON), string(unsetJSON), projectID, stream)
+	if err != nil {
+		return fmt.Errorf("set stream properties: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("stream %q not found in project %s", stream, projectID)
+	}
+	return nil
+}
+
 // ListOverlays returns every overlay stream of every project.
 func (s *PostgresStore) ListOverlays(ctx context.Context) ([]*platstore.Stream, error) {
 	rows, err := s.db.QueryContext(ctx,
@@ -262,10 +314,16 @@ func (s *PostgresStore) UpdateStream(ctx context.Context, st *platstore.Stream) 
 		return fmt.Errorf("marshal stream properties: %w", err)
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE streams SET parent=$1, base_cursor=$2, archived=$3, visibility=$4, description=$5, locked=$6, locked_by=$7, locked_at=$8, properties=$9
+		`UPDATE streams SET parent=$1, base_cursor=$2, archived=$3, visibility=$4, description=$5, locked=$6, locked_by=$7, locked_at=$8,
+		   properties = (
+		     (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb) FROM jsonb_each(`+jsonObject("$9")+`) WHERE NOT starts_with(key, $12))
+		     || (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb)
+		         FROM jsonb_each(`+jsonObject("streams.properties")+`) WHERE starts_with(key, $12))
+		   )::text
 		 WHERE project_id=$10 AND name=$11`,
 		st.Parent, st.BaseCursor, st.Archived, string(st.Visibility),
-		st.Description, st.Locked, st.LockedBy, st.LockedAt, string(propsJSON), st.ProjectID, st.Name)
+		st.Description, st.Locked, st.LockedBy, st.LockedAt, string(propsJSON), st.ProjectID, st.Name,
+		platstore.StreamPropertyOverlayPrefix)
 	if err != nil {
 		return fmt.Errorf("update stream: %w", err)
 	}

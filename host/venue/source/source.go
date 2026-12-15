@@ -140,6 +140,7 @@ type Connector struct {
 	// given origin (SetPreview).
 	preview bool
 	origin  venue.OverlayOrigin
+	head    string
 }
 
 // itemBlock associates a block with its source item name.
@@ -675,13 +676,15 @@ func (c *Connector) SetPushContext(p *apiclient.PushContext) {
 // venue drafts nothing in. Change detection then never trusts the sync cache,
 // which records what reached any stream, and the push leaves the cache as it
 // was. ClearPreview makes pushes ordinary again.
-func (c *Connector) SetPreview(origin venue.OverlayOrigin) {
-	c.preview, c.origin = true, origin
+//
+// head is the commit the content was built from, or "".
+func (c *Connector) SetPreview(origin venue.OverlayOrigin, head string) {
+	c.preview, c.origin, c.head = true, origin, head
 }
 
 // ClearPreview makes the next push an ordinary one.
 func (c *Connector) ClearPreview() {
-	c.preview, c.origin = false, venue.OverlayOrigin{}
+	c.preview, c.origin, c.head = false, venue.OverlayOrigin{}, ""
 }
 
 // SetPushParts sets the terminology edits and the context ledger objects the
@@ -955,7 +958,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		pushOpts = append(pushOpts, apiclient.AllowModelDowngrade())
 	}
 	if c.preview {
-		pushOpts = append(pushOpts, apiclient.AsPreview(c.origin))
+		pushOpts = append(pushOpts, apiclient.AsPreview(c.origin, c.head))
 	}
 	resp, err := c.client.Push(ctx, blocksByItem, itemMeta, c.pushContext, decisions, pushOpts...)
 	if err != nil {

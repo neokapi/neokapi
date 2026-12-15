@@ -461,7 +461,7 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 	// An overlay (#4487) recycles from content memory and calls
 	// no provider (the worker refuses to), so the AI gates below have nothing
 	// to guard on it.
-	overlay, err := jobs.IsOverlayStream(ctx, s.ContentStore, proj.ID, stream)
+	overlay, err := jobs.DraftsNothing(ctx, s.ContentStore, proj.ID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("read the stream: %w", err)
 	}

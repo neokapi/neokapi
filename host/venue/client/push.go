@@ -178,6 +178,10 @@ type PushCommitRequest struct {
 	// when the preview creates the overlay, and refuses a preview without
 	// one, or one whose origin differs from the overlay's.
 	Origin *venue.OverlayOrigin `json:"origin,omitempty"`
+	// Head is the commit a preview's content was built from. The venue
+	// records it on the overlay before the content lands, and drafts in a
+	// pull request's overlay only while that head is the one approved.
+	Head string `json:"head,omitempty"`
 }
 
 // PushUnchanged is the push id a push reports when the negotiation found
@@ -201,13 +205,15 @@ type pushSettings struct {
 	ledger         []ContextObjectWire
 	preview        bool
 	origin         venue.OverlayOrigin
+	head           string
 }
 
 // AsPreview makes the push a preview: content only, into an overlay stream
-// of the given origin. The context, decisions, writes, terms and
-// context objects the other options and arguments name are left out of it.
-func AsPreview(origin venue.OverlayOrigin) PushOption {
-	return func(s *pushSettings) { s.preview, s.origin = true, origin }
+// of the given origin, built from the given head commit ("" when none is
+// known). The context, decisions, writes, terms and context objects the
+// other options and arguments name are left out of it.
+func AsPreview(origin venue.OverlayOrigin, head string) PushOption {
+	return func(s *pushSettings) { s.preview, s.origin, s.head = true, origin, head }
 }
 
 // AssertRef makes the push a compare-and-swap over the governance it carries:
@@ -627,6 +633,7 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		ContextObjects:    settings.ledger,
 		Preview:           settings.preview,
 		Origin:            previewOrigin(settings),
+		Head:              settings.head,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("push commit: %w", err)

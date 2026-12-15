@@ -86,6 +86,7 @@ func runPush(cmd *cobra.Command, args []string) error {
 			return err
 		}
 		opts.Stream, opts.Origin = t.Stream, t.Origin
+		opts.Head = overlay.ContentHead(cmd.Context(), proj.Root)
 	}
 	_, err = PushProject(cmd, proj, conn, opts)
 	return err

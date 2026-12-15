@@ -131,10 +131,11 @@ func TestSyncPushCommit_PreviewLandsOnlyInAnOverlay(t *testing.T) {
 	}
 
 	t.Run("a preview to a new overlay reaches the worker as one", func(t *testing.T) {
-		rec := commitOnStream(t, srv, pid, "pr/9", map[string]any{"preview": true, "origin": gh("9")})
+		rec := commitOnStream(t, srv, pid, "pr/9", map[string]any{"preview": true, "origin": gh("9"), "head": "abc1234"})
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		m := queuedManifest(t, srv, rec)
 		assert.True(t, m.Preview)
+		assert.Equal(t, "abc1234", m.Head, "the head the content was built from reaches the worker")
 		require.NotNil(t, m.Origin)
 		assert.Equal(t, venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "neokapi/demo#9"}, *m.Origin)
 		assert.Equal(t, "pr/9", m.Stream)

@@ -276,6 +276,9 @@ type pushCommitHead struct {
 	// Origin is where a preview's overlay came from. A preview without one
 	// is refused (push_preview.go).
 	Origin *venue.OverlayOrigin `json:"origin,omitempty"`
+	// Head is the commit a preview's content was built from. The worker
+	// records it on the overlay once the content lands.
+	Head string `json:"head,omitempty"`
 }
 
 // HandleSyncPushCommit finalizes a push by validating the manifest and enqueuing the worker job.

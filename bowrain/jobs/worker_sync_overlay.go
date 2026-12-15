@@ -119,16 +119,27 @@ func overlayDifferences(ctx context.Context, deps *WorkerDeps, projectID, stream
 	return change, nil
 }
 
-// recordOverlay keeps the overlay's removals and the time of its latest
-// preview on the overlay stream. A failure is logged by the caller: the
-// content landed, and the next preview records them again.
-func recordOverlay(ctx context.Context, deps *WorkerDeps, projectID, stream string, removed []string, now time.Time) error {
-	st, err := deps.ContentStore.GetStream(ctx, projectID, stream)
-	if err != nil {
-		return err
+// clearContentHead removes the overlay's content head before a preview's
+// content lands, so an overlay whose drafting is bound to a head drafts
+// nothing while its content is changing. A failure fails the push.
+func clearContentHead(ctx context.Context, deps *WorkerDeps, projectID, stream string) error {
+	overlays, ok := store.Overlays(deps.ContentStore)
+	if !ok {
+		return errors.New("this server keeps no overlay streams")
 	}
-	if st.Properties == nil {
-		st.Properties = map[string]string{}
+	return overlays.SetStreamProperties(ctx, projectID, stream, nil, []string{store.StreamPropertyContentHead})
+}
+
+// recordOverlay keeps the overlay's removals, the time of its latest
+// preview and the head its content was built from on the overlay stream. It
+// changes those properties alone, so it never undoes a change to the
+// overlay's drafting made while the push ran. A failure is logged by the
+// caller: the content landed, the overlay drafts nothing while its content
+// head is missing, and the next preview records them again.
+func recordOverlay(ctx context.Context, deps *WorkerDeps, projectID, stream string, removed []string, head string, now time.Time) error {
+	overlays, ok := store.Overlays(deps.ContentStore)
+	if !ok {
+		return errors.New("this server keeps no overlay streams")
 	}
 	if removed == nil {
 		removed = []string{}
@@ -137,9 +148,14 @@ func recordOverlay(ctx context.Context, deps *WorkerDeps, projectID, stream stri
 	if err != nil {
 		return err
 	}
-	st.Properties[store.StreamPropertyRemoved] = string(raw)
-	st.Properties[store.StreamPropertyPreviewedAt] = now.UTC().Format(time.RFC3339)
-	return deps.ContentStore.UpdateStream(ctx, st)
+	set := map[string]string{
+		store.StreamPropertyRemoved:     string(raw),
+		store.StreamPropertyPreviewedAt: now.UTC().Format(time.RFC3339),
+	}
+	if head != "" {
+		set[store.StreamPropertyContentHead] = head
+	}
+	return overlays.SetStreamProperties(ctx, projectID, stream, set, nil)
 }
 
 // sameAsMain reports whether a declared item holds what main holds: blocks
