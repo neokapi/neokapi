@@ -231,6 +231,9 @@ func runWorker(dbURL string) error {
 
 	// Expose the DB pool's saturation as Prometheus gauges.
 	observe.RegisterDBStats(pgdb.DB, "worker")
+	// And write them to the log once a minute, where CloudWatch reads them.
+	stopPoolLog := observe.StartDBPoolLog(pgdb.DB, pgdb.Pool(), "worker", time.Minute)
+	defer stopPoolLog()
 
 	// The workspaces allowed the simulated pseudo-ai provider, by id.
 	pseudoAI := jobs.ParsePseudoAIAccess(os.Getenv(jobs.PseudoAIWorkspacesEnv))

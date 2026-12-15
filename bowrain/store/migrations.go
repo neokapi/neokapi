@@ -2904,4 +2904,26 @@ var Migrations = []storage.Migration{
 			CREATE INDEX IF NOT EXISTS idx_overlay_pending_carries_held ON overlay_pending_carries (held_at);
 		`,
 	},
+	{
+		Version:     98,
+		Description: "query statistics",
+		SQL: `
+			-- pg_stat_statements keeps each query's calls and total time,
+			-- which names the query behind a slow database. It counts only
+			-- when the server preloads the library (RDS does, through the
+			-- parameter group). Diagnostics are optional: a role that may not
+			-- create the extension, or a server without it, leaves it out and
+			-- the migration still applies. Another session creating it at the
+			-- same moment is the same outcome.
+			DO $$
+			BEGIN
+				CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA public;
+			EXCEPTION
+				WHEN insufficient_privilege OR undefined_file OR feature_not_supported
+					OR unique_violation OR duplicate_object THEN
+					RAISE NOTICE 'pg_stat_statements not created: %', SQLERRM;
+			END
+			$$;
+		`,
+	},
 }

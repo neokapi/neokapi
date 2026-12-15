@@ -807,6 +807,11 @@
       "description": "overlay pending carries",
       "identity": "23b66af83d651667c3591917c5a8e3d0",
       "names": ["overlay pending carries"]
+    },
+    "98": {
+      "description": "query statistics",
+      "identity": "9a3daed120886c2ac028a83142c0b8b6",
+      "names": ["query statistics"]
     }
   },
   "tb_schema_migrations": {

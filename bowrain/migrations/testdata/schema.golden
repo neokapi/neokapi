@@ -881,6 +881,51 @@ pending_recipe_changes.project_id text NOT NULL
 pending_recipe_changes.status text NOT NULL DEFAULT 'pending'::text
 pending_recipe_changes.value text NOT NULL
 pending_recipe_changes.workspace_id text NOT NULL
+pg_stat_statements.blk_read_time double precision NULL
+pg_stat_statements.blk_write_time double precision NULL
+pg_stat_statements.calls bigint NULL
+pg_stat_statements.dbid oid NULL
+pg_stat_statements.jit_emission_count bigint NULL
+pg_stat_statements.jit_emission_time double precision NULL
+pg_stat_statements.jit_functions bigint NULL
+pg_stat_statements.jit_generation_time double precision NULL
+pg_stat_statements.jit_inlining_count bigint NULL
+pg_stat_statements.jit_inlining_time double precision NULL
+pg_stat_statements.jit_optimization_count bigint NULL
+pg_stat_statements.jit_optimization_time double precision NULL
+pg_stat_statements.local_blks_dirtied bigint NULL
+pg_stat_statements.local_blks_hit bigint NULL
+pg_stat_statements.local_blks_read bigint NULL
+pg_stat_statements.local_blks_written bigint NULL
+pg_stat_statements.max_exec_time double precision NULL
+pg_stat_statements.max_plan_time double precision NULL
+pg_stat_statements.mean_exec_time double precision NULL
+pg_stat_statements.mean_plan_time double precision NULL
+pg_stat_statements.min_exec_time double precision NULL
+pg_stat_statements.min_plan_time double precision NULL
+pg_stat_statements.plans bigint NULL
+pg_stat_statements.query text NULL
+pg_stat_statements.queryid bigint NULL
+pg_stat_statements.rows bigint NULL
+pg_stat_statements.shared_blks_dirtied bigint NULL
+pg_stat_statements.shared_blks_hit bigint NULL
+pg_stat_statements.shared_blks_read bigint NULL
+pg_stat_statements.shared_blks_written bigint NULL
+pg_stat_statements.stddev_exec_time double precision NULL
+pg_stat_statements.stddev_plan_time double precision NULL
+pg_stat_statements.temp_blk_read_time double precision NULL
+pg_stat_statements.temp_blk_write_time double precision NULL
+pg_stat_statements.temp_blks_read bigint NULL
+pg_stat_statements.temp_blks_written bigint NULL
+pg_stat_statements.toplevel boolean NULL
+pg_stat_statements.total_exec_time double precision NULL
+pg_stat_statements.total_plan_time double precision NULL
+pg_stat_statements.userid oid NULL
+pg_stat_statements.wal_bytes numeric NULL
+pg_stat_statements.wal_fpi bigint NULL
+pg_stat_statements.wal_records bigint NULL
+pg_stat_statements_info.dealloc bigint NULL
+pg_stat_statements_info.stats_reset timestamp with time zone NULL
 platform_config.key text NOT NULL
 platform_config.updated_at timestamp with time zone NOT NULL DEFAULT now()
 platform_config.updated_by text NOT NULL DEFAULT ''::text
