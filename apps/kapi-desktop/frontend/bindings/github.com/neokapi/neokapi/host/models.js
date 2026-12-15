@@ -4705,6 +4705,16 @@ export class ConvergeOutput {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Stream is the state of the run's stream after the pull: what it still
+             * owes once the views this command followed ended. Nil for a local run,
+             * and from a server that predates stream state.
+             * @member
+             * @type {ServerStream | null | undefined}
+             */
+            this["stream"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Watch says whether the caller saw the whole of a server run, and what
              * ended the watch when it did not. Nil for a local run.
              * @member
@@ -4749,6 +4759,7 @@ export class ConvergeOutput {
         const $$createField23_0 = $$createType115;
         const $$createField24_0 = $$createType117;
         const $$createField25_0 = $$createType119;
+        const $$createField26_0 = $$createType121;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("locales" in $$parsedSource) {
             $$parsedSource["locales"] = $$createField3_0($$parsedSource["locales"]);
@@ -4771,11 +4782,14 @@ export class ConvergeOutput {
         if ("run" in $$parsedSource) {
             $$parsedSource["run"] = $$createField23_0($$parsedSource["run"]);
         }
+        if ("stream" in $$parsedSource) {
+            $$parsedSource["stream"] = $$createField24_0($$parsedSource["stream"]);
+        }
         if ("watch" in $$parsedSource) {
-            $$parsedSource["watch"] = $$createField24_0($$parsedSource["watch"]);
+            $$parsedSource["watch"] = $$createField25_0($$parsedSource["watch"]);
         }
         if ("unwritten" in $$parsedSource) {
-            $$parsedSource["unwritten"] = $$createField25_0($$parsedSource["unwritten"]);
+            $$parsedSource["unwritten"] = $$createField26_0($$parsedSource["unwritten"]);
         }
         return new ConvergeOutput(/** @type {Partial<ConvergeOutput>} */($$parsedSource));
     }
@@ -5022,7 +5036,7 @@ export class DigestTheme {
      * @returns {DigestTheme}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType121;
+        const $$createField2_0 = $$createType123;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("groups" in $$parsedSource) {
             $$parsedSource["groups"] = $$createField2_0($$parsedSource["groups"]);
@@ -5124,7 +5138,7 @@ export class ExecTrustRequest {
      * @returns {ExecTrustRequest}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType123;
+        const $$createField1_0 = $$createType125;
         const $$createField2_0 = $$createType0;
         const $$createField3_0 = $$createType0;
         const $$createField4_0 = $$createType0;
@@ -5222,9 +5236,9 @@ export class FindingsReport {
      * @returns {FindingsReport}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType124;
-        const $$createField1_0 = $$createType125;
-        const $$createField2_0 = $$createType127;
+        const $$createField0_0 = $$createType126;
+        const $$createField1_0 = $$createType127;
+        const $$createField2_0 = $$createType129;
         const $$createField3_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target" in $$parsedSource) {
@@ -5514,7 +5528,7 @@ export class RulesFilesResult {
      * @returns {RulesFilesResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType129;
+        const $$createField0_0 = $$createType131;
         const $$createField2_0 = $$createType0;
         const $$createField3_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -5640,6 +5654,92 @@ export class ServerRun {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new ServerRun(/** @type {Partial<ServerRun>} */($$parsedSource));
+    }
+}
+
+/**
+ * ServerStream is the state of a stream on the server: what its needs-work
+ * set owes when the command reads it. `kapi up` and `kapi status` report it
+ * beside the run.
+ */
+export class ServerStream {
+    /**
+     * Creates a new ServerStream instance.
+     * @param {Partial<ServerStream>} [$$source = {}] - The source object to create the ServerStream.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("state" in $$source)) {
+            /**
+             * State is working, held, needs_person, behind or converged.
+             * @member
+             * @type {string}
+             */
+            this["state"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * HoldReason is why a held stream holds work: ai_unavailable,
+             * needs_credits, quota_exceeded or source_not_ready.
+             * @member
+             * @type {string | undefined}
+             */
+            this["hold_reason"] = undefined;
+        }
+        if (!("owed" in $$source)) {
+            /**
+             * Owed counts the item and language pairs owed and not held; Held those
+             * held; NeedsPerson those left to a person.
+             * @member
+             * @type {number}
+             */
+            this["owed"] = 0;
+        }
+        if (!("held" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["held"] = 0;
+        }
+        if (!("needs_person" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["needs_person"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Behind names the languages that owed work when the stream last went
+             * quiet.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["behind"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ServerStream instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ServerStream}
+     */
+    static createFrom($$source = {}) {
+        const $$createField6_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("behind" in $$parsedSource) {
+            $$parsedSource["behind"] = $$createField6_0($$parsedSource["behind"]);
+        }
+        return new ServerStream(/** @type {Partial<ServerStream>} */($$parsedSource));
     }
 }
 
@@ -5857,11 +5957,11 @@ export class UpPlanOutput {
      * @returns {UpPlanOutput}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType131;
-        const $$createField4_0 = $$createType130;
-        const $$createField7_0 = $$createType133;
+        const $$createField3_0 = $$createType133;
+        const $$createField4_0 = $$createType132;
+        const $$createField7_0 = $$createType135;
         const $$createField11_0 = $$createType107;
-        const $$createField12_0 = $$createType134;
+        const $$createField12_0 = $$createType136;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scopes" in $$parsedSource) {
             $$parsedSource["scopes"] = $$createField3_0($$parsedSource["scopes"]);
@@ -6217,22 +6317,24 @@ const $$createType112 = PreReviewResult.createFrom;
 const $$createType113 = $Create.Nullable($$createType112);
 const $$createType114 = ServerRun.createFrom;
 const $$createType115 = $Create.Nullable($$createType114);
-const $$createType116 = RunWatch.createFrom;
+const $$createType116 = ServerStream.createFrom;
 const $$createType117 = $Create.Nullable($$createType116);
-const $$createType118 = connector$0.UnwrittenEdition.createFrom;
-const $$createType119 = $Create.Array($$createType118);
-const $$createType120 = DigestGroup.createFrom;
+const $$createType118 = RunWatch.createFrom;
+const $$createType119 = $Create.Nullable($$createType118);
+const $$createType120 = connector$0.UnwrittenEdition.createFrom;
 const $$createType121 = $Create.Array($$createType120);
-const $$createType122 = output$0.TrustSite.createFrom;
+const $$createType122 = DigestGroup.createFrom;
 const $$createType123 = $Create.Array($$createType122);
-const $$createType124 = check$0.Target.createFrom;
-const $$createType125 = check$0.Summary.createFrom;
-const $$createType126 = check$0.Diagnostic.createFrom;
-const $$createType127 = $Create.Array($$createType126);
-const $$createType128 = RulesFile.createFrom;
+const $$createType124 = output$0.TrustSite.createFrom;
+const $$createType125 = $Create.Array($$createType124);
+const $$createType126 = check$0.Target.createFrom;
+const $$createType127 = check$0.Summary.createFrom;
+const $$createType128 = check$0.Diagnostic.createFrom;
 const $$createType129 = $Create.Array($$createType128);
-const $$createType130 = UpPlanScope.createFrom;
+const $$createType130 = RulesFile.createFrom;
 const $$createType131 = $Create.Array($$createType130);
-const $$createType132 = UpPlanProviderGroup.createFrom;
+const $$createType132 = UpPlanScope.createFrom;
 const $$createType133 = $Create.Array($$createType132);
-const $$createType134 = project$0.StoreDrift.createFrom;
+const $$createType134 = UpPlanProviderGroup.createFrom;
+const $$createType135 = $Create.Array($$createType134);
+const $$createType136 = project$0.StoreDrift.createFrom;

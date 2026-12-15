@@ -344,6 +344,53 @@ type ServerRun struct {
 	Stage  string `json:"stage,omitempty"`
 }
 
+// ServerStream is the state of a stream on the server: what its needs-work
+// set owes when the command reads it. `kapi up` and `kapi status` report it
+// beside the run.
+type ServerStream struct {
+	Name string `json:"name"`
+	// State is working, held, needs_person, behind or converged.
+	State string `json:"state"`
+	// HoldReason is why a held stream holds work: ai_unavailable,
+	// needs_credits, quota_exceeded or source_not_ready.
+	HoldReason string `json:"hold_reason,omitempty"`
+	// Owed counts the item and language pairs owed and not held; Held those
+	// held; NeedsPerson those left to a person.
+	Owed        int `json:"owed"`
+	Held        int `json:"held"`
+	NeedsPerson int `json:"needs_person"`
+	// Behind names the languages that owed work when the stream last went
+	// quiet.
+	Behind []string `json:"behind,omitempty"`
+}
+
+// streamTextLimit is the longest a stream's name, state or reason is
+// printed, in characters. All are the server's text.
+const streamTextLimit = 60
+
+// Line says where the stream stands when it owes work, in one line: "stream
+// main held (needs_credits) · 3 held · 2 owed". Empty for a converged stream,
+// a stream being worked and a nil one.
+func (s *ServerStream) Line() string {
+	if s == nil || (s.State != "held" && s.State != "needs_person" && s.State != "behind") {
+		return ""
+	}
+	parts := []string{"stream " + termtext.Plain(s.Name, streamTextLimit) + " " + termtext.Plain(s.State, streamTextLimit)}
+	if s.HoldReason != "" {
+		parts[0] += " (" + termtext.Plain(s.HoldReason, streamTextLimit) + ")"
+	}
+	if s.Held > 0 {
+		parts = append(parts, fmt.Sprintf("%d held", s.Held))
+	}
+	if s.NeedsPerson > 0 {
+		parts = append(parts, fmt.Sprintf("%d need a person", s.NeedsPerson))
+	}
+	if s.Owed > 0 {
+		parts = append(parts, fmt.Sprintf("%d owed", s.Owed))
+	}
+	return strings.Join(parts, " · ")
+}
+
 // RunWatch is what happened to the caller's view of a server run.
 type RunWatch struct {
 	// Complete reports that the event stream reached the run's terminal event.
@@ -375,6 +422,14 @@ func plainVenueResult(out *ConvergeOutput) {
 		out.Run.ID = termtext.Plain(out.Run.ID, venueNameLimit)
 		out.Run.State = termtext.Plain(out.Run.State, venueNameLimit)
 		out.Run.Stage = termtext.Plain(out.Run.Stage, venueNameLimit)
+	}
+	if out.Stream != nil {
+		out.Stream.Name = termtext.Plain(out.Stream.Name, venueNameLimit)
+		out.Stream.State = termtext.Plain(out.Stream.State, venueNameLimit)
+		out.Stream.HoldReason = termtext.Plain(out.Stream.HoldReason, venueNameLimit)
+		for i, l := range out.Stream.Behind {
+			out.Stream.Behind[i] = termtext.Plain(l, venueNameLimit)
+		}
 	}
 	if out.Watch != nil {
 		out.Watch.Reason = termtext.Plain(out.Watch.Reason, venueNameLimit)

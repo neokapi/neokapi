@@ -113,12 +113,15 @@ type StatusVenue struct {
 // `kapi status`: ahead/behind transport counts plus any in-flight convergence
 // runs. It mirrors the JSON the kapi-bowrain `server-status` command emits.
 type StatusServerSection struct {
-	ServerURL   string             `json:"server_url,omitempty"`
-	Project     string             `json:"project,omitempty"`
-	PendingPush int                `json:"pending_push"`
-	PendingPull int                `json:"pending_pull"`
-	LastSync    string             `json:"last_sync,omitempty"`
-	ActiveRuns  []StatusActiveRun  `json:"active_runs,omitempty"`
+	ServerURL   string            `json:"server_url,omitempty"`
+	Project     string            `json:"project,omitempty"`
+	PendingPush int               `json:"pending_push"`
+	PendingPull int               `json:"pending_pull"`
+	LastSync    string            `json:"last_sync,omitempty"`
+	ActiveRuns  []StatusActiveRun `json:"active_runs,omitempty"`
+	// Stream is the state of this checkout's stream on the server. Absent
+	// from a server that predates stream state.
+	Stream      *ServerStream      `json:"stream,omitempty"`
 	Terminology *StatusTerminology `json:"terminology,omitempty"`
 	// Governance is the second axis: where this project's governance stands
 	// against the venue's. Absent when the venue could not be asked at all.
@@ -552,6 +555,9 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 	}
 	for _, r := range s.ActiveRuns {
 		fmt.Fprintf(w, " · run %s %s%s", termtext.Plain(r.ID, runTextLimit), termtext.Plain(r.State, runTextLimit), activeRunPlace(r))
+	}
+	if line := s.Stream.Line(); line != "" && len(s.ActiveRuns) == 0 {
+		fmt.Fprint(w, " · ", line)
 	}
 	fmt.Fprintln(w)
 	writeGovernanceLine(w, s.Governance)

@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"github.com/neokapi/neokapi/host"
 
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/ref"
@@ -33,14 +34,16 @@ var serverStatusCmd = &cobra.Command{
 // serverStatusJSON is the exact shape the built-in `kapi status` merges under
 // its "server" section.
 type serverStatusJSON struct {
-	ServerURL   string           `json:"server_url"`
-	Project     string           `json:"project"`
-	PendingPush int              `json:"pending_push"`
-	PendingPull int              `json:"pending_pull"`
-	LastSync    string           `json:"last_sync,omitempty"`
-	ActiveRuns  []activeRunJSON  `json:"active_runs"`
-	Terminology *terminologyJSON `json:"terminology,omitempty"`
-	Governance  *governanceJSON  `json:"governance,omitempty"`
+	ServerURL   string          `json:"server_url"`
+	Project     string          `json:"project"`
+	PendingPush int             `json:"pending_push"`
+	PendingPull int             `json:"pending_pull"`
+	LastSync    string          `json:"last_sync,omitempty"`
+	ActiveRuns  []activeRunJSON `json:"active_runs"`
+	// Stream is the state of this checkout's stream on the server.
+	Stream      *host.ServerStream `json:"stream,omitempty"`
+	Terminology *terminologyJSON   `json:"terminology,omitempty"`
+	Governance  *governanceJSON    `json:"governance,omitempty"`
 	// Unreached is why the server could not be asked: a connector that could
 	// not be built from the recipe, or a server that did not answer. The push
 	// count is still this checkout's own, and the pull count is not known.
@@ -169,10 +172,18 @@ func runServerStatus(cmd *cobra.Command, _ []string) error {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 	}
 
-	// List in-flight runs (best-effort; a server that predates convergence runs
+	// The state of this checkout's stream, and its view in flight. A server
+	// that predates stream state answers none, and its in-flight runs are
+	// listed instead (best-effort; a server that predates convergence runs
 	// reports none).
 	if client := conn.Client(); client != nil {
-		if runs, rerr := client.ListConvergenceRuns(ctx, 10); rerr == nil {
+		st, serr := client.GetConvergenceStream(ctx, "")
+		if serr == nil && st != nil {
+			out.Stream = toServerStream(st)
+			if r := st.LatestRun; r != nil && r.State == "running" {
+				out.ActiveRuns = append(out.ActiveRuns, activeRunJSON{ID: r.ID, State: r.State, Passes: r.Passes, Stage: r.CurrentStage})
+			}
+		} else if runs, rerr := client.ListConvergenceRuns(ctx, 10); rerr == nil {
 			for _, r := range runs {
 				if r.State == "running" {
 					out.ActiveRuns = append(out.ActiveRuns, activeRunJSON{ID: r.ID, State: r.State, Passes: r.Passes, Stage: r.CurrentStage})

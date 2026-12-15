@@ -66,6 +66,9 @@ func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cl
 			return err
 		}
 		connector.WriteUnwritten(cmd.OutOrStdout(), unwritten)
+		if line := out.Stream.Line(); line != "" {
+			fmt.Fprintln(cmd.OutOrStdout(), "The server's "+line+".")
+		}
 		if line := watchClosingLine(watch, run, skipsPull(cmd, watch)); line != "" {
 			fmt.Fprintln(cmd.OutOrStdout(), line)
 		}
