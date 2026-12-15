@@ -55,9 +55,8 @@ func TestNoDoNotTranslateSectionWithoutTerms(t *testing.T) {
 	assert.NotContains(t, strings.ToLower(turns[0].Text), "do not translate")
 }
 
-// The prompt fingerprint is derived from the rendered text, so a term entering
-// or leaving the protected list invalidates targets produced under the old
-// prompt.
+// A term entering or leaving the protected list moves the prompt fingerprint,
+// so targets produced under the old list are not served.
 func TestFingerprintMovesWithDoNotTranslate(t *testing.T) {
 	t.Parallel()
 
