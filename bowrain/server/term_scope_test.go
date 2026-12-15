@@ -20,6 +20,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -58,7 +59,7 @@ func (f scopeFixture) scopeServer(perms platauth.Permission) *echo.Echo {
 // with no project limit, as every concept was before the limit existed.
 func newScopeFixture(t *testing.T, open func(t *testing.T) terms.Store) scopeFixture {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	tb := open(t)

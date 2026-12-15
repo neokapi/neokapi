@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"github.com/labstack/echo/v5"
@@ -12,6 +11,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
@@ -31,7 +31,7 @@ const originTestWS = "ws-origin"
 
 func newOriginTestServer(t *testing.T) (*Server, *sqlitestore.SQLiteStore, *bstore.ConnectorConfigStore) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

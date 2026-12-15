@@ -8,9 +8,9 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	bstore "github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,8 +24,7 @@ func TestEditorLookupTermsForBlock_TargetTerms(t *testing.T) {
 	ctx := t.Context()
 	db := pgtest.NewTestDB(t)
 
-	cs, err := bstore.NewSQLiteStore(":memory:")
-	require.NoError(t, err)
+	cs := sqlitetest.NewStore(t, "content.db")
 	require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
 		ID:                    "p1",
 		Name:                  "Proj",

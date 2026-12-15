@@ -3,11 +3,11 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -82,7 +82,7 @@ func windowNames(stats *platstore.TranslationDashboardStats) []string {
 // filtering, ordering and paging are verified rather than assumed. The
 // endpoint test below covers the query parameters that reach this window.
 func TestDashboardItemWindow(t *testing.T) {
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "filter.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "filter.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

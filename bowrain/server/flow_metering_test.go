@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
@@ -12,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
@@ -285,7 +285,7 @@ func TestWiredFlowRunReachesBothLedgers(t *testing.T) {
 	srv.BillingHooks = &billing.UsageHooks{Store: bill}
 	srv.AuthStore = &meterAuthStore{ws: &platauth.Workspace{ID: "ws-1", Slug: "acme"}}
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	ctx := context.Background()
@@ -334,7 +334,7 @@ func TestWiredFlowRunFailsAnExhaustedWorkspace(t *testing.T) {
 	srv.BillingHooks = &billing.UsageHooks{Store: bill}
 	srv.AuthStore = &meterAuthStore{ws: &platauth.Workspace{ID: "ws-1", Slug: "acme"}}
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	ctx := context.Background()

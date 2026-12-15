@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 )
 
 // These tests pin the other half of the summons: a job that fails must reach
@@ -35,7 +35,7 @@ type jobFailureHarness struct {
 
 func newJobFailureHarness(t *testing.T) *jobFailureHarness {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "jobfail.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "jobfail.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

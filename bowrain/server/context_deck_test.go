@@ -23,6 +23,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -51,7 +52,7 @@ func deckSQLiteServerWithTerms(t *testing.T, caller *decideCaller) (*echo.Echo, 
 // a test that wires more onto it.
 func deckServer(t *testing.T, caller *decideCaller) (*echo.Echo, *sqlitestore.SQLiteStore, *fakeKnowledgeStore, *testTermStore, *Server) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	e, ks, tb, srv := deckServerOn(t, caller, cs)
