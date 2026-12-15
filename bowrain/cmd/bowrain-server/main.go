@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/cmd/internal/boot"
 	"github.com/neokapi/neokapi/bowrain/crypto"
+	"github.com/neokapi/neokapi/bowrain/functionrunner"
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	pb "github.com/neokapi/neokapi/bowrain/proto/v1"
@@ -490,6 +491,12 @@ func run() error {
 	// Graceful shutdown: start server in a goroutine, wait for signal.
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+
+	// Hosted functions: probe the runner when BOWRAIN_FUNCTIONS_ENABLED is
+	// set, so turning them on is visible in the logs and on /api/v1/ready
+	// before any request uses them.
+	srv.FunctionRunner = functionrunner.ProbeFromEnv(slog.Default())
+	go srv.FunctionRunner.Run(ctx)
 
 	addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
 	errCh := make(chan error, 1)
