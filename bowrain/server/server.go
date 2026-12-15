@@ -670,7 +670,13 @@ func NewServer(cfg Config) *Server {
 			// without.
 			s.startupErr = err
 		case err != nil:
-			slog.Warn("failed to open PostgreSQL stores", "error", err)
+			// A configured database the stores cannot open or migrate is
+			// one this server cannot serve. Starting without it would pass
+			// the liveness check and replace a working task with one that
+			// answers every request with an error; refusing keeps the
+			// previous task serving, and the next start retries the
+			// migration, whose failed transaction recorded nothing.
+			s.startupErr = fmt.Errorf("open PostgreSQL stores: %w", err)
 		default:
 			s.ContentStore = pg.Content
 			// Encrypt secret columns (connector credentials, AI provider keys) at
