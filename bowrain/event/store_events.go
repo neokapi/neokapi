@@ -805,6 +805,43 @@ func (s *EventEmittingStore) LastTargetAuthors(ctx context.Context, projectID, s
 	return as.LastTargetAuthors(ctx, projectID, stream, blockIDs, locales)
 }
 
+var _ store.DecisionProvenanceStore = (*EventEmittingStore)(nil)
+
+// DecisionProvenance forwards the optional DecisionProvenanceStore
+// capability. Carrying an overlay's review onto main on merge reads through
+// here which decisions a member reviewed, and carries none without it.
+func (s *EventEmittingStore) DecisionProvenance(ctx context.Context, projectID, stream string) (map[store.DecisionKey]store.DecisionProvenance, error) {
+	ps, ok := s.inner.(store.DecisionProvenanceStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T records no decision provenance", s.inner)
+	}
+	return ps.DecisionProvenance(ctx, projectID, stream)
+}
+
+var _ store.PushApplyStore = (*EventEmittingStore)(nil)
+
+// ApplyPush forwards the optional PushApplyStore capability. A governance
+// write through the context objects route projects the governance document
+// on one transaction through here, and projects nothing without it. Writes
+// fn makes on the transaction publish no events, as in the push worker,
+// which holds the store undecorated.
+func (s *EventEmittingStore) ApplyPush(ctx context.Context, fn func(store.PushApplier) error) error {
+	as, ok := s.inner.(store.PushApplyStore)
+	if !ok {
+		return fmt.Errorf("content store %T applies no push on a transaction", s.inner)
+	}
+	return as.ApplyPush(ctx, fn)
+}
+
+// PushApplied forwards the optional PushApplyStore capability.
+func (s *EventEmittingStore) PushApplied(ctx context.Context, jobID string) ([]byte, bool, error) {
+	as, ok := s.inner.(store.PushApplyStore)
+	if !ok {
+		return nil, false, fmt.Errorf("content store %T applies no push on a transaction", s.inner)
+	}
+	return as.PushApplied(ctx, jobID)
+}
+
 // EditionWriters forwards the optional EditionWriterStore capability, which
 // the push worker reads separation of duties through.
 func (s *EventEmittingStore) EditionWriters(ctx context.Context, projectID, stream string, items []string) ([]store.EditionWriter, error) {
