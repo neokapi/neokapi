@@ -5,7 +5,6 @@
 import type { DeckCard, ReviewContainer } from "@neokapi/bowrain-client";
 import { render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { InContextView } from "../components/InContextView";
 import { withTestProviders } from "./testProviders";
 

@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking, Share } from "react-native";
 
-import "../lib/i18n";
 import { redirectSystemPath } from "../app/+native-intent";
 import { ShareActions } from "../components/explore/ShareActions";
 import {

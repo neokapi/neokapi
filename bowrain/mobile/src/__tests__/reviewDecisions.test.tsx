@@ -2,7 +2,6 @@ import type { BowrainClient, DeckCard, FeedDecisions } from "@neokapi/bowrain-cl
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { ReviewDecisions } from "../components/feed/ReviewDecisions";
 import { setDecisionClient } from "../lib/decisions";
 import { createDecisionTestClient } from "./testProviders";

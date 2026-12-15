@@ -1,7 +1,6 @@
 import { ApiError, type PinnedCollection } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import PinSheet from "../app/[ws]/[project]/pin";
 import Touched from "../app/(tabs)/activity/[ws]/[project]/touched";
 import PinnedCollectionScreen from "../app/(tabs)/pinned/[ws]/[project]/[cid]";

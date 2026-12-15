@@ -7,7 +7,6 @@ import * as WebBrowser from "expo-web-browser";
 
 import ReviewInbox from "../app/(tabs)/review/index";
 import { waitingSummary } from "../components/home/HomeCards";
-import "../lib/i18n";
 import { anyWaiting, projectKey, summarize } from "../lib/home";
 import { sourceApprovalsUrl } from "../lib/reviewNav";
 import { withTestProviders } from "./testProviders";

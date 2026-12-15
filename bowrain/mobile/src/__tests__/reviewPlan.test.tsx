@@ -3,7 +3,6 @@ import { withTestProviders } from "./testProviders";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 
-import "../lib/i18n";
 import ReviewPlanScreen from "../app/[ws]/[project]/plan";
 
 jest.mock("expo-router", () => ({

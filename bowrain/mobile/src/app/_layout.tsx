@@ -4,7 +4,6 @@
 // review deck, which opens over the tabs from Home, Review or Activity so a
 // reviewer has the whole screen.
 import "../global.css";
-import "../lib/i18n";
 import "../lib/translations";
 
 import {

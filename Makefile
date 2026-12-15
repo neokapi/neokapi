@@ -1550,11 +1550,10 @@ BOWRAIN_APP_EXTRACT_SRC   := --src "src/**/*.{ts,tsx,jsx}" --src "../ui/src/**/*
 BOWRAIN_SHELL_EXTRACT_SRC := --src "src/**/*.{ts,tsx,jsx}" $(BOWRAIN_UI_IGNORES)
 EMAILS_EXTRACT_SRC        := --src "src/*.tsx" --ignore "src/*.stories.tsx" --ignore "src/storybook-decorator.tsx"
 LANDING_EXTRACT_SRC       := --src "src/**/*.{ts,tsx,jsx}" $(call src-ignores,)
-# The mobile app moves off react-i18next a few screens at a time (#4364). A
-# screen is listed here when it moves, so the catalog holds the strings the
-# Metro transform looks up and none that the app still reads by key. Each
-# entry is a glob: an Expo Router segment such as [ws] is spelled [[]ws[]],
-# since a bare [ws] is a character class and matches no file.
+# The mobile app's files that hold UI text, so the catalog holds the strings
+# the Metro transform looks up. Each entry is a glob: an Expo Router segment
+# such as [ws] is spelled [[]ws[]], since a bare [ws] is a character class and
+# matches no file.
 BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/app/(tabs)/(home)/[[]ws[]]/[[]project[]]/index.tsx" \
 	--src "src/app/(tabs)/(home)/[[]ws[]]/index.tsx" \

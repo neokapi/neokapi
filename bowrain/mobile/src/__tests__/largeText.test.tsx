@@ -4,7 +4,6 @@
 import type { ReviewInboxLanguage } from "@neokapi/bowrain-client";
 import { render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { ContextEntryCard, LanguageCard } from "../components/home/HomeCards";
 
 const nb: ReviewInboxLanguage = {

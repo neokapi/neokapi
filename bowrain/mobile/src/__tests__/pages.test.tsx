@@ -1,7 +1,6 @@
 import type { DeckPages } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { PagesList } from "../components/PagesList";
 import { opensOnPages, pageCard } from "../lib/pages";
 

@@ -1,8 +1,7 @@
 // UI text through @neokapi/i18n-react. The Metro transform (metro.config.js)
 // rewrites the text in a screen's JSX, and each t("…") call, into lookups by
 // key; this module activates the dictionary those lookups read, before the
-// first render. A screen not yet moved off react-i18next (lib/i18n.ts) is
-// unaffected.
+// first render.
 //
 // The dictionaries are translations/<lang>.json, compiled from the catalogs
 // the dogfood recipe converges, and every one present at build time is

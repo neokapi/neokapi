@@ -4,7 +4,6 @@ import type { CoAuthored, DeckCard } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 
-import "../lib/i18n";
 import { CoAuthoredToggle } from "../components/CoAuthoredToggle";
 import { ReviewCard } from "../components/ReviewCard";
 

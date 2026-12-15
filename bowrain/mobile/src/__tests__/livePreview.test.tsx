@@ -2,7 +2,6 @@ import type { ReviewContainer, StoryIndex } from "@neokapi/bowrain-client";
 import { withTestProviders } from "./testProviders";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { InContextView } from "../components/InContextView";
 import {
   hasLivePreview,

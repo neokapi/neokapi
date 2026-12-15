@@ -9,7 +9,6 @@ import type { Run } from "@neokapi/kapi-format";
 import { withTestProviders } from "./testProviders";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { FixSheetBody } from "../components/FixSheet";
 
 const name: Run = { ph: { id: "1", type: "x-var", data: "{{name}}", equiv: "{{name}}" } };
