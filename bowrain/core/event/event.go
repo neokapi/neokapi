@@ -192,12 +192,18 @@ const (
 	// locales, converged_count. Published only when the stream goes quiet.
 	EventLanguageFellBehind EventType = "language.fell_behind"
 	// EventConvergenceActivitySummarized summarizes a stream's views since
-	// its last summary: views, run_id, state and stall_reason (the last
-	// view's), standing (each language's state, JSON), passes, produced_count,
+	// its last summary: views, run_id (the last view's), state and
+	// stall_reason (the stream's state, worded as a run outcome: converged,
+	// parked, failed, or running at the cap), standing (each language's state, JSON), passes, produced_count,
 	// locales, locales_count, the counts of the events above,
 	// languages_passed, languages_behind, and deliver ("true" when an item
 	// of main converged since main last went quiet, and main is quiet now).
 	EventConvergenceActivitySummarized EventType = "convergence.activity.summarized"
+	// EventConvergenceStreamChanged: a view of a stream opened or ended, so
+	// the stream's state may have changed. The apps read the stream's state
+	// again (GET …/convergence/streams/:stream). Data carries workspace_id,
+	// workspace_slug, stream, run_id and run_state (the view's state).
+	EventConvergenceStreamChanged EventType = "convergence.stream.changed"
 
 	// Flow events
 	EventFlowStarted   EventType = "flow.started"

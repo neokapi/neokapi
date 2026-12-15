@@ -108,10 +108,14 @@ func TestConvergenceRunFrame_CarriesWorkspaceAndOutcome(t *testing.T) {
 }
 
 // A run that never reached a locale is still summarized; the counts simply
-// report nothing worked, which is the honest reading of a stalled run.
+// report nothing worked, which is the honest reading of a stalled run. The
+// stream still owes the work, so the summary says parked.
 func TestConvergenceRunFrame_ParkedRunStillAnnounces(t *testing.T) {
 	s, runStore, frames := runFrameHarness(t)
 	ctx := context.Background()
+	require.NoError(t, runStore.MarkWork(ctx, "proj-1", "main", []bstore.WorkMark{
+		{Item: "a.json", Locale: "fr-FR", Kind: bstore.WorkDraft},
+	}))
 	run := &bstore.ConvergenceRun{ProjectID: "proj-1", Trigger: "cli", State: bstore.ConvergenceRunRunning}
 	require.NoError(t, runStore.CreateRun(ctx, run))
 

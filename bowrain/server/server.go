@@ -2257,6 +2257,11 @@ func (s *Server) registerConvergenceRoutes(g *echo.Group) {
 	g.GET("/:id/convergence/runs/:runID", s.HandleGetConvergenceRun)
 	g.POST("/:id/convergence/runs/:runID/cancel", s.HandleCancelConvergenceRun)
 	g.GET("/:id/convergence/runs/:runID/events", s.HandleConvergenceRunSSE)
+	// Stream state (#4398): the state of each stream and its views. The run
+	// routes above stay for the clients that read them.
+	g.GET("/:id/convergence/streams", s.HandleListConvergenceStreams)
+	g.GET("/:id/convergence/streams/:stream", s.HandleGetConvergenceStream)
+	g.POST("/:id/convergence/streams/:stream/runs", s.HandleStartConvergenceStreamRun)
 }
 
 // readHeaderTimeout limits the header-read phase to prevent slow clients from

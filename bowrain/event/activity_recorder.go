@@ -508,7 +508,8 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.EntityType = "run"
 		a.EntityID = ev.Data["run_id"]
 		a.Summary = convergenceRunSummary(ev.Data)
-		a.Kind = bstore.FeedKindConvergenceRun
+		a.Kind = bstore.FeedKindConvergenceActivity
+		a.Stream = ev.Data["stream"]
 		a.Locales = splitList(ev.Data["locales"])
 		a.Counts = countsOf(ev.Data, map[string]string{
 			"passes": "passes", "locales": "locales_count", "produced": "produced_count",

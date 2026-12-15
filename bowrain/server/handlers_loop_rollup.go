@@ -95,8 +95,18 @@ type loopRollupShipView struct {
 // ship means no project currently has a cached dashboard rollup to fold —
 // the client hides the corresponding card rather than showing a guess.
 type loopRollupResponse struct {
-	LatestRun *loopRollupRunView  `json:"latest_run,omitempty"`
-	Ship      *loopRollupShipView `json:"ship,omitempty"`
+	LatestRun *loopRollupRunView `json:"latest_run,omitempty"`
+	// LatestStream is the state of the stream the latest run viewed, the
+	// card a current client shows. latest_run stays for older clients.
+	LatestStream *loopRollupStreamView `json:"latest_stream,omitempty"`
+	Ship         *loopRollupShipView   `json:"ship,omitempty"`
+}
+
+// loopRollupStreamView is the state of the workspace's most recently worked
+// stream within the loop rollup.
+type loopRollupStreamView struct {
+	convergenceStreamView
+	ProjectName string `json:"project_name,omitempty"`
 }
 
 // projectDefaultStream is the stream every workspace-home deep link targets
@@ -162,6 +172,13 @@ func (s *Server) HandleWorkspaceLoopRollup(c *echo.Context) error {
 		// Fail-soft: a run-store hiccup degrades the card, never the rollup.
 		if run, err := s.ConvergenceRunStore.LatestRunForProjects(ctx, ids); err == nil && run != nil {
 			resp.LatestRun = toLoopRollupRunView(run, byID[run.ProjectID])
+			if st, reason, err := s.streamState(ctx, run.ProjectID, run.Stream); err == nil {
+				v := &loopRollupStreamView{convergenceStreamView: toConvergenceStreamView(st, reason)}
+				if p := byID[run.ProjectID]; p != nil {
+					v.ProjectName = p.Name
+				}
+				resp.LatestStream = v
+			}
 		}
 	}
 

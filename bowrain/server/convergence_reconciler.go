@@ -130,6 +130,9 @@ func (o *convergenceOrchestrator) reconcile(ctx context.Context) {
 			o.workStream(ctx, view)
 			// The stream may have been marked again meanwhile.
 			o.giveUpStream(ctx, key)
+			// Announced once the lease is given up, so a reader of the
+			// stream's state finds it no longer worked.
+			o.publishStreamChanged(context.WithoutCancel(ctx), view)
 			o.nudge()
 		})
 	}

@@ -81,8 +81,20 @@ func TestLoopRollupLatestRunAcrossProjects(t *testing.T) {
 		CreatedAt:   base.Add(time.Hour), FinishedAt: &newestFinished,
 	}
 	require.NoError(t, srv.ConvergenceRunStore.CreateRun(ctx, newest))
+	require.NoError(t, srv.ConvergenceRunStore.MarkWork(ctx, pidB, "main", []bstore.WorkMark{{Item: "a.json", Locale: "de", Kind: bstore.WorkDraft}}))
+	require.NoError(t, srv.ConvergenceRunStore.HoldWork(ctx, pidB, "main", "de", []string{"a.json"}, StallNeedsCredits))
 
 	resp := getLoopRollup(t, srv, token)
+	// The stream the newest run viewed, by its state now.
+	require.NotNil(t, resp.LatestStream)
+	assert.Equal(t, pidB, resp.LatestStream.ProjectID)
+	assert.Equal(t, "Beta", resp.LatestStream.ProjectName)
+	assert.Equal(t, "main", resp.LatestStream.Stream)
+	assert.Equal(t, StreamHeld, resp.LatestStream.State)
+	assert.Equal(t, StallNeedsCredits, resp.LatestStream.HoldReason)
+	require.NotNil(t, resp.LatestStream.LatestRun)
+	assert.Equal(t, newest.ID, resp.LatestStream.LatestRun.ID)
+
 	require.NotNil(t, resp.LatestRun)
 	assert.Equal(t, newest.ID, resp.LatestRun.ID)
 	assert.Equal(t, pidB, resp.LatestRun.ProjectID)

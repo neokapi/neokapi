@@ -257,6 +257,11 @@ func (o *convergenceOrchestrator) publishActivity(ctx context.Context, projectID
 	if ended == endedQuiet {
 		passed, behind, newlyPassed, fellBehind = o.languageStates(ctx, projectID, stream)
 	}
+	// The summary's outcome is the stream's state now, worded as a run
+	// outcome; the last view's stays when the state cannot be read.
+	if !sum.Empty() {
+		sum.State, sum.StallReason = o.summaryOutcome(ctx, projectID, stream, ended, sum)
+	}
 	bus := o.server.EventBus
 	if bus == nil {
 		return
@@ -364,6 +369,22 @@ func (o *convergenceOrchestrator) publishActivity(ctx context.Context, projectID
 		"languages_behind":  strings.Join(behind, ","),
 		"deliver":           strconv.FormatBool(deliver),
 	})
+}
+
+// summaryOutcome words the stream's state as the outcome of its summarized
+// activity (streamOutcome). A summary at the cap finds the stream busy, and
+// says so.
+func (o *convergenceOrchestrator) summaryOutcome(ctx context.Context, projectID, stream, ended string, sum bstore.StreamActivity) (string, string) {
+	if ended == endedCap {
+		return bstore.ConvergenceRunRunning, ""
+	}
+	st, reason, err := o.server.streamState(ctx, projectID, stream)
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: reading a stream's state for its summary failed",
+			"project", projectID, "stream", stream, "error", err)
+		return sum.State, sum.StallReason
+	}
+	return streamOutcome(streamStateWord(st), reason, sum)
 }
 
 // activitySummarizedProps builds the convergence_activity_summarized payload:

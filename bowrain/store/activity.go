@@ -111,7 +111,15 @@ type FeedKind string
 
 // The project feed's kinds: a closed list.
 const (
-	FeedKindPush              FeedKind = "push"
+	FeedKindPush FeedKind = "push"
+	// FeedKindConvergenceActivity is a stream's convergence activity over
+	// one quiet period (#4398): the work its views did and the state the
+	// stream reached.
+	FeedKindConvergenceActivity FeedKind = "convergence_activity"
+	// FeedKindConvergenceRun is the kind the same entries were filed under
+	// before they described a stream; the rows filed so keep it. It is not
+	// one of FeedKinds: the feed lists the two kinds as one, and a client
+	// that does not know convergence_activity reads both as convergence_run.
 	FeedKindConvergenceRun    FeedKind = "convergence_run"
 	FeedKindReviewSummary     FeedKind = "review_summary"
 	FeedKindRecipeChange      FeedKind = "recipe_change"
@@ -122,7 +130,7 @@ const (
 
 // FeedKinds lists the project feed's kinds.
 var FeedKinds = []FeedKind{
-	FeedKindPush, FeedKindConvergenceRun, FeedKindReviewSummary, FeedKindRecipeChange,
+	FeedKindPush, FeedKindConvergenceActivity, FeedKindReviewSummary, FeedKindRecipeChange,
 	FeedKindContextChange, FeedKindChangeSet, FeedKindCoverageMilestone,
 }
 
