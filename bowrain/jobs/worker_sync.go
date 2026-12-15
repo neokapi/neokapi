@@ -407,6 +407,13 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			return fmt.Errorf("parse manifest edition writes: %w", err)
 		}
 	}
+	// A preview carries content only. The commit refuses one that carries
+	// decisions or writes; the worker refuses it again, so no decision record
+	// a client names, decider included, reaches an overlay through a push.
+	if manifest.Preview && (len(decisions) > 0 || len(writes) > 0) {
+		markJobFailed(ctx, deps, job.ID, "a preview push carries content only")
+		return fmt.Errorf("preview push to %q carries decisions or writes", stream)
+	}
 
 	// The platform is authoritative for review governance. Everything the
 	// gate needs is resolved here, before the transition opens: which rows

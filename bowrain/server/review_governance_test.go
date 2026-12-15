@@ -16,6 +16,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -91,6 +92,41 @@ func TestReviewApproveNeedsReviewPermission(t *testing.T) {
 		`{"target_locale":"fr","reviewed":false,"item_name":"greetings.txt"}`, testTranslator, "u-translator")
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, projID, bid, "fr"))
+}
+
+// TestReviewActionRecordsTheReviewer: the review route records beside the
+// decision the member who made it, by user id, whatever decider the record
+// names. A later write of the record by anything but a review action, such
+// as a push naming a reviewer, clears it.
+func TestReviewActionRecordsTheReviewer(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{
+		pendingFrBlock("b1", "Hello", "Bonjour"),
+	})
+	rec := callReviewBlockGoverned(t, s, wsID, projID, ids["Hello"], approveBody("fr"), testReviewer, "u-reviewer")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	ctx := context.Background()
+	ledger := s.ContentStore.(platstore.DecisionStore)
+	provenance := s.ContentStore.(platstore.DecisionProvenanceStore)
+	decisions, err := ledger.ListUnitDecisions(ctx, projID, "main")
+	require.NoError(t, err)
+	require.Len(t, decisions, 1)
+	d := decisions[0]
+	key := platstore.DecisionKey{Item: d.ItemName, Unit: d.Unit, Variant: d.Variant}
+	got, err := provenance.DecisionProvenance(ctx, projID, "main")
+	require.NoError(t, err)
+	assert.Equal(t, "u-reviewer", got[key].ReviewedBy)
+	assert.False(t, got[key].ReviewedAt.IsZero())
+
+	d.Note, d.DecidedBy = "rewritten by a push", "reviewer@rc.test"
+	d.Updated = time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano)
+	_, err = ledger.UpsertUnitDecisions(ctx, projID, "main", []venue.UnitDecision{d})
+	require.NoError(t, err)
+	got, err = provenance.DecisionProvenance(ctx, projID, "main")
+	require.NoError(t, err)
+	assert.Empty(t, got[key].ReviewedBy, "a write that is not a review action records no reviewer")
+	assert.True(t, got[key].ReviewedAt.IsZero())
 }
 
 // TestReviewApproveSoDBlocksOwnWork: with the workspace policy set to block, a

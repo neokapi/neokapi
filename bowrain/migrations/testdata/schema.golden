@@ -1376,6 +1376,8 @@ unit_decisions.reasons jsonb NOT NULL DEFAULT '[]'::jsonb
 unit_decisions.rejection_basis text NOT NULL DEFAULT ''::text
 unit_decisions.rejection_count integer NOT NULL DEFAULT 0
 unit_decisions.review_state text NOT NULL DEFAULT ''::text
+unit_decisions.reviewed_at timestamp with time zone NULL
+unit_decisions.reviewed_by text NOT NULL DEFAULT ''::text
 unit_decisions.revision text NOT NULL DEFAULT ''::text
 unit_decisions.status text NOT NULL DEFAULT ''::text
 unit_decisions.stream text NOT NULL DEFAULT 'main'::text

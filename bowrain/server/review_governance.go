@@ -140,6 +140,9 @@ type reviewLedger struct {
 	projectID string
 	stream    string
 	decider   string
+	// reviewer is the user id of the member acting, recorded beside each
+	// decision this ledger writes (platstore.WithReviewer); "" for a tool.
+	reviewer string
 
 	// Where this pass decides, resolved on first need and remembered,
 	// including a failure: a pass whose project or workspace cannot be read
@@ -176,13 +179,19 @@ func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID
 	// The decider, as readably as the auth store can name them. Falls back to
 	// the opaque user id, an identity if a terse one.
 	decider, _ := c.Get("user_id").(string)
+	// The member a review action is recorded for: the authenticated user,
+	// and nobody when a tool acts.
+	reviewer := decider
+	if requestActorOf(c).isTool() {
+		reviewer = ""
+	}
 	if s.AuthStore != nil && decider != "" {
 		if u, err := s.AuthStore.GetUser(ctx, decider); err == nil && u != nil && u.Email != "" {
 			decider = u.Email
 		}
 	}
 	return &reviewLedger{
-		srv: s, ds: ds, projectID: projectID, stream: stream, decider: decider,
+		srv: s, ds: ds, projectID: projectID, stream: stream, decider: decider, reviewer: reviewer,
 		governing: map[[2]string]*coreprofile.PlacedStamps{},
 	}
 }
@@ -263,12 +272,21 @@ func (l *reviewLedger) projectContext(ctx context.Context) platgraph.ProjectCont
 	return l.logContext
 }
 
+// reviewed marks the decisions written with ctx as this ledger's member's
+// review action.
+func (l *reviewLedger) reviewed(ctx context.Context) context.Context {
+	if l.reviewer == "" {
+		return ctx
+	}
+	return platstore.WithReviewer(ctx, l.reviewer)
+}
+
 // write files a batch of verdicts and promotes what they bless.
 func (l *reviewLedger) write(ctx context.Context, decisions []venue.UnitDecision) {
 	if l == nil || len(decisions) == 0 {
 		return
 	}
-	if _, err := l.ds.UpsertUnitDecisions(ctx, l.projectID, l.stream, decisions); err != nil {
+	if _, err := l.ds.UpsertUnitDecisions(l.reviewed(ctx), l.projectID, l.stream, decisions); err != nil {
 		slog.WarnContext(ctx, "review decisions not recorded in ledger",
 			"project", l.projectID, "stream", l.stream, "count", len(decisions), "error", err)
 		return

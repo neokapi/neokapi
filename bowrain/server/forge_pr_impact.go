@@ -150,6 +150,10 @@ func (s *Server) handlePullRequestEvent(c *echo.Context, body []byte) error {
 		return ack("no forge connector tracks this repository", "repo", ev.RepoPath)
 	}
 	key := prKey(ev.RepoPath, ev.Number)
+	baseBranch := cfg.Config["branch"]
+	if baseBranch == "" {
+		baseBranch = "main"
+	}
 
 	// An overlay belongs to its pull request whatever branch the pull
 	// request targets, so the overlay's side of every event runs before the
@@ -158,7 +162,12 @@ func (s *Server) handlePullRequestEvent(c *echo.Context, body []byte) error {
 	switch ev.Action {
 	case "closed":
 		s.prImpact.cancel(key)
-		s.closeOverlaysOf(ctx, cfg, pullRequestOrigin(ev))
+		// Only a merge into the tracked branch, through an installation of
+		// the connector's workspace, carries the overlay's review onto main.
+		// A merge into any other branch put nothing on main. The overlay is
+		// closed either way.
+		promote := ev.Merged && ev.BaseRef == baseBranch && s.ownsInstallation(ctx, cfg, ev)
+		s.closeOverlaysOf(ctx, cfg, pullRequestOrigin(ev), promote)
 		if s.PRImpactHeads != nil {
 			if err := s.PRImpactHeads.Forget(ctx, ev.RepoPath, ev.Number); err != nil {
 				slog.WarnContext(ctx, "pull request impact: forgetting a closed pull request failed",
@@ -172,10 +181,6 @@ func (s *Server) handlePullRequestEvent(c *echo.Context, body []byte) error {
 		s.trackPullRequestHead(ctx, cfg, ev)
 	}
 
-	baseBranch := cfg.Config["branch"]
-	if baseBranch == "" {
-		baseBranch = "main"
-	}
 	if ev.BaseRef != baseBranch {
 		return ack("pull request does not target the tracked branch",
 			"repo", ev.RepoPath, "base", ev.BaseRef, "tracked_branch", baseBranch)

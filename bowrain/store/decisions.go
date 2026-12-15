@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -13,7 +12,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -67,22 +65,6 @@ func resolveItemIDPg(ctx context.Context, tx Runner, projectID, stream, itemName
 	return itemID, nil
 }
 
-// deciderRole classifies a decision identity for the audit trail: "" (plain
-// human), "ai/<model>" (autonomous), "agent/<client>" (acting for a person),
-// "tool/<name>" (a tool under a member's tool token).
-func deciderRole(by string) string {
-	switch {
-	case strings.HasPrefix(by, state.AIIdentityPrefix):
-		return "ai"
-	case strings.HasPrefix(by, "agent/"):
-		return "agent"
-	case strings.HasPrefix(by, "tool/"):
-		return "tool"
-	default:
-		return "human"
-	}
-}
-
 // DecisionUnchanged reports whether an incoming decision carries nothing the
 // stored row does not already say: the idempotency test for re-pushes. Shared
 // with the SQLite store so the two backends cannot disagree on what counts as
@@ -129,6 +111,13 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 
 	changed := 0
 	now := time.Now().UTC()
+	// Only a review route marks its writes (platstore.WithReviewer); every
+	// other write clears what an earlier review recorded.
+	reviewer := platstore.ReviewerOf(ctx)
+	var reviewedAt *time.Time
+	if reviewer != "" {
+		reviewedAt = &now
+	}
 	for _, d := range decisions {
 		if d.Unit == "" || d.Variant == "" {
 			continue
@@ -203,8 +192,8 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 			`INSERT INTO unit_decisions
 				(project_id, stream, item_id, item_name, unit, variant, status, revision, basis,
 				 review_state, decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, updated_at,
-				 rejection_basis, rejection_count)
-			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22)
+				 rejection_basis, rejection_count, reviewed_by, reviewed_at)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
 			 ON CONFLICT (project_id, stream, item_id, unit, variant) DO UPDATE SET
 				item_name=EXCLUDED.item_name,
 				status=EXCLUDED.status, revision=EXCLUDED.revision, basis=EXCLUDED.basis,
@@ -212,10 +201,11 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 				decided_at=EXCLUDED.decided_at, note=EXCLUDED.note, reasons=EXCLUDED.reasons, agent_host=EXCLUDED.agent_host, parked=EXCLUDED.parked,
 				assignee=EXCLUDED.assignee, governing_fingerprint=EXCLUDED.governing_fingerprint,
 				updated=EXCLUDED.updated, updated_at=EXCLUDED.updated_at,
-				rejection_basis=EXCLUDED.rejection_basis, rejection_count=EXCLUDED.rejection_count`,
+				rejection_basis=EXCLUDED.rejection_basis, rejection_count=EXCLUDED.rejection_count,
+				reviewed_by=EXCLUDED.reviewed_by, reviewed_at=EXCLUDED.reviewed_at`,
 			projectID, stream, itemID, d.ItemName, d.Unit, d.Variant, d.Status, d.Revision, d.Basis,
 			d.ReviewState, d.DecidedBy, d.DecidedAt, d.Note, encodeReasons(d.Reasons), d.AgentHost, d.Parked, d.Assignee, d.GoverningFingerprint, d.Updated, now,
-			tally.Basis, tally.Count); err != nil {
+			tally.Basis, tally.Count, reviewer, reviewedAt); err != nil {
 			return changed, fmt.Errorf("upsert decision %s/%s: %w", d.Unit, d.Variant, err)
 		}
 		changed++
@@ -241,7 +231,7 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 			`INSERT INTO block_history
 				(project_id, block_id, locale, change_type, text, origin, author, actor_role, edit_reason, stream, created_at)
 			 VALUES ($1,$2,$3,'decision','',$4,$5,$6,$7,$8,$9)`,
-			projectID, blockID, d.Variant, d.ReviewState, d.DecidedBy, deciderRole(d.DecidedBy),
+			projectID, blockID, d.Variant, d.ReviewState, d.DecidedBy, platstore.DeciderRole(d.DecidedBy),
 			d.Note, stream, now); err != nil {
 			return changed, fmt.Errorf("log decision %s/%s: %w", d.Unit, d.Variant, err)
 		}
@@ -286,6 +276,36 @@ func upsertUnitDecisionsTx(ctx context.Context, tx Runner, projectID, stream str
 	}
 
 	return changed, nil
+}
+
+var _ platstore.DecisionProvenanceStore = (*PostgresStore)(nil)
+
+// DecisionProvenance returns what the server recorded about each decision
+// of a stream: the member whose review action last wrote it, and when, and
+// when anything last wrote it.
+func (s *PostgresStore) DecisionProvenance(ctx context.Context, projectID, stream string) (map[platstore.DecisionKey]platstore.DecisionProvenance, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT item_name, unit, variant, reviewed_by, reviewed_at, updated_at
+		 FROM unit_decisions WHERE project_id=$1 AND stream=$2`,
+		projectID, storeutil.DefaultStream(stream))
+	if err != nil {
+		return nil, fmt.Errorf("list decision provenance: %w", err)
+	}
+	defer rows.Close()
+	out := map[platstore.DecisionKey]platstore.DecisionProvenance{}
+	for rows.Next() {
+		var k platstore.DecisionKey
+		var p platstore.DecisionProvenance
+		var reviewedAt sql.NullTime
+		if err := rows.Scan(&k.Item, &k.Unit, &k.Variant, &p.ReviewedBy, &reviewedAt, &p.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan decision provenance: %w", err)
+		}
+		if reviewedAt.Valid {
+			p.ReviewedAt = reviewedAt.Time
+		}
+		out[k] = p
+	}
+	return out, rows.Err()
 }
 
 // ListUnitDecisions implements platstore.DecisionStore.

@@ -128,8 +128,15 @@ func (s *Server) reportOverlayOnGitHub(ctx context.Context, proj *platstore.Proj
 
 // closeOverlaysOf deletes the overlays of an origin that has closed, such as
 // a merged or closed pull request, in the project a forge connector binds.
-func (s *Server) closeOverlaysOf(ctx context.Context, cfg bstore.ConnectorConfig, origin venue.OverlayOrigin) {
+//
+// With promote, the overlays first carry their review onto main
+// (promoteOverlayDecisions): the caller sets it only for a merge into the
+// tracked branch.
+func (s *Server) closeOverlaysOf(ctx context.Context, cfg bstore.ConnectorConfig, origin venue.OverlayOrigin, promote bool) {
 	s.forOverlaysOf(ctx, cfg, origin, func(proj *platstore.Project, st *platstore.Stream) {
+		if promote {
+			s.promoteOverlaysOf(ctx, proj, st)
+		}
 		s.closeOverlay(ctx, proj.ID, st.Name, origin.String())
 	})
 }
