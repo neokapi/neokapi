@@ -141,6 +141,7 @@ func pinnedEventTypes() []struct {
 		{event.EventWorkNeedsPerson, "work.needs_person"},
 		{event.EventWorkTriedAgain, "work.tried_again"},
 		{event.EventWorkRechecked, "work.rechecked"},
+		{event.EventWorkOlderPromptDecided, "work.older_prompt_decided"},
 		{event.EventItemConverged, "item.converged"},
 		{event.EventLanguagePassedCheck, "language.passed_check"},
 		{event.EventLanguageFellBehind, "language.fell_behind"},

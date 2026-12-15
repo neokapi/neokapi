@@ -294,6 +294,15 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 			a.Locales = []string{l}
 			a.Summary += " in " + l
 		}
+	case platev.EventWorkOlderPromptDecided:
+		a.Type = bstore.ActivityWorkOlderPromptDecided
+		a.EntityType = "project"
+		a.EntityID = ev.ProjectID
+		if ev.Data["decision"] == "retranslate" {
+			a.Summary = "asked to translate again the " + ev.Data["count"] + " AI translation(s) made with an older prompt"
+		} else {
+			a.Summary = "kept the " + ev.Data["count"] + " AI translation(s) made with an older prompt"
+		}
 
 	// Flows
 	case platev.EventFlowCompleted:

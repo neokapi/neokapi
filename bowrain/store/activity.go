@@ -54,6 +54,10 @@ const (
 	// be held to the checks again.
 	ActivityWorkRechecked ActivityType = "work.rechecked"
 
+	// ActivityWorkOlderPromptDecided is a person keeping, or asking to
+	// translate again, the AI translations made with an older prompt.
+	ActivityWorkOlderPromptDecided ActivityType = "work.older_prompt_decided"
+
 	// Automation & AI
 	ActivityFlowCompleted  ActivityType = "flow.completed"
 	ActivityFlowFailed     ActivityType = "flow.failed"

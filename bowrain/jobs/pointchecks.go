@@ -55,6 +55,11 @@ type PointChecks struct {
 	// the item's collection, as the push carried them. Each block is held to
 	// them combined with its own format facts, the way `kapi check` holds it.
 	Constraints constraint.Constraint
+	// OlderPromptBelow holds an AI translation a model wrote, not yet decided,
+	// to the prompt contract: one made under a contract below it fails, so a
+	// recheck drafts it again. Zero when the project keeps those
+	// (OlderPromptRedraftBelow).
+	OlderPromptBelow int
 }
 
 // OfSource reports a set of checks at the source locale: there is no
@@ -105,6 +110,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 	}
 	checks.SourceLocale = proj.DefaultSourceLanguage
 	checks.DNT = ProjectDNTTerms(proj)
+	checks.OlderPromptBelow = OlderPromptRedraftBelow(proj.Properties)
 	if b.Terms != nil {
 		if checks.Terms, err = b.Terms(ctx); err != nil {
 			return checks, fmt.Errorf("check terms: %w", err)
@@ -297,6 +303,9 @@ func VoiceFindings(ctx context.Context, block *model.Block, checks PointChecks) 
 // (BlockTermVerdict). A check that cannot run counts as failing, so a target
 // nothing could vouch for is never read as passing.
 func FailsChecks(ctx context.Context, block *model.Block, checks PointChecks) bool {
+	if madeWithOlderPrompt(block, checks.TargetLocale, checks.OlderPromptBelow) {
+		return true
+	}
 	if checks.SourceLocale != "" && (checks.Terms != nil || checks.Voice != nil) {
 		verdict, _ := BlockTermVerdict(ctx, block, checks.SourceLocale, checks.TargetLocale, checks.Terms, checks.Voice, nil)
 		if verdict == store.TermComplianceViolation {

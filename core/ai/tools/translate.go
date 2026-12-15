@@ -133,6 +133,19 @@ type AITranslateTool struct {
 // prompt.TranslateContract; a test raises it to stand for a later release.
 var promptContract = prompt.TranslateContract
 
+// PromptContract is the prompt contract new tools translate under, and
+// stamp on the AI translations they make (model.Origin.PromptContract).
+func PromptContract() int { return promptContract }
+
+// RaisePromptContractForTest makes new tools translate under prompt contract
+// n, as a later release would, until the test ends. A test outside this
+// package that needs a translation made with an older prompt calls it.
+func RaisePromptContractForTest(t interface{ Cleanup(func()) }, n int) {
+	was := promptContract
+	promptContract = n
+	t.Cleanup(func() { promptContract = was })
+}
+
 // translateRun is what one run of the tool counts, shared by the tools it
 // drafts placed blocks with.
 type translateRun struct {

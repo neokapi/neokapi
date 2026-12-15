@@ -398,6 +398,56 @@ const bannerClass: Record<BannerVariant, string> = {
   destructive: "border-destructive/40 bg-destructive/5",
 };
 
+export interface OlderPromptBannerProps {
+  /** How many AI translations were made with an older prompt. */
+  count: number;
+  /** What translating them again costs, in credits. */
+  credits: number;
+  /** Translate them again. Unset for a member who may not manage the project. */
+  onRetranslate?: () => void;
+  /** Keep them as they are. Unset for a member who may not manage the project. */
+  onKeep?: () => void;
+  /** True while a decision is in flight. */
+  deciding?: boolean;
+}
+
+/**
+ * OlderPromptBanner tells the people running a project that some of its AI
+ * translations were made with an older prompt, what translating them again
+ * costs, and, to a member who manages the project, offers to translate them
+ * again or keep them. A translation a person wrote is never among them.
+ */
+export function OlderPromptBanner({
+  count,
+  credits,
+  onRetranslate,
+  onKeep,
+  deciding,
+}: OlderPromptBannerProps) {
+  if (count <= 0) return null;
+  return (
+    <BannerAlert
+      variant="info"
+      title={t(
+        "{count, plural, one {# AI translation made with an older prompt} other {# AI translations made with an older prompt}}",
+        { count },
+      )}
+      body={t(
+        "The AI prompt changed since these were made. Translating them again costs about {credits, number} credits. Translations a person wrote stay as they are.",
+        { credits },
+      )}
+      actions={[
+        onRetranslate && {
+          label: t("Translate again"),
+          onClick: onRetranslate,
+          disabled: deciding,
+        },
+        onKeep && { label: t("Keep"), onClick: onKeep, disabled: deciding },
+      ]}
+    />
+  );
+}
+
 interface BannerAction {
   label: string;
   onClick: () => void;

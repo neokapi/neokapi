@@ -57,8 +57,7 @@ func (s *Server) HandleRecheckStream(c *echo.Context) error {
 			return apiErr(c, http.StatusBadRequest, "not a target language of the project: "+req.Locale)
 		}
 	}
-	mark := bstore.WorkMark{Locale: req.Locale, Kind: bstore.WorkCheck}
-	if err := s.ConvergenceRunStore.MarkWork(ctx, projectID, stream, []bstore.WorkMark{mark}); err != nil {
+	if err := s.markRecheck(ctx, projectID, stream, req.Locale); err != nil {
 		return serverErr(c, err)
 	}
 
@@ -85,4 +84,14 @@ func (s *Server) HandleRecheckStream(c *echo.Context) error {
 		out.RunID = run.ID
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// markRecheck gives the stream a check mark in the locale, or in every
+// language when locale is empty: its next derive holds each translation to
+// the checks at its point, and each one a model wrote that fails is drafted
+// again (jobs.recheckDrafts). The Recheck action and the request to translate
+// AI translations made with an older prompt again both start here.
+func (s *Server) markRecheck(ctx context.Context, projectID, stream, locale string) error {
+	mark := bstore.WorkMark{Locale: locale, Kind: bstore.WorkCheck}
+	return s.ConvergenceRunStore.MarkWork(ctx, projectID, stream, []bstore.WorkMark{mark})
 }
