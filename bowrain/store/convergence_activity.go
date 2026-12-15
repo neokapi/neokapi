@@ -284,7 +284,8 @@ func (s *ConvergenceRunStore) TakeActivity(ctx context.Context, projectID, strea
 
 // Language states on a stream.
 const (
-	// LanguagePassed is a language no row of the needs-work set names.
+	// LanguagePassed is a language a whole-stream derive has answered for
+	// (CoveredLanguages) that no row of the needs-work set names.
 	LanguagePassed = "passed"
 	// LanguageBehind is a language with work owed, held or left to a person.
 	LanguageBehind = "behind"
@@ -346,6 +347,60 @@ func (s *ConvergenceRunStore) SetStreamLanguages(ctx context.Context, projectID,
 		 ON CONFLICT (project_id, stream) DO UPDATE SET languages = excluded.languages`,
 		projectID, RunStream(stream), string(raw)); err != nil {
 		return fmt.Errorf("set stream languages: %w", err)
+	}
+	return nil
+}
+
+// CoveredLanguages returns the target languages a whole-stream derive of the
+// stream has answered for; empty when none has.
+func (s *ConvergenceRunStore) CoveredLanguages(ctx context.Context, projectID, stream string) (map[string]bool, error) {
+	var raw string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT covered_languages FROM convergence_streams WHERE project_id = $1 AND stream = $2`,
+		projectID, RunStream(stream)).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && raw == "") {
+		return map[string]bool{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("covered languages: %w", err)
+	}
+	var list []string
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+		return nil, fmt.Errorf("covered languages: %w", err)
+	}
+	out := make(map[string]bool, len(list))
+	for _, l := range list {
+		out[l] = true
+	}
+	return out, nil
+}
+
+// RecordCoveredLanguages records that a whole-stream derive answered for the
+// languages. With all set, the derive answered for every target language of
+// the project and the languages replace the record, so a language the
+// project dropped leaves it; otherwise they join it. A stream's views hold
+// its lease, so no two record at once.
+func (s *ConvergenceRunStore) RecordCoveredLanguages(ctx context.Context, projectID, stream string, languages []string, all bool) error {
+	covered := map[string]bool{}
+	if !all {
+		prev, err := s.CoveredLanguages(ctx, projectID, stream)
+		if err != nil {
+			return err
+		}
+		covered = prev
+	}
+	for _, l := range languages {
+		covered[l] = true
+	}
+	raw, err := json.Marshal(slices.Sorted(maps.Keys(covered)))
+	if err != nil {
+		return fmt.Errorf("record covered languages: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO convergence_streams (project_id, stream, covered_languages) VALUES ($1, $2, $3)
+		 ON CONFLICT (project_id, stream) DO UPDATE SET covered_languages = excluded.covered_languages`,
+		projectID, RunStream(stream), string(raw)); err != nil {
+		return fmt.Errorf("record covered languages: %w", err)
 	}
 	return nil
 }

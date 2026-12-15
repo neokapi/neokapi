@@ -1577,6 +1577,17 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     65,
+		Description: "convergence stream covered languages",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 93; Apply adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "convergence_streams", []string{
+				"covered_languages TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

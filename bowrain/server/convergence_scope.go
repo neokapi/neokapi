@@ -21,6 +21,8 @@ import (
 //   - the stream has no rows at all (a converge-now with nothing marked);
 //     a row that names a language the project no longer targets does not
 //     count, and the view clears it;
+//   - the project targets a language no whole-stream derive has answered
+//     for (hasUncoveredLanguage);
 //   - no view of the stream has derived the whole of it for fullPassEvery.
 //     This is the slow safety net for work no mark names: a lost mark, or a
 //     change that marks nothing.
@@ -120,8 +122,36 @@ func (o *convergenceOrchestrator) newViewWork(ctx context.Context, projectID, st
 			"project", projectID, "stream", vw.stream, "error", err)
 		due = true
 	}
-	vw.full = due
+	vw.full = due || o.hasUncoveredLanguage(ctx, projectID, vw.stream)
 	return vw
+}
+
+// hasUncoveredLanguage reports whether the project targets a language no
+// whole-stream derive of the stream has answered for. No mark need name such
+// a language, so only a view of the whole stream derives it. A project or
+// record that cannot be read reports none: the stream keeps its scope, and
+// the slow full pass still comes.
+func (o *convergenceOrchestrator) hasUncoveredLanguage(ctx context.Context, projectID, stream string) bool {
+	cs, runs := o.server.ContentStore, o.server.ConvergenceRunStore
+	if cs == nil || runs == nil {
+		return false
+	}
+	proj, err := cs.GetProject(ctx, projectID)
+	if err != nil || proj == nil {
+		return false
+	}
+	covered, err := runs.CoveredLanguages(ctx, projectID, stream)
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: reading the languages a stream's full passes covered failed",
+			"project", projectID, "stream", stream, "error", err)
+		return false
+	}
+	for _, l := range proj.TargetLanguages {
+		if !covered[string(l)] {
+			return true
+		}
+	}
+	return false
 }
 
 // read reads the stream's needs-work rows before a derive, and returns the
@@ -304,6 +334,8 @@ func (vw *viewWork) finish(ctx context.Context) []bstore.WorkRow {
 	}
 	answered, owed := vw.settle()
 	full := vw.derivedFull
+	covered := slices.Sorted(maps.Keys(vw.locales))
+	allLocales := vw.allLocales
 	vw.mu.Unlock()
 
 	if err := runs.RecordOwedWork(ctx, vw.projectID, vw.stream, owed); err != nil {
@@ -321,6 +353,10 @@ func (vw *viewWork) finish(ctx context.Context) []bstore.WorkRow {
 	if full {
 		if err := runs.RecordFullPass(ctx, vw.projectID, vw.stream, time.Now()); err != nil {
 			slog.WarnContext(ctx, "convergence: recording a stream's full pass failed",
+				"project", vw.projectID, "stream", vw.stream, "error", err)
+		}
+		if err := runs.RecordCoveredLanguages(ctx, vw.projectID, vw.stream, covered, allLocales); err != nil {
+			slog.WarnContext(ctx, "convergence: recording the languages a full pass covered failed",
 				"project", vw.projectID, "stream", vw.stream, "error", err)
 		}
 	}

@@ -242,10 +242,18 @@ func (o *convergenceOrchestrator) languageStates(ctx context.Context, proj *plat
 		slog.WarnContext(ctx, "convergence: reading a stream's language states failed", "project", projectID, "stream", stream, "error", err)
 		prev = map[string]string{}
 	}
+	covered, err := runs.CoveredLanguages(ctx, projectID, stream)
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: reading the languages a stream's full passes covered failed", "project", projectID, "stream", stream, "error", err)
+		return nil, nil, nil, nil
+	}
 	states := map[string]string{}
 	for _, loc := range proj.TargetLanguages {
 		l := string(loc)
-		if all || owed[l] {
+		// A language no whole-stream derive has answered for is behind,
+		// whatever the needs-work set names: no derive has measured it.
+		// One announced as passed is announced as fallen behind.
+		if all || owed[l] || !covered[l] {
 			states[l] = bstore.LanguageBehind
 			behind = append(behind, l)
 			if prev[l] == bstore.LanguagePassed {
