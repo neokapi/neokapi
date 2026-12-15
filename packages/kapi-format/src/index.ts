@@ -12,3 +12,4 @@ export * from "./runs.ts";
 export * from "./runs-validate.ts";
 export * from "./target-plural.ts";
 export * from "./icu-parse.ts";
+export * from "./literal-tags.ts";

@@ -13,7 +13,7 @@
 
 import type { ChangeRun, CodeRead, PathStep, RunPath } from "@neokapi/contract-types";
 import type { Run } from "@neokapi/kapi-format";
-import { projectRuns, type ModelRunSpec } from "@neokapi/kapi-format";
+import { projectRuns, unescapeLiteralTags, type ModelRunSpec } from "@neokapi/kapi-format";
 
 import {
   placeholderText,
@@ -129,11 +129,11 @@ function textRuns(text: string, codes: ReadonlyMap<string, Run>): Run[] {
   let last = 0;
   for (const m of text.matchAll(TOKEN)) {
     const at = m.index ?? 0;
-    if (at > last) out.push({ text: text.slice(last, at) });
+    if (at > last) out.push({ text: unescapeLiteralTags(text.slice(last, at)) });
     out.push(tokenRun(m[1], codes));
     last = at + m[0].length;
   }
-  if (last < text.length) out.push({ text: text.slice(last) });
+  if (last < text.length) out.push({ text: unescapeLiteralTags(text.slice(last)) });
   return out;
 }
 

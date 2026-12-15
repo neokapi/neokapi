@@ -12,11 +12,14 @@
  * shown.
  *
  * The mapping is one-to-one: each token becomes one span, each span one token,
- * and the characters between them are kept as they are. No run sequence is
- * walked; the native form of a code never reaches the editor.
+ * and the characters between them are kept, with tag syntax the text holds as
+ * prose escaped in the edit text (`&lt;x id="1"/>`) and shown as it reads in
+ * the editor. No run sequence is walked; the native form of a code never
+ * reaches the editor.
  */
 
 import type { CodeRead } from "@neokapi/contract-types";
+import { joinTagged, unescapeLiteralTags, type TaggedPiece } from "@neokapi/kapi-format";
 
 import { parseCodedSegments, segmentsToCodedText, type CodedSegment } from "./codedText";
 import type { SpanInfo } from "../../types/span";
@@ -96,11 +99,13 @@ export function editTextToSegments(
   let last = 0;
   for (const m of text.matchAll(TOKEN)) {
     const at = m.index ?? 0;
-    if (at > last) segments.push({ type: "text", value: text.slice(last, at) });
+    if (at > last)
+      segments.push({ type: "text", value: unescapeLiteralTags(text.slice(last, at)) });
     segments.push({ type: "tag", spanInfo: spanOf(m[1], codes) });
     last = at + m[0].length;
   }
-  if (last < text.length) segments.push({ type: "text", value: text.slice(last) });
+  if (last < text.length)
+    segments.push({ type: "text", value: unescapeLiteralTags(text.slice(last)) });
   return segments;
 }
 
@@ -114,9 +119,8 @@ export function editTextToCoded(
 
 /** The edit text a change operation sends for coded text and its spans. */
 export function codedToEditText(codedText: string, spans: SpanInfo[]): string {
-  let out = "";
-  for (const seg of parseCodedSegments(codedText, spans)) {
-    out += seg.type === "text" ? seg.value : tokenOf(seg.spanInfo);
-  }
-  return out;
+  const pieces: TaggedPiece[] = parseCodedSegments(codedText, spans).map((seg) =>
+    seg.type === "text" ? { text: seg.value } : { tag: tokenOf(seg.spanInfo) },
+  );
+  return joinTagged(pieces);
 }

@@ -216,19 +216,10 @@ func opsMatrix() []opsFixture {
 					"(see containerMemberNormalised in sourceedit_test.go)",
 			},
 		},
-		{
-			format: "plaintext", template: "plaintext.txt.tmpl",
-			refuse: map[string]map[string]string{
-				"set_content@source": {
-					// The line holds the characters <x id="1"/> as text. Edit text
-					// spells a code the same way, so the edit parses them as a
-					// code the block does not have, and the inline-code guard
-					// refuses it. replace_text changes the line's text and
-					// leaves the characters as they are.
-					"tu5": "edit text cannot tell literal <x id=\"1\"/> characters from a code",
-				},
-			},
-		},
+		// The line tu5 holds the characters <x id="1"/> as text. Edit text
+		// writes them escaped (model.EscapeLiteralTags), so set_content reads
+		// them back as text, never as a code.
+		{format: "plaintext", template: "plaintext.txt.tmpl"},
 		{format: "po", template: "po.po.tmpl", target: "fr"},
 		{format: "properties", template: "properties.properties.tmpl"},
 		{format: "resx", template: "resx.resx.tmpl"},

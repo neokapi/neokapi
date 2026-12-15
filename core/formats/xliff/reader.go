@@ -1453,7 +1453,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		sourceBody := parseNativeContent(tu.source)
 		block.SetAnno("xliff:source-body", &SourceBodyNativeAnnotation{
 			Content:      sourceBody,
-			SourceAsRead: model.RunsEditText(block.SourceRuns()),
+			SourceAsRead: model.RunsWitnessText(block.SourceRuns()),
 			ReadWhole:    sourceReadsWhole(sourceBody, read.Runs),
 		})
 		views, viewErr := sourceSegViews(block)
@@ -1470,7 +1470,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		block.SetAnno(segNativeKey("s1"), &SegmentNativeAnnotation{Content: srcNative})
 		block.SetAnno("xliff:source-body", &SourceBodyNativeAnnotation{
 			Content:      srcNative,
-			SourceAsRead: model.RunsEditText(block.SourceRuns()),
+			SourceAsRead: model.RunsWitnessText(block.SourceRuns()),
 			ReadWhole:    sourceReadsWhole(srcNative, block.SourceRuns()),
 		})
 		// When we dropped the seg-source segments, also clear the
@@ -1529,7 +1529,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		block.SetAnno("xliff:target-body", &TargetBodyNativeAnnotation{
 			Locale:       effectiveTargetLang,
 			Content:      targetNative,
-			TargetAsRead: model.RunsEditText(block.TargetRuns(effectiveTargetLang)),
+			TargetAsRead: model.RunsWitnessText(block.TargetRuns(effectiveTargetLang)),
 			ReadWhole:    segErr == nil && targetReadsWhole(targetNative, readSegs),
 		})
 	}

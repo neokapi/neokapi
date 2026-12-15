@@ -26,7 +26,7 @@ type literalTagBlock struct {
 
 func literalTagBlocks(t *testing.T) []literalTagBlock {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/literal_tag_blocks.json")
+	raw, err := os.ReadFile("../../model/testdata/literal_tag_blocks.json")
 	require.NoError(t, err)
 	var blocks []literalTagBlock
 	require.NoError(t, json.Unmarshal(raw, &blocks))

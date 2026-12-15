@@ -14,7 +14,9 @@ import (
 // placeholder that stands for characters, a character reference such as
 // `&amp;` or `&rsquo;`, is shown as those characters. The HTML and Markdown
 // readers keep a reference as a placeholder so an untouched document keeps
-// its spelling, and to a reader of the text it is the character.
+// its spelling, and to a reader of the text it is the character. Text that
+// holds the tag syntax as prose, a character reference's characters
+// included, is escaped as RunsPlaceholderText escapes it (EscapeLiteralTags).
 
 // charRefDataRE matches placeholder data that is exactly one character
 // reference: named, decimal or hexadecimal.
@@ -37,6 +39,17 @@ func CharacterReference(p *PlaceholderRun) (string, bool) {
 // RunsEditText renders runs as the edit text: RunsPlaceholderText, with each
 // character reference written as the characters it stands for.
 func RunsEditText(runs []Run) string {
+	var t taggedText
+	appendTagged(&t, runs, true)
+	return t.String()
+}
+
+// RunsWitnessText renders runs as RunsEditText does, with no literal tag
+// escaped: the form a stored snapshot of a block's wording was written in
+// (the XLIFF reader's SourceAsRead and TargetAsRead), so a snapshot written
+// before the escape compares as it did. It is for comparing two wordings and
+// is never parsed back into runs.
+func RunsWitnessText(runs []Run) string {
 	var buf strings.Builder
 	appendEditText(&buf, runs, nil)
 	return buf.String()
@@ -49,8 +62,10 @@ type charRefSpan struct {
 	run        Run
 }
 
-// appendEditText writes the edit text of runs to buf, taking a plural or a
-// select's branch as RunsPlaceholderText does. When spans is non-nil it
+// appendEditText writes the edit text of runs to buf with no literal tag
+// escaped, taking a plural or a select's branch as RunsPlaceholderText does:
+// the text ParseRunsEditText aligns an edit against, after unescaping the
+// edit's text. When spans is non-nil it
 // records the rune span of every character reference outside a plural or
 // select, which is where an edit can keep one.
 func appendEditText(buf *strings.Builder, runs []Run, spans *[]charRefSpan) {
@@ -110,7 +125,8 @@ func selectBranch(s *SelectRun) []Run {
 // ParseRunsPlaceholderText reads it. A character a character reference stood
 // for, which the edit kept where the reference was, becomes that reference
 // again, so the document keeps its spelling; a character the edit added is
-// text, which the writer encodes for its format.
+// text, which the writer encodes for its format. A literal tag the text holds
+// escaped is text (UnescapeLiteralTags).
 func ParseRunsEditText(text string, sourceRuns []Run) []Run {
 	var oldText strings.Builder
 	var spans []charRefSpan
@@ -118,6 +134,11 @@ func ParseRunsEditText(text string, sourceRuns []Run) []Run {
 	if len(spans) == 0 {
 		return ParseRunsPlaceholderText(text, sourceRuns)
 	}
+
+	// The alignment runs on the unescaped text, as the reference's characters
+	// read, with each token's place recorded rather than found again: once
+	// unescaped, a literal reads as a token does.
+	text, tokens := unescapeEditText(text)
 
 	newRunes := []rune(text)
 	// byteAt[i] is the byte offset of rune i of text; byteAt[len] is len(text).
@@ -129,7 +150,6 @@ func ParseRunsEditText(text string, sourceRuns []Run) []Run {
 	}
 	byteAt[len(newRunes)] = off
 
-	tokens := runPlaceholderTagRe.FindAllStringSubmatchIndex(text, -1)
 	inToken := func(start, end int) bool {
 		for _, t := range tokens {
 			if start < t[1] && t[0] < end {
@@ -262,4 +282,23 @@ func alignRunes(a, b []rune) []int {
 		}
 	}
 	return match
+}
+
+// unescapeEditText returns text with the literal tags of its text unescaped,
+// and the byte offsets of each tag in the result, as
+// regexp.FindAllStringSubmatchIndex gives them: the tag's start and end, and
+// its id's.
+func unescapeEditText(text string) (string, [][]int) {
+	var out strings.Builder
+	var tokens [][]int
+	last := 0
+	for _, loc := range runPlaceholderTagRe.FindAllStringSubmatchIndex(text, -1) {
+		out.WriteString(UnescapeLiteralTags(text[last:loc[0]]))
+		at := out.Len() - loc[0]
+		out.WriteString(text[loc[0]:loc[1]])
+		tokens = append(tokens, []int{loc[0] + at, loc[1] + at, loc[2] + at, loc[3] + at})
+		last = loc[1]
+	}
+	out.WriteString(UnescapeLiteralTags(text[last:]))
+	return out.String(), tokens
 }

@@ -762,7 +762,14 @@ func (w *workset) replaceText(op Op, body *ReplaceText, res *OpResult) *Error {
 			res.Resolved[i] = resolvedSpan(path, s, e)
 		}
 		paths[key] = path
-		groups[key] = append(groups[key], pathEdit{i: i, start: start, end: end, text: e.Text, span: span})
+		text := e.Text
+		if span == nil {
+			// Text alone is written as a read shows it, a literal tag
+			// escaped. A replacement that names codes is read whole as
+			// placeholder text (spanReplacement).
+			text = model.UnescapeLiteralTags(text)
+		}
+		groups[key] = append(groups[key], pathEdit{i: i, start: start, end: end, text: text, span: span})
 	}
 
 	// Edit the deepest sequences first: an edit at one level can renumber the

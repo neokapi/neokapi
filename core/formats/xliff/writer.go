@@ -526,7 +526,7 @@ func targetAsRead(block *model.Block) bool {
 	for _, loc := range block.TargetLocales() {
 		runs := block.TargetRuns(loc)
 		if held && model.NormalizeLocale(loc) == model.NormalizeLocale(readLoc) {
-			if model.RunsEditText(runs) != read || !targetSegmentsAsRead(block, loc) {
+			if model.RunsWitnessText(runs) != read || !targetSegmentsAsRead(block, loc) {
 				return false
 			}
 			continue
@@ -953,7 +953,7 @@ func (w *Writer) targetText(block *model.Block, targetLang model.LocaleID) (stri
 	if a, ok := block.Anno("xliff:target-body"); ok {
 		if ta, ok := a.(*TargetBodyNativeAnnotation); ok && ta.Content != nil {
 			if own != "" {
-				if ta.Locale == own && ta.TargetAsRead != "" && model.RunsEditText(block.TargetRuns(own)) == ta.TargetAsRead && targetSegmentsAsRead(block, own) {
+				if ta.Locale == own && ta.TargetAsRead != "" && model.RunsWitnessText(block.TargetRuns(own)) == ta.TargetAsRead && targetSegmentsAsRead(block, own) {
 					// The translation is as it was read: its bytes are too.
 					return renderNativeVerbatimOpts(ta.Content, opts), nil
 				}
