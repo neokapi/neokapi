@@ -670,6 +670,43 @@ ci-lint-tags: i18n-catalogs go-embed-placeholders ## Mirror one CI `lint-tags` l
 	$(GO) run ./scripts/projectionguard -config $(LINT_CONFIG)
 	$(GO) run ./scripts/keyguard -config $(LINT_CONFIG)
 
+# Functions are built for GOOS=wasip1 GOARCH=wasm, a configuration
+# scripts/tagmatrix does not run: its js-wasm run compiles core/function/sdk's
+# wasm files under GOOS=js. This target lints and vets the function runtime and
+# the example functions under wasip1, then builds each example as a function
+# author does. Every step runs, and the target fails if any of them failed.
+FUNCTION_WASIP1_ENV  := GOOS=wasip1 GOARCH=wasm
+FUNCTION_WASIP1_TAGS := fts5,integration,acceptance,e2e
+FUNCTION_WASIP1_PKGS := ./core/function/... ./examples/functions/...
+ci-function-wasip1: ## Mirror the CI `function-wasip1` job: lint, vet and build the function runtime and examples for wasip1
+	$(REQUIRE_GOLANGCI_LINT)
+	@rc=0; out="$$(mktemp -d)"; trap 'rm -rf "$$out"' EXIT; \
+	echo "lint (wasip1): $(FUNCTION_WASIP1_PKGS)"; \
+	$(FUNCTION_WASIP1_ENV) $(GOLANGCI_LINT) run --build-tags "$(FUNCTION_WASIP1_TAGS)" --max-issues-per-linter=0 --max-same-issues=0 $(FUNCTION_WASIP1_PKGS) || rc=1; \
+	echo "vet (wasip1): $(FUNCTION_WASIP1_PKGS)"; \
+	$(FUNCTION_WASIP1_ENV) $(GO) vet -tags "$(FUNCTION_WASIP1_TAGS)" $(FUNCTION_WASIP1_PKGS) || rc=1; \
+	for dir in examples/functions/*/; do \
+	  name="$$(basename "$$dir")"; \
+	  echo "build (wasip1, c-shared): examples/functions/$$name"; \
+	  $(FUNCTION_WASIP1_ENV) $(GO) build -buildmode=c-shared -o "$$out/$$name.wasm" "./$$dir" || rc=1; \
+	done; \
+	exit $$rc
+
+# Prints true when a change since LINT_BASE reaches a package the wasip1 build
+# compiles (the function packages and every repository package they import,
+# tests included) or a file that defines the job, and false otherwise.
+FUNCTION_WASIP1_ALWAYS := ^(go\.(mod|sum)|go\.work(\.sum)?|\.golangci\.yml|Makefile|\.github/workflows/ci\.yml|\.github/actions/)
+ci-function-wasip1-affected: ## Print whether a change since LINT_BASE affects the wasip1 function build
+	$(if $(LINT_BASE),,$(error LINT_BASE names the git ref to compare with))
+	@set -e; \
+	dirs="$$($(FUNCTION_WASIP1_ENV) $(GO) list -deps -test -tags "$(FUNCTION_WASIP1_TAGS)" -f '{{if not .Standard}}{{.Dir}}{{end}}' $(FUNCTION_WASIP1_PKGS) | sed -n 's#^$(CURDIR)/##p' | sort -u)"; \
+	changed="$$(git diff --name-only "$(LINT_BASE)" HEAD)"; \
+	if printf '%s\n' "$$changed" | grep -qE '$(FUNCTION_WASIP1_ALWAYS)'; then echo true; exit 0; fi; \
+	for f in $$changed; do \
+	  if printf '%s\n' "$$dirs" | grep -qxF "$$(dirname "$$f")"; then echo true; exit 0; fi; \
+	done; \
+	echo false
+
 # Prints true when a change since LINT_BASE reaches a package a `lint-tags` leg
 # compiles, and false otherwise. A leg that prints false skips its lint.
 ci-lint-affected: ## Print whether a change since LINT_BASE affects the LINT_CONFIG leg

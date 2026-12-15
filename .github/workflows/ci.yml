@@ -1397,6 +1397,47 @@ jobs:
           LINT_CONFIG: ${{ matrix.config }}
         run: make ci-lint-tags LINT_CONFIG="$LINT_CONFIG"
 
+  # ── Function runtime under wasip1 ────────────────────────────────────────
+  # Functions are built with GOOS=wasip1 GOARCH=wasm, which no lint-tags leg
+  # compiles: js-wasm reaches core/function/sdk's wasm files under GOOS=js.
+  # This job lints and vets core/function/... and examples/functions/... under
+  # wasip1, and builds each example as a c-shared module. On a pull request it
+  # runs when the change reaches a package that build compiles or a file that
+  # defines it (`make ci-function-wasip1-affected`); on main it always runs.
+  function-wasip1:
+    name: Function runtime (wasip1)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.go_files == 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The pull request's merge commit and its first parent, the base.
+          fetch-depth: 2
+      # The wasip1 build shares no compiled package with the linux build
+      # caches, and its few modules download faster than the shared module
+      # cache restores, so the job restores no cache.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: Decide whether the change reaches the wasip1 build
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=$(make -s ci-function-wasip1-affected LINT_BASE=HEAD^1)" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: ./.github/actions/golangci
+      - name: Lint, vet and build the function runtime for wasip1
+        if: steps.gate.outputs.run == 'true'
+        run: make ci-function-wasip1
+
   # ── Edition storage guard ────────────────────────────────────────────────
   # Type-checks Go: every module on a push to main, and the directories a pull
   # request changed on a pull request (every module again when core/model, the
@@ -1787,6 +1828,7 @@ jobs:
       - lint-plugins
       - lint-scripts
       - lint-tags
+      - function-wasip1
       - fieldguard
       - test-isolation
       - docs-guard
