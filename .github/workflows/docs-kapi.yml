@@ -333,7 +333,7 @@ jobs:
           ALL_LOCALES_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'docs-all-locales') }}
         run: |
           set -euo pipefail
-          list="en,nb,qps"
+          list="en,nb,qps,qpa"
           if [ "$EVENT" = "pull_request" ] && [ "$ALL_LOCALES_LABEL" != "true" ]; then
             changed="$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
             if ! grep -qE '^(web/i18n/|web/docusaurus\.config\.ts$|kapi\.yaml$|scripts/pseudo-docs-i18n\.sh$|\.github/actions/pseudo-locale/|\.github/workflows/docs-kapi\.yml$)' <<< "$changed"; then
