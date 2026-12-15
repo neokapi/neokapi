@@ -43,6 +43,11 @@ const reviewDeckTranslations = ` FROM blocks b JOIN translations t
 	reviewDeckJoins + reviewDeckWhere
 
 // reviewDeckJoins are the rows beside each translation of a deck query.
+//
+// A decision joins on its item id, the leading columns of unit_decisions'
+// primary key, so each probe reads one index entry. The planner often
+// expects one row out of the facts join and probes per translation; joined
+// on the item name, each probe scanned every decision of the project.
 const reviewDeckJoins = `
 	LEFT JOIN items i
 	ON i.project_id = b.project_id AND i.stream = $2 AND i.name = b.item_name
@@ -50,7 +55,7 @@ const reviewDeckJoins = `
 	ON pr.project_id = b.project_id AND pr.stream = $2 AND pr.block_id = b.id AND pr.locale = t.locale
 	LEFT JOIN unit_decisions d
 	ON b.source_id <> '' AND d.project_id = b.project_id AND d.stream = $2
-		AND d.item_name = b.item_name AND d.unit = b.source_id AND d.variant = t.locale
+		AND d.item_id = b.item_id AND d.unit = b.source_id AND d.variant = t.locale
 	LEFT JOIN review_deck_facts f
 	ON f.project_id = b.project_id AND f.stream = $2 AND f.block_id = b.id AND f.locale = t.locale`
 
