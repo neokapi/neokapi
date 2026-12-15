@@ -57,6 +57,11 @@ type PassState struct {
 	// FailingChecks counts produced units demoted by the venue's bound
 	// checks (they read at draft for gating).
 	FailingChecks int
+	// NewlyOwed counts the work this derivation found owed that no earlier
+	// derivation of the run had found, such as translations a recheck found
+	// failing once their locale was fully covered. The next pass drafts it,
+	// so a pass after which some is found is not a stalled one.
+	NewlyOwed int
 	// UnitTotals is each locale's total unit count, the denominator its
 	// live progress renders against.
 	UnitTotals map[string]int
@@ -264,8 +269,12 @@ func Loop(ctx context.Context, opts LoopOptions, f LoopFuncs, emit *Emitter) (Lo
 			return LoopResult{Passes: passes, Final: after, Produced: produced}, nil
 		}
 		// Stop looping when capped or when a full pass made no progress: the
-		// remaining locales park (the flow cannot advance them unaided).
-		if passes >= opts.MaxPasses || after.Produced+after.WaitingForReview <= beforeProgress {
+		// remaining locales park (the flow cannot advance them unaided). Work
+		// the post-pass derivation newly found owed is progress the next pass
+		// makes: a recheck that ran only once the pass covered its locale
+		// demotes units, and the pass that drafts them is still to come.
+		stalled := after.Produced+after.WaitingForReview <= beforeProgress && after.NewlyOwed == 0
+		if passes >= opts.MaxPasses || stalled {
 			return LoopResult{Passes: passes, Final: after, Produced: produced}, nil
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -139,4 +140,64 @@ func TestRecheckStream_Refusals(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Empty(t, h.workLeft(p), "nothing is marked")
+}
+
+// A recheck whose language is only partly covered when the run starts checks
+// nothing at its first derive: the run drafts the new item first. The checks
+// run once the language is covered, after the pass, and find the failing
+// translations then. The run takes another pass and drafts them, though the
+// pass that found them demoted more units than it drafted.
+func TestRecheckStream_DraftsFailuresFoundAfterThePass(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	p := h.projectIn("recheck-partly-covered", "ws-recheck-partly-covered")
+	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
+	require.Equal(t, bstore.ConvergenceRunConverged, h.awaitView(p).State)
+	h.awaitSettled(p)
+
+	// Two of b.json's model drafts drop "Bravo", which the project then keeps
+	// as it is; a new item leaves French short of full coverage.
+	blocks, err := h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p, Stream: "main", ItemName: "b.json"})
+	require.NoError(t, err)
+	var stored []*model.Block
+	for _, sb := range blocks {
+		switch sb.Block.SourceText() {
+		case "Bravo sentence number 1":
+			sb.Block.SetTargetText(model.LocaleFrench, "Phrase numéro 1")
+		case "Bravo sentence number 2":
+			sb.Block.SetTargetText(model.LocaleFrench, "Phrase numéro 2")
+		}
+		stored = append(stored, sb.Block)
+	}
+	require.NoError(t, h.cs.StoreBlocksForItem(ctx, p, "main", "b.json", stored))
+	proj, err := h.cs.GetProject(ctx, p)
+	require.NoError(t, err)
+	proj.Properties = map[string]string{"dnt_terms": "Bravo"}
+	require.NoError(t, h.cs.UpdateProject(ctx, proj))
+	h.addItem(p, "c.json", "Charlie", 1)
+	callsBefore := len(theOutageFake.snapshot())
+
+	rec, err := recheckStream(t, h.s, p, `{"locale":"fr"}`, platauth.PermManageProject)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var out RecheckResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+	require.NotEmpty(t, out.RunID)
+
+	done := h.await(out.RunID)
+	h.awaitSettled(p)
+	assert.Equal(t, bstore.ConvergenceRunConverged, done.State, "the run drafts what its own checks found")
+	assert.Len(t, h.runsOf(p), 2, "the push and the recheck: no later run was needed")
+	var bravo int
+	for _, c := range theOutageFake.snapshot()[callsBefore:] {
+		if strings.Contains(c, "sentence number 1") || strings.Contains(c, "sentence number 2") {
+			bravo++
+		}
+	}
+	assert.Positive(t, bravo, "the failing drafts are sent to the AI service")
+	blocks, err = h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p, Stream: "main", ItemName: "b.json"})
+	require.NoError(t, err)
+	for _, sb := range blocks {
+		assert.Contains(t, sb.Block.TargetText(model.LocaleFrench), "Bravo", "every translation keeps the term")
+	}
 }

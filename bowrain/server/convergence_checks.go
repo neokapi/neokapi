@@ -133,22 +133,25 @@ func (vw *viewWork) checkMarked(item, locale string) bool {
 }
 
 // markRecheckFailures turns the check marks a derive found failing into draft
-// marks of the failing items and languages, so the view drafts them.
-func (o *convergenceOrchestrator) markRecheckFailures(ctx context.Context, vw *viewWork, failing map[string]map[string]int) {
+// marks of the failing items and languages, so the view drafts them. It
+// returns how many rows it marked: rows a recheck had already marked are not
+// counted again.
+func (o *convergenceOrchestrator) markRecheckFailures(ctx context.Context, vw *viewWork, failing map[string]map[string]int) int {
 	failed := vw.recheckFailures(failing)
 	runs := o.server.ConvergenceRunStore
 	if len(failed) == 0 || runs == nil {
-		return
+		return 0
 	}
 	n, err := runs.MarkCheckFailed(ctx, vw.projectID, vw.stream, failed)
 	if err != nil {
 		slog.WarnContext(ctx, "convergence: marking failed rechecks failed",
 			"project", vw.projectID, "stream", vw.stream, "error", err)
-		return
+		return 0
 	}
 	vw.recordCheckFailed(n)
 	if n > 0 {
 		slog.InfoContext(ctx, "convergence: rechecks failed; the failing items are drafted",
 			"project", vw.projectID, "stream", vw.stream, "rows", n)
 	}
+	return n
 }
