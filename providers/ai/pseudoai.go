@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -412,22 +413,23 @@ func messagesText(messages []Message) string {
 // reply builds the content for one call.
 func (p *PseudoAIProvider) reply(ctx context.Context, userTurn string, schema *JSONSchema) string {
 	meta, hasMeta := prompt.MetaFrom(ctx)
+	keep := keptTerms(meta.DoNotTranslate)
 	if schema == nil {
 		if hasMeta && meta.ID == prompt.IDTranslateSingle {
-			return demoAvoidRejected(PseudoAITranslate(strings.TrimSpace(userTurn)), meta.RejectedDrafts)
+			return demoAvoidRejected(pseudoAITranslate(strings.TrimSpace(userTurn), keep), meta.RejectedDrafts)
 		}
 		return "pseudo-ai: simulated reply; no language model ran"
 	}
 	switch schema.Name {
 	case "batch_translations":
-		return pseudoBatchTranslations(userTurn)
+		return pseudoBatchTranslations(userTurn, keep)
 	case "translation":
 		var rejected []string
 		if hasMeta {
 			rejected = meta.RejectedDrafts
 		}
 		b, _ := json.Marshal(map[string]string{
-			"translation": demoAvoidRejected(PseudoAITranslate(strings.TrimSpace(userTurn)), rejected),
+			"translation": demoAvoidRejected(pseudoAITranslate(strings.TrimSpace(userTurn), keep), rejected),
 		})
 		return string(b)
 	case "term_translations":
@@ -449,20 +451,47 @@ var keptSpan = regexp.MustCompile(`\[\[[^\[\]]*\]\]|&(?:amp;)*lt;x\s[^<>]*>`)
 // text around them is accented below the letter. qpa has no markers and no padding, so the reply
 // keeps the length of the source.
 func PseudoAITranslate(source string) string {
+	return pseudoAITranslate(source, nil)
+}
+
+// pseudoAITranslate is PseudoAITranslate that also keeps each of the terms
+// the prompt names as do-not-translate, matched as kapi's pseudo-translation
+// matches them (pseudo.ProtectTerms): a whole word, in any casing, written as
+// the source writes it. keep is longest first.
+func pseudoAITranslate(source string, keep []string) string {
 	var b strings.Builder
+	accent := func(text string) {
+		for _, r := range pseudo.ProtectTerms(text, keep) {
+			if r.Text.NoTranslate {
+				b.WriteString(r.Text.Text)
+			} else {
+				b.WriteString(pseudo.Accent(r.Text.Text, pseudo.Below))
+			}
+		}
+	}
 	last := 0
 	for _, loc := range keptSpan.FindAllStringIndex(source, -1) {
-		b.WriteString(pseudo.Accent(source[last:loc[0]], pseudo.Below))
+		accent(source[last:loc[0]])
 		b.WriteString(source[loc[0]:loc[1]])
 		last = loc[1]
 	}
-	b.WriteString(pseudo.Accent(source[last:], pseudo.Below))
+	accent(source[last:])
 	return b.String()
 }
 
+// keptTerms is the prompt's do-not-translate terms, longest first, as
+// pseudo.ProtectTerms takes them: a longer term is tried before a shorter one
+// it starts with.
+func keptTerms(terms []string) []string {
+	out := slices.Clone(terms)
+	slices.SortStableFunc(out, func(a, b string) int { return len(b) - len(a) })
+	return out
+}
+
 // pseudoBatchTranslations answers the batch_translations schema: each
-// segment of the payload pseudo-translated, under its own id.
-func pseudoBatchTranslations(userTurn string) string {
+// segment of the payload pseudo-translated, under its own id, keeping the
+// prompt's do-not-translate terms.
+func pseudoBatchTranslations(userTurn string, keep []string) string {
 	var payload struct {
 		Segments []struct {
 			ID             string `json:"id"`
@@ -487,7 +516,7 @@ func pseudoBatchTranslations(userTurn string) string {
 			}
 			out.Translations = append(out.Translations, entry{
 				ID:   seg.ID,
-				Text: demoAvoidRejected(PseudoAITranslate(strings.TrimSpace(seg.Text)), rejected),
+				Text: demoAvoidRejected(pseudoAITranslate(strings.TrimSpace(seg.Text), keep), rejected),
 			})
 		}
 	}

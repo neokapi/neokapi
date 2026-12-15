@@ -107,6 +107,50 @@ func TestPseudoAISingleChatUsesMeta(t *testing.T) {
 	assert.Contains(t, resp.Content, "no language model ran")
 }
 
+// A term the prompt names as do-not-translate stays as the source writes it,
+// in every reply shape, as a model given the prompt is asked to keep it. The
+// match is a whole word in any casing, so "Kapi" in a title and "kapi.yaml"
+// keep the name and a longer word that starts with it is accented.
+func TestPseudoAIKeepsDoNotTranslateTerms(t *testing.T) {
+	p := quietPseudo(t, PseudoAIOptions{})
+	keep := []string{"kapi", "Kapi Desktop"}
+	source := "Open Kapi Desktop, run kapi up, edit kapi.yaml; kapitan"
+
+	ctx := prompt.WithMeta(t.Context(), prompt.Meta{ID: prompt.IDTranslateSingle, DoNotTranslate: keep})
+	resp, err := p.Chat(ctx, []Message{TextMessage("user", source)})
+	require.NoError(t, err)
+	single := resp.Content
+	assert.Contains(t, single, "Kapi Desktop")
+	assert.Contains(t, single, "kapi "+pseudo.Accent("up", pseudo.Below))
+	assert.Contains(t, single, "kapi."+pseudo.Accent("yaml", pseudo.Below))
+	assert.Contains(t, single, pseudo.Accent("kapitan", pseudo.Below), "a longer word is prose")
+	assert.Equal(t, source, pseudo.Unaccent(single))
+
+	resp, err = p.ChatStructured(ctx, []Message{TextMessage("user", source)}, JSONSchema{Name: "translation"})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"translation":`+strconvQuote(single)+`}`, resp.Content)
+
+	batchCtx := prompt.WithMeta(t.Context(), prompt.Meta{ID: prompt.IDTranslateBatch, DoNotTranslate: keep})
+	payload, err := json.Marshal(map[string]any{"segments": []map[string]string{{"id": "a", "text": source}}})
+	require.NoError(t, err)
+	resp, err = p.ChatStructured(batchCtx, []Message{TextMessage("user", string(payload))}, JSONSchema{Name: "batch_translations"})
+	require.NoError(t, err)
+	var out struct {
+		Translations []struct{ ID, Text string } `json:"translations"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resp.Content), &out))
+	require.Len(t, out.Translations, 1)
+	assert.Equal(t, single, out.Translations[0].Text)
+
+	assert.Equal(t, PseudoAITranslate(source), pseudoAITranslate(source, nil), "no terms: everything is accented")
+	assert.NotContains(t, PseudoAITranslate(source), "kapi ")
+}
+
+func strconvQuote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
 // The spend-limit refusal is the error class a real provider returns, so the
 // classifiers that pause runs on an exhausted account read it the same way.
 func TestPseudoAIQuotaExhausted(t *testing.T) {

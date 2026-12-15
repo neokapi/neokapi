@@ -88,6 +88,10 @@ type Meta struct {
 	// terminology section. The demo provider applies it so its drafts carry the
 	// project's terms the way a model given the prompt is asked to.
 	PreferredTerms map[string]string
+	// DoNotTranslate is the terms the prompt tells the model to keep exactly as
+	// written: the list the prompt renders as its do-not-translate section. The
+	// pseudo-ai provider keeps them, as a model given the prompt is asked to.
+	DoNotTranslate []string
 	// RejectedDrafts are the wordings of earlier drafts of the block a
 	// reviewer rejected, which the prompt tells the model not to return. The
 	// demo provider avoids them so its redraft differs the way a model's is
@@ -123,5 +127,6 @@ func (t Translate) Meta(id string) Meta {
 			"target_locale": string(t.TargetLocale),
 		},
 		PreferredTerms: t.PreferredTerms,
+		DoNotTranslate: keepVerbatimList(t.DoNotTranslate),
 	}
 }
