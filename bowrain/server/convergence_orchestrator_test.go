@@ -64,8 +64,8 @@ func newOnPushHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore) {
 // TestConvergeOnPush_GroupSubscriptionTriggersRun proves the on-push trigger
 // still fires through its durable group subscription: a group handler receives
 // every event type, so the type dispatch must start a run for a completed push
-// and ignore everything else. Interleaved non-trigger events (a project update
-// without new_locales, an unrelated event type, and a push for a manual-policy
+// and ignore everything else. Interleaved non-trigger events (a project
+// update, an unrelated event type, and a push for a manual-policy
 // project) are published FIRST on the same subscriber, so the final run count
 // of one also proves they were ignored.
 func TestConvergeOnPush_GroupSubscriptionTriggersRun(t *testing.T) {
@@ -77,7 +77,7 @@ func TestConvergeOnPush_GroupSubscriptionTriggersRun(t *testing.T) {
 	}))
 
 	// Non-triggers, in order, on the single group handler:
-	s.EventBus.Publish(platev.Event{Type: platev.EventProjectUpdated, ProjectID: "proj-1"})     // no new_locales
+	s.EventBus.Publish(platev.Event{Type: platev.EventProjectUpdated, ProjectID: "proj-1"})     // a project update
 	s.EventBus.Publish(platev.Event{Type: platev.EventBlockUpdated, ProjectID: "proj-1"})       // unrelated type
 	s.EventBus.Publish(platev.Event{Type: platev.EventPushCompleted, ProjectID: "proj-manual"}) // manual policy
 	// The trigger:
@@ -101,25 +101,6 @@ func TestConvergeOnPush_GroupSubscriptionTriggersRun(t *testing.T) {
 	manualRuns, err := runStore.ListRuns(ctx, "proj-manual", 10)
 	require.NoError(t, err)
 	assert.Empty(t, manualRuns, "a manual-policy project must not converge on push")
-}
-
-// TestConvergeOnPush_NewLocaleTriggersRun proves the second trigger through the
-// same group subscription: EventProjectUpdated carrying new_locales starts a
-// run (the retired auto-translate-new-locale automation's replacement, F10).
-func TestConvergeOnPush_NewLocaleTriggersRun(t *testing.T) {
-	s, runStore := newOnPushHarness(t)
-	ctx := context.Background()
-	require.NoError(t, s.ContentStore.CreateProject(ctx, &platstore.Project{ID: "proj-1", Name: "proj-1"}))
-
-	s.EventBus.Publish(platev.Event{
-		Type: platev.EventProjectUpdated, ProjectID: "proj-1",
-		Data: map[string]string{"new_locales": "de-DE"},
-	})
-
-	require.Eventually(t, func() bool {
-		runs, err := runStore.ListRuns(ctx, "proj-1", 10)
-		return err == nil && len(runs) == 1 && runs[0].FinishedAt != nil
-	}, 15*time.Second, 25*time.Millisecond, "a locale addition must start (and finish) a run")
 }
 
 // TestConvergeOnPush_AddedTargetLanguageMarksWork proves the recipe.changed

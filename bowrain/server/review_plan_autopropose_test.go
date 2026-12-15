@@ -66,8 +66,7 @@ func TestTermProposalTrigger(t *testing.T) {
 		{"a member added a target language", platev.Event{Type: platev.EventRecipeChanged, Data: added.Data()}, true},
 		{"a target language proposed for the recipe", platev.Event{Type: platev.EventRecipeChanged, Data: proposed.Data()}, false},
 		{"a target language removed", platev.Event{Type: platev.EventRecipeChanged, Data: removed.Data()}, false},
-		{"a project update naming new locales", platev.Event{Type: platev.EventProjectUpdated, Data: map[string]string{"new_locales": "nb"}}, true},
-		{"another project update", platev.Event{Type: platev.EventProjectUpdated}, false},
+		{"a project update", platev.Event{Type: platev.EventProjectUpdated}, false},
 		{"an unrelated event", platev.Event{Type: platev.EventReviewDecided}, false},
 	}
 	for _, tc := range cases {

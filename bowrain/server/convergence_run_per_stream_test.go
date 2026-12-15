@@ -76,17 +76,13 @@ func TestRunPerStream_EveryStreamWithWorkMainFirst(t *testing.T) {
 	require.Eventually(t, func() bool { return h.frenchTargets(p, "Alpha") == 3 }, 30*time.Second, 50*time.Millisecond)
 }
 
-// pushWork marks each item a push changed in every language, every item for a
-// push that names none, and every item in each language a project update
-// added. A push changes the source, so its marks reset the items' draft
-// attempts; an added language does not.
+// pushWork marks each item a push changed in every language, and every item
+// for a push that names none. A push changes the source, so its marks reset
+// the items' draft attempts.
 func TestPushWork(t *testing.T) {
 	assert.Equal(t, []bstore.WorkMark{
 		{Item: "a.json", Kind: bstore.WorkDraft, Source: true}, {Item: "b.json", Kind: bstore.WorkDraft, Source: true},
 	}, pushWork(map[string]string{"items": "a.json, b.json,"}))
 	assert.Equal(t, []bstore.WorkMark{{Kind: bstore.WorkDraft, Source: true}},
 		pushWork(map[string]string{"repo": "acme/site"}), "a forge ingest names no items")
-	assert.Equal(t, []bstore.WorkMark{
-		{Locale: "de", Kind: bstore.WorkDraft}, {Locale: "ja", Kind: bstore.WorkDraft},
-	}, pushWork(map[string]string{"new_locales": "de,ja"}))
 }

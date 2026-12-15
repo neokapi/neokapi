@@ -31,18 +31,8 @@ func (o *convergenceOrchestrator) markWork(ctx context.Context, projectID, strea
 }
 
 // pushWork is the work a push event marks: each item it changed in every
-// language, every item when it names none (a forge ingest), or every item in
-// each language a project update added.
+// language, or every item when it names none (a forge ingest).
 func pushWork(data map[string]string) []bstore.WorkMark {
-	if added := data["new_locales"]; added != "" {
-		var marks []bstore.WorkMark
-		for l := range strings.SplitSeq(added, ",") {
-			if l = strings.TrimSpace(l); l != "" {
-				marks = append(marks, bstore.WorkMark{Locale: l, Kind: bstore.WorkDraft})
-			}
-		}
-		return marks
-	}
 	var marks []bstore.WorkMark
 	for item := range strings.SplitSeq(data["items"], ",") {
 		if item = strings.TrimSpace(item); item != "" {

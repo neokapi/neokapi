@@ -90,8 +90,6 @@ func termProposalTrigger(ev platev.Event) bool {
 	case platev.EventRecipeChanged:
 		rc := platev.ParseRecipeChange(ev.Data)
 		return rc.Source != recipeChangeSourceProposal && rc.Targets != nil && len(rc.Targets.Added()) > 0
-	case platev.EventProjectUpdated:
-		return ev.Data["new_locales"] != ""
 	}
 	return false
 }
