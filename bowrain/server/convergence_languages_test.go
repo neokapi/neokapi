@@ -66,6 +66,32 @@ func TestAddedLanguage_IsDraftedOnAConvergedStream(t *testing.T) {
 	assert.Equal(t, 6, h.draftedIn(p, model.LocaleFrench), "French is untouched")
 }
 
+// A language added to an on-push project is drafted once. The change starts
+// one view, and the same event delivered again marks nothing and starts no
+// other view.
+func TestAddedLanguage_IsDraftedOnce(t *testing.T) {
+	h := newOutageHarness(t)
+	h.s.EventClaims = newTestEventClaims(t)
+	p := h.project("added-once")
+
+	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
+	require.Equal(t, bstore.ConvergenceRunConverged, h.awaitView(p).State)
+	h.awaitSettled(p)
+	before := h.runCount(p)
+
+	ev := h.addGerman(p, "project")
+	require.NoError(t, h.s.markAddedLanguages(ev))
+	require.Eventually(t, func() bool { return h.draftedIn(p, model.LocaleGerman) == 6 },
+		30*time.Second, 50*time.Millisecond, "every block is drafted in German")
+	h.awaitSettled(p)
+	assert.Equal(t, before+1, h.runCount(p), "adding the language starts one view")
+
+	require.NoError(t, h.s.markAddedLanguages(ev))
+	assert.Empty(t, h.workLeft(p), "a redelivered change marks nothing")
+	h.awaitSettled(p)
+	assert.Equal(t, before+1, h.runCount(p), "a redelivered change starts no view")
+}
+
 // A manual project starts no view when a language is added, and its next run
 // drafts the language. A proposed change marks nothing.
 func TestAddedLanguage_ManualProjectDraftsItOnTheNextRun(t *testing.T) {

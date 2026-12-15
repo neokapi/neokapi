@@ -247,18 +247,6 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 		cancel()
 		s.executeNotifyAction(ctx, action, ev)
 
-	case "auto_translate_new_locale":
-		newLocales := ev.Data["new_locales"]
-		wsSlug := ev.Data["workspace_slug"]
-		if newLocales == "" {
-			cancel()
-			return nil
-		}
-		locales := strings.Split(newLocales, ",")
-		s.runAction(action.Type, cancel, func() {
-			s.triggerAutoTranslateNewLocales(actionCtx, ev.ProjectID, locales, wsSlug)
-		})
-
 	case "create_review_tasks":
 		s.runAction(action.Type, cancel, func() {
 			s.createReviewTasks(actionCtx, action, ev, stepID)
@@ -721,30 +709,6 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 			s.stepCompletionTracker.TrackStep(stepID, "", true)
 		}
 	}
-}
-
-// triggerAutoTranslateNewLocales creates translation jobs for all existing items in the new locales.
-func (s *Server) triggerAutoTranslateNewLocales(ctx context.Context, projectID string, locales []string, wsSlug string) {
-	if s.ContentStore == nil {
-		return
-	}
-
-	items, err := s.ContentStore.ListItems(ctx, projectID, "main")
-	if err != nil {
-		slog.Info("auto-translate-new-locale: failed to list items for", "id", projectID, "error", err)
-		return
-	}
-	if len(items) == 0 {
-		return
-	}
-
-	pushID := id.New()
-	var itemNames []string
-	for _, item := range items {
-		itemNames = append(itemNames, item.Name)
-	}
-
-	s.triggerAutoTranslate(ctx, projectID, itemNames, locales, pushID, wsSlug, "")
 }
 
 // workflowReviewEnabled reports whether human review fan-out is enabled for a

@@ -68,7 +68,6 @@ function actionLabel(actionType: string): string {
     create_review_tasks: "Create Review Tasks",
     create_source_review: "Source Review",
     notify: "Notification",
-    auto_translate_new_locale: "Translate New Locale",
   };
   return labels[actionType] || actionType;
 }
