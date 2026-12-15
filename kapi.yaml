@@ -79,7 +79,12 @@ context:
   backend: bowrain
 defaults:
   source_language: en
-  target_languages: [nb]
+  # qpa is drafted by the simulated pseudo-ai provider the bowrain-hq workspace
+  # is configured with: the whole AI path runs, at no cost, and the accents
+  # below each letter mark a string that went through it (#4503). nb is frozen:
+  # its committed translations stay as they are and it spends nothing. Add it
+  # back here to resume it.
+  target_languages: [qpa]
   # A converged locale's target files are written by the run that converged it.
   # This repository's targets are build artifacts a later stage consumes (MO
   # compilation, the Docusaurus i18n trees, the demo sidecars), so a run that
@@ -655,7 +660,7 @@ flows:
 # Customer #1: bowrain.cloud dogfood — ACTIVATED 2026-07-17 (epic 017-F, D2)
 #
 # neokapi is the first real workspace on Bowrain. `kapi push` sends every surface
-# above to the project below; nb drafts land in the governed review queue, and
+# above to the project below; qpa drafts land in the governed review queue, and
 # the decisions made there come home with `kapi context sync`.
 #
 # converge: manual — a push moves content but does NOT auto-start a server AI

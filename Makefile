@@ -1467,7 +1467,7 @@ i18n-react-build: ## Build @neokapi/i18n-react (runtime + vite plugin + CLI) int
 # The `l10n-*` names are retained spellings on a developer-facing internal
 # surface; the concept is the repo's own multilingual content.
 
-L10N_LANGS := nb
+L10N_LANGS := qpa
 
 # The convergence stage binds the dogfood project deliberately — it is the one
 # workflow the isolation contract in CLAUDE.md carves out — so it does NOT set

@@ -15,12 +15,13 @@ import { SubNavTabs } from "./SubNavTabs";
 export type SettingsTab = "general" | "credentials" | "plugins" | "formats" | "locales";
 
 export type ThemeMode = "system" | "light" | "dark";
-export type UILanguage = "en" | "nb" | "qps";
+export type UILanguage = "en" | "nb" | "qps" | "qpa";
 
 const UI_LANGUAGES: { value: UILanguage; label: string; icon: typeof Languages }[] = [
   { value: "en", label: t("English", "UI Language"), icon: Languages },
   { value: "nb", label: t("Norsk (bokmål)", "UI Language"), icon: Languages },
   { value: "qps", label: t("Pseudo English (qps)", "UI Language"), icon: FlaskConical },
+  { value: "qpa", label: t("Pseudo (AI)", "UI Language"), icon: FlaskConical },
 ];
 
 /** Apply theme to document — resolves "system" to the OS preference. */

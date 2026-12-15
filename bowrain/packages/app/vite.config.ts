@@ -18,7 +18,7 @@ export default defineConfig({
     exclude: ["dist/**", "node_modules/**"],
   },
   lint: {
-    ignorePatterns: ["dist/**", "i18n/**", "i18n-qps/**", "i18n-nb/**"],
+    ignorePatterns: ["dist/**", "i18n/**", "i18n-qps/**", "i18n-nb/**", "i18n-qpa/**"],
     options: {
       typeAware: true,
       typeCheck: false,
@@ -26,6 +26,6 @@ export default defineConfig({
   },
   fmt: {
     singleQuote: false,
-    ignorePatterns: ["dist/**", "i18n/**", "i18n-qps/**", "i18n-nb/**"],
+    ignorePatterns: ["dist/**", "i18n/**", "i18n-qps/**", "i18n-nb/**", "i18n-qpa/**"],
   },
 });
