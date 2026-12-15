@@ -18,6 +18,35 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
+// historyReverts is a store that computes what reverting content history
+// restores: a batch of changes by correlation id, or everything after a point
+// in time. The PostgreSQL store is one.
+type historyReverts interface {
+	ComputeBatchReverts(ctx context.Context, projectID, stream, correlationID string) ([]bstore.TargetRevert, error)
+	ComputePointInTimeReverts(ctx context.Context, projectID, stream string, cutoff time.Time) ([]bstore.TargetRevert, error)
+	CursorTime(ctx context.Context, projectID, stream string, cursor int64) (time.Time, error)
+	VersionTime(ctx context.Context, projectID, versionID string) (time.Time, error)
+}
+
+var _ historyReverts = (*bstore.PostgresStore)(nil)
+
+// historyRevertsOf is the store under cs that computes reverts, found through
+// the wrappers a server stacks on its content store (the event-emitting store
+// a server with an event bus runs), each of which names the store it wraps.
+func historyRevertsOf(cs store.ContentStore) (historyReverts, bool) {
+	for cs != nil {
+		if r, ok := cs.(historyReverts); ok {
+			return r, true
+		}
+		w, ok := cs.(interface{ Unwrap() store.ContentStore })
+		if !ok {
+			return nil, false
+		}
+		cs = w.Unwrap()
+	}
+	return nil, false
+}
+
 // applyReverts restores each target a revert names to the value it held: a
 // set_content of its prior runs, or the removal of a target the reverted batch
 // created. Each operation names the revision the target holds now, which the
@@ -239,8 +268,8 @@ func (s *Server) HandleRevertBatch(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermRollbackChanges); err != nil {
 		return err
 	}
-	pg, ok := s.ContentStore.(*bstore.PostgresStore)
-	if !ok || pg == nil {
+	pg, ok := historyRevertsOf(s.ContentStore)
+	if !ok {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "batch revert requires the PostgreSQL store"})
 	}
 
@@ -309,8 +338,8 @@ func (s *Server) HandleRestoreToPoint(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermRollbackChanges); err != nil {
 		return err
 	}
-	pg, ok := s.ContentStore.(*bstore.PostgresStore)
-	if !ok || pg == nil {
+	pg, ok := historyRevertsOf(s.ContentStore)
+	if !ok {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "restore requires the PostgreSQL store"})
 	}
 

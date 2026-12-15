@@ -10,6 +10,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
@@ -98,6 +99,32 @@ func TestPhase4_RevertBatchClearsAdded(t *testing.T) {
 
 	sb, _ := cs.GetBlock(ctx, "p-rev2", "main", rowIDOf(t, cs, "p-rev2", "bx"))
 	assert.False(t, holdsTarget(sb.Block, fr), "a batch-added target is removed on revert")
+}
+
+// A server with an event bus runs its content store inside the event-emitting
+// wrapper, as production does. A batch revert finds the store that computes
+// reverts through the wrapper rather than refusing the request.
+func TestRevertBatch_ThroughTheEventEmittingStore(t *testing.T) {
+	s, _ := newTestServer(t)
+	cs := s.ContentStore
+	s.ContentStore = event.NewEventEmittingStore(cs, event.NewChannelEventBus())
+	fr := model.LocaleID("fr")
+	ctx := t.Context()
+	require.NoError(t, cs.CreateProject(ctx, &platstore.Project{ID: "p-wrap", Name: "Wrap", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{fr}}))
+	require.NoError(t, cs.StoreItem(ctx, "p-wrap", "main", &platstore.Item{Name: "en.json", Format: "json"}))
+
+	b := model.NewBlock("bw", "hi")
+	b.SetTargetText(fr, "added-in-batch")
+	ctxB := bstore.WithChangeContext(ctx, bstore.ChangeContext{Actor: "u", CorrelationID: "WRAP1"})
+	require.NoError(t, cs.StoreBlocksForItem(ctxB, "p-wrap", "main", "en.json", []*model.Block{b}))
+
+	rec := sendRestore(t, s, s.HandleRevertBatch, "p-wrap", "", `{"correlation_id":"WRAP1"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	sb, _ := cs.GetBlock(ctx, "p-wrap", "main", rowIDOf(t, cs, "p-wrap", "bw"))
+	assert.False(t, holdsTarget(sb.Block, fr), "the batch-added target is removed through the wrapper")
+
+	rec = sendRestore(t, s, s.HandleRestoreToPoint, "p-wrap", "", `{"to_time":"`+time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)+`"}`)
+	assert.NotEqual(t, http.StatusServiceUnavailable, rec.Code, "restore to a point finds the store through the wrapper too: %s", rec.Body.String())
 }
 
 // TestPhase4_RestoreToVersion proves point-in-time restore: a stream is rolled
