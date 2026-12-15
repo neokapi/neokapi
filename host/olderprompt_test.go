@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,4 +63,25 @@ func TestPlanLine_ReportsAIOlderPromptTranslations(t *testing.T) {
 	assert.Equal(t, plan.Totals, planUnder(plan, tool.OlderPromptRedraft).Totals)
 
 	assert.NotContains(t, formatPlanLine(UpPlanOutput{Totals: UpPlanScope{MissingTarget: 1, AIRemaining: 1}}), "older prompt")
+}
+
+// A connected project's policy decides when --redraft does not: never keeps
+// without asking, always translates again, and ask leaves the question open.
+func TestProjectRedraftPolicy(t *testing.T) {
+	a := &App{}
+	_, decided := a.projectRedraft()
+	assert.False(t, decided, "no policy leaves the question open")
+
+	for policy, want := range map[venue.RedraftPolicy]tool.OlderPrompt{
+		venue.RedraftNever:  tool.OlderPromptKeep,
+		venue.RedraftAlways: tool.OlderPromptRedraft,
+	} {
+		a.SetRedraftPolicy(policy)
+		got, decided := a.projectRedraft()
+		assert.True(t, decided, policy)
+		assert.Equal(t, want, got, policy)
+	}
+	a.SetRedraftPolicy(venue.RedraftAsk)
+	_, decided = a.projectRedraft()
+	assert.False(t, decided, "ask leaves it to the person at a terminal")
 }

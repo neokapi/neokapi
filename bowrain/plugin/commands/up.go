@@ -87,6 +87,9 @@ func runUp(cmd *cobra.Command, _ []string) error {
 	// so the local plan against the working tree is the honest preview.
 	// The local venue (no server, or --local) is byte-identical to built-in up.
 	if !connected || upLocal || flagBool(cmd, "plan") {
+		if connected {
+			applyProjectRedraftPolicy(cmd, proj)
+		}
 		if err := app.ExecuteUp(cmd, projectPath); err != nil {
 			return err
 		}

@@ -154,3 +154,28 @@ func TestAITranslate_RenderedKeyCountsAsContractOne(t *testing.T) {
 	assert.True(t, older)
 	assert.Equal(t, 1, contract)
 }
+
+// Each AI translation records the prompt contract it was made under, so a
+// venue that holds it without the tool's configuration can still tell.
+func TestAITranslate_RecordsThePromptContract(t *testing.T) {
+	ctx := context.Background()
+	mock := aiprovider.NewMockProvider()
+	mock.TranslateFunc = func(context.Context, aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
+		return &aiprovider.TranslateResponse{Translation: "FR", Model: "m"}, nil
+	}
+	cfg := tools.AITranslateConfig{SourceLocale: "en", TargetLocale: "fr", Provider: "anthropic", Model: "claude-x", BatchSize: 1, BatchConcurrency: 1}
+	tools.RaisePromptContract(t, 3)
+	b := model.NewBlock("b1", "Hello")
+	b.Translatable = true
+	in := make(chan *model.Part, 1)
+	out := make(chan *model.Part, 1)
+	in <- &model.Part{Type: model.PartBlock, Resource: b}
+	close(in)
+	require.NoError(t, tools.NewAITranslateTool(mock, cfg).Process(ctx, in, out))
+	close(out)
+	got := (<-out).Resource.(*model.Block)
+	e, ok := got.TargetEdition("fr")
+	require.True(t, ok)
+	assert.Equal(t, model.OriginAI, e.Origin.Kind)
+	assert.Equal(t, 3, e.Origin.PromptContract)
+}

@@ -424,6 +424,9 @@ type ProjectMetadata struct {
 	Name                  string   `json:"name"`
 	DefaultSourceLanguage string   `json:"default_source_language"`
 	TargetLanguages       []string `json:"target_languages"`
+	// Properties are the project's settings a person sets on the platform,
+	// such as venue.PropertyRedraftOnContractChange.
+	Properties map[string]string `json:"properties,omitempty"`
 }
 
 // GetProjectMetadata fetches project metadata from the server.

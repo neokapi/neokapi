@@ -24,6 +24,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
@@ -93,6 +94,11 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 	}
 	if req.ConvergePolicy != nil && *req.ConvergePolicy != store.ConvergePolicyOnPush && *req.ConvergePolicy != store.ConvergePolicyManual {
 		return apiErr(c, http.StatusBadRequest, `converge_policy must be "on-push" or "manual"`)
+	}
+	if v, set := req.Properties[venue.PropertyRedraftOnContractChange]; set {
+		if _, ok := venue.ParseRedraftPolicy(v); !ok {
+			return apiErr(c, http.StatusBadRequest, venue.PropertyRedraftOnContractChange+` must be "never", "ask" or "always"`)
+		}
 	}
 
 	visibility := platauth.DashboardVisibility(req.DashboardVisibility)

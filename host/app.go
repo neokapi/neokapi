@@ -21,6 +21,7 @@ import (
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/tool"
 	libtools "github.com/neokapi/neokapi/core/tools"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host/config"
 	"github.com/neokapi/neokapi/host/credentials"
 	clii18n "github.com/neokapi/neokapi/host/i18n"
@@ -237,6 +238,10 @@ type App struct {
 	// translation made with an older prompt contract (host/olderprompt.go).
 	// Empty keeps it.
 	olderPrompt tool.OlderPrompt
+	// redraftPolicy is the project's redraft_on_contract_change, as a
+	// connected install read it from its venue (SetRedraftPolicy). Empty
+	// when no venue set one.
+	redraftPolicy venue.RedraftPolicy
 	// reviewFeedbackMTNoted is set once a run has said that machine
 	// translation is sent no review feedback.
 	reviewFeedbackMTNoted bool

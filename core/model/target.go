@@ -215,6 +215,13 @@ type Origin struct {
 	// destroy its meaning as a statement about governance. Empty when no
 	// context governed production at all.
 	ContextFingerprint string `json:"context_fingerprint,omitempty"`
+	// PromptContract is the version of the translate prompt's contract an AI
+	// target was made under (prompt.TranslateContract). A later contract asks
+	// the model for something different, so a target made under an older one
+	// is offered for translating again. Zero for any other kind of target, and
+	// for an AI target recorded before contracts were stamped, which was made
+	// under contract 1.
+	PromptContract int `json:"prompt_contract,omitempty"`
 }
 
 // Origin Kind values. The translation kinds (human, tm, mt, ai) describe how a

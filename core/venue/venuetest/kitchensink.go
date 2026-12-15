@@ -124,6 +124,7 @@ func KitchenSinkBlock() *model.Block {
 			Profile:            "end-user-help",
 			ProfileVersion:     "7",
 			ContextFingerprint: "9f2b7c1d4e6a8035",
+			PromptContract:     2,
 		},
 		// The basis the translation was made from: the edition the block was
 		// read in, at a revision. Staleness is graded against it after a pull.
