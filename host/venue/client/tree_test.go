@@ -69,3 +69,25 @@ func TestTreeWithoutAScopeIsAGet(t *testing.T) {
 	_, err := NewWorkspaceClient(srv.URL, "ws", "p1", "tok").Tree(t.Context(), nil)
 	require.NoError(t, err)
 }
+
+// A preview asks for the overlay reading, in the POST, its query fallback and
+// the plain GET alike, so an overlay no preview has created yet reads as main.
+func TestOverlayTreeAsksForTheOverlayReading(t *testing.T) {
+	var queries []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.Method+" "+r.URL.Query().Get("overlay")+" "+strings.Join(r.URL.Query()["scope"], ","))
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		_, _ = w.Write([]byte(`{"root_hash":"r","items":[]}`))
+	}))
+	defer srv.Close()
+
+	c := NewWorkspaceClient(srv.URL, "ws", "p1", "tok")
+	_, err := c.OverlayTree(t.Context(), venue.Scope{"docs/**"})
+	require.NoError(t, err)
+	_, err = c.OverlayTree(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"POST 1 ", "GET 1 docs/**", "GET 1 "}, queries)
+}
