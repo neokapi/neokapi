@@ -1,0 +1,65 @@
+package host
+
+import (
+	"testing"
+
+	"github.com/neokapi/neokapi/core/tool"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestOlderPromptFlag(t *testing.T) {
+	parse := func(args ...string) (tool.OlderPrompt, bool, error) {
+		cmd := NewEnvCommand(t.Context(), "up")
+		AddUpFlags(cmd)
+		require.NoError(t, cmd.Flags().Parse(args))
+		return olderPromptFlag(cmd)
+	}
+	p, set, err := parse()
+	require.NoError(t, err)
+	assert.False(t, set, "unset leaves the decision open")
+	assert.Empty(t, p)
+
+	p, set, err = parse("--redraft=keep")
+	require.NoError(t, err)
+	assert.True(t, set)
+	assert.Equal(t, tool.OlderPromptKeep, p)
+
+	p, _, err = parse("--redraft", "redraft")
+	require.NoError(t, err)
+	assert.Equal(t, tool.OlderPromptRedraft, p)
+
+	_, _, err = parse("--redraft=always")
+	assert.ErrorContains(t, err, "--redraft takes keep or redraft")
+}
+
+func TestApplyOlderPrompt_HandsOnlyARedraftToATranslateStep(t *testing.T) {
+	a := &App{}
+	cfg := map[string]any{"provider": "anthropic"}
+	assert.NotContains(t, a.applyOlderPrompt("translate", cfg), tool.OlderPromptKey, "keeping is the default")
+
+	a.olderPrompt = tool.OlderPromptRedraft
+	assert.Equal(t, tool.OlderPromptRedraft, a.applyOlderPrompt("translate", cfg)[tool.OlderPromptKey])
+	assert.NotContains(t, cfg, tool.OlderPromptKey, "the step's own config is not written to")
+	assert.NotContains(t, a.applyOlderPrompt("recycle", cfg), tool.OlderPromptKey)
+}
+
+func TestPlanLine_ReportsAIOlderPromptTranslations(t *testing.T) {
+	plan := UpPlanOutput{FlowCallsProvider: true, Totals: UpPlanScope{
+		MissingTarget: 4, Drafts: 4, OlderPrompt: 3, OlderPromptTokens: 1200,
+	}}
+	kept := formatPlanLine(planUnder(plan, ""))
+	assert.Contains(t, kept, "4 stored · 0 AI · ≈0 tokens")
+	assert.Contains(t, kept, "3 AI translation(s) made with an older prompt, kept (≈1k tokens to translate again with --redraft=redraft)")
+	assert.NotContains(t, kept, "draft ")
+
+	again := formatPlanLine(planUnder(plan, tool.OlderPromptRedraft))
+	assert.Contains(t, again, "1 stored · 3 AI · ≈1k tokens")
+	assert.Contains(t, again, "3 AI translation(s) made with an older prompt, translated again")
+
+	// A plan computed under --redraft=redraft already counts them as AI work.
+	plan.Redraft = string(tool.OlderPromptRedraft)
+	assert.Equal(t, plan.Totals, planUnder(plan, tool.OlderPromptRedraft).Totals)
+
+	assert.NotContains(t, formatPlanLine(UpPlanOutput{Totals: UpPlanScope{MissingTarget: 1, AIRemaining: 1}}), "older prompt")
+}

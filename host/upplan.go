@@ -64,6 +64,15 @@ type UpPlanScope struct {
 	// function. Where no producer can be built, a unit stays under AIRemaining:
 	// the plan is an upper bound on what a run can spend.
 	Drafts int `json:"drafts,omitempty"`
+	// OlderPrompt is the count of counted units whose stored AI translation
+	// was made with an older prompt contract and would serve if kept
+	// (tool.OlderPromptReuser). Kept, they are counted under Drafts as well;
+	// translated again (--redraft=redraft), under AIRemaining.
+	OlderPrompt int `json:"older_prompt,omitempty"`
+	// OlderPromptTokens estimates the input tokens translating the OlderPrompt
+	// units again would take, on the TokenEstimate heuristic. Zero for a flow
+	// that calls no provider.
+	OlderPromptTokens int `json:"older_prompt_tokens,omitempty"`
 	// AIRemaining is the count of counted units left for AI translation after
 	// content-memory leverage and stored drafts: the provider calls a run
 	// makes.
@@ -160,6 +169,11 @@ type UpPlanOutput struct {
 	// those files again before its first pass, unless it runs with
 	// --no-extract. A plan reports a missing store and creates none.
 	Drift project.StoreDrift `json:"drift"`
+	// Redraft is what the run does with the stored AI translations made with
+	// an older prompt (Totals.OlderPrompt): keep or redraft. Empty when
+	// --redraft did not say, which keeps them unless a person at a terminal
+	// answers otherwise.
+	Redraft string `json:"redraft,omitempty"`
 	// Note documents the estimation method for agents reading the JSON.
 	Note string `json:"note"`
 	// readNothing says every unit the plan resolved was set aside, so an empty
@@ -218,7 +232,7 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 	}
 	t := output.NewTable(w).Accent(0).
 		Headers(first, "missing", "stale", "unanswered", "content memory exact",
-			"stored drafts", "drafted by flow", "out of reach", "~tokens")
+			"stored AI translations", "drafted by flow", "out of reach", "~tokens")
 	for _, s := range o.Scopes {
 		scope := s.Locale
 		if s.Collection != "" {
@@ -241,9 +255,17 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 			o.Totals.Unanswered)
 	}
 	if o.Totals.Drafts > 0 {
-		fmt.Fprintf(w, "\n  %d block(s) served from stored drafts: the project store already holds a translation "+
+		fmt.Fprintf(w, "\n  %d block(s) served from stored AI translations: the project store already holds a translation "+
 			"of their current source, made under the configuration and governing context this run would use, "+
 			"so the pass reuses it and calls no provider for them.\n", o.Totals.Drafts)
+	}
+	if n := o.Totals.OlderPrompt; n > 0 {
+		if o.Redraft == string(tool.OlderPromptRedraft) {
+			fmt.Fprintf(w, "\n  %d AI translation(s) made with an older prompt are translated again (--redraft=redraft, priced above).\n", n)
+		} else {
+			fmt.Fprintf(w, "\n  %d AI translation(s) made with an older prompt are kept and served (counted above). "+
+				"Translating them again costs ≈%s tokens: run with --redraft=redraft.\n", n, compactTokens(o.Totals.OlderPromptTokens))
+		}
 	}
 	if o.Totals.UnreadTargets > 0 {
 		fmt.Fprintf(w, "\n  %d produced block(s) are not priced: the project store has not read their committed "+
@@ -927,9 +949,15 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// current configuration and context (#2356). That is the reuse
 			// question put to a producer built as the run builds one, so what it
 			// says yes to costs nothing here, and nothing at run time.
-			reused, rerr := reuse.reuses(ctx, u, b)
+			reused, older, rerr := reuse.reuses(ctx, u, b)
 			if rerr != nil {
 				return UpPlanOutput{}, rerr
+			}
+			if older {
+				s.OlderPrompt++
+				if fl.CallsProvider {
+					s.OlderPromptTokens += EstimateTokens(b.SourceText())
+				}
 			}
 			if reused {
 				s.Drafts++
@@ -945,7 +973,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		}
 	}
 
-	out := UpPlanOutput{Flow: fl.Label, FlowDrafts: fl.Drafts,
+	out := UpPlanOutput{Flow: fl.Label, FlowDrafts: fl.Drafts, Redraft: string(a.olderPrompt),
 		FlowCallsProvider: fl.CallsProvider, Note: upPlanNote}
 	for _, s := range scopes {
 		// Unread targets are totalled from every scope, priced or not: a scope
@@ -961,6 +989,8 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		out.Totals.Unanswered += s.Unanswered
 		out.Totals.MemoryExact += s.MemoryExact
 		out.Totals.Drafts += s.Drafts
+		out.Totals.OlderPrompt += s.OlderPrompt
+		out.Totals.OlderPromptTokens += s.OlderPromptTokens
 		out.Totals.AIRemaining += s.AIRemaining
 		out.Totals.OutOfReach += s.OutOfReach
 		out.Totals.TokenEstimate += s.TokenEstimate

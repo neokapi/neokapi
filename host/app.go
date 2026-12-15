@@ -233,6 +233,10 @@ type App struct {
 	// have drafted again (host/redraft.go), handed to the chain's drafting
 	// step with the review feedback; empty for an ordinary run.
 	flowRedraft string
+	// olderPrompt is what the run's AI translate steps do with a stored AI
+	// translation made with an older prompt contract (host/olderprompt.go).
+	// Empty keeps it.
+	olderPrompt tool.OlderPrompt
 	// reviewFeedbackMTNoted is set once a run has said that machine
 	// translation is sent no review feedback.
 	reviewFeedbackMTNoted bool

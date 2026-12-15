@@ -133,9 +133,15 @@ const TranslateContract = 1
 //
 // The source text is excluded, it varies per block and is fingerprinted by the
 // block's own content key.
-func (t Translate) Fingerprint() string {
+func (t Translate) Fingerprint() string { return t.FingerprintAt(TranslateContract) }
+
+// FingerprintAt is Fingerprint under the given prompt contract: the key a
+// translation made with these inputs under that contract carries. The
+// translate tool computes it for the contracts before TranslateContract, to
+// recognise a translation made with an older prompt.
+func (t Translate) FingerprintAt(contract int) string {
 	var b strings.Builder
-	partjoin.WriteNUL(&b, "translate", strconv.Itoa(TranslateContract),
+	partjoin.WriteNUL(&b, "translate", strconv.Itoa(contract),
 		string(t.SourceLocale), string(t.TargetLocale),
 		strings.TrimSpace(t.Instruction), strings.TrimSpace(t.VoiceGuide))
 	for _, k := range slices.Sorted(maps.Keys(t.PreferredTerms)) {

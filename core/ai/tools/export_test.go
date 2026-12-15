@@ -53,3 +53,11 @@ func ToolProvider(t any) aiprovider.LLMProvider {
 func ExportConfigFingerprints(t *AITranslateTool) (contract, rendered string) {
 	return t.configFP, t.renderedFP
 }
+
+// RaisePromptContract makes new tools translate under prompt contract n, as a
+// later release would, until the test ends.
+func RaisePromptContract(t interface{ Cleanup(func()) }, n int) {
+	was := promptContract
+	promptContract = n
+	t.Cleanup(func() { promptContract = was })
+}

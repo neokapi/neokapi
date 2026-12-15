@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T09:30:43Z",
+  "generatedAt": "2026-12-15T21:44:46Z",
   "commands": [
     {
       "id": "add",
@@ -10534,6 +10534,11 @@
           "usage": "fill only the targets the content memory answers exactly, in one pass, with no provider calls",
           "default": "false",
           "type": "bool"
+        },
+        {
+          "name": "redraft",
+          "usage": "what to do with stored AI translations made with an older prompt: keep (serve them) or redraft (translate them again); unset asks at a terminal and keeps elsewhere",
+          "type": "string"
         },
         {
           "name": "server",

@@ -25,3 +25,31 @@ type StoredTargetReuser interface {
 	// side and the producer's own configuration, and calls no provider.
 	ReusesStoredTarget(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay) bool
 }
+
+// OlderPrompt is what a drafting step does with a stored AI translation made
+// with an older prompt contract: one that answers the block under the
+// configuration and governing context in force, made when the prompt asked
+// the model for something else.
+type OlderPrompt string
+
+const (
+	// OlderPromptKeep serves it, and stamps it with the current contract so
+	// the question comes up once per contract. A step handed no policy keeps.
+	OlderPromptKeep OlderPrompt = "keep"
+	// OlderPromptRedraft translates the block again.
+	OlderPromptRedraft OlderPrompt = "redraft"
+)
+
+// OlderPromptKey is the step-config key a host hands a drafting step its
+// OlderPrompt under. The value is typed, so a recipe cannot set it.
+const OlderPromptKey = "older_prompt"
+
+// OlderPromptReuser is a producer that can say, for one block, whether its
+// stored target was made with an older prompt contract and would serve if it
+// were kept. The plan asks it, to report what translating them again costs.
+type OlderPromptReuser interface {
+	// OlderPromptContract returns the prompt contract the stored target was
+	// made under, when that contract is older than the producer's and the
+	// target would serve under OlderPromptKeep.
+	OlderPromptContract(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay) (contract int, ok bool)
+}

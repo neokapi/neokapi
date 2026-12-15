@@ -74,20 +74,25 @@ func (a *App) newPlanReuse(ctx context.Context, basis upPlanBasis, proj *project
 // target for b rather than call a provider. An absent overlay, one no producer
 // stands behind, or a chain that could not be built all read as no; a store
 // that cannot be read is an error, as it is for every other reader.
-func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block) (bool, error) {
+//
+// older reports that the stored target is an AI translation made with an older
+// prompt contract that a producer would serve if it were kept, whatever the
+// run's policy for those is (tool.OlderPromptReuser).
+func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block) (reused, older bool, err error) {
 	if p == nil {
-		return false, nil
+		return false, false, nil
 	}
 	stored, ok, err := p.storedTarget(ctx, u, b)
 	if err != nil || !ok {
-		return false, err
+		return false, false, err
 	}
 	for _, r := range p.producersFor(u) {
-		if r.ReusesStoredTarget(ctx, b, stored) {
-			return true, nil
+		if o, ok := r.(tool.OlderPromptReuser); ok && !older {
+			_, older = o.OlderPromptContract(ctx, b, stored)
 		}
+		reused = reused || r.ReusesStoredTarget(ctx, b, stored)
 	}
-	return false, nil
+	return reused, older, nil
 }
 
 // storedTarget reads the overlay the store holds for one block of a unit, as

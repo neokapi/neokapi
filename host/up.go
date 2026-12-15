@@ -62,15 +62,15 @@ func formatPlanLine(plan UpPlanOutput) string {
 	if t.Unanswered > 0 {
 		work = append(work, fmt.Sprintf("drafting %d block(s) the content memory does not answer", t.Unanswered))
 	}
-	// Stored drafts are named the way the run's own per-locale line names them,
-	// and only when there are any: a run that serves nothing from the store
-	// reads as it always has.
+	// Stored AI translations are named the way the run's own per-locale line
+	// names them, and only when there are any: a run that serves nothing from
+	// the store reads as it always has.
 	drafts := ""
 	if t.Drafts > 0 {
-		drafts = fmt.Sprintf(" · %d drafts", t.Drafts)
+		drafts = fmt.Sprintf(" · %d stored", t.Drafts)
 	}
-	line := fmt.Sprintf("plan: %s · %d recycled%s · %d AI · ≈%s tokens",
-		strings.Join(work, " · "), t.MemoryExact, drafts, t.AIRemaining, compactTokens(t.TokenEstimate))
+	line := fmt.Sprintf("plan: %s · %d recycled%s · %d AI · ≈%s tokens%s",
+		strings.Join(work, " · "), t.MemoryExact, drafts, t.AIRemaining, compactTokens(t.TokenEstimate), olderPromptNote(plan))
 	if plan.Provider != "" {
 		if plan.Subscription {
 			line += fmt.Sprintf(" · %s (your subscription)", plan.Provider)
@@ -104,6 +104,7 @@ func AddUpFlags(cmd Command) {
 	cmd.Flags().Bool("recycle-only", false, "fill only the targets the content memory answers exactly, in one pass, with no provider calls")
 	cmd.Flags().Bool("materialize", false, "after the loop, write target-language files from the project store for every shippable locale (forces defaults.materialize: on-converge)")
 	cmd.Flags().Bool("pre-review", false, "after the run, have the AI review tool score each translation awaiting review; a score is advisory and never approves a block")
+	cmd.Flags().String(redraftFlag, "", "what to do with stored AI translations made with an older prompt: keep (serve them) or redraft (translate them again); unset asks at a terminal and keeps elsewhere")
 	cmd.Flags().Bool("plan", false, "dry run: report pending work, content-memory leverage, and a token estimate per (collection, locale), with no provider calls and no writes")
 	cmd.Flags().Bool("json", false, "output the structured result as JSON")
 }
@@ -161,6 +162,12 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	// Rows keyed by a locale spelling the lookups no longer ask for would read
 	// as leverage the project lacks; say so before the plan prices the work.
 	a.WarnStoreLocaleDrift(cmd, projectPath)
+
+	olderPrompt, decided, err := olderPromptFlag(cmd)
+	if err != nil {
+		return err
+	}
+	a.olderPrompt = olderPrompt
 
 	preReview := BoolFlag(cmd, "pre-review")
 	if BoolFlag(cmd, "plan") {
@@ -264,6 +271,12 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 		if plan, perr := a.computeProjectPlan(cmd.Context(), proj, projectPath, planRun{cmd: cmd, noChecks: BoolFlag(cmd, "no-checks")}); perr != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: up: cannot show the plan preamble: %v (the run continues)\n", perr)
 		} else {
+			if !decided {
+				if err := a.decideOlderPrompt(cmd, plan); err != nil {
+					return err
+				}
+				plan = planUnder(plan, a.olderPrompt)
+			}
 			fmt.Fprintln(cmd.ErrOrStderr(), formatPlanLine(plan))
 		}
 		renderer := NewConvergeRenderer(cmd.ErrOrStderr(), isatty.IsTerminal(os.Stderr.Fd()))
