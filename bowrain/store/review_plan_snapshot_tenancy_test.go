@@ -36,7 +36,7 @@ func TestMarkReviewPlanSnapshotsChanged_MatchesWorkspacesByID(t *testing.T) {
 		claim, ok, err := cs.ClaimReviewPlanSnapshot(ctx, projectID, "main", wsID, slug, time.Minute)
 		require.NoError(t, err)
 		require.True(t, ok)
-		require.NoError(t, cs.CompleteReviewPlanSnapshot(ctx, claim, []byte("{}"), time.Now()))
+		require.NoError(t, cs.CompleteReviewPlanSnapshot(ctx, claim, []byte("{}"), time.Now(), 0))
 	}
 	settle("p-a", "ws-a", "ws-b")
 	settle("p-b", "ws-b", "bee")

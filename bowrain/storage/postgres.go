@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 )
@@ -63,6 +66,7 @@ func OpenPostgresWithPool(connStr string, afterConnect AfterConnectFunc) (*PgDB,
 	if afterConnect != nil {
 		poolConfig.AfterConnect = afterConnect
 	}
+	CancelQueriesOnContextEnd(poolConfig)
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), poolConfig)
 	if err != nil {
@@ -78,6 +82,28 @@ func OpenPostgresWithPool(connStr string, afterConnect AfterConnectFunc) (*PgDB,
 	}
 
 	return db, nil
+}
+
+// cancelDeadlineDelay is how long a connection whose context ended waits for
+// the server to answer the cancel request before the connection is closed.
+const cancelDeadlineDelay = 3 * time.Second
+
+// CancelQueriesOnContextEnd makes a query whose context ends stop on the
+// server too. pgx's default handler only sets a deadline on the socket: the
+// client gives up and closes the connection, and PostgreSQL keeps running
+// the query until it tries to send a result. A cancelled request then leaves
+// its query holding a CPU for as long as the query takes. This handler sends
+// PostgreSQL a cancel request at once and closes the connection only when
+// the server has not answered within cancelDeadlineDelay.
+//
+// A connection whose query was cancelled stays usable: the server ends the
+// query with an error, and pgx reads the connection back to idle before the
+// pool hands it out again. A connection the deadline closed is discarded by
+// the pool.
+func CancelQueriesOnContextEnd(cfg *pgxpool.Config) {
+	cfg.ConnConfig.BuildContextWatcherHandler = func(c *pgconn.PgConn) ctxwatch.Handler {
+		return &pgconn.CancelRequestContextWatcherHandler{Conn: c, DeadlineDelay: cancelDeadlineDelay}
+	}
 }
 
 // ConfigureSQLOverPool sets the SQL connection limit to the pgx pool size.

@@ -107,14 +107,17 @@ func (s *PostgresStore) ClaimDueReviewPlanSnapshots(ctx context.Context, quiet, 
 }
 
 // CompleteReviewPlanSnapshot implements platstore.ReviewPlanSnapshotStore.
-func (s *PostgresStore) CompleteReviewPlanSnapshot(ctx context.Context, claim platstore.ReviewPlanSnapshotClaim, data []byte, computedAt time.Time) error {
+// The pause holds lease_until without a token: no claim takes the row until
+// it passes, and no compute can complete against it.
+func (s *PostgresStore) CompleteReviewPlanSnapshot(ctx context.Context, claim platstore.ReviewPlanSnapshotClaim, data []byte, computedAt time.Time, pause time.Duration) error {
 	if _, err := s.db.ExecContext(ctx, `
 		UPDATE review_plan_snapshots
 		   SET data = $4::jsonb, computed_at = $6, computed_seq = $5,
-		       lease_until = NULL, lease_token = '',
+		       lease_until = CASE WHEN $7::float8 > 0 THEN NOW() + make_interval(secs => $7::float8) END,
+		       lease_token = '',
 		       first_dirty_at = CASE WHEN dirty_seq > $5 THEN claimed_at END
 		 WHERE project_id = $1 AND stream = $2 AND lease_token = $3`,
-		claim.ProjectID, claim.Stream, claim.Token, string(data), claim.Seq, computedAt.UTC()); err != nil {
+		claim.ProjectID, claim.Stream, claim.Token, string(data), claim.Seq, computedAt.UTC(), pause.Seconds()); err != nil {
 		return fmt.Errorf("store the review plan snapshot of %s: %w", claim.ProjectID, err)
 	}
 	return nil
