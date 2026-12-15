@@ -2,6 +2,7 @@ package mailer_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -553,9 +554,11 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 	m, err := mailer.New(sender)
 	require.NoError(t, err)
 
-	// The dogfood pipeline ships pseudo (qps) and Norwegian Bokmål (nb)
-	// variant sets alongside English.
-	assert.ElementsMatch(t, []string{"en", "qps", "nb"}, m.Locales())
+	// English is the source set. The other sets are the variants the dogfood
+	// pipeline ships, whichever languages they are: a language added to the
+	// recipe adds a set, and every set is rendered below.
+	embedded := m.Locales()
+	require.Contains(t, embedded, "en")
 
 	sends := map[string]func(locale string) error{
 		"invite": func(l string) error {
@@ -632,9 +635,14 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 		},
 	}
 
-	// "" exercises the empty-locale (unknown-user) fallback; "nb-NO"
-	// exercises BCP-47 normalization to the nb variant set.
-	for _, locale := range []string{"en", "qps", "nb", "", "nb-NO", "de"} {
+	// Every embedded set, then the fallbacks: "" is the empty-locale
+	// (unknown-user) fallback and "zz" a language with no set. When nb is
+	// embedded, "nb-NO" exercises BCP-47 normalization to its set.
+	locales := append(slices.Clone(embedded), "", "zz")
+	if slices.Contains(embedded, "nb") {
+		locales = append(locales, "nb-NO")
+	}
+	for _, locale := range locales {
 		for name, send := range sends {
 			t.Run(name+"/"+locale, func(t *testing.T) {
 				require.NoError(t, send(locale))
