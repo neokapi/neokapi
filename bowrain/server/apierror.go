@@ -1,12 +1,14 @@
 package server
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/apierror"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 )
 
@@ -47,6 +49,25 @@ func serverErr(c *echo.Context, err error) error {
 	}
 	if resp, ok := unavailableErr(c, err); ok {
 		return resp
+	}
+	return err
+}
+
+// projectErr answers a 404 when err says the project the request names does
+// not exist, and serverErr otherwise. A request for a deleted project, or for
+// an id that never named one, is the caller's mistake and not a failure.
+func projectErr(c *echo.Context, err error) error {
+	if errors.Is(err, errNoProject) || errors.Is(err, platstore.ErrNoContextProject) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	}
+	return serverErr(c, err)
+}
+
+// noSuchProject turns a project read's sql.ErrNoRows into errNoProject, so a
+// caller can tell a missing project from a failed read.
+func noSuchProject(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return errNoProject
 	}
 	return err
 }

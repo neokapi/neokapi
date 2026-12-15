@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -10,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -179,4 +183,61 @@ func TestActivity_ShipGatesAnnounceOncePerSummary(t *testing.T) {
 	assert.False(t, announcesShipGates(ev(platev.EventLanguageFellBehind, none)), "language.passed_check announced")
 	assert.True(t, announcesShipGates(ev(platev.EventLanguageFellBehind, map[string]string{"converged_count": "0", "also_passed": "false"})))
 	assert.False(t, announcesShipGates(ev(platev.EventWorkDrafted, nil)))
+}
+
+// deletedProject answers for one project as a store does once the project
+// is deleted, and reads every other project from the store.
+type deletedProject struct {
+	platstore.ContentStore
+	id string
+}
+
+func (d deletedProject) GetProject(ctx context.Context, id string) (*platstore.Project, error) {
+	if id == d.id {
+		return nil, fmt.Errorf("scan project: %w", sql.ErrNoRows)
+	}
+	return d.ContentStore.GetProject(ctx, id)
+}
+
+// A project deleted after its stream's activity was listed is not
+// summarized: no event names it, its records are dropped, and nothing is
+// logged, because a deleted project is not a failure. Another project's
+// activity in the same pass is summarized as usual.
+func TestActivity_ADeletedProjectIsNotSummarized(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	h.s.convergence.Close(ctx) // summarized by hand below
+	o := h.s.convergence
+	o.activityQuiet = 0
+	got := collectActivity(t, h.s.EventBus)
+	gone, kept := h.project("gone"), h.project("kept")
+	for _, p := range []string{gone, kept} {
+		require.NoError(t, h.runs.RecordActivity(ctx, p, "main", bstore.StreamActivity{
+			At: time.Now().Add(-time.Minute), Views: 1, State: bstore.ConvergenceRunConverged,
+			Drafted: map[string][]string{"fr": {"a.json"}}, DraftedCount: 1,
+			Converged: []string{"a.json"}, ConvergedCount: 1, Deliver: true,
+		}))
+	}
+	o.server.ContentStore = deletedProject{ContentStore: o.server.ContentStore, id: gone}
+
+	logs := &leftOutLogRecorder{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(logs))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	o.summarizeActivity(ctx)
+
+	sum := got.awaitSummary(t, 1)
+	assert.Equal(t, kept, sum.ProjectID)
+	for _, typ := range activityEventTypes {
+		for _, ev := range got.of(typ) {
+			assert.NotEqual(t, gone, ev.ProjectID, "%s names the deleted project", typ)
+		}
+	}
+	assert.Zero(t, h.activityRows(gone), "the deleted project's records are dropped")
+	logs.mu.Lock()
+	defer logs.mu.Unlock()
+	for _, r := range logs.records {
+		assert.Less(t, r.Level, slog.LevelWarn, "logged %q", r.Message)
+	}
 }

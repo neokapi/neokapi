@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -13,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/id"
@@ -177,6 +180,16 @@ func (o *convergenceOrchestrator) summarizeActivity(ctx context.Context) {
 		if len(records) == 0 {
 			continue
 		}
+		// A project deleted after its activity was listed has nothing to
+		// report to: its feed and its workspace went with it. The records
+		// taken above are dropped with it, and no event names it.
+		proj, err := o.summaryProject(ctx, c.ProjectID)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "convergence: reading a project's languages failed", "project", c.ProjectID, "error", err)
+		}
 		sum := bstore.MergeActivity(records)
 		ended := endedQuiet
 		if !c.Quiet {
@@ -191,24 +204,34 @@ func (o *convergenceOrchestrator) summarizeActivity(ctx context.Context) {
 				sum.Deliver = false
 			}
 		}
-		o.publishActivity(ctx, c.ProjectID, c.Stream, ended, sum, now)
+		o.publishActivity(ctx, proj, c.ProjectID, c.Stream, ended, sum, now)
 	}
+}
+
+// summaryProject reads the project a summary is for. It answers
+// sql.ErrNoRows, as the stores do, for a project that no longer exists.
+func (o *convergenceOrchestrator) summaryProject(ctx context.Context, projectID string) (*platstore.Project, error) {
+	cs := o.server.ContentStore
+	if cs == nil {
+		return nil, nil
+	}
+	proj, err := cs.GetProject(ctx, projectID)
+	if err == nil && proj == nil {
+		return nil, sql.ErrNoRows
+	}
+	return proj, err
 }
 
 // languageStates returns each target language's state on the stream now,
 // and the languages that passed and fell behind since the stream last went
-// quiet, sorted. The states are recorded for the next comparison.
-func (o *convergenceOrchestrator) languageStates(ctx context.Context, projectID, stream string) (passed, behind, newlyPassed, fellBehind []string) {
+// quiet, sorted. The states are recorded for the next comparison. proj is
+// the project the stream belongs to; with none, no language is compared.
+func (o *convergenceOrchestrator) languageStates(ctx context.Context, proj *platstore.Project, stream string) (passed, behind, newlyPassed, fellBehind []string) {
 	runs := o.server.ConvergenceRunStore
-	cs := o.server.ContentStore
-	if runs == nil || cs == nil {
+	if runs == nil || proj == nil {
 		return nil, nil, nil, nil
 	}
-	proj, err := cs.GetProject(ctx, projectID)
-	if err != nil || proj == nil {
-		slog.WarnContext(ctx, "convergence: reading a project's languages failed", "project", projectID, "error", err)
-		return nil, nil, nil, nil
-	}
+	projectID := proj.ID
 	owed, all, err := runs.LanguagesOwed(ctx, projectID, stream)
 	if err != nil {
 		slog.WarnContext(ctx, "convergence: reading the languages owed failed", "project", projectID, "stream", stream, "error", err)
@@ -248,14 +271,16 @@ func (o *convergenceOrchestrator) languageStates(ctx context.Context, projectID,
 }
 
 // publishActivity publishes a stream's summarized activity: one event of
-// each kind with something to report, then the summary.
-func (o *convergenceOrchestrator) publishActivity(ctx context.Context, projectID, stream, ended string, sum bstore.StreamActivity, now time.Time) {
+// each kind with something to report, then the summary. proj is the project
+// read for the summary, nil when it could not be read; its languages are
+// then not compared and the events name no workspace.
+func (o *convergenceOrchestrator) publishActivity(ctx context.Context, proj *platstore.Project, projectID, stream, ended string, sum bstore.StreamActivity, now time.Time) {
 	stream = runStream(stream)
 	var passed, behind, newlyPassed, fellBehind []string
 	// Language states are compared only when the stream is quiet: a busy
 	// stream's languages owe the work in flight.
 	if ended == endedQuiet {
-		passed, behind, newlyPassed, fellBehind = o.languageStates(ctx, projectID, stream)
+		passed, behind, newlyPassed, fellBehind = o.languageStates(ctx, proj, stream)
 	}
 	// The summary's outcome is the stream's state now, worded as a run
 	// outcome; the last view's stays when the state cannot be read.
@@ -266,7 +291,10 @@ func (o *convergenceOrchestrator) publishActivity(ctx context.Context, projectID
 	if bus == nil {
 		return
 	}
-	wsID := o.projectWorkspaceID(ctx, projectID)
+	var wsID string
+	if proj != nil {
+		wsID = proj.WorkspaceID
+	}
 	slug := o.workspaceSlugFor(ctx, wsID)
 	publish := func(t platev.EventType, data map[string]string) {
 		base := map[string]string{
