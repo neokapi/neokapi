@@ -122,6 +122,37 @@ func TestConvergeOnPush_NewLocaleTriggersRun(t *testing.T) {
 	}, 15*time.Second, 25*time.Millisecond, "a locale addition must start (and finish) a run")
 }
 
+// TestConvergeOnPush_AddedTargetLanguageMarksWork proves the recipe.changed
+// route through the same group subscription: a target language added through
+// the project update marks every item in it, even on a manual project.
+func TestConvergeOnPush_AddedTargetLanguageMarksWork(t *testing.T) {
+	s, runStore := newOnPushHarness(t)
+	ctx := context.Background()
+	require.NoError(t, s.ContentStore.CreateProject(ctx, &platstore.Project{
+		ID: "proj-manual", Name: "proj-manual", ConvergePolicy: platstore.ConvergePolicyManual,
+	}))
+
+	s.EventBus.Publish(platev.Event{
+		ID: "recipe-1", Type: platev.EventRecipeChanged, ProjectID: "proj-manual",
+		Data: platev.RecipeChange{
+			Source:  "project",
+			Targets: &platev.TargetsChange{Before: []string{"nb"}, After: []string{"qpa"}},
+		}.Data(),
+	})
+
+	require.Eventually(t, func() bool {
+		owed, _, err := runStore.LanguagesOwed(ctx, "proj-manual", "main")
+		return err == nil && owed["qpa"]
+	}, 15*time.Second, 25*time.Millisecond, "the added language is marked on main")
+	owed, all, err := runStore.LanguagesOwed(ctx, "proj-manual", "main")
+	require.NoError(t, err)
+	assert.False(t, all)
+	assert.False(t, owed["nb"], "a removed language is not marked")
+	runs, err := runStore.ListRuns(ctx, "proj-manual", 10)
+	require.NoError(t, err)
+	assert.Empty(t, runs, "a manual project starts no run")
+}
+
 // convergingFuncs models a project that converges: each pending locale is fully
 // produced in a single pass.
 func convergingFuncs(locales []string, total int) convergence.LoopFuncs {

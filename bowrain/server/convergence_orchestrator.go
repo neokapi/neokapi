@@ -252,12 +252,10 @@ func (s *Server) subscribeConvergeOnPush() {
 			// A completed push starts a run for on-push projects.
 			return s.startOnPushRun(ev, "push")
 		case platev.EventProjectUpdated:
-			// Adding a target locale is also new work the on-push policy should
-			// absorb: the old auto-translate-new-locale automation was removed,
-			// so without this a new locale would translate nothing (F10).
-			// handlers_project publishes EventProjectUpdated with new_locales
-			// set; a run re-derives coverage and produces the new locale like
-			// any other pending one.
+			// A project.updated event that names new_locales starts a run
+			// for an on-push project. No handler publishes new_locales:
+			// a target language added through the API or a recipe arrives
+			// as recipe.changed (markAddedLanguages).
 			if ev.Data["new_locales"] == "" {
 				return nil // only a locale addition warrants a run
 			}
@@ -266,6 +264,17 @@ func (s *Server) subscribeConvergeOnPush() {
 			// A terms change marks the items it reaches for a recheck
 			// (convergence_context.go).
 			return s.markTermsReach(ev)
+		case platev.EventRecipeChanged:
+			// A target language added marks its work on every stream
+			// (convergence_marks.go); a changed voice binding or term
+			// rules also mark a recheck.
+			if err := s.markAddedLanguages(ev); err != nil {
+				return err
+			}
+			if changesVoice(ev) {
+				return s.markVoiceReach(ev)
+			}
+			return nil
 		case platev.EventSourceReviewCompleted, platev.EventSourceApprovalAccepted:
 			// Settled source releases the work held on it
 			// (convergence_holds.go).
