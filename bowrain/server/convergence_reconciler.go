@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"time"
 
-	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
@@ -199,7 +198,7 @@ func (o *convergenceOrchestrator) viewToWork(ctx context.Context, key streamKey)
 		if err != nil {
 			return nil, err
 		}
-		if platstore.NormalizeConvergePolicy(proj.ConvergePolicy) != platstore.ConvergePolicyOnPush {
+		if !o.server.convergesOnPush(ctx, proj, key.stream) {
 			return nil, nil
 		}
 	}

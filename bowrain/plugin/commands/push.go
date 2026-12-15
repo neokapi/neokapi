@@ -8,15 +8,18 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
 )
 
 var (
-	pushForce  bool
-	pushDryRun bool
-	pushStream string
+	pushForce   bool
+	pushDryRun  bool
+	pushStream  string
+	pushPreview bool
+	pushPR      int
 )
 
 var pushCmd = &cobra.Command{
@@ -45,7 +48,13 @@ each part.
 Collections are created on first push, unchanged content is a no-op, and a
 changed voice lands as a new version with server-side edits archived rather
 than overwritten. A collection the recipe no longer names is reported, never
-deleted.`,
+deleted.
+
+--preview pushes the content alone into a pull request's overlay stream over
+main, named pr/<n>: no structure, terminology, context or decisions travel
+with it. The server recycles translations from content memory and checks
+them, and drafts nothing with AI. --pr names the pull request; in a pull
+request's CI job it is read from the job.`,
 	RunE: runPush,
 }
 
@@ -59,11 +68,17 @@ func runPush(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer conn.Close()
+	pr := pushPR
+	if pushPreview && pr == 0 {
+		pr = overlay.DetectPullRequest()
+	}
 	_, err = PushProject(cmd, proj, conn, transfer.PushOptions{
-		Paths:  args,
-		Force:  pushForce,
-		DryRun: pushDryRun,
-		Stream: pushStream,
+		Paths:       args,
+		Force:       pushForce,
+		DryRun:      pushDryRun,
+		Stream:      pushStream,
+		Preview:     pushPreview,
+		PullRequest: pr,
 	})
 	return err
 }
@@ -152,7 +167,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 	}
 	out.PartsPending = pr.PartsPending && !pr.DryRun
 	out.CollectionsDeclared = pr.CollectionsDeclared
-	applyLoopStatus(&out, proj, conn.Stream())
+	applyLoopStatus(&out, proj, conn.Stream(), opts.Preview)
 
 	report := &PushReport{PushOutput: out, PushID: pr.PushID, ChunkCount: pr.ChunkCount}
 	if err := output.Print(cmd, out); err != nil {
@@ -178,12 +193,15 @@ type PushReport struct {
 // and the project's web destinations. URLs derive from the compound project URL
 // the way changesetURL does; they need a workspace slug, since the web surfaces
 // live under /<workspace>/. Review work lands on the workspace tasks queue.
-func applyLoopStatus(out *output.PushOutput, proj *project.Project, stream string) {
+func applyLoopStatus(out *output.PushOutput, proj *project.Project, stream string, preview bool) {
 	if proj.Recipe == nil || proj.Recipe.Server == nil || proj.Recipe.Server.URL == "" {
 		return
 	}
 	server := proj.Recipe.Server
 	out.Converge = string(server.ResolvedConverge())
+	if preview {
+		out.Converge = output.ConvergePreview
+	}
 
 	base := strings.TrimRight(server.ServerURL(), "/")
 	ws := server.Workspace()
@@ -203,5 +221,7 @@ func init() {
 	pushCmd.Flags().BoolVar(&pushForce, "force", false, "Re-upload everything, even unchanged blocks")
 	pushCmd.Flags().BoolVar(&pushDryRun, "dry-run", false, "Show what would be uploaded without sending")
 	pushCmd.Flags().StringVar(&pushStream, "stream", "", "Target stream (default: auto-detect from git/CI)")
+	pushCmd.Flags().BoolVar(&pushPreview, "preview", false, "Push the content only, into the pull request's overlay over main, which no AI drafts")
+	pushCmd.Flags().IntVar(&pushPR, "pr", 0, "Pull request a --preview is for (default: the pull request of the CI job)")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pushCmd) })
 }

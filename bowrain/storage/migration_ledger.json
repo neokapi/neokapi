@@ -404,6 +404,11 @@
       "identity": "1f11647890b1b59e5258b835760026cb",
       "names": ["convergence stream covered languages"]
     },
+    "66": {
+      "description": "stream kinds",
+      "identity": "500d68c2b49d25cc64b43ff30e9b0851",
+      "names": ["stream kinds"]
+    },
     "7": {
       "description": "source-first convergence: blocked-on-source count on a run",
       "identity": "d591829db0dfbd06f9719a945518418e",
@@ -767,6 +772,11 @@
       "description": "convergence stream covered languages",
       "identity": "eb76de5d070e4bfb0468a271acce9520",
       "names": ["convergence stream covered languages"]
+    },
+    "94": {
+      "description": "stream kinds",
+      "identity": "3dd65810bdba3a2c0c81ee3e36a808e2",
+      "names": ["stream kinds"]
     }
   },
   "tb_schema_migrations": {

@@ -260,6 +260,13 @@ type pushCommitHead struct {
 	ContextOperations int               `json:"context_operations"`
 	ContextFresh      []string          `json:"context_fresh"`
 	ContextEvent      map[string]string `json:"context_event"`
+
+	// Preview makes the push a preview (#4487): content only, into an
+	// overlay stream over main that no AI provider drafts (push_preview.go).
+	Preview bool `json:"preview,omitempty"`
+	// PullRequest is the number of the pull request a preview is for. Its
+	// overlay is the stream named after it ("pr/<n>").
+	PullRequest int `json:"pull_request,omitempty"`
 }
 
 // HandleSyncPushCommit finalizes a push by validating the manifest and enqueuing the worker job.
@@ -318,6 +325,12 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 				}
 			}
 		}
+	}
+
+	// A stream keeps its kind: a preview lands only in an overlay, and an
+	// overlay takes nothing else.
+	if status, msg := s.pushStreamRefusal(c.Request().Context(), &manifest, parts); status != 0 {
+		return apiErr(c, status, msg)
 	}
 
 	// The compare-and-swap, before anything is stored or queued.

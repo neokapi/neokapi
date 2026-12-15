@@ -73,6 +73,14 @@ type syncPushManifest struct {
 	// scopes deletion: a property key outside this set was written by someone
 	// this push knows nothing about, and survives it. See keepDeclaredProperties.
 	BlockPropertyKeys []string `json:"block_property_keys"`
+	// Preview makes the push a preview (#4487): the content only, into an
+	// overlay stream over main. The worker creates the overlay on the first
+	// one, and the push publishes EventPreviewPushed, which nothing that
+	// drafts with AI hears.
+	Preview bool `json:"preview,omitempty"`
+	// PullRequest is the number of the pull request a preview is for, whose
+	// overlay is the stream named after it ("pr/<n>").
+	PullRequest int `json:"pull_request,omitempty"`
 	// Scope is the set of paths this push is authoritative over: the recipe's
 	// globs (with its exclusions negated), or the resolved paths of a scoped
 	// push. Within it the declared tree is exactly what the project holds;
@@ -202,12 +210,27 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// "unreachable"), so a create that loses that race is not an error. One
 	// that fails for any other reason leaves the chunks below writing into a
 	// stream that does not exist, which is worth a line in the log.
-	if bs, canBranch := deps.ContentStore.(store.StreamBranchStore); canBranch && stream != "main" {
-		if _, err := deps.ContentStore.GetStream(ctx, projectID, stream); err != nil {
+	//
+	// A preview creates an overlay, and a stream keeps the kind it was made
+	// with. The commit handler refused a mismatch already; this refuses the
+	// one a push committed beside it could have made since.
+	bs, canBranch := deps.ContentStore.(store.StreamBranchStore)
+	if manifest.Preview && (!canBranch || stream == "main") {
+		markJobFailed(ctx, deps, job.ID, "a preview push needs an overlay stream, which this server cannot make here")
+		return fmt.Errorf("preview push to %q: no overlay stream", stream)
+	}
+	if canBranch && stream != "main" {
+		existing, err := deps.ContentStore.GetStream(ctx, projectID, stream)
+		if err != nil {
+			var kind store.StreamKind
+			if manifest.Preview {
+				kind = store.StreamKindOverlay
+			}
 			baseCursor, _ := deps.ContentStore.LatestCursor(ctx, projectID, "main")
 			if cerr := bs.CreateStream(ctx, &store.Stream{
 				ProjectID:  projectID,
 				Name:       stream,
+				Kind:       kind,
 				Parent:     "main",
 				BaseCursor: baseCursor,
 				Visibility: store.StreamPublic,
@@ -215,6 +238,23 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 				slog.Warn("could not auto-create stream for sync push",
 					"project_id", projectID, "stream", stream, "error", cerr)
 			}
+			if manifest.Preview {
+				// A create that lost a race to a push that is no preview
+				// made a branch stream, which a preview may not write.
+				existing, err = deps.ContentStore.GetStream(ctx, projectID, stream)
+				if err != nil {
+					markJobFailed(ctx, deps, job.ID, "the overlay stream could not be created")
+					return fmt.Errorf("preview push to %q: create overlay: %w", stream, err)
+				}
+			}
+		}
+		if existing != nil && existing.IsOverlay() != manifest.Preview {
+			reason := fmt.Sprintf("stream %q is a branch stream, and a preview push lands only in an overlay", stream)
+			if existing.IsOverlay() {
+				reason = fmt.Sprintf("stream %q is a pull request's overlay, which takes only a preview push", stream)
+			}
+			markJobFailed(ctx, deps, job.ID, reason)
+			return errors.New(reason)
 		}
 	}
 

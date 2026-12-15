@@ -458,9 +458,11 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	cmd.SetOut(&printed)
 	cmd.SetErr(&printed)
 	rep, err := commands.PushProject(cmd, entry.project, conn, transfer.PushOptions{
-		Paths:  req.GetPaths(),
-		Force:  req.GetForce(),
-		DryRun: req.GetDryRun(),
+		Paths:       req.GetPaths(),
+		Force:       req.GetForce(),
+		DryRun:      req.GetDryRun(),
+		Preview:     req.GetPreview(),
+		PullRequest: int(req.GetPullRequest()),
 	})
 
 	// A failure after content landed rides on the response, so the content
@@ -586,6 +588,9 @@ func (d *daemonService) Health(ctx context.Context, req *pb.HealthRequest) (*pb.
 	return &pb.HealthResponse{
 		Version:       pluginVersion,
 		UptimeSeconds: int64(time.Since(d.startedAt).Seconds()),
+		// host/pluginhost.FeaturePushPreview: this daemon acts on
+		// PushRequest.preview.
+		Features: []string{"push.preview"},
 	}, nil
 }
 

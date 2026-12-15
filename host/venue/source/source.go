@@ -136,6 +136,10 @@ type Connector struct {
 	governanceAgreement *host.GovernanceAgreement
 	governanceWritten   bool
 	pushLedger          []apiclient.ContextObjectWire
+	// preview makes the next push a preview into the overlay stream of pull
+	// request pullRequest (SetPreview).
+	preview     bool
+	pullRequest int
 }
 
 // itemBlock associates a block with its source item name.
@@ -666,6 +670,16 @@ func (c *Connector) SetPushContext(p *apiclient.PushContext) {
 	c.pushContext = p
 }
 
+// SetPreview makes the next push a preview for the numbered pull request
+// (#4487): the content only, into its overlay stream over main, which the
+// venue drafts nothing in. Change detection then never trusts the sync cache,
+// which records what reached any stream, and the push leaves the cache as it
+// was. Zero makes pushes ordinary again.
+func (c *Connector) SetPreview(pullRequest int) {
+	c.preview = pullRequest > 0
+	c.pullRequest = pullRequest
+}
+
 // SetPushParts sets the terminology edits and the context ledger objects the
 // next push carries beside its content. The venue applies them in the push's
 // transaction, so a push carrying them commits even when no content changed.
@@ -792,7 +806,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		for _, b := range blocks {
 			key := convergence.BlockKey(b)
 			switch {
-			case opts.Force:
+			case opts.Force, c.preview && held == nil:
 				changed = append(changed, itemBlock{itemName: itemName, block: b})
 			case held != nil:
 				// Content-addressed and global: a block that moved between
@@ -868,6 +882,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		writes = c.unsentWrites(current)
 	}
 	sendWrites := len(writes) > 0
+	if c.preview {
+		decisions, writes, sendRecord, sendWrites = nil, nil, false, false
+	}
 
 	if opts.DryRun {
 		return &venueconn.PushResult{
@@ -929,6 +946,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	if opts.Force {
 		pushOpts = append(pushOpts, apiclient.AllowModelDowngrade())
 	}
+	if c.preview {
+		pushOpts = append(pushOpts, apiclient.AsPreview(c.pullRequest))
+	}
 	resp, err := c.client.Push(ctx, blocksByItem, itemMeta, c.pushContext, decisions, pushOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("push: %w", err)
@@ -970,6 +990,29 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// same thing about the permission half. Keep whichever answer arrived.
 	if governance == nil && resp != nil {
 		governance = resp.Governance
+	}
+
+	// A preview sent content only, to an overlay: the checkout's records and
+	// the sync cache describe what reached the project's own streams, and stay
+	// as they were.
+	if c.preview {
+		c.refs.Consume(c.stream, lastCursor)
+		c.refs.Touch(time.Now())
+		if err := c.saveSyncState(ctx); err != nil {
+			return nil, err
+		}
+		return &venueconn.PushResult{
+			BlocksPushed:   totalStored,
+			BlocksUploaded: blocksUploaded,
+			ChunkCount:     chunkCount,
+			AssetsPushed:   assets.Pushed,
+			AssetsFailed:   assets.Failed,
+			AssetErrors:    assets.Errors,
+			FilesScanned:   len(hashMap),
+			WordCount:      pushWords,
+			PushID:         pushID,
+			Ingest:         ingest,
+		}, nil
 	}
 
 	// The project's record follows the venue: a verdict it did not accept is

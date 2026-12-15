@@ -196,6 +196,11 @@ func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 }
 
 func (d *NotificationDispatcher) mapEventToNotification(ev platev.Event) *bstore.Notification {
+	// A pull request's overlay notifies no one: it is shown on its pull
+	// request only (#4487).
+	if ev.OnOverlay() {
+		return nil
+	}
 	n := &bstore.Notification{
 		ProjectID: ev.ProjectID,
 		ActorID:   ev.Actor,

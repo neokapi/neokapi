@@ -406,9 +406,10 @@ const (
 // from a parent stream at a specific cursor position (copy-on-write).
 type Stream struct {
 	ProjectID   string            `json:"project_id"`
-	Name        string            `json:"name"`        // "main", "v2.0", "feature/new-ui", "pr/142"
-	Parent      string            `json:"parent"`      // parent stream name; empty for "main"
-	BaseCursor  int64             `json:"base_cursor"` // cursor in parent at branch point
+	Name        string            `json:"name"`           // "main", "v2.0", "feature/new-ui", "pr/142"
+	Kind        StreamKind        `json:"kind,omitempty"` // "" for main and branch streams; StreamKindOverlay for a preview push's overlay
+	Parent      string            `json:"parent"`         // parent stream name; empty for "main"
+	BaseCursor  int64             `json:"base_cursor"`    // cursor in parent at branch point
 	Archived    bool              `json:"archived"`
 	Locked      bool              `json:"locked"`                // when true, no further content changes are allowed
 	LockedBy    string            `json:"locked_by,omitempty"`   // user who locked the stream
@@ -420,6 +421,18 @@ type Stream struct {
 	CreatedAt   time.Time         `json:"created_at"`
 	CreatedBy   string            `json:"created_by"`
 }
+
+// StreamKind says what a stream is for. It is set when the stream is created
+// and never changes.
+type StreamKind string
+
+// StreamKindOverlay is a pull request's stream (#4487): it holds what a
+// preview push wrote over main, and nothing in it is drafted by an AI
+// provider. Main and branch streams have the empty kind.
+const StreamKindOverlay StreamKind = "overlay"
+
+// IsOverlay reports whether the stream is an overlay. A nil stream is not.
+func (s *Stream) IsOverlay() bool { return s != nil && s.Kind == StreamKindOverlay }
 
 // ---------------------------------------------------------------------------
 // Stream Tags
