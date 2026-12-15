@@ -2301,6 +2301,9 @@ func (s *Server) registerConvergenceRoutes(g *echo.Group) {
 	g.POST("/:id/convergence/streams/:stream/runs", s.HandleStartConvergenceStreamRun)
 	g.POST("/:id/convergence/streams/:stream/needs-person/try-again", s.HandleTryNeedsPersonAgain)
 	g.POST("/:id/convergence/streams/:stream/recheck", s.HandleRecheckStream)
+	g.GET("/:id/convergence/older-prompt", s.HandleGetOlderPrompt)
+	g.POST("/:id/convergence/older-prompt/keep", s.HandleKeepOlderPrompt)
+	g.POST("/:id/convergence/streams/:stream/older-prompt/retranslate", s.HandleRetranslateOlderPrompt)
 }
 
 // readHeaderTimeout limits the header-read phase to prevent slow clients from

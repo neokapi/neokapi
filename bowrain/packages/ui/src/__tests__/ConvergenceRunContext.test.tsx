@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ConvergenceRunContext } from "../components/ConvergenceRunContext";
+import { ConvergenceRunContext, OlderPromptBanner } from "../components/ConvergenceRunContext";
 import type { ConvergenceRun } from "../types/api";
 
 // ---------------------------------------------------------------------------
@@ -203,5 +203,35 @@ describe("ConvergenceRunContext — recheck", () => {
     render(<ConvergenceRunContext run={parked()} onRecheck={vi.fn()} rechecking />);
 
     expect(screen.getByRole("button", { name: "Recheck" })).toBeDisabled();
+  });
+});
+
+describe("OlderPromptBanner", () => {
+  it("states the count and cost, and offers both decisions to a manager", async () => {
+    const onRetranslate = vi.fn();
+    const onKeep = vi.fn();
+    render(
+      <OlderPromptBanner count={3} credits={1200} onRetranslate={onRetranslate} onKeep={onKeep} />,
+    );
+
+    expect(screen.getByText("3 AI translations made with an older prompt")).toBeInTheDocument();
+    expect(screen.getByText(/about 1,200 credits/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Translate again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(onRetranslate).toHaveBeenCalledTimes(1);
+    expect(onKeep).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no decision to a member who may not manage the project", () => {
+    render(<OlderPromptBanner count={1} credits={10} />);
+
+    expect(screen.getByText("1 AI translation made with an older prompt")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("renders nothing when every AI translation is current", () => {
+    const { container } = render(<OlderPromptBanner count={0} credits={0} onKeep={vi.fn()} />);
+
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -1576,6 +1576,29 @@ export interface RecheckResult {
   run_id?: string;
 }
 
+/**
+ * The project's AI translations made with an older prompt: those a model
+ * wrote that no person has decided yet, with what translating them again
+ * costs and what the project does with them.
+ */
+export interface OlderPrompt {
+  count: number;
+  tokens: number;
+  credits: number;
+  /** The prompt contract the server translates under. */
+  contract: number;
+  /** The project's redraft_on_contract_change: "never", "ask" or "always". */
+  policy: "never" | "ask" | "always";
+  /** Runs draft them again: the policy is always, or a person asked to. */
+  retranslating: boolean;
+}
+
+/** What keeping, or translating again, the AI translations made with an older prompt did. */
+export interface OlderPromptDecision {
+  count: number;
+  run_id?: string;
+}
+
 export interface ConvergenceRun {
   id: string;
   project_id: string;

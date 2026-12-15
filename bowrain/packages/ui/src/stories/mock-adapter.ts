@@ -1714,6 +1714,16 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     cancelConvergenceRun: async () => {},
     tryNeedsPersonAgain: async () => ({ reopened: [], kept: [] }),
     recheckStream: async () => ({}),
+    getOlderPrompt: async () => ({
+      count: 0,
+      tokens: 0,
+      credits: 0,
+      contract: 1,
+      policy: "ask" as const,
+      retranslating: false,
+    }),
+    keepOlderPrompt: async () => ({ count: 0 }),
+    retranslateOlderPrompt: async () => ({ count: 0 }),
 
     // --- Tasks (Bowrain AD-014) -----------------------------------------------------
     listTasks: async () => ({ tasks: [], next_cursor: "" }),

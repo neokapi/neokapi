@@ -5,6 +5,7 @@ import {
   AnalyticsEvents,
   Card,
   ConvergenceRunContext,
+  OlderPromptBanner,
   ConvergenceRunNowDialog,
   ConvergenceRunsList,
   ConvergenceRunView,
@@ -162,6 +163,26 @@ export function RunsRoute() {
     },
   });
 
+  // AI translations made with an older prompt, and the decision on them: a
+  // member who manages the project translates them again or keeps them.
+  const olderPromptQuery = useQuery({
+    queryKey: ["olderPrompt", ws, projectId],
+    queryFn: () => api.getOlderPrompt(ws, projectId ?? ""),
+    enabled: !!projectId,
+  });
+  const olderPrompt = olderPromptQuery.data;
+  const decideOlderPrompt = useMutation({
+    mutationFn: (decision: "retranslate" | "keep") =>
+      decision === "keep"
+        ? api.keepOlderPrompt(ws, projectId ?? "")
+        : api.retranslateOlderPrompt(ws, projectId ?? "", stream ?? "main"),
+    onSuccess: (result) => {
+      if (result.run_id) setSelectedRunId(result.run_id);
+      void queryClient.invalidateQueries({ queryKey: ["olderPrompt", ws, projectId] });
+      void queryClient.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] });
+    },
+  });
+
   // As a live run reaches its terminal event, refresh the list so its row
   // shows the settled state/timestamps.
   // The run stream is a cookie-authenticated same-origin EventSource (web only);
@@ -207,6 +228,17 @@ export function RunsRoute() {
 
   return (
     <PageContainer width="wide" className="space-y-6">
+      {olderPrompt && !olderPrompt.retranslating && olderPrompt.policy === "ask" && (
+        <OlderPromptBanner
+          count={olderPrompt.count}
+          credits={olderPrompt.credits}
+          onRetranslate={
+            can("manage_project") ? () => decideOlderPrompt.mutate("retranslate") : undefined
+          }
+          onKeep={can("manage_project") ? () => decideOlderPrompt.mutate("keep") : undefined}
+          deciding={decideOlderPrompt.isPending}
+        />
+      )}
       <ConvergenceRunsList
         runs={runs}
         stream={streamState}

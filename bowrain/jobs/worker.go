@@ -828,6 +828,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// fails the checks at its point, beside what the ledger owes.
 	scope, scoped := readDraftScope(ctx, deps, job, jobStream)
 	recheck := newRecheckDrafts(ctx, deps, job, jobStream, tgtLocale, scope)
+	// An AI translation made with an older prompt is owed a new draft when
+	// the project translates those again (OlderPromptRedraftBelow).
+	olderPromptBelow := OlderPromptRedraftBelow(proj.Properties)
 	unitByBlockID := make(map[string]*venue.StoredBlock, len(storedBlocks))
 	owed := make([]*venue.StoredBlock, 0, len(storedBlocks))
 	for _, sb := range storedBlocks {
@@ -836,7 +839,8 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		}
 		// A re-draft is a person's request for a new draft of a block whose
 		// decision may say it owes none.
-		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) && !recheck.owes(ctx, sb) {
+		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) && !recheck.owes(ctx, sb) &&
+			!madeWithOlderPrompt(sb.Block, tgtLocale, olderPromptBelow) {
 			continue
 		}
 		unitByBlockID[sb.Block.ID] = sb

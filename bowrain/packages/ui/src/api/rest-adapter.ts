@@ -102,6 +102,8 @@ import type {
   ConvergenceStream,
   TryAgainResult,
   RecheckResult,
+  OlderPrompt,
+  OlderPromptDecision,
   ConvergenceEstimate,
   LoopRollup,
   ConvergenceRunScope,
@@ -3165,6 +3167,30 @@ export class RestApiAdapter implements ApiAdapter {
     return this.fetchJSON<RecheckResult>(
       `${this.projectEp(workspaceSlug, projectId)}/convergence/streams/${encodeURIComponent(stream || "main")}/recheck`,
       { method: "POST", body: JSON.stringify({ locale: opts?.locale ?? "" }) },
+    );
+  }
+
+  async getOlderPrompt(workspaceSlug: string, projectId: string): Promise<OlderPrompt> {
+    return this.fetchJSON<OlderPrompt>(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/older-prompt`,
+    );
+  }
+
+  async keepOlderPrompt(workspaceSlug: string, projectId: string): Promise<OlderPromptDecision> {
+    return this.fetchJSON<OlderPromptDecision>(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/older-prompt/keep`,
+      { method: "POST" },
+    );
+  }
+
+  async retranslateOlderPrompt(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+  ): Promise<OlderPromptDecision> {
+    return this.fetchJSON<OlderPromptDecision>(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/streams/${encodeURIComponent(stream || "main")}/older-prompt/retranslate`,
+      { method: "POST" },
     );
   }
 

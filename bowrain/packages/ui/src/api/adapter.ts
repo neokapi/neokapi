@@ -89,6 +89,8 @@ import type {
   ConvergenceStream,
   TryAgainResult,
   RecheckResult,
+  OlderPrompt,
+  OlderPromptDecision,
   ConvergenceEstimate,
   LoopRollup,
   ConvergenceRunScope,
@@ -1352,6 +1354,26 @@ export interface ApiAdapter {
     stream: string,
     opts?: { locale?: string },
   ): Promise<RecheckResult>;
+  /**
+   * The project's AI translations made with an older prompt, with what
+   * translating them again costs.
+   */
+  getOlderPrompt(workspaceSlug: string, projectId: string): Promise<OlderPrompt>;
+  /**
+   * Keep the project's AI translations made with an older prompt: each is
+   * marked as made with the current one. Needs manage-project permission.
+   */
+  keepOlderPrompt(workspaceSlug: string, projectId: string): Promise<OlderPromptDecision>;
+  /**
+   * Translate again the project's AI translations made with an older prompt.
+   * A translation a person wrote is kept. The stream given starts a run.
+   * Needs manage-project permission.
+   */
+  retranslateOlderPrompt(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+  ): Promise<OlderPromptDecision>;
   /**
    * The provider-free pre-flight estimate for the next run of one stream of a
    * project (main when `stream` is omitted, as for a started run): source

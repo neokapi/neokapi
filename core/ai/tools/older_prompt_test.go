@@ -76,7 +76,7 @@ func TestAITranslate_TranslationsMadeWithAnOlderPrompt(t *testing.T) {
 	require.Equal(t, 2, calls)
 	contractOne, _ := tools.ExportConfigFingerprints(tools.NewAITranslateTool(mock, cfg))
 
-	tools.RaisePromptContract(t, 2)
+	tools.RaisePromptContractForTest(t, 2)
 	contractTwo, _ := tools.ExportConfigFingerprints(tools.NewAITranslateTool(mock, cfg))
 	require.NotEqual(t, contractOne, contractTwo)
 
@@ -141,7 +141,7 @@ func TestAITranslate_RenderedKeyCountsAsContractOne(t *testing.T) {
 	contractOne, rendered := tools.ExportConfigFingerprints(tools.NewAITranslateTool(mock, cfg))
 	rekey(t, store, contractOne, rendered)
 
-	tools.RaisePromptContract(t, 2)
+	tools.RaisePromptContractForTest(t, 2)
 	sess, err = store.Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = sess.Rollback() }()
@@ -164,7 +164,7 @@ func TestAITranslate_RecordsThePromptContract(t *testing.T) {
 		return &aiprovider.TranslateResponse{Translation: "FR", Model: "m"}, nil
 	}
 	cfg := tools.AITranslateConfig{SourceLocale: "en", TargetLocale: "fr", Provider: "anthropic", Model: "claude-x", BatchSize: 1, BatchConcurrency: 1}
-	tools.RaisePromptContract(t, 3)
+	tools.RaisePromptContractForTest(t, 3)
 	b := model.NewBlock("b1", "Hello")
 	b.Translatable = true
 	in := make(chan *model.Part, 1)
