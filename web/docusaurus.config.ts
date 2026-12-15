@@ -176,7 +176,7 @@ const brand = JSON.parse(fs.readFileSync(path.join(__dirname, "brand.json"), "ut
 // each costs as much as the first, so a pull request that changes no
 // translation input builds the source locale alone (DOCS_LOCALES=en, set by
 // docs-kapi.yml). Unset, every locale builds, as on main and locally.
-const allLocales = ["en", "nb", "qps"];
+const allLocales = ["en", "nb", "qps", "qpa"];
 const docsLocales = (process.env.DOCS_LOCALES ?? allLocales.join(","))
   .split(",")
   .map((locale) => locale.trim())
@@ -236,6 +236,11 @@ const config: Config = {
       // it. htmlLang stays "en" because the text IS English, mangled — telling a
       // screen reader otherwise would be a lie.
       qps: { label: "Ṕšéüḋö Éñĝĺîšĥ", htmlLang: "en" },
+      // The pseudo-ai locale, drafted by the dogfood loop through the whole AI
+      // path. Its pages are English with marks added, so htmlLang is "en".
+      // When web/i18n/qpa/ is partial or absent, its pages fall back to the
+      // English source, and link problems only warn (linkIntegrity above).
+      qpa: { label: "Pseudo (AI)", htmlLang: "en" },
     },
   },
 
