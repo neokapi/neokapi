@@ -1509,6 +1509,7 @@ func (t *AITranslateTool) aiOrigin(ctx context.Context, key string) model.Origin
 		Profile:            t.profileID,
 		ProfileVersion:     t.profileVersion,
 		ContextFingerprint: tool.FeedbackFingerprint(t.contextFP, t.feedback.ForBlock(ctx, key)),
+		PromptContract:     t.contract,
 	}
 }
 

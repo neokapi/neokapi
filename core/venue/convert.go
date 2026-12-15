@@ -280,6 +280,7 @@ const (
 	propOriginProf   = "__origin_profile"
 	propOriginProfV  = "__origin_profile_version"
 	propOriginCtxFP  = "__origin_context_fingerprint"
+	propOriginPrompt = "__origin_prompt_contract"
 )
 
 // DerivationToProto encodes the basis a derived edition records, nil for none.
@@ -345,6 +346,9 @@ func targetToSegment(t model.Edition) *contentv1.SegmentMessage {
 	if t.Origin.ContextFingerprint != "" {
 		props[propOriginCtxFP] = t.Origin.ContextFingerprint
 	}
+	if t.Origin.PromptContract != 0 {
+		props[propOriginPrompt] = strconv.Itoa(t.Origin.PromptContract)
+	}
 	if len(props) == 0 {
 		props = nil
 	}
@@ -384,6 +388,11 @@ func segmentToEdition(runs []model.Run, first *contentv1.SegmentMessage) model.E
 	if s := props[propOriginConf]; s != "" {
 		if v, err := strconv.ParseFloat(s, 64); err == nil {
 			t.Origin.Confidence = v
+		}
+	}
+	if s := props[propOriginPrompt]; s != "" {
+		if v, err := strconv.Atoi(s); err == nil {
+			t.Origin.PromptContract = v
 		}
 	}
 	return t

@@ -5,6 +5,7 @@ import (
 	"maps"
 
 	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // redraftFlag is the `kapi up` flag that says what the run does with stored
@@ -99,4 +100,26 @@ func olderPromptNote(plan UpPlanOutput) string {
 		cost = fmt.Sprintf(" (≈%s tokens to translate again with --redraft=redraft)", compactTokens(t.OlderPromptTokens))
 	}
 	return fmt.Sprintf(" · %d AI translation(s) made with an older prompt, kept%s", t.OlderPrompt, cost)
+}
+
+// SetRedraftPolicy hands `kapi up` the project's redraft_on_contract_change
+// policy, as a connected install reads it from its venue. never keeps the
+// AI translations made with an older prompt without asking, always
+// translates them again, and ask leaves the question to the person at a
+// terminal. --redraft wins over it.
+func (a *App) SetRedraftPolicy(p venue.RedraftPolicy) { a.redraftPolicy = p }
+
+// RedraftPolicy is the policy SetRedraftPolicy set, empty when none was.
+func (a *App) RedraftPolicy() venue.RedraftPolicy { return a.redraftPolicy }
+
+// projectRedraft is the decision the project's policy makes, when it makes
+// one: decided is false for ask and for no policy.
+func (a *App) projectRedraft() (policy tool.OlderPrompt, decided bool) {
+	switch a.redraftPolicy {
+	case venue.RedraftNever:
+		return tool.OlderPromptKeep, true
+	case venue.RedraftAlways:
+		return tool.OlderPromptRedraft, true
+	}
+	return "", false
 }

@@ -294,6 +294,8 @@ export interface Origin {
   profile?: string;
   profile_version?: string;
   context_fingerprint?: string;
+  /** Translate prompt contract an AI target was made under; absent for other kinds. */
+  prompt_contract?: number;
 }
 
 /**

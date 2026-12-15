@@ -167,6 +167,9 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	if err != nil {
 		return err
 	}
+	if !decided {
+		olderPrompt, decided = a.projectRedraft()
+	}
 	a.olderPrompt = olderPrompt
 
 	preReview := BoolFlag(cmd, "pre-review")

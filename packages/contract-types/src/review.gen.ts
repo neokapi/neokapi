@@ -261,6 +261,7 @@ export interface Origin {
   profile?: string;
   profile_version?: string;
   context_fingerprint?: string;
+  prompt_contract?: number;
 }
 
 /**

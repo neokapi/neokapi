@@ -80,6 +80,7 @@ func (a *App) convergeWorker(locale string, tap *convergeTap) *App {
 		isTTY:               a.isTTY,
 		actingActor:         a.actingActor,
 		olderPrompt:         a.olderPrompt,
+		redraftPolicy:       a.redraftPolicy,
 		servingMCP:          a.servingMCP,
 		convergeProgressTap: tap,
 
@@ -148,6 +149,7 @@ var convergeWorkerFields = map[string]workerFieldPolicy{
 	"isTTY":            fieldShared,
 	"actingActor":      fieldShared,
 	"olderPrompt":      fieldShared,
+	"redraftPolicy":    fieldShared,
 	"servingMCP":       fieldShared,
 	"RegistryResolver": fieldShared,
 	"ProjectContext":   fieldShared,
