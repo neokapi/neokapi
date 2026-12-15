@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
@@ -24,7 +24,7 @@ import (
 // nil-guard passes; the gate holds before any job is created in the hold cases.
 func sourceFirstHarness(t *testing.T) (*Server, *sqlitestore.SQLiteStore, *bstore.ConvergenceRunStore) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "sf.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "sf.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

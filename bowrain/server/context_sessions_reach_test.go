@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -24,6 +23,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -58,7 +58,7 @@ func TestContextSessions_StartCountsMissingReachInOneQuery(t *testing.T) {
 	for _, cards := range []int{5, 40} {
 		t.Run(strconv.Itoa(cards), func(t *testing.T) {
 			sessionClock(t, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC))
-			sq, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+			sq, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = sq.Close() })
 			cs := &blockQueryCounter{SQLiteStore: sq}
@@ -124,7 +124,7 @@ func assertCountBlocksEach(t *testing.T, cs platstore.ContentStore, pid string) 
 func reachProject(t *testing.T, cards int) (*blockQueryCounter, *Server, string, func() contextSessionResponse, *testTermStore) {
 	t.Helper()
 	sessionClock(t, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC))
-	sq, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	sq, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sq.Close() })
 	cs := &blockQueryCounter{SQLiteStore: sq}

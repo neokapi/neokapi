@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +25,7 @@ import (
 // four minutes of silence into a 504 and failed a run the server was still
 // working on.
 func TestConvergenceRunSSE_HeartbeatsThroughAQuietStage(t *testing.T) {
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

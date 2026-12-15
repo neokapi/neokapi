@@ -21,6 +21,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/mailer"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/terms"
 )
 
@@ -45,7 +46,7 @@ const (
 
 func newSummonsHarness(t *testing.T) *summonsHarness {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "summons.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "summons.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

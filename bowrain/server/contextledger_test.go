@@ -28,6 +28,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
@@ -238,7 +239,7 @@ func (s *countingObjects) GetContextObject(ctx context.Context, projectID, name 
 // store, signing every request in as member-a.
 func ledgerSQLiteServer(t *testing.T) (*Server, *echo.Echo, *countingObjects) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	counted := &countingObjects{SQLiteStore: cs}
@@ -544,7 +545,7 @@ func (d *desktop) keep(t *testing.T, id string) string {
 // keep by a member without the permission to govern is a suggestion too.
 func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 	ctx := t.Context()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	acme := platauth.CoordinateReach{}.Add(platauth.CoordinateFilter{"brand": "acme"})
@@ -594,7 +595,7 @@ func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 // PermManageTerms over the reach given.
 func reachSQLiteServer(t *testing.T, reach platauth.CoordinateReach) (*echo.Echo, *sqlitestore.SQLiteStore) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores()}

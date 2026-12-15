@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
@@ -28,7 +28,7 @@ import (
 // the full block store / job queue.
 func newOrchestratorHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "runs.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "runs.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "proj-1", Name: "proj-1"}))
@@ -44,7 +44,7 @@ func newOrchestratorHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore)
 // through the bus's group subscription.
 func newOnPushHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "runs.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "runs.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 
@@ -412,7 +412,7 @@ func TestOrchestrator_DriveFailed(t *testing.T) {
 }
 
 func TestRunForProject_IDOR(t *testing.T) {
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "runs.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "runs.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	ctx := context.Background()
@@ -469,7 +469,7 @@ func TestCountFailingBlocks(t *testing.T) {
 	clean.SetEdition(model.Variant(fr), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Oui"}}}})
 	nonTranslatable := &model.Block{ID: "b3", Translatable: false}
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "checks.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "checks.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
@@ -491,7 +491,7 @@ func TestCountFailingBlocks_AllLocalesInOneWalk(t *testing.T) {
 	b.SetEdition(model.Variant(fr), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Bonjour"}}}})
 	b.SetEdition(model.Variant(de), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Hallo "}}, {Ph: &model.PlaceholderRun{ID: "1", Disp: "{name}"}}}})
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "checks.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "checks.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
@@ -511,7 +511,7 @@ func TestBlockCoverage_CountsTranslatablesPerLocale(t *testing.T) {
 	untranslated := model.NewBlock("b2", "No")
 	nonTranslatable := &model.Block{ID: "b3", Translatable: false}
 
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "coverage.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "coverage.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))

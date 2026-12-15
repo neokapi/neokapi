@@ -11,7 +11,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
-	bstore "github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
@@ -37,8 +37,7 @@ func translatePointFixture(t *testing.T) (platstore.ContentStore, editorVoiceCon
 	t.Helper()
 	ctx := t.Context()
 
-	cs, err := bstore.NewSQLiteStore(":memory:")
-	require.NoError(t, err)
+	cs := sqlitetest.NewStore(t, "content.db")
 
 	proj := &platstore.Project{
 		ID:                    "p1",

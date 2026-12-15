@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"testing"
 
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -21,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,7 +34,7 @@ import (
 // test can simulate a restart by rebuilding the service layer.
 func newConnectorPersistenceServer(t *testing.T, cipher *crypto.Cipher) (*Server, *sqlitestore.SQLiteStore) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "store.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "store.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

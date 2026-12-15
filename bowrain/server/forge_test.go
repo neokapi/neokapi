@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -30,6 +29,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/stretchr/testify/assert"
@@ -117,7 +117,7 @@ func (f *stubForgeConnector) PublishOpts() platconn.PublishOptions {
 // connector registered under the persisted config's id.
 func newForgeTestServer(t *testing.T, cfgID, projectID, secret string) (*Server, *stubForgeConnector) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "store.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "store.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 

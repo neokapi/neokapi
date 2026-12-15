@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -14,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -22,7 +22,7 @@ import (
 // each, with a payload of payload bytes, written straight to the store.
 func sharedLogProject(tb testing.TB, n, ops, payload int) (*sqlitestore.SQLiteStore, string, workspace.ProjectKey) {
 	tb.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(tb.TempDir(), "content.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(tb, "content.db"))
 	require.NoError(tb, err)
 	tb.Cleanup(func() { _ = cs.Close() })
 	p := &platstore.Project{Name: "log", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}, WorkspaceID: "ws", Properties: map[string]string{}}

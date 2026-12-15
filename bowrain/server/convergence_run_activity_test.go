@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 )
 
 // The stream's activity summary is what the activity recorder reads, and the
@@ -27,7 +27,7 @@ import (
 // read the frame it announces.
 func runFrameHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore, *frameCollector) {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "run-frame.db"))
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "run-frame.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{
