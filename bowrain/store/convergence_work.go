@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
+
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // The needs-work set of server convergence (#4398): one row per stream, item
@@ -372,6 +375,115 @@ func (s *ConvergenceRunStore) NeedsPerson(ctx context.Context, projectID, stream
 		out[locale][item] = true
 	}
 	return out, rows.Err()
+}
+
+// TriedAgain is what TryNeedsPersonAgain did with the needs_person rows it
+// was asked about: the rows it sent back to the runs, and the rows it left
+// because a person translated in the item and language after the row was
+// left to them.
+type TriedAgain struct {
+	Reopened []WorkRow
+	Kept     []WorkRow
+}
+
+// TryNeedsPersonAgain sends the needs_person rows of the project's stream
+// back to the runs: it resets their draft attempts and marks them needing
+// work, so the reconciler takes the stream again and the next view drafts
+// them. An empty locale is every language, and empty items every item of
+// it. A row whose item has a translation by a person in its language, made
+// after the row was left to a person, is kept as it is: that person is
+// answering it.
+func (s *ConvergenceRunStore) TryNeedsPersonAgain(ctx context.Context, projectID, stream, locale string, items []string) (TriedAgain, error) {
+	stream = RunStream(stream)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return TriedAgain{}, fmt.Errorf("try needs-person work again: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx,
+		`SELECT item, locale, updated_at FROM convergence_work
+		 WHERE project_id = $1 AND stream = $2 AND state = $3
+		   AND item <> '' AND locale <> '' AND ($4 = '' OR locale = $4)
+		 ORDER BY locale, item
+		 LIMIT 10000`,
+		projectID, stream, WorkNeedsPerson, locale)
+	if err != nil {
+		return TriedAgain{}, fmt.Errorf("try needs-person work again: %w", err)
+	}
+	named := make(map[string]bool, len(items))
+	for _, it := range items {
+		named[it] = true
+	}
+	type found struct {
+		row   WorkRow
+		since time.Time
+	}
+	var asked []found
+	for rows.Next() {
+		var f found
+		var since string
+		if err := rows.Scan(&f.row.Item, &f.row.Locale, &since); err != nil {
+			rows.Close()
+			return TriedAgain{}, fmt.Errorf("try needs-person work again: %w", err)
+		}
+		if len(named) > 0 && !named[f.row.Item] {
+			continue
+		}
+		if f.since, err = time.Parse(stampLayout, since); err != nil {
+			rows.Close()
+			return TriedAgain{}, fmt.Errorf("try needs-person work again: the row of %s/%s: %w", f.row.Item, f.row.Locale, err)
+		}
+		f.row.Kind, f.row.State = WorkDraft, WorkNeedsPerson
+		asked = append(asked, f)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return TriedAgain{}, fmt.Errorf("try needs-person work again: %w", err)
+	}
+
+	var out TriedAgain
+	now := workStamp()
+	for _, f := range asked {
+		// The history's times are timestamps on PostgreSQL and RFC 3339 text
+		// on SQLite.
+		var since any = f.since
+		if !s.pg {
+			since = f.since.UTC().Format(time.RFC3339)
+		}
+		var person bool
+		if err := tx.QueryRowContext(ctx,
+			`SELECT EXISTS (
+				SELECT 1 FROM block_history h
+				JOIN blocks b ON b.id = h.block_id AND b.project_id = h.project_id AND b.stream = h.stream
+				WHERE h.project_id = $1 AND h.stream = $2 AND h.locale = $3 AND b.item_name = $4
+				  AND h.origin = $5 AND h.created_at > $6)`,
+			projectID, stream, f.row.Locale, f.row.Item, model.OriginHuman, since).Scan(&person); err != nil {
+			return TriedAgain{}, fmt.Errorf("try needs-person work again: read %s/%s's history: %w", f.row.Item, f.row.Locale, err)
+		}
+		if person {
+			out.Kept = append(out.Kept, f.row)
+			continue
+		}
+		res, err := tx.ExecContext(ctx,
+			`UPDATE convergence_work
+			 SET state = $5, attempts = 0, kind = $6, hold_reason = '',
+			     source_generation = source_generation + 1, generation = generation + 1,
+			     marked_at = $7, updated_at = $7
+			 WHERE project_id = $1 AND stream = $2 AND item = $3 AND locale = $4 AND state = $8`,
+			projectID, stream, f.row.Item, f.row.Locale, WorkNeedsWork, WorkDraft, now, WorkNeedsPerson)
+		if err != nil {
+			return TriedAgain{}, fmt.Errorf("try needs-person work again: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			continue
+		}
+		f.row.State = WorkNeedsWork
+		out.Reopened = append(out.Reopened, f.row)
+	}
+	if err := tx.Commit(); err != nil {
+		return TriedAgain{}, fmt.Errorf("try needs-person work again: %w", err)
+	}
+	return out, nil
 }
 
 // ResolveNeedsPerson deletes the needs_person row of the item and language: a

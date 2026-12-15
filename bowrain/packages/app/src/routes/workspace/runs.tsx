@@ -13,6 +13,7 @@ import {
   sharePercentBucket,
   useAnalytics,
   useApi,
+  useCallerPermissions,
   useWorkspace,
   PageContainer,
 } from "@neokapi/ui";
@@ -140,6 +141,17 @@ export function RunsRoute() {
       void queryClient.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] }),
   });
 
+  // Send the files that need a person back to drafting, and follow the run
+  // the request started.
+  const { can } = useCallerPermissions(projectId);
+  const tryAgain = useMutation({
+    mutationFn: () => api.tryNeedsPersonAgain(ws, projectId ?? "", stream ?? "main"),
+    onSuccess: (result) => {
+      if (result.run_id) setSelectedRunId(result.run_id);
+      void queryClient.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] });
+    },
+  });
+
   // As a live run reaches its terminal event, refresh the list so its row
   // shows the settled state/timestamps.
   // The run stream is a cookie-authenticated same-origin EventSource (web only);
@@ -207,6 +219,8 @@ export function RunsRoute() {
             onBuyCredits={goToBilling}
             onOpenReview={goToReviewSurface}
             onOpenReviewSurface={goToReviewSurface}
+            onTryAgain={can("manage_project") ? () => tryAgain.mutate() : undefined}
+            tryingAgain={tryAgain.isPending}
           />
           <ConvergenceRunView
             model={model}

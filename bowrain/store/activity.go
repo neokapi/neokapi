@@ -46,6 +46,10 @@ const (
 	ActivityStreamUnlocked ActivityType = "stream.unlocked"
 	ActivityStreamTagged   ActivityType = "stream.tagged"
 
+	// ActivityWorkTriedAgain is a person sending work that needed a person
+	// back to the runs.
+	ActivityWorkTriedAgain ActivityType = "work.tried_again"
+
 	// Automation & AI
 	ActivityFlowCompleted  ActivityType = "flow.completed"
 	ActivityFlowFailed     ActivityType = "flow.failed"

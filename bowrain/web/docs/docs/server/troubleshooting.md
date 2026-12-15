@@ -59,6 +59,26 @@ runs go to your own provider account), and a **self-hosted deployment** (which
 runs without the billing pipeline and imposes no credit limit). See
 [Security and privacy](/server/security-and-privacy#bring-your-own-ai-keys).
 
+## Files need a person {#files-need-a-person}
+
+When three drafts of a file in one language still leave work owed, the runs
+stop drafting that file in that language. The run parks with **Needs a
+person**, and the rest of the stream keeps converging. A change to the file's
+source, or a translation a person writes, returns the file to the runs.
+
+The cause can also be on the platform's side, such as a drafting fault that a
+later release fixes. Once it is fixed, a member who manages the project
+selects **Try again** on the run's banner. The files go back to drafting and
+a run starts. A file that a person has translated in since the drafts stopped
+stays with that person. The action is recorded in the audit log and the
+activity feed under the member's name.
+
+With the API, send
+`POST /api/v1/<workspace>/<project>/convergence/streams/<stream>/needs-person/try-again`.
+The body may name a `locale` and `items`; an empty body covers every file and
+language. The answer lists the `reopened` and `kept` rows and the `run_id` of
+the run that drafts them.
+
 ## A connector sync failed {#a-connector-sync-failed}
 
 A connector reports its standing through its status: the time of the last sync,

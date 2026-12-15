@@ -46,6 +46,13 @@ export interface ConvergenceRunContextProps {
    * action after a completed run). Falls back to onOpenReview when unset.
    */
   onOpenReviewSurface?: () => void;
+  /**
+   * Send the files that need a person back to drafting (needs_person next
+   * action). Unset for a member who may not manage the project.
+   */
+  onTryAgain?: () => void;
+  /** True while a try-again request is in flight. */
+  tryingAgain?: boolean;
 }
 
 /** The name of the loop stage the run reports, or undefined for one it does not know. */
@@ -112,13 +119,21 @@ export function ConvergenceRunContext({
   onBuyCredits,
   onOpenReview,
   onOpenReviewSurface,
+  onTryAgain,
+  tryingAgain,
 }: ConvergenceRunContextProps) {
   const position = positionLine(run, !!live);
   const memoryAi = memoryAiSummary(run);
 
   // The labeled stall/hold banner: reason + next action. Only terminal-ish
   // states carry a stall_reason; a running run without one just shows position.
-  const banner = stallBanner(run, { onSettleSource, onBuyCredits, onOpenReview });
+  const banner = stallBanner(run, {
+    onSettleSource,
+    onBuyCredits,
+    onOpenReview,
+    onTryAgain,
+    tryingAgain,
+  });
 
   // The review hand-off: a converged run whose new translations await a
   // person's approval. A run waiting for review carries the count inside its banner instead.
@@ -190,6 +205,8 @@ function stallBanner(
     onSettleSource?: () => void;
     onBuyCredits?: () => void;
     onOpenReview?: () => void;
+    onTryAgain?: () => void;
+    tryingAgain?: boolean;
   },
 ): ReactNode {
   const reason = run.stall_reason;
@@ -269,8 +286,17 @@ function stallBanner(
         variant="warning"
         title={t("Needs a person")}
         body={t(
-          "Some files kept failing to draft in a language, so they are left for a person to translate. A change to their source, or a translation written by a person, returns them to the loop.",
+          "Some files kept failing to draft in a language, so they are left for a person to translate. A change to their source, or a translation written by a person, returns them to the loop. Once the cause of the failures is fixed, you can try drafting them again.",
         )}
+        action={
+          actions.onTryAgain
+            ? {
+                label: t("Try again"),
+                onClick: actions.onTryAgain,
+                disabled: actions.tryingAgain,
+              }
+            : undefined
+        }
       />
     );
   }
@@ -360,7 +386,7 @@ function BannerAlert({
   variant: BannerVariant;
   title: string;
   body: string;
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onClick: () => void; disabled?: boolean };
 }) {
   return (
     <Alert className={cn(bannerClass[variant])}>
@@ -374,6 +400,7 @@ function BannerAlert({
             size="sm"
             variant={variant === "destructive" ? "default" : "outline"}
             className="shrink-0"
+            disabled={action.disabled}
             onClick={action.onClick}
           >
             {action.label}

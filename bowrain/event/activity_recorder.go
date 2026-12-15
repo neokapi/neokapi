@@ -276,6 +276,15 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.EntityType = "stream"
 		a.EntityID = ev.Data["stream"]
 		a.Summary = "tagged stream " + ev.Data["stream"] + " as " + ev.Data["tag"]
+	case platev.EventWorkTriedAgain:
+		a.Type = bstore.ActivityWorkTriedAgain
+		a.EntityType = "stream"
+		a.EntityID = ev.Data["stream"]
+		a.Summary = "sent " + ev.Data["reopened_count"] + " file(s) that needed a person back to drafting"
+		if l := ev.Data["locale"]; l != "" {
+			a.Locales = []string{l}
+			a.Summary += " in " + l
+		}
 
 	// Flows
 	case platev.EventFlowCompleted:
