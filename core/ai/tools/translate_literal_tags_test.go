@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -112,6 +113,38 @@ func TestAITranslate_PseudoAIKeepsALiteralInProse(t *testing.T) {
 	assert.Contains(t, tgt, `<x id="p1"/>`)
 	assert.Contains(t, tgt, `<x  id="b2" />`)
 	assert.Contains(t, tgt, `&lt;x id="3"/>`)
+}
+
+// A term the project's term rules mark do-not-translate stays as the source
+// writes it in a pseudo-ai draft, in prose and in inline code, on the single
+// and the batched path. A qpa draft that accented the product name failed the
+// term check on every block that named it.
+func TestAITranslate_PseudoAIKeepsADoNotTranslateTerm(t *testing.T) {
+	block := func(id string) *model.Block {
+		b := model.NewRunsBlock(id, []model.Run{
+			model.TextR("Run "),
+			model.PcOpenR(model.PcOpenRun{ID: "1", Type: "fmt:code", Data: "`"}),
+			{Text: &model.TextRun{Text: "kapi up", NoTranslate: true}},
+			model.PcCloseR(model.PcCloseRun{ID: "1", Type: "fmt:code", Data: "`"}),
+			model.TextR(", then open Kapi Desktop."),
+		})
+		b.SourceLocale = model.LocaleEnglish
+		return b
+	}
+	for _, batch := range []int{0, 2} {
+		cfg := qpaConfig()
+		cfg.BatchSize = batch
+		cfg.TermRules = []coreprofile.TermRule{{Term: "kapi", DoNotTranslate: true}, {Term: "Kapi Desktop", DoNotTranslate: true}}
+		p := aiprovider.NewPseudoAIProviderWithOptions(aiprovider.Config{}, aiprovider.PseudoAIOptions{Latency: aiprovider.PseudoLatencyNone, Seed: 7})
+		tl := tools.NewAITranslateTool(p, cfg)
+		got := runOne(t, tl, block("dnt"))
+
+		require.Empty(t, tl.FailedDrafts())
+		tgt := model.RunsText(got.TargetRuns("qpa"))
+		assert.Contains(t, tgt, "Kapi Desktop", "batch size %d", batch)
+		assert.Contains(t, tgt, "kapi ", "batch size %d", batch)
+		assert.NotContains(t, tgt, "Run ", "the prose around the terms is accented")
+	}
 }
 
 func literalTagSource() *model.Block {
