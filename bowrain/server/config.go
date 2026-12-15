@@ -1,6 +1,8 @@
 // Package server provides the REST and gRPC API server for Bowrain.
 package server
 
+import "github.com/neokapi/neokapi/bowrain/jobs"
+
 // Config holds configuration for the REST API server.
 //
 // Auth behavior is determined by JWTSecret: when set, the server enables
@@ -209,6 +211,12 @@ type Config struct {
 	PlatformProvider string // aiprovider id (e.g. "bedrock", "openai"); "" = no platform provider
 	PlatformModel    string // model / inference-profile id for the platform provider
 	PlatformBaseURL  string // optional endpoint override for the platform provider
+
+	// PseudoAI lists the workspaces allowed a provider config of type
+	// pseudo-ai ($BOWRAIN_PSEUDO_AI_WORKSPACES), the simulated provider used
+	// to exercise the AI path at no cost. Every other workspace is refused
+	// when it saves, tests or translates with one. The zero value allows none.
+	PseudoAI jobs.PseudoAIAccess
 
 	// Agent (@bravo): container runtime for ZeroClaw.
 	// AgentRuntime selects the container backend: "docker".

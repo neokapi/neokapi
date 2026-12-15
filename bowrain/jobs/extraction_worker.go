@@ -45,6 +45,9 @@ type ExtractionWorkerDeps struct {
 	// workspace's most recently updated config when it has one, and on the
 	// platform provider otherwise. Optional; nil always uses the platform.
 	ProviderStore WorkspaceProviderStore
+	// PseudoAI lists the workspaces allowed a provider config of type
+	// pseudo-ai ($BOWRAIN_PSEUDO_AI_WORKSPACES).
+	PseudoAI PseudoAIAccess
 	// BillingHooks deducts platform credits for what an extraction spends.
 	// Optional; nil (self-hosted / unbilled) disables credit deduction.
 	BillingHooks *billing.UsageHooks

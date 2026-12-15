@@ -96,6 +96,9 @@ type convergenceOrchestrator struct {
 	// rather than on the run row: it is analytics-only, and a replica that did
 	// not drive the run has nothing to report anyway.
 	tokens map[string]int // runID → AI tokens used
+	// drafters holds the runs that have named the provider drafting them, so
+	// each run names it once however many passes and locales it drafts.
+	drafters map[string]bool // runID → named
 
 	// instanceID names this process on the stream leases it holds. Each
 	// orchestrator draws its own, so two tasks, or two tasks of a rolling
@@ -156,10 +159,11 @@ func runStream(stream string) string { return bstore.RunStream(stream) }
 
 func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 	return &convergenceOrchestrator{
-		server:  s,
-		hub:     newConvergenceHub(),
-		cancels: map[string]context.CancelFunc{},
-		tokens:  map[string]int{},
+		server:   s,
+		hub:      newConvergenceHub(),
+		cancels:  map[string]context.CancelFunc{},
+		tokens:   map[string]int{},
+		drafters: map[string]bool{},
 
 		instanceID:      id.New(),
 		leaseRenewEvery: streamLeaseRenewEvery,
@@ -188,12 +192,26 @@ func (o *convergenceOrchestrator) addRunTokens(runID string, tokens int) {
 
 // takeRunTokens reads and clears a run's accumulated AI token usage, called
 // once, at the terminal state, so the map never grows past the in-flight runs.
+// It also forgets whether the run named its drafting provider.
 func (o *convergenceOrchestrator) takeRunTokens(runID string) int {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	n := o.tokens[runID]
 	delete(o.tokens, runID)
+	delete(o.drafters, runID)
 	return n
+}
+
+// firstDraft reports whether a run is queueing its first drafts, marking it so
+// the next call for the same run reports false.
+func (o *convergenceOrchestrator) firstDraft(runID string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.drafters[runID] {
+		return false
+	}
+	o.drafters[runID] = true
+	return true
 }
 
 // convergePollInterval is how often the orchestrator polls the job queue for a
@@ -1313,6 +1331,14 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 		if len(jobIDs) == 0 {
 			return convergence.PassProduction{}, nil
+		}
+		if o.firstDraft(runID) {
+			emit.Emit(convergence.Event{
+				Type:    convergence.EventLog,
+				Stage:   convergence.StageAITranslate,
+				Pass:    pass,
+				Message: s.draftedByMessage(ctx, proj),
+			})
 		}
 		if vw := viewWorkFrom(ctx); vw != nil {
 			vw.recordDrafted(locale, itemNames)

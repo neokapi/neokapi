@@ -264,6 +264,8 @@ services:
       # deployment: it approves a pending device for the identity the request
       # names, with no identity-provider check.
       BOWRAIN_ALLOW_INSECURE_DEV: "1"
+      # Workspace ids allowed a provider config of type pseudo-ai.
+      BOWRAIN_PSEUDO_AI_WORKSPACES: ${BOWRAIN_PSEUDO_AI_WORKSPACES:-}
     # As in production: a read-only root filesystem and a tmpfs for TMPDIR.
     # The image runs as uid 10001.
     read_only: true
@@ -329,6 +331,8 @@ services:
       BOWRAIN_PLATFORM_MODEL: ${BOWRAIN_PLATFORM_MODEL:-}
       BOWRAIN_PLATFORM_API_KEY: ${BOWRAIN_PLATFORM_API_KEY:-}
       BOWRAIN_PLATFORM_BASE_URL: ${BOWRAIN_PLATFORM_BASE_URL:-}
+      # Workspace ids allowed a provider config of type pseudo-ai.
+      BOWRAIN_PSEUDO_AI_WORKSPACES: ${BOWRAIN_PSEUDO_AI_WORKSPACES:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

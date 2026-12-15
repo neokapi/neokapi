@@ -347,13 +347,15 @@ func (s *Server) HandleInfo(c *echo.Context) error {
 	}
 
 	// AI provider types. Sourced from the framework provider registry so the
-	// settings UI never re-declares the Go provider constants. We omit the two
+	// settings UI never re-declares the Go provider constants. We omit the
 	// providers that aren't configurable as a hosted workspace credential:
-	// "demo" (illustrative playground backend) and "claude-code" (a keyless
-	// local-CLI subscription that can't run server-side).
+	// "demo" (illustrative playground backend), "claude-code" (a keyless
+	// local-CLI subscription that can't run server-side) and "pseudo-ai"
+	// (simulated, for the workspaces the operator lists, saved through the
+	// API rather than offered in the settings).
 	var providerTypes []ProviderTypeInfo
 	for _, p := range aiprovider.Providers() {
-		if p.Name == aiprovider.Demo || p.Name == aiprovider.ClaudeCode {
+		if p.Name == aiprovider.Demo || p.Name == aiprovider.ClaudeCode || p.Name == aiprovider.PseudoAI {
 			continue
 		}
 		providerTypes = append(providerTypes, ProviderTypeInfo{

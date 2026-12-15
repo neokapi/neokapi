@@ -95,8 +95,12 @@ type WorkerDeps struct {
 	// worker translation jobs that carry a saved ProviderConfigID. Optional; when
 	// nil, a job that names a saved config cannot be resolved.
 	ProviderStore ProviderConfigResolver
-	Queue         Queue
-	QuotaStore    QuotaStore // optional; nil disables quota enforcement
+	// PseudoAI lists the workspaces allowed a provider config of type
+	// pseudo-ai ($BOWRAIN_PSEUDO_AI_WORKSPACES). A job on such a config from
+	// any other workspace fails before the provider is built.
+	PseudoAI   PseudoAIAccess
+	Queue      Queue
+	QuotaStore QuotaStore // optional; nil disables quota enforcement
 	// DraftWork counts the drafts of an item and language that left it owing
 	// work, and names the ones that need a person (draftAttempt). Optional;
 	// nil counts nothing and drafts every item.
@@ -299,6 +303,7 @@ var providerRateLimits = map[string]rate.Limit{
 	"gemini":      5,
 	"ollama":      100,  // effectively unlimited (local)
 	"demo":        1000, // offline stub; no network
+	"pseudo-ai":   10,   // simulates a hosted provider, so it gets openai's limit
 }
 
 // RunWorkerWithDeps runs the translation worker loop with full dependency injection.
@@ -1206,6 +1211,9 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 	cfg, err := deps.ProviderStore.Resolve(ctx, job.WorkspaceID, job.ProviderConfigID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve provider config %q: %w", job.ProviderConfigID, err)
+	}
+	if err := deps.PseudoAI.CheckProvider(cfg.Type, job.WorkspaceID); err != nil {
+		return nil, err
 	}
 
 	model := cfg.Model
