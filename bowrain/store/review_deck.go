@@ -48,16 +48,23 @@ const reviewDeckTranslations = ` FROM blocks b JOIN translations t
 // primary key, so each probe reads one index entry. The planner often
 // expects one row out of the facts join and probes per translation; joined
 // on the item name, each probe scanned every decision of the project.
+//
+// blocks.id and blocks.item_name sort in the "C" collation; the columns they
+// join here use the database default. A comparison across two collations
+// cannot use an index of either, so each probe would scan the table: on a
+// project of 40,000 translations the items join alone took 11 of a query's
+// 12 seconds. COLLATE "default" puts the comparison in the joined table's
+// collation, whose index it then uses. Equality is the same in both.
 const reviewDeckJoins = `
 	LEFT JOIN items i
-	ON i.project_id = b.project_id AND i.stream = $2 AND i.name = b.item_name
+	ON i.project_id = b.project_id AND i.stream = $2 AND i.name = b.item_name COLLATE "default"
 	LEFT JOIN pre_reviews pr
-	ON pr.project_id = b.project_id AND pr.stream = $2 AND pr.block_id = b.id AND pr.locale = t.locale
+	ON pr.project_id = b.project_id AND pr.stream = $2 AND pr.block_id = b.id COLLATE "default" AND pr.locale = t.locale
 	LEFT JOIN unit_decisions d
 	ON b.source_id <> '' AND d.project_id = b.project_id AND d.stream = $2
 		AND d.item_id = b.item_id AND d.unit = b.source_id AND d.variant = t.locale
 	LEFT JOIN review_deck_facts f
-	ON f.project_id = b.project_id AND f.stream = $2 AND f.block_id = b.id AND f.locale = t.locale`
+	ON f.project_id = b.project_id AND f.stream = $2 AND f.block_id = b.id COLLATE "default" AND f.locale = t.locale`
 
 // reviewDeckWhere keeps the translatable blocks of the project and the
 // non-empty translations of the languages.
