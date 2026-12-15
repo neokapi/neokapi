@@ -158,7 +158,7 @@ func TestIdentity_EditedSourceKeepsIdentity(t *testing.T) {
 
 	edited := `    <unit id="u2"><segment><source>Bravo, revised</source></segment></unit>` + "\n"
 	grades := make(map[string]reconcile.Kind)
-	for _, res := range reconcile.Blocks(scope, blocksOf(xliffDoc(unitAlpha+edited)), prior) {
+	for _, res := range reconcile.Blocks(scope, scope, blocksOf(xliffDoc(unitAlpha+edited)), prior) {
 		grades[res.Block.Name] = res.Kind
 	}
 

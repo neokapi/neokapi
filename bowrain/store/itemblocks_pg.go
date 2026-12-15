@@ -106,7 +106,7 @@ func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, item
 		if err != nil {
 			return 0, err
 		}
-		platstore.ResolveItemBlockKeys(itemID, blocks, priors)
+		platstore.ResolveItemBlockKeys(itemID, itemName, blocks, priors)
 	}
 	keep := platstore.ItemBlockKeys(itemName, blocks)
 	if len(blocks) > 0 {

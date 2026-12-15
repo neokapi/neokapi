@@ -169,7 +169,7 @@ const docxIdentityScope = "test.docx"
 
 func docxKeys(blocks []*model.Block, prior []reconcile.Prior) map[string]reconcile.Result {
 	out := map[string]reconcile.Result{}
-	for _, r := range reconcile.Blocks(docxIdentityScope, blocks, prior) {
+	for _, r := range reconcile.Blocks(docxIdentityScope, docxIdentityScope, blocks, prior) {
 		if r.Block.SourceText() != "" {
 			out[r.Block.SourceText()] = r
 		}

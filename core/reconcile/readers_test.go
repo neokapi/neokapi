@@ -37,7 +37,7 @@ func readBlocks(t *testing.T, r format.DataFormatReader, content string) []*mode
 // block, which is how these tests refer to blocks across revisions.
 func keysByText(blocks []*model.Block, prior []reconcile.Prior) map[string]reconcile.Result {
 	out := map[string]reconcile.Result{}
-	for _, r := range reconcile.Blocks(doc, blocks, prior) {
+	for _, r := range reconcile.Blocks(doc, doc, blocks, prior) {
 		out[r.Block.SourceText()] = r
 	}
 	return out

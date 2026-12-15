@@ -247,7 +247,7 @@ exists. The fourth carries nothing over: when both signals change, nothing links
 the block to its predecessor, and a guess would attach a real decision to the
 wrong words.
 
-`reconcile.Blocks(scope, current, prior)` runs four passes (both hashes, then
+`reconcile.Blocks(scope, path, current, prior)` runs four passes (both hashes, then
 content within the block's own document, then content anywhere in the project,
 then context alone), and each pass consumes the priors it claims, so a prior
 (`reconcile.Prior`) is claimed at most once. Two blocks can never resolve to one key, which is what
@@ -273,8 +273,22 @@ the neighbour's history to whatever arrived next. An edit in place loses nothing
 this ordering: its words have changed, so it has no content match to lose, and the
 context pass still claims it.
 
-Whatever nothing claims is minted from both hashes, so a project with no history
-reconciles to the same keys on a second run.
+Whatever nothing claims is minted from both hashes and the document's path, so a
+project with no history reconciles to the same keys on a second run. Identical
+blocks in one document take an ordinal, and a minted key never repeats a key
+another block of the same read resolved to.
+
+**A key is minted from the path, and matched in the scope.** The path part of the
+mint is `reconcile.DocumentKeyFor(path)`, the key a producer gives a document it
+reads for the first time. Matching runs in the document's resolved scope (below),
+which on a venue is the item's own id. Two streams hold one file under two item
+rows, a pull request's overlay and main among them, so a key minted from the scope
+would differ between them, and a decision made on a new file in the overlay would
+name a block main never stores. The path is the same on every stream and on both
+sides of a push, so a producer and a venue, an overlay and main, mint one key for
+one new block. Only blocks that match nothing are minted, so no key a venue
+already stores changes. A file that moves keeps the keys of the blocks it held,
+and a block new in it is minted from its new path.
 
 #### Scope, and why documents have identity too {#scope-and-why-documents-have-identity-too}
 

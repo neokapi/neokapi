@@ -116,7 +116,7 @@ func TestIdentity_EditedValueKeepsIdentity(t *testing.T) {
 	}
 
 	grades := make(map[string]reconcile.Kind)
-	for _, res := range reconcile.Blocks(scope, readIdentityBlocks(t, "a=Alpha\nb=Bravo, revised\n"), prior) {
+	for _, res := range reconcile.Blocks(scope, scope, readIdentityBlocks(t, "a=Alpha\nb=Bravo, revised\n"), prior) {
 		grades[res.Block.Name] = res.Kind
 	}
 

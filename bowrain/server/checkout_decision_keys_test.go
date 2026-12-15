@@ -72,7 +72,7 @@ func keyedCatalog(t *testing.T) []*model.Block {
 		blocks = append(blocks, b)
 	}
 	docs := reconcile.Documents([]reconcile.Document{{Path: keyedItem, Blocks: blocks}}, nil)
-	for _, r := range reconcile.Blocks(docs[0].Key, blocks, nil) {
+	for _, r := range reconcile.Blocks(docs[0].Key, keyedItem, blocks, nil) {
 		r.Block.Key = r.Key
 	}
 	for _, b := range blocks {
