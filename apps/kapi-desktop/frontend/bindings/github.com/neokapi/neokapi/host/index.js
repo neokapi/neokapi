@@ -72,6 +72,7 @@ export {
     RulesFilesResult,
     RunWatch,
     ServerRun,
+    ServerStream,
     UnreadMedia,
     UpPlanOutput,
     UpPlanProviderGroup,

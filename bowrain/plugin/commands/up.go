@@ -309,6 +309,22 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	if streamErr != nil {
 		return streamErr
 	}
+	// The stream may need another view to converge: a push that landed while
+	// this one worked marks work the next view takes. Follow it.
+	for i := 0; watch.Complete && i < maxFollowedViews; i++ {
+		next := nextView(ctx, client, run.ID)
+		if next == nil {
+			break
+		}
+		if !app.Quiet && !jsonOut {
+			fmt.Fprintln(stderr, followingLine(next.ID, run.ID))
+		}
+		emitRunStarted(jsonStream, next, client.Stream())
+		run = next
+		if watch, streamErr = watchServerRun(cmd, jsonStream, client, run, acc, upTimeout); streamErr != nil {
+			return streamErr
+		}
+	}
 
 	// Phases 4 and 5: pull the produced targets back down, and close with the
 	// result.
@@ -367,7 +383,9 @@ func concludeServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *
 		}
 	}
 	final := runStateNow(cmd.Context(), client, run, &watch)
-	if err := writeServerUpResult(cmd, stream, acc.output(final), final, watch, unwritten); err != nil {
+	out := acc.output(final)
+	out.Stream = streamStateNow(cmd.Context(), client)
+	if err := writeServerUpResult(cmd, stream, out, final, watch, unwritten); err != nil {
 		return err
 	}
 	// A run that ended failed/canceled is not ordinary parked work: surface it

@@ -262,6 +262,87 @@ func (c *Client) CancelConvergenceRun(ctx context.Context, runID string) error {
 	return nil
 }
 
+// ConvergenceStream is the server's state of one stream of the project: the
+// work its needs-work set owes, by state, each language's state when the
+// stream last went quiet, and its newest view.
+type ConvergenceStream struct {
+	ProjectID string `json:"project_id"`
+	Stream    string `json:"stream"`
+	// State is working, held, needs_person, behind or converged.
+	State string `json:"state"`
+	// HoldReason is the reason a held stream holds work for longest.
+	HoldReason string                `json:"hold_reason,omitempty"`
+	Work       ConvergenceStreamWork `json:"work"`
+	// Languages is each target language's state, passed or behind.
+	Languages []ConvergenceStreamLanguage `json:"languages,omitempty"`
+	LatestRun *ConvergenceRun             `json:"latest_run,omitempty"`
+}
+
+// ConvergenceStreamWork counts a stream's needs-work rows by state.
+type ConvergenceStreamWork struct {
+	NeedsWork   int            `json:"needs_work"`
+	Unread      int            `json:"unread"`
+	Held        int            `json:"held"`
+	HeldReasons map[string]int `json:"held_reasons,omitempty"`
+	NeedsPerson int            `json:"needs_person"`
+}
+
+// ConvergenceStreamLanguage is one language's state on a stream.
+type ConvergenceStreamLanguage struct {
+	Locale string `json:"locale"`
+	State  string `json:"state"`
+}
+
+// Stream states the server reports.
+const (
+	StreamWorking   = "working"
+	StreamConverged = "converged"
+)
+
+// Running reports that the server works the stream now.
+func (s *ConvergenceStream) Running() bool {
+	return s != nil && (s.State == StreamWorking || (s.LatestRun != nil && s.LatestRun.State == "running"))
+}
+
+// GetConvergenceStream reads the state of one stream of the project, the
+// client's own when stream is empty. A server that predates stream state
+// answers (nil, nil), and the caller reads its runs instead.
+func (c *Client) GetConvergenceStream(ctx context.Context, stream string) (*ConvergenceStream, error) {
+	if c == nil {
+		return nil, errors.New("bowrain: project is not connected to a server")
+	}
+	if stream == "" {
+		stream = c.Stream()
+	}
+	u := c.projectPrefix() + "/convergence/streams/" + neturl.PathEscape(stream) + "?limit=1"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create request: %w", err)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("get convergence stream: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		respBody, _ := io.ReadAll(resp.Body)
+		return nil, NewStatusError("get convergence stream", resp.StatusCode, respBody)
+	}
+	var st ConvergenceStream
+	if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
+		return nil, fmt.Errorf("decode convergence stream: %w", err)
+	}
+	if st.Stream == "" || st.State == "" {
+		// Not a stream's state: a server that answers the path with
+		// something else predates it.
+		return nil, nil
+	}
+	return &st, nil
+}
+
 // StreamConvergenceRunEvents subscribes to a run's SSE event stream and calls
 // onEvent for each convergence.Event until the terminal EventDone. A run is
 // long-lived, so the underlying connection can drop mid-run (proxy idle
