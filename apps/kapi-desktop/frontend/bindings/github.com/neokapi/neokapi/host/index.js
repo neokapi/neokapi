@@ -63,6 +63,7 @@ export {
     DigestTheme,
     ExecTrustRequest,
     FindingsReport,
+    OlderPromptOutcome,
     ParkedScope,
     PreReviewResult,
     ReviewContext,

@@ -406,6 +406,12 @@ them. Without the flag, kapi asks at a terminal and keeps them in CI or under
 `--yes`. A kept translation is recorded as current, so the question comes once
 for each contract version.
 
+`kapi up --json` and `kapi up --quiet` print no plan line and ask nothing, so
+they keep these translations unless `--redraft` says otherwise. The result
+record of `--json` reports them as `older_prompt`, with `count`, `tokens` and
+`decision` (`keep` or `redraft`). `--quiet` prints one note on stderr and
+leaves its summary on stdout as it is.
+
 ```text
 kapi up · KapiMart · flow "default (built-in)" · anthropic/claude-sonnet-4-6 (your subscription)
 plan: 288 block(s) missing · 54 recycled · 234 AI · ≈61k tokens
