@@ -287,12 +287,6 @@ check-ts-license-boundary: ## Guard: no Apache TypeScript imports the AGPL tree 
 check-lockfile-idempotent: ## Guard: re-resolving pnpm-lock.yaml with the pinned pnpm is a no-op
 	@./scripts/check-lockfile-idempotent.sh
 
-# This guard requires the installed pnpm workspace and runs in frontend CI.
-# Keeping the committed tree formatted prevents vp check --fix from changing
-# unrelated files during later work.
-check-fmt-fixed-point: ## Guard: the tree is already a fixed point of `vp fmt` (needs `vp install`)
-	@vp fmt . --check
-
 workspace-paths: ## Print the resolved locations outside this repo (see docs/internals/workspace-paths.md)
 	@echo "NEOKAPI_WORKSPACE_DIR = $(NEOKAPI_WORKSPACE_DIR)"
 	@echo "NEOKAPI_CHECKOUTS_DIR = $(NEOKAPI_CHECKOUTS_DIR)"

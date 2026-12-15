@@ -88,8 +88,8 @@ func TestMTTranslateToolSetsTarget(t *testing.T) {
 
 // TestMTTranslateToolStampsGovernance: an MT target under a governing profile
 // carries the profile identity, its pinned version and a non-empty context
-// fingerprint, the same governance half the AI and recycle producers stamp — so
-// the target is attributable and can be told stale when the context moves.
+// fingerprint, the same governance half the AI and recycle producers stamp. The
+// target can then be attributed, and told stale when the context moves.
 func TestMTTranslateToolStampsGovernance(t *testing.T) {
 	mock := newMock("test-mt")
 
@@ -113,8 +113,8 @@ func TestMTTranslateToolStampsGovernance(t *testing.T) {
 }
 
 // TestMTTranslateToolUngovernedHasNoFingerprint: with no profile and no
-// terminology the target reads as ungoverned — empty profile fields and an
-// empty fingerprint, not a constant that looks like a real one.
+// terminology the target reads as ungoverned: its profile fields and its
+// fingerprint are empty, where a constant would look like a real fingerprint.
 func TestMTTranslateToolUngovernedHasNoFingerprint(t *testing.T) {
 	mock := newMock("test-mt")
 
@@ -304,4 +304,35 @@ func TestMTTranslateToolKeepsAPlaceholderInACodeSpan(t *testing.T) {
 	require.NotEmpty(t, got, "the provider was asked: %q", mock.lastRequest.Source)
 	assert.True(t, model.DiffRunCodes(src, got).Balanced(), "every code, the placeholder included, is kept: %+v", got)
 	assert.Equal(t, "Kjør kapi up -p  nå.", model.RunsText(got))
+}
+
+// A JSX message holds variables and elements whose vocabulary templates carry
+// content and fields. The provider must see tags only, and the draft must keep
+// every code.
+func TestMTTranslateToolKeepsJSXVariablesAndElements(t *testing.T) {
+	src := []model.Run{
+		model.TextR("You have "),
+		model.PhR(model.PlaceholderRun{ID: "1", Type: "jsx:var", SubType: "number", Equiv: "count", Data: "{count}"}),
+		model.TextR(" new "),
+		model.PcOpenR(model.PcOpenRun{ID: "2", Type: "jsx:element", SubType: "strong", Data: "<strong>"}),
+		model.TextR("messages"),
+		model.PcCloseR(model.PcCloseRun{ID: "2", Type: "jsx:element", SubType: "strong", Data: "</strong>"}),
+	}
+	mock := newMock("test-mt")
+	mock.translateFn = func(_ context.Context, req mtprovider.TranslateRequest) (*mtprovider.TranslateResponse, error) {
+		out := strings.NewReplacer("You have ", "Du har ", " new ", " nye ", "messages", "meldinger").Replace(req.Source)
+		return &mtprovider.TranslateResponse{Translation: out}, nil
+	}
+	tl := tools.NewMTTranslateTool(mock, tools.MTTranslateConfig{SourceLocale: model.LocaleEnglish, TargetLocale: "nb"})
+
+	block := model.NewRunsBlock("b", src)
+	got := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: block}).Resource.(*model.Block).TargetRuns("nb")
+
+	assert.NotContains(t, mock.lastRequest.Source, "{", "a template field reached the provider")
+	assert.NotContains(t, mock.lastRequest.Source, "count", "a variable name reached the provider")
+	require.NotEmpty(t, got, "the provider was asked: %q", mock.lastRequest.Source)
+	assert.True(t, model.DiffRunCodes(src, got).Balanced(), "every code is kept: %+v", got)
+	assert.Equal(t, "Du har  nye meldinger", model.RunsText(got))
+	require.NotNil(t, got[1].Ph, "the variable reads back as a placeholder: %+v", got)
+	assert.Equal(t, "{count}", got[1].Ph.Data)
 }
