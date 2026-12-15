@@ -6,7 +6,6 @@ import {
 } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import Explore from "../app/(tabs)/explore/index";
 import NodeScreen from "../app/(tabs)/explore/[ws]/[project]/node";
 import { needsALook } from "../lib/explore";

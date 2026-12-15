@@ -3,7 +3,6 @@ import { withTestProviders } from "./testProviders";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Alert } from "react-native";
 
-import "../lib/i18n";
 import CoordinatesScreen from "../app/[ws]/[project]/coordinates";
 
 jest.mock("expo-router", () => ({

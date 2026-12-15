@@ -1,7 +1,6 @@
 import { DECISION_REASONS, PERSON_REASONS } from "@neokapi/contract-types";
 import { render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { DecisionRow } from "../components/DecisionRow";
 import { reasonLabel } from "../lib/labels";
 

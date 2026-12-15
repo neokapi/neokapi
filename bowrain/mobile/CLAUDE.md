@@ -81,17 +81,17 @@ reads. Read that note before changing a screen.
   its on-device persistence, the offline decision queue (`decisions.ts`),
   and what the device keeps for the person: appearance, the last project
   opened, and the profile.
-- UI text: the app is moving from react-i18next to `@neokapi/i18n-react`
-  (#4364). A moved screen writes its English in the JSX, and `t("…")` with
-  the text itself outside it (an alert, a navigation title); the Metro
-  transform (`metro.config.js`) turns both into lookups, and
-  `src/lib/translations.ts` activates `translations/<lang>.json` before the
-  first render. The moved screens are listed in the root Makefile
-  (`BOWRAIN_MOBILE_EXTRACT_SRC`); add a screen there when it moves. Text
+- UI text runs through `@neokapi/i18n-react`. A screen writes its English in
+  the JSX, and `t("…")` with the text itself outside it (an alert, a
+  navigation title); the Metro transform (`metro.config.js`) turns both into
+  lookups, and `src/lib/translations.ts` activates `translations/<lang>.json`
+  before the first render. The files the extractor reads are listed in the
+  root Makefile (`BOWRAIN_MOBILE_EXTRACT_SRC`); add a new screen there. Text
   that comes from the server (a term, a block, a collection's name) sits in
-  `<Text translate="no">`, so the extractor leaves it out. The rest
-  still read keys from `i18n/en.json` through `src/lib/i18n.ts`. The dogfood
-  recipe's `bowrain-mobile` collection writes the other languages of both.
+  `<Text translate="no">`, so the extractor leaves it out. The dogfood
+  recipe's `bowrain-mobile` collection writes the other languages. The app
+  reads no key catalog: `i18n/en.json` and `i18n/nb.json` stay only as a
+  collection item of that recipe until its last loop output has merged.
   Never write a target catalog or dictionary by hand.
 - `e2e/`: Maestro flows, run against a development build and the local stack.
 

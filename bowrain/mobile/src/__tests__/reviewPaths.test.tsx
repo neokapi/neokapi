@@ -11,7 +11,6 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { Alert } from "react-native";
 
 import ReviewInbox from "../app/(tabs)/review/index";
-import "../lib/i18n";
 import { withTestProviders } from "./testProviders";
 
 jest.mock("expo-router", () => ({

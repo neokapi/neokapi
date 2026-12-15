@@ -1,6 +1,5 @@
 import type { FeedEntry } from "@neokapi/bowrain-client";
 
-import "../lib/i18n";
 import {
   actorLabel,
   actorName,

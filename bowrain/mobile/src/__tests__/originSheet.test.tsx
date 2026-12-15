@@ -2,7 +2,6 @@ import type { ContextCard, ContextOrigin, ContextOriginPage } from "@neokapi/bow
 import { withTestProviders } from "./testProviders";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { ContextCard as Card } from "../components/ContextCard";
 import { OriginSheetBody } from "../components/OriginSheet";
 import { originLine, originSummary } from "../lib/contextOrigin";

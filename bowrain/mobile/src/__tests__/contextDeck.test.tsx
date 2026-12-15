@@ -1,7 +1,6 @@
 import type { ContextCard as Card } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import "../lib/i18n";
 import { ContextCard } from "../components/ContextCard";
 import { SinceCard, Summary } from "../components/ContextSession";
 import {

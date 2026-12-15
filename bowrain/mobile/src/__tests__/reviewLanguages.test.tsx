@@ -10,7 +10,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { router } from "expo-router";
 import { Alert } from "react-native";
 
-import "../lib/i18n";
 import ReviewInbox from "../app/(tabs)/review/index";
 import ReviewLanguagesScreen from "../app/[ws]/[project]/languages";
 import { followedChipLabel } from "../lib/languages";
