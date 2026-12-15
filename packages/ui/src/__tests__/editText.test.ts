@@ -82,6 +82,11 @@ describe("the round trip", () => {
     },
     { name: "plain text", text: "Nothing coded here.", codes: {} },
     { name: "codes and nothing else", text: '<x id="1"/><x id="/1"/>', codes: guideCodes },
+    {
+      name: "tag syntax held as text",
+      text: 'Write <x id="1"/>&lt;x id="1"/><x id="/1"/>, escaped as &amp;lt;x id="2"/>.',
+      codes: guideCodes,
+    },
   ];
   for (const c of cases) {
     it(`gives back the edit text it read: ${c.name}`, () => {
@@ -94,6 +99,17 @@ describe("the round trip", () => {
       expect(codedToEditText(back.codedText, back.spans)).toBe(c.text);
     });
   }
+
+  it("shows tag syntax held as text as it reads, and escapes it again", () => {
+    const text = 'Write <x id="1"/>&lt;x id="1"/><x id="/1"/>.';
+    const segs = editTextToSegments(text, guideCodes);
+    expect(segs.filter((s) => s.type === "tag")).toHaveLength(2);
+    expect(segs[2]).toEqual({ type: "text", value: '<x id="1"/>' });
+    const { codedText, spans } = editTextToCoded(text, guideCodes);
+    expect(codedToEditText(codedText.replace("Write", "Skriv"), spans)).toBe(
+      'Skriv <x id="1"/>&lt;x id="1"/><x id="/1"/>.',
+    );
+  });
 
   it("carries an edit made between the codes", () => {
     const { codedText, spans } = editTextToCoded(guide, guideCodes);

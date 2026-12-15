@@ -8,6 +8,7 @@
  */
 
 import type { ChangeRun, CodeRead, InlineCode, PluralForm } from "@neokapi/contract-types";
+import { unescapeLiteralTags } from "@neokapi/kapi-format";
 
 import type { EditionEdit } from "./protocol";
 
@@ -29,7 +30,10 @@ function tokenRun(token: string, codes: Readonly<Record<string, CodeRead>>): Cha
   return { pcOpen: named(token, codes[token]) };
 }
 
-/** Placeholder text as runs: its characters, and a run for each code it names. */
+/**
+ * Placeholder text as runs: its characters, with a literal tag unescaped
+ * (unescapeLiteralTags), and a run for each code it names.
+ */
 export function placeholderTextRuns(
   text: string,
   codes: Readonly<Record<string, CodeRead>> = {},
@@ -38,11 +42,11 @@ export function placeholderTextRuns(
   let last = 0;
   for (const m of text.matchAll(TOKEN)) {
     const at = m.index ?? 0;
-    if (at > last) out.push({ text: text.slice(last, at) });
+    if (at > last) out.push({ text: unescapeLiteralTags(text.slice(last, at)) });
     out.push(tokenRun(m[1], codes));
     last = at + m[0].length;
   }
-  if (last < text.length) out.push({ text: text.slice(last) });
+  if (last < text.length) out.push({ text: unescapeLiteralTags(text.slice(last)) });
   return out;
 }
 

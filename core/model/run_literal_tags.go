@@ -52,3 +52,54 @@ func UnescapeLiteralTags(text string) string {
 		return "&" + m[len("&amp;"):]
 	})
 }
+
+// taggedText builds tagged text: the text between two tags escaped as a whole,
+// so a literal split across runs is escaped too, and each tag as it is.
+type taggedText struct {
+	out, text strings.Builder
+}
+
+func (t *taggedText) addText(s string) { t.text.WriteString(s) }
+
+func (t *taggedText) addTag(s string) {
+	t.flush()
+	t.out.WriteString(s)
+}
+
+func (t *taggedText) flush() {
+	if t.text.Len() == 0 {
+		return
+	}
+	t.out.WriteString(EscapeLiteralTags(t.text.String()))
+	t.text.Reset()
+}
+
+func (t *taggedText) String() string {
+	t.flush()
+	return t.out.String()
+}
+
+// appendTagged writes runs to t, each inline code as its placeholder tag and a
+// plural or select as its branch (pluralBranch, selectBranch). With charRefs,
+// a placeholder that stands for characters (CharacterReference) is written as
+// those characters, as text.
+func appendTagged(t *taggedText, runs []Run, charRefs bool) {
+	for _, r := range runs {
+		switch {
+		case r.Text != nil:
+			t.addText(r.Text.Text)
+		case r.Plural != nil:
+			appendTagged(t, pluralBranch(r.Plural), charRefs)
+		case r.Select != nil:
+			appendTagged(t, selectBranch(r.Select), charRefs)
+		default:
+			if chars, ok := CharacterReference(r.Ph); charRefs && ok {
+				t.addText(chars)
+				continue
+			}
+			var tag strings.Builder
+			appendRunsPlaceholder(&tag, []Run{r})
+			t.addTag(tag.String())
+		}
+	}
+}

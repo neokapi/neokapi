@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/constraint"
@@ -275,4 +276,32 @@ func TestMTTranslateToolStampsAPlacedBlockAtItsPoint(t *testing.T) {
 	assert.Equal(t, profile.StampOf(mobile, string(model.LocaleFrench)).ContextFP, tabOrigin.ContextFingerprint)
 	assert.Equal(t, "desktop", bodyOrigin.Profile)
 	assert.Equal(t, profile.StampOf(own, string(model.LocaleFrench)).ContextFP, bodyOrigin.ContextFingerprint)
+}
+
+// A code span that holds a placeholder beside its protected text is not
+// replaced whole from the source: the placeholder comes back from the
+// provider's reply, and no code is dropped.
+func TestMTTranslateToolKeepsAPlaceholderInACodeSpan(t *testing.T) {
+	src := []model.Run{
+		model.TextR("Run "),
+		model.PcOpenR(model.PcOpenRun{ID: "1", Type: "fmt:code", SubType: "md:code", Data: "`"}),
+		{Text: &model.TextRun{Text: "kapi up -p ", NoTranslate: true}},
+		model.PhR(model.PlaceholderRun{ID: "2", Type: "code:variable", Equiv: "dir"}),
+		model.PcCloseR(model.PcCloseRun{ID: "1", Type: "fmt:code", SubType: "md:code", Data: "`"}),
+		model.TextR(" now."),
+	}
+	mock := newMock("test-mt")
+	mock.translateFn = func(_ context.Context, req mtprovider.TranslateRequest) (*mtprovider.TranslateResponse, error) {
+		// A provider that translates the sentence and leaves the markup.
+		out := strings.Replace(req.Source, "Run ", "Kjør ", 1)
+		return &mtprovider.TranslateResponse{Translation: strings.Replace(out, " now.", " nå.", 1)}, nil
+	}
+	tl := tools.NewMTTranslateTool(mock, tools.MTTranslateConfig{SourceLocale: model.LocaleEnglish, TargetLocale: "nb"})
+
+	block := model.NewRunsBlock("b", src)
+	got := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: block}).Resource.(*model.Block).TargetRuns("nb")
+
+	require.NotEmpty(t, got, "the provider was asked: %q", mock.lastRequest.Source)
+	assert.True(t, model.DiffRunCodes(src, got).Balanced(), "every code, the placeholder included, is kept: %+v", got)
+	assert.Equal(t, "Kjør kapi up -p  nå.", model.RunsText(got))
 }

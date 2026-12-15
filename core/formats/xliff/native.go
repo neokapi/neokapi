@@ -41,10 +41,11 @@ type SourceBodyNativeAnnotation struct {
 	Content *NativeContent
 
 	// SourceAsRead is the block's source at the moment Content was captured,
-	// as edit text: its words with each inline code as a placeholder, so a
-	// code that moves or leaves changes it as a word does. The writer writes
-	// Content's bytes as they are only while the block's source still reads
-	// the same. Comparing with the block's own source cannot decide that:
+	// as witness text (model.RunsWitnessText): its words with each inline code
+	// as a placeholder, so a code that moves or leaves changes it as a word
+	// does. The annotation is stored, so its form never changes. The writer
+	// writes Content's bytes as they are only while the block's source still
+	// reads the same. Comparing with the block's own source cannot decide that:
 	// after an edit the block's source is the new text (#1473).
 	//
 	// Content cannot stand in for it. A segmented trans-unit's source runs
@@ -87,7 +88,7 @@ func (a *SegSourceBodyNativeAnnotation) TypeName() string { return "xliff:seg-so
 type TargetBodyNativeAnnotation struct {
 	Locale  model.LocaleID
 	Content *NativeContent
-	// TargetAsRead is the translation as the reader gave it, as edit text.
+	// TargetAsRead is the translation as the reader gave it, as witness text.
 	// While the block's translation still reads so, the writer writes
 	// Content's bytes as they are (SourceBodyNativeAnnotation.SourceAsRead).
 	TargetAsRead string

@@ -19,7 +19,7 @@ import {
   type OpResult,
   type SetContentOp,
 } from "@neokapi/contract-types";
-import { projectRuns, projectRunsText, type ModelRunSpec, type Run } from "@neokapi/kapi-format";
+import { joinTagged, projectRuns, type ModelRunSpec, type Run, type TaggedPiece } from "@neokapi/kapi-format";
 
 import type { DeckCard, DeckCopy, FixReason } from "./types.ts";
 
@@ -275,20 +275,23 @@ const NO_MATCH = "\u0000";
  * `<x id="…"/>` token, as core/change writes it in a stale refusal's
  * `current.text`.
  */
-const PLACEHOLDER_FORM: ModelRunSpec<string> = {
-  text: (r) => r.text,
-  ph: ({ ph }) => `<x id="${ph.id}/"/>`,
-  pcOpen: ({ pcOpen }) => `<x id="${pcOpen.id}"/>`,
-  pcClose: ({ pcClose }) => `<x id="/${pcClose.id}"/>`,
-  sub: ({ sub }) => `<x id="sub:${sub.id}"/>`,
-  plural: () => NO_MATCH,
-  select: () => NO_MATCH,
-  fallback: () => NO_MATCH,
+const PLACEHOLDER_FORM: ModelRunSpec<TaggedPiece> = {
+  text: (r) => ({ text: r.text }),
+  ph: ({ ph }) => ({ tag: `<x id="${ph.id}/"/>` }),
+  pcOpen: ({ pcOpen }) => ({ tag: `<x id="${pcOpen.id}"/>` }),
+  pcClose: ({ pcClose }) => ({ tag: `<x id="/${pcClose.id}"/>` }),
+  sub: ({ sub }) => ({ tag: `<x id="sub:${sub.id}"/>` }),
+  plural: () => ({ tag: NO_MATCH }),
+  select: () => ({ tag: NO_MATCH }),
+  fallback: () => ({ tag: NO_MATCH }),
 };
 
-/** Runs in the placeholder form a read shows. */
+/**
+ * Runs in the placeholder form a read shows, with tag syntax the text holds as
+ * prose escaped as the read escapes it (joinTagged).
+ */
 export function placeholderForm(runs: readonly Run[]): string {
-  return projectRunsText(runs, PLACEHOLDER_FORM);
+  return joinTagged(projectRuns(runs, PLACEHOLDER_FORM));
 }
 
 /**

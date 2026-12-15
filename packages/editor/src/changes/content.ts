@@ -30,7 +30,9 @@ import {
 import {
   otherBranch,
   projectRuns,
+  joinTagged,
   runKindOf,
+  type TaggedPiece,
   type ModelRunSpec,
   type Run,
 } from "@neokapi/kapi-format";
@@ -228,21 +230,28 @@ const FLAT_LENGTH_SPEC: ModelRunSpec<number> = {
 /**
  * Runs in the placeholder form a read shows (the form a stale refusal's
  * `current.text` comes in): text as it is, and each inline code as an
- * `<x id="…"/>` placeholder. A plural or select reads as its `other` branch.
+ * `<x id="…"/>` placeholder, with tag syntax the text holds as prose escaped
+ * (joinTagged). A plural or select reads as its `other` branch.
  */
 export function placeholderText(runs: readonly Run[]): string {
-  return projectRuns(runs, PLACEHOLDER_SPEC).join("");
+  return joinTagged(placeholderPieces(runs));
 }
 
-const PLACEHOLDER_SPEC: ModelRunSpec<string> = {
-  text: (r) => r.text,
-  ph: ({ ph }) => `<x id="${ph.id}/"/>`,
-  pcOpen: ({ pcOpen }) => `<x id="${pcOpen.id}"/>`,
-  pcClose: ({ pcClose }) => `<x id="/${pcClose.id}"/>`,
-  sub: ({ sub }) => `<x id="sub:${sub.id}"/>`,
-  plural: ({ plural }) => placeholderText(otherBranch(plural.forms as Record<string, Run[]>)),
-  select: ({ select }) => placeholderText(otherBranch(select.cases)),
-  fallback: () => "",
+function placeholderPieces(runs: readonly Run[]): TaggedPiece[] {
+  return projectRuns(runs, PLACEHOLDER_SPEC);
+}
+
+const PLACEHOLDER_SPEC: ModelRunSpec<TaggedPiece> = {
+  text: (r) => ({ text: r.text }),
+  ph: ({ ph }) => ({ tag: `<x id="${ph.id}/"/>` }),
+  pcOpen: ({ pcOpen }) => ({ tag: `<x id="${pcOpen.id}"/>` }),
+  pcClose: ({ pcClose }) => ({ tag: `<x id="/${pcClose.id}"/>` }),
+  sub: ({ sub }) => ({ tag: `<x id="sub:${sub.id}"/>` }),
+  plural: {
+    expand: ({ plural }) => placeholderPieces(otherBranch(plural.forms as Record<string, Run[]>)),
+  },
+  select: { expand: ({ select }) => placeholderPieces(otherBranch(select.cases)) },
+  fallback: () => ({ tag: "" }),
 };
 
 /** How a change set is sent beyond its operations. */
