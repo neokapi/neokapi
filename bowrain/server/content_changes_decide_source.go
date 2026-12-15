@@ -128,7 +128,7 @@ func (d *streamDecisions) applySource(ctx context.Context, set *change.Set, targ
 		if set != nil {
 			decision.Note = set.Note
 		}
-		if _, err := d.ledger.ds.UpsertUnitDecisions(ctx, d.proj.ID, d.stream, []venue.UnitDecision{decision}); err != nil {
+		if _, err := d.ledger.ds.UpsertUnitDecisions(d.ledger.reviewed(ctx), d.proj.ID, d.stream, []venue.UnitDecision{decision}); err != nil {
 			return "", &change.Error{Code: change.CodeUnreachable, Message: "the approval could not be recorded: " + err.Error()}
 		}
 		recorded = true

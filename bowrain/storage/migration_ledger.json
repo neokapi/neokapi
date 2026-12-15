@@ -782,6 +782,11 @@
       "description": "stream kinds",
       "identity": "3dd65810bdba3a2c0c81ee3e36a808e2",
       "names": ["stream kinds"]
+    },
+    "95": {
+      "description": "decision review provenance",
+      "identity": "addb6e34aba22f84671279346fa79f92",
+      "names": ["decision review provenance"]
     }
   },
   "tb_schema_migrations": {

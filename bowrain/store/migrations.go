@@ -2828,4 +2828,16 @@ var Migrations = []storage.Migration{
 			ALTER TABLE streams ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT '';
 		`,
 	},
+	{
+		Version:     95,
+		Description: "decision review provenance",
+		SQL: `
+			-- Who decided a record through an authenticated review action,
+			-- as the server recorded it, and when by the server's clock. Any
+			-- other write of the record clears both, so decided_by, which a
+			-- push names, is never the only word on who decided (#4487).
+			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS reviewed_by TEXT NOT NULL DEFAULT '';
+			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+		`,
+	},
 }

@@ -9,8 +9,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/jobs"
@@ -415,4 +417,323 @@ func TestOverlayDrafting_SameRepositoryPushKeepsDrafting(t *testing.T) {
 	assert.Equal(t, "github:maintainer", st.DraftingBy(), "a push to the base repository keeps drafting")
 	assert.Empty(t, st.DraftingSuspended())
 	assert.False(t, e.draftsNothing(t))
+}
+
+// deliverClosed sends a signed closed event for pull request 7, merged or
+// not, into a base branch through an installation.
+func (e *prImpactEnv) deliverClosed(t *testing.T, merged bool, base string, installation int64) {
+	t.Helper()
+	body := fmt.Sprintf(`{"action":"closed","number":7,"pull_request":{"merged":%t,"head":{"sha":"head7777","repo":{"full_name":"acme/site"}},"base":{"ref":%q,"sha":"base0000"}},
+		"repository":{"full_name":"acme/site"},"installation":{"id":%d}}`, merged, base, installation)
+	req := httptest.NewRequest(http.MethodPost, "/api/webhooks/github-app", strings.NewReader(body))
+	req.Header.Set("X-GitHub-Event", "pull_request")
+	req.Header.Set("X-Hub-Signature-256", githubSign("app-secret", []byte(body)))
+	rec := httptest.NewRecorder()
+	require.NoError(t, e.s.HandleGitHubAppWebhook(echo.New().NewContext(req, rec)))
+	require.Equal(t, http.StatusAccepted, rec.Code)
+}
+
+// reviewedOverlay makes main hold French translations of a file the pull
+// request changes, copies the file into pr/7 as a preview that changes it
+// does, and records decisions on the copies in pr/7. Through a review action:
+//   - greet: recycled, approved with a note by a member who may review;
+//   - fresh: drafted with AI, approved by the member who may review;
+//   - later: recycled, approved by a member who may no longer review;
+//   - stranger: recycled, approved by a user id no account holds;
+//   - nope: recycled, rejected with a note by the member who may review.
+//
+// Written by no review action, as a push writes a record:
+//   - bye: recycled, approved by an AI identity;
+//   - anon: recycled, approved with no decider;
+//   - claimed: recycled, approved naming the member who may review.
+func reviewedOverlay(t *testing.T, e *prImpactEnv) {
+	t.Helper()
+	ctx := t.Context()
+	require.NoError(t, e.s.AuthStore.CreateUser(ctx, &platauth.User{ID: "u-reviewer", Email: "reviewer@example.com", Name: "Rae Viewer"}))
+	require.NoError(t, e.s.AuthStore.AddMember(ctx, "test-ws", "u-reviewer", platauth.RoleAdmin))
+	require.NoError(t, e.s.AuthStore.CreateUser(ctx, &platauth.User{ID: "u-former", Email: "former@example.com", Name: "Former Reviewer"}))
+	require.NoError(t, e.s.AuthStore.AddMember(ctx, "test-ws", "u-former", platauth.RoleMember))
+
+	block := func(key, src, tgt, kind string) *model.Block {
+		b := model.NewBlock(key, src)
+		b.SetTargetText("fr", tgt)
+		b.StampTargetProvenance("fr", model.TargetStatusTranslated, model.Origin{Kind: kind})
+		return b
+	}
+	for _, stream := range []string{"main"} {
+		_, err := platstore.ReplaceItem(ctx, e.cs, "proj1", stream, &platstore.Item{
+			Name: "locales/new.json", Format: "json", ItemType: "file", Properties: map[string]string{},
+		}, []*model.Block{
+			block("greet", "Hello there", "Bonjour", model.OriginMemory),
+			block("bye", "See you", "A bientot", model.OriginMemory),
+			block("fresh", "Brand new words", "Des mots tout neufs", "ai"),
+			block("later", "Later on", "Plus tard", model.OriginMemory),
+			block("anon", "Nobody said", "Personne ne l'a dit", model.OriginMemory),
+			block("stranger", "Someone else", "Quelqu'un d'autre", model.OriginMemory),
+			block("nope", "Wrong register", "Yo, salut", model.OriginMemory),
+			block("claimed", "Claimed by a push", "Revendiqué", model.OriginMemory),
+		}, nil)
+		require.NoError(t, err)
+	}
+	st := &platstore.Stream{ProjectID: "proj1", Name: "pr/7", Parent: "main", Kind: platstore.StreamKindOverlay}
+	st.SetOrigin(venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "acme/site#7"})
+	require.NoError(t, e.cs.CreateStream(ctx, st))
+	require.NoError(t, e.cs.CopyItemsFromParent(ctx, "proj1", "pr/7", []string{"locales/new.json"}))
+	held, err := e.cs.ItemBlocks(ctx, "proj1", "pr/7", "locales/new.json", nil)
+	require.NoError(t, err)
+	require.Len(t, held, 8)
+	bySource := map[string]*venue.StoredBlock{}
+	for _, sb := range held {
+		bySource[sb.Block.SourceText()] = sb
+	}
+	decide := func(source, by, note string) venue.UnitDecision {
+		sb := bySource[source]
+		require.NotNil(t, sb, source)
+		d := unitDecisionFor(sb, "fr", model.TargetStatusEstablished, true, by, "", nil)
+		d.Note = note
+		return d
+	}
+	rejected := unitDecisionFor(bySource["Wrong register"], "fr", model.TargetStatusDraft, false, "reviewer@example.com", "", nil)
+	rejected.Note = "Too casual for the product"
+	// What a member's review action wrote, as the review routes write it.
+	reviewedBy := func(userID string, ds ...venue.UnitDecision) {
+		_, err := e.cs.UpsertUnitDecisions(platstore.WithReviewer(ctx, userID), "proj1", "pr/7", ds)
+		require.NoError(t, err)
+	}
+	reviewedBy("u-reviewer",
+		decide("Hello there", "reviewer@example.com", "Matches the product's greeting"),
+		decide("Brand new words", "reviewer@example.com", ""),
+		rejected)
+	reviewedBy("u-former", decide("Later on", "former@example.com", ""))
+	reviewedBy("u-gone", decide("Someone else", "nobody@example.com", ""))
+	// What no review action wrote: the record names a decider, and a reviewer
+	// at that, and nothing the server recorded says who decided.
+	_, err = e.cs.UpsertUnitDecisions(ctx, "proj1", "pr/7", []venue.UnitDecision{
+		decide("See you", "ai/judge", ""),
+		decide("Nobody said", "", ""),
+		decide("Claimed by a push", "reviewer@example.com", "Named, never reviewed"),
+	})
+	require.NoError(t, err)
+}
+
+// A pull request merged into the tracked branch carries onto main what a
+// member who may review decided on recycled translations in its overlay,
+// before the overlay is deleted. Main gates each decision as it gates one
+// made on main: a decision by an AI identity, by a member who has lost the
+// review permission, by no one, or by an identity no account holds is
+// dropped, and one on a translation drafted in the overlay stays behind.
+func TestOverlayClose_MergedPullRequestCarriesTheReviewToMain(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	reviewedOverlay(t, e)
+
+	e.deliverClosed(t, true, "main", 42)
+
+	_, err := e.cs.GetStream(t.Context(), "proj1", "pr/7")
+	require.Error(t, err, "the merged pull request's overlay is gone")
+	onMain := decisionsOnMain(t, e, "locales/new.json")
+	require.Len(t, onMain, 2, "only the reviewing member's decisions on recycled translations reach main")
+	carried := map[string]venue.UnitDecision{}
+	for _, d := range onMain {
+		carried[d.ReviewState] = d
+	}
+	require.Len(t, carried, 2, "one approval and one rejection")
+	no := carried[venue.ReviewStateRejected]
+	assert.Equal(t, "reviewer@example.com", no.DecidedBy, "a rejection is carried too")
+	assert.Equal(t, "Too casual for the product", no.Note)
+	assert.Equal(t, string(model.TargetStatusDraft), no.Status)
+	d := carried[venue.ReviewStateApproved]
+	assert.Equal(t, "fr", d.Variant)
+	assert.Equal(t, "reviewer@example.com", d.DecidedBy, "main attributes the decision to the member's account")
+	assert.Equal(t, "approved", d.ReviewState)
+	assert.Equal(t, "Matches the product's greeting", d.Note)
+	assert.NotEmpty(t, d.Revision)
+	stamped, err := time.Parse(time.RFC3339Nano, d.Updated)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), stamped, time.Minute, "a carried record carries the server's time")
+}
+
+// A pull request closed without merging, merged into a branch other than
+// the tracked one, or delivered through an installation of another
+// workspace carries nothing onto main. Its overlay is closed all the same.
+func TestOverlayClose_CarriesNothingUnlessMergedIntoTheTrackedBranch(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		merged       bool
+		base         string
+		installation int64
+	}{
+		{"closed unmerged", false, "main", 42},
+		{"merged into another branch", true, "dev", 42},
+		{"merged through another workspace's installation", true, "main", 99},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPRImpactEnv(t, "")
+			reviewedOverlay(t, e)
+
+			e.deliverClosed(t, tc.merged, tc.base, tc.installation)
+
+			_, err := e.cs.GetStream(t.Context(), "proj1", "pr/7")
+			require.Error(t, err, "the overlay is closed")
+			assert.Empty(t, decisionsOnMain(t, e, "locales/new.json"))
+		})
+	}
+}
+
+// A verdict main recorded after the overlay's stands: the carried decision
+// does not replace it.
+func TestOverlayClose_MainKeepsItsNewerVerdict(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	reviewedOverlay(t, e)
+	ctx := t.Context()
+	onOverlay, err := e.cs.ListUnitDecisions(ctx, "proj1", "pr/7")
+	require.NoError(t, err)
+	var greet venue.UnitDecision
+	for _, d := range onOverlay {
+		if d.Note == "Matches the product's greeting" {
+			greet = d
+		}
+	}
+	require.NotEmpty(t, greet.Unit)
+	newer := greet
+	newer.Stream, newer.ReviewState, newer.Status = "main", venue.ReviewStateRejected, string(model.TargetStatusDraft)
+	newer.Note, newer.DecidedBy = "Main changed the greeting", "reviewer@example.com"
+	newer.Updated = time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano)
+	_, err = e.cs.UpsertUnitDecisions(ctx, "proj1", "main", []venue.UnitDecision{newer})
+	require.NoError(t, err)
+
+	e.deliverClosed(t, true, "main", 42)
+
+	var onMain []venue.UnitDecision
+	for _, d := range decisionsOnMain(t, e, "locales/new.json") {
+		if d.Unit == greet.Unit {
+			onMain = append(onMain, d)
+		}
+	}
+	require.Len(t, onMain, 1)
+	assert.Equal(t, venue.ReviewStateRejected, onMain[0].ReviewState, "main's newer verdict stands")
+	assert.Equal(t, "Main changed the greeting", onMain[0].Note)
+}
+
+// A decision dated in the future by its record does not win over a verdict
+// main recorded after the review: the server's clock orders them.
+func TestOverlayClose_FutureDatedDecisionDoesNotOverrideMain(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	reviewedOverlay(t, e)
+	ctx := t.Context()
+	onOverlay, err := e.cs.ListUnitDecisions(ctx, "proj1", "pr/7")
+	require.NoError(t, err)
+	var greet venue.UnitDecision
+	for _, d := range onOverlay {
+		if d.Note == "Matches the product's greeting" {
+			greet = d
+		}
+	}
+	require.NotEmpty(t, greet.Unit)
+	future := greet
+	future.Updated = time.Now().AddDate(1, 0, 0).UTC().Format(time.RFC3339Nano)
+	future.DecidedAt = future.Updated
+	_, err = e.cs.UpsertUnitDecisions(platstore.WithReviewer(ctx, "u-reviewer"), "proj1", "pr/7", []venue.UnitDecision{future})
+	require.NoError(t, err)
+
+	later := greet
+	later.Stream, later.ReviewState, later.Status = "main", venue.ReviewStateRejected, string(model.TargetStatusDraft)
+	later.Note, later.DecidedBy = "Main changed the greeting", "reviewer@example.com"
+	later.Updated = time.Now().UTC().Format(time.RFC3339Nano)
+	_, err = e.cs.UpsertUnitDecisions(ctx, "proj1", "main", []venue.UnitDecision{later})
+	require.NoError(t, err)
+
+	e.deliverClosed(t, true, "main", 42)
+
+	var onMain []venue.UnitDecision
+	for _, d := range decisionsOnMain(t, e, "locales/new.json") {
+		if d.Unit == greet.Unit {
+			onMain = append(onMain, d)
+		}
+	}
+	require.Len(t, onMain, 1)
+	assert.Equal(t, venue.ReviewStateRejected, onMain[0].ReviewState, "main's later verdict stands")
+	assert.Equal(t, "Main changed the greeting", onMain[0].Note)
+}
+
+// mainBlock is main's stored block with a given source text in
+// locales/new.json.
+func mainBlock(t *testing.T, e *prImpactEnv, source string) *venue.StoredBlock {
+	t.Helper()
+	held, err := e.cs.ItemBlocks(t.Context(), "proj1", "main", "locales/new.json", nil)
+	require.NoError(t, err)
+	for _, sb := range held {
+		if sb.Block.SourceText() == source {
+			return sb
+		}
+	}
+	require.Failf(t, "no block on main", "source %q", source)
+	return nil
+}
+
+// Separation of duties is judged on main, against main's target: a member
+// who wrote main's translation by hand cannot have their approval of it in
+// the overlay carried to main while the workspace blocks self-review.
+func TestOverlayClose_SeparationOfDutiesIsJudgedOnMain(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	reviewedOverlay(t, e)
+	ctx := t.Context()
+	require.NoError(t, e.s.AuthStore.SetSoDMode(ctx, "test-ws", platauth.SoDBlock))
+	greet := mainBlock(t, e, "Hello there")
+	_, err := e.cs.DB().ExecContext(ctx,
+		`INSERT INTO block_history (project_id, block_id, locale, change_type, text, author, stream)
+		 VALUES ('proj1', $1, 'fr', 'target_modified', 'Bonjour', 'u-reviewer', 'main')`, greet.Block.ID)
+	require.NoError(t, err)
+
+	e.deliverClosed(t, true, "main", 42)
+
+	for _, d := range decisionsOnMain(t, e, "locales/new.json") {
+		assert.NotEqual(t, greet.SourceID, d.Unit, "the author of main's translation may not approve it")
+	}
+}
+
+// A decision is carried only onto the translation it blesses: when main
+// holds another translation of the block, or does not hold the block yet,
+// nothing is written.
+func TestOverlayClose_CarriesNothingOntoAnotherTranslation(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, e *prImpactEnv)
+	}{
+		{"main holds another translation", func(t *testing.T, e *prImpactEnv) {
+			other := model.NewBlock("greet", "Hello there")
+			other.SetTargetText("fr", "Salut")
+			other.StampTargetProvenance("fr", model.TargetStatusTranslated, model.Origin{Kind: model.OriginMemory})
+			_, err := platstore.ReplaceItem(t.Context(), e.cs, "proj1", "main", &platstore.Item{
+				Name: "locales/new.json", Format: "json", ItemType: "file", Properties: map[string]string{},
+			}, []*model.Block{other}, nil)
+			require.NoError(t, err)
+		}},
+		{"main does not hold the content yet", func(t *testing.T, e *prImpactEnv) {
+			require.NoError(t, e.cs.DeleteItem(t.Context(), "proj1", "main", "locales/new.json"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPRImpactEnv(t, "")
+			reviewedOverlay(t, e)
+			tc.setup(t, e)
+
+			e.deliverClosed(t, true, "main", 42)
+
+			assert.Empty(t, decisionsOnMain(t, e, "locales/new.json"))
+		})
+	}
+}
+
+// decisionsOnMain lists main's decisions on one item.
+func decisionsOnMain(t *testing.T, e *prImpactEnv, item string) []venue.UnitDecision {
+	t.Helper()
+	all, err := e.cs.ListUnitDecisions(t.Context(), "proj1", "main")
+	require.NoError(t, err)
+	var out []venue.UnitDecision
+	for _, d := range all {
+		if d.ItemName == item {
+			out = append(out, d)
+		}
+	}
+	return out
 }
