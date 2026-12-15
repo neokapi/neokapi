@@ -14,6 +14,7 @@ import (
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/primpact"
@@ -522,8 +523,27 @@ func reviewedOverlay(t *testing.T, e *prImpactEnv) {
 // made on main: a decision by an AI identity, by a member who has lost the
 // review permission, by no one, or by an identity no account holds is
 // dropped, and one on a translation drafted in the overlay stays behind.
+//
+// It runs on the bare store and behind the event-emitting decorator the
+// server holds in production: the carry reads decision provenance and
+// target authors through the decorator's forwarding.
 func TestOverlayClose_MergedPullRequestCarriesTheReviewToMain(t *testing.T) {
+	for _, decorated := range []bool{false, true} {
+		name := "bare store"
+		if decorated {
+			name = "behind the event decorator"
+		}
+		t.Run(name, func(t *testing.T) { mergedPullRequestCarriesTheReview(t, decorated) })
+	}
+}
+
+func mergedPullRequestCarriesTheReview(t *testing.T, decorated bool) {
 	e := newPRImpactEnv(t, "")
+	if decorated {
+		bus := event.NewChannelEventBus()
+		t.Cleanup(bus.Close)
+		e.s.ContentStore = event.NewEventEmittingStore(e.s.ContentStore, bus)
+	}
 	reviewedOverlay(t, e)
 
 	e.deliverClosed(t, true, "main", 42)
