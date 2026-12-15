@@ -175,7 +175,7 @@ func bookBlocks(t *testing.T, data []byte) []*model.Block {
 
 func bookKeys(blocks []*model.Block, prior []reconcile.Prior) map[string]reconcile.Result {
 	out := map[string]reconcile.Result{}
-	for _, r := range reconcile.Blocks(epubIdentityScope, blocks, prior) {
+	for _, r := range reconcile.Blocks(epubIdentityScope, epubIdentityScope, blocks, prior) {
 		out[r.Block.SourceText()] = r
 	}
 	return out

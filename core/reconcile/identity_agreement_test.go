@@ -57,7 +57,7 @@ func TestScopeStillSeparatesIdenticalBlocksInDifferentDocuments(t *testing.T) {
 	prior := reconcile.Identify("doc-a", known)
 	prior.Key = "unit-in-a"
 
-	inB := reconcile.Blocks("doc-b", []*model.Block{mk("p", "Shared boilerplate.")},
+	inB := reconcile.Blocks("doc-b", "doc-b", []*model.Block{mk("p", "Shared boilerplate.")},
 		[]reconcile.Prior{prior})
 	require.Len(t, inB, 1)
 
@@ -69,7 +69,7 @@ func TestScopeStillSeparatesIdenticalBlocksInDifferentDocuments(t *testing.T) {
 
 	// But with the prior already claimed elsewhere, the scope is what stops the
 	// context pass from handing one document's history to another's.
-	claimed := reconcile.Blocks("doc-b",
+	claimed := reconcile.Blocks("doc-b", "doc-b",
 		[]*model.Block{mk("p", "Different words entirely.")},
 		[]reconcile.Prior{prior})
 	require.Len(t, claimed, 1)
@@ -85,10 +85,50 @@ func TestMintSeparatesIdenticalBlocksInDifferentDocuments(t *testing.T) {
 		b.SetSourceText("Exactly the same.")
 		return b
 	}
-	inA := reconcile.Blocks("doc-a", []*model.Block{mk()}, nil)
-	inB := reconcile.Blocks("doc-b", []*model.Block{mk()}, nil)
+	inA := reconcile.Blocks("doc-a", "doc-a", []*model.Block{mk()}, nil)
+	inB := reconcile.Blocks("doc-b", "doc-b", []*model.Block{mk()}, nil)
 	require.Len(t, inA, 1)
 	require.Len(t, inB, 1)
 	assert.NotEqual(t, inA[0].Key, inB[0].Key,
 		"a minted key carries its document, or one file's paragraph would be the other's")
+}
+
+// The mint reads the document's path, not the scope it matches in. Two
+// streams hold one file under two row ids, and a block neither has seen
+// mints one key in both.
+func TestMintReadsThePathNotTheScope(t *testing.T) {
+	mk := func() *model.Block {
+		b := &model.Block{ID: "p", Name: "p", Type: "paragraph", Translatable: true}
+		b.SetSourceText("New in the pull request.")
+		return b
+	}
+	inOverlay := reconcile.Blocks("row-overlay", "docs/new.md", []*model.Block{mk()}, nil)
+	onMain := reconcile.Blocks("row-main", "docs/new.md", []*model.Block{mk()}, nil)
+	elsewhere := reconcile.Blocks("row-main", "docs/other.md", []*model.Block{mk()}, nil)
+	assert.Equal(t, inOverlay[0].Key, onMain[0].Key)
+	assert.NotEqual(t, onMain[0].Key, elsewhere[0].Key)
+
+	// A producer resolves a document it reads for the first time under the key
+	// its path mints, so the keys it mints are the ones it minted before.
+	asProducer := reconcile.Blocks(reconcile.DocumentKeyFor("docs/new.md"), "", []*model.Block{mk()}, nil)
+	assert.Equal(t, asProducer[0].Key, onMain[0].Key)
+}
+
+// A minted key never repeats a key a prior gave another block of the same
+// read: of two identical blocks where the prior knew one, the second mints a
+// key of its own.
+func TestMintSkipsAKeyThisReadClaimed(t *testing.T) {
+	mk := func() *model.Block {
+		b := &model.Block{ID: "p", Name: "p", Type: "paragraph", Translatable: true}
+		b.SetSourceText("Twice.")
+		return b
+	}
+	first := reconcile.Blocks("doc", "docs/a.md", []*model.Block{mk()}, nil)
+	prior := reconcile.Identify("doc", mk())
+	prior.Key = first[0].Key
+
+	got := reconcile.Blocks("doc", "docs/a.md", []*model.Block{mk(), mk()}, []reconcile.Prior{prior})
+	require.Len(t, got, 2)
+	assert.Equal(t, first[0].Key, got[0].Key)
+	assert.Equal(t, first[0].Key+"-2", got[1].Key)
 }

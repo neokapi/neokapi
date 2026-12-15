@@ -43,7 +43,7 @@ func TestContext_SeparatesIdenticalText(t *testing.T) {
 			assert.Equal(t, ia.ContentHash, ib.ContentHash, "precondition: the words are identical")
 			assert.NotEqual(t, ia.ContextHash, ib.ContextHash, "but the context must tell them apart")
 
-			got := reconcile.Blocks(doc, []*model.Block{tc.a, tc.b}, nil)
+			got := reconcile.Blocks(doc, doc, []*model.Block{tc.a, tc.b}, nil)
 			require.Len(t, got, 2)
 			assert.NotEqual(t, got[0].Key, got[1].Key, "so they resolve to two units")
 		})
@@ -61,7 +61,7 @@ func TestContext_SeparatesDocuments(t *testing.T) {
 
 	// Bravo is a different paragraph in a different file that happens to sit in
 	// the same slot. It must not inherit intro.md's unit.
-	got := reconcile.Blocks("docs/guide.md",
+	got := reconcile.Blocks("docs/guide.md", "docs/guide.md",
 		[]*model.Block{blk("para1", "Bravo")}, []reconcile.Prior{intro})
 	require.Len(t, got, 1)
 	assert.Equal(t, reconcile.New, got[0].Kind,
@@ -80,7 +80,7 @@ func TestContext_ScopeIsTheDocumentKeyNotThePath(t *testing.T) {
 
 	// The file moved on disk. Its document key did not, so its blocks do not
 	// notice: no context changed, so this is untouched rather than moved.
-	got := reconcile.Blocks(key, []*model.Block{blk("para1", "Alpha")}, []reconcile.Prior{before})
+	got := reconcile.Blocks(key, key, []*model.Block{blk("para1", "Alpha")}, []reconcile.Prior{before})
 
 	assert.Equal(t, "u-alpha", got[0].Key)
 	assert.Equal(t, reconcile.Unchanged, got[0].Kind,
@@ -93,7 +93,7 @@ func TestContext_InsertionAtTheTopShiftsEveryName(t *testing.T) {
 	prior := []reconcile.Prior{priorOf("u-alpha", v1[0]), priorOf("u-bravo", v1[1])}
 
 	// A new opening paragraph renames both existing blocks.
-	got := byText(reconcile.Blocks(doc, []*model.Block{blk("para1", "Intro"), blk("para2", "Alpha"), blk("para3", "Bravo")}, prior))
+	got := byText(reconcile.Blocks(doc, doc, []*model.Block{blk("para1", "Intro"), blk("para2", "Alpha"), blk("para3", "Bravo")}, prior))
 
 	assert.Equal(t, "u-alpha", got["Alpha"].Key)
 	assert.Equal(t, "u-bravo", got["Bravo"].Key)
@@ -106,7 +106,7 @@ func TestContext_ReorderKeepsBothUnits(t *testing.T) {
 	v1 := []*model.Block{blk("para1", "Alpha"), blk("para2", "Bravo")}
 	prior := []reconcile.Prior{priorOf("u-alpha", v1[0]), priorOf("u-bravo", v1[1])}
 
-	got := byText(reconcile.Blocks(doc, []*model.Block{blk("para1", "Bravo"), blk("para2", "Alpha")}, prior))
+	got := byText(reconcile.Blocks(doc, doc, []*model.Block{blk("para1", "Bravo"), blk("para2", "Alpha")}, prior))
 
 	assert.Equal(t, "u-alpha", got["Alpha"].Key)
 	assert.Equal(t, "u-bravo", got["Bravo"].Key)
@@ -117,7 +117,7 @@ func TestContext_ReorderKeepsBothUnits(t *testing.T) {
 func TestContext_TypeChangeIsNotAnEdit(t *testing.T) {
 	prior := []reconcile.Prior{priorOf("u-para", typed("x", "paragraph", "Alpha"))}
 
-	got := reconcile.Blocks(doc, []*model.Block{typed("x", "heading", "Alpha")}, prior)
+	got := reconcile.Blocks(doc, doc, []*model.Block{typed("x", "heading", "Alpha")}, prior)
 
 	// Content still matches, so identity is carried and the change is visible as
 	// a move rather than being silently absorbed.
@@ -132,18 +132,18 @@ func TestContext_ContentNormalizationBoundaries(t *testing.T) {
 	prior := []reconcile.Prior{priorOf("u-alpha", blk("para1", "Alpha"))}
 
 	t.Run("surrounding whitespace is not a change", func(t *testing.T) {
-		got := reconcile.Blocks(doc, []*model.Block{blk("para1", "  Alpha  ")}, prior)
+		got := reconcile.Blocks(doc, doc, []*model.Block{blk("para1", "  Alpha  ")}, prior)
 		assert.Equal(t, reconcile.Unchanged, got[0].Kind)
 	})
 
 	t.Run("case is a change", func(t *testing.T) {
-		got := reconcile.Blocks(doc, []*model.Block{blk("para1", "alpha")}, prior)
+		got := reconcile.Blocks(doc, doc, []*model.Block{blk("para1", "alpha")}, prior)
 		assert.Equal(t, reconcile.Edited, got[0].Kind)
 		assert.Equal(t, "u-alpha", got[0].Key)
 	})
 
 	t.Run("interior spacing is a change", func(t *testing.T) {
-		got := reconcile.Blocks(doc, []*model.Block{blk("para1", "Al  pha")}, prior)
+		got := reconcile.Blocks(doc, doc, []*model.Block{blk("para1", "Al  pha")}, prior)
 		assert.Equal(t, reconcile.Edited, got[0].Kind)
 	})
 }
@@ -152,7 +152,7 @@ func TestContext_ContentNormalizationBoundaries(t *testing.T) {
 func TestContext_UnnamedBlocksDoNotCollide(t *testing.T) {
 	a, b := model.NewBlock("tu1", "Alpha"), model.NewBlock("tu2", "Bravo")
 
-	got := reconcile.Blocks(doc, []*model.Block{a, b}, nil)
+	got := reconcile.Blocks(doc, doc, []*model.Block{a, b}, nil)
 	require.Len(t, got, 2)
 	assert.NotEqual(t, got[0].Key, got[1].Key,
 		"two unnamed blocks are still two units")
@@ -171,7 +171,7 @@ func TestContext_ManyDocumentsSharingBlockNames(t *testing.T) {
 	var project []reconcile.Prior
 	keys := map[string]string{}
 	for path, text := range docs {
-		got := reconcile.Blocks(path, []*model.Block{blk("para1", text)}, project)
+		got := reconcile.Blocks(path, path, []*model.Block{blk("para1", text)}, project)
 		require.Len(t, got, 1)
 		require.Equal(t, reconcile.New, got[0].Kind)
 
@@ -185,7 +185,7 @@ func TestContext_ManyDocumentsSharingBlockNames(t *testing.T) {
 	// Second pass: every document sees the whole project's units and must still
 	// recognise only its own, despite every block being named "para1".
 	for path, text := range docs {
-		got := reconcile.Blocks(path, []*model.Block{blk("para1", text)}, project)
+		got := reconcile.Blocks(path, path, []*model.Block{blk("para1", text)}, project)
 		assert.Equal(t, keys[path], got[0].Key, "%s must keep its own unit", path)
 		assert.Equal(t, reconcile.Unchanged, got[0].Kind)
 	}
@@ -198,7 +198,7 @@ func TestContext_TextMovedBetweenDocuments(t *testing.T) {
 	origin.Key = "u-install"
 
 	// The paragraph is cut from intro.md and pasted into install.md.
-	got := reconcile.Blocks("docs/install.md",
+	got := reconcile.Blocks("docs/install.md", "docs/install.md",
 		[]*model.Block{blk("para1", "Install the CLI")}, []reconcile.Prior{origin})
 
 	assert.Equal(t, "u-install", got[0].Key,
@@ -228,7 +228,7 @@ func TestContext_RepeatedTextPrefersItsOwnDocument(t *testing.T) {
 		withProp("fields.description", "Description", "level", "1"),
 		withProp("options.description", "Description", "level", "1"),
 	}
-	got := reconcile.Blocks("formats/xml.yaml", current, prior)
+	got := reconcile.Blocks("formats/xml.yaml", "formats/xml.yaml", current, prior)
 	require.Len(t, got, 2)
 	assert.Equal(t, "u-xml-description-1", got[0].Key, "the first block keeps its own document's unit")
 	assert.Equal(t, "u-xml-description-2", got[1].Key, "the second keeps the next one, in document order")

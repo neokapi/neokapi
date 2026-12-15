@@ -242,7 +242,7 @@ func htmlBlocks(t *testing.T, mode htmlReaderMode, content string) []*model.Bloc
 
 func htmlKeys(blocks []*model.Block, prior []reconcile.Prior) map[string]reconcile.Result {
 	out := map[string]reconcile.Result{}
-	for _, r := range reconcile.Blocks(htmlIdentityScope, blocks, prior) {
+	for _, r := range reconcile.Blocks(htmlIdentityScope, htmlIdentityScope, blocks, prior) {
 		out[r.Block.SourceText()] = r
 	}
 	return out

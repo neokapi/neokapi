@@ -155,7 +155,7 @@ func TestRecordedIdentityReattachesHistoryAfterASiblingInsertion(t *testing.T) {
 			priors, err := db.History().Priors(ctx, key)
 			require.NoError(t, err)
 			require.Len(t, priors, 2)
-			results := reconcile.Blocks(key, after, priors)
+			results := reconcile.Blocks(key, tc.doc, after, priors)
 			require.Len(t, results, len(after))
 			got := map[string]reconcile.Result{}
 			for i, b := range after {

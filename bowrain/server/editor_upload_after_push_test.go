@@ -38,7 +38,7 @@ import (
 // host root import to bowrain's module graph.
 func resolveAsPushDoes(name string, blocks []*model.Block, tree venue.Tree) {
 	docs := reconcile.Documents([]reconcile.Document{{Path: name, Blocks: blocks}}, tree.Units())
-	for _, r := range reconcile.Blocks(docs[0].Key, blocks, tree.Priors()) {
+	for _, r := range reconcile.Blocks(docs[0].Key, name, blocks, tree.Priors()) {
 		if r.Block != nil {
 			r.Block.Key = r.Key
 		}
