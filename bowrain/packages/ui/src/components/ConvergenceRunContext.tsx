@@ -53,6 +53,14 @@ export interface ConvergenceRunContextProps {
   onTryAgain?: () => void;
   /** True while a try-again request is in flight. */
   tryingAgain?: boolean;
+  /**
+   * Check the stream's translations again, and draft again the ones a model
+   * wrote that fail (needs_person and parked runs). Unset for a member who
+   * may not manage the project.
+   */
+  onRecheck?: () => void;
+  /** True while a recheck request is in flight. */
+  rechecking?: boolean;
 }
 
 /** The name of the loop stage the run reports, or undefined for one it does not know. */
@@ -121,6 +129,8 @@ export function ConvergenceRunContext({
   onOpenReviewSurface,
   onTryAgain,
   tryingAgain,
+  onRecheck,
+  rechecking,
 }: ConvergenceRunContextProps) {
   const position = positionLine(run, !!live);
   const memoryAi = memoryAiSummary(run);
@@ -133,6 +143,8 @@ export function ConvergenceRunContext({
     onOpenReview,
     onTryAgain,
     tryingAgain,
+    onRecheck,
+    rechecking,
   });
 
   // The review hand-off: a converged run whose new translations await a
@@ -207,9 +219,16 @@ function stallBanner(
     onOpenReview?: () => void;
     onTryAgain?: () => void;
     tryingAgain?: boolean;
+    onRecheck?: () => void;
+    rechecking?: boolean;
   },
 ): ReactNode {
   const reason = run.stall_reason;
+  const recheck: BannerAction | undefined = actions.onRecheck && {
+    label: t("Recheck"),
+    onClick: actions.onRecheck,
+    disabled: actions.rechecking,
+  };
 
   if (reason === "ai_unavailable") {
     return (
@@ -288,15 +307,14 @@ function stallBanner(
         body={t(
           "Some files kept failing to draft in a language, so they are left for a person to translate. A change to their source, or a translation written by a person, returns them to the loop. Once the cause of the failures is fixed, you can try drafting them again.",
         )}
-        action={
-          actions.onTryAgain
-            ? {
-                label: t("Try again"),
-                onClick: actions.onTryAgain,
-                disabled: actions.tryingAgain,
-              }
-            : undefined
-        }
+        actions={[
+          actions.onTryAgain && {
+            label: t("Try again"),
+            onClick: actions.onTryAgain,
+            disabled: actions.tryingAgain,
+          },
+          recheck,
+        ]}
       />
     );
   }
@@ -345,7 +363,10 @@ function stallBanner(
         variant="warning"
         title={t("Waiting for review")}
         body={body}
-        action={actions.onOpenReview && { label: t("Open review"), onClick: actions.onOpenReview }}
+        actions={[
+          actions.onOpenReview && { label: t("Open review"), onClick: actions.onOpenReview },
+          recheck,
+        ]}
       />
     );
   }
@@ -377,17 +398,26 @@ const bannerClass: Record<BannerVariant, string> = {
   destructive: "border-destructive/40 bg-destructive/5",
 };
 
+interface BannerAction {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}
+
 function BannerAlert({
   variant,
   title,
   body,
-  action,
+  action: single,
+  actions,
 }: {
   variant: BannerVariant;
   title: string;
   body: string;
-  action?: { label: string; onClick: () => void; disabled?: boolean };
+  action?: BannerAction;
+  actions?: (BannerAction | undefined)[];
 }) {
+  const shown = [single, ...(actions ?? [])].filter((a): a is BannerAction => !!a);
   return (
     <Alert className={cn(bannerClass[variant])}>
       <div className="flex items-start justify-between gap-4">
@@ -395,16 +425,20 @@ function BannerAlert({
           <AlertTitle>{title}</AlertTitle>
           <AlertDescription>{body}</AlertDescription>
         </div>
-        {action && (
-          <Button
-            size="sm"
-            variant={variant === "destructive" ? "default" : "outline"}
-            className="shrink-0"
-            disabled={action.disabled}
-            onClick={action.onClick}
-          >
-            {action.label}
-          </Button>
+        {shown.length > 0 && (
+          <div className="flex shrink-0 gap-2">
+            {shown.map((action) => (
+              <Button
+                key={action.label}
+                size="sm"
+                variant={variant === "destructive" ? "default" : "outline"}
+                disabled={action.disabled}
+                onClick={action.onClick}
+              >
+                {action.label}
+              </Button>
+            ))}
+          </div>
         )}
       </div>
     </Alert>

@@ -152,6 +152,16 @@ export function RunsRoute() {
     },
   });
 
+  // Check the stream's translations again and draft again the failing ones
+  // a model wrote, and follow the run the request started.
+  const recheck = useMutation({
+    mutationFn: () => api.recheckStream(ws, projectId ?? "", stream ?? "main"),
+    onSuccess: (result) => {
+      if (result.run_id) setSelectedRunId(result.run_id);
+      void queryClient.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] });
+    },
+  });
+
   // As a live run reaches its terminal event, refresh the list so its row
   // shows the settled state/timestamps.
   // The run stream is a cookie-authenticated same-origin EventSource (web only);
@@ -221,6 +231,8 @@ export function RunsRoute() {
             onOpenReviewSurface={goToReviewSurface}
             onTryAgain={can("manage_project") ? () => tryAgain.mutate() : undefined}
             tryingAgain={tryAgain.isPending}
+            onRecheck={can("manage_project") ? () => recheck.mutate() : undefined}
+            rechecking={recheck.isPending}
           />
           <ConvergenceRunView
             model={model}

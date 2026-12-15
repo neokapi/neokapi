@@ -50,6 +50,10 @@ const (
 	// back to the runs.
 	ActivityWorkTriedAgain ActivityType = "work.tried_again"
 
+	// ActivityWorkRechecked is a person asking for a stream's translations to
+	// be held to the checks again.
+	ActivityWorkRechecked ActivityType = "work.rechecked"
+
 	// Automation & AI
 	ActivityFlowCompleted  ActivityType = "flow.completed"
 	ActivityFlowFailed     ActivityType = "flow.failed"

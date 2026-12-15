@@ -101,6 +101,7 @@ import type {
   ConvergenceRun,
   ConvergenceStream,
   TryAgainResult,
+  RecheckResult,
   ConvergenceEstimate,
   LoopRollup,
   ConvergenceRunScope,
@@ -3152,6 +3153,18 @@ export class RestApiAdapter implements ApiAdapter {
         method: "POST",
         body: JSON.stringify({ locale: opts?.locale ?? "", items: opts?.items ?? [] }),
       },
+    );
+  }
+
+  async recheckStream(
+    workspaceSlug: string,
+    projectId: string,
+    stream: string,
+    opts?: { locale?: string },
+  ): Promise<RecheckResult> {
+    return this.fetchJSON<RecheckResult>(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/streams/${encodeURIComponent(stream || "main")}/recheck`,
+      { method: "POST", body: JSON.stringify({ locale: opts?.locale ?? "" }) },
     );
   }
 

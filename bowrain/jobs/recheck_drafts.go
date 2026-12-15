@@ -41,8 +41,14 @@ func newRecheckDrafts(ctx context.Context, deps *WorkerDeps, job *TranslationJob
 }
 
 // owes reports whether the block's target fails the checks, and remembers it.
+// Only a target a model drafted is drafted again: a translation a person, an
+// agent or the content memory wrote stays as it is, failing, for a person to
+// review.
 func (r *recheckDrafts) owes(ctx context.Context, sb *venue.StoredBlock) bool {
 	if !r.on || !sb.Block.Translatable || !hasLocaleTarget(sb.Block, r.checks.TargetLocale) {
+		return false
+	}
+	if !modelDrafted(sb.Block, r.checks.TargetLocale) {
 		return false
 	}
 	if !FailsChecks(ctx, sb.Block, r.checks) {
@@ -50,6 +56,20 @@ func (r *recheckDrafts) owes(ctx context.Context, sb *venue.StoredBlock) bool {
 	}
 	r.failing[sb.Block.ID] = true
 	return true
+}
+
+// modelDrafted reports whether the block's target in the locale was written
+// by an AI model or a machine translation engine.
+func modelDrafted(b *model.Block, locale model.LocaleID) bool {
+	e, ok := b.TargetEdition(locale)
+	if !ok {
+		return false
+	}
+	switch e.Origin.Kind {
+	case model.OriginAI, model.OriginMT:
+		return true
+	}
+	return false
 }
 
 // only returns the blocks of stored the recheck alone owes.

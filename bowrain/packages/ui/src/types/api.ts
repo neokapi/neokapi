@@ -1571,6 +1571,11 @@ export interface TryAgainResult {
   run_id?: string;
 }
 
+/** What asking for a recheck did: the run that rechecks the stream, when one started. */
+export interface RecheckResult {
+  run_id?: string;
+}
+
 export interface ConvergenceRun {
   id: string;
   project_id: string;
