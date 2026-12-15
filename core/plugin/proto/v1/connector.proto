@@ -140,6 +140,10 @@ message PushRequest {
   // names it there, such as "owner/repo#142".
   string overlay_origin_kind = 8;
   string overlay_origin_ref = 9;
+  // overlay_head is the commit a preview's content was built from, such as
+  // a pull request's head. The venue drafts in a pull request's overlay
+  // only while it holds the content of the head that was approved.
+  string overlay_head = 10;
 }
 
 message PushResponse {

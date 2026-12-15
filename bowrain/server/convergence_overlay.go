@@ -26,17 +26,18 @@ const StallDraftingOff convergence.StallReason = "drafting_off"
 // errStallDraftingOff parks an overlay's view on the work recycling left.
 var errStallDraftingOff = &stallError{
 	reason:  StallDraftingOff,
-	message: "this overlay drafts nothing with AI. Content memory recycled what it holds; the rest is translated once the change reaches main",
+	message: "this overlay drafts nothing with AI. Content memory recycled what it holds; the rest is translated once the change reaches main, or once a member turns drafting on",
 	hold:    true,
 }
 
-// overlayPass reports whether the stream is an overlay. On an overlay a view
+// overlayPass reports whether the stream is an overlay whose drafting is
+// off. On such an overlay a view
 // recycles once per language: the first pass goes ahead with recycle-only
 // jobs, and a later one holds the items it would draft and returns
 // errStallDraftingOff. When the first pass fills nothing new the loop ends
 // without a later one, and holdRecycled holds them instead.
 func (o *convergenceOrchestrator) overlayPass(ctx context.Context, projectID, stream, runID, locale string, items []string) (bool, error) {
-	overlay, err := jobs.IsOverlayStream(ctx, o.server.ContentStore, projectID, runStream(stream))
+	overlay, err := jobs.DraftsNothing(ctx, o.server.ContentStore, projectID, runStream(stream))
 	if err != nil || !overlay {
 		return false, err
 	}

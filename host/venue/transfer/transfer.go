@@ -55,6 +55,8 @@ type PushOptions struct {
 	// Origin is where a preview's overlay came from (overlay.Resolve names
 	// the stream and the origin from the flags and the CI job).
 	Origin venue.OverlayOrigin
+	// Head is the commit a preview's content was built from, or "".
+	Head string
 }
 
 // ErrPreviewNeedsStream refuses a preview push that names no overlay stream.
@@ -272,7 +274,7 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 	conn.SetStream(opts.Stream)
 	// A daemon keeps the connector, so the next push through it is no
 	// preview unless it asks to be.
-	conn.SetPreview(opts.Origin)
+	conn.SetPreview(opts.Origin, opts.Head)
 	defer conn.ClearPreview()
 	conn.SetPushParts(nil, nil)
 	result, err := conn.Push(ctx, connector.PushOptions{

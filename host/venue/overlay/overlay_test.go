@@ -1,6 +1,10 @@
 package overlay
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/venue"
@@ -80,4 +84,38 @@ func TestResolve_NilContext(t *testing.T) {
 	_, err := Resolve(nil, t.TempDir(), "", "7")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "owner/repo#7")
+}
+
+// A preview's content head is the checkout's HEAD, and in a GitHub Actions
+// run on a pull request's merge ref the merge's second parent, which is the
+// pull request's head. A directory outside any repository has none.
+func TestContentHead(t *testing.T) {
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com", "GIT_CONFIG_GLOBAL=/dev/null")
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(out))
+		return strings.TrimSpace(string(out))
+	}
+	t.Setenv("GITHUB_REF", "")
+	repo := t.TempDir()
+	git(repo, "init", "-q", "-b", "main")
+	git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+	git(repo, "checkout", "-q", "-b", "feature")
+	git(repo, "commit", "-q", "--allow-empty", "-m", "change")
+	head := git(repo, "rev-parse", "HEAD")
+	assert.Equal(t, head, ContentHead(t.Context(), repo))
+
+	git(repo, "checkout", "-q", "main")
+	git(repo, "commit", "-q", "--allow-empty", "-m", "main moves")
+	git(repo, "merge", "-q", "--no-ff", "--no-edit", "feature")
+	t.Setenv("GITHUB_REF", "refs/pull/7/merge")
+	assert.Equal(t, head, ContentHead(t.Context(), repo), "the merge ref's second parent is the pull request's head")
+
+	outside := t.TempDir()
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(outside))
+	assert.Empty(t, ContentHead(t.Context(), outside))
 }

@@ -156,3 +156,46 @@ func TestOverlay_ActivityEventsNameTheOverlay(t *testing.T) {
 		assert.True(t, ev.OnOverlay(), "the summary names the overlay")
 	}
 }
+
+// Turning drafting on in an overlay releases the work it held and drafts it
+// through the normal translation jobs, so the workspace's credits hold it as
+// they hold main: no credit, no provider call. Once credits are back the
+// overlay drafts, and it records who turned drafting on.
+func TestOverlay_DraftingOnDraftsThroughTheNormalJobs(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	bill := &switchBilling{mockBillingStore: &mockBillingStore{}}
+	h.s.BillingStore = bill
+	p := h.projectIn("drafting", "ws-drafting")
+
+	h.overlayWith(p, "pr/4", "c.json")
+	require.NoError(t, h.s.startOnPushRun(previewOf(p, "pr/4", "c.json"), "preview"))
+	off := h.awaitView(p)
+	require.Equal(t, StallDraftingOff, off.StallReason)
+
+	changed, err := h.s.setOverlayDrafting(ctx, p, "pr/4", "github:octocat", "head4444",
+		map[string]string{platstore.StreamPropertySameRepository: "true"})
+	require.NoError(t, err)
+	require.True(t, changed)
+	st, err := h.cs.GetStream(ctx, p, "pr/4")
+	require.NoError(t, err)
+	assert.Equal(t, "github:octocat", st.DraftingBy())
+
+	held := h.awaitRelease(p, off.ID)
+	assert.Equal(t, bstore.ConvergenceRunParked, held.State)
+	assert.Equal(t, StallNeedsCredits, held.StallReason, "an empty balance holds the overlay's drafts as it holds main's")
+	assert.Zero(t, theOutageFake.callsWith("Charlie"), "nothing reaches the provider without credits")
+
+	bill.balance.Store(1_000)
+	h.s.releaseWorkspaceBudgetHolds(ctx, "ws-drafting")
+	drafted := h.awaitRelease(p, held.ID)
+	assert.Equal(t, bstore.ConvergenceRunConverged, drafted.State)
+	assert.Positive(t, theOutageFake.callsWith("Charlie"), "the overlay drafts once credits allow")
+
+	changed, err = h.s.setOverlayDrafting(ctx, p, "pr/4", "", "", nil)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	st, err = h.cs.GetStream(ctx, p, "pr/4")
+	require.NoError(t, err)
+	assert.Empty(t, st.DraftingBy(), "removing the label turns drafting off")
+}

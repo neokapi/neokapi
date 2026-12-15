@@ -25,6 +25,10 @@ type PullRequestEvent struct {
 	HeadRepoPath   string // the head repository; differs from RepoPath for a fork
 	InstallationID int64
 	HTMLURL        string
+	// Label is the label a labeled or unlabeled event names, and Sender the
+	// login of the person whose action sent the event.
+	Label  string
+	Sender string
 }
 
 // Fork reports whether the pull request comes from another repository. A
@@ -58,6 +62,12 @@ func ParsePullRequestEvent(body []byte) (PullRequestEvent, bool) {
 		Installation struct {
 			ID int64 `json:"id"`
 		} `json:"installation"`
+		Label *struct {
+			Name string `json:"name"`
+		} `json:"label"`
+		Sender *struct {
+			Login string `json:"login"`
+		} `json:"sender"`
 	}
 	if err := json.Unmarshal(body, &p); err != nil {
 		return PullRequestEvent{}, false
@@ -77,6 +87,12 @@ func ParsePullRequestEvent(body []byte) (PullRequestEvent, bool) {
 	}
 	if p.PullRequest.Head.Repo != nil {
 		ev.HeadRepoPath = p.PullRequest.Head.Repo.FullName
+	}
+	if p.Label != nil {
+		ev.Label = p.Label.Name
+	}
+	if p.Sender != nil {
+		ev.Sender = p.Sender.Login
 	}
 	return ev, true
 }

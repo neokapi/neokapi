@@ -93,7 +93,7 @@ func TestOverlayDifferences_StoresOnlyWhatDiffersFromMain(t *testing.T) {
 
 	// The removal and the time of the preview are kept on the overlay.
 	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, recordOverlay(ctx, deps, projectID, overlay, change.Removed, now))
+	require.NoError(t, recordOverlay(ctx, deps, projectID, overlay, change.Removed, "", now))
 	st, err := cs.GetStream(ctx, projectID, overlay)
 	require.NoError(t, err)
 	var removed []string
@@ -117,6 +117,64 @@ func TestOverlayDifferences_StoresOnlyWhatDiffersFromMain(t *testing.T) {
 // An item reads as main's when its blocks carry main's text and context,
 // whatever keys and order they carry: a block the overlay held under a key of
 // its own is main's again once its text returns to main's.
+// A preview clears its overlay's content head before its content lands and
+// records the head it names once the content has landed. Drafting is bound to
+// that head in a fork's overlay: it drafts while the overlay holds the
+// approved head's content and nothing while new content lands or once a
+// different head's content has landed. Neither write touches the drafting
+// properties, and an ordinary stream update keeps every overlay property as
+// stored.
+func TestRecordOverlay_BindsDraftingToTheContentHead(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	ctx := t.Context()
+	cs, err := bstore.NewPostgresStoreFromDB(db)
+	require.NoError(t, err)
+	const projectID = "proj-content-head"
+	require.NoError(t, cs.CreateProject(ctx, &store.Project{ID: projectID, Name: "Content head", DefaultSourceLanguage: "en"}))
+	require.NoError(t, cs.CreateStream(ctx, &store.Stream{ProjectID: projectID, Name: "main"}))
+	const overlay = "pr/5"
+	st := &store.Stream{ProjectID: projectID, Name: overlay, Parent: "main", Kind: store.StreamKindOverlay}
+	st.SetOrigin(venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "acme/site#5"})
+	require.NoError(t, cs.CreateStream(ctx, st))
+	deps := &WorkerDeps{ContentStore: cs}
+	drafts := func() bool {
+		t.Helper()
+		off, err := DraftsNothing(ctx, cs, projectID, overlay)
+		require.NoError(t, err)
+		return !off
+	}
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+
+	require.NoError(t, recordOverlay(ctx, deps, projectID, overlay, nil, "aaaa111", now))
+	set, unset := store.DraftingChange("github:maintainer", "aaaa111", now)
+	require.NoError(t, cs.SetStreamProperties(ctx, projectID, overlay, set, unset))
+	assert.True(t, drafts(), "the overlay holds the approved head's content")
+
+	require.NoError(t, clearContentHead(ctx, deps, projectID, overlay))
+	assert.False(t, drafts(), "nothing drafts while a preview's content lands")
+	require.NoError(t, recordOverlay(ctx, deps, projectID, overlay, nil, "bbbb222", now))
+	assert.False(t, drafts(), "another head's content drafts nothing")
+
+	got, err := cs.GetStream(ctx, projectID, overlay)
+	require.NoError(t, err)
+	assert.Equal(t, "github:maintainer", got.DraftingBy(), "recording the preview leaves drafting as it was")
+	assert.Equal(t, "bbbb222", got.ContentHead())
+
+	// An ordinary update made from a stale read keeps the overlay properties
+	// as stored.
+	stale := *got
+	stale.Properties = map[string]string{store.StreamPropertyContentHead: "aaaa111", "label": "x"}
+	stale.Description = "edited"
+	require.NoError(t, cs.UpdateStream(ctx, &stale))
+	got, err = cs.GetStream(ctx, projectID, overlay)
+	require.NoError(t, err)
+	assert.Equal(t, "edited", got.Description)
+	assert.Equal(t, "x", got.Properties["label"])
+	assert.Equal(t, "bbbb222", got.ContentHead(), "an update cannot write an overlay property")
+	assert.Equal(t, "github:maintainer", got.DraftingBy())
+	assert.False(t, drafts())
+}
+
 func TestSameAsMain(t *testing.T) {
 	main := venue.TreeItem{Keys: []string{"u-1", "u-2"}, Content: []string{"c1", "c2"}, Context: []string{"x1", "x2"}}
 	for _, tc := range []struct {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
-	"strings"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -38,6 +37,14 @@ func (s *Server) overlayRow(ctx context.Context, projectID, stream string) *plat
 // origin shows.
 func (s *Server) overlayReport(ctx context.Context, proj *platstore.Project, st *platstore.Stream, stats *platstore.TranslationDashboardStats) primpact.OverlayReport {
 	rep := primpact.OverlayReport{ProjectName: proj.Name}
+	switch {
+	case st.Drafts():
+		rep.DraftingBy = drafterForForge(st.DraftingBy())
+	case st.DraftingSuspended() != "":
+		rep.DraftingSuspended = st.DraftingSuspended()
+	case st.DraftingBy() != "":
+		rep.DraftingSuspended = "the preview holds content from a head other than the one drafting was turned on at"
+	}
 	if slug := s.workspaceSlugOf(ctx, proj.WorkspaceID); slug != "" {
 		rep.OverlayURL = s.absoluteAppURL("/" + slug + "/p/" + proj.ID + "/s/" + st.Name)
 	}
@@ -121,25 +128,10 @@ func (s *Server) reportOverlayOnGitHub(ctx context.Context, proj *platstore.Proj
 
 // closeOverlaysOf deletes the overlays of an origin that has closed, such as
 // a merged or closed pull request, in the project a forge connector binds.
-// An origin's reference is matched without regard to case, as GitHub
-// matches repository names.
 func (s *Server) closeOverlaysOf(ctx context.Context, cfg bstore.ConnectorConfig, origin venue.OverlayOrigin) {
-	proj, ok := s.prImpactProject(ctx, cfg)
-	if !ok {
-		return
-	}
-	streams, err := s.ContentStore.ListStreams(ctx, proj.ID, true)
-	if err != nil {
-		slog.WarnContext(ctx, "overlay close: listing the project's streams failed", "project", proj.ID, "error", err)
-		return
-	}
-	for _, st := range streams {
-		o := st.Origin()
-		if !st.IsOverlay() || o.Kind != origin.Kind || !strings.EqualFold(o.Ref, origin.Ref) {
-			continue
-		}
+	s.forOverlaysOf(ctx, cfg, origin, func(proj *platstore.Project, st *platstore.Stream) {
 		s.closeOverlay(ctx, proj.ID, st.Name, origin.String())
-	}
+	})
 }
 
 // closeOverlay deletes an overlay with its content, and forgets the reports

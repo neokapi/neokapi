@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // OverlayStore is the optional capability behind an overlay
@@ -21,6 +23,13 @@ type OverlayStore interface {
 	// ListOverlays returns every overlay stream of every project, for the
 	// idle sweep.
 	ListOverlays(ctx context.Context) ([]*Stream, error)
+
+	// SetStreamProperties sets and removes the named overlay_ properties of
+	// a stream in one statement, leaving every other property as stored.
+	// UpdateStream keeps the stored overlay_ properties, so this is the
+	// one way to change them after the overlay is created, and no read,
+	// modify and write of the whole map can undo a change made here.
+	SetStreamProperties(ctx context.Context, projectID, stream string, set map[string]string, unset []string) error
 }
 
 // Overlays finds the overlay store behind a content store, looking through
@@ -76,4 +85,97 @@ func (s *Stream) LastPreviewed() time.Time {
 		return t
 	}
 	return s.CreatedAt
+}
+
+// The overlay stream properties of its drafting opt-in (#4487).
+//
+//   - DraftingBy names who turned drafting on: "member:<user id>" for a member
+//     through the stream API, or "github:<login>" for a pull request label.
+//   - DraftingAt holds when, in RFC 3339.
+//   - DraftingHead holds the commit whose content was approved: the pull
+//     request head the label was added at, or the overlay's content head
+//     when a member turned drafting on.
+//   - DraftingSuspended says why a fork's new head drafts nothing, for the
+//     pull request check to show. It is a message; Drafts decides.
+//   - ContentHead holds the commit the overlay's content was built from, as
+//     the latest preview push named it. A preview clears it before its
+//     content lands and records it once the content has landed.
+//   - SameRepository is "true" once a forge event has shown that the pull
+//     request's head is in the base repository, whose pushers have write
+//     access.
+const (
+	StreamPropertyDraftingBy        = StreamPropertyOverlayPrefix + "drafting_by"
+	StreamPropertyDraftingAt        = StreamPropertyOverlayPrefix + "drafting_at"
+	StreamPropertyDraftingHead      = StreamPropertyOverlayPrefix + "drafting_head"
+	StreamPropertyDraftingSuspended = StreamPropertyOverlayPrefix + "drafting_suspended"
+	StreamPropertyContentHead       = StreamPropertyOverlayPrefix + "content_head"
+	StreamPropertySameRepository    = StreamPropertyOverlayPrefix + "same_repository"
+)
+
+// property returns one of an overlay's properties, or "" for a stream that
+// is not an overlay.
+func (s *Stream) property(key string) string {
+	if !s.IsOverlay() || s.Properties == nil {
+		return ""
+	}
+	return s.Properties[key]
+}
+
+// DraftingBy returns who turned drafting on in an overlay, or "" while it is
+// off.
+func (s *Stream) DraftingBy() string { return s.property(StreamPropertyDraftingBy) }
+
+// DraftingHead returns the commit whose content drafting was approved for,
+// or "".
+func (s *Stream) DraftingHead() string { return s.property(StreamPropertyDraftingHead) }
+
+// DraftingSuspended returns why a fork's new head drafts nothing, or "".
+func (s *Stream) DraftingSuspended() string { return s.property(StreamPropertyDraftingSuspended) }
+
+// ContentHead returns the commit the overlay's content was built from, or ""
+// when the latest preview named none or its content is still landing.
+func (s *Stream) ContentHead() string { return s.property(StreamPropertyContentHead) }
+
+// Drafts reports whether AI drafts in a stream. Every stream but an overlay
+// drafts. An overlay drafts once someone turned drafting on, and, when it
+// is a forge's change from a repository other than the base one, only while
+// its content is the content of the head that was approved: the overlay's
+// content head equals its drafting head. Anything else, including a missing
+// value, drafts nothing, so a fork's push after approval drafts nothing
+// whatever else fails.
+func (s *Stream) Drafts() bool {
+	if s == nil {
+		return false
+	}
+	if !s.IsOverlay() {
+		return true
+	}
+	if s.DraftingBy() == "" || s.DraftingSuspended() != "" {
+		return false
+	}
+	if s.Origin().Kind == venue.OriginPreview || s.property(StreamPropertySameRepository) == "true" {
+		return true
+	}
+	head := s.DraftingHead()
+	return head != "" && s.ContentHead() == head
+}
+
+// DraftingChange returns the property changes that turn an overlay's
+// drafting on, as by, for the content of head, at a time, or off when by is
+// "". Either way they end a suspension.
+func DraftingChange(by, head string, at time.Time) (set map[string]string, unset []string) {
+	unset = []string{StreamPropertyDraftingSuspended}
+	if by == "" {
+		return nil, append(unset, StreamPropertyDraftingBy, StreamPropertyDraftingAt, StreamPropertyDraftingHead)
+	}
+	set = map[string]string{
+		StreamPropertyDraftingBy: by,
+		StreamPropertyDraftingAt: at.UTC().Format(time.RFC3339),
+	}
+	if head == "" {
+		unset = append(unset, StreamPropertyDraftingHead)
+	} else {
+		set[StreamPropertyDraftingHead] = head
+	}
+	return set, unset
 }

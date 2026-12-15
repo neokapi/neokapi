@@ -25,7 +25,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/primpact"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -150,6 +149,29 @@ func (s *Server) handlePullRequestEvent(c *echo.Context, body []byte) error {
 	if !ok {
 		return ack("no forge connector tracks this repository", "repo", ev.RepoPath)
 	}
+	key := prKey(ev.RepoPath, ev.Number)
+
+	// An overlay belongs to its pull request whatever branch the pull
+	// request targets, so the overlay's side of every event runs before the
+	// base branch is looked at: a pull request re-targeted away from the
+	// tracked branch is still closed, labelled and tracked.
+	switch ev.Action {
+	case "closed":
+		s.prImpact.cancel(key)
+		s.closeOverlaysOf(ctx, cfg, pullRequestOrigin(ev))
+		if s.PRImpactHeads != nil {
+			if err := s.PRImpactHeads.Forget(ctx, ev.RepoPath, ev.Number); err != nil {
+				slog.WarnContext(ctx, "pull request impact: forgetting a closed pull request failed",
+					"repo", ev.RepoPath, "pr", ev.Number, "error", err)
+			}
+		}
+		return c.NoContent(http.StatusAccepted)
+	case "labeled", "unlabeled":
+		return s.handleDraftLabel(c, cfg, ev)
+	default:
+		s.trackPullRequestHead(ctx, cfg, ev)
+	}
+
 	baseBranch := cfg.Config["branch"]
 	if baseBranch == "" {
 		baseBranch = "main"
@@ -158,21 +180,7 @@ func (s *Server) handlePullRequestEvent(c *echo.Context, body []byte) error {
 		return ack("pull request does not target the tracked branch",
 			"repo", ev.RepoPath, "base", ev.BaseRef, "tracked_branch", baseBranch)
 	}
-	key := prKey(ev.RepoPath, ev.Number)
-
 	switch ev.Action {
-	case "closed":
-		s.prImpact.cancel(key)
-		s.closeOverlaysOf(ctx, cfg, venue.OverlayOrigin{
-			Kind: venue.OriginGitHubPullRequest, Ref: ev.RepoPath + "#" + strconv.Itoa(ev.Number),
-		})
-		if s.PRImpactHeads != nil {
-			if err := s.PRImpactHeads.Forget(ctx, ev.RepoPath, ev.Number); err != nil {
-				slog.WarnContext(ctx, "pull request impact: forgetting a closed pull request failed",
-					"repo", ev.RepoPath, "pr", ev.Number, "error", err)
-			}
-		}
-		return c.NoContent(http.StatusAccepted)
 	case "opened", "synchronize", "reopened":
 	default:
 		return ack("pull request action is not reported on", "action", ev.Action)
@@ -189,12 +197,6 @@ func (s *Server) handlePullRequestEvent(c *echo.Context, body []byte) error {
 		}
 	}
 
-	if s.PRImpactHeads != nil {
-		if err := s.PRImpactHeads.Note(ctx, ev.RepoPath, ev.Number, ev.HeadSHA); err != nil {
-			slog.WarnContext(ctx, "pull request impact: recording the head failed; the report still runs",
-				"repo", ev.RepoPath, "pr", ev.Number, "error", err)
-		}
-	}
 	slog.InfoContext(ctx, "pull request impact: scheduled",
 		"repo", ev.RepoPath, "pr", ev.Number, "head", ev.HeadSHA, "fork", ev.Fork(), "connector", cfg.ID)
 	s.prImpact.schedule(key, ev.HeadSHA, func() { s.runPRImpact(cfg, ev) })

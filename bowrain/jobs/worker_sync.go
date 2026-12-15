@@ -82,6 +82,10 @@ type syncPushManifest struct {
 	// Origin is where a preview's overlay came from. The worker records it
 	// on the overlay it creates.
 	Origin *venue.OverlayOrigin `json:"origin,omitempty"`
+	// Head is the commit a preview's content was built from, or "". The
+	// worker clears the overlay's content head before the content lands
+	// and records this once it has (store.Stream.Drafts).
+	Head string `json:"head,omitempty"`
 	// Scope is the set of paths this push is authoritative over: the recipe's
 	// globs (with its exclusions negated), or the resolved paths of a scoped
 	// push. Within it the declared tree is exactly what the project holds;
@@ -342,6 +346,10 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// (worker_sync_overlay.go).
 	var overlay *overlayChange
 	if manifest.Preview {
+		if err := clearContentHead(ctx, deps, projectID, stream); err != nil {
+			markJobFailed(ctx, deps, job.ID, "the overlay's content head could not be cleared")
+			return fmt.Errorf("preview push to %q: %w", stream, err)
+		}
 		overlay, err = overlayDifferences(ctx, deps, projectID, stream, &manifest)
 		if err != nil {
 			markJobFailed(ctx, deps, job.ID, "the overlay could not be compared with main")
@@ -666,7 +674,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks)
 
 	if overlay != nil {
-		if err := recordOverlay(ctx, deps, projectID, stream, overlay.Removed, time.Now()); err != nil {
+		if err := recordOverlay(ctx, deps, projectID, stream, overlay.Removed, manifest.Head, time.Now()); err != nil {
 			slog.Warn("sync push: recording the overlay's removals failed; the next preview records them",
 				"project_id", projectID, "stream", stream, "error", err)
 		}

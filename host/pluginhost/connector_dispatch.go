@@ -58,8 +58,10 @@ type SourceConnectorCall struct {
 	// number or "owner/repo#<n>". overlay.Resolve names the overlay from it,
 	// from Stream, or from the CI job.
 	PullRequest string
-	// Origin is the resolved origin of a preview's overlay.
+	// Origin is the resolved origin of a preview's overlay, and Head the
+	// commit its content is built from.
 	Origin venue.OverlayOrigin
+	Head   string
 	// JSON makes pull print its result as one JSON object (--json) rather
 	// than as lines of text.
 	JSON bool
@@ -264,6 +266,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			Preview:           call.Preview,
 			OverlayOriginKind: call.Origin.Kind,
 			OverlayOriginRef:  call.Origin.Ref,
+			OverlayHead:       call.Head,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Push: %w", err)
@@ -393,6 +396,7 @@ func previewStream(ctx context.Context, call *SourceConnectorCall) error {
 		return err
 	}
 	call.Stream, call.Origin = t.Stream, t.Origin
+	call.Head = overlay.ContentHead(ctx, call.ProjectRoot)
 	return nil
 }
 
