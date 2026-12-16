@@ -68,6 +68,28 @@ name as a built-in, it attaches under its plugin group instead. The browser
 build registers `cli.BrowserCommandSet`. That set matches the native set verb
 for verb and records the verbs a browser cannot run ([WASM Engine ABI](/contribute/implementation/surfaces/wasm-engine-abi)).
 
+### Browser hosts {#browser-hosts}
+
+A browser host can offer a terminal or call the engine from a form. For
+example, an explorer can inspect a document and show its blocks without
+asking the reader to type a command. Both forms run the browser build.
+The host supplies the assets and chooses which optional capabilities to
+provide. A browser lab cannot assume a native executable or a desktop
+plugin is available.
+
+The browser engine advertises its interface version and available
+functions through `kapiEngineABI()`. A host can check for an entry
+point before exposing a feature. New functions can be added within an
+interface version. An incompatible change to an existing call needs a
+new version. Some calls need a service supplied by the page, such as
+PDF extraction. Support for an entry point alone does not guarantee the
+page supplies that service.
+
+The browser uses its own workspace. A host that offers persistence must
+distinguish storage in the browser from a session held in memory. A
+lesson must also provide a way to start over when previous decisions
+would change the result. See [browser labs](../../implementation/surfaces/browser-labs.md).
+
 ### Command groups {#verbs-are-grouped-by-intent}
 
 `kapi --help` shows four groups (`cli.AddCommandGroups`). The group a verb is
@@ -357,3 +379,4 @@ subcommands, so `kapi kgrep` and `kgrep` behave the same way ([Toolbox utilities
 
 - [CLI conventions](../../implementation/surfaces/cli-conventions.md): input, output, exit codes and project mode for every command; the module layout
 - [WASM Engine ABI](../../implementation/surfaces/wasm-engine-abi.md): the browser build's JS contract and command set
+- [Browser labs and the learning player](../../implementation/surfaces/browser-labs.md) covers the host, sample data and session lifecycle.
