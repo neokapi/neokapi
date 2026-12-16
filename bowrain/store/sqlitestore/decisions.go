@@ -248,6 +248,35 @@ func (s *SQLiteStore) ListUnitDecisions(ctx context.Context, projectID, stream s
 	return out, rows.Err()
 }
 
+// ListRejectedDecisions implements platstore.RejectionReader.
+func (s *SQLiteStore) ListRejectedDecisions(ctx context.Context, projectID, stream, variant string) ([]venue.UnitDecision, error) {
+	stream = storeutil.DefaultStream(stream)
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT item_name, unit, variant, status, revision, basis, review_state,
+			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated
+		 FROM unit_decisions
+		 WHERE project_id=? AND stream=? AND variant=? AND review_state=?
+		 ORDER BY item_name, unit, variant`,
+		projectID, stream, variant, venue.ReviewStateRejected)
+	if err != nil {
+		return nil, fmt.Errorf("list rejected decisions: %w", err)
+	}
+	defer rows.Close()
+
+	var out []venue.UnitDecision
+	for rows.Next() {
+		d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
+		var parked int
+		if err := rows.Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
+			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated); err != nil {
+			return nil, fmt.Errorf("scan rejected decision: %w", err)
+		}
+		d.Parked = parked != 0
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
 // GetUnitDecision implements platstore.UnitDecisionReader.
 func (s *SQLiteStore) GetUnitDecision(ctx context.Context, projectID, stream, itemName, unit, variant string) (*venue.UnitDecision, error) {
 	stream = storeutil.DefaultStream(stream)

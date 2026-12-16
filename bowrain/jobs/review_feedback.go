@@ -25,31 +25,31 @@ import (
 // the stop. Who rejected the draft is never sent.
 
 // reviewFeedback builds the grant a translation of b.Blocks takes under
-// tool.ReviewFeedbackKey. It reads the ledger rows of b's own project and
-// stream only, through the same store calls the producers grade with. A store
-// without the ledger, or a read that fails, grants nothing: the translation
-// then runs without feedback, as it did before.
+// tool.ReviewFeedbackKey. It reads the rejected ledger rows of b's own
+// project, stream and language only. A store without them, or a read that
+// fails, grants nothing: the translation then runs without feedback.
 func (b TranslateBinding) reviewFeedback(ctx context.Context) tool.ReviewFeedbackGrant {
 	if len(b.Blocks) == 0 || b.TargetLocale == "" || b.ProjectID == "" {
 		return tool.ReviewFeedbackGrant{}
 	}
-	ds, ok := b.Store.(store.DecisionStore)
+	rr, ok := b.Store.(store.RejectionReader)
 	if !ok {
 		return tool.ReviewFeedbackGrant{}
 	}
 	stream := b.stream()
-	records, err := ds.ListUnitDecisions(ctx, b.ProjectID, stream)
+	variant := variantText(model.Variant(b.TargetLocale))
+	// Only the rejected rows of this batch's language: every batch of a pass
+	// asks, and reading the stream's whole ledger each time was most of the
+	// database's load during a nightly translation run.
+	records, err := rr.ListRejectedDecisions(ctx, b.ProjectID, stream, variant)
 	if err != nil {
-		slog.WarnContext(ctx, "read the decision ledger; drafting without review feedback",
+		slog.WarnContext(ctx, "read the rejected decisions; drafting without review feedback",
 			"project", b.ProjectID, "stream", stream, "error", err)
 		return tool.ReviewFeedbackGrant{}
 	}
-	variant := variantText(model.Variant(b.TargetLocale))
 	rejected := map[decisionUnitKey]venue.UnitDecision{}
 	for _, d := range records {
-		if d.Variant == variant && d.ReviewState == venue.ReviewStateRejected {
-			rejected[decisionUnitKey{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = d
-		}
+		rejected[decisionUnitKey{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = d
 	}
 	if len(rejected) == 0 {
 		return tool.ReviewFeedbackGrant{}
