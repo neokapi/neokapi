@@ -256,7 +256,7 @@ Impact is one of the navigation questions of
 
 ### Streams {#streams}
 
-A ref belongs to a stream, and the default stream is `"main"`, spelled in the
+A ref belongs to a stream ([streams and previews](../server/streams-and-previews.md)), and the default stream is `"main"`, spelled in the
 framework because the framework cannot reach the recipe vocabulary that also
 spells it, with the two asserted equal where both are in scope. A project that
 binds no venue has one stream and no ref, which is the ordinary local case: there

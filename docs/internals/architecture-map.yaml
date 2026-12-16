@@ -450,6 +450,56 @@ entries:
       # the format spec schema the parity suite reads
       - core/format/spec/spec.go
 
+  # ── Server ──────────────────────────────────────────────────────────────
+  - ad: server/the-server-venue.md
+    paths:
+      # the error body and its permanence rule
+      - host/venue/client/statuserror.go
+      # the parts a server says it applies beside content
+      - host/venue/client/pushparts.go
+      # the source-connector routes a venue plugin serves
+      - core/venue/connector/*.go
+      # the server binding a recipe declares
+      - host/venue/schema/server.go
+  - ad: server/push-and-pull.md
+    paths:
+      # the sync tree, the ref and the revision hashes
+      - core/venue/tree.go
+      - core/venue/ref.go
+      - core/venue/revision.go
+      # what a push carries beside content, and the verdicts on it
+      - core/venue/pushparts.go
+      - core/venue/governance.go
+      - core/venue/editionwrite.go
+      - core/venue/epoch.go
+      - core/venue/settings.go
+      - core/venue/shared.go
+      # the push, pull and tree bodies on the wire
+      - host/venue/client/sync_types.go
+      - host/venue/client/push.go
+      - host/venue/client/tree.go
+      - host/venue/client/contextobjects.go
+  - ad: server/streams-and-previews.md
+    paths:
+      # overlay origins and stream names
+      - core/venue/overlaystream.go
+      # the stream a recipe declares and how a checkout resolves it
+      - host/venue/schema/stream.go
+      - host/venue/project/stream.go
+  - ad: server/server-convergence.md
+    paths:
+      # runs, events and stream state on the wire
+      - host/venue/client/convergence.go
+      - core/convergence/events.go
+      # what a server does when the prompt contract changes
+      - core/venue/redraft.go
+      # where kapi up runs
+      - host/upvenue.go
+  - ad: server/content-delivery.md
+    paths:
+      # the bundle layout, pointer, manifest and record
+      - host/venue/bundle/bundle.go
+
 unmapped:
   - ad: assurance/testing-and-documentation.md
     reason: describes how the framework is tested and documented, a process rather than a code contract

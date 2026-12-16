@@ -2,7 +2,7 @@
 sidebar_position: 0
 title: Architecture Decisions Overview
 slug: index
-description: "Index of Architecture Decisions for the neokapi framework, by area: foundations, the engine, context, surfaces, multilingual content and assurance."
+description: "Index of Architecture Decisions for the neokapi framework, by area: foundations, the engine, context, surfaces, multilingual content, assurance and the server venue."
 keywords: [architecture decisions, neokapi, framework design, content model, context, plugin system, framework architecture]
 ---
 
@@ -53,6 +53,7 @@ title:
 | [Surfaces](#surfaces) | the CLI, the desktop app, agent surfaces, and the runtime libraries |
 | [Multilingual](#multilingual) | what it takes for content to exist in more than one language |
 | [Assurance](#assurance) | how the framework is tested and verified |
+| [Server](#server) | the contract a server meets so kapi can push, pull, converge and deliver through it |
 
 Within an area, decisions sort by `sidebar_position`. The sidebar is generated
 from the directories, so adding a decision means adding a file, and retiring
@@ -128,3 +129,13 @@ one means redirecting its slug in `web/docusaurus.config.ts`.
 | --- | --- |
 | [Testing and documentation](assurance/testing-and-documentation.md) | the test pyramid, the eval bands, the docs site and its pseudo-locale, recordings |
 | [Parity with the Okapi Framework](assurance/parity.md) | the parity suite in the bridge repository, its scheduled report, faithful output |
+
+## Server {#server}
+
+| Decision | Scope |
+| --- | --- |
+| [The server venue](server/the-server-venue.md) | the boundary between kapi and a server, the plugin and the wire, workspaces and projects, sign-in, capability discovery, errors |
+| [Push, pull and the sync tree](server/push-and-pull.md) | the tree, the push and what it carries, scope and deletion, guards, verdicts, the pull, the pull gate and pull levels |
+| [Streams and previews](server/streams-and-previews.md) | choosing a stream, parents and branch points, release tags, overlays from preview pushes, drafting, forge integration |
+| [Convergence on the server](server/server-convergence.md) | `kapi up` on the server, runs and their events, stream state, the gates that hold work, rechecks, prompt contract changes |
+| [Content delivery](server/content-delivery.md) | the bundle layout, delivery bars, publication and revocation, the reader's rules and fallback |

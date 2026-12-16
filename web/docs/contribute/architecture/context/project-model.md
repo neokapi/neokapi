@@ -297,7 +297,8 @@ The framework defines the sync wire and a client for it, and no venue key of
 its own. A layer that adds a server registers a project-scoped extension marked
 as the venue, and the framework then reads exactly two fields from it, `url:`
 and `converge:`. It finds the venue by that registration and never by a
-key name.
+key name. [The server venue](../server/the-server-venue.md) describes what a
+server behind the binding owes kapi.
 
 The recipe's project settings travel with its governance document: the
 venue's `converge:` policy, `defaults.translate_after` and the recipe's term
