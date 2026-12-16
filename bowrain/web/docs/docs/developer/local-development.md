@@ -140,24 +140,18 @@ for standalone, `https://bowrain.mymac` for the TLS modes):
 
 ```bash
 mkdir myapp && cd myapp
-kapi init --server http://localhost:8080 --anonymous --source en --targets fr,de
+kapi init --server http://localhost:8080 --anonymous --source-locale en --target-locale fr --target-locale de
 echo '{"greeting":"Hello"}' > en.json
 kapi add en.json
-kapi up                         # catch fr,de up on the server: push → catch up → pull
-cat fr.json                     # the drafted catalog
+kapi state path
 ```
 
-`kapi init` scaffolds the project; when `--server` is given, the bowrain plugin
-*contributes* the server connection: it writes the `server:` block and stores a
-claim token (`--anonymous`), or creates the project under your account when you
-are signed in (`kapi auth login`), or attaches to an existing one with
-`--project <id>`. It is idempotent: running `kapi init --server …` inside an
-existing local kapi project connects it to bowrain, and leaves an
-already-connected project untouched.
-
-The custom Keycloak login theme is optional; login renders with the default
-theme until you build it with `make keycloak-theme`. For the no-auth path above
-(`--anonymous`), no Keycloak login is involved at all.
+Check that the recipe has a direct project URL and the terminal prints
+a claim link. Keep that link private. Anonymous creation needs no Keycloak
+login. The checkout can share context after you sign in to this server
+and [claim the project](/cli/commands/auth#auth-claim). To start with a
+workspace instead, [connect as a signed-in user](/server/connectors/kapi#setting-it-up).
+The custom Keycloak login theme is optional. Build it with `make keycloak-theme`.
 
 ## Pseudo locales {#pseudo-locales}
 

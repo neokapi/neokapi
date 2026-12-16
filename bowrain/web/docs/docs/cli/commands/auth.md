@@ -78,10 +78,11 @@ kapi auth logout
 
 ### auth claim {#auth-claim}
 
-Claim an anonymous project into your workspace. A project created with
-`kapi init --anonymous` or `--email` has a claim token; once you are
-signed in, claiming it moves the project into your personal workspace on the
-server, with its files and their results:
+If you created a project with `kapi init --server <url> --anonymous`,
+sign in to that server. Claim it from the connected checkout to move it
+into your personal workspace. The recipe then points to the workspace
+project. For a local-only recipe, [connect the checkout](/cli/commands/init#examples)
+instead.
 
 ```bash
 kapi auth claim               # uses the claim token stored with the project

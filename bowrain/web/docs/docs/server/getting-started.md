@@ -164,26 +164,17 @@ Connect kapi to your server for command-line workflows:
 kapi auth login    # the hosted service is the default; --server for self-hosted
 ```
 
-This starts a [device authorization flow](https://www.rfc-editor.org/rfc/rfc8628):
-
-1. The CLI displays a URL and a one-time code
-2. Open the URL in your browser
-3. Enter the code to authorize the CLI
-4. The CLI receives a token and stores it in the operating-system keychain
-
-After login, CLI commands authenticate with the server automatically.
+Complete sign-in in the browser that opens. On a machine without a browser,
+[login](/cli/commands/auth#auth-login) offers a code to enter on another
+device. You can now [connect a checkout](/server/connectors/kapi#setting-it-up)
+to a workspace project.
 
 ### Claiming anonymous projects {#claiming-anonymous-projects}
 
-If you started with `kapi init` locally (without a server connection), you
-can claim that project into your server workspace:
-
-```bash
-kapi auth claim
-```
-
-This transfers the anonymous local project into your personal workspace on
-the server, preserving all files and translations.
+If you created an anonymous project on this server, run `kapi auth claim`
+in its checkout after signing in. The saved claim token moves that project
+into your personal workspace. A local project created without `--server`
+has no claim token. [Connect it to a workspace or an existing project](/cli/commands/init#examples).
 
 ## What's next {#whats-next}
 

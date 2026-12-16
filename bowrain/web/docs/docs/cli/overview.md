@@ -32,14 +32,13 @@ there is no separate `bowrain` binary. Every command below is invoked as `kapi
 
 ## The project model {#the-project-model}
 
-A connected project is a kapi project whose recipe declares a `server:` block:
+Commit the recipe, `kapi.yaml`. It names the files and languages, selects
+the voice profile and records the connection under `server:`. Commit
+`.kapi/rules.md` with the other agent guidance your project uses.
 
-- **`kapi.yaml`**: the recipe (committed): languages, content collections,
-  flows, plugins, the voice binding, and the server connection
-- **the project's context store**: the terms, content memory, voice profiles and
-  decisions, in a workspace under your data directory, shared by every checkout
-- **`.kapi/`**: this checkout's cache (gitignored as a whole): `work/store.db`,
-  its projection of the working tree, and `sync/`, the sync state
+Each checkout has separate working and sync state. Run `kapi state path`
+to find it outside the repository. Checkouts using the same local
+workspace and project identity share terms, content memory and decisions.
 
 The CLI searches upward from the current directory, the way git finds a
 repository root. See [Project model](/cli/project-model) for the full recipe
