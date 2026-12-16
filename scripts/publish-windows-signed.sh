@@ -27,7 +27,80 @@
 #
 # Usage:  ./scripts/publish-windows-signed.sh v1.2.3
 #         RUN_ID=123456789 ./scripts/publish-windows-signed.sh v1.2.3   # pin the run
+#         ./scripts/publish-windows-signed.sh --self-test
 set -euo pipefail
+
+# set_checksums <checksums.txt> <file>...
+#
+# Give each file its current sha256 in checksums.txt. A line that already names
+# the file is replaced in place, since the release workflow may have listed the
+# unsigned zip that signing then overwrote; a file with no line is appended.
+# Every other line keeps its content and position. Returns 0 when the file
+# changed and 1 when it already matched.
+set_checksums() {
+  local sums="$1"; shift
+  local pairs="" f
+  for f in "$@"; do
+    pairs+="$(shasum -a 256 "$f" | awk '{print $1}')  $(basename "$f")"$'\n'
+  done
+  local next="$sums.next"
+  printf '%s' "$pairs" | awk '
+    NR == FNR { if ($0 != "") { n = substr($0, index($0, "  ") + 2); want[n] = $0; order[++k] = n }; next }
+    {
+      i = index($0, "  ")
+      n = (i > 0) ? substr($0, i + 2) : ""
+      if (n in want) { print want[n]; done[n] = 1 } else { print }
+    }
+    END { for (j = 1; j <= k; j++) if (!(order[j] in done)) print want[order[j]] }
+  ' - "$sums" > "$next"
+  if cmp -s "$sums" "$next"; then rm -f "$next"; return 1; fi
+  mv "$next" "$sums"
+}
+
+# The self-test feeds set_checksums a checksums.txt holding a stale line for a
+# signed zip, and checks the line is replaced, a missing one is appended, the
+# other lines keep their order, and a second run reports no change.
+self_test() {
+  local work status=0
+  work="$(mktemp -d)"
+  # shellcheck disable=SC2064  # expand $work now, not at trap time
+  trap "rm -rf '$work'" RETURN
+  printf 'signed amd64\n' >"$work/kapi-cli_1.0.0_windows_amd64.zip"
+  printf 'signed arm64\n' >"$work/kapi-cli_1.0.0_windows_arm64.zip"
+  local amd arm
+  amd="$(shasum -a 256 "$work/kapi-cli_1.0.0_windows_amd64.zip" | awk '{print $1}')"
+  arm="$(shasum -a 256 "$work/kapi-cli_1.0.0_windows_arm64.zip" | awk '{print $1}')"
+  cat >"$work/checksums.txt" <<EOF
+1111111111111111111111111111111111111111111111111111111111111111  kapi-cli_1.0.0_darwin_arm64.tar.gz
+2222222222222222222222222222222222222222222222222222222222222222  kapi-cli_1.0.0_windows_amd64.zip
+3333333333333333333333333333333333333333333333333333333333333333  kapi-cli_1.0.0_linux_amd64.tar.gz
+EOF
+  cat >"$work/want.txt" <<EOF
+1111111111111111111111111111111111111111111111111111111111111111  kapi-cli_1.0.0_darwin_arm64.tar.gz
+${amd}  kapi-cli_1.0.0_windows_amd64.zip
+3333333333333333333333333333333333333333333333333333333333333333  kapi-cli_1.0.0_linux_amd64.tar.gz
+${arm}  kapi-cli_1.0.0_windows_arm64.zip
+EOF
+  if ! set_checksums "$work/checksums.txt" "$work/kapi-cli_1.0.0_windows_amd64.zip" "$work/kapi-cli_1.0.0_windows_arm64.zip"; then
+    echo "✖ self-test: a stale checksum line was reported as unchanged"; status=1
+  fi
+  if diff -u "$work/want.txt" "$work/checksums.txt"; then
+    echo "✓ self-test: a stale line is replaced in place and a missing one appended"
+  else
+    echo "✖ self-test: checksums.txt differs from the expected lines (diff above)"; status=1
+  fi
+  if set_checksums "$work/checksums.txt" "$work/kapi-cli_1.0.0_windows_amd64.zip" "$work/kapi-cli_1.0.0_windows_arm64.zip"; then
+    echo "✖ self-test: a second run reported a change to a matching checksums.txt"; status=1
+  else
+    echo "✓ self-test: a matching checksums.txt is left as it is"
+  fi
+  return "$status"
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+  self_test
+  exit $?
+fi
 
 TAG="${1:?usage: publish-windows-signed.sh <tag>   e.g. v1.2.3}"
 REPO="${REPO:-neokapi/neokapi}"
@@ -252,21 +325,18 @@ done
 echo ">> Uploading signed Windows assets to release $TAG ..."
 gh release upload "$TAG" --repo "$REPO" --clobber "${signed[@]}"
 
-# Add the CLI Windows zips to checksums.txt (consistency with the other CLI
-# platforms; desktop zips were never listed there).
+# List the signed CLI Windows zips in checksums.txt, as the other CLI platforms
+# are; desktop zips were never listed there. The release workflow may already
+# list the unsigned zip, so its line is replaced rather than kept.
 if gh release download "$TAG" --repo "$REPO" --pattern checksums.txt --dir "$work" 2>/dev/null; then
-  add=0
+  cli_zips=()
   for f in "${signed[@]}"; do
-    b="$(basename "$f")"
-    case "$b" in
-      kapi-cli_*_windows_*.zip)
-        if ! grep -q "  ${b}\$" "$work/checksums.txt"; then
-          printf '%s  %s\n' "$(shasum -a 256 "$f" | awk '{print $1}')" "$b" >> "$work/checksums.txt"
-          add=1
-        fi ;;
-    esac
+    case "$(basename "$f")" in kapi-cli_*_windows_*.zip) cli_zips+=("$f") ;; esac
   done
-  [ "$add" = 1 ] && gh release upload "$TAG" --repo "$REPO" --clobber "$work/checksums.txt"
+  if [ "${#cli_zips[@]}" -gt 0 ] && set_checksums "$work/checksums.txt" "${cli_zips[@]}"; then
+    echo ">> Uploading checksums.txt with the signed Windows zips' checksums ..."
+    gh release upload "$TAG" --repo "$REPO" --clobber "$work/checksums.txt"
+  fi
 fi
 
 echo "✅ Signed Windows artifacts added to release $TAG:"
