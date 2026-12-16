@@ -11,6 +11,35 @@ architecture: ../../architecture/engine/processing-engine.md
 
 Implements [the processing engine](../../architecture/engine/processing-engine.md).
 
+## Entry points {#entry-points}
+
+Choose the entry point by where your input comes from.
+
+| Input | Entry point | How it runs |
+| --- | --- | --- |
+| A file on disk | `FileRunner.RunFile` | Opens a format reader and writer and supplies the parts to the chain. |
+| A stream of parts | `DefaultExecutor.ExecuteWithChannels` | Uses `Flow.Tools`. The caller feeds the input and reads the output. |
+| Files already read into parts | `BatchExecutor.Execute` | Builds a chain per file from factories. Returns results in input order. |
+| Items for a chain that generates its own output | `DefaultExecutor.Execute` | Runs a chain per item and passes its output to the collectors. The first input channel starts closed. This path does not read `Item.Input`. |
+
+The `flow.Executor` interface exposes only `Execute`. The default
+implementation prefers tool factories for that method. Without factories
+it reuses the same instances across items, so concurrent runs require
+tools that can safely share their state. For `ExecuteWithChannels`, use
+`AddTool`. A flow containing only factories passes the input through
+unchanged on this path.
+
+For a stream, let the feeder close the input. Give it a way to stop if
+a tool fails before reading all the parts. For example, signal the
+feeder through a separate channel when the output closes and have it
+select on that channel as well as the send. Drain the output before
+calling `wait()`. The executor returns a tool error or a session commit
+error through `wait()`.
+
+The default executor calls `SessionProcess` on a session tool when the
+store is persistent. A batch run uses `Process` for every tool. See
+[the tool interfaces](../../interfaces.md#tool-interfaces).
+
 ## Parallel block tool {#parallel-block-tool}
 
 The dispatcher numbers every incoming Part. It accepts at most N blocks whose
@@ -28,17 +57,14 @@ dropped Part advances the sequence and emits nothing.
 
 ## Batch executor configuration {#batch-executor-configuration}
 
-`flow.BatchExecutor` processes multiple pre-read files through a tool chain with
-configurable file-level concurrency:
+`NewBatchExecutorWithOptions` uses one file at a time, a channel capacity
+of 64 and cancellation on the first error. Set `WithFileConcurrency` to
+change the number of parallel files. The options constructor interprets
+`WithFileConcurrency(0)` as the number of logical CPUs.
 
-```go
-type BatchConfig struct {
-    FileConcurrency int         // max files processed in parallel (default: 1)
-    ChannelSize     int         // per-pipeline channel buffer size (default: 64)
-    SharedResources []io.Closer // resources shared across files (closed at end)
-    FailFast        bool        // cancel remaining on first error (default: true)
-}
-```
+If you pass a `BatchConfig` directly to `NewBatchExecutor`, the zero value
+of `FailFast` is false. Both constructors accept shared resources. The
+executor closes them when `Execute` returns.
 
 ## The working set of a run {#the-working-set-of-a-run}
 
