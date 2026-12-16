@@ -25,6 +25,11 @@ type TxBeginner interface {
 // (#4095). Turning the other two join methods off for the transaction leaves
 // the hash join, whatever the statistics say. Correlated subqueries are not
 // joins and still use their indexes.
+//
+// A join method turned off still costs its plan a fixed penalty of ten
+// billion, which passes every threshold for compiling the query, so a
+// database with JIT compilation on spent about a second compiling a read
+// that runs in a quarter of that. The transaction turns JIT off too.
 func WholeSetRead(ctx context.Context, db TxBeginner, fn func(*sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -35,6 +40,9 @@ func WholeSetRead(ctx context.Context, db TxBeginner, fn func(*sql.Tx) error) er
 		return fmt.Errorf("storage: plan whole-set read: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `SET LOCAL enable_mergejoin = off`); err != nil {
+		return fmt.Errorf("storage: plan whole-set read: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
 		return fmt.Errorf("storage: plan whole-set read: %w", err)
 	}
 	if err := fn(tx); err != nil {

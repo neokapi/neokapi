@@ -219,6 +219,35 @@ type ReviewDeckPage struct {
 	FirstBlockID string
 }
 
+// ReviewPlanSplit says which parts of a deck a review plan counts apart:
+// Rest, the collections a hold reaches, and Open, the ones under every. With
+// both, Every names the collections Open holds and Rest holds the others.
+// With one, that part holds the whole deck.
+type ReviewPlanSplit struct {
+	Rest, Open bool
+	Every      []string
+}
+
+// ReviewPlanLanguage is one language's deck as a review plan counts it: the
+// counts of each part of the split (zero for a part not counted), the rules
+// behind one group, most findings first, and the pages in deck order. Rules
+// and Pages are nil when there are none.
+type ReviewPlanLanguage struct {
+	Rest, Open ReviewDeckCounts
+	Rules      []RuleTally
+	Pages      []ReviewDeckPage
+}
+
+// ReviewPlanCounter is the optional capability of a deck store that counts
+// what a review plan shows of each language in one read of the deck rather
+// than one read per count. The answer for each language is the one
+// CountReviewDeckByLocale (once for each part of the split, narrowed to its
+// collections), CountReviewDeckRulesByLocale and ListReviewDeckPagesByLocale
+// give with the same arguments. q.CollectionID must be nil.
+type ReviewPlanCounter interface {
+	CountReviewPlanByLocale(ctx context.Context, q ReviewDeckQuery, locales []string, split ReviewPlanSplit, groupRank, ruleLimit, pageLimit int) (map[string]ReviewPlanLanguage, error)
+}
+
 // ReviewDeckStores finds the review deck store behind a content store,
 // looking through any decorator that names what it wraps, as ContextObjects
 // does. The server's content store is wrapped for event emission, so a plain
