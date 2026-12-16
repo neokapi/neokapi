@@ -95,6 +95,7 @@ const sidebars: SidebarsConfig = {
         "server/connectors/github",
         "server/connectors/kapi",
         "server/publish-on-brand",
+        "server/content-delivery",
         "server/flows",
         "server/automation",
       ],

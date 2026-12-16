@@ -64,7 +64,7 @@ webhook delivery live in `bowrain/event`.
 | `push.automations.completed` | Every automation for a push has completed      |
 | `convergence.activity.summarized` | A stream goes quiet, or an hour passes while it stays busy: one summary of its runs since the last one |
 | `content.publish_requested`  | A member asked for a stream's translations bundle to be published now |
-| `content.revoke_requested`   | A project's translations bundles are to be taken off the delivery bucket: its members turned publishing off, it stopped being public, or it or its workspace was archived or deleted |
+| `content.revoke_requested`   | A project's translations bundles are to be taken off the delivery bucket: its members turned publishing off, it stopped being public, it was archived or deleted, or its workspace stopped being public or was deleted |
 | `work.drafted`               | Drafts were queued on a stream since its last summary |
 | `work.check_failed`          | Rechecks failed and became drafts              |
 | `work.held`                  | Work was held, with the hold reasons in `reasons` |

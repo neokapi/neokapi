@@ -230,6 +230,10 @@ enqueues.
 | `BOWRAIN_OPENAI_ENDPOINT` | Azure OpenAI endpoint (managed identity); consulted only when `BOWRAIN_PLATFORM_PROVIDER` is unset |
 | `BOWRAIN_TRANSLATION_CONCURRENCY` | Drafting jobs one worker runs at once; default `16` |
 | `BOWRAIN_WORKSPACE_SHARE` | The fraction of running drafting jobs one workspace may hold while another workspace has drafting jobs waiting; default `0.5`, and `1` turns the share off |
+| `CONTENT_DELIVERY_BUCKET` | S3 bucket [content delivery](/server/content-delivery) publishes bundles to. Unset turns publishing off. Needs the event bus |
+| `CONTENT_DELIVERY_BASE_URL` | Public base URL the bucket is served under, such as `https://cdn.example.com` |
+| `CONTENT_DELIVERY_DISTRIBUTION_ID` | CloudFront distribution in front of the bucket, invalidated when a pointer moves or a bundle is taken down; unset invalidates nothing |
+| `CONTENT_DELIVERY_S3_ENDPOINT` | An S3-compatible endpoint other than AWS, such as a local MinIO; addressing is then path-style |
 
 The workspace share keeps one workspace's burst from delaying everyone else.
 It counts the drafting jobs running on every worker, so it holds as the number
