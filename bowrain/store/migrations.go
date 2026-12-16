@@ -3014,4 +3014,22 @@ var Migrations = []storage.Migration{
 			ON CONFLICT DO NOTHING;
 		`,
 	},
+	{
+		Version:     101,
+		Description: "when the review deck sorter last swept",
+		SQL: `
+			-- One row: when a server last started and last finished a sweep
+			-- of every project's review deck. Every server task runs the
+			-- sorter, and the advisory lock keeps two sweeps from running at
+			-- once; this row keeps a task from repeating a sweep another task
+			-- has just finished, as each new task of a deploy otherwise does.
+			-- Times are the database's clock, the one every task compares.
+			CREATE TABLE IF NOT EXISTS review_deck_sorter (
+				id          SMALLINT PRIMARY KEY CHECK (id = 1),
+				started_at  TIMESTAMPTZ,
+				finished_at TIMESTAMPTZ
+			);
+			INSERT INTO review_deck_sorter (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+		`,
+	},
 }

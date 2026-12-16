@@ -27,7 +27,7 @@ import (
 )
 
 // The rules files: a project's context, written where agents load it without a
-// tool call (AD C-06, S-03).
+// tool call (the context retrieval and agent surfaces ADs).
 //
 // The project's rules go into `.kapi/rules.md`, and each folder that differs
 // from the root gets `.claude/rules/kapi-<folder>.md`, scoped by a `paths:`

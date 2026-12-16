@@ -25,7 +25,7 @@ Fidelity depends on the format and operation. No-op byte preservation,
 preservation outside an edit and semantic round-trip fidelity are distinct
 properties. Consult the [format evidence](/format-maturity) for the applicable
 reader and writer. Start with the [Go quickstart](/framework/go-quickstart), or
-read the [Architecture Decisions](/contribute/architecture/foundations/f-01-framework-and-modules)
+read the [Architecture Decisions](/contribute/architecture/foundations/framework-and-modules)
 for the system's design.
 
 ## Processing Pipeline {#processing-pipeline}
@@ -53,11 +53,11 @@ translation can **fan out** across N goroutines with an ordered fan-in; and the
 executor runs many documents in parallel, bounded by `MaxConcurrency`. Context
 cancellation propagates to every stage. Readers, writers, and tools can be
 supplied by [plugins](/contribute/implementation/engine/plugin-model) (the
-[`kapi-sat`](/contribute/architecture/multilingual/m-02-segmentation) segmenter, the
-[`kapi-pdfium`](/contribute/architecture/engine/e-08-document-structure-tiers) PDF
+[`kapi-sat`](/contribute/architecture/multilingual/segmentation) segmenter, the
+[`kapi-pdfium`](/contribute/architecture/engine/document-structure-tiers) PDF
 reader, or any remote plugin), dispatched as subprocesses over gRPC. See
-[F-01](/contribute/architecture/foundations/f-01-framework-and-modules) and
-[E-01](/contribute/architecture/engine/e-01-processing-engine).
+[The framework and its modules](/contribute/architecture/foundations/framework-and-modules) and
+[The processing engine](/contribute/architecture/engine/processing-engine).
 
 ## Package Layout {#package-layout}
 
@@ -128,4 +128,4 @@ a few concepts, each with its own page:
 
 - [Concepts](/framework/concepts): every term above in one table.
 - [Interface Reference](/contribute/interfaces): the Go interfaces and method signatures.
-- [Architecture Decisions](/contribute/architecture/foundations/f-01-framework-and-modules): the design rationale.
+- [Architecture Decisions](/contribute/architecture/foundations/framework-and-modules): the design rationale.

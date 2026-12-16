@@ -1,14 +1,16 @@
 ---
 sidebar_position: 2
 title: "Terminology Data Model"
-description: Implementation note for C-08. The Go struct layout for Concept, Term, and their context dimensions, the Terminology interface, the SQLite terms store, the pipeline tools, and the import pipeline from TBX and CSV sources.
+description: The Go struct layout for Concept, Term, and their context dimensions, the Terminology interface, the SQLite terms store, the pipeline tools, and the import pipeline from TBX and CSV sources.
+architecture: ../../architecture/context/terms.md
 keywords: [terminology data model, Concept, Term, SQLite, TBX import, CSV, term rules, implementation note, neokapi]
 ---
 
 # Terminology Data Model
 
-The Go structs and the `Terminology` interface behind the terms store. Parent
-AD: [C-08](/contribute/architecture/context/c-08-terms).
+Implements [Terms](../../architecture/context/terms.md).
+
+The Go structs and the `Terminology` interface behind the terms store.
 
 ## Data Model: Concept-Oriented {#data-model-concept-oriented}
 
@@ -258,7 +260,7 @@ language that inflects and about a form spelled the same as another term.
 
 ## Pipeline Tools {#pipeline-tools}
 
-The terminology tools run as ordinary pipeline stages ([E-03](/contribute/architecture/engine/e-03-tool-system)). Every governed step takes its rules under one key, `term_rules:`, as `[]profile.TermRule`. `term-check` and `dnt-check` are registered in `core/tools/register.go`, so a recipe or `kapi exec` names them; `term-lookup` and `term-enforce` are library stages in `terms/tool.go` that the runner appends behind any registered tool whose schema requires a terms store (`host/flow.go`), and `kapi tools` does not list them:
+The terminology tools run as ordinary pipeline stages ([the tool system](/contribute/architecture/engine/tool-system)). Every governed step takes its rules under one key, `term_rules:`, as `[]profile.TermRule`. `term-check` and `dnt-check` are registered in `core/tools/register.go`, so a recipe or `kapi exec` names them; `term-lookup` and `term-enforce` are library stages in `terms/tool.go` that the runner appends behind any registered tool whose schema requires a terms store (`host/flow.go`), and `kapi tools` does not list them:
 
 **`term-lookup`** (Enrich). Runs `terms.Locate` over the source with the store and the step's `term_rules:`, and attaches a `TermAnnotation` per occurrence as an overlay span whose `Range` is the occurrence's `model.Anchor`. Downstream tools (AI translate, checks) use these annotations for context.
 
@@ -273,11 +275,11 @@ The terminology tools run as ordinary pipeline stages ([E-03](/contribute/archit
 Related AI and redaction tools (registered in `core/ai/tools/` and
 `core/tools/`):
 
-**`term-extract`** (Enrich, AI). LLM extraction of candidate terms. Uses an AI provider from [E-07](/contribute/architecture/engine/e-07-model-providers).
+**`term-extract`** (Enrich, AI). LLM extraction of candidate terms. Uses an AI provider from [Model and translation providers](/contribute/architecture/engine/model-providers).
 
-**`entity-extract`** (Enrich, AI). Named entity annotation (people, organizations, products, dates, locations). Serves multiple purposes: content-memory generalization ([C-09](/contribute/architecture/context/c-09-content-memory)), do-not-translate markers, translation hints, and terminology candidate discovery. Should run early in the pipeline, before `recycle`.
+**`entity-extract`** (Enrich, AI). Named entity annotation (people, organizations, products, dates, locations). Serves multiple purposes: content-memory generalization ([Content memory](/contribute/architecture/context/content-memory)), do-not-translate markers, translation hints, and terminology candidate discovery. Should run early in the pipeline, before `recycle`.
 
-**`redact`** (Transform). Privacy tool replacing entity values with typed placeholders (e.g., "John" -> `\{PERSON\}`) before external services. See [C-10](/contribute/architecture/context/c-10-redaction).
+**`redact`** (Transform). Privacy tool replacing entity values with typed placeholders (e.g., "John" -> `\{PERSON\}`) before external services. See [Redaction and clearance](/contribute/architecture/context/redaction).
 
 **`unredact`** (Transform). Restores original entity values after external processing. Paired with `redact`:
 `reader -> entity-extract -> redact -> [external MT] -> unredact -> writer`
@@ -346,11 +348,11 @@ consequential: any transition to `forbidden` or `preferred`, or from
   match type; its position is the `Range` of the overlay span that carries it.
 - `EntityAnnotation`: named entity with type and do-not-translate flag.
 
-These join `AltTranslation` as first-class annotations on Blocks ([F-02](/contribute/architecture/foundations/f-02-content-model)).
+These join `AltTranslation` as first-class annotations on Blocks ([the content model](/contribute/architecture/foundations/content-model)).
 
 ## Code map {#code-map}
 
-Where the parts of [C-08](/contribute/architecture/context/c-08-terms) are in
+Where the parts of [Terms](/contribute/architecture/context/terms) are in
 the code:
 
 | Concept | Code |

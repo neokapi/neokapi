@@ -39,10 +39,12 @@ See [the developer route](/cli/overview) for the full command set.
 Hosted workspaces meter AI work in credits: paid plans have a monthly
 allowance, and every workspace receives a one-time grant of trial credits at
 creation. When the spendable balance is used up, only **AI operations** are
-blocked: AI drafting and AI quality checks return an error indicating the
-quota is exhausted. Everything that does not call an AI provider keeps working:
-browsing content, editing by hand, running content memory lookups, pushing,
-and pulling.
+blocked. A run holds the work it could not draft, shows **Out of credits**, and
+starts again on its own once credits are available; see
+[Run states](/server/runs#held-work). An AI action you start yourself, such as
+an AI quality check, returns an error that says the credits are used up.
+Everything that does not call an AI provider keeps working: browsing content,
+editing by hand, running content memory lookups, pushing, and pulling.
 
 You have three ways forward:
 

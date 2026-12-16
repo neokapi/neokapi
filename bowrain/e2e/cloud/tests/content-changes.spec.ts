@@ -245,7 +245,7 @@ test.describe("Content changes", () => {
     await editable.pressSequentially("Bonjour, bidule !");
     await page.getByTestId("unified-save").click();
 
-    const dialog = page.getByTestId("check-findings-dialog");
+    const dialog = page.getByTestId("gate-prompt");
     await expect(dialog).toBeVisible();
     await expect(page.getByTestId("check-finding").first()).toContainText("terms.vocabulary");
     let served = (await api.getBlocks(wsSlug, projectId, ITEM)).find((b) => b.id === block.id);
@@ -288,7 +288,7 @@ test.describe("Content changes", () => {
     });
 
     await page.getByTestId("unified-save").click();
-    const dialog = page.getByTestId("stale-change-dialog");
+    const dialog = page.getByTestId("stale-prompt");
     await expect(dialog).toBeVisible();
     await expect(page.getByTestId("stale-current")).toHaveText("Bonjour, le monde !");
     await expect(page.getByTestId("stale-mine")).toContainText("Bonjour, tout le monde !");

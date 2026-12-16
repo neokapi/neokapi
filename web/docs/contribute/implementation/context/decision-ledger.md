@@ -1,15 +1,16 @@
 ---
 sidebar_position: 7
 title: "Decision ledger"
-description: Implementation note for C-04. How a ledger entry is addressed and projected, how document keys are adopted, how a record is looked up and graded against the content, how stale and rejected blocks become work and are counted, how the plan prices them, how the record absorber reads a contradicted pairing, how a venue answers a pushed record, and the shards.
+description: How a ledger entry is addressed and projected, how document keys are adopted, how a record is looked up and graded against the content, how stale and rejected blocks become work and are counted, how the plan prices them, how the record absorber reads a contradicted pairing, how a venue answers a pushed record, and the shards.
+architecture: ../../architecture/context/block-state-and-decisions.md
 keywords: [decision ledger, core/state, WorkStore, document adoption, pairing, basis, revision, stale, rejected, record absorber, shards, implementation note, neokapi]
 ---
 
 # Decision ledger
 
-The tactical detail behind
-[C-04](/contribute/architecture/context/c-04-block-state-and-decisions). The AD states the model; this note
-states how `core/state`, the convergence readers and a venue implement it.
+Implements [Block state and the decision record](../../architecture/context/block-state-and-decisions.md).
+
+The AD states the model; this note states how `core/state`, the convergence readers and a venue implement it.
 
 ## Addressing an entry {#addressing-an-entry}
 
@@ -127,7 +128,7 @@ reads a document, the checkout's view records what the document held as well as
 where it is (`project.DocumentAdopter`, implemented by the project pool), and
 `WorkStore.AdoptDocuments` matches each read against the documents the project
 already holds, moving the decisions filed under an address onto the identity
-([document keys are recorded in the log](/contribute/architecture/context/c-04-block-state-and-decisions#document-keys-are-recorded-in-the-log)).
+([document keys are recorded in the log](/contribute/architecture/context/block-state-and-decisions#document-keys-are-recorded-in-the-log)).
 A run resolves the scope of every decision it records or reads through one
 `host.DocumentIndex`, read once from the store. A file that moves keeps its
 approvals. The path is the document's *address*: it is what a decision is scoped
@@ -228,7 +229,7 @@ For a block nobody has decided, the translation's edition carries the basis of
 the latest draft (`Edition.Derived`, stored in `target_json`): one the venue's
 own run made, or one a run on a checkout made. A push stores each edition with
 the derivation it carries, and the edition write it sends beside the decisions
-([S-07](/contribute/architecture/surfaces/s-07-context-centric-review#a-push-carries-decisions-the-venue-settles-them))
+([the review model](/contribute/architecture/surfaces/context-centric-review#a-push-carries-decisions-the-venue-settles-them))
 sets the basis on the translation the venue holds. The venue's ledger gains no
 row for it, so a basis never replaces a decision and leaves an undecided row's
 rung, note and assignee as they were. A write that left a translation made from
@@ -244,7 +245,7 @@ It preserves the basis recorded by the last approval or by the run that
 produced the translation, so the block's staleness remains unchanged. A
 translation the loop produced and nobody has decided has its basis in the
 block history, as the flow's write that left it
-([C-03](/contribute/architecture/context/c-03-context-store-and-graph#edits-are-recorded-as-content-edit)), and
+([the context store and graph](/contribute/architecture/context/context-store-and-graph#edits-are-recorded-as-content-edit)), and
 a decision on it starts from that write: its basis, by revision and by hash, and
 the producer's stamp. Coverage grades the write's basis by revision. Withdrawing
 an approval has the same effect.
@@ -347,7 +348,7 @@ edited since is restored from the latest draft a producer wrote for it, which
 the log keeps.
 The plan judges a produced block only once the record absorber has read its
 committed target at the bytes on disk (the digest stamps of
-[C-03](/contribute/architecture/context/c-03-context-store-and-graph)); before that the corpus is unfinished,
+[the context store and graph](/contribute/architecture/context/context-store-and-graph)); before that the corpus is unfinished,
 a missing entry means "not looked up", and the plan reports that instead of quoting either a
 free run or a provider call per translation the run will recycle. A produced
 block with no file on disk is a held-back locale's draft, read out of the
@@ -426,7 +427,7 @@ block or nowhere. That is what the record absorber reads, in this order: the
 target's own stamp where the format carries one, then the record row for the
 block and locale, while that row still describes the translation on disk. The
 value is stored in the content memory beside the translation
-([C-09](/contribute/architecture/context/c-09-content-memory)), and compiling a content-memory bundle back
+([Content memory](/contribute/architecture/context/content-memory)), and compiling a content-memory bundle back
 into the store writes it onto the record row for the block the answer was
 recorded for, where that row holds none and is about that translation. A record
 written before the field existed reads through the producer's stamp on its
@@ -479,7 +480,7 @@ to account for a file it does not have.
 ## The shards {#the-shards}
 
 `kapi store import` reads the shards into the ledger, and a person runs it
-([C-11](/contribute/architecture/context/c-11-context-operations)). A line the
+([Context operations](/contribute/architecture/context/context-operations)). A line the
 ledger already holds costs nothing, and a line older than the current entry at
 its pairing (by the `Updated` stamp both ends write) is left out, which is the
 same last-writer-wins rule a venue pull follows. A fresh clone picks up the

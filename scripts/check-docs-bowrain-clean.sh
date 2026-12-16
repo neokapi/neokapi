@@ -7,7 +7,7 @@
 # context, and the CI loop page. R9 amends the no-mention rule to allow
 # AT MOST `MAX_SANCTIONED_CALLOUTS` of these neutral callouts; it does not
 # open the door to bowrain mentions anywhere else. bowrain is otherwise a
-# strictly DOWNSTREAM product (F-01); its docs live in bowrain/web/docs/.
+# strictly DOWNSTREAM product (the framework and its modules AD); its docs live in bowrain/web/docs/.
 #
 # The architecture corpus and the implementation notes are held to the same
 # zero: they describe the framework and nothing downstream of it, and no Apache

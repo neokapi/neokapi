@@ -632,7 +632,7 @@ func (s *Server) HandleCreateFromStarter(c *echo.Context) error {
 	// The pack's word rules are terms: they land in the workspace terms store,
 	// and the stored profile holds the voice alone.
 	if _, err := s.landWordRules(c.Request().Context(), c.Param("ws"), wsID, template.CarriedTerms().Rules); err != nil {
-		return serverErr(c, err)
+		return s.refuseVoiceWrite(c, err)
 	}
 
 	profile := template.VoiceOnly()

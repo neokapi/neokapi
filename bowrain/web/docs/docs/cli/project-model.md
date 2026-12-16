@@ -243,7 +243,7 @@ pusher and the value before and after. Its runs read the value it stores.
 
 Lifecycle (`hooks`, `automations`) and asset policy (`assets`) sit at the **top level** of the recipe, beside `bowrain:`, because they are project policy.
 
-`bowrain:`, `automations:`, `assets:` and `brand_voice:` are bowrain **recipe extensions**. kapi reads them only when the `kapi-bowrain` plugin is installed, and keeps them unchanged otherwise. `kapi init`, `kapi init-connect` and `kapi config server.url …` declare `requires: { bowrain: "*" }` whenever they write a `bowrain:` block. A plain `kapi` binary without the plugin then rejects the recipe with a "requires the bowrain plugin" error. See [C-01: The project model](https://neokapi.github.io/contribute/architecture/context/c-01-project-model).
+`bowrain:`, `automations:`, `assets:` and `brand_voice:` are bowrain **recipe extensions**. kapi reads them only when the `kapi-bowrain` plugin is installed, and keeps them unchanged otherwise. `kapi init`, `kapi init-connect` and `kapi config server.url …` declare `requires: { bowrain: "*" }` whenever they write a `bowrain:` block. A plain `kapi` binary without the plugin then rejects the recipe with a "requires the bowrain plugin" error. See [the project model](https://neokapi.github.io/contribute/architecture/context/project-model).
 
 ## Content Collections {#content-collections}
 

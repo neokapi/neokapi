@@ -1,11 +1,16 @@
 ---
 sidebar_position: 5
 title: Flow Steps Format
-description: "Implementation note: the YAML steps-based flow format that compiles to the internal nodes-and-edges graph, including format detection rules, the FlowStep struct, and the StepsToGraph compilation algorithm."
+description: "The YAML steps-based flow format that compiles to the internal nodes-and-edges graph: format detection rules, the FlowStep struct, transformer placement diagnostics, the StepsToGraph compilation algorithm, the definition graph's node fields, and how each host orders a definition."
 keywords: [flow steps format, YAML, steps, nodes, edges, StepsToGraph, flow compilation, implementation note]
+architecture:
+  - ../../architecture/engine/processing-engine.md
+  - ../../architecture/engine/tool-system.md
 ---
 
 # Flow Steps Format
+
+Implements [the processing engine](../../architecture/engine/processing-engine.md) and [the tool system](../../architecture/engine/tool-system.md).
 
 You write a flow as a YAML list of steps, and kapi compiles the list to the
 internal graph of nodes and edges.
@@ -33,9 +38,9 @@ type FlowStep struct {
 
 Tools that rewrite the source/model (redaction, a simplifier, normalization)
 are ordinary entries in `steps:`; there is no separate structural stage
-([E-03](../../architecture/engine/e-03-tool-system.md)). A flow that declares the
+([the tool system](../../architecture/engine/tool-system.md)). A flow that declares the
 removed `source_transforms:` field is rejected by `StepsToGraph` with a
-migration error pointing at E-03 and directing the author to list the
+migration error pointing at [the tool system](../../architecture/engine/tool-system.md) and directing the author to list the
 transformers as ordered steps.
 
 ```yaml
@@ -66,11 +71,11 @@ flow build/load gate and emits these diagnostics:
 
 Auto-assigned IDs follow `tool-N` pattern. Positions auto-layout left-to-right.
 The graph is tool nodes only; the flow's source and sink are bindings resolved
-at run time ([E-04](../../architecture/engine/e-04-flows-and-io-binding.md)), not nodes.
+at run time ([Flows and I/O binding](../../architecture/engine/flows-and-io-binding.md)), not nodes.
 
 A `parallel:` block exists in the definition model only. Every host runs a flow
 as an ordered tool chain
-([E-01](../../architecture/engine/e-01-processing-engine.md#flow-definitions)):
+([the processing engine](../../architecture/engine/processing-engine.md#flow-definitions)):
 the project flow runner builds one tool per step and fails on a `parallel:`
 step.
 Write a flow meant to run as ordered steps.
@@ -100,3 +105,33 @@ steps:
           else skip();
         } else emit(part);
 ```
+
+## The definition graph {#the-definition-graph}
+
+Each `FlowNode` has:
+
+- **ID**: unique identifier within the definition
+- **Type**: `flow.NodeTool` for a processing step. `NodeReader` and
+  `NodeWriter` remain in the `NodeType` vocabulary for the editor's graph, but
+  every built-in and steps-compiled flow carries tool nodes only, because the
+  ends are bindings ([Flows and I/O binding](../../architecture/engine/flows-and-io-binding.md))
+- **Name**: the registered name of the tool (e.g. `"pseudo-translate"`)
+- **Label**: optional display label for UI rendering
+- **Config**: optional key-value configuration map
+- **Position**: x/y coordinates for visual layout in the flow editor
+
+## Ordering a definition {#ordering-a-definition}
+
+Each `FlowEdge` connects a source node to a target node. `TopologicalOrder()`
+orders the nodes with Kahn's algorithm and reports a cycle as an error;
+`Validate()` checks node identifiers, node types and edge endpoints. Each host
+path derives the chain in its own way:
+
+- The built-in flow path checks data flow and transformer placement, then
+  orders the tool nodes by their canvas X position (`orderedToolNodes`).
+- The project flow runner builds one tool per step, in step order, and rejects
+  a flow holding a `parallel:` step before it builds any.
+- A Go caller that fills `Flow.Tools` supplies the order itself.
+
+No path schedules branches concurrently or joins their results, so a flow meant
+to run is a linear chain.

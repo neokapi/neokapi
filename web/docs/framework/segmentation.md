@@ -19,7 +19,7 @@ sentence that broke.
 Segmentation divides a block's source into the units a translator or model
 works on, usually sentences. neokapi records it as a **run-anchored stand-off
 overlay**: spans over the existing runs, which stay exactly as they were read
-([F-02: Content Model](/contribute/architecture/foundations/f-02-content-model)). A block
+([Content Model](/contribute/architecture/foundations/content-model)). A block
 can carry several segmentation layers at once, and removing the overlay restores
 the unsegmented block exactly.
 
@@ -125,7 +125,7 @@ transcribed text, and mixed-script content. The plugin must be installed
 the plugin's own options appear on `kapi exec segmentation`: `--sat-model`
 selects a model (e.g. `sat-3l-sm` for speed, `sat-12l-sm` for accuracy) and
 `--threshold` makes boundaries more or less eager. See
-[M-02: SaT Segmenter Plugin](/contribute/architecture/multilingual/m-02-segmentation)
+[SaT Segmenter Plugin](/contribute/architecture/multilingual/segmentation)
 for the protocol and isolation design.
 
 ## CLI usage {#cli-usage}
@@ -195,4 +195,4 @@ project's content memory.
 
 - [Content preparation](/framework/content-preparation): segmentation beside terminology in one authoring pass.
 - [Content memory](/framework/content-memory): sentence-by-sentence reuse.
-- [M-02: SaT Segmenter Plugin](/contribute/architecture/multilingual/m-02-segmentation): the ML engine's design.
+- [SaT Segmenter Plugin](/contribute/architecture/multilingual/segmentation): the ML engine's design.

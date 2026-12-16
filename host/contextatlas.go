@@ -30,7 +30,7 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// The context atlas (C-11): one read of everything a project's context holds,
+// The context atlas (the context operations AD): one read of everything a project's context holds,
 // laid out for exploring rather than for deciding. Each record sits at a point
 // on the project's axes and carries the statuses it has held over time; each
 // event is a moment on one of two clocks, the instant something was recorded

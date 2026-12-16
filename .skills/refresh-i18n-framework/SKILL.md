@@ -60,7 +60,7 @@ checkout).
    `kapi init --list-presets` / `core/preset/builtins.go`; format ids and
    `--format` flags against `core/formats/`; any kapi commands quoted in the
    playbook against the current CLI. A CLI change and its skill update land in
-   one PR (S-03 lockstep).
+   one PR (the agent surfaces: MCP and skills AD lockstep).
 5. **Update** the registry entry (vectors, grade, status, buys, notes,
    `watch.latest_verified`, `watch.verified` = today) and the playbook section
    (grade table row, prose, setup steps). Keep them in exact agreement — the
@@ -127,5 +127,5 @@ checkout).
 - Registry + playbooks: `host/skills/data/kapi/references/i18n/`
 - Fleet sweep: `.claude/workflows/i18n-triage.js`
 - Research base: `strategy/i18n-skill/research-*.md`
-- Skill architecture + lockstep rule: `web/docs/contribute/architecture/surfaces/s-03-agent-surfaces.md`
+- Skill architecture + lockstep rule: `web/docs/contribute/architecture/surfaces/agent-surfaces.md`
 - Trigger evals: `host/skills/EVALS.md`

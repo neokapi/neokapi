@@ -1885,34 +1885,18 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 
 	stream = storeutil.DefaultStream(stream)
 
-	// Get item names for the stream to scope the query.
-	items, err := s.ListItems(ctx, projectID, stream)
-	if err != nil {
-		return nil, fmt.Errorf("list items: %w", err)
-	}
-	if len(items) == 0 {
-		return nil, nil
-	}
-
-	// Build IN clause for item names.
-	placeholders := make([]string, len(items))
-	args := []any{projectID, stream}
-	for i, item := range items {
-		placeholders[i] = fmt.Sprintf("$%d", i+3)
-		args = append(args, item.Name)
-	}
-
-	// Use stored word_count values. Only legacy rows with NULL word_count need
-	// source_json decoding.
-	q := fmt.Sprintf(
-		`SELECT id, item_name, translatable,
-			CASE WHEN word_count IS NULL THEN source_json ELSE '' END,
-			COALESCE(word_count, -1)
-		 FROM blocks WHERE project_id = $1 AND stream = $2 AND item_name IN (%s)
-		 ORDER BY item_name, id`,
-		strings.Join(placeholders, ","))
-
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	// The blocks of the stream's items, scoped by a join rather than by an
+	// IN list of item names, so the items are not read (with their previews)
+	// just to be named back to the database. Only legacy rows with a NULL
+	// word_count carry their source_json for decoding.
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT b.id, b.item_name, b.translatable,
+			CASE WHEN b.word_count IS NULL THEN b.source_json ELSE '' END,
+			COALESCE(b.word_count, -1)
+		 FROM blocks b
+		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.name = b.item_name
+		 WHERE b.project_id = $1 AND b.stream = $2
+		 ORDER BY b.item_name, b.id`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("query block stats: %w", err)
 	}
@@ -1925,7 +1909,6 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 		sourceWords  int
 	}
 	var ordered []pending
-	var blockIDs []string
 	for rows.Next() {
 		var blockID, itemName, sourceJSON string
 		var translatable bool
@@ -1940,16 +1923,19 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 			blockID: blockID, itemName: itemName, translatable: translatable,
 			sourceWords: wordCount,
 		})
-		blockIDs = append(blockIDs, blockID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	states, err := LoadBlockTargetStates(ctx, s.db.DB, "pg", projectID, stream, blockIDs)
+	rows.Close()
+	if len(ordered) == 0 {
+		return nil, nil
+	}
+	states, err := loadStreamTargetStates(ctx, s.db.DB, projectID, stream)
 	if err != nil {
 		return nil, err
 	}
-	var result []platstore.BlockStatRow
+	result := make([]platstore.BlockStatRow, 0, len(ordered))
 	for _, p := range ordered {
 		locales, approved := SplitTargetStates(states[p.blockID])
 		result = append(result, platstore.BlockStatRow{
@@ -1960,7 +1946,31 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 			ApprovedLocales: approved,
 		})
 	}
-	return result, rows.Err()
+	return result, nil
+}
+
+// loadStreamTargetStates reads the locale and status of every translation in
+// a stream, keyed by block. It answers what LoadBlockTargetStates answers for
+// every block of the stream in one scan of the stream's translations, where
+// naming the blocks costs a round trip per few thousand of them. A row of a
+// block the caller does not hold is never looked up.
+func loadStreamTargetStates(ctx context.Context, db Querier, projectID, stream string) (map[string][]TargetLocaleState, error) {
+	rows, err := db.QueryContext(ctx,
+		`SELECT block_id, locale, COALESCE(target_json->>'status', '') FROM translations
+		 WHERE project_id = $1 AND stream = $2`, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("load target states: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]TargetLocaleState{}
+	for rows.Next() {
+		var bid, locale, status string
+		if err := rows.Scan(&bid, &locale, &status); err != nil {
+			return nil, fmt.Errorf("scan target state: %w", err)
+		}
+		out[bid] = append(out[bid], TargetLocaleState{Locale: locale, Status: model.TargetStatus(status)})
+	}
+	return out, rows.Err()
 }
 
 // CountItemBlocks aggregates each item's blocks and translatable source words

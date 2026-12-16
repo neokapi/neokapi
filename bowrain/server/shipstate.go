@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
+	"golang.org/x/sync/errgroup"
 )
 
 // applyShipStates enriches dashboard stats in place with failing-check counts,
@@ -103,10 +104,16 @@ func applyShipStates(ctx context.Context, cs store.ContentStore, voiceStore core
 		collByItem[it.ItemName] = it.CollectionID
 	}
 
-	basis, err := tallyDecisionBasis(ctx, cs, projectID, stream, collByItem)
-	if err != nil {
+	// The decision ledger's grading and the ship-gate tallies read different
+	// tables and share nothing but collByItem, which neither writes, so they
+	// run side by side: a dashboard load waits for the slower of the two.
+	var basis basisRollup
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		var err error
+		basis, err = tallyDecisionBasis(gctx, cs, projectID, stream, collByItem)
 		return err
-	}
+	})
 
 	// The per-(collection, locale) tallies, counted by the store where it holds
 	// verdicts and folded in here for the pairs it could not.
@@ -118,10 +125,14 @@ func applyShipStates(ctx context.Context, cs store.ContentStore, voiceStore core
 			termsGoverned[localeStr] = gate.termsGoverned(ctx, loc)
 			voiceGoverned[localeStr] = gate.voiceGoverned(ctx, loc)
 		}
-		rollup, err = deriveShipGate(ctx, cs, voiceStore, projectID, stream, gate, locales, collByItem)
-		if err != nil {
+		g.Go(func() error {
+			var err error
+			rollup, err = deriveShipGate(gctx, cs, voiceStore, projectID, stream, gate, locales, collByItem)
 			return err
-		}
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return err
 	}
 
 	// A scope's compliant count is its clean blocks less the ones a voice score

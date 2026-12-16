@@ -83,7 +83,7 @@ func emitReview() (string, error) {
 	b.WriteString("// Regenerate with `make generate-contract-types`; the drift gate is\n")
 	b.WriteString("// `make check-contract-types` (mirrors check-reference-docs).\n")
 	b.WriteString("//\n")
-	b.WriteString("// The review model (S-07), reflected from core/review and the structs it\n")
+	b.WriteString("// The review model AD, reflected from core/review and the structs it\n")
 	b.WriteString("// carries (core/check, core/profile, core/state, core/model). Every review\n")
 	b.WriteString("// client reads this shape: Kapi Desktop from the host, the platform's review\n")
 	b.WriteString("// surfaces as the body of the REST review context, and the shared review\n")

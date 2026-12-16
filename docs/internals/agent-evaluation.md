@@ -2,7 +2,7 @@
 
 This runbook covers evaluation setup, execution and result review. For the
 measures and scoring rules, see
-[Agent evaluation](../../web/docs/contribute/implementation/repo/agent-evaluation.md).
+[Agent evaluation](../../web/docs/contribute/implementation/assurance/agent-evaluation.md).
 
 The live phases drive Claude Code and Codex on the signed-in subscriptions and
 consume plan allowance. Nothing here runs in CI.

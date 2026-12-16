@@ -20,11 +20,11 @@ const DOCS = {
   redaction: { label: "Redaction", href: "/framework/redaction" },
   structure: {
     label: "Document structure tiers",
-    href: "/contribute/architecture/engine/e-08-document-structure-tiers",
+    href: "/contribute/architecture/engine/document-structure-tiers",
   },
   multimodal: {
     label: "Multimodal content",
-    href: "/contribute/architecture/multilingual/m-03-multimodal-content",
+    href: "/contribute/architecture/multilingual/multimodal-content",
   },
   media: { label: "Translate audio and video", href: "/kapi/recipes/translate-media" },
   bundle: { label: "The content bundle", href: "/reference/serialization/content-bundle" },

@@ -36,7 +36,7 @@ summary that requires calibration (see *Scoring*, below).
 A checker is any type that implements `check.Checker` and writes its findings
 through `check.Annotate`, which attaches a single `FindingsAnnotation`
 (`quality.findings`) to the block. Checkers are read-only **Annotate** tools
-under the capability model (E-03): they observe source and target and write
+under the capability model (the tool system AD): they observe source and target and write
 overlays/annotations only, never content.
 
 ## The deterministic kernel

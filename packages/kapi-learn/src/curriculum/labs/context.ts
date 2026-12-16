@@ -13,7 +13,7 @@ const DOCS = {
   sharing: { label: "Sharing context", href: "/kapi/context-portability" },
   store: {
     label: "The context store and graph",
-    href: "/contribute/architecture/context/c-03-context-store-and-graph",
+    href: "/contribute/architecture/context/context-store-and-graph",
   },
 };
 

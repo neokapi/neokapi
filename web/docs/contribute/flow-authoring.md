@@ -46,7 +46,7 @@ steps:
 At the CLI the binding comes from `-i` / `-o` (a plain path is detected, a
 `scheme:` is explicit), the project / `.kpz` you are in, or auto-detection;
 `kapi run <flow> --explain` shows the resolved `source → sink`. See
-[E-04: Flow I/O Binding](architecture/engine/e-04-flows-and-io-binding).
+[Flow I/O Binding](architecture/engine/flows-and-io-binding).
 
 ### Step labels {#step-labels}
 
@@ -106,7 +106,7 @@ the same time. Within one tool, `--parallel-blocks` (or a recipe's
 `parallel_blocks`) spreads blocks across workers for a tool built as a plain
 `tool.BaseTool` with a block handler. The AI and MT tools keep their own
 processing, described in
-[Parallel block processing](architecture/engine/e-01-processing-engine#parallel-block-processing).
+[Parallel block processing](architecture/engine/processing-engine#parallel-block-processing).
 The steps parser also accepts a `parallel:` block, but no runner executes one:
 `kapi run` stops with an error before processing a flow that contains it.
 
@@ -139,14 +139,14 @@ positions beside data-flow validation at every flow build and load:
   remote-source-egress or process-exec side effect, except a step producing an
   input the transformer's config-resolved contract requires (a cloud NER step feeding
   entity-driven redaction is the documented detection trade-off,
-  [C-10](/contribute/architecture/context/c-10-redaction)). AI tools configured with
+  [Redaction and clearance](/contribute/architecture/context/redaction)). AI tools configured with
   a local provider (ollama, demo) carry no egress effect.
 - **Warning**: a transformer placed later than its earliest valid slot, since
   every overlay present at apply time must be rebased.
 
 A flow that declares the removed `source_transforms:` field is rejected at
 load with a migration error directing you to list the transformers as ordered
-steps. See the [tool-system AD](/contribute/architecture/engine/e-03-tool-system) for
+steps. See the [tool-system AD](/contribute/architecture/engine/tool-system) for
 the immutability model and the producer/applier split.
 
 ## How steps compile to the graph {#how-steps-compile-to-the-graph}
@@ -157,7 +157,7 @@ The `StepsToGraph()` function transforms a `StepsSpec` into `FlowNode` and `Flow
 2. A `parallel:` block creates multiple tool nodes, all connected from the previous node, and the step after it connects from every branch; this shape exists in the definition only and cannot run
 
 The graph holds tool nodes only. The run supplies the flow's source and sink as
-bindings ([E-04](architecture/engine/e-04-flows-and-io-binding)).
+bindings ([Flows and I/O binding](architecture/engine/flows-and-io-binding)).
 
 The host builds the ordered tool chain from the steps, and the `Executor` runs it: each tool becomes a goroutine connected to the next by a buffered channel.
 
@@ -270,7 +270,7 @@ file the run writes whole from its source where `kapi apply` would write other
 bytes, and a file the change service does not keep the edition in (an `-o` path
 rather than the recipe's target). In a project, `kapi run` without `-o` writes
 no file, so it prints nothing. See
-[E-09: The change contract](architecture/engine/e-09-the-change-contract#flows).
+[The change contract](architecture/engine/the-change-contract#flows).
 
 ### Programmatically {#programmatically}
 
@@ -299,5 +299,5 @@ nodes, edges, err := flow.StepsToGraph(spec)
 
 - [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): building the tools a flow names.
 - [JavaScript Script Step](/contribute/script-step): the JavaScript step used in the filtering example.
-- [E-04: Flows and I/O binding](/contribute/architecture/engine/e-04-flows-and-io-binding): how a run resolves a flow's source and sink.
-- [E-09: The change contract](/contribute/architecture/engine/e-09-the-change-contract): how a run commits what it writes.
+- [Flows and I/O binding](/contribute/architecture/engine/flows-and-io-binding): how a run resolves a flow's source and sink.
+- [The change contract](/contribute/architecture/engine/the-change-contract): how a run commits what it writes.

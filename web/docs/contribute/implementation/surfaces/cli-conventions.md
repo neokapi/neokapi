@@ -2,9 +2,13 @@
 sidebar_position: 1
 title: 'Note: CLI conventions'
 sidebar_label: CLI conventions
+description: "The four questions every kapi command answers the same way (input, output, exit code, project mode), the command surface and its deliberate exceptions, the single config verb, and the kapi module layout."
+architecture: ../../architecture/surfaces/kapi-cli.md
 ---
 
 # CLI conventions
+
+Implements [the kapi CLI](../../architecture/surfaces/kapi-cli.md).
 
 Every kapi command answers the same four questions the same way: how it takes
 input, how it emits output, what its exit code means, and what it does inside a
@@ -171,3 +175,17 @@ spans kapi's own keys and every installed plugin's namespace.
 `KAPI_CONFIG_DIR` contains plugin config files too
 (`$KAPI_CONFIG_DIR/<plugin>/<plugin>.yaml`), so the in-repo isolation contract
 covers namespaced writes.
+
+## Binary layout {#binary-layout}
+
+The `kapi` module is laid out as follows:
+
+```
+kapi/
+├── go.mod                   # module github.com/neokapi/neokapi/kapi
+├── cmd/kapi/                # root command wiring + telemetry reporter
+├── cmd/kapi-wasm-cli/       # the browser build; registers cli.BrowserCommandSet
+├── mcptools/                # the hand-authored MCP porcelain
+├── preset/                  # built-in preset definitions
+└── e2e/                     # end-to-end suite over the built binary
+```

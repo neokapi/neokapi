@@ -1359,7 +1359,7 @@ make bench-commit-check
 ```
 
 The change service runs the host's commit check on every edition a change set
-changes, before it writes ([S-03](../../web/docs/contribute/architecture/surfaces/s-03-agent-surfaces.md#governance-at-commit)).
+changes, before it writes ([Agent surfaces: MCP and skills](../../web/docs/contribute/architecture/surfaces/agent-surfaces.md#governance-at-commit)).
 `BenchmarkCommitCheck` (`host/commitcheck_cost_test.go`) measures it on this
 repository's own documentation: every Markdown and MDX file under `web/docs`,
 408 documents and 13,804 translatable blocks. Four change sets append a word

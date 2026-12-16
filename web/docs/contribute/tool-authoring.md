@@ -15,7 +15,7 @@ validate user input against it.
 
 Every tool is built on `tool.BaseTool`. For Blocks (the unit of text) a
 tool sets exactly one capability-typed handler, and the view it receives bounds
-what it may write (E-03): `Annotate(BlockView)` reads source and target and
+what it may write ([the tool system](architecture/engine/tool-system.md)): `Annotate(BlockView)` reads source and target and
 writes only overlays, annotations, and properties; `Produce(VariantView)`
 writes the target; `Transform(BlockView)` returns an edit plan that the
 framework applier uses to rewrite the source. Each view
@@ -42,7 +42,7 @@ func NewMyTool(cfg *MyToolConfig) *tool.BaseTool {
         Cfg:             cfg,
     }
     // A tool declares its capability by which block handler it sets: the
-    // parameter type bounds what it may write (E-03):
+    // parameter type bounds what it may write ([the tool system](architecture/engine/tool-system.md)):
     //   Annotate(BlockView):  read-only: overlays / annotations / properties
     //   Produce(VariantView): writes the target; source stays read-only
     //   Transform(BlockView): edit producer: returns an EditPlan the
@@ -321,11 +321,11 @@ source alone declares `Cardinality: schema.Monolingual`, and its command offers
 no `--target-lang`. A monolingual tool that also works on a target when the run
 names one adds `Accepts: []string{schema.AcceptsTargetLanguage}`, and one whose
 result depends on the source language adds `schema.AcceptsSourceLanguage`. See
-[E-03: locale cardinality](/contribute/architecture/engine/e-03-tool-system#locale-cardinality).
+[locale cardinality](/contribute/architecture/engine/tool-system#locale-cardinality).
 
 ## Related {#related}
 
-- [E-03: The tool system](/contribute/architecture/engine/e-03-tool-system): the handler views, locale cardinality and side effects.
+- [The tool system](/contribute/architecture/engine/tool-system): the handler views, locale cardinality and side effects.
 - [YAML Flow Authoring](/contribute/flow-authoring): placing a tool in a flow.
 - [Interface Reference](/contribute/interfaces): the `Tool` and `BaseTool` definitions.
 - [Testing Strategy](/contribute/testing): how tools are tested.

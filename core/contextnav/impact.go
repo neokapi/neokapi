@@ -15,7 +15,7 @@ import (
 )
 
 // Impact answers what a proposed governance change would do before anyone
-// makes it (C-05, "Impact: freshness before a change").
+// makes it (the freshness and the composite ref AD, "Impact: freshness before a change").
 //
 // The comparison is the staleness gate's: an approval's governing basis
 // against the fingerprint profile.GovernanceContext folds the context in force

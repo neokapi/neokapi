@@ -67,6 +67,8 @@ const sidebars: SidebarsConfig = {
       items: [
         "server/review",
         "server/review-on-your-phone",
+        "server/runs",
+        "server/pull-request-previews",
       ],
     },
     {
@@ -93,6 +95,7 @@ const sidebars: SidebarsConfig = {
         "server/connectors/github",
         "server/connectors/kapi",
         "server/publish-on-brand",
+        "server/content-delivery",
         "server/flows",
         "server/automation",
       ],

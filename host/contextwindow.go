@@ -12,7 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 )
 
-// What a submitted rule carries beyond its subject (C-11): the point it holds
+// What a submitted rule carries beyond its subject (the context operations AD): the point it holds
 // at, narrowed from the point its evidence resolves to, and the window of time
 // it holds for. Every surface that records or keeps a rule (the command line,
 // the agent tools, the desktop) passes the same fields here, so the checks

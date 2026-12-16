@@ -15,7 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// Resetting a project's context (AD C-11).
+// Resetting a project's context (the context operations AD).
 //
 // A reset rewinds the context to how it stood at a point in its history: before
 // an agent session started, before a moment, or before one operation. Every

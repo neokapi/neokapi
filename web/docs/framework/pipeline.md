@@ -140,4 +140,4 @@ collector reads the finished stream from outside the tool chain.
 - [Flows](/framework/flows): the graph the pipeline executes.
 - [Tools](/framework/tools): the stages that run in the pipeline.
 - [Content Model](/framework/content-model): the Part that streams through it.
-- [E-01: Processing Engine](/contribute/architecture/engine/e-01-processing-engine): the design rationale.
+- [Processing Engine](/contribute/architecture/engine/processing-engine): the design rationale.

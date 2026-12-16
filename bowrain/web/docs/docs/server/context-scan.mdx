@@ -17,8 +17,7 @@ effect only when you approve it in the [Context](/server/context) hub, with
 the same correction loop that keeps the context current later.
 
 A scan runs before any bring-your-own provider key exists, so it always uses
-platform AI credits. The [credits](#credits-and-quota) it spends are reported on
-the job as it runs.
+platform AI [credits](#credits-and-quota).
 
 ## The flow {#the-flow}
 
@@ -38,11 +37,11 @@ extracted term candidates. Each proposal is approved on its own.
   caption="A scan reads sources into one corpus and proposes axes, a voice profile and term candidates. No proposal applies until a person approves it."
 />
 
-The scan runs as a background job. Creating one returns a job id. Poll the scan
-until it reports `completed`, then read its proposals. The lifecycle is
-`queued` → `processing` → `completed` (or `failed`), and while processing the job
-reports a progress percentage and a phase label: reading sources, assembling the
-corpus, drafting the voice, extracting terms.
+A scan runs on the server, so you can leave the page while it works. The scan
+page shows its progress as it moves through each phase: reading your sources,
+assembling the corpus, drafting your voice profile, extracting candidate terms
+and preparing the review. When it finishes, the page opens the proposals for
+review. A scan that fails says why, and you can start it again.
 
 ## Sources {#sources}
 
@@ -114,7 +113,7 @@ governance](/server/context#tiered-governance) applies from the first profile.
 <SwimlaneDiagram
   actors={[
     { label: "You", sub: "manage_voice", role: "io" },
-    { label: "Context scan", sub: "async job", role: "qa" },
+    { label: "Context scan", sub: "runs on the server", role: "qa" },
     { label: "Context", sub: "axes + profiles + terms" },
   ]}
   messages={[
@@ -143,8 +142,8 @@ A workspace runs its first scan before anyone configures a bring-your-own
 provider key, so a scan always runs on **platform AI credits**. These follow
 the same [credits model](/server/billing-and-credits) as the platform's other
 AI operations. Bowrain rejects a scan before it starts if the workspace has no
-spendable credits. The credits a scan spends (one credit per token) are metered
-per phase and reported on the job as `tokens_used`. A self-hosted deployment
+spendable credits. A scan spends one credit per token, counted across all of
+its phases. A self-hosted deployment
 with billing disabled deducts no credits. Approving an axis is free.
 
 ## Related {#related}

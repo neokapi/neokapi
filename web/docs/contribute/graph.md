@@ -287,6 +287,6 @@ Use `FindNodes`, `Neighbors`, and `ShortestPath` for portable queries that work 
 
 ## Related {#related}
 
-- [C-03: The context store and graph](/contribute/architecture/context/c-03-context-store-and-graph): how the context graph uses this store.
+- [The context store and graph](/contribute/architecture/context/context-store-and-graph): how the context graph uses this store.
 - [Project store](/kapi/project-store): where the graph tables sit in a kapi project.
 - [Interface Reference](/contribute/interfaces): the framework's other Go contracts.

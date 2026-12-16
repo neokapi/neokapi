@@ -93,6 +93,8 @@ says so, whatever else you conclude, so a person looks at it. This covers:
 - `.github/workflows/`, `scripts/pre-push-check.sh`, the guard registry
   under `scripts/guards/` and the check targets in the Makefiles;
 - this file, `CLAUDE.md` and `docs/internals/reliability-checklist.md`;
+- `docs/internals/architecture-map.yaml`, where a removed or widened path
+  changes which contract changes must update an AD;
 - a test that is deleted, skipped, given a sleep or a retry, or whose
   assertion is loosened.
 
@@ -104,7 +106,9 @@ entry needs a reason that would hold for a reader with no context.
 Check each behaviour the description claims against the code. Report a claim
 with no code behind it as Important: the next reader will trust it. The
 "Verification" section lists what was run; a check that was skipped, or that
-could not run, is named there and not left out.
+could not run, is named there and not left out. An `Architecture: unchanged
+(<reason>)` line is a claim too: read the AD it names and confirm it still
+describes the changed code.
 
 ## Do not report
 

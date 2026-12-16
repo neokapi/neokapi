@@ -38,7 +38,7 @@ import (
 // set.
 
 // Redaction. A record travels to every context backend the project syncs
-// with (C-10), so it keeps no withheld value. Its runs and note are redacted
+// with (the redaction and clearance AD), so it keeps no withheld value. Its runs and note are redacted
 // under the policy that governs the document's file (RedactionFor). The
 // change set as sent is left out under any policy, because no rule reaches its
 // free text. Under a policy that detects entities the record keeps no runs and

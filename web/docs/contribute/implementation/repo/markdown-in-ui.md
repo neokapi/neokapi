@@ -1,11 +1,14 @@
 ---
 sidebar_position: 2
 title: Markdown in the UI
-description: Implementation note on which tool/format/flow/plugin metadata fields carry markdown, and the single shared Markdown typeset primitive that every neokapi UI uses to render them.
+description: Which tool, format, flow and plugin metadata fields carry markdown, and the single shared Markdown typeset primitive that every neokapi UI uses to render them.
 keywords: [markdown, typeset, prose, react-markdown, remark-gfm, tool description, format overview, ui copy, shadcn]
+architecture: ../../architecture/surfaces/kapi-desktop.md
 ---
 
 # Markdown in the UI
+
+Implements [Kapi Desktop](../../architecture/surfaces/kapi-desktop.md).
 
 Several metadata fields that flow from the framework to the UIs (tool and
 format descriptions, format overviews, parameter help, example descriptions,

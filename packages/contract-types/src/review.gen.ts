@@ -2,7 +2,7 @@
 // Regenerate with `make generate-contract-types`; the drift gate is
 // `make check-contract-types` (mirrors check-reference-docs).
 //
-// The review model (S-07), reflected from core/review and the structs it
+// The review model AD, reflected from core/review and the structs it
 // carries (core/check, core/profile, core/state, core/model). Every review
 // client reads this shape: Kapi Desktop from the host, the platform's review
 // surfaces as the body of the REST review context, and the shared review

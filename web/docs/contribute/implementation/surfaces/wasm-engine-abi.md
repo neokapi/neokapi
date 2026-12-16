@@ -3,9 +3,14 @@ sidebar_position: 3
 title: "WASM Engine ABI"
 description: "The stable JS contract between the browser wasm build of kapi and the @neokapi/engine npm package: the global function set, the change contract's entry points, the kapiEngineABI feature-detection descriptor, the engine's Worker and the workspace it keeps, and the optional host-provided reverse bridges."
 keywords: [wasm, WebAssembly, engine ABI, kapiEngineABI, kapiApply, kapiRead, "@neokapi/engine", browser engine, change contract, reverse bridge, Worker, OPFS, opfs-sahpool, implementation note]
+architecture:
+  - ../../architecture/surfaces/kapi-cli.md
+  - ../../architecture/engine/the-change-contract.md
 ---
 
 # WASM Engine ABI
+
+Implements [the kapi CLI](../../architecture/surfaces/kapi-cli.md) and [the change contract](../../architecture/engine/the-change-contract.md).
 
 The browser build of kapi (`kapi/cmd/kapi-wasm-cli`) registers a set of global
 JS functions at boot. That set is a versioned contract, the ABI consumed by
@@ -31,7 +36,7 @@ typed `KapiRuntime` facade.
   [Storage](#storage)) before instantiation; after registering the globals,
   the engine invokes the host's `__kapiCliReady()` callback and then blocks
   forever so the globals stay callable. In a browser the host is the
-  engine's Worker ([The Worker](#the-worker)), so the globals are defined there and
+  engine's Worker ([the Worker](#the-worker)), so the globals are defined there and
   the facade accesses them by message.
 - **Reverse bridges.** Some features call back into optional host-provided
   globals: `__kapiPdfium` (PDF text + geometry), `kapiLocalGenerate`
@@ -250,7 +255,7 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   `KapiRuntime.removeDatabase`) use them.
 - **Tested in Node.** `make test-wasm-stores` runs the store suites under
   `GOOS=js` in Node over the same bridge (`scripts/wasm-stores/`), and the
-  change service's suites beside them ([The change
+  change service's suites beside them ([the change
   contract](#the-change-contract)). A test that needs a subprocess (git, or a
   second writer process), directory permissions that reach a database, or
   preemption skips there and names which.
@@ -258,7 +263,7 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
 ## The change contract {#the-change-contract}
 
 A page that edits content sends the change contract
-([E-09](/contribute/architecture/engine/e-09-the-change-contract)) to three
+([the change contract](/contribute/architecture/engine/the-change-contract)) to three
 entry points, rather than a command line to `kapiRun`. Each takes the
 contract's JSON as a string and an optional second string, the call's options,
 and returns a Promise of a JSON string.

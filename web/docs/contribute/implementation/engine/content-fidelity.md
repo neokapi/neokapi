@@ -1,19 +1,20 @@
 ---
 sidebar_position: 4
 title: Content-Fidelity Surfacing
-description: "Implementation note for E-02: how a format author surfaces non-translatable contextual content (alt-text, code, formulas, comments, metadata) for ingestion while keeping the byte-exact round-trip and Okapi parity, via the inverted disableNonTranslatableContent toggle, the getter/setter/ApplyMap/schema quartet, the duck-typed parity force-off, and the two surfacing channels (non-translatable Block vs Data/NoteAnnotation)."
+description: "How a format author surfaces non-translatable contextual content (alt-text, code, formulas, comments, metadata) for ingestion while keeping the byte-exact round-trip and Okapi parity, via the inverted disableNonTranslatableContent toggle, the getter/setter/ApplyMap/schema quartet, the duck-typed parity force-off, and the two surfacing channels (non-translatable Block vs Data/NoteAnnotation)."
 keywords: [content fidelity, surfacing, non-translatable content, ExtractNonTranslatableContent, SemanticRole, skeleton, parity, format reader, neokapi]
+architecture: ../../architecture/engine/format-system.md
 ---
 
 # Content-Fidelity Surfacing
+
+Implements [the format system](../../architecture/engine/format-system.md).
 
 Tactical guide for a format author adding *content-fidelity surfacing*: making
 contextual content (image and shape alt-text, code blocks, captions, formulas,
 do-not-translate strings, config-excluded values, comments, document metadata)
 visible to ingestion and LLM/RAG consumers while machine translation skips it and
-the round-trip stays byte-exact. Parent AD:
-[E-02: The format system](/contribute/architecture/engine/e-02-format-system)
-(reader output policy). For the general port recipe see
+the round-trip stays byte-exact. For the general port recipe see
 [Implementing Formats](/contribute/implementation/engine/implementing-formats), and the
 skeleton mechanics in
 [Skeleton Store and Streaming HTML](/contribute/implementation/engine/skeleton-store).
@@ -128,7 +129,7 @@ is the concrete realization of the parity contract (*same semantic config →
 same results*), while letting native readers pick the richer default. Exposing
 exactly `SetExtractNonTranslatableContent(bool)` (no more, no less) is therefore
 the contract a new surfacing format must honor to participate in parity (see
-[A-02: Parity Testing](/contribute/architecture/assurance/a-02-parity)).
+[Parity Testing](/contribute/architecture/assurance/parity)).
 
 ## Channel 1: renderable content as a non-translatable Block {#channel-1-renderable-content-as-a-non-translatable-block}
 
@@ -169,7 +170,7 @@ Pick the closest existing role from `core/model/structure.go`:
 equations, and so on. Do not invent a role for a surfacing case; the role is the
 stable handle that semantic export, the editor, and ingestion use to recognize
 the content without treating it as MT input. MT skips it because `Translatable`
-is `false` (E-07); RAG reads it because it is a part in the stream rather than
+is `false` ([Model and translation providers](../../architecture/engine/model-providers.md)); RAG reads it because it is a part in the stream rather than
 buried in the skeleton.
 
 Equations are the richer instance of this channel: an *inline* formula surfaces
@@ -324,9 +325,9 @@ setter rather than emitting unconditionally.
 
 ## Related {#related}
 
-- [E-02: The format system](/contribute/architecture/engine/e-02-format-system): the parent decision (reader output policy), the reader and writer contracts, and the skeleton store.
-- [F-02: Content Model](/contribute/architecture/foundations/f-02-content-model): `Block`, `Translatable`, and the semantic-role taxonomy this note leans on.
-- [A-02: Parity Testing](/contribute/architecture/assurance/a-02-parity): the *same semantic config → same results* contract the duck-typed force-off honors.
+- [The format system](/contribute/architecture/engine/format-system): the parent decision (reader output policy), the reader and writer contracts, and the skeleton store.
+- [Content Model](/contribute/architecture/foundations/content-model): `Block`, `Translatable`, and the semantic-role taxonomy this note leans on.
+- [Parity Testing](/contribute/architecture/assurance/parity): the *same semantic config → same results* contract the duck-typed force-off honors.
 - [Implementing Formats](/contribute/implementation/engine/implementing-formats): the `nonFoo` default convention and the general port recipe.
 - [Skeleton store and streaming](/contribute/implementation/engine/skeleton-store): how skeleton refs reconstruct documents byte-exactly.
 - [OMML Math Conversion](/contribute/implementation/multilingual/omml-math): formula surfacing (`RoleFormula` blocks, placeholder renderings) and the sub-skeleton write-back for equation prose.

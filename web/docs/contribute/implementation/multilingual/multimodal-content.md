@@ -1,14 +1,16 @@
 ---
 sidebar_position: 1
 title: "Multimodal content: implementation map"
+description: "Where the multimodal pieces are: the two axes of adaptation, the media readers and writers, the built-in media flows, the media-refine tool and its slicers, and how Kapi Desktop views media."
+architecture: ../../architecture/multilingual/multimodal-content.md
 ---
 
 # Multimodal content: implementation map
 
-Tactical notes for the multimodal surface described in
-[M-03](../../architecture/multilingual/m-03-multimodal-content.md): extraction,
-refinement, and vision. The content-model anchors are
-[F-02](../../architecture/foundations/f-02-content-model.md): a block carries a
+Implements [Multimodal content](../../architecture/multilingual/multimodal-content.md).
+
+The notes cover extraction, refinement and vision. The content-model anchors are
+[the content model](../../architecture/foundations/content-model.md): a block carries a
 temporal `TimingAnnotation`, a spatial `GeometryAnnotation`, and a recognition
 `Origin` (OCR/ASR, with confidence).
 
@@ -43,7 +45,7 @@ an error, when no ffmpeg/av engine is resolvable.
 ## Flows {#flows}
 
 Built-in flows (`host/flowdef.BuiltInFlows`) compose the existing tools; the
-reader/writer are run-time bindings (E-04), so a flow is just the tool chain:
+reader/writer are run-time bindings ([Flows and I/O binding](../../architecture/engine/flows-and-io-binding.md)), so a flow is just the tool chain:
 
 - `audio-to-subtitles`: `translate` (the audio reader yields timed cues).
 - `video-to-subtitles`: `translate` over the demuxed cues (both the speech
@@ -62,6 +64,24 @@ multimodal LLM over a bounded media slice (`ImageSlicer`, `AudioCutter`,
 `VideoClipper`). A refined unit gets the canonical `OriginLLMRefined` kind
 (`Engine` names the producing LLM, `Reference` keeps the prior recognizer) and a
 `kapi-needs-review` flag when the LLM diverges from the original guess.
+
+### Media slicers {#media-slicers}
+
+One tool implements the tier, dispatched by modality behind a slicer interface:
+
+```go
+type MediaSlicer interface {
+    Slice(ctx context.Context, src MediaRef, b *model.Block) (aiprovider.ContentPart, error)
+    Modality() aiprovider.Modality
+}
+```
+
+`ImageSlicer` crops the block's geometry box out of the source raster;
+`AudioCutter` cuts the block's timing span out of the track; `VideoClipper`
+extracts the frame at the block's timing and crops its on-frame geometry. The
+source stays a reference end to end (a path, a blob key or a URI), so only the
+bounded slice is ever materialized: a whole raster or track never enters the part
+stream or a provider call.
 
 ## Desktop viewing (kapi-desktop) {#desktop-viewing-kapi-desktop}
 

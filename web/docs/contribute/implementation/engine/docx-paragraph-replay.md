@@ -1,18 +1,20 @@
 ---
 sidebar_position: 3
 title: Docx paragraph replay
-description: "Implementation note for E-02: how a WordprocessingML round trip puts an unchanged paragraph back as the bytes its author wrote, what a rendered paragraph still keeps of them, and what the corpus and the parity slice measure."
+description: "How a WordprocessingML round trip puts an unchanged paragraph back as the bytes its author wrote, what a rendered paragraph still keeps of them, and what the corpus and the parity slice measure."
 keywords: [docx, WordprocessingML, paragraph replay, byte fidelity, skeleton, OpenXML, parity, neokapi]
+architecture: ../../architecture/engine/format-system.md
 ---
 
 # Docx paragraph replay
+
+Implements [the format system](../../architecture/engine/format-system.md).
 
 An untranslated round trip through `core/formats/openxml` returns 151 of the
 185 docx fixtures upstream Okapi ships byte for byte, beside 86 of 87 xlsx and
 86 of 86 pptx. This note describes the mechanism that does it for
 WordprocessingML, what it declines to replay, and what the corpus test and the
-parity slice measure. Parent AD:
-[E-02: The format system](/contribute/architecture/engine/e-02-format-system).
+parity slice measure.
 The store mechanics it builds on are in
 [Skeleton store and streaming](/contribute/implementation/engine/skeleton-store).
 

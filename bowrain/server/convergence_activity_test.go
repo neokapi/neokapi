@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -32,14 +33,19 @@ var activityEventTypes = []platev.EventType{
 func collectActivity(t *testing.T, bus platev.EventBus) *activityEvents {
 	t.Helper()
 	c := &activityEvents{events: map[platev.EventType][]platev.Event{}}
-	for _, typ := range activityEventTypes {
-		sub := bus.Subscribe(typ, func(ev platev.Event) {
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			c.events[ev.Type] = append(c.events[ev.Type], ev)
-		})
-		t.Cleanup(func() { bus.Unsubscribe(sub) })
-	}
+	// One subscription to every type, so the events arrive in the order they
+	// were published: each subscription has a goroutine of its own, and one
+	// per type would let the summary, published last, arrive before the
+	// events it follows.
+	sub := bus.Subscribe("", func(ev platev.Event) {
+		if !slices.Contains(activityEventTypes, ev.Type) {
+			return
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.events[ev.Type] = append(c.events[ev.Type], ev)
+	})
+	t.Cleanup(func() { bus.Unsubscribe(sub) })
 	return c
 }
 

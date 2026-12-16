@@ -1,15 +1,14 @@
 ---
 sidebar_position: 2
 title: "MCP Tools Reference"
-description: Implementation note for S-03. Where the kapi MCP server's tool handlers are, how a tool is registered with the server, and what shape its result takes. The tool list itself is generated onto the MCP reference page.
+description: "Where the kapi MCP server's tool handlers are, how a tool is registered with the server, how the surface is curated into sets, and what shape a result takes. The tool list itself is generated onto the MCP reference page."
 keywords: [MCP tools, kapi mcp, tool handlers, JSON-RPC, MCP server, implementation note, neokapi]
+architecture: ../../architecture/surfaces/agent-surfaces.md
 ---
 
 # MCP Tools Reference
 
-Implementation detail for
-[S-03: Agent surfaces](/contribute/architecture/surfaces/s-03-agent-surfaces),
-the decision that makes MCP one of the two ways an assistant uses kapi.
+Implements [Agent surfaces: MCP and skills](../../architecture/surfaces/agent-surfaces.md).
 
 **The tool list is generated.** Tool names, descriptions, input schemas, the
 surface each belongs to, and the resource addresses the server answers reads at

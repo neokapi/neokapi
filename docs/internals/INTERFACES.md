@@ -649,7 +649,7 @@ type ToolConfig interface {
 `BaseTool` implements `Process` once and dispatches each Part to the matching
 handler. Embed it and set only the handlers you need; unset handlers pass the
 Part through unchanged. For Blocks, set exactly **one** capability-typed
-handler; the parameter type bounds what the tool may write (E-03):
+handler; the parameter type bounds what the tool may write (the tool system AD):
 
 ```go
 // PartHandler handles a single non-block Part.
@@ -929,7 +929,7 @@ What it holds is the **workspace**, at
 `host.DefaultWorkspaceDir()` (`<DataDir>/workspaces/default/`): the project
 registry, the context graph, and one context store per project, carrying that
 project's terms, voice profiles, content memory and recorded decisions
-(`core/workspace`, [C-03](../../web/docs/contribute/architecture/context/c-03-context-store-and-graph.md)).
+(`core/workspace`, [the context store and graph](../../web/docs/contribute/architecture/context/context-store-and-graph.md)).
 It is created on first use and a recipe binds nothing to it.
 
 Two consequences for anything that runs kapi:
@@ -1006,7 +1006,7 @@ retired layer. Two documents own the plugin contract:
   note.
 - The **runtime transport** (manifest discovery, dispatch, and the A/B/C
   transport modes) is described in
-  [E-05: Plugin system](../../web/docs/contribute/architecture/engine/e-05-plugin-system.md).
+  [Plugin system](../../web/docs/contribute/architecture/engine/plugin-system.md).
 
 ### Discovery and dispatch (`host/pluginhost`)
 

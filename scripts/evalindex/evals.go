@@ -17,7 +17,7 @@ var evals = []Eval{
 		Status:    StatusPartial,
 		Corpus:    "The KBF conformance suite, run against the Go engine compiled to WebAssembly and the TypeScript mirror.",
 		Covers:    "That two independent implementations of the bundle format agree, operation by operation, in your browser.",
-		Misses:    "Runs only when someone opens the page. Nothing in CI executes it, so it reports rather than gates. The structural and envelope checks run on the Go engine alone, and identity (F-03) is not measured at all.",
+		Misses:    "Runs only when someone opens the page. Nothing in CI executes it, so it reports rather than gates. The structural and envelope checks run on the Go engine alone, and identity (the identity AD) is not measured at all.",
 		Reproduce: "open /kbf-tests",
 		Page:      "/kbf-tests",
 	},
@@ -200,7 +200,7 @@ var evals = []Eval{
 		Corpus: "600 blocks swept across four batch sizes on two models, plus the earlier sweeps kept in the same history.",
 		Covers: "Throughput and structural integrity as blocks per call rises, priced per model. Both models hold every block to 128 per call and neither can answer at 600.",
 		Misses: "Throughput comparisons require matching concurrency settings, which are recorded in the dataset. " +
-			"Segmentation (M-02) is not measured by this evaluation.",
+			"Segmentation (the segmentation AD) is not measured by this evaluation.",
 		Settings: "The current harness sets temperature to 0. The committed runs record concurrency but omit " +
 			"temperature. No seed is available from the APIs.",
 		Reproduce: "make batch-eval",

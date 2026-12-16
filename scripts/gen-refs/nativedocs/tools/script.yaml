@@ -22,7 +22,7 @@ overview: |
   it where the pipeline author decides, rather than the repository being
   processed. The same classification withholds this tool from the agent surface,
   from the engine API, and from any recipe arriving inside a `.kpz`. See
-  [E-06](/contribute/architecture/engine/e-06-execution-trust).
+  [Execution trust](/contribute/architecture/engine/execution-trust).
 parameters:
   source:
     description: Where the script comes from.

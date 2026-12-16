@@ -1553,6 +1553,12 @@ jobs:
       # the script runs them all, annotates each failure and lists the
       # failures at the end. `make <target>` reruns one.
       - name: Run the repo guards (scripts/guards/, ci lane)
+        env:
+          # check-architecture-docs reads the pull request description live,
+          # so a re-run sees an `Architecture: unchanged (...)` line added
+          # after the push. Named for that guard alone: the other guards
+          # see no GitHub token.
+          ARCHITECTURE_DOCS_TOKEN: ${{ github.token }}
         run: ./scripts/run-guards.sh ci
 
   # ── Reverts of main ──────────────────────────────────────────────────────

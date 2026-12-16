@@ -26,7 +26,7 @@ local machine.
 />
 
 For the architecture and design decisions behind this, see
-[C-10: Content Redaction](/contribute/architecture/context/c-10-redaction).
+[Content Redaction](/contribute/architecture/context/redaction).
 
 In the CLI, `redact` and `unredact` are pipeline steps. They run in four places:
 
@@ -373,6 +373,6 @@ A project's XLIFF 2 or PO extraction contains the blocks alone.
 
 ## Related {#related}
 
-- [C-10: Content Redaction](/contribute/architecture/context/c-10-redaction): the design.
+- [Content Redaction](/contribute/architecture/context/redaction): the design.
 - [Flows](/framework/flows#transformers): transformer steps and the placement pass.
 - [Bilingual workflow](/kapi/bilingual-workflow): extract and merge with a translator.

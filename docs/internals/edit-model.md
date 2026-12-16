@@ -8,8 +8,8 @@ Date: 2026-10-02. Base: `main` at `b0358cfb1` (tagged v1.3.0-rc3).
 This note is the plan for one way of changing content in every part of neokapi: the
 framework, the `kapi` CLI, MCP, Kapi Desktop, the browser build, flows and tools, and the
 Bowrain platform. It also explains how content edits meet the workspace store that main
-moved outside git. The current-state ADs change in place as each part lands (a new E-09 for
-the contract; C-03, C-04, F-02, F-03, E-02, E-03 and S-01 to S-07 where touched). Until then
+moved outside git. The current-state ADs change in place as each part lands (a new the change contract AD for
+the contract; the context store and graph AD, the block state and the decision record AD, the content model AD, the identity AD, the format system AD, the tool system AD and the kapi CLI AD to the review model AD where touched). Until then
 this note is the reference.
 
 **Inputs.** Three proposals (**evolve-main**, **engine-first**, **contract-first**), two
@@ -748,7 +748,7 @@ which is the common case for edits to different blocks; otherwise the divergence
   Contract-first made documents independent, so a two-file change set with one refusal would
   land half; evolve-main and engine-first both prepare first, and both judges preferred it.
   Today nothing is atomic across files, the in-place write truncates first
-  (`host/toolbox.go:326-346`; edit-paths §4.4), and S-03 claims a mixed change set "lands
+  (`host/toolbox.go:326-346`; edit-paths §4.4), and the agent surfaces: MCP and skills AD claims a mixed change set "lands
   atomically" (critic §3), which the docs correct when this lands.
 - **Content before decisions and assets.** `decide`, `term`, `memory` and `recipe` commit after
   the content they reference, because a decision binds to a result revision. When content is
@@ -803,7 +803,7 @@ which text wins. Where there is no file, the log and its blobs are both history 
 checkout's `.kapi/work/` becomes a cache that can be deleted at the cost of re-extraction only.
 
 This extends main's direction with one operation kind. Main moved terms, memory, voice, rules
-and decisions into a log written only by the projector (C-03; r8 rows #2965, #2966, #2971,
+and decisions into a log written only by the projector (the context store and graph AD; r8 rows #2965, #2966, #2971,
 #2972), and content edits join them there. Codex's revision store is not adopted: its
 immutable snapshots, revisions and operation history map onto the file in git, the
 content-addressed blobs and the log (codex-design §3).
@@ -862,7 +862,7 @@ full loop pass at dogfood scale, record in 2.21 s (0.029 ms each) and take 52.5 
 segment compression; with text, 79.9 MB. The context fold slowed about 1.7 times with those
 operations in the project, which is why machine transitions stay hash-only. Payloads over
 32 KiB move to blobs as every projector payload does (`core/projector/projector.go:93-95`).
-Redaction keeps vault values out of every payload (C-10).
+Redaction keeps vault values out of every payload (the redaction and clearance AD).
 
 The projector projects `content.edit` into a `block_history(doc, block, edition, before, after,
 basis, op, actor, origin, at)` table in the context store. The table joins the projection
@@ -872,7 +872,7 @@ coverage. Three things fold into it:
 - the loop's decision-less basis records (`host/basisrecord.go:13-40`), which a transition with
   a basis replaces;
 - Kapi Desktop's human-edit record (`apps/kapi-desktop/backend/review.go:615-645`);
-- the "who last wrote this translation" question separation of duties asks (S-07:111-116),
+- the "who last wrote this translation" question separation of duties asks (the review model AD),
   which locally exists today only for desktop target edits (ws-store §5).
 
 `unit.record` then holds decisions only and is renamed `decision.record` (section 6.5). The
@@ -906,7 +906,7 @@ The research weighed it and rejected it (ws-store §4, option A):
 - Rebuild and `kapi context sync` would rewrite tracked files.
 
 Records keyed by hashes stay true on every branch and apply wherever the content matches, the
-property that already makes decisions branch-independent (C-04:123-133). A branch switch moves
+property that already makes decisions branch-independent (the block state and the decision record AD). A branch switch moves
 no record.
 
 ### 5.6 The workspace home
@@ -946,8 +946,8 @@ A person saving in an editor records nothing at that moment. kapi learns on the 
 (extraction, `kapi up`, the desktop's file watcher, `apps/kapi-desktop/backend/filewatcher.go:10-38`):
 the edition's revision ends no recorded chain, so the service records a `content.edit` with
 origin `observed` and an unknown actor. That is today's "taken over by a person; basis unknown"
-(S-07:204-210). When a branch merges to the default branch, `kapi context sync --merged
-<range>` already reads the diff (C-11, *Suggestions settle by evidence*); it attributes those transitions to the commit
+(the review model AD). When a branch merges to the default branch, `kapi context sync --merged
+<range>` already reads the diff (the context operations AD, *Suggestions settle by evidence*); it attributes those transitions to the commit
 author (proposal).
 
 ### 5.8 Push, pull and Bowrain
@@ -1091,7 +1091,7 @@ file from en-US to en-US does.
 for an xcstrings entry. It lists the edition the block was read in first, under the zero key, and
 the bilingual readers (XLIFF 1.2 and 2, PO, Qt TS, TMX, xcstrings, CSV, KBF) mark each target
 they read from the document. `NativeEditions()` returns the list as `EditionKeys()` spells the
-keys. `Derivation` is the pairing C-04 records per decision, moved onto the edition so staleness
+keys. `Derivation` is the pairing the block state and the decision record AD records per decision, moved onto the edition so staleness
 can be read from the content itself: `set_content` on a derived edition records it, an edit that
 names no basis keeps it, `Block.DerivationStanding` grades it against the edition it names, and a
 read takes a derived edition's basis from it before asking the host. The decision ledger pairs the
@@ -1124,7 +1124,7 @@ the name `Editions`.
 | `Block.Source`, `Block.Targets` | `Editions[authoritative]`, every other edition |
 | two ladders (#2974): source `written → established`, target `draft → translated → established` | one ladder per role: the authoritative edition climbs the first, a derived edition the second |
 | `defaults.translate_after` (#2983; `core/model/sourcestatus.go:52-100`) | a derivation gate: an edition derived from X is produced only once X reaches the level |
-| decision pairing `(source hash, target hash)` (C-04:85-102) | `(basis revision, revision)`; the same shape with peer names |
+| decision pairing `(source hash, target hash)` (the block state and the decision record AD) | `(basis revision, revision)`; the same shape with peer names |
 | content memory pairs | `from` edition and `to` edition |
 | recipe term rules per target locale (#3000) | per derived edition's language |
 | `edit.Classify` against "the source an answer was approved for" (`core/edit/kind.go:52-62`) | against the text at `Derived.Rev` |
@@ -1223,7 +1223,7 @@ checkout reader accepts. A project's source language cannot change once its stor
 | `Block.Unit`, `tool.Unit`, `reconcile.Unit` | `Block.Key`, `tool.Segment`, `reconcile.Prior` | done with the flip, with `Block.ChainUnit` to `ChainKey` and the `tool.Unit` family (`WritableUnit`, `SourceUnits`, `TargetUnits`) to `Segment` |
 | `VariantKey`, `Target` | `EditionKey`, `Edition` | done with the flip |
 | the accessor `Block.Editions()` | `Block.EditionKeys()`, freeing the name for the field | done with the flip |
-| C-04 "Unit state and decisions" | "Block state and decisions", slug redirected in `web/docusaurus.config.ts` | with the 1.3.0 docs |
+| The decision AD titled "Unit state and decisions" | "Block state and decisions", slug redirected in `web/docusaurus.config.ts` | with the 1.3.0 docs |
 
 The rule behind the split: names that people and agents see move once, inside the 1.3.0 break
 that already changes the MCP golden and resets data; names only Go code sees move with the flip.
@@ -1598,7 +1598,7 @@ generated models would describe the Go struct; the TypeScript side uses `@neokap
 `ApplyCheckFix` (`checks.go:767`) and the private `rewriteFile` (`checks.go:854`) are deleted. All
 three accept a single plain-text run only and carry no precondition (`source_review.go:164`,
 `review.go:581`, `checks.go:825`; both judges verified), so formatted blocks and plural forms become
-editable. The review pane, source review, check fixes and the visual editor (S-06: today it
+editable. The review pane, source review, check fixes and the visual editor (the visual editor data model AD: today it
 "renders and inspects; it does not commit") send operations with the revision they rendered. A
 `stale` result shows "changed since you opened it" with the current text and asks before
 re-applying. A check fix is the `fix` operation its finding carries. Approve and Reject send
@@ -1707,7 +1707,7 @@ The browser build runs the same service and the same stores.
 | Plugin kind | How it meets the contract |
 | --- | --- |
 | Format plugins (okapi-bridge filters, pdfium, sourcecode) | wrapped through the Part protocol; the host maps `source` to the first native edition and `targets` to the rest, so okapi-bridge does not change; capabilities conservative until declared and proven |
-| Tool plugins | none exist: the manifest's `tools` list is validated and the host registers no flow tool from it (E-05). One that is added returns blocks over gRPC, and the host turns the result into operations with `Diff` |
+| Tool plugins | none exist: the manifest's `tools` list is validated and the host registers no flow tool from it (the plugin system AD). One that is added returns blocks over gRPC, and the host turns the result into operations with `Diff` |
 | Comment plugins | behind the comment writing path of the file home, as `kind: "comment"` reaches them today |
 | MCP tool proxy (`host/mcp_plugin_proxy.go`) | unchanged |
 
@@ -1864,7 +1864,7 @@ beside all of them in package-sized PRs.
   Delete `ApplyEditsTool`, `changeEntry` and `EditDocument`. Skill references
   (`host/skills/data/kapi/references/{edit,create,toolbox,translate,project,voice,growing-context}.md`)
   and the docs that show change sets (50 files under `web/docs`, `host/skills` and `docs` mention `kapi
-  apply` or `apply_edits`) change in the same PR. New AD E-09.
+  apply` or `apply_edits`) change in the same PR. New the change contract AD.
 - **Acceptance:** a race test with two processes editing different blocks of one file under 50 forced
   interleavings loses no edit (the judge's harness); the conformance suite passes on the file home
   natively; a 100k-block JSON edit stays under a fixed heap ceiling; an HTML `href`-bearing paragraph
@@ -2290,7 +2290,7 @@ beside all of them in package-sized PRs.
 
 ### WP13. Close-out
 
-- **Contents:** E-09 final; C-03, C-04, F-02, F-03, E-02, E-03, S-01 to S-07 checked against what
+- **Contents:** the change contract AD final; the context store and graph AD, the block state and the decision record AD, the content model AD, the identity AD, the format system AD, the tool system AD, the kapi CLI AD to the review model AD checked against what
   shipped; the generated reference page; `brand-communication.md` gains edition and change set; the
   walkthroughs whose CLI or desktop surface changed are re-recorded per
   `docs/internals/rerecord-1.3.md` (contract-first names `09-toolbox-find-replace`,
@@ -2487,7 +2487,7 @@ installed by no channel.
 | Where the applier lives | `core/edit` | `core/document` with a registry | `core/change` plus a host service | leaf `core/change` with the service in the framework | F3 cycle (judge-arch); the host-root trap for Bowrain (judge-product §1) |
 | Tool writes | deferred op list | immediate through the applier | unchanged in-process | immediate | F2: `core/tools/pseudo.go:194-208` with `core/model/block.go:204-209` |
 | File commit | lock, re-check, rename | lock-free | lock-free | advisory lock | F1: 50 of 50 forced rounds lost an edit without it (judge-arch, observed) |
-| Cross-document atomicity | two-phase | two-phase | per document | two-phase | a half-landed change set; S-03's own claim |
+| Cross-document atomicity | two-phase | two-phase | per document | two-phase | a half-landed change set; the agent surfaces: MCP and skills AD's own claim |
 | Memory | streaming | streaming with a budget | whole document | streaming with a budget | `EditDocument` buffers every part (`host/toolbox.go:301-345`); 511 MiB versus 20.5 MiB (r7 §3) |
 | What the revision covers | edition plus status | plus the derivation hash | plus the authoritative hash | edition content only | the source-typo refusal; status lives in the ledger (`core/state/state.go:55-70`); a source approval would stale every translation (`host/sourcereview.go:399-420`) |
 | Create sentinel | `"absent"` | `"none"` | `""` | `"absent"` | `omitempty` drops `""` |

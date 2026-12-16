@@ -155,7 +155,7 @@ block goes where the reader would look for its key, and a comment the reader
 reads as a block's note goes with the block. Each declaration needs passing
 cells in the structural operations matrix
 (`core/formats/opsmatrix_structural_test.go`), and the
-[format system](/contribute/architecture/engine/e-02-format-system) describes
+[format system](/contribute/architecture/engine/format-system) describes
 what the JSON, YAML and ARB writers write.
 
 ---
@@ -426,7 +426,7 @@ with a reason a caller can act on: the Markdown writer rejects a reference
 link's destination because the definition elsewhere may serve other links.
 Each declaration needs a cell in the operations matrix
 (`core/formats/opsmatrix_capabilities_test.go`) that writes it and reads it
-back; the build fails on a declaration without one. [E-02](/contribute/architecture/engine/e-02-format-system#edits-a-writer-can-write)
+back; the build fails on a declaration without one. [The format system](/contribute/architecture/engine/format-system#edits-a-writer-can-write)
 lists what each format declares.
 
 ### Choosing Target vs Source Content {#choosing-target-vs-source-content}
@@ -633,7 +633,7 @@ func TestReadInlineRuns(t *testing.T) {
     assert.Equal(t, "Click here for info", blocks[0].SourceText())
 
     // Inline codes are preserved as a PcOpen/PcClose pair on the source runs.
-    // (There is no Segment type; segmentation is an opt-in overlay, F-02.)
+    // (There is no Segment type; segmentation is an opt-in overlay, [the content model](architecture/foundations/content-model.md).)
     runs := blocks[0].SourceRuns()
     require.Len(t, runs, 4) // "Click ", <b>, "here", </b> + trailing text coalesces
     require.NotNil(t, runs[1].PcOpen)
@@ -808,7 +808,7 @@ handling to the appropriate sub-format reader.
 
 ## Related {#related}
 
-- [E-02: The format system](/contribute/architecture/engine/e-02-format-system): the reader and writer contracts and what each format declares.
+- [The format system](/contribute/architecture/engine/format-system): the reader and writer contracts and what each format declares.
 - [Interface Reference](/contribute/interfaces): `DataFormatReader`, `DataFormatWriter` and the run types.
 - [Testing Strategy](/contribute/testing): roundtrip and spec-suite tests.
 - [Plugin System](/contribute/plugins): shipping a format out of tree.

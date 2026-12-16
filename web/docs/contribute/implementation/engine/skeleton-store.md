@@ -1,19 +1,20 @@
 ---
 sidebar_position: 2
 title: Skeleton store and streaming
-description: Implementation note for E-02. The SkeletonStore entry format and API, the wiring seam every runner shares, the sub-skeleton, the streaming reader and writer protocol, which formats stream and which stay buffered, and the tokenizer-based HTML reader and writer.
+description: "The SkeletonStore entry format and API, the wiring seam every runner shares, the sub-skeleton, the streaming reader and writer protocol, which formats stream and which stay buffered, and the tokenizer-based HTML reader and writer."
 keywords: [SkeletonStore, streaming, skeleton, bounded memory, tokenizer, HTML reader, implementation note, neokapi]
+architecture: ../../architecture/engine/format-system.md
 ---
 
 import { StreamDiagram } from "@neokapi/docs-shared";
 
 # Skeleton store and streaming
 
+Implements [the format system](../../architecture/engine/format-system.md).
+
 Implementation details for the `SkeletonStore` framework type, the seam that
 wires it into a run, and the streaming protocol that lets a reader and a writer
-share it concurrently. Parent AD:
-[E-02](/contribute/architecture/engine/e-02-format-system) (the skeleton store;
-streaming readers and bounded-memory I/O).
+share it concurrently.
 
 ## SkeletonStore (`core/format/skeleton.go`) {#skeletonstore-coreformatskeletongo}
 
@@ -224,7 +225,7 @@ Some extractable content is embedded *inside* a payload the reader otherwise
 captures opaquely and replays verbatim: the natural-language prose (`<m:nor/>`
 runs such as "where", "otherwise", units) inside a Word equation's OMML, which
 is captured as one opaque sentinel run for a byte-exact DOCX round trip
-([M-04](/contribute/architecture/multilingual/m-04-math-and-equations)). A flat
+([Math and equations](/contribute/architecture/multilingual/math-and-equations)). A flat
 `Text` / `Ref` skeleton cannot reach into that blob.
 
 The **sub-skeleton** is the same `Text` / `Ref` mechanism applied recursively
@@ -300,6 +301,8 @@ the shared `StreamSkeletonWrite` helper or a small rolling window for composite
 refs. Each streaming format is its own byte-exact conversion, validated by its
 skeleton suite through the streaming path and by a bounded-memory test over an
 `io.Pipe`-fed document.
+Each streaming writer's `SkeletonRef` rendering is factored into a shared
+helper, so the buffered and streaming skeleton paths are byte-identical.
 
 ### What stays buffered, and why {#what-stays-buffered-and-why}
 
@@ -313,7 +316,7 @@ skeleton suite through the streaming path and by a bounded-memory test over an
 - **applestrings.** The reader transcodes UTF-16 to UTF-8 and detects the BOM
   over the whole document before parsing.
 - **Packaged formats** (OpenXML, ODF, EPUB, IDML, ICML) stream at the
-  archive-entry level ([E-04](/contribute/architecture/engine/e-04-flows-and-io-binding)),
+  archive-entry level ([Flows and I/O binding](/contribute/architecture/engine/flows-and-io-binding)),
   not within an entry.
 - **Validation mode and malformed-input byte offsets** need the buffer on every
   format and are gated to the buffered path.

@@ -1,14 +1,15 @@
 ---
 sidebar_position: 10
 title: "Redaction"
-description: "Implementation detail behind C-10: the vault file format and its version window, redacted .kpz packages, the per-reader placement of redact and unredact, and how a model request is redacted beside the block."
+description: "The vault file format and its version window, redacted .kpz packages, the per-reader placement of redact and unredact, and how a model request is redacted beside the block."
+architecture: ../../architecture/context/redaction.md
 keywords: [redaction, vault, kpz, egress, placeholders, unredact, implementation, neokapi]
 ---
 
 # Redaction
 
-This note holds the tactical detail behind
-[C-10: Redaction and clearance](../../architecture/context/c-10-redaction.md).
+Implements [Redaction and clearance](../../architecture/context/redaction.md).
+
 The AD states the model and its guarantees. This note covers file formats,
 function names and per-reader behaviour.
 
@@ -321,7 +322,7 @@ because it could translate the token.
 
 ## Code map {#code-map}
 
-Where the parts of [C-10](/contribute/architecture/context/c-10-redaction) are
+Where the parts of [Redaction and clearance](/contribute/architecture/context/redaction) are
 in the code. The package is `core/redaction/`.
 
 | Concept | Code |

@@ -18,7 +18,7 @@ want to process. Parts you don't handle pass through unchanged. There are two
 families of handler.
 
 For **Block** parts, set exactly ONE capability-typed handler: the parameter
-type bounds what the tool may write (immutability model, E-03):
+type bounds what the tool may write (immutability model, [the tool system](architecture/engine/tool-system.md)):
 
 - `Annotate(tool.BlockView) error`: read-only; writes only overlays,
   annotations, and properties.
@@ -183,5 +183,5 @@ termEnforceTool := terms.NewTermEnforceTool(tb, terms.TermEnforceConfig{
 ## Related {#related}
 
 - [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): declaring parameters and registering with a schema.
-- [E-03: The tool system](/contribute/architecture/engine/e-03-tool-system): handler views, placement and side effects.
+- [The tool system](/contribute/architecture/engine/tool-system): handler views, placement and side effects.
 - [Interface Reference](/contribute/interfaces): the `Tool` interface and `BaseTool`.

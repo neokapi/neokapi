@@ -59,12 +59,12 @@ webhook delivery live in `bowrain/event`.
 | `connector.pull.completed`   | A pull from a connector completes              |
 | `connector.push.completed`   | A push completes                               |
 | `connector.push.sent_for_review` | A push stores no content and sends source approvals for review |
-| `source.preview.pushed`      | A preview push lands in an overlay stream, which nothing drafts with AI |
+| `source.preview.pushed`      | A preview push lands in an overlay stream, which drafts with AI only once drafting is turned on |
 | `connector.sync.completed`   | A connector sync completes                     |
 | `push.automations.completed` | Every automation for a push has completed      |
 | `convergence.activity.summarized` | A stream goes quiet, or an hour passes while it stays busy: one summary of its runs since the last one |
 | `content.publish_requested`  | A member asked for a stream's translations bundle to be published now |
-| `content.revoke_requested`   | A project's translations bundles are to be taken off the delivery bucket: its members turned publishing off, it stopped being public, or it or its workspace was archived or deleted |
+| `content.revoke_requested`   | A project's translations bundles are to be taken off the delivery bucket: its members turned publishing off, it stopped being public, it was archived or deleted, or its workspace stopped being public or was deleted |
 | `work.drafted`               | Drafts were queued on a stream since its last summary |
 | `work.check_failed`          | Rechecks failed and became drafts              |
 | `work.held`                  | Work was held, with the hold reasons in `reasons` |

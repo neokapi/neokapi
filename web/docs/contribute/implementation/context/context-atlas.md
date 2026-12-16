@@ -1,11 +1,17 @@
 ---
 sidebar_position: 5
 title: Context atlas
-description: Implementation note for C-06 and C-11. The kapi-context-atlas JSON document that `kapi context atlas --json` prints and the desktop's Explore view draws, field by field, with how the host builds each part and which data it omits.
+description: The kapi-context-atlas JSON document that `kapi context atlas --json` prints and the desktop's Explore view draws, field by field, with how the host builds each part and which data it omits.
+architecture:
+  - ../../architecture/context/retrieval.md
+  - ../../architecture/context/context-operations.md
+  - ../../architecture/context/places.md
 keywords: [context atlas, kapi context atlas, axes, places, gazetteer, geometry, map, history, events, content cells, JSON contract, implementation note]
 ---
 
 # Context atlas
+
+Implements [Context retrieval](../../architecture/context/retrieval.md), [Context operations](../../architecture/context/context-operations.md) and [Places](../../architecture/context/places.md).
 
 The context atlas is a single document that holds all of a project's context
 records. Each record sits at its point on the project's axes and carries the
@@ -13,12 +19,12 @@ statuses it has held over time. Each event carries a recorded time and, where
 it differs, an effective time. `host.App.ContextAtlas` builds the document,
 `kapi context atlas --json` prints it, and the desktop's Explore view draws
 it. The field names below are the contract between these three. See
-[C-11](/contribute/architecture/context/c-11-context-operations#the-atlas-reads-the-whole-context-at-once)
+[Context operations](/contribute/architecture/context/context-operations#the-atlas-reads-the-whole-context-at-once)
 for how the atlas relates to the other context operations,
-[C-06](/contribute/architecture/context/c-06-retrieval#the-atlas-reads-the-whole-context)
+[Context retrieval](/contribute/architecture/context/retrieval#the-atlas-reads-the-whole-context)
 for how it relates to the retrieval primitives and navigation,
-[C-02](/contribute/architecture/context/c-02-coordinates-and-governance#declared-axes-can-be-typed)
-for typed axes, and [C-12](/contribute/architecture/context/c-12-places) for
+[Coordinates and governance](/contribute/architecture/context/coordinates-and-governance#declared-axes-can-be-typed)
+for typed axes, and [Places](/contribute/architecture/context/places) for
 the places a geo axis holds.
 
 ## Request {#request}
@@ -133,7 +139,7 @@ every Norwegian county, including counties with no records.
 
 `within` and `of` carry the declarations unchanged. A view that applies the
 containment rules of
-[C-12](/contribute/architecture/context/c-12-places#containment-and-overlap)
+[Places](/contribute/architecture/context/places#containment-and-overlap)
 to them gets the same results as the engine. `@neokapi/context-atlas`
 implements those rules in `model/places.ts`. The shared fixture
 `core/place/testdata/containment.json` tests the Go and the TypeScript
@@ -377,7 +383,7 @@ Navigation from an atlas record. Tracked in #4056.
 The atlas is a flat set of records: each sits at a point and carries its
 history, and the document holds no relation between two records. The
 navigation questions of
-[C-06](/contribute/architecture/context/c-06-retrieval#navigating-the-graph)
+[Context retrieval](/contribute/architecture/context/retrieval#navigating-the-graph)
 supply the relations. A view that draws the atlas asks **neighbours** for the
 record a person selects and draws its typed one-hop links (a term's blocks, a
 rule's concept, a content cell's decisions); **explain** and **decision
