@@ -1,0 +1,62 @@
+id: bowrain-web-collaboration
+title: Ạ ṭẹạṃṃạṭẹ'ṣ ạṿạṭạṛ ạṛṛịṿẹṣ ịṇ ụṇḍẹṛ ạ ṣẹçọṇḍ
+subtitle: "Ṭẉọ p̣ẹọp̣ḷẹ ịṇ ọṇẹ f̣ịḷẹ, ọṿẹṛ ọṇẹ ṣẹṛṿẹṛ, ẉịṭḥ ṇọ ṃẹṛg̣ẹ ṣṭẹp̣."
+tagline: the server-side platform companion to kapi
+kind: use-case
+publishAs: bowrain-web-collaboration
+terminal: desktop
+target: web
+brand: bowrain
+needsAi: false
+# One continuous narration read: uniform voice across scenes.
+oneshot: true
+outro:
+  line: Ịṇṿịṭẹ ḅỵ ẹṃạịḷ ụṇḍẹṛ Ṃẹṃḅẹṛṣ ạṇḍ ṛọḷẹṣ.
+  pointer: bowrain.cloud
+aspects:
+  - Live presence in the editor
+  - Two people, one file
+  - Invited by email, governed by role
+
+# Recorded with TWO genuine authenticated users: the camera is the first user
+# (Alice); a second, off-camera session (Bob) joins the same Translate file, so
+# his presence avatar appears live over the real collab WebSocket. The beats
+# below match harness/src/driver/record-desktop.ts `bowrainCollaborationWalk`.
+# Seed with harness/scripts/seed-collaboration.mjs (prints both tokens + the
+# project/item/locale) and pass BOWRAIN_PEER_TOKEN to record the live presence.
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ẉḥẹṇ ạ ṭẹạṃṃạṭẹ ọp̣ẹṇṣ ṭḥẹ f̣ịḷẹ ỵọụ ạṛẹ ạḷṛẹạḍỵ ịṇ, ṭḥẹịṛ ạṿạṭạṛ ạp̣p̣ẹạṛṣ ịṇ ỵọụṛ ẹḍịṭọṛ ẉịṭḥịṇ ạ ṣẹçọṇḍ.
+  - id: teammate-joins
+    kind: desktop
+    beat: teammate-joins
+    caption: "Ạ ṣẹçọṇḍ p̣ẹṛṣọṇ, ịṇ ṭḥẹ ṣạṃẹ f̣ịḷẹ."
+    hold: 20
+    crop: { selector: '[data-testid="presence-avatars"]' }
+    zoom: 2.5
+    highlight: { selector: '[data-testid="presence-avatars"]' }
+    text: >-
+      Ṭḥạṭ ịṣ ạ ṣẹçọṇḍ p̣ẹṛṣọṇ, ịṇ ạ ṣẹçọṇḍ ḅṛọẉṣẹṛ, ṣịg̣ṇẹḍ ịṇ ạṣ ṭḥẹṃṣẹḷṿẹṣ. Ṭḥẹ ṣẹṛṿẹṛ ṛẹḷạỵṣ ṭḥẹịṛ p̣ṛẹṣẹṇçẹ ạṣ ịṭ ḥạp̣p̣ẹṇṣ, ṣọ ạ f̣ịḷẹ ỵọụ ạṛẹ ẉọṛḳịṇg̣ ịṇ ịṣ ṇẹṿẹṛ q̣ụịẹṭḷỵ ḅẹịṇg̣ çḥạṇg̣ẹḍ ḅỵ ṣọṃẹḅọḍỵ ỵọụ çạṇṇọṭ ṣẹẹ. Ṇọṭḥịṇg̣ ẉạṣ ẹx̣p̣ọṛṭẹḍ, ạṇḍ ṇọṭḥịṇg̣ ḥạṣ ṭọ ḅẹ ṃẹṛg̣ẹḍ ḅạçḳ ạf̣ṭẹṛẉạṛḍṣ.
+  - id: co-editing
+    kind: desktop
+    beat: co-editing
+    caption: Ṭḥẹ p̣ṛẹṣẹṇçẹ f̣ọḷḷọẉṣ ṭḥẹ p̣ẹṛṣọṇ.
+    hold: 18
+    crop: { x: 0.12, y: 0.15, w: 0.76, h: 0.42 }
+    text: >-
+      Ṭḥẹỵ ṃọṿẹ ṭọ ạ ḅḷọçḳ ọf̣ ṭḥẹịṛ ọẉṇ, ạṇḍ ṭḥẹ p̣ṛẹṣẹṇçẹ ṃọṿẹṣ ẉịṭḥ ṭḥẹṃ. Ṭẉọ ṭṛạṇṣḷạṭọṛṣ ẉọṛḳ ṭḥẹ ṣạṃẹ f̣ịḷẹ ạṭ ṭḥẹ ṣạṃẹ ṭịṃẹ, ọṇ ṭḥẹ ṣạṃẹ ṣḥạṛẹḍ ṃẹṃọṛỵ ạṇḍ ṭḥẹ ṣạṃẹ ṭẹṛṃṣ, ṣọ ṇẹịṭḥẹṛ ḥạṣ ṭọ g̣ụẹṣṣ ẉḥạṭ ṭḥẹ ọṭḥẹṛ ḥạṣ ạḷṛẹạḍỵ ḍẹçịḍẹḍ.
+  - id: members
+    kind: desktop
+    beat: members
+    caption: "Ịṇṿịṭẹḍ ḅỵ ẹṃạịḷ, g̣ịṿẹṇ ạ ṛọḷẹ."
+    hold: 14
+    crop: { selector: '[role="dialog"]' }
+    text: >-
+      Ẉḥọ ịṣ ạḷḷọẉẹḍ ịṇ ịṣ ạ ḍẹçịṣịọṇ ṛạṭḥẹṛ ṭḥạṇ ạ ṣịḍẹ ẹf̣f̣ẹçṭ. Ịṇṿịṭẹ ạ çọḷḷẹạg̣ụẹ ḅỵ ẹṃạịḷ ụṇḍẹṛ Ṃẹṃḅẹṛṣ ạṇḍ ṛọḷẹṣ, ạṇḍ g̣ịṿẹ ṭḥẹṃ ṭḥẹ ṛọḷẹ ṭḥẹ ḷạṇg̣ụạg̣ẹ ṇẹẹḍṣ: ọẉṇẹṛ, ạḍṃịṇ, ṃẹṃḅẹṛ ọṛ ṿịẹẉẹṛ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ọṇẹ ẉọṛḳṣp̣ạçẹ, ṣḥạṛẹḍ ḷịṿẹ, ạṇḍ g̣ọṿẹṛṇẹḍ ḅỵ ṭḥẹ ṛọḷẹ ẹạçḥ p̣ẹṛṣọṇ ḥọḷḍṣ.

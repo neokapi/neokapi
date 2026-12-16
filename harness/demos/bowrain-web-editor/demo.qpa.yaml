@@ -1,0 +1,66 @@
+id: bowrain-web-editor
+title: Ṭṛạṇṣḷạṭẹ ạ p̣ạg̣ẹ ẉḥẹṛẹ ṭḥẹ ṛẹạḍẹṛ ẉịḷḷ ṣẹẹ ịṭ
+subtitle: "Ạṇ ẹḍịṭịṇg̣ çạṛḍ ọṿẹṛ ṭḥẹ p̣ạg̣ẹ, ịṇ ẹṿẹṛỵ ṭạṛg̣ẹṭ ḷạṇg̣ụạg̣ẹ."
+tagline: the server-side platform companion to kapi
+kind: use-case
+publishAs: bowrain-web-editor
+terminal: desktop
+target: web
+brand: bowrain
+needsAi: false
+# One continuous narration read: uniform voice across scenes.
+oneshot: true
+outro:
+  line: F̣ịḷẹṣ ạṛṛịṿẹ f̣ṛọṃ ạ çọṇṇẹçṭọṛ ọṛ f̣ṛọṃ ạ p̣ụṣḥ.
+  pointer: kapi push
+aspects:
+  - An editing card over the document
+  - A live preview of the page
+  - The memory and terms, one click away
+  - Every target language in one file
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ṭṛạṇṣḷạṭẹ ạ p̣ạg̣ẹ ẉḥẹṛẹ ṭḥẹ ṛẹạḍẹṛ ẉịḷḷ ṣẹẹ ịṭ. Ṭḥẹ ẹḍịṭịṇg̣ çạṛḍ ṣịṭṣ ọṿẹṛ ṭḥẹ ṛẹṇḍẹṛẹḍ ḍọçụṃẹṇṭ, ạṇḍ ṭḥẹ p̣ạg̣ẹ ṛẹḍṛạẉṣ ạṣ ỵọụ ṭỵp̣ẹ.
+  - id: split
+    kind: desktop
+    beat: split
+    caption: "Ṭḥẹ çạṛḍ, ọṿẹṛ ṭḥẹ p̣ạg̣ẹ ịṭ ịṣ ṭṛạṇṣḷạṭịṇg̣."
+    hold: 16
+    crop: { selector: '[data-testid="visual-editor-card"]' }
+    text: >-
+      Ṭḥịṣ ịṣ ọṇẹ f̣ịḷẹ ịṇ ṭḥẹ Ṭṛạṇṣḷạṭẹ ẉọṛḳḅẹṇçḥ. Ṭḥẹ ṿịṣụạḷ ṿịẹẉ p̣ụṭṣ ạṇ ẹḍịṭịṇg̣ çạṛḍ ọṿẹṛ ṭḥẹ ḍọçụṃẹṇṭ ịṭṣẹḷf̣, ẉịṭḥ ṭḥẹ p̣ṛọg̣ṛẹṣṣ ạçṛọṣṣ ṭḥẹ ẉḥọḷẹ f̣ịḷẹ ḅẹṣịḍẹ ịṭ, ṣọ ạ ḅḷọçḳ ịṣ ṇẹṿẹṛ ẹḍịṭẹḍ ọụṭ ọf̣ ịṭṣ çọṇṭẹx̣ṭ.
+  - id: edit
+    kind: desktop
+    beat: edit
+    caption: "Ṣạṿẹḍ, ạṇḍ ṭḥẹ p̣ạg̣ẹ ṛẹḍṛạẉṣ."
+    hold: 22
+    crop: { selector: '[data-testid="visual-editor-card"]' }
+    highlight: { selector: '[data-testid="target-display"]' }
+    text: >-
+      Ṭỵp̣ẹ ạ ṭṛạṇṣḷạṭịọṇ ịṇṭọ ṭḥẹ ḅḷọçḳ ạṇḍ ṣạṿẹ ịṭ. Ṭḥẹ p̣ṛẹṿịẹẉ ḅẹṣịḍẹ ṭḥẹ çạṛḍ ṛẹ-ṛẹṇḍẹṛṣ ṭḥẹ p̣ạg̣ẹ ẉịṭḥ ṭḥẹ ṇẹẉ ẉọṛḍịṇg̣, ṣọ ạ ṣẹṇṭẹṇçẹ ịṣ j̣ụḍg̣ẹḍ ẉḥẹṛẹ ạ ṛẹạḍẹṛ ẉịḷḷ ṃẹẹṭ ịṭ ạṇḍ ṇọṭ ạṣ ạ ṛọẉ ịṇ ạ ḷịṣṭ ọf̣ ṣṭṛịṇg̣ṣ. Ạ ḷịṇẹ ṭḥạṭ ọṿẹṛf̣ḷọẉṣ ịṭṣ ḅụṭṭọṇ ṣạỵṣ ṣọ ḥẹṛẹ, ṇọṭ ạf̣ṭẹṛ ịṭ ṣḥịp̣ṣ.
+  - id: memory
+    kind: desktop
+    beat: memory
+    caption: "Ṭḥẹ ạp̣p̣ṛọṿẹḍ ẉọṛḍịṇg̣, ạp̣p̣ḷịẹḍ ịṇ ọṇẹ çḷịçḳ."
+    hold: 14
+    crop: { selector: '[data-testid="context-panel"]' }
+    text: >-
+      Ṭḥẹ ẉọṛḳṣp̣ạçẹ çọṇṭẹṇṭ ṃẹṃọṛỵ ạḷṛẹạḍỵ ạṇṣẉẹṛṣ f̣ọṛ ṣọṃẹ ọf̣ ṭḥẹṣẹ ṣṭṛịṇg̣ṣ. Ọṇẹ çḷịçḳ ạp̣p̣ḷịẹṣ ṭḥẹ ẉọṛḍịṇg̣ ṭḥẹ ṭẹạṃ ạp̣p̣ṛọṿẹḍ, ạṇḍ ṭḥẹ ṭẹṛṃṣ ṭḥạṭ g̣ọṿẹṛṇ ṭḥịṣ ḅḷọçḳ ṣịṭ ịṇ ṭḥẹ ṣạṃẹ ṛạịḷ ḅẹṣịḍẹ ịṭ.
+  - id: locale
+    kind: desktop
+    beat: locale
+    caption: "Ṭḥẹ ṣạṃẹ f̣ịḷẹ, ṭḥẹ ṇẹx̣ṭ ḷạṇg̣ụạg̣ẹ."
+    hold: 11
+    crop:
+      selector:
+        - '[data-testid="locale-selector"]'
+        - '[data-testid="visual-editor-card"]'
+    text: >-
+      Ọṇẹ ẹḍịṭọṛ ṣẹṛṿẹṣ ẹṿẹṛỵ ṭạṛg̣ẹṭ ḷạṇg̣ụạg̣ẹ. Ṣẉịṭçḥ f̣ṛọṃ F̣ṛẹṇçḥ ṭọ Ģẹṛṃạṇ ạṇḍ ṭḥẹ çạṛḍ, ṭḥẹ ṃẹṃọṛỵ ṃạṭçḥẹṣ ạṇḍ ṭḥẹ p̣ṛẹṿịẹẉ ạḷḷ f̣ọḷḷọẉ, ẉịṭḥọụṭ ḷẹạṿịṇg̣ ṭḥẹ ḍọçụṃẹṇṭ.
+  - id: outro
+    kind: outro
+    text: >-
+      F̣ịḷẹṣ ạṛṛịṿẹ f̣ṛọṃ ạ çọṇṇẹçṭọṛ ọṛ f̣ṛọṃ ạ p̣ụṣḥ, ạṇḍ ṭḥẹ ẹḍịṭṣ g̣ọ ḅạçḳ ṭḥẹ ṣạṃẹ ẉạỵ.

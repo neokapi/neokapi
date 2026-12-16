@@ -1,0 +1,78 @@
+id: 02-nextjs-zero-to-i18n
+title: "Ṭḥẹ ṣạṃẹ J̣ṢX̣, ṇọẉ ịṇ J̣ạp̣ạṇẹṣẹ"
+subtitle: "Ọṇẹ ịṃp̣ọṛṭ, ọṇẹ çạṭạḷọg̣, ạṇḍ ṭḥẹ çọṃp̣ọṇẹṇṭṣ ṣṭạỵ ạṣ ṭḥẹỵ ẉẹṛẹ ẉṛịṭṭẹṇ."
+kind: framework
+publishAs: claude-app-i18n
+aspects:
+  - i18n setup
+  - neokapi-i18n
+  - pseudo-translate
+  - multilingual
+needsAi: true
+model: sonnet
+captureTimeoutSec: 900
+outro:
+  line: "Ạḍḍ ịṭ ṭọ ỵọụṛ ạp̣p̣, ṭḥẹṇ ạṣḳ f̣ọṛ ạ ḷạṇg̣ụạg̣ẹ."
+  pointer: npm install -D @neokapi/i18n-react
+
+# A complete English app with base deps installed, but neokapi-i18n is NOT installed
+# or wired, so Claude adopts it. `npm install -D @neokapi/i18n-react` resolves from the
+# public npm registry, which is the command the outro card tells the reader to run.
+setup:
+  - npm install --no-audit --no-fund --loglevel=error
+
+prompt: >
+  We're taking Lumen Notes to Japan. Can you set up i18n with neokapi-i18n and add a Japanese
+  translation?
+
+artifacts:
+  - id: source
+    caption: "Before and after: the same JSX, with an import added and only the data strings wrapped"
+    source: codediff
+    reportTitle: "src/app/page.tsx before and after neokapi-i18n"
+    reportSub: "Plain JSX text is auto-extracted at build time; only strings that live in data get t()"
+    path: src/app/page.tsx
+    width: 1800
+    height: 1000
+  - id: japanese
+    caption: "The same app in Japanese, layout untouched, placeholders intact"
+    source: url
+    serve: "npm run dev -- -p 4600"
+    port: 4600
+    path: "/?lang=ja"
+    settleMs: 3500
+    serveTimeoutMs: 220000
+    width: 1200
+    height: 820
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ạ Ṛẹạçṭ ạp̣p̣ çạṇ ṣḥịp̣ ịṇ ạ ṣẹçọṇḍ ḷạṇg̣ụạg̣ẹ ẉịṭḥ ịṭṣ J̣ṢX̣ ḷẹf̣ṭ ạṣ ịṭ ẉạṣ ẉṛịṭṭẹṇ. Ẉạṭçḥ Çḷạụḍẹ ạḍḍ J̣ạp̣ạṇẹṣẹ ṭọ ạ Ṇẹx̣ṭ.j̣ṣ ạp̣p̣: ọṇẹ ịṃp̣ọṛṭ, ọṇẹ çạṭạḷọg̣, ạṇḍ ṭḥẹ ṣạṃẹ çọṃp̣ọṇẹṇṭṣ.
+  - id: source
+    kind: artifact
+    artifact: source
+    caption: Ọṇẹ ịṃp̣ọṛṭ ạḍḍẹḍ. Ṭḥẹ ṃạṛḳụp̣ ṭẹx̣ṭ ịṣ ụṇṭọụçḥẹḍ.
+    text: >-
+      Ṭḥịṣ ịṣ ṭḥẹ ẉḥọḷẹ çḥạṇg̣ẹ ṭọ ṭḥẹ ṣọụṛçẹ. Ọṇẹ ịṃp̣ọṛṭ, ạṇḍ ạ ẉṛạp̣p̣ẹṛ ọṇ ṭḥẹ ḥạṇḍf̣ụḷ ọf̣ ṣṭṛịṇg̣ṣ ṭḥạṭ ḷịṿẹ ịṇ ḍạṭạ ṛạṭḥẹṛ ṭḥạṇ ịṇ ṃạṛḳụp̣. Ẹṿẹṛỵṭḥịṇg̣ ạ ṛẹạḍẹṛ ṣẹẹṣ ṣṭạỵṣ p̣ḷạịṇ J̣ṢX̣, ẉḥịçḥ ịṣ ẉḥạṭ ṭḥẹ ḅụịḷḍ ẹx̣ṭṛạçṭṣ.
+  - id: work
+    kind: terminal
+    caption: Ṭḥẹ ṣṭṛịṇg̣ṣ ḷẹạṿẹ ṭḥẹ çọṃp̣ọṇẹṇṭṣ ạṣ ạ çạṭạḷọg̣.
+    text: >-
+      Çḷạụḍẹ ịṇṣṭạḷḷṣ ṭḥẹ p̣ạçḳạg̣ẹ, ẉịṛẹṣ ṭḥẹ ḅụịḷḍ p̣ḷụg̣ịṇ, ạṇḍ ṛụṇṣ ṭḥẹ ẹx̣ṭṛạçṭ. Ẹṿẹṛỵ ṭṛạṇṣḷạṭạḅḷẹ ṣṭṛịṇg̣ ịṇ ṭḥẹ ịṇṭẹṛf̣ạçẹ ḷạṇḍṣ ịṇ ạ çạṭạḷọg̣ ḳẹỵẹḍ ḅỵ ṭḥẹ Ẹṇg̣ḷịṣḥ ṭẹx̣ṭ, ṣọ ṭḥẹ çọṃp̣ọṇẹṇṭṣ ṇẹẹḍ ṇọ ṃẹṣṣạg̣ẹ ịḍẹṇṭịf̣ịẹṛṣ.
+  - id: translate
+    kind: terminal
+    caption: "P̣ṣẹụḍọ f̣ịṛṣṭ, ṭḥẹṇ J̣ạp̣ạṇẹṣẹ, ṭḥẹṇ çọṃp̣ịḷẹḍ."
+    text: >-
+      Ạ p̣ṣẹụḍọ-ṭṛạṇṣḷạṭịọṇ ṛụṇṣ f̣ịṛṣṭ ạṇḍ ạṇṣẉẹṛṣ ẉḥẹṭḥẹṛ ṭḥẹ ạp̣p̣ ṣụṛṿịṿẹṣ ḷọṇg̣ẹṛ ṭẹx̣ṭ ạṇḍ ṛẹọṛḍẹṛẹḍ p̣ḷạçẹḥọḷḍẹṛṣ. Ṭḥẹṇ kapi ṭṛạṇṣḷạṭẹṣ ṭḥẹ çạṭạḷọg̣ ịṇṭọ J̣ạp̣ạṇẹṣẹ, ḳẹẹp̣ịṇg̣ ṭḥẹ ṇạṃẹ p̣ḷạçẹḥọḷḍẹṛ ẉḥẹṛẹ ṭḥẹ çọḍẹ ẹx̣p̣ẹçṭṣ ịṭ, ạṇḍ çọṃp̣ịḷẹṣ ịṭ ịṇṭọ ṭḥẹ ḍịçṭịọṇạṛỵ ṭḥẹ ạp̣p̣ ḷọạḍṣ.
+  - id: japanese
+    kind: artifact
+    artifact: japanese
+    caption: "J̣ạp̣ạṇẹṣẹ, ọṇ ṭḥẹ ḷạỵọụṭ ṭḥạṭ ẉạṣ ạḷṛẹạḍỵ ṭḥẹṛẹ."
+    text: >-
+      Ạṇḍ ṭḥẹ ạp̣p̣ ịṇ J̣ạp̣ạṇẹṣẹ. Ṭḥẹ ḷạỵọụṭ ịṣ ṭḥẹ ọṇẹ ṭḥẹ çọṃp̣ọṇẹṇṭṣ ḍẹṣçṛịḅẹ, ạṇḍ ṭḥẹ ṃạçḥịṇẹ ọụṭp̣ụṭ ḥẹṛẹ ḥạṣ ḥạḍ ṇọ p̣ẹṛṣọṇ ṛẹạḍ ịṭ, ẉḥịçḥ ịṇ ạ p̣ṛọj̣ẹçṭ ịṣ ẉḥạṭ ṭḥẹ ṛẹṿịẹẉ q̣ụẹụẹ ịṣ f̣ọṛ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ịṇṣṭạḷḷ ṭḥẹ p̣ạçḳạg̣ẹ ịṇ ỵọụṛ ọẉṇ ạp̣p̣, ṛụṇ ṭḥẹ ẹx̣ṭṛạçṭ ọṇçẹ, ṭḥẹṇ ạṣḳ f̣ọṛ ṭḥẹ ḷạṇg̣ụạg̣ẹ ỵọụ ṇẹẹḍ.

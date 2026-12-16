@@ -1,0 +1,2987 @@
+{
+  "tools": {
+    "batch": {
+      "displayName": "Ḅạṭçḥ Çọḷḷẹçṭọṛ",
+      "category": "text-processing",
+      "properties": {
+        "size": {
+          "title": "Ḅạṭçḥ Ṣịẓẹ",
+          "description": "Ṇụṃḅẹṛ ọf̣ ḅḷọçḳṣ ṭọ çọḷḷẹçṭ ḅẹf̣ọṛẹ f̣ọṛẉạṛḍịṇg̣ ạṣ ạ ḅạṭçḥ"
+        }
+      }
+    },
+    "case-transform": {
+      "displayName": "Çạṣẹ Ṭṛạṇṣf̣ọṛṃ",
+      "category": "text-processing",
+      "properties": {
+        "apply_source": {
+          "title": "Ạp̣p̣ḷỵ ṭọ Ṣọụṛçẹ",
+          "description": "Ạp̣p̣ḷỵ ṭọ ṣọụṛçẹ ṭẹx̣ṭ"
+        },
+        "apply_target": {
+          "title": "Ạp̣p̣ḷỵ ṭọ Ṭạṛg̣ẹṭ",
+          "description": "Ạp̣p̣ḷỵ ṭọ ṭạṛg̣ẹṭ ṭẹx̣ṭ"
+        },
+        "mode": {
+          "title": "Ṭṛạṇṣf̣ọṛṃạṭịọṇ Ṃọḍẹ",
+          "description": "Çạṣẹ ṭṛạṇṣf̣ọṛṃạṭịọṇ ṃọḍẹ",
+          "options": {
+            "lower": {
+              "label": "ḷọẉẹṛ"
+            },
+            "title": {
+              "label": "ṭịṭḷẹ"
+            },
+            "upper": {
+              "label": "ụp̣p̣ẹṛ"
+            }
+          }
+        }
+      }
+    },
+    "create-target": {
+      "displayName": "Çṛẹạṭẹ Ṭạṛg̣ẹṭ",
+      "category": "text-processing",
+      "properties": {
+        "copy_source": {
+          "title": "Çọp̣ỵ Ṣọụṛçẹ",
+          "description": "Çọp̣ỵ ṭḥẹ ṣọụṛçẹ ṛụṇṣ ịṇṭọ ṭḥẹ ṇẹẉ ṭạṛg̣ẹṭ"
+        },
+        "create_on_non_translatable": {
+          "title": "Çṛẹạṭẹ ọṇ Ṇọṇ-Ṭṛạṇṣḷạṭạḅḷẹ",
+          "description": "Çṛẹạṭẹ ạ ṭạṛg̣ẹṭ ẹṿẹṇ f̣ọṛ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ"
+        },
+        "overwrite": {
+          "title": "Ọṿẹṛẉṛịṭẹ Ẹx̣ịṣṭịṇg̣",
+          "description": "Ọṿẹṛẉṛịṭẹ ṭḥẹ ẹx̣ịṣṭịṇg̣ ṭạṛg̣ẹṭ ịf̣ ọṇẹ ạḷṛẹạḍỵ ẹx̣ịṣṭṣ"
+        },
+        "target_locale": {
+          "title": "Ṭạṛg̣ẹṭ Ḷọçạḷẹ",
+          "description": "Ṭạṛg̣ẹṭ ḷọçạḷẹ ṭọ çṛẹạṭẹ"
+        }
+      }
+    },
+    "diff-leverage": {
+      "displayName": "Ḍịf̣f̣ Ḷẹṿẹṛạg̣ẹ",
+      "category": "translation",
+      "properties": {
+        "case_sensitive": {
+          "title": "Çạṣẹ Ṣẹṇṣịṭịṿẹ",
+          "description": "Ẉḥẹṭḥẹṛ çọṃp̣ạṛịṣọṇ ịṣ çạṣẹ-ṣẹṇṣịṭịṿẹ"
+        },
+        "fuzzy_match": {
+          "title": "F̣ụẓẓỵ Ṃạṭçḥ",
+          "description": "Ẹṇạḅḷẹ f̣ụẓẓỵ ṃạṭçḥịṇg̣ f̣ọṛ ṣịṃịḷạṛ ṭẹx̣ṭṣ"
+        }
+      }
+    },
+    "dnt-check": {
+      "displayName": "Ḍọ-Ṇọṭ-Ṭṛạṇṣḷạṭẹ Çḥẹçḳ",
+      "category": "quality",
+      "properties": {
+        "case_insensitive": {
+          "title": "Çạṣẹ-ịṇṣẹṇṣịṭịṿẹ p̣ṛẹṣẹṛṿạṭịọṇ",
+          "description": "Ạççẹp̣ṭ ạ çạṣẹ-f̣ọḷḍẹḍ ṃạṭçḥ ịṇ ṭḥẹ ṭạṛg̣ẹṭ ịṇṣṭẹạḍ ọf̣ ṛẹq̣ụịṛịṇg̣ ẹx̣ạçṭ çạṣẹ"
+        },
+        "terms": {
+          "title": "Ḍọ-Ṇọṭ-Ṭṛạṇṣḷạṭẹ Ṭẹṛṃṣ",
+          "description": "Ṣṭṛịṇg̣ṣ ṭḥạṭ ṃụṣṭ ṣụṛṿịṿẹ ṿẹṛḅạṭịṃ ịṇṭọ ṭḥẹ ṭạṛg̣ẹṭ (p̣ṛọḍụçṭ ṇạṃẹṣ"
+        }
+      }
+    },
+    "encoding-detect": {
+      "displayName": "Ẹṇçọḍịṇg̣ Ḍẹṭẹçṭ",
+      "category": "analysis"
+    },
+    "entity-extract": {
+      "displayName": "ẠỊ Ẹṇṭịṭỵ Ẹx̣ṭṛạçṭ",
+      "description": "Ḍẹṭẹçṭ ṇạṃẹḍ ẹṇṭịṭịẹṣ (p̣ẹọp̣ḷẹ, ọṛg̣ạṇịẓạṭịọṇṣ, p̣ṛọḍụçṭṣ, ḷọçạṭịọṇṣ) ẉịṭḥ ạṇ ḶḶṂ, ạ ḷọçạḷ ṆẸṚ ṃọḍẹḷ, ọṛ ḅọṭḥ",
+      "category": "analysis",
+      "properties": {
+        "api_key": {
+          "title": "ẠP̣Ị Ḳẹỵ",
+          "description": "ẠP̣Ị ḳẹỵ f̣ọṛ ṭḥẹ ẠỊ p̣ṛọṿịḍẹṛ"
+        },
+        "batch_concurrency": {
+          "description": "Ṇụṃḅẹṛ ọf̣ çọṇçụṛṛẹṇṭ ḅạṭçḥ çạḷḷṣ (0 ọṛ 1 = ṣẹq̣ụẹṇṭịạḷ)"
+        },
+        "batch_size": {
+          "description": "Ṇụṃḅẹṛ ọf̣ ḅḷọçḳṣ p̣ẹṛ ḶḶṂ çạḷḷ (0 ọṛ 1 = ọṇẹ ḅḷọçḳ p̣ẹṛ çạḷḷ)"
+        },
+        "engine": {
+          "title": "Ẹx̣ṭṛạçṭịọṇ Ẹṇg̣ịṇẹ",
+          "description": "ḷḷṃ (ẠỊ p̣ṛọṿịḍẹṛ; ḍẹf̣ạụḷṭ) \/ ṇẹṛ (ḷọçạḷ ọṇ-ḍẹṿịçẹ ṃọḍẹḷ: ṇọṭḥịṇg̣ ḷẹạṿẹṣ ṭḥẹ ṃạçḥịṇẹ) \/ ḥỵḅṛịḍ (ḅọṭḥ)",
+          "options": {
+            "hybrid": {
+              "label": "Ḥỵḅṛịḍ (ṆẸṚ + ḶḶṂ)"
+            },
+            "llm": {
+              "label": "ḶḶṂ (ẠỊ p̣ṛọṿịḍẹṛ)"
+            },
+            "ner": {
+              "label": "Ḷọçạḷ ṆẸṚ (ọṇ-ḍẹṿịçẹ)"
+            }
+          },
+          "enumDescriptions": {
+            "hybrid": "Run the local model and the LLM, merging results.",
+            "llm": "Extract with an AI provider.",
+            "ner": "On-device model: no credentials, nothing leaves the machine."
+          }
+        },
+        "known_terms": {
+          "description": "Ṭẹṛṃṣ ṭọ ẹx̣çḷụḍẹ f̣ṛọṃ ẹx̣ṭṛạçṭịọṇ (ạḷṛẹạḍỵ ịṇ ṭḥẹ ṭẹṛṃṣ ṣṭọṛẹ)"
+        },
+        "locale": {
+          "description": "Ḷọçạḷẹ ọf̣ ṭḥẹ ṣọụṛçẹ çọṇṭẹṇṭ"
+        },
+        "model": {
+          "title": "Ṃọḍẹḷ",
+          "description": "ẠỊ ṃọḍẹḷ ṇạṃẹ"
+        },
+        "provider": {
+          "title": "ẠỊ P̣ṛọṿịḍẹṛ",
+          "description": "ẠỊ p̣ṛọṿịḍẹṛ",
+          "options": {
+            "anthropic": {
+              "label": "Ạṇṭḥṛọp̣ịç"
+            },
+            "azureopenai": {
+              "label": "Ạẓụṛẹ Ọp̣ẹṇẠỊ"
+            },
+            "claude-code": {
+              "label": "Çḷạụḍẹ Çọḍẹ"
+            },
+            "demo": {
+              "label": "Ḍẹṃọ (ịḷḷụṣṭṛạṭịṿẹ)"
+            },
+            "gemini": {
+              "label": "Ģẹṃịṇị"
+            },
+            "ollama": {
+              "label": "Ọḷḷạṃạ"
+            },
+            "openai": {
+              "label": "Ọp̣ẹṇẠỊ"
+            },
+            "pseudo-ai": {
+              "label": "P̣ṣẹụḍọ ẠỊ (ṣịṃụḷạṭẹḍ)"
+            }
+          }
+        }
+      },
+      "groups": {
+        "extract": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "llm": {
+          "label": "ḶḶṂ (ẠỊ p̣ṛọṿịḍẹṛ)"
+        },
+        "llm:provider": {
+          "label": "P̣ṛọṿịḍẹṛ"
+        }
+      }
+    },
+    "external-command": {
+      "displayName": "Ẹx̣ṭẹṛṇạḷ Çọṃṃạṇḍ",
+      "category": "text-processing",
+      "properties": {
+        "apply_source": {
+          "title": "Ạp̣p̣ḷỵ ṭọ Ṣọụṛçẹ",
+          "description": "P̣ṛọçẹṣṣ ṣọụṛçẹ ṭẹx̣ṭ"
+        },
+        "apply_target": {
+          "title": "Ạp̣p̣ḷỵ ṭọ Ṭạṛg̣ẹṭ",
+          "description": "P̣ṛọçẹṣṣ ṭạṛg̣ẹṭ ṭẹx̣ṭ"
+        },
+        "args": {
+          "title": "Ạṛg̣ụṃẹṇṭṣ",
+          "description": "Çọṃṃạṇḍ ạṛg̣ụṃẹṇṭṣ; ụṣẹ ${source} ạṇḍ ${target} ạṣ p̣ḷạçẹḥọḷḍẹṛṣ"
+        },
+        "command": {
+          "title": "Çọṃṃạṇḍ Ḷịṇẹ",
+          "description": "Ṭḥẹ çọṃṃạṇḍ ṭọ ẹx̣ẹçụṭẹ"
+        },
+        "send_as_stdin": {
+          "title": "Ṣẹṇḍ ạṣ Ṣṭḍịṇ",
+          "description": "Ṣẹṇḍ ṭẹx̣ṭ ṿịạ ṣṭḍịṇ ịṇṣṭẹạḍ ọf̣ çọṃṃạṇḍ ạṛg̣ụṃẹṇṭṣ"
+        },
+        "target_locale": {
+          "title": "Ṭạṛg̣ẹṭ Ḷọçạḷẹ",
+          "description": "Ṭạṛg̣ẹṭ ḷọçạḷẹ f̣ọṛ p̣ṛọçẹṣṣịṇg̣"
+        },
+        "timeout": {
+          "title": "Ṭịṃẹọụṭ",
+          "description": "Ṭịṃẹọụṭ ịṇ ṣẹçọṇḍṣ"
+        }
+      }
+    },
+    "inline-codes-remove": {
+      "displayName": "Ịṇḷịṇẹ Çọḍẹṣ Ṛẹṃọṿẹ",
+      "category": "text-processing",
+      "properties": {
+        "apply_source": {
+          "title": "Ạp̣p̣ḷỵ ṭọ Ṣọụṛçẹ",
+          "description": "Ạp̣p̣ḷỵ ṭọ ṭḥẹ ṣọụṛçẹ ṭẹx̣ṭ"
+        },
+        "apply_target": {
+          "title": "Ạp̣p̣ḷỵ ṭọ Ṭạṛg̣ẹṭ",
+          "description": "Ạp̣p̣ḷỵ ṭọ ṭḥẹ ṭạṛg̣ẹṭ ṭẹx̣ṭ"
+        },
+        "include_non_translatable": {
+          "title": "Ịṇçḷụḍẹ Ṇọṇ-Ṭṛạṇṣḷạṭạḅḷẹ",
+          "description": "Ạp̣p̣ḷỵ ṭḥẹ ṛẹṃọṿạḷ ạçṭịọṇ ẹṿẹṇ ṭọ ḅḷọçḳṣ ṃạṛḳẹḍ ạṣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ"
+        },
+        "replace_with_space": {
+          "title": "Ṛẹp̣ḷạçẹ Ẉịṭḥ Ṣp̣ạçẹ",
+          "description": "Ṛẹp̣ḷạçẹ ḷịṇẹ-ḅṛẹạḳ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥ ṣp̣ạçẹṣ ịṇṣṭẹạḍ ọf̣ ṛẹṃọṿịṇg̣ ṭḥẹṃ ẹṇṭịṛẹḷỵ"
+        },
+        "target_locale": {
+          "title": "Ṭạṛg̣ẹṭ Ḷọçạḷẹ",
+          "description": "Ṭạṛg̣ẹṭ ḷọçạḷẹ f̣ọṛ p̣ṛọçẹṣṣịṇg̣"
+        }
+      }
+    },
+    "layer-processor": {
+      "displayName": "Ḷạỵẹṛ P̣ṛọçẹṣṣọṛ",
+      "category": "text-processing"
+    },
+    "media-refine": {
+      "displayName": "Ṃẹḍịạ Ṛẹf̣ịṇẹ",
+      "description": "Ṛẹ-ṛẹạḍ ḷọẉ-çọṇf̣ịḍẹṇçẹ ỌÇṚ\/ẠṢṚ ḷịṇẹṣ ẉịṭḥ ạ çọṇf̣ịg̣ụṛạḅḷẹ ṃụḷṭịṃọḍạḷ ḶḶṂ",
+      "category": "text-processing",
+      "properties": {
+        "api_key": {
+          "title": "ẠP̣Ị Ḳẹỵ",
+          "description": "ẠP̣Ị ḳẹỵ f̣ọṛ ṭḥẹ ẠỊ p̣ṛọṿịḍẹṛ"
+        },
+        "model": {
+          "title": "Ṃọḍẹḷ",
+          "description": "Ṃụḷṭịṃọḍạḷ ṃọḍẹḷ ṇạṃẹ"
+        },
+        "provider": {
+          "title": "ẠỊ P̣ṛọṿịḍẹṛ",
+          "description": "Ṃụḷṭịṃọḍạḷ ẠỊ p̣ṛọṿịḍẹṛ",
+          "options": {
+            "anthropic": {
+              "label": "Ạṇṭḥṛọp̣ịç"
+            },
+            "azureopenai": {
+              "label": "Ạẓụṛẹ Ọp̣ẹṇẠỊ"
+            },
+            "claude-code": {
+              "label": "Çḷạụḍẹ Çọḍẹ"
+            },
+            "demo": {
+              "label": "Ḍẹṃọ (ịḷḷụṣṭṛạṭịṿẹ)"
+            },
+            "gemini": {
+              "label": "Ģẹṃịṇị"
+            },
+            "ollama": {
+              "label": "Ọḷḷạṃạ"
+            },
+            "openai": {
+              "label": "Ọp̣ẹṇẠỊ"
+            },
+            "pseudo-ai": {
+              "label": "P̣ṣẹụḍọ ẠỊ (ṣịṃụḷạṭẹḍ)"
+            }
+          }
+        },
+        "threshold": {
+          "title": "Çọṇf̣ịḍẹṇçẹ Ṭḥṛẹṣḥọḷḍ",
+          "description": "Ṛẹ-ṛẹạḍ ẹx̣ṭṛạçṭẹḍ ḷịṇẹṣ ẉḥọṣẹ çọṇf̣ịḍẹṇçẹ ịṣ ḅẹḷọẉ ṭḥịṣ"
+        }
+      },
+      "groups": {
+        "provider": {
+          "label": "P̣ṛọṿịḍẹṛ"
+        }
+      }
+    },
+    "placeholder-check": {
+      "displayName": "P̣ḷạçẹḥọḷḍẹṛ Çḥẹçḳ",
+      "category": "quality",
+      "properties": {
+        "flag_extra": {
+          "title": "F̣ḷạg̣ ẹx̣ṭṛạ p̣ḷạçẹḥọḷḍẹṛṣ",
+          "description": "Ṛẹp̣ọṛṭ p̣ḷạçẹḥọḷḍẹṛṣ p̣ṛẹṣẹṇṭ ịṇ ṭḥẹ ṭạṛg̣ẹṭ ḅụṭ ạḅṣẹṇṭ f̣ṛọṃ ṭḥẹ ṣọụṛçẹ"
+        }
+      }
+    },
+    "properties-set": {
+      "displayName": "P̣ṛọp̣ẹṛṭịẹṣ Ṣẹṭ",
+      "category": "text-processing",
+      "properties": {
+        "only_translatable": {
+          "title": "Ọṇḷỵ Ṭṛạṇṣḷạṭạḅḷẹ",
+          "description": "Ọṇḷỵ ṣẹṭ p̣ṛọp̣ẹṛṭịẹṣ ọṇ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ"
+        },
+        "overwrite": {
+          "title": "Ọṿẹṛẉṛịṭẹ Ẹx̣ịṣṭịṇg̣",
+          "description": "Ọṿẹṛẉṛịṭẹ ẹx̣ịṣṭịṇg̣ p̣ṛọp̣ẹṛṭịẹṣ ẉịṭḥ ṭḥẹ ṣạṃẹ ḳẹỵ"
+        },
+        "properties": {
+          "title": "P̣ṛọp̣ẹṛṭịẹṣ",
+          "description": "Ḳẹỵ-ṿạḷụẹ p̣ạịṛṣ ṭọ ṣẹṭ ọṇ ẹạçḥ ḅḷọçḳ"
+        }
+      }
+    },
+    "pseudo-translate": {
+      "displayName": "P̣ṣẹụḍọ Ṭṛạṇṣḷạṭẹ",
+      "category": "translation",
+      "properties": {
+        "expansion_percent": {
+          "title": "Ẹx̣p̣ạṇṣịọṇ P̣ẹṛçẹṇṭ",
+          "description": "Ẹx̣ṭṛạ p̣ạḍḍịṇg̣ p̣ẹṛçẹṇṭạg̣ẹ ạḍḍẹḍ ṭọ ṣịṃụḷạṭẹ ṭṛạṇṣḷạṭịọṇ ẹx̣p̣ạṇṣịọṇ (0 = ṇọ p̣ạḍḍịṇg̣)"
+        },
+        "prefix": {
+          "title": "P̣ṛẹf̣ịx̣",
+          "description": "Çḥạṛạçṭẹṛṣ p̣ṛẹp̣ẹṇḍẹḍ ḅẹf̣ọṛẹ ẹạçḥ ṭṛạṇṣḷạṭẹḍ ḅḷọçḳ"
+        },
+        "suffix": {
+          "title": "Ṣụf̣f̣ịx̣",
+          "description": "Çḥạṛạçṭẹṛṣ ạp̣p̣ẹṇḍẹḍ ạf̣ṭẹṛ ẹạçḥ ṭṛạṇṣḷạṭẹḍ ḅḷọçḳ"
+        }
+      }
+    },
+    "qa": {
+      "displayName": "Q̣ụạḷịṭỵ Çḥẹçḳ",
+      "description": "Çḥẹçḳ ṭṛạṇṣḷạṭịọṇ q̣ụạḷịṭỵ ẉịṭḥ ḍẹṭẹṛṃịṇịṣṭịç ṛụḷẹṣ ọṛ ạṇ ḶḶṂ (ṣẹḷẹçṭ ẉịṭḥ --ṃọḍẹ)",
+      "category": "quality",
+      "properties": {
+        "absolute_max_char_length": {
+          "title": "Ạḅṣọḷụṭẹ Ṃạx̣ịṃụṃ Çḥạṛạçṭẹṛṣ",
+          "description": "Ṃạx̣ịṃụṃ ṇụṃḅẹṛ ọf̣ çḥạṛạçṭẹṛṣ ạḷḷọẉẹḍ ịṇ ạṇỵ ṭạṛg̣ẹṭ ṣẹg̣ṃẹṇṭ"
+        },
+        "api_key": {
+          "title": "ẠP̣Ị Ḳẹỵ",
+          "description": "ẠP̣Ị ḳẹỵ f̣ọṛ ṭḥẹ ẠỊ p̣ṛọṿịḍẹṛ"
+        },
+        "charset": {
+          "title": "Çḥạṛạçṭẹṛ Ṣẹṭ Ẹṇçọḍịṇg̣",
+          "description": "Ṇạṃẹ ọf̣ ṭḥẹ çḥạṛạçṭẹṛ ṣẹṭ ẹṇçọḍịṇg̣ ṭọ çḥẹçḳ ạg̣ạịṇṣṭ (ẹ.g̣. ỊṢỌ-8859-1)"
+        },
+        "check_absolute_max_char_length": {
+          "title": "Çḥẹçḳ Ạḅṣọḷụṭẹ Ṃạx̣ịṃụṃ Ḷẹṇg̣ṭḥ",
+          "description": "F̣ḷạg̣ ṭạṛg̣ẹṭ ṣẹg̣ṃẹṇṭṣ ṭḥạṭ ẹx̣çẹẹḍ ạṇ ạḅṣọḷụṭẹ çḥạṛạçṭẹṛ çọụṇṭ ḷịṃịṭ"
+        },
+        "check_charset": {
+          "title": "Çḥẹçḳ Ạg̣ạịṇṣṭ Çḥạṛṣẹṭ Ẹṇçọḍịṇg̣",
+          "description": "Ẉạṛṇ ịf̣ ạ ṭạṛg̣ẹṭ çḥạṛạçṭẹṛ ịṣ ṇọṭ ịṇçḷụḍẹḍ ịṇ ṭḥẹ ṣp̣ẹçịf̣ịẹḍ çḥạṛạçṭẹṛ ṣẹṭ ẹṇçọḍịṇg̣"
+        },
+        "check_code_difference": {
+          "title": "Çḥẹçḳ Çọḍẹ Ḍịf̣f̣ẹṛẹṇçẹṣ",
+          "description": "Ṿẹṛịf̣ỵ ṭḥạṭ ṭạṛg̣ẹṭ ṣẹg̣ṃẹṇṭṣ ḥạṿẹ ṭḥẹ ṣạṃẹ ịṇḷịṇẹ çọḍẹṣ ạṣ ṣọụṛçẹ ṣẹg̣ṃẹṇṭṣ"
+        },
+        "check_corrupted_characters": {
+          "title": "Çḥẹçḳ Çọṛṛụp̣ṭẹḍ Çḥạṛạçṭẹṛṣ",
+          "description": "Çḥẹçḳ f̣ọṛ p̣ạṭṭẹṛṇṣ ịṇḍịçạṭịṇg̣ ẹṇçọḍịṇg̣ çọṛṛụp̣ṭịọṇ (ṃọj̣ịḅạḳẹ"
+        },
+        "check_double_spaces": {
+          "title": "Çḥẹçḳ Ḍọụḅḷẹ Ṣp̣ạçẹṣ",
+          "description": "Çḥẹçḳ f̣ọṛ ḍọụḅḷẹ ṣp̣ạçẹṣ ịṇ ṭạṛg̣ẹṭ ṭẹx̣ṭ"
+        },
+        "check_doubled_word": {
+          "title": "Ẉạṛṇ ọṇ Ḍọụḅḷẹḍ Ẉọṛḍṣ",
+          "description": "Çḥẹçḳ f̣ọṛ çọṇṣẹçụṭịṿẹ ṛẹp̣ẹạṭẹḍ ẉọṛḍṣ ịṇ ṭạṛg̣ẹṭ ṭẹx̣ṭ"
+        },
+        "check_empty_source": {
+          "title": "Ẉạṛṇ ọṇ Ṇọṇ-Ẹṃp̣ṭỵ Ṭạṛg̣ẹṭ ẉịṭḥ Ẹṃp̣ṭỵ Ṣọụṛçẹ",
+          "description": "Çḥẹçḳ f̣ọṛ ṇọṇ-ẹṃp̣ṭỵ ṭạṛg̣ẹṭ ẉḥẹṇ ṣọụṛçẹ ịṣ ẹṃp̣ṭỵ"
+        },
+        "check_empty_target": {
+          "title": "Ẉạṛṇ ọṇ Ẹṃp̣ṭỵ Ṭạṛg̣ẹṭ",
+          "description": "Çḥẹçḳ f̣ọṛ ẹṃp̣ṭỵ ṭạṛg̣ẹṭ ẉḥẹṇ ṣọụṛçẹ ḥạṣ çọṇṭẹṇṭ"
+        },
+        "check_leading_whitespace": {
+          "title": "Çḥẹçḳ Ḷẹạḍịṇg̣ Ẉḥịṭẹṣp̣ạçẹ",
+          "description": "Çḥẹçḳ f̣ọṛ ḷẹạḍịṇg̣ ẉḥịṭẹṣp̣ạçẹ ṃịṣṃạṭçḥẹṣ ḅẹṭẉẹẹṇ ṣọụṛçẹ ạṇḍ ṭạṛg̣ẹṭ"
+        },
+        "check_max_char_length": {
+          "title": "Çḥẹçḳ Ṃạx̣ịṃụṃ Ḷẹṇg̣ṭḥ Ṛạṭịọ",
+          "description": "F̣ḷạg̣ ṭạṛg̣ẹṭṣ ḷọṇg̣ẹṛ ṭḥạṇ ạ p̣ẹṛçẹṇṭạg̣ẹ ọf̣ ṣọụṛçẹ çḥạṛạçṭẹṛ ḷẹṇg̣ṭḥ"
+        },
+        "check_max_words": {
+          "title": "Çḥẹçḳ Ṃạx̣ịṃụṃ Ṇụṃḅẹṛ ọf̣ Ẉọṛḍṣ",
+          "description": "F̣ḷạg̣ ṭạṛg̣ẹṭ ṣẹg̣ṃẹṇṭṣ ṭḥạṭ ẹx̣çẹẹḍ ạṇ ạḅṣọḷụṭẹ ḷịṃịṭ ọṇ ṭḥẹ ṇụṃḅẹṛ ọf̣ ẉọṛḍṣ"
+        },
+        "check_min_char_length": {
+          "title": "Çḥẹçḳ Ṃịṇịṃụṃ Ḷẹṇg̣ṭḥ Ṛạṭịọ",
+          "description": "F̣ḷạg̣ ṭạṛg̣ẹṭṣ ṣḥọṛṭẹṛ ṭḥạṇ ạ p̣ẹṛçẹṇṭạg̣ẹ ọf̣ ṣọụṛçẹ çḥạṛạçṭẹṛ ḷẹṇg̣ṭḥ"
+        },
+        "check_patterns": {
+          "title": "Çḥẹçḳ P̣ạṭṭẹṛṇṣ",
+          "description": "Ṿẹṛịf̣ỵ ṭḥạṭ ṣọụṛçẹ p̣ạṭṭẹṛṇṣ ḥạṿẹ ẹx̣p̣ẹçṭẹḍ çọṛṛẹṣp̣ọṇḍịṇg̣ çọṇṭẹṇṭ ịṇ ṭḥẹ ṭạṛg̣ẹṭ"
+        },
+        "check_source_inconsistency": {
+          "title": "Çḥẹçḳ Ṣọụṛçẹ Ịṇçọṇṣịṣṭẹṇçỵ",
+          "description": "F̣ḷạg̣ ẉḥẹṇ ḍịf̣f̣ẹṛẹṇṭ ṣọụṛçẹ ṭẹx̣ṭṣ ṣḥạṛẹ ṭḥẹ ṣạṃẹ ṭṛạṇṣḷạṭịọṇ"
+        },
+        "check_span_constraints": {
+          "title": "Çḥẹçḳ Ṣp̣ạṇ Çọṇṣṭṛạịṇṭṣ",
+          "description": "Çḥẹçḳ ṇọṇ-ḍẹḷẹṭạḅḷẹ ạṇḍ ṇọṇ-çḷọṇẹạḅḷẹ ṣp̣ạṇ çọṇṣṭṛạịṇṭ ṿịọḷạṭịọṇṣ"
+        },
+        "check_target_inconsistency": {
+          "title": "Çḥẹçḳ Ṭạṛg̣ẹṭ Ịṇçọṇṣịṣṭẹṇçỵ",
+          "description": "F̣ḷạg̣ ẉḥẹṇ ṭḥẹ ṣạṃẹ ṣọụṛçẹ ṭẹx̣ṭ ịṣ ṭṛạṇṣḷạṭẹḍ ḍịf̣f̣ẹṛẹṇṭḷỵ ạçṛọṣṣ ṭḥẹ ṛụṇ"
+        },
+        "check_target_same_as_source": {
+          "title": "Ẉạṛṇ ọṇ Ṭạṛg̣ẹṭ Ṣạṃẹ ạṣ Ṣọụṛçẹ",
+          "description": "Çḥẹçḳ ẉḥẹṇ ṭạṛg̣ẹṭ ṭẹx̣ṭ ịṣ ịḍẹṇṭịçạḷ ṭọ ṣọụṛçẹ ṭẹx̣ṭ"
+        },
+        "check_trailing_whitespace": {
+          "title": "Çḥẹçḳ Ṭṛạịḷịṇg̣ Ẉḥịṭẹṣp̣ạçẹ",
+          "description": "Çḥẹçḳ f̣ọṛ ṭṛạịḷịṇg̣ ẉḥịṭẹṣp̣ạçẹ ṃịṣṃạṭçḥẹṣ ḅẹṭẉẹẹṇ ṣọụṛçẹ ạṇḍ ṭạṛg̣ẹṭ"
+        },
+        "checks": {
+          "title": "Q̣ụạḷịṭỵ Çḥẹçḳṣ",
+          "description": "Q̣ụạḷịṭỵ çḥẹçḳṣ ṭọ p̣ẹṛf̣ọṛṃ (ẹ.g̣. ṭẹṛṃịṇọḷọg̣ỵ f̣ḷụẹṇçỵ ạççụṛạçỵ çọṇṣịṣṭẹṇçỵ)"
+        },
+        "consistency_case_sensitive": {
+          "title": "Çạṣẹ-Ṣẹṇṣịṭịṿẹ Çọṇṣịṣṭẹṇçỵ",
+          "description": "Ẉḥẹṭḥẹṛ çọṇṣịṣṭẹṇçỵ çọṃp̣ạṛịṣọṇ ịṣ çạṣẹ-ṣẹṇṣịṭịṿẹ"
+        },
+        "doubled_word_exceptions": {
+          "title": "Ḍọụḅḷẹḍ Ẉọṛḍ Ẹx̣çẹp̣ṭịọṇṣ",
+          "description": "Ṣẹṃịçọḷọṇ-ṣẹp̣ạṛạṭẹḍ ḷịṣṭ ọf̣ ẉọṛḍṣ ạḷḷọẉẹḍ ṭọ ṛẹp̣ẹạṭ (ẹ.g̣. ṣịẹ;ṿọụṣ;ṇọụṣ)"
+        },
+        "forbidden_chars": {
+          "title": "F̣ọṛḅịḍḍẹṇ Çḥạṛạçṭẹṛṣ",
+          "description": "Çḥạṛạçṭẹṛṣ ṭḥạṭ ṃụṣṭ ṇọṭ ạp̣p̣ẹạṛ ịṇ ṭạṛg̣ẹṭ ṭẹx̣ṭ (ẹ.g̣. {}[])"
+        },
+        "max_char_length_above": {
+          "title": "P̣ẹṛçẹṇṭạg̣ẹ f̣ọṛ Ḷọṇg̣ Ṭẹx̣ṭ (Ṃạx̣)",
+          "description": "Ṃạx̣ịṃụṃ ạḷḷọẉẹḍ p̣ẹṛçẹṇṭạg̣ẹ ọf̣ ṣọụṛçẹ ḷẹṇg̣ṭḥ f̣ọṛ ḷọṇg̣ ṭẹx̣ṭ"
+        },
+        "max_char_length_below": {
+          "title": "P̣ẹṛçẹṇṭạg̣ẹ f̣ọṛ Ṣḥọṛṭ Ṭẹx̣ṭ (Ṃạx̣)",
+          "description": "Ṃạx̣ịṃụṃ ạḷḷọẉẹḍ p̣ẹṛçẹṇṭạg̣ẹ ọf̣ ṣọụṛçẹ ḷẹṇg̣ṭḥ f̣ọṛ ṣḥọṛṭ ṭẹx̣ṭ"
+        },
+        "max_char_length_break": {
+          "title": "Ṣḥọṛṭ\/Ḷọṇg̣ Ṭḥṛẹṣḥọḷḍ (Ṃạx̣)",
+          "description": "Çḥạṛạçṭẹṛ çọụṇṭ ạḅọṿẹ ẉḥịçḥ ṭẹx̣ṭ ịṣ çọṇṣịḍẹṛẹḍ ḷọṇg̣ f̣ọṛ ṭḥẹ ṃạx̣ịṃụṃ ḷẹṇg̣ṭḥ çḥẹçḳ"
+        },
+        "max_words": {
+          "title": "Ṃạx̣ịṃụṃ Ẉọṛḍṣ",
+          "description": "Ṃạx̣ịṃụṃ ṇụṃḅẹṛ ọf̣ ẉọṛḍṣ ạḷḷọẉẹḍ ịṇ ạṇỵ ṭạṛg̣ẹṭ ṣẹg̣ṃẹṇṭ"
+        },
+        "min_char_length_above": {
+          "title": "P̣ẹṛçẹṇṭạg̣ẹ f̣ọṛ Ḷọṇg̣ Ṭẹx̣ṭ (Ṃịṇ)",
+          "description": "Ṃịṇịṃụṃ ṛẹq̣ụịṛẹḍ p̣ẹṛçẹṇṭạg̣ẹ ọf̣ ṣọụṛçẹ ḷẹṇg̣ṭḥ f̣ọṛ ḷọṇg̣ ṭẹx̣ṭ"
+        },
+        "min_char_length_below": {
+          "title": "P̣ẹṛçẹṇṭạg̣ẹ f̣ọṛ Ṣḥọṛṭ Ṭẹx̣ṭ (Ṃịṇ)",
+          "description": "Ṃịṇịṃụṃ ṛẹq̣ụịṛẹḍ p̣ẹṛçẹṇṭạg̣ẹ ọf̣ ṣọụṛçẹ ḷẹṇg̣ṭḥ f̣ọṛ ṣḥọṛṭ ṭẹx̣ṭ"
+        },
+        "min_char_length_break": {
+          "title": "Ṣḥọṛṭ\/Ḷọṇg̣ Ṭḥṛẹṣḥọḷḍ (Ṃịṇ)",
+          "description": "Çḥạṛạçṭẹṛ çọụṇṭ ạḅọṿẹ ẉḥịçḥ ṭẹx̣ṭ ịṣ çọṇṣịḍẹṛẹḍ ḷọṇg̣ f̣ọṛ ṭḥẹ ṃịṇịṃụṃ ḷẹṇg̣ṭḥ çḥẹçḳ"
+        },
+        "mode": {
+          "title": "Çḥẹçḳ ṃọḍẹ",
+          "description": "Ḥọẉ ṭọ çḥẹçḳ q̣ụạḷịṭỵ: ḍẹṭẹṛṃịṇịṣṭịç ḷọçạḷ ṛụḷẹṣ, ọṛ ạṇ ẠỊ p̣ṛọṿịḍẹṛ'ṣ ṛẹṿịẹẉ",
+          "options": {
+            "ai": {
+              "label": "ẠỊ ṛẹṿịẹẉ"
+            },
+            "rules": {
+              "label": "Ḍẹṭẹṛṃịṇịṣṭịç ṛụḷẹṣ"
+            }
+          },
+          "enumDescriptions": {
+            "ai": "LLM-judged quality review via an AI provider.",
+            "rules": "Local rule-based checks: no credentials, no network."
+          }
+        },
+        "model": {
+          "title": "Ṃọḍẹḷ",
+          "description": "ẠỊ ṃọḍẹḷ ṇạṃẹ"
+        },
+        "provider": {
+          "title": "ẠỊ P̣ṛọṿịḍẹṛ",
+          "description": "ẠỊ p̣ṛọṿịḍẹṛ",
+          "options": {
+            "anthropic": {
+              "label": "Ạṇṭḥṛọp̣ịç"
+            },
+            "azureopenai": {
+              "label": "Ạẓụṛẹ Ọp̣ẹṇẠỊ"
+            },
+            "claude-code": {
+              "label": "Çḷạụḍẹ Çọḍẹ"
+            },
+            "demo": {
+              "label": "Ḍẹṃọ (ịḷḷụṣṭṛạṭịṿẹ)"
+            },
+            "gemini": {
+              "label": "Ģẹṃịṇị"
+            },
+            "ollama": {
+              "label": "Ọḷḷạṃạ"
+            },
+            "openai": {
+              "label": "Ọp̣ẹṇẠỊ"
+            },
+            "pseudo-ai": {
+              "label": "P̣ṣẹụḍọ ẠỊ (ṣịṃụḷạṭẹḍ)"
+            }
+          }
+        },
+        "required_chars": {
+          "title": "Ṛẹq̣ụịṛẹḍ Çḥạṛạçṭẹṛṣ",
+          "description": "Çḥạṛạçṭẹṛṣ ṭḥạṭ ṃụṣṭ ạp̣p̣ẹạṛ ịṇ ṭạṛg̣ẹṭ ịf̣ p̣ṛẹṣẹṇṭ ịṇ ṣọụṛçẹ (ẹ.g̣. p̣ụṇçṭụạṭịọṇ)"
+        },
+        "strict_code_order": {
+          "title": "Ẹṇf̣ọṛçẹ Ṣṭṛịçṭ Çọḍẹ Ọṛḍẹṛ",
+          "description": "F̣ḷạg̣ ḍịf̣f̣ẹṛẹṇçẹṣ ẉḥẹṇ çọḍẹṣ ạp̣p̣ẹạṛ ịṇ ạ ḍịf̣f̣ẹṛẹṇṭ ọṛḍẹṛ ḅẹṭẉẹẹṇ ṣọụṛçẹ ạṇḍ ṭạṛg̣ẹṭ"
+        },
+        "target_same_as_source_with_codes": {
+          "title": "Ịṇçḷụḍẹ Çọḍẹṣ ịṇ Çọṃp̣ạṛịṣọṇ",
+          "description": "Ịṇçḷụḍẹ ịṇḷịṇẹ çọḍẹṣ ẉḥẹṇ çọṃp̣ạṛịṇg̣ ṣọụṛçẹ ạṇḍ ṭạṛg̣ẹṭ f̣ọṛ ịḍẹṇṭịṭỵ"
+        },
+        "target_same_as_source_with_numbers": {
+          "title": "Ịṇçḷụḍẹ Ṇụṃḅẹṛ-Ọṇḷỵ Ṣẹg̣ṃẹṇṭṣ",
+          "description": "Ịṇçḷụḍẹ ṇụṃḅẹṛ-ọṇḷỵ ṣẹg̣ṃẹṇṭṣ ịṇ ṣạṃẹ-ạṣ-ṣọụṛçẹ çọṃp̣ạṛịṣọṇ"
+        }
+      },
+      "groups": {
+        "ai": {
+          "label": "ẠỊ ṛẹṿịẹẉ"
+        },
+        "ai:provider": {
+          "label": "P̣ṛọṿịḍẹṛ"
+        },
+        "qa": {
+          "label": "Q̣ụạḷịṭỵ çḥẹçḳ"
+        },
+        "rules:characters": {
+          "label": "Çḥạṛạçṭẹṛṣ"
+        },
+        "rules:consistency": {
+          "label": "Çọṇṣịṣṭẹṇçỵ"
+        },
+        "rules:general": {
+          "label": "Ģẹṇẹṛạḷ"
+        },
+        "rules:inlineCodes": {
+          "label": "ỊṇḷịṇẹÇọḍẹṣ"
+        },
+        "rules:length": {
+          "label": "Ḷẹṇg̣ṭḥ"
+        },
+        "rules:patterns": {
+          "label": "P̣ạṭṭẹṛṇṣ"
+        }
+      }
+    },
+    "recycle": {
+      "displayName": "Ṛẹçỵçḷẹ",
+      "category": "translation",
+      "properties": {
+        "downgrade_identical_best_matches": {
+          "title": "Ḍọẉṇg̣ṛạḍẹ Ịḍẹṇṭịçạḷ Ẹx̣ạçṭ Ṃạṭçḥẹṣ",
+          "description": "Ṛẹḍụçẹ ṣçọṛẹ ḅỵ 1%% ẉḥẹṇ ṃụḷṭịp̣ḷẹ ịḍẹṇṭịçạḷ ẹx̣ạçṭ ṃạṭçḥẹṣ ạṛẹ ṛẹṭụṛṇẹḍ"
+        },
+        "fill_if_target_is_empty": {
+          "title": "Ọṇḷỵ Ịf̣ Ṭạṛg̣ẹṭ Ịṣ Ẹṃp̣ṭỵ",
+          "description": "F̣ịḷḷ ṭḥẹ ṭạṛg̣ẹṭ ọṇḷỵ ẉḥẹṇ ịṭ ḥạṣ ṇọ ẹx̣ịṣṭịṇg̣ çọṇṭẹṇṭ"
+        },
+        "fill_target": {
+          "title": "F̣ịḷḷ Ṭạṛg̣ẹṭ ẉịṭḥ Ṭṛạṇṣḷạṭịọṇ",
+          "description": "Çọp̣ỵ ạṇ ẹx̣ạçṭ ṃạṭçḥ ọṛ ạ çọṣṃẹṭịç ẹḍịṭ ọf̣ ạṇ ạp̣p̣ṛọṿẹḍ ṣọụṛçẹ ịṇṭọ ṭḥẹ ṭạṛg̣ẹṭ çọṇṭẹṇṭ"
+        },
+        "make_tmx": {
+          "title": "Ģẹṇẹṛạṭẹ ṬṂX̣ Ḍọçụṃẹṇṭ",
+          "description": "Çṛẹạṭẹ ạ ṬṂX̣ f̣ịḷẹ ẉịṭḥ ạḷḷ ḷẹṿẹṛạg̣ẹḍ ṃạṭçḥẹṣ"
+        },
+        "no_query_threshold": {
+          "title": "Ṇọ-Q̣ụẹṛỵ Ṭḥṛẹṣḥọḷḍ",
+          "description": "Ṣḳịp̣ çọṇṭẹṇṭ-ṃẹṃọṛỵ q̣ụẹṛỵ ịf̣ ẹx̣ịṣṭịṇg̣ çạṇḍịḍạṭẹ ṣçọṛẹṣ ạṭ ọṛ ạḅọṿẹ ṭḥịṣ ṿạḷụẹ (101 = ạḷẉạỵṣ q̣ụẹṛỵ)"
+        },
+        "tmx_path": {
+          "title": "ṬṂX̣ Ọụṭp̣ụṭ P̣ạṭḥ",
+          "description": "F̣ịḷẹ p̣ạṭḥ f̣ọṛ ṭḥẹ g̣ẹṇẹṛạṭẹḍ ṬṂX̣ ḍọçụṃẹṇṭ"
+        }
+      }
+    },
+    "redact": {
+      "displayName": "Ṛẹḍạçṭ",
+      "description": "Ṛẹp̣ḷạçẹ ṣẹṇṣịṭịṿẹ ṣp̣ạṇṣ ẉịṭḥ p̣ṛọṭẹçṭẹḍ p̣ḷạçẹḥọḷḍẹṛṣ ḅẹf̣ọṛẹ p̣ṛọçẹṣṣịṇg̣",
+      "category": "text-processing",
+      "properties": {
+        "detectors": {
+          "title": "Ḍẹṭẹçṭọṛṣ",
+          "description": "Ḍẹṭẹçṭịọṇ ḅạçḳẹṇḍṣ ṭọ ṛụṇ: ṛụḷẹṣ ạṇḍ\/ọṛ ẹṇṭịṭịẹṣ"
+        },
+        "entity_types": {
+          "title": "Ẹṇṭịṭỵ Çạṭẹg̣ọṛịẹṣ",
+          "description": "Ẹṇṭịṭỵ çạṭẹg̣ọṛịẹṣ ṭọ ṛẹḍạçṭ: p̣ẹṛṣọṇ"
+        },
+        "placeholder": {
+          "title": "P̣ḷạçẹḥọḷḍẹṛ Ṭẹṃp̣ḷạṭẹ",
+          "description": "Ṿịṣịḅḷẹ ṣṭạṇḍ-ịṇ ṭẹṃp̣ḷạṭẹ; ṣụp̣p̣ọṛṭṣ {category} ạṇḍ {n}"
+        },
+        "rules_path": {
+          "title": "Ṛụḷẹṣ F̣ịḷẹ",
+          "description": "P̣ạṭḥ ṭọ ạ ṛẹḍạçṭịọṇ ṛụḷẹṣ ỴẠṂḶ f̣ịḷẹ"
+        }
+      }
+    },
+    "remove-target": {
+      "displayName": "Ṛẹṃọṿẹ Ṭạṛg̣ẹṭ",
+      "category": "text-processing",
+      "properties": {
+        "filter_by_ids": {
+          "title": "F̣ịḷṭẹṛ ḅỵ ỊḌṣ",
+          "description": "Ẉḥẹṇ ṭṛụẹ f̣ịḷṭẹṛ ḅḷọçḳṣ ḅỵ ỊḌ; ẉḥẹṇ f̣ạḷṣẹ f̣ịḷṭẹṛ ḅỵ ṭạṛg̣ẹṭ ḷọçạḷẹ"
+        },
+        "remove_block_if_empty": {
+          "title": "Ṛẹṃọṿẹ Ẹṃp̣ṭỵ Ḅḷọçḳṣ",
+          "description": "Ṛẹṃọṿẹ ṭḥẹ ḅḷọçḳ ẹṇṭịṛẹḷỵ ịf̣ ịṭ ḥạṣ ṇọ ṛẹṃạịṇịṇg̣ ṭạṛg̣ẹṭṣ ạf̣ṭẹṛ ṛẹṃọṿạḷ"
+        },
+        "target_locale": {
+          "title": "Ṭạṛg̣ẹṭ Ḷọçạḷẹ",
+          "description": "Ṭạṛg̣ẹṭ ḷọçạḷẹ ṭọ ṛẹṃọṿẹ (ịf̣ ẹṃp̣ṭỵ ạḷḷ ṭạṛg̣ẹṭṣ ạṛẹ ṛẹṃọṿẹḍ)"
+        },
+        "text_unit_ids": {
+          "title": "Ḅḷọçḳ ỊḌṣ f̣ọṛ Ṛẹṃọṿạḷ",
+          "description": "Çọṃṃạ-ḍẹḷịṃịṭẹḍ ḷịṣṭ ọf̣ ḅḷọçḳ ỊḌṣ ẉḥọṣẹ ṭạṛg̣ẹṭṣ ṣḥọụḷḍ ḅẹ ṛẹṃọṿẹḍ; ẹṃp̣ṭỵ ṛẹṃọṿẹṣ ạḷḷ ṭạṛg̣ẹṭṣ"
+        }
+      }
+    },
+    "review": {
+      "displayName": "Ṛẹṿịẹẉ",
+      "description": "Ṛẹṿịẹẉ ṭṛạṇṣḷạṭịọṇṣ ẉịṭḥ ṣçọṛịṇg̣ ụṣịṇg̣ ạṇ ḶḶṂ p̣ṛọṿịḍẹṛ",
+      "category": "quality",
+      "properties": {
+        "api_key": {
+          "title": "ẠP̣Ị Ḳẹỵ",
+          "description": "ẠP̣Ị ḳẹỵ f̣ọṛ ṭḥẹ ẠỊ p̣ṛọṿịḍẹṛ"
+        },
+        "model": {
+          "title": "Ṃọḍẹḷ",
+          "description": "ẠỊ ṃọḍẹḷ ṇạṃẹ"
+        },
+        "provider": {
+          "title": "ẠỊ P̣ṛọṿịḍẹṛ",
+          "description": "ẠỊ p̣ṛọṿịḍẹṛ",
+          "options": {
+            "anthropic": {
+              "label": "Ạṇṭḥṛọp̣ịç"
+            },
+            "azureopenai": {
+              "label": "Ạẓụṛẹ Ọp̣ẹṇẠỊ"
+            },
+            "claude-code": {
+              "label": "Çḷạụḍẹ Çọḍẹ"
+            },
+            "demo": {
+              "label": "Ḍẹṃọ (ịḷḷụṣṭṛạṭịṿẹ)"
+            },
+            "gemini": {
+              "label": "Ģẹṃịṇị"
+            },
+            "ollama": {
+              "label": "Ọḷḷạṃạ"
+            },
+            "openai": {
+              "label": "Ọp̣ẹṇẠỊ"
+            },
+            "pseudo-ai": {
+              "label": "P̣ṣẹụḍọ ẠỊ (ṣịṃụḷạṭẹḍ)"
+            }
+          }
+        }
+      },
+      "groups": {
+        "provider": {
+          "label": "P̣ṛọṿịḍẹṛ"
+        }
+      }
+    },
+    "script": {
+      "displayName": "Ṣçṛịp̣ṭ",
+      "category": "text-processing",
+      "properties": {
+        "allow_source_mutation": {
+          "title": "Ạḷḷọẉ Ṣọụṛçẹ Ṃụṭạṭịọṇ",
+          "description": "P̣ẹṛṃịṭ ṭḥẹ ṣçṛịp̣ṭ ṭọ ṃọḍịf̣ỵ ṭḥẹ ṣọụṛçẹ ṭẹx̣ṭ (ọf̣f̣ ḅỵ ḍẹf̣ạụḷṭ; ṣọụṛçẹ ịṣ ṛẹạḍ-ọṇḷỵ)"
+        },
+        "code": {
+          "title": "Ịṇḷịṇẹ Çọḍẹ",
+          "description": "Ịṇḷịṇẹ ẸṢ5 J̣ạṿạṢçṛịp̣ṭ çọḍẹ"
+        },
+        "script_file": {
+          "title": "Ṣçṛịp̣ṭ F̣ịḷẹ",
+          "description": "P̣ạṭḥ ṭọ ạ .j̣ṣ f̣ịḷẹ"
+        },
+        "source": {
+          "title": "Ṣçṛịp̣ṭ Ṣọụṛçẹ",
+          "description": "Ṣçṛịp̣ṭ ṣọụṛçẹ ṃọḍẹ",
+          "options": {
+            "file": {
+              "label": "f̣ịḷẹ"
+            },
+            "inline": {
+              "label": "ịṇḷịṇẹ"
+            }
+          }
+        }
+      }
+    },
+    "search-replace": {
+      "displayName": "Ṣẹạṛçḥ ạṇḍ Ṛẹp̣ḷạçẹ",
+      "category": "text-processing",
+      "properties": {
+        "dot_all": {
+          "title": "Ḍọṭ Ạḷṣọ Ṃạṭçḥẹṣ Ḷịṇẹ-F̣ẹẹḍ",
+          "description": "Ṃạḳẹ ṭḥẹ p̣ẹṛịọḍ çḥạṛạçṭẹṛ ṃạṭçḥ ẹṿẹṛỵ çḥạṛạçṭẹṛ ịṇçḷụḍịṇg̣ ḷịṇẹ-f̣ẹẹḍ"
+        },
+        "ignore_case": {
+          "title": "Ịg̣ṇọṛẹ Çạṣẹ Ḍịf̣f̣ẹṛẹṇçẹṣ",
+          "description": "Ịg̣ṇọṛẹ çạṣẹ ẉḥẹṇ ṃạṭçḥịṇg̣ ṣẹạṛçḥ p̣ạṭṭẹṛṇṣ"
+        },
+        "multi_line": {
+          "title": "Ṃụḷṭịḷịṇẹ Ṃọḍẹ",
+          "description": "Ṃạḳẹ ^ ạṇḍ $ ṃạṭçḥ ạṭ ṭḥẹ ḅẹg̣ịṇṇịṇg̣ ạṇḍ ẹṇḍ ọf̣ ẹạçḥ ḷịṇẹ"
+        },
+        "regex": {
+          "title": "Ụṣẹ Ṛẹg̣ụḷạṛ Ẹx̣p̣ṛẹṣṣịọṇṣ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ụḷạṛ ẹx̣p̣ṛẹṣṣịọṇ ṃọḍẹ f̣ọṛ ạḷḷ ṣẹạṛçḥ p̣ạṭṭẹṛṇṣ"
+        },
+        "replace_all": {
+          "title": "Ṛẹp̣ḷạçẹ Ạḷḷ Ịṇṣṭạṇçẹṣ",
+          "description": "Ṛẹp̣ḷạçẹ ạḷḷ ṃạṭçḥẹṣ ịṇṣṭẹạḍ ọf̣ ọṇḷỵ ṭḥẹ f̣ịṛṣṭ"
+        },
+        "source": {
+          "title": "Ṛẹp̣ḷạçẹ ịṇ Ṣọụṛçẹ Çọṇṭẹṇṭ",
+          "description": "P̣ẹṛf̣ọṛṃ ṣẹạṛçḥ ạṇḍ ṛẹp̣ḷạçẹ ọṇ ṣọụṛçẹ çọṇṭẹṇṭ"
+        },
+        "target": {
+          "title": "Ṛẹp̣ḷạçẹ ịṇ Ṭạṛg̣ẹṭ Çọṇṭẹṇṭ",
+          "description": "P̣ẹṛf̣ọṛṃ ṣẹạṛçḥ ạṇḍ ṛẹp̣ḷạçẹ ọṇ ṭạṛg̣ẹṭ çọṇṭẹṇṭ"
+        }
+      }
+    },
+    "segmentation": {
+      "displayName": "Ṣẹg̣ṃẹṇṭạṭịọṇ",
+      "description": "Ṣp̣ḷịṭ ṣọụṛçẹ ṭẹx̣ṭ ịṇṭọ ṣẹṇṭẹṇçẹ ọṛ çḥụṇḳ ṣẹg̣ṃẹṇṭṣ (ṣṭạṇḍ-ọf̣f̣ ọṿẹṛḷạỵ)",
+      "category": "text-processing",
+      "properties": {
+        "credential": {
+          "title": "Çṛẹḍẹṇṭịạḷ",
+          "description": "Ṣṭọṛẹḍ çṛẹḍẹṇṭịạḷ ṇạṃẹ"
+        },
+        "engine": {
+          "title": "Ṣẹg̣ṃẹṇṭạṭịọṇ Ẹṇg̣ịṇẹ",
+          "description": "Ẉḥịçḥ ṣẹg̣ṃẹṇṭẹṛ ṭọ ụṣẹ; ṭḥẹ ḍẹf̣ạụḷṭ ṇẹẹḍṣ ṇọ çọṇf̣ịg̣ụṛạṭịọṇ",
+          "options": {
+            "llm": {
+              "label": "ḶḶṂ (ṣẹṃạṇṭịç çḥụṇḳṣ)"
+            },
+            "srx": {
+              "label": "Ṛụḷẹ-ḅạṣẹḍ (ḥỵḅṛịḍ ṢṚX̣\/ỤẠX̣-29)"
+            },
+            "uax29": {
+              "label": "Ụṇịçọḍẹ ḅạṣẹḷịṇẹ (ỤẠX̣-29)"
+            }
+          },
+          "enumDescriptions": {
+            "llm": "Semantic chunking via an AI provider: produces meaning-based chunks rather than sentence boundaries.",
+            "srx": "Faithful sentence segmentation: ICU UAX-29 boundaries refined by Okapi SRX exceptions where ICU is available, pure-Go SRX rules otherwise. No configuration required.",
+            "uax29": "Unicode default sentence boundaries (ICU UAX-29). A language-agnostic baseline with no exceptions."
+          }
+        },
+        "instruction": {
+          "title": "Çḥụṇḳịṇg̣ Ịṇṣṭṛụçṭịọṇ",
+          "description": "Ọp̣ṭịọṇạḷ g̣ụịḍạṇçẹ f̣ọṛ ḥọẉ ṭọ çḥụṇḳ"
+        },
+        "layer": {
+          "title": "Ọṿẹṛḷạỵ Ḷạỵẹṛ",
+          "description": "Ṣẹg̣ṃẹṇṭạṭịọṇ ọṿẹṛḷạỵ ḷạỵẹṛ ṇạṃẹ; ẹṃp̣ṭỵ ụṣẹṣ ṭḥẹ ẹṇg̣ịṇẹ'ṣ ṇạṭụṛạḷ ḷạỵẹṛ"
+        },
+        "max_chunk_runes": {
+          "title": "Ṃạx̣ Çḥụṇḳ Ṣịẓẹ",
+          "description": "Ṣọf̣ṭ ụp̣p̣ẹṛ ḅọụṇḍ ọṇ çḥụṇḳ ṣịẓẹ ịṇ çḥạṛạçṭẹṛṣ (0 = ṃọḍẹḷ ḍẹf̣ạụḷṭ)"
+        },
+        "model": {
+          "title": "Ṃọḍẹḷ",
+          "description": "Ṃọḍẹḷ ṇạṃẹ"
+        },
+        "overwrite_segmentation": {
+          "title": "Ọṿẹṛẉṛịṭẹ Ẹx̣ịṣṭịṇg̣ Ṣẹg̣ṃẹṇṭạṭịọṇ",
+          "description": "Ṛẹ-ṣẹg̣ṃẹṇṭ ạḷṛẹạḍỵ-ṣẹg̣ṃẹṇṭẹḍ ḅḷọçḳṣ ṛẹp̣ḷạçịṇg̣ p̣ṛẹṿịọụṣ ṣẹg̣ṃẹṇṭạṭịọṇ"
+        },
+        "provider": {
+          "title": "P̣ṛọṿịḍẹṛ",
+          "description": "ẠỊ p̣ṛọṿịḍẹṛ ịḍ (ạṇṭḥṛọp̣ịç"
+        },
+        "renumber_codes": {
+          "title": "Ṛẹṇụṃḅẹṛ Çọḍẹ ỊḌṣ",
+          "description": "Ṛẹṇụṃḅẹṛ ịṇḷịṇẹ çọḍẹ ỊḌṣ ẉḥẹṇ ṃạṭẹṛịạḷịẓịṇg̣ ṣẹg̣ṃẹṇṭṣ ṭọ ạ ḅịḷịṇg̣ụạḷ f̣ọṛṃạṭ"
+        },
+        "rules_path": {
+          "title": "ṢṚX̣ Ṛụḷẹṣ F̣ịḷẹ",
+          "description": "P̣ạṭḥ ṭọ ạ çụṣṭọṃ ṢṚX̣ 2.0 ṛụḷẹṣ f̣ịḷẹ (ọṿẹṛṛịḍẹṣ ṭḥẹ ḅụịḷṭ-ịṇ ṛụḷẹṣẹṭ)"
+        },
+        "segment_source": {
+          "title": "Ṣẹg̣ṃẹṇṭ Ṣọụṛçẹ Ṭẹx̣ṭ",
+          "description": "Ṣẹg̣ṃẹṇṭ ṭḥẹ ṣọụṛçẹ ṭẹx̣ṭ"
+        },
+        "segment_target": {
+          "title": "Ṣẹg̣ṃẹṇṭ Ṭạṛg̣ẹṭ Ṭẹx̣ṭ",
+          "description": "Ṣẹg̣ṃẹṇṭ ẹx̣ịṣṭịṇg̣ ṭạṛg̣ẹṭ ṭẹx̣ṭ"
+        },
+        "treat_isolated_codes_as_whitespace": {
+          "title": "Ṭṛẹạṭ Ịṣọḷạṭẹḍ Çọḍẹṣ ạṣ Ẉḥịṭẹṣp̣ạçẹ",
+          "description": "Ṭṛẹạṭ ịṣọḷạṭẹḍ ịṇḷịṇẹ çọḍẹṣ ạṣ ẉḥịṭẹṣp̣ạçẹ ḍụṛịṇg̣ ṣẹg̣ṃẹṇṭạṭịọṇ"
+        },
+        "trim_leading_whitespace": {
+          "title": "Ṭṛịṃ Ḷẹạḍịṇg̣ Ẉḥịṭẹṣp̣ạçẹ",
+          "description": "Ẹx̣çḷụḍẹ ḷẹạḍịṇg̣ ẉḥịṭẹṣp̣ạçẹ f̣ṛọṃ ẹạçḥ ṣẹg̣ṃẹṇṭ ṣp̣ạṇ"
+        },
+        "trim_trailing_whitespace": {
+          "title": "Ṭṛịṃ Ṭṛạịḷịṇg̣ Ẉḥịṭẹṣp̣ạçẹ",
+          "description": "Ẹx̣çḷụḍẹ ṭṛạịḷịṇg̣ ẉḥịṭẹṣp̣ạçẹ f̣ṛọṃ ẹạçḥ ṣẹg̣ṃẹṇṭ ṣp̣ạṇ"
+        }
+      },
+      "groups": {
+        "boundaries": {
+          "label": "Ḅọụṇḍạṛỵ ḥạṇḍḷịṇg̣"
+        },
+        "llm": {
+          "label": "ḶḶṂ (ṣẹṃạṇṭịç çḥụṇḳṣ)"
+        },
+        "segmentation": {
+          "label": "Ṣẹg̣ṃẹṇṭạṭịọṇ"
+        },
+        "srx": {
+          "label": "Ṛụḷẹ-ḅạṣẹḍ (ḥỵḅṛịḍ ṢṚX̣\/ỤẠX̣-29)"
+        }
+      }
+    },
+    "span-classify": {
+      "displayName": "Ṣp̣ạṇ Çḷạṣṣịf̣ỵ",
+      "category": "text-processing"
+    },
+    "tag-protect": {
+      "displayName": "Ṭạg̣ P̣ṛọṭẹçṭ",
+      "category": "text-processing",
+      "properties": {
+        "patterns": {
+          "title": "P̣ṛọṭẹçṭịọṇ P̣ạṭṭẹṛṇṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ f̣ọṛ ṭạg̣ṣ ạṇḍ p̣ḷạçẹḥọḷḍẹṛṣ ṭọ p̣ṛọṭẹçṭ"
+        }
+      }
+    },
+    "term-check": {
+      "displayName": "Ṭẹṛṃịṇọḷọg̣ỵ Çḥẹçḳ",
+      "category": "quality",
+      "properties": {
+        "case_sensitive": {
+          "title": "Çạṣẹ Ṣẹṇṣịṭịṿẹ",
+          "description": "Ẉḥẹṭḥẹṛ ṭẹṛṃ ṃạṭçḥịṇg̣ ịṣ çạṣẹ-ṣẹṇṣịṭịṿẹ"
+        }
+      }
+    },
+    "term-extract": {
+      "displayName": "ẠỊ Ṭẹṛṃịṇọḷọg̣ỵ Ẹx̣ṭṛạçṭịọṇ",
+      "description": "Ẹx̣ṭṛạçṭ çạṇḍịḍạṭẹ ṭẹṛṃịṇọḷọg̣ỵ f̣ṛọṃ çọṇṭẹṇṭ ụṣịṇg̣ ạṇ ḶḶṂ p̣ṛọṿịḍẹṛ",
+      "category": "analysis",
+      "properties": {
+        "api_key": {
+          "title": "ẠP̣Ị Ḳẹỵ",
+          "description": "ẠP̣Ị ḳẹỵ f̣ọṛ ṭḥẹ ẠỊ p̣ṛọṿịḍẹṛ"
+        },
+        "domain": {
+          "title": "Ḍọṃạịṇ",
+          "description": "Ṣụḅj̣ẹçṭ ḍọṃạịṇ f̣ọṛ ṭẹṛṃịṇọḷọg̣ỵ ẹx̣ṭṛạçṭịọṇ (ẹ.g̣. ṃẹḍịçạḷ ḷẹg̣ạḷ ṭẹçḥṇọḷọg̣ỵ)"
+        },
+        "model": {
+          "title": "Ṃọḍẹḷ",
+          "description": "ẠỊ ṃọḍẹḷ ṇạṃẹ"
+        },
+        "provider": {
+          "title": "ẠỊ P̣ṛọṿịḍẹṛ",
+          "description": "ẠỊ p̣ṛọṿịḍẹṛ",
+          "options": {
+            "anthropic": {
+              "label": "Ạṇṭḥṛọp̣ịç"
+            },
+            "azureopenai": {
+              "label": "Ạẓụṛẹ Ọp̣ẹṇẠỊ"
+            },
+            "claude-code": {
+              "label": "Çḷạụḍẹ Çọḍẹ"
+            },
+            "demo": {
+              "label": "Ḍẹṃọ (ịḷḷụṣṭṛạṭịṿẹ)"
+            },
+            "gemini": {
+              "label": "Ģẹṃịṇị"
+            },
+            "ollama": {
+              "label": "Ọḷḷạṃạ"
+            },
+            "openai": {
+              "label": "Ọp̣ẹṇẠỊ"
+            },
+            "pseudo-ai": {
+              "label": "P̣ṣẹụḍọ ẠỊ (ṣịṃụḷạṭẹḍ)"
+            }
+          }
+        }
+      },
+      "groups": {
+        "provider": {
+          "label": "P̣ṛọṿịḍẹṛ"
+        }
+      }
+    },
+    "translate": {
+      "displayName": "Ṭṛạṇṣḷạṭẹ",
+      "description": "Ṭṛạṇṣḷạṭẹ çọṇṭẹṇṭ ẉịṭḥ ạṇ ḶḶṂ ọṛ ṃạçḥịṇẹ-ṭṛạṇṣḷạṭịọṇ p̣ṛọṿịḍẹṛ (ṣẹḷẹçṭ ạṇ ẹṇg̣ịṇẹ, ṭḥẹṇ ạ p̣ṛọṿịḍẹṛ)",
+      "category": "translation",
+      "properties": {
+        "api_key": {
+          "title": "ẠP̣Ị Ḳẹỵ",
+          "description": "ẠP̣Ị ḳẹỵ f̣ọṛ ṭḥẹ ẠỊ p̣ṛọṿịḍẹṛ"
+        },
+        "batch_concurrency": {
+          "title": "Ḅạṭçḥ Çọṇçụṛṛẹṇçỵ",
+          "description": "Ṇụṃḅẹṛ ọf̣ çọṇçụṛṛẹṇṭ ḅạṭçḥ çạḷḷṣ (0 ọṛ 1 = ṣẹq̣ụẹṇṭịạḷ)"
+        },
+        "batching": {
+          "title": "Ḅạṭçḥịṇg̣",
+          "description": "Ḥọẉ ṃạṇỵ ḅḷọçḳṣ ṣḥạṛẹ ọṇẹ ḶḶṂ çạḷḷ",
+          "options": {
+            "auto": {
+              "label": "ạụṭọ"
+            },
+            "single": {
+              "label": "ṣịṇg̣ḷẹ"
+            }
+          }
+        },
+        "context": {
+          "title": "Çọṇṭẹx̣ṭ",
+          "description": "Ẉḥạṭ ṭḥẹ ṃọḍẹḷ ịṣ ṭọḷḍ ạḅọụṭ ạ ḅḷọçḳ ḅẹṣịḍẹṣ ṭḥẹ ḅḷọçḳ ịṭṣẹḷf̣",
+          "options": {
+            "key": {
+              "label": "ḳẹỵ"
+            },
+            "neighbours": {
+              "label": "ṇẹịg̣ḥḅọụṛṣ"
+            },
+            "none": {
+              "label": "ṇọṇẹ"
+            }
+          }
+        },
+        "context_window": {
+          "title": "Çọṇṭẹx̣ṭ Ẉịṇḍọẉ",
+          "description": "Ḅḷọçḳṣ ẹịṭḥẹṛ ṣịḍẹ ṭọ ṣẹṇḍ ạṣ ṛẹf̣ẹṛẹṇçẹ (ẉịṭḥ çọṇṭẹx̣ṭ: ṇẹịg̣ḥḅọụṛṣ)"
+        },
+        "engine": {
+          "title": "Ẹṇg̣ịṇẹ",
+          "description": "Ṭṛạṇṣḷạṭịọṇ ẹṇg̣ịṇẹ: ạṇ ẠỊ ṃọḍẹḷ ọṛ ạ ṃạçḥịṇẹ-ṭṛạṇṣḷạṭịọṇ p̣ṛọṿịḍẹṛ",
+          "options": {
+            "llm": {
+              "label": "ẠỊ (ḶḶṂ)"
+            },
+            "mt": {
+              "label": "Ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ"
+            }
+          },
+          "enumDescriptions": {
+            "llm": "Translate with a large language model.",
+            "mt": "Translate with a plugin-provided machine-translation engine."
+          }
+        },
+        "instruction": {
+          "title": "Ịṇṣṭṛụçṭịọṇ",
+          "description": "Ẹx̣ṭṛạ g̣ụịḍạṇçẹ f̣ọṛ ṭḥẹ ṃọḍẹḷ ẉḥịḷẹ ṭṛạṇṣḷạṭịṇg̣ (ẹ.g̣. 'ịṇf̣ọṛṃạḷ ṛẹg̣ịṣṭẹṛ; ḳẹẹp̣ p̣ṛọḍụçṭ ṇạṃẹṣ ịṇ Ẹṇg̣ḷịṣḥ')"
+        },
+        "model": {
+          "title": "Ṃọḍẹḷ",
+          "description": "ẠỊ ṃọḍẹḷ ṇạṃẹ"
+        },
+        "provider": {
+          "title": "ẠỊ P̣ṛọṿịḍẹṛ",
+          "description": "ẠỊ p̣ṛọṿịḍẹṛ",
+          "options": {
+            "anthropic": {
+              "label": "Ạṇṭḥṛọp̣ịç"
+            },
+            "azureopenai": {
+              "label": "Ạẓụṛẹ Ọp̣ẹṇẠỊ"
+            },
+            "claude-code": {
+              "label": "Çḷạụḍẹ Çọḍẹ"
+            },
+            "demo": {
+              "label": "Ḍẹṃọ (ịḷḷụṣṭṛạṭịṿẹ)"
+            },
+            "gemini": {
+              "label": "Ģẹṃịṇị"
+            },
+            "ollama": {
+              "label": "Ọḷḷạṃạ"
+            },
+            "openai": {
+              "label": "Ọp̣ẹṇẠỊ"
+            },
+            "pseudo-ai": {
+              "label": "P̣ṣẹụḍọ ẠỊ (ṣịṃụḷạṭẹḍ)"
+            }
+          }
+        },
+        "reuse": {
+          "title": "Ṛẹụṣẹ P̣ṛịọṛ Ṭṛạṇṣḷạṭịọṇ",
+          "description": "Ọf̣f̣ẹṛ ạ ḅḷọçḳ'ṣ p̣ṛẹṿịọụṣḷỵ ạp̣p̣ṛọṿẹḍ ṭṛạṇṣḷạṭịọṇ ṭọ ṭḥẹ ṃọḍẹḷ ạṣ ṛẹf̣ẹṛẹṇçẹ",
+          "options": {
+            "none": {
+              "label": "ṇọṇẹ"
+            },
+            "prior": {
+              "label": "p̣ṛịọṛ"
+            }
+          }
+        },
+        "skip_matched": {
+          "title": "Ṣḳịp̣ Ṃạṭçḥẹḍ",
+          "description": "Ṣḳịp̣ ḅḷọçḳṣ ṭḥạṭ ạḷṛẹạḍỵ ḥạṿẹ ạ ṭạṛg̣ẹṭ ṭṛạṇṣḷạṭịọṇ"
+        }
+      },
+      "groups": {
+        "prompt": {
+          "label": "P̣ṛọṃp̣ṭ"
+        },
+        "provider": {
+          "label": "P̣ṛọṿịḍẹṛ"
+        }
+      }
+    },
+    "translate-after": {
+      "displayName": "Ṭṛạṇṣḷạṭẹ Ạf̣ṭẹṛ",
+      "category": "translation",
+      "properties": {
+        "level": {
+          "title": "Ṭṛạṇṣḷạṭẹ Ạf̣ṭẹṛ",
+          "description": "Ẉḥạṭ ạ ḅḷọçḳ'ṣ ṣọụṛçẹ ṃụṣṭ ṛẹạçḥ ḅẹf̣ọṛẹ ịṭṣ ṭṛạṇṣḷạṭịọṇṣ ạṛẹ p̣ṛọḍụçẹḍ: ẉṛịṭṭẹṇ (ịṭṣ çḥẹçḳṣ p̣ạṣṣ) ọṛ ẹṣṭạḅḷịṣḥẹḍ (ạ p̣ẹṛṣọṇ ṛẹṿịẹẉẹḍ ịṭ); ṇọṇẹ ḥọḷḍṣ ṇọṭḥịṇg̣",
+          "options": {
+            "established": {
+              "label": "ẹṣṭạḅḷịṣḥẹḍ"
+            },
+            "none": {
+              "label": "ṇọṇẹ"
+            },
+            "written": {
+              "label": "ẉṛịṭṭẹṇ"
+            }
+          }
+        }
+      }
+    },
+    "unredact": {
+      "displayName": "Ụṇṛẹḍạçṭ",
+      "description": "Ṛẹṣṭọṛẹ ọṛịg̣ịṇạḷ ṿạḷụẹṣ ịṇṭọ ṛẹḍạçṭẹḍ çọṇṭẹṇṭ ạf̣ṭẹṛ p̣ṛọçẹṣṣịṇg̣",
+      "category": "text-processing"
+    },
+    "voice-check": {
+      "displayName": "ẠỊ Ṿọịçẹ Çḥẹçḳ",
+      "description": "Çḥẹçḳ ṭẹx̣ṭ ạg̣ạịṇṣṭ ạ ṿọịçẹ p̣ṛọf̣ịḷẹ ụṣịṇg̣ ạṇ ḶḶṂ p̣ṛọṿịḍẹṛ",
+      "category": "quality",
+      "properties": {
+        "api_key": {
+          "title": "ẠP̣Ị Ḳẹỵ",
+          "description": "ẠP̣Ị ḳẹỵ f̣ọṛ ṭḥẹ ẠỊ p̣ṛọṿịḍẹṛ"
+        },
+        "model": {
+          "title": "Ṃọḍẹḷ",
+          "description": "ẠỊ ṃọḍẹḷ ṇạṃẹ"
+        },
+        "profile_id": {
+          "title": "P̣ṛọf̣ịḷẹ ỊḌ",
+          "description": "Ṿọịçẹ p̣ṛọf̣ịḷẹ ṭọ ṛẹṣọḷṿẹ f̣ṛọṃ ṭḥẹ ṣṭọṛẹ"
+        },
+        "provider": {
+          "title": "ẠỊ P̣ṛọṿịḍẹṛ",
+          "description": "ẠỊ p̣ṛọṿịḍẹṛ",
+          "options": {
+            "anthropic": {
+              "label": "Ạṇṭḥṛọp̣ịç"
+            },
+            "azureopenai": {
+              "label": "Ạẓụṛẹ Ọp̣ẹṇẠỊ"
+            },
+            "claude-code": {
+              "label": "Çḷạụḍẹ Çọḍẹ"
+            },
+            "demo": {
+              "label": "Ḍẹṃọ (ịḷḷụṣṭṛạṭịṿẹ)"
+            },
+            "gemini": {
+              "label": "Ģẹṃịṇị"
+            },
+            "ollama": {
+              "label": "Ọḷḷạṃạ"
+            },
+            "openai": {
+              "label": "Ọp̣ẹṇẠỊ"
+            },
+            "pseudo-ai": {
+              "label": "P̣ṣẹụḍọ ẠỊ (ṣịṃụḷạṭẹḍ)"
+            }
+          }
+        }
+      },
+      "groups": {
+        "provider": {
+          "label": "P̣ṛọṿịḍẹṛ"
+        }
+      }
+    },
+    "voice-infer": {
+      "displayName": "ẠỊ Ṿọịçẹ Ịṇf̣ẹṛẹṇçẹ",
+      "description": "Ịṇf̣ẹṛ ạ ḍṛạf̣ṭ ṿọịçẹ p̣ṛọf̣ịḷẹ f̣ṛọṃ ạ çọṇṭẹṇṭ çọṛp̣ụṣ ụṣịṇg̣ ạṇ ḶḶṂ p̣ṛọṿịḍẹṛ",
+      "category": "analysis",
+      "properties": {
+        "api_key": {
+          "title": "ẠP̣Ị Ḳẹỵ",
+          "description": "ẠP̣Ị ḳẹỵ f̣ọṛ ṭḥẹ ẠỊ p̣ṛọṿịḍẹṛ"
+        },
+        "domain": {
+          "title": "Ḍọṃạịṇ",
+          "description": "Ṣụḅj̣ẹçṭ ḍọṃạịṇ ḥịṇṭ f̣ọṛ ṭḥẹ ạṇạḷỵṣịṣ (ẹ.g̣. ṃẹḍịçạḷ ḷẹg̣ạḷ ṭẹçḥṇọḷọg̣ỵ)"
+        },
+        "max_examples": {
+          "title": "Ṃạx̣ Ẹx̣ạṃp̣ḷẹṣ",
+          "description": "Ṃạx̣ịṃụṃ ḅẹf̣ọṛẹ\/ạf̣ṭẹṛ ẹx̣ạṃp̣ḷẹṣ ṭọ ịṇf̣ẹṛ"
+        },
+        "model": {
+          "title": "Ṃọḍẹḷ",
+          "description": "ẠỊ ṃọḍẹḷ ṇạṃẹ"
+        },
+        "profile_name": {
+          "title": "P̣ṛọf̣ịḷẹ Ṇạṃẹ",
+          "description": "Ṇạṃẹ f̣ọṛ ṭḥẹ ịṇf̣ẹṛṛẹḍ ḍṛạf̣ṭ p̣ṛọf̣ịḷẹ"
+        },
+        "provider": {
+          "title": "ẠỊ P̣ṛọṿịḍẹṛ",
+          "description": "ẠỊ p̣ṛọṿịḍẹṛ",
+          "options": {
+            "anthropic": {
+              "label": "Ạṇṭḥṛọp̣ịç"
+            },
+            "azureopenai": {
+              "label": "Ạẓụṛẹ Ọp̣ẹṇẠỊ"
+            },
+            "claude-code": {
+              "label": "Çḷạụḍẹ Çọḍẹ"
+            },
+            "demo": {
+              "label": "Ḍẹṃọ (ịḷḷụṣṭṛạṭịṿẹ)"
+            },
+            "gemini": {
+              "label": "Ģẹṃịṇị"
+            },
+            "ollama": {
+              "label": "Ọḷḷạṃạ"
+            },
+            "openai": {
+              "label": "Ọp̣ẹṇẠỊ"
+            },
+            "pseudo-ai": {
+              "label": "P̣ṣẹụḍọ ẠỊ (ṣịṃụḷạṭẹḍ)"
+            }
+          }
+        }
+      },
+      "groups": {
+        "provider": {
+          "label": "P̣ṛọṿịḍẹṛ"
+        }
+      }
+    },
+    "voice-vocab-check": {
+      "displayName": "Ṿọịçẹ Ṿọçạḅụḷạṛỵ Çḥẹçḳ",
+      "category": "quality"
+    },
+    "whitespace-correct": {
+      "displayName": "Ẉḥịṭẹṣp̣ạçẹ Çọṛṛẹçṭ",
+      "category": "text-processing",
+      "properties": {
+        "correct_comma": {
+          "title": "Çọṃṃạ",
+          "description": "Çọṛṛẹçṭ ẉḥịṭẹṣp̣ạçẹ ạf̣ṭẹṛ çọṃṃạṣ"
+        },
+        "correct_exclamation": {
+          "title": "Ẹx̣çḷạṃạṭịọṇ P̣ọịṇṭ",
+          "description": "Çọṛṛẹçṭ ẉḥịṭẹṣp̣ạçẹ ạf̣ṭẹṛ ẹx̣çḷạṃạṭịọṇ ṃạṛḳṣ"
+        },
+        "correct_full_stop": {
+          "title": "F̣ụḷḷ Ṣṭọp̣",
+          "description": "Çọṛṛẹçṭ ẉḥịṭẹṣp̣ạçẹ ạf̣ṭẹṛ f̣ụḷḷ ṣṭọp̣ṣ (p̣ẹṛịọḍṣ)"
+        },
+        "correct_question": {
+          "title": "Q̣ụẹṣṭịọṇ Ṃạṛḳ",
+          "description": "Çọṛṛẹçṭ ẉḥịṭẹṣp̣ạçẹ ạf̣ṭẹṛ q̣ụẹṣṭịọṇ ṃạṛḳṣ"
+        },
+        "include_horizontal_ws": {
+          "title": "Ḥọṛịẓọṇṭạḷ Ṭạḅṣ",
+          "description": "Ịṇçḷụḍẹ ḥọṛịẓọṇṭạḷ ṭạḅ çḥạṛạçṭẹṛṣ ịṇ çọṛṛẹçṭịọṇṣ"
+        },
+        "include_vertical_ws": {
+          "title": "Ṿẹṛṭịçạḷ Ẉḥịṭẹ Ṣp̣ạçẹ",
+          "description": "Ịṇçḷụḍẹ ṿẹṛṭịçạḷ ẉḥịṭẹṣp̣ạçẹ (ḷịṇẹ f̣ẹẹḍṣ ạṇḍ çạṛṛịạg̣ẹ ṛẹṭụṛṇṣ) ịṇ çọṛṛẹçṭịọṇṣ"
+        },
+        "match_source_whitespace": {
+          "title": "Ṃạṭçḥ Ṣọụṛçẹ Ẉḥịṭẹṣp̣ạçẹ",
+          "description": "Çọp̣ỵ ṣọụṛçẹ ḷẹạḍịṇg̣\/ṭṛạịḷịṇg̣ ẉḥịṭẹṣp̣ạçẹ ṭọ ṭạṛg̣ẹṭ"
+        },
+        "normalize_spaces": {
+          "title": "Ṇọṛṃạḷịẓẹ Ṣp̣ạçẹṣ",
+          "description": "Çọḷḷạp̣ṣẹ ṃụḷṭịp̣ḷẹ ṣp̣ạçẹṣ ṭọ ạ ṣịṇg̣ḷẹ ṣp̣ạçẹ"
+        },
+        "remove_zero_width_chars": {
+          "title": "Ṛẹṃọṿẹ Ẓẹṛọ-Ẉịḍṭḥ Çḥạṛạçṭẹṛṣ",
+          "description": "Ṛẹṃọṿẹ ẓẹṛọ-ẉịḍṭḥ ṣp̣ạçẹṣ ạṇḍ j̣ọịṇẹṛṣ"
+        },
+        "target_locale": {
+          "title": "Ṭạṛg̣ẹṭ Ḷọçạḷẹ",
+          "description": "Ṭạṛg̣ẹṭ ḷọçạḷẹ f̣ọṛ p̣ṛọçẹṣṣịṇg̣"
+        },
+        "trim_leading": {
+          "title": "Ṭṛịṃ Ḷẹạḍịṇg̣ Ẉḥịṭẹṣp̣ạçẹ",
+          "description": "Ṛẹṃọṿẹ ḷẹạḍịṇg̣ ẉḥịṭẹṣp̣ạçẹ f̣ṛọṃ ṭạṛg̣ẹṭ ṭẹx̣ṭ"
+        },
+        "trim_trailing": {
+          "title": "Ṭṛịṃ Ṭṛạịḷịṇg̣ Ẉḥịṭẹṣp̣ạçẹ",
+          "description": "Ṛẹṃọṿẹ ṭṛạịḷịṇg̣ ẉḥịṭẹṣp̣ạçẹ f̣ṛọṃ ṭạṛg̣ẹṭ ṭẹx̣ṭ"
+        }
+      },
+      "groups": {
+        "punctuation": {
+          "label": "P̣ụṇçṭụạṭịọṇ"
+        },
+        "whitespace-types": {
+          "label": "Ẉḥịṭẹṣp̣ạçẹ-ṭỵp̣ẹṣ"
+        }
+      }
+    },
+    "xml-validation": {
+      "displayName": "X̣ṂḶ Ṿạḷịḍạṭịọṇ",
+      "category": "quality",
+      "properties": {
+        "check_source": {
+          "title": "Çḥẹçḳ Ṣọụṛçẹ",
+          "description": "Ṿạḷịḍạṭẹ ṣọụṛçẹ ṭẹx̣ṭ f̣ọṛ X̣ṂḶ ẉẹḷḷ-f̣ọṛṃẹḍṇẹṣṣ"
+        },
+        "check_target": {
+          "title": "Çḥẹçḳ Ṭạṛg̣ẹṭ",
+          "description": "Ṿạḷịḍạṭẹ ṭạṛg̣ẹṭ ṭẹx̣ṭ f̣ọṛ X̣ṂḶ ẉẹḷḷ-f̣ọṛṃẹḍṇẹṣṣ"
+        },
+        "locale": {
+          "title": "Ṭạṛg̣ẹṭ Ḷọçạḷẹ",
+          "description": "Ṭạṛg̣ẹṭ ḷọçạḷẹ f̣ọṛ ṿạḷịḍạṭịọṇ"
+        },
+        "wrap_root": {
+          "title": "Ẉṛạp̣ ịṇ Ṛọọṭ Ẹḷẹṃẹṇṭ",
+          "description": "Ẉṛạp̣ ṭẹx̣ṭ ịṇ ạ ṛọọṭ ẹḷẹṃẹṇṭ ḅẹf̣ọṛẹ ṿạḷịḍạṭịṇg̣"
+        }
+      }
+    }
+  },
+  "formats": {
+    "androidxml": {
+      "displayName": "Ạṇḍṛọịḍ Ṣṭṛịṇg̣ Ṛẹṣọụṛçẹṣ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ Ạṇḍṛọịḍ ṣṭṛịṇg̣-ṛẹṣọụṛçẹṣ (ṛẹṣ\/ṿạḷụẹṣ\/ṣṭṛịṇg̣ṣ.x̣ṃḷ) ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".xml"
+      ],
+      "properties": {
+        "extract_comments": {
+          "title": "Ẹx̣ṭṛạçṭ çọṃṃẹṇṭṣ ạṣ ṇọṭẹṣ",
+          "description": "Ṣụṛf̣ạçẹ ạṇ X̣ṂḶ çọṃṃẹṇṭ ịṃṃẹḍịạṭẹḷỵ p̣ṛẹçẹḍịṇg̣ ạṇ ẹṇṭṛỵ ạṣ ạ ṭṛạṇṣḷạṭọṛ ṇọṭẹ ọṇ ṭḥẹ ẹṃịṭṭẹḍ ḅḷọçḳ. Çọṃṃẹṇṭṣ ạḷẉạỵṣ ṛọụṇḍ-ṭṛịp̣ ṿẹṛḅạṭịṃ ṛẹg̣ạṛḍḷẹṣṣ ọf̣ ṭḥịṣ ṣẹṭṭịṇg̣."
+        },
+        "extract_non_translatable_content": {
+          "title": "Ṣụṛf̣ạçẹ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ṣụṛf̣ạçẹ <string>\/<string-array>\/<plurals> ẹṇṭṛịẹṣ ṃạṛḳẹḍ ṭṛạṇṣḷạṭạḅḷẹ=\"f̣ạḷṣẹ\" ạṣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ, ṣḳịp̣p̣ẹḍ ḅỵ ṂṬ). Ẉḥẹṇ ọf̣f̣, ṣụçḥ ẹṇṭṛịẹṣ ṣṭạỵ ịṇ ọp̣ạq̣ụẹ ṣḳẹḷẹṭọṇ ạṇḍ ṛọụṇḍ-ṭṛịp̣ ṿẹṛḅạṭịṃ. Ḅạṛẹ ṛẹṣọụṛçẹ ṛẹf̣ẹṛẹṇçẹṣ ạṛẹ ạḷẉạỵṣ ṣḳẹḷẹṭọṇ."
+        },
+        "skip_non_translatable": {
+          "title": "Ṣḳịp̣ ṭṛạṇṣḷạṭạḅḷẹ=\"f̣ạḷṣẹ\" ẹṇṭṛịẹṣ",
+          "description": "Ẹx̣çḷụḍẹ <string>\/<string-array>\/<plurals> ẹṇṭṛịẹṣ ṃạṛḳẹḍ ṭṛạṇṣḷạṭạḅḷẹ=\"f̣ạḷṣẹ\" f̣ṛọṃ ẹx̣ṭṛạçṭịọṇ. Ṣụçḥ ṛẹṣọụṛçẹṣ ạṛẹ ḍẹṿẹḷọp̣ẹṛ-ọẉṇẹḍ ạṇḍ ṛọụṇḍ-ṭṛịp̣ ṿẹṛḅạṭịṃ."
+        },
+        "skip_resource_references": {
+          "title": "Ṣḳịp̣ ṛẹṣọụṛçẹ ṛẹf̣ẹṛẹṇçẹṣ",
+          "description": "Ẹx̣çḷụḍẹ <string> ṿạḷụẹṣ ṭḥạṭ ạṛẹ ạ ḅạṛẹ ṛẹṣọụṛçẹ ṛẹf̣ẹṛẹṇçẹ (ẹ.g̣. @ṣṭṛịṇg̣\/f̣ọọ, ?ạṭṭṛ\/ḅạṛ). Ạ ṛẹf̣ẹṛẹṇçẹ ịṣ ạṇ ạḷịạṣ, ṇọṭ ṭṛạṇṣḷạṭạḅḷẹ ỤỊ ṭẹx̣ṭ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        }
+      }
+    },
+    "applestrings": {
+      "displayName": "Ạp̣p̣ḷẹ Ṣṭṛịṇg̣ṣ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ Ạp̣p̣ḷẹ Ṣṭṛịṇg̣ṣ (.ṣṭṛịṇg̣ṣ + .ṣṭṛịṇg̣ṣḍịçṭ) ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".strings",
+        ".stringsdict"
+      ],
+      "properties": {
+        "extract_comments": {
+          "title": "Ẹx̣ṭṛạçṭ çọṃṃẹṇṭṣ ạṣ ṇọṭẹṣ",
+          "description": "Ṣụṛf̣ạçẹ ạ \/* ... *\/ ọṛ \/\/ ... çọṃṃẹṇṭ p̣ṛẹçẹḍịṇg̣ ạ .ṣṭṛịṇg̣ṣ ẹṇṭṛỵ ạṣ ạ ṭṛạṇṣḷạṭọṛ ṇọṭẹ ọṇ ṭḥẹ ẹṃịṭṭẹḍ ḅḷọçḳ."
+        },
+        "protect_placeholders": {
+          "title": "P̣ṛọṭẹçṭ f̣ọṛṃạṭ p̣ḷạçẹḥọḷḍẹṛṣ",
+          "description": "Ḷịf̣ṭ p̣ṛịṇṭf̣-ṣṭỵḷẹ ṣp̣ẹçịf̣ịẹṛṣ (%@, %lld, %1$@) ạṇḍ .ṣṭṛịṇg̣ṣḍịçṭ %#@ṿạṛ@ ṭọḳẹṇṣ ịṇṭọ ịṇḷịṇẹ çọḍẹṣ ṣọ ṭḥẹỵ ạṛẹ ṇẹṿẹṛ ṭṛạṇṣḷạṭẹḍ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        }
+      }
+    },
+    "arb": {
+      "displayName": "F̣ḷụṭṭẹṛ ẠṚḄ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ F̣ḷụṭṭẹṛ Ạp̣p̣ḷịçạṭịọṇ Ṛẹṣọụṛçẹ Ḅụṇḍḷẹ (.ạṛḅ) ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".arb"
+      ],
+      "properties": {
+        "description_notes": {
+          "title": "Ṣụṛf̣ạçẹ ḍẹṣçṛịp̣ṭịọṇṣ ạṣ ṇọṭẹṣ",
+          "description": "Ṣụṛf̣ạçẹ ṭḥẹ ḥụṃạṇ-f̣ạçịṇg̣ çọṇṭẹx̣ṭ ịṇ ạ ṛẹṣọụṛçẹ'ṣ ṣịḅḷịṇg̣ \"@<id>\" ạṭṭṛịḅụṭẹṣ ọḅj̣ẹçṭ ạṣ ḍẹṿẹḷọp̣ẹṛ ṇọṭẹṣ: ṭḥẹ ṛẹṣọụṛçẹ \"ḍẹṣçṛịp̣ṭịọṇ\" p̣ḷụṣ ẹạçḥ p̣ḷạçẹḥọḷḍẹṛ'ṣ \"ẹx̣ạṃp̣ḷẹ\"\/\"ḍẹṣçṛịp̣ṭịọṇ\" ḥịṇṭ. Ṭḥẹ ạṭṭṛịḅụṭẹṣ ọḅj̣ẹçṭ ịṣ ạḷẉạỵṣ p̣ṛẹṣẹṛṿẹḍ ḅỵṭẹ-f̣ạịṭḥf̣ụḷḷỵ ọṇ ṛọụṇḍ-ṭṛịp̣ ṛẹg̣ạṛḍḷẹṣṣ ọf̣ ṭḥịṣ ṣẹṭṭịṇg̣."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        }
+      }
+    },
+    "archive": {
+      "displayName": "Ạṛçḥịṿẹ (ẒỊP̣\/ṬẠṚ)",
+      "family": "binary-readonly",
+      "extensions": [
+        ".zip",
+        ".tar",
+        ".tgz",
+        ".tar.gz"
+      ],
+      "mimeTypes": [
+        "application/zip",
+        "application/x-tar",
+        "application/gzip",
+        "application/x-gzip"
+      ]
+    },
+    "asciidoc": {
+      "displayName": "ẠṣçịịḌọç",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ ẠṣçịịḌọç (.ạḍọç) ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "rich-markup",
+      "extensions": [
+        ".adoc",
+        ".asciidoc",
+        ".adfm",
+        ".asc"
+      ],
+      "mimeTypes": [
+        "text/asciidoc"
+      ],
+      "properties": {
+        "extract_block_titles": {
+          "title": "Ẹx̣ṭṛạçṭ ḅḷọçḳ ṭịṭḷẹṣ",
+          "description": "Ẹṃịṭ ẠṣçịịḌọç ḅḷọçḳ ṭịṭḷẹṣ (`.Ṭịṭḷẹ`) ạṣ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ. Ẉḥẹṇ f̣ạḷṣẹ ṭḥẹỵ ạṛẹ p̣ṛẹṣẹṛṿẹḍ ṿẹṛḅạṭịṃ ạṣ ṣḳẹḷẹṭọṇ."
+        },
+        "extract_table_cells": {
+          "title": "Ẹx̣ṭṛạçṭ ṭạḅḷẹ çẹḷḷṣ",
+          "description": "Ẹṃịṭ `|===` ṭạḅḷẹ çẹḷḷṣ ạṣ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ g̣ṛọụp̣ẹḍ ịṇṭọ ṭạḅḷẹ \/ ṭạḅḷẹ-ṛọẉ g̣ṛọụp̣ṣ. Ẉḥẹṇ f̣ạḷṣẹ ṭḥẹ ṭạḅḷẹ ịṣ p̣ṛẹṣẹṛṿẹḍ ṿẹṛḅạṭịṃ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        }
+      }
+    },
+    "audio": {
+      "displayName": "Ạụḍịọ",
+      "family": "binary-readonly",
+      "extensions": [
+        ".wav",
+        ".mp3",
+        ".m4a",
+        ".aac",
+        ".flac",
+        ".ogg",
+        ".opus"
+      ],
+      "mimeTypes": [
+        "audio/wav",
+        "audio/mpeg",
+        "audio/mp4",
+        "audio/flac",
+        "audio/ogg"
+      ]
+    },
+    "csv": {
+      "displayName": "ÇṢṾ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ÇṢṾ\/ṬṢṾ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "data-config",
+      "extensions": [
+        ".csv"
+      ],
+      "mimeTypes": [
+        "text/csv"
+      ],
+      "properties": {
+        "code_finder_rules": {
+          "title": "Çọḍẹ F̣ịṇḍẹṛ Ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "column_names_row": {
+          "title": "Çọḷụṃṇ Ṇạṃẹṣ Ṛọẉ",
+          "description": "1-ḅạṣẹḍ ṛọẉ ṇụṃḅẹṛ çọṇṭạịṇịṇg̣ çọḷụṃṇ ṇạṃẹṣ. 0 ṃẹạṇṣ ạụṭọ-ḍẹṭẹçṭ."
+        },
+        "columns": {
+          "title": "Çọḷụṃṇ Ṛọḷẹṣ",
+          "description": "Çọḷụṃṇ-ṛọḷẹ ṃạp̣p̣ịṇg̣ f̣ọṛ ḅịḷịṇg̣ụạḷ ṭṛạṇṣḷạṭịọṇ ṭạḅḷẹṣ: ạṇ ọḅj̣ẹçṭ ẉịṭḥ 0-ḅạṣẹḍ çọḷụṃṇ ịṇḍịçẹṣ f̣ọṛ ḳẹỵ, ṣọụṛçẹ ạṇḍ ṭạṛg̣ẹṭ (ẹ.g̣. {key: 0, source: 1, target: 2}). Ọṇ ṃẹṛg̣ẹ ọṇḷỵ ṭḥẹ ṭạṛg̣ẹṭ çọḷụṃṇ ịṣ ṛẹẉṛịṭṭẹṇ."
+        },
+        "comment_columns": {
+          "title": "Çọṃṃẹṇṭ Çọḷụṃṇṣ",
+          "description": "Çọḷụṃṇ ịṇḍịçẹṣ (0-ḅạṣẹḍ) ṭḥạṭ çọṇṭạịṇ çọṃṃẹṇṭṣ ọṛ ṇọṭẹṣ"
+        },
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹx̣ṭụạḷ çọṇṭẹṇṭ ṣụçḥ ạṣ p̣ṛẹạṃḅḷẹ ṛọẉṣ ạṇḍ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọḷụṃṇ çẹḷḷṣ ịṣ ṣụṛf̣ạçẹḍ ạṣ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ) ịṇṣṭẹạḍ ọf̣ ọp̣ạq̣ụẹ ḍạṭạ. Ḍịṣạḅḷẹ ṭọ ḳẹẹp̣ ịṭ ạṣ p̣ḷạịṇ ḍạṭạ p̣ạṛṭṣ."
+        },
+        "has_header": {
+          "title": "Ḥạṣ Ḥẹạḍẹṛ Ṛọẉ",
+          "description": "Ịf̣ ṭṛụẹ, ṭḥẹ f̣ịṛṣṭ ṛọẉ ịṣ ṭṛẹạṭẹḍ ạṣ ḥẹạḍẹṛṣ (ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ)"
+        },
+        "key_columns": {
+          "title": "Ḳẹỵ Çọḷụṃṇṣ",
+          "description": "Çọḷụṃṇ ịṇḍịçẹṣ (0-ḅạṣẹḍ) ṭḥạṭ p̣ṛọṿịḍẹ ṭḥẹ ḅḷọçḳ ỊḌ (ṣọụṛçẹ ỊḌ \/ ṛẹçọṛḍ ỊḌ)"
+        },
+        "separator": {
+          "title": "F̣ịẹḷḍ Ḍẹḷịṃịṭẹṛ",
+          "description": "F̣ịẹḷḍ ḍẹḷịṃịṭẹṛ çḥạṛạçṭẹṛ (çọṃṃạ f̣ọṛ ÇṢṾ, ṭạḅ f̣ọṛ ṬṢṾ)"
+        },
+        "text_qualifier": {
+          "title": "Ṭẹx̣ṭ Q̣ụạḷịf̣ịẹṛ",
+          "description": "Çḥạṛạçṭẹṛ ụṣẹḍ ṭọ q̣ụọṭẹ f̣ịẹḷḍ ṿạḷụẹṣ çọṇṭạịṇịṇg̣ ḍẹḷịṃịṭẹṛṣ ọṛ ṇẹẉḷịṇẹṣ"
+        },
+        "translatable_columns": {
+          "title": "Ṭṛạṇṣḷạṭạḅḷẹ Çọḷụṃṇṣ",
+          "description": "Çọḷụṃṇ ịṇḍịçẹṣ (0-ḅạṣẹḍ) ṭọ ẹx̣ṭṛạçṭ ạṣ ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ. Ịf̣ ẹṃp̣ṭỵ, ạḷḷ çọḷụṃṇṣ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ."
+        },
+        "trim_values": {
+          "title": "Ṭṛịṃ Ṿạḷụẹṣ",
+          "description": "Ịf̣ ṭṛụẹ, ḷẹạḍịṇg̣ ạṇḍ ṭṛạịḷịṇg̣ ẉḥịṭẹṣp̣ạçẹ ịṣ ṛẹṃọṿẹḍ f̣ṛọṃ çẹḷḷ ṿạḷụẹṣ"
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ Ịṇḷịṇẹ Çọḍẹ Ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ ẉịṭḥịṇ çẹḷḷ ṿạḷụẹṣ"
+        },
+        "values_start_row": {
+          "title": "Ṿạḷụẹṣ Ṣṭạṛṭ Ṛọẉ",
+          "description": "1-ḅạṣẹḍ ṛọẉ ṇụṃḅẹṛ ẉḥẹṛẹ ḍạṭạ ṿạḷụẹṣ ḅẹg̣ịṇ. 0 ṃẹạṇṣ ạụṭọ-ḍẹṭẹçṭ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "format": {
+          "label": "ÇṢṾ F̣ọṛṃạṭ Ṣẹṭṭịṇg̣ṣ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        }
+      }
+    },
+    "designtokens": {
+      "displayName": "Ḍẹṣịg̣ṇ Ṭọḳẹṇṣ (ḌṬÇĢ)",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ Ẉ3Ç Ḍẹṣịg̣ṇ Ṭọḳẹṇṣ Çọṃṃụṇịṭỵ Ģṛọụp̣ (ḌṬÇĢ) ṭọḳẹṇ f̣ọṛṃạṭ. Ọṇḷỵ $ḍẹṣçṛịp̣ṭịọṇ ḍọçụṃẹṇṭạṭịọṇ ịṣ ṭṛạṇṣḷạṭạḅḷẹ; ṭọḳẹṇ ṿạḷụẹṣ ạṇḍ ṣṭṛụçṭụṛẹ p̣ạṣṣ ṭḥṛọụg̣ḥ ụṇṭọụçḥẹḍ.",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".tokens"
+      ],
+      "properties": {
+        "extract_descriptions": {
+          "title": "Ẹx̣ṭṛạçṭ $ḍẹṣçṛịp̣ṭịọṇ ḍọçụṃẹṇṭạṭịọṇ",
+          "description": "Ẹx̣ṭṛạçṭ $ḍẹṣçṛịp̣ṭịọṇ ṿạḷụẹṣ (ḥụṃạṇ-ṛẹạḍạḅḷẹ ṭọḳẹṇ ạṇḍ g̣ṛọụp̣ ḍọçụṃẹṇṭạṭịọṇ) ạṣ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ. Ṭḥịṣ ịṣ ṭḥẹ ọṇḷỵ ṇạṭụṛạḷ-ḷạṇg̣ụạg̣ẹ f̣ịẹḷḍ ịṇ ḌṬÇĢ; $ṿạḷụẹ ịṣ ạḷẉạỵṣ ạ ṭỵp̣ẹḍ ḍẹṣịg̣ṇ ṿạḷụẹ (çọḷọụṛ, ḍịṃẹṇṣịọṇ, f̣ọṇṭ ṇạṃẹ, …) ạṇḍ ịṣ ṇẹṿẹṛ ẹx̣ṭṛạçṭẹḍ. Ḍịṣạḅḷẹ ṭọ ṛẹạḍ ṭḥẹ f̣ịḷẹ ạṣ f̣ụḷḷỵ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ ṣṭṛụçṭụṛẹ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        }
+      }
+    },
+    "doclang": {
+      "displayName": "ḌọçḶạṇg̣",
+      "family": "rich-markup",
+      "extensions": [
+        ".dclg.xml",
+        ".xml"
+      ],
+      "mimeTypes": [
+        "application/doclang+xml"
+      ]
+    },
+    "docling": {
+      "displayName": "Ḍọçḷịṇg̣Ḍọçụṃẹṇṭ J̣ṢỌṆ",
+      "family": "rich-markup",
+      "extensions": [
+        ".json"
+      ],
+      "mimeTypes": [
+        "application/json"
+      ]
+    },
+    "eml": {
+      "displayName": "Ẹṃạịḷ ṃẹṣṣạg̣ẹ (ẸṂḶ)",
+      "description": "Ẹx̣ṭṛạçṭ ṭḥẹ ṣụḅj̣ẹçṭ ạṇḍ p̣ḷạịṇ-ṭẹx̣ṭ ṂỊṂẸ ḅọḍịẹṣ f̣ṛọṃ ạṇ ẹṃạịḷ ṃẹṣṣạg̣ẹ.",
+      "family": "plain-text",
+      "extensions": [
+        ".eml"
+      ],
+      "mimeTypes": [
+        "message/rfc822"
+      ]
+    },
+    "epub": {
+      "displayName": "ẸP̣ỤḄ Ẹ-Ḅọọḳ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ẸP̣ỤḄ ẹ-ḅọọḳ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "rich-markup",
+      "extensions": [
+        ".epub"
+      ],
+      "mimeTypes": [
+        "application/epub+zip"
+      ],
+      "properties": {
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹx̣ṭụạḷ çọṇṭẹṇṭ ṣụçḥ ạṣ ṿẹṛḅạṭịṃ çọḍẹ ḷịṣṭịṇg̣ṣ (<pre>\/<code>\/<kbd>\/<samp>) ịṇ ṭḥẹ ḍịṛẹçṭ-X̣ḤṬṂḶ f̣ạḷḷḅạçḳ ẹx̣ṭṛạçṭọṛ ịṣ ṣụṛf̣ạçẹḍ ạṣ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ) ịṇṣṭẹạḍ ọf̣ ḅẹịṇg̣ ḥịḍḍẹṇ ịṇ ṣḳẹḷẹṭọṇ. Ḍịṣạḅḷẹ ṭọ ḳẹẹp̣ ịṭ ịṇ ṣḳẹḷẹṭọṇ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Çọṇṭẹṇṭ Ẹx̣ṭṛạçṭịọṇ"
+        }
+      }
+    },
+    "exec": {
+      "displayName": "Ẹx̣ẹç (ṣụḅp̣ṛọçẹṣṣ ẹx̣ṭṛạçṭọṛ)",
+      "family": "plain-text"
+    },
+    "html": {
+      "displayName": "ḤṬṂḶ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ ḤṬṂḶ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "rich-markup",
+      "extensions": [
+        ".html",
+        ".htm",
+        ".xhtml"
+      ],
+      "mimeTypes": [
+        "text/html",
+        "application/xhtml+xml"
+      ],
+      "properties": {
+        "attributes": {
+          "title": "Ạṭṭṛịḅụṭẹ Ṛụḷẹṣ",
+          "description": "Ģḷọḅạḷ ạṭṭṛịḅụṭẹ ẹx̣ṭṛạçṭịọṇ ṛụḷẹṣ -- ṃạp̣ṣ ạṭṭṛịḅụṭẹ ṇạṃẹṣ ṭọ ṭḥẹịṛ ṛụḷẹ çọṇf̣ịg̣ụṛạṭịọṇ (ṛụḷẹ_ṭỵp̣ẹṣ, ạḷḷ_ẹḷẹṃẹṇṭṣ_ẹx̣çẹp̣ṭ, ọṇḷỵ_ṭḥẹṣẹ_ẹḷẹṃẹṇṭṣ, çọṇḍịṭịọṇṣ)"
+        },
+        "code_finder_rules": {
+          "title": "Çọḍẹ f̣ịṇḍẹṛ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "elements": {
+          "title": "Ẹḷẹṃẹṇṭ Ṛụḷẹṣ",
+          "description": "Ẹḷẹṃẹṇṭ ẹx̣ṭṛạçṭịọṇ ṛụḷẹṣ -- ṃạp̣ṣ ẹḷẹṃẹṇṭ ṇạṃẹṣ ṭọ ṭḥẹịṛ ṛụḷẹ çọṇf̣ịg̣ụṛạṭịọṇ (ṛụḷẹ_ṭỵp̣ẹṣ, çọṇḍịṭịọṇṣ, ịḍ_ạṭṭṛịḅụṭẹṣ, ṭṛạṇṣḷạṭạḅḷẹ_ạṭṭṛịḅụṭẹṣ)"
+        },
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ṛẹṇḍẹṛạḅḷẹ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹx̣ṭụạḷ çọṇṭẹṇṭ -- ṭḥẹ <noscript> f̣ạḷḷḅạçḳ ṣụḅṭṛẹẹ ạṇḍ J̣ṢỌṆ ḍạṭạ ịṣḷạṇḍṣ (<script type=\"application\/ld+json\"|\"application\/json\">) -- ịṣ ṣụṛf̣ạçẹḍ ạṣ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ) ịṇṣṭẹạḍ ọf̣ ḅẹịṇg̣ ḥịḍḍẹṇ ịṇ ṣḳẹḷẹṭọṇ. Ģẹṇẹṛịç ẹx̣ẹçụṭạḅḷẹ <script> ạṇḍ <style> ạḷẉạỵṣ ṣṭạỵ ọp̣ạq̣ụẹ."
+        },
+        "parser": {
+          "title": "P̣ạṛṣẹṛ ḅẹḥạṿịọṛ",
+          "description": "Ṣẹṭṭịṇg̣ṣ ṭḥạṭ çọṇṭṛọḷ ḥọẉ ṭḥẹ ḤṬṂḶ p̣ạṛṣẹṛ ṛẹạḍṣ ịṇp̣ụṭ",
+          "properties": {
+            "preserve_whitespace": {
+              "title": "P̣ṛẹṣẹṛṿẹ ẉḥịṭẹṣp̣ạçẹ",
+              "description": "P̣ṛẹṣẹṛṿẹ ọṛịg̣ịṇạḷ ẉḥịṭẹṣp̣ạçẹ ịṇ ẹx̣ṭṛạçṭẹḍ ṭẹx̣ṭ ịṇṣṭẹạḍ ọf̣ çọḷḷạp̣ṣịṇg̣ ịṭ"
+            }
+          }
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ḍẹṭẹçṭịọṇ ọf̣ ịṇḷịṇẹ çọḍẹṣ (p̣ḷạçẹḥọḷḍẹṛṣ, ṿạṛịạḅḷẹṣ, ṭạg̣ṣ) ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ Ṛụḷẹṣ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "parser": {
+          "label": "P̣ạṛṣẹṛ Ṣẹṭṭịṇg̣ṣ"
+        }
+      }
+    },
+    "i18next": {
+      "displayName": "ị18ṇẹx̣ṭ J̣ṢỌṆ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ị18ṇẹx̣ṭ \/ ṛẹạçṭ-ị18ṇẹx̣ṭ J̣ṢỌṆ ṛẹṣọụṛçẹ f̣ọṛṃạṭ",
+      "family": "catalog-keyvalue",
+      "properties": {
+        "legacy_plural_forms": {
+          "title": "Ṛẹçọg̣ṇịṣẹ ḷẹg̣ạçỵ p̣ḷụṛạḷ f̣ọṛṃṣ",
+          "description": "Ṛẹçọg̣ṇịṣẹ ṭḥẹ ḷẹg̣ạçỵ ṿ1–ṿ3 p̣ḷụṛạḷ ṣịḅḷịṇg̣ ḳẹỵṣ (ḳẹỵ_p̣ḷụṛạḷ ạṇḍ ṭḥẹ ṇụṃẹṛịç ḳẹỵ_0 \/ ḳẹỵ_1 \/ ḳẹỵ_2 … f̣ọṛṃṣ) ịṇ ạḍḍịṭịọṇ ṭọ ṭḥẹ ṿ4 ÇḶḌṚ ṣụf̣f̣ịx̣ẹṣ (_ẓẹṛọ \/ _ọṇẹ \/ _ṭẉọ \/ _f̣ẹẉ \/ _ṃạṇỵ \/ _ọṭḥẹṛ)."
+        },
+        "protect_interpolation": {
+          "title": "P̣ṛọṭẹçṭ ịṇṭẹṛp̣ọḷạṭịọṇ ạṇḍ ṇẹṣṭịṇg̣",
+          "description": "Ḍẹṭẹçṭ ị18ṇẹx̣ṭ ịṇṭẹṛp̣ọḷạṭịọṇ ({{var}}, {{var, format}}) ạṇḍ ṇẹṣṭịṇg̣ ($ṭ(ḳẹỵ)) ạṇḍ p̣ṛọṭẹçṭ ṭḥẹṃ ạṣ ịṇḷịṇẹ çọḍẹṣ ṣọ ṭḥẹỵ ạṛẹ ṇẹṿẹṛ ṭṛạṇṣḷạṭẹḍ."
+        },
+        "subfilter_html_values": {
+          "title": "Ṣụḅf̣ịḷṭẹṛ ḤṬṂḶ ṿạḷụẹṣ (_ḥṭṃḷ ḳẹỵṣ)",
+          "description": "Ḥạṇḍ ṿạḷụẹṣ ẉḥọṣẹ ḳẹỵ ẹṇḍṣ ịṇ \"_ḥṭṃḷ\" (ṭḥẹ ị18ṇẹx̣ṭ çọṇṿẹṇṭịọṇ f̣ọṛ ṃạṛḳụp̣) ṭọ ṭḥẹ ḤṬṂḶ ṣụḅf̣ịḷṭẹṛ ṣọ ṭạg̣ṣ ạṛẹ p̣ṛọṭẹçṭẹḍ ạṇḍ ṭẹx̣ṭ ṛẹṃạịṇṣ ṭṛạṇṣḷạṭạḅḷẹ. Ọf̣f̣ ḅỵ ḍẹf̣ạụḷṭ: ṭḥẹ ḤṬṂḶ ṣụḅf̣ịḷṭẹṛ ịṣ ṇọṭ ḅỵṭẹ-f̣ạịṭḥf̣ụḷ f̣ọṛ ḅạṛẹ ṃạṛḳụp̣ f̣ṛạg̣ṃẹṇṭṣ."
+        }
+      },
+      "groups": {
+        "i18next": {
+          "label": "ị18ṇẹx̣ṭ"
+        }
+      }
+    },
+    "image": {
+      "displayName": "Ịṃạg̣ẹ",
+      "family": "binary-readonly",
+      "extensions": [
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".bmp",
+        ".tif",
+        ".tiff",
+        ".webp",
+        ".heic",
+        ".heif",
+        ".avif"
+      ],
+      "mimeTypes": [
+        "image/png",
+        "image/jpeg",
+        "image/gif",
+        "image/bmp",
+        "image/tiff",
+        "image/webp",
+        "image/heic",
+        "image/heif",
+        "image/avif"
+      ]
+    },
+    "json": {
+      "displayName": "J̣ṢỌṆ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ J̣ṢỌṆ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".json"
+      ],
+      "mimeTypes": [
+        "application/json"
+      ],
+      "properties": {
+        "code_finder_rules": {
+          "title": "Çọḍẹ F̣ịṇḍẹṛ Ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ."
+        },
+        "escape_forward_slashes": {
+          "title": "Ẹṣçạp̣ẹ f̣ọṛẉạṛḍ ṣḷạṣḥẹṣ",
+          "description": "Ẹṣçạp̣ẹ f̣ọṛẉạṛḍ ṣḷạṣḥẹṣ (\\\/) ịṇ ṭṛạṇṣḷạṭẹḍ ṿạḷụẹṣ, ạṇḍ ịṇ ẹḍịṭẹḍ ṿạḷụẹṣ ọf̣ ạ ḍọçụṃẹṇṭ ṭḥạṭ ṣp̣ẹḷḷṣ ṇọ ṣḷạṣḥ."
+        },
+        "exceptions": {
+          "title": "Ḳẹỵ ẹx̣çẹp̣ṭịọṇ p̣ạṭṭẹṛṇ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇ f̣ọṛ ḳẹỵ ṇạṃẹṣ. Ẉḥẹṇ ẹx̣ṭṛạçṭ_ạḷḷ_p̣ạịṛṣ ịṣ ṭṛụẹ, ṃạṭçḥịṇg̣ ḳẹỵṣ ạṛẹ ẹx̣çḷụḍẹḍ. Ẉḥẹṇ f̣ạḷṣẹ, ṃạṭçḥịṇg̣ ḳẹỵṣ ạṛẹ ịṇçḷụḍẹḍ."
+        },
+        "extract_all_pairs": {
+          "title": "Ẹx̣ṭṛạçṭ ạḷḷ ḳẹỵ\/ṣṭṛịṇg̣ p̣ạịṛṣ",
+          "description": "Ẹx̣ṭṛạçṭ ạḷḷ ḳẹỵ-ṿạḷụẹ p̣ạịṛṣ f̣ọṛ ṭṛạṇṣḷạṭịọṇ. Ẉḥẹṇ f̣ạḷṣẹ, ụṣẹ ẹx̣ṭṛạçṭịọṇ_ṛụḷẹṣ ṭọ ṣp̣ẹçịf̣ỵ ẉḥịçḥ p̣ạṭḥṣ ṭọ ẹx̣ṭṛạçṭ."
+        },
+        "extract_isolated_strings": {
+          "title": "Ẹx̣ṭṛạçṭ ṣṭṛịṇg̣ṣ ẉịṭḥọụṭ ạṣṣọçịạṭẹḍ ḳẹỵ",
+          "description": "Ẹx̣ṭṛạçṭ ṣṭṛịṇg̣ ṿạḷụẹṣ ịṇ ạṛṛạỵṣ (ẉịṭḥọụṭ ḳẹỵṣ) ạṣ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ."
+        },
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ ṣṭṛịṇg̣ çọṇṭẹṇṭ (ịṣọḷạṭẹḍ ạṛṛạỵ ṣṭṛịṇg̣ṣ ạṇḍ ṿạḷụẹṣ ẹx̣çḷụḍẹḍ ḅỵ ṭḥẹ ẹx̣ṭṛạçṭịọṇ ṛụḷẹṣ) ịṣ ṣụṛf̣ạçẹḍ ạṣ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ) ịṇṣṭẹạḍ ọf̣ ḅẹịṇg̣ ḥịḍḍẹṇ ịṇ ṣḳẹḷẹṭọṇ. Ḍịṣạḅḷẹ ṭọ ḳẹẹp̣ ịṭ ịṇ ṣḳẹḷẹṭọṇ."
+        },
+        "extraction_rules": {
+          "title": "Ẹx̣ṭṛạçṭịọṇ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇ f̣ọṛ J̣ṢỌṆ p̣ạṭḥṣ ṭọ ẹx̣ṭṛạçṭ. Ọṿẹṛṛịḍẹṣ ẹx̣ṭṛạçṭ_ạḷḷ_p̣ạịṛṣ ẉḥẹṇ ṣp̣ẹçịf̣ịẹḍ."
+        },
+        "generic_meta_rules": {
+          "title": "Ģẹṇẹṛịç ṃẹṭạḍạṭạ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ f̣ọṛ ḳẹỵṣ ẉḥọṣẹ ṿạḷụẹṣ ḅẹçọṃẹ g̣ẹṇẹṛịç ṃẹṭạḍạṭạ."
+        },
+        "id_rules": {
+          "title": "ỊḌ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ f̣ọṛ ḳẹỵṣ ẉḥọṣẹ ṿạḷụẹṣ ḅẹçọṃẹ Ḅḷọçḳ ỊḌṣ (ọṿẹṛṛịḍẹṣ ụṣẹ_ḳẹỵ_ạṣ_ṇạṃẹ)."
+        },
+        "maxwidth_rules": {
+          "title": "Ṃạx̣ẉịḍṭḥ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ f̣ọṛ ḳẹỵṣ ẉḥọṣẹ ṿạḷụẹṣ ṣẹṭ ṃạx̣ ẉịḍṭḥ çọṇṣṭṛạịṇṭṣ."
+        },
+        "maxwidth_size_unit": {
+          "title": "Ṃạx̣ẉịḍṭḥ ṣịẓẹ ụṇịṭ",
+          "description": "Ṣịẓẹ ụṇịṭ f̣ọṛ ṃạx̣ẉịḍṭḥ.",
+          "options": {
+            "char": {
+              "label": "Çḥạṛạçṭẹṛ"
+            },
+            "pixel": {
+              "label": "P̣ịx̣ẹḷ"
+            }
+          }
+        },
+        "note_rules": {
+          "title": "Ṇọṭẹ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ f̣ọṛ ḳẹỵṣ ẉḥọṣẹ ṿạḷụẹṣ ḅẹçọṃẹ ṭṛạṇṣḷạṭọṛ ṇọṭẹṣ."
+        },
+        "subfilter": {
+          "title": "Ṣụḅf̣ịḷṭẹṛ f̣ọṛṃạṭ",
+          "description": "Ģḷọḅạḷ ṣụḅf̣ịḷṭẹṛ f̣ọṛṃạṭ ṇạṃẹ (ẹ.g̣., 'ḥṭṃḷ') ạp̣p̣ḷịẹḍ ṭọ ạḷḷ ọṛ ṃạṭçḥịṇg̣ ẹx̣ṭṛạçṭẹḍ ṣṭṛịṇg̣ṣ."
+        },
+        "subfilter_rules": {
+          "title": "Ṣụḅ-f̣ịḷṭẹṛ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ ṃạṭçḥịṇg̣ ḳẹỵṣ f̣ọṛ ẉḥịçḥ ṿạḷụẹṣ ṣḥọụḷḍ ḅẹ p̣ṛọçẹṣṣẹḍ ẉịṭḥ ṭḥẹ ṣụḅ-f̣ịḷṭẹṛ."
+        },
+        "subfilters": {
+          "title": "Ṣụḅf̣ịḷṭẹṛ ṃạp̣p̣ịṇg̣ṣ",
+          "description": "Ạṛṛạỵ ọf̣ {pattern, format} ṃạp̣p̣ịṇg̣ṣ f̣ọṛ ẹṃḅẹḍḍẹḍ çọṇṭẹṇṭ ịṇ ṣp̣ẹçịf̣ịç ḳẹỵṣ."
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ Ịṇḷịṇẹ Çọḍẹ Ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ p̣ạṭṭẹṛṇ-ḅạṣẹḍ ḍẹṭẹçṭịọṇ ọf̣ ịṇḷịṇẹ çọḍẹṣ (p̣ḷạçẹḥọḷḍẹṛṣ, ṭạg̣ṣ, ẹṭç.)."
+        },
+        "use_full_key_path": {
+          "title": "Ụṣẹ ṭḥẹ f̣ụḷḷ ḳẹỵ p̣ạṭḥ",
+          "description": "Ụṣẹ f̣ụḷḷ p̣ạṭḥ (\/ḳẹỵ1\/ḳẹỵ2) ịṇṣṭẹạḍ ọf̣ ịṃṃẹḍịạṭẹ ḳẹỵ ạṣ ṇạṃẹ."
+        },
+        "use_id_stack": {
+          "title": "Ụṣẹ ṭḥẹ f̣ụḷḷ p̣ạṭḥ ọf̣ ỊḌṣ f̣ọṛ ṛẹṣṇạṃẹ",
+          "description": "Ḅụịḷḍ Ṭẹx̣ṭỤṇịṭ ỊḌṣ f̣ṛọṃ ṇẹṣṭẹḍ ḳẹỵ ṣṭạçḳ."
+        },
+        "use_key_as_name": {
+          "title": "Ụṣẹ ṭḥẹ ḳẹỵ ạṣ ṭḥẹ ṛẹṣṇạṃẹ",
+          "description": "Ụṣẹ J̣ṢỌṆ ḳẹỵ ạṣ ṭḥẹ Ḅḷọçḳ (Ṭẹx̣ṭỤṇịṭ) ṇạṃẹ f̣ọṛ ṛẹf̣ẹṛẹṇçẹ."
+        },
+        "use_leading_slash_on_key_path": {
+          "title": "Ịṇçḷụḍẹ ḷẹạḍịṇg̣ \"\/\" ọṇ ḳẹỵ p̣ạṭḥ",
+          "description": "Ịṇçḷụḍẹ ḷẹạḍịṇg̣ ṣḷạṣḥ ịṇ ḳẹỵ p̣ạṭḥ ṇạṃẹṣ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "metadata": {
+          "label": "Ṃẹṭạḍạṭạ"
+        },
+        "naming": {
+          "label": "Ḅḷọçḳ Ṇạṃịṇg̣"
+        },
+        "output": {
+          "label": "Ọụṭp̣ụṭ"
+        },
+        "subfilters": {
+          "label": "Ṣụḅf̣ịḷṭẹṛṣ"
+        }
+      }
+    },
+    "kbf": {
+      "displayName": "Kapi Ḅụṇḍḷẹ F̣ọṛṃạṭ (KBF)",
+      "family": "rich-markup",
+      "extensions": [
+        ".kbf.json",
+        ".klf"
+      ],
+      "mimeTypes": [
+        "application/vnd.neokapi.kbf+json"
+      ]
+    },
+    "markdown": {
+      "displayName": "Ṃạṛḳḍọẉṇ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ Ṃạṛḳḍọẉṇ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "rich-markup",
+      "extensions": [
+        ".md",
+        ".markdown"
+      ],
+      "mimeTypes": [
+        "text/markdown",
+        "text/x-markdown"
+      ],
+      "properties": {
+        "code_finder_rules": {
+          "title": "Çọḍẹ F̣ịṇḍẹṛ Ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹx̣ṭụạḷ çọṇṭẹṇṭ ṣụçḥ ạṣ çọḍẹ ḅḷọçḳṣ ịṣ ṣụṛf̣ạçẹḍ ạṣ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ) ịṇṣṭẹạḍ ọf̣ ḅẹịṇg̣ ḥịḍḍẹṇ ịṇ ṣḳẹḷẹṭọṇ. Ḍịṣạḅḷẹ ṭọ ḳẹẹp̣ ịṭ ịṇ ṣḳẹḷẹṭọṇ."
+        },
+        "front_matter_keys": {
+          "title": "F̣ṛọṇṭ Ṃạṭṭẹṛ Ḳẹỵṣ",
+          "description": "F̣ṛọṇṭ ṃạṭṭẹṛ ḳẹỵṣ ṭọ ẹx̣ṭṛạçṭ ẉḥẹṇ ṭṛạṇṣḷạṭẹ_f̣ṛọṇṭ_ṃạṭṭẹṛ ịṣ ọṇ (ẹṃp̣ṭỵ = ẹṿẹṛỵ ṣçạḷạṛ ṿạḷụẹ). Ṣẹṭ ṭḥẹ p̣ṛọṣẹ-ḅẹạṛịṇg̣ ḳẹỵṣ, ẹ.g̣. ṭịṭḷẹ ạṇḍ ḍẹṣçṛịp̣ṭịọṇ."
+        },
+        "subfilter": {
+          "title": "ḤṬṂḶ Ṣụḅf̣ịḷṭẹṛ",
+          "description": "Ṣụḅf̣ịḷṭẹṛ f̣ọṛṃạṭ ṭọ ạp̣p̣ḷỵ ṭọ ḤṬṂḶ çọṇṭẹṇṭ ẉịṭḥịṇ Ṃạṛḳḍọẉṇ (ẹ.g̣., 'ḥṭṃḷ')"
+        },
+        "translate_block_quotes": {
+          "title": "Ṭṛạṇṣḷạṭẹ Ḅḷọçḳ Q̣ụọṭẹṣ",
+          "description": "Ịf̣ ṭṛụẹ, ḅḷọçḳq̣ụọṭẹ çọṇṭẹṇṭ ịṣ ṭṛạṇṣḷạṭạḅḷẹ."
+        },
+        "translate_code_blocks": {
+          "title": "Ṭṛạṇṣḷạṭẹ Çọḍẹ Ḅḷọçḳṣ",
+          "description": "Ịf̣ ṭṛụẹ, f̣ẹṇçẹḍ ạṇḍ ịṇḍẹṇṭẹḍ çọḍẹ ḅḷọçḳṣ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ. Ịf̣ f̣ạḷṣẹ, ẹṃịṭṭẹḍ ạṣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ ḍạṭạ."
+        },
+        "translate_front_matter": {
+          "title": "Ṭṛạṇṣḷạṭẹ ỴẠṂḶ F̣ṛọṇṭ Ṃạṭṭẹṛ",
+          "description": "Ịf̣ ṭṛụẹ, ỴẠṂḶ f̣ṛọṇṭ ṃạṭṭẹṛ ṿạḷụẹṣ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ. Ịf̣ f̣ạḷṣẹ, ẹṃịṭṭẹḍ ạṣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ ḍạṭạ."
+        },
+        "translate_html_blocks": {
+          "title": "Ṭṛạṇṣḷạṭẹ ḤṬṂḶ Ḅḷọçḳṣ",
+          "description": "Ịf̣ ṭṛụẹ, ṛạẉ ḤṬṂḶ ḅḷọçḳṣ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ. Ịf̣ f̣ạḷṣẹ, ẹṃịṭṭẹḍ ạṣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ ḍạṭạ."
+        },
+        "translate_image_alt": {
+          "title": "Ṭṛạṇṣḷạṭẹ Ịṃạg̣ẹ Ạḷṭ Ṭẹx̣ṭ",
+          "description": "Ịf̣ ṭṛụẹ, ịṃạg̣ẹ ạḷṭ ṭẹx̣ṭ ịṣ ịṇçḷụḍẹḍ ịṇ ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ."
+        },
+        "translate_urls": {
+          "title": "Ṭṛạṇṣḷạṭẹ Ḥỵp̣ẹṛḷịṇḳ ỤṚḶṣ",
+          "description": "Ịf̣ ṭṛụẹ, ḷịṇḳ ạṇḍ ịṃạg̣ẹ ỤṚḶṣ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ."
+        },
+        "unescape_backslash_characters": {
+          "title": "Ṣụp̣p̣ọṛṭ Ḅạçḳṣḷạṣḥ Ẹṣçạp̣ịṇg̣",
+          "description": "P̣ạṛṣẹ ḅạçḳṣḷạṣḥ-ẹṣçạp̣ẹḍ p̣ụṇçṭụạṭịọṇ ịṇ ṣọụṛçẹ ḍọçụṃẹṇṭṣ"
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ Ịṇḷịṇẹ Çọḍẹ Ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Çọṇṭẹṇṭ Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "output": {
+          "label": "Ọụṭp̣ụṭ"
+        },
+        "subfilters": {
+          "label": "Ṣụḅf̣ịḷṭẹṛṣ"
+        }
+      }
+    },
+    "mdx": {
+      "displayName": "ṂḌX̣",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṂḌX̣ (.ṃḍx̣) f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ. ṂḌX̣ ịṣ ÇọṃṃọṇṂạṛḳ Ṃạṛḳḍọẉṇ ẹx̣ṭẹṇḍẹḍ ẉịṭḥ ẸṢṂ ịṃp̣ọṛṭṣ\/ẹx̣p̣ọṛṭṣ, J̣ṢX̣ çọṃp̣ọṇẹṇṭṣ, ạṇḍ {expression} ḅṛạçẹṣ. Ṃạṛḳḍọẉṇ p̣ṛọṣẹ ịṣ ẹx̣ṭṛạçṭẹḍ ụṣịṇg̣ ṭḥẹ ṣạṃẹ ṭọg̣g̣ḷẹṣ ạṣ ṭḥẹ Ṃạṛḳḍọẉṇ f̣ọṛṃạṭ; ẸṢṂ, J̣ṢX̣, ạṇḍ ẹx̣p̣ṛẹṣṣịọṇṣ ạṛẹ p̣ṛẹṣẹṛṿẹḍ ṿẹṛḅạṭịṃ ạṇḍ ṇẹṿẹṛ ṭṛạṇṣḷạṭẹḍ.",
+      "family": "rich-markup",
+      "extensions": [
+        ".mdx"
+      ],
+      "mimeTypes": [
+        "text/mdx"
+      ],
+      "properties": {
+        "code_finder_rules": {
+          "title": "Çọḍẹ F̣ịṇḍẹṛ Ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ."
+        },
+        "extract_non_translatable_content": {
+          "title": "Ṣụṛf̣ạçẹ Ṇọṇ-Ṭṛạṇṣḷạṭạḅḷẹ Çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ, ṂḌX̣-ṣp̣ẹçịf̣ịç ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ (ḅḷọçḳ-ḷẹṿẹḷ J̣ṢX̣ ṭẹx̣ṭ çḥịḷḍṛẹṇ, ĢF̣Ṃ ṭạḅḷẹ çẹḷḷ p̣ṛọṣẹ, ạṇḍ ṃạṛḳḍọẉṇ ṣp̣ạṇṣ ṭḥạṭ çạṇṇọṭ ḅẹ ṛẹçọṇṣṭṛụçṭẹḍ f̣ạịṭḥf̣ụḷḷỵ) ịṣ ṣụṛf̣ạçẹḍ ạṣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ, ṣḳịp̣p̣ẹḍ ḅỵ ṂṬ) ẉḥịḷẹ ṣṭạỵịṇg̣ ḅỵṭẹ-f̣ạịṭḥf̣ụḷ ọṇ ṛọụṇḍ-ṭṛịp̣. Ịf̣ f̣ạḷṣẹ, ṭḥọṣẹ çọṇṣṭṛụçṭṣ ṣṭạỵ ọp̣ạq̣ụẹ."
+        },
+        "front_matter_keys": {
+          "title": "F̣ṛọṇṭ Ṃạṭṭẹṛ Ḳẹỵṣ",
+          "description": "F̣ṛọṇṭ ṃạṭṭẹṛ ḳẹỵṣ ṭọ ẹx̣ṭṛạçṭ ẉḥẹṇ ṭṛạṇṣḷạṭẹ_f̣ṛọṇṭ_ṃạṭṭẹṛ ịṣ ọṇ (ẹṃp̣ṭỵ = ẹṿẹṛỵ ṣçạḷạṛ ṿạḷụẹ). Ṣẹṭ ṭḥẹ p̣ṛọṣẹ-ḅẹạṛịṇg̣ ḳẹỵṣ, ẹ.g̣. ṭịṭḷẹ ạṇḍ ḍẹṣçṛịp̣ṭịọṇ."
+        },
+        "translate_block_quotes": {
+          "title": "Ṭṛạṇṣḷạṭẹ Ḅḷọçḳ Q̣ụọṭẹṣ",
+          "description": "Ịf̣ ṭṛụẹ, ḅḷọçḳq̣ụọṭẹ çọṇṭẹṇṭ ịṣ ṭṛạṇṣḷạṭạḅḷẹ."
+        },
+        "translate_code_blocks": {
+          "title": "Ṭṛạṇṣḷạṭẹ Çọḍẹ Ḅḷọçḳṣ",
+          "description": "Ịf̣ ṭṛụẹ, f̣ẹṇçẹḍ ạṇḍ ịṇḍẹṇṭẹḍ çọḍẹ ḅḷọçḳṣ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ. Ịf̣ f̣ạḷṣẹ, ẹṃịṭṭẹḍ ạṣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ ḍạṭạ."
+        },
+        "translate_front_matter": {
+          "title": "Ṭṛạṇṣḷạṭẹ ỴẠṂḶ F̣ṛọṇṭ Ṃạṭṭẹṛ",
+          "description": "Ịf̣ ṭṛụẹ, ỴẠṂḶ f̣ṛọṇṭ ṃạṭṭẹṛ ṿạḷụẹṣ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ. Ịf̣ f̣ạḷṣẹ, ẹṃịṭṭẹḍ ạṣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ ḍạṭạ."
+        },
+        "translate_html_blocks": {
+          "title": "Ṭṛạṇṣḷạṭẹ ḤṬṂḶ Ḅḷọçḳṣ",
+          "description": "Ịf̣ ṭṛụẹ, ṛạẉ ḤṬṂḶ ḅḷọçḳṣ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ. Ịf̣ f̣ạḷṣẹ, ẹṃịṭṭẹḍ ạṣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ ḍạṭạ."
+        },
+        "translate_image_alt": {
+          "title": "Ṭṛạṇṣḷạṭẹ Ịṃạg̣ẹ Ạḷṭ Ṭẹx̣ṭ",
+          "description": "Ịf̣ ṭṛụẹ, ịṃạg̣ẹ ạḷṭ ṭẹx̣ṭ ịṣ ịṇçḷụḍẹḍ ịṇ ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ."
+        },
+        "translate_urls": {
+          "title": "Ṭṛạṇṣḷạṭẹ Ḥỵp̣ẹṛḷịṇḳ ỤṚḶṣ",
+          "description": "Ịf̣ ṭṛụẹ, ḷịṇḳ ạṇḍ ịṃạg̣ẹ ỤṚḶṣ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ."
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ Ịṇḷịṇẹ Çọḍẹ Ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Çọṇṭẹṇṭ Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        }
+      }
+    },
+    "messageformat": {
+      "displayName": "ỊÇỤ Ṃẹṣṣạg̣ẹF̣ọṛṃạṭ",
+      "description": "ỊÇỤ Ṃẹṣṣạg̣ẹF̣ọṛṃạṭ p̣ạṭṭẹṛṇṣ, ọṇẹ p̣ẹṛ ịṇp̣ụṭ ḷịṇẹ",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".mf",
+        ".messageformat"
+      ],
+      "mimeTypes": [
+        "text/x-messageformat"
+      ],
+      "properties": {
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ḷịṭẹṛạḷ p̣ṛọṣẹ ṭḥạṭ f̣ṛạṃẹṣ ạ p̣ḷụṛạḷ\/ṣẹḷẹçṭ ḅṛạṇçḥ (ṭḥẹ ṣẹṇṭẹṇçẹ f̣ṛạṃẹ ạṛọụṇḍ ạ p̣ịçḳẹṛ) ịṣ ṣụṛf̣ạçẹḍ ạṣ ạ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ ḅḷọçḳ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ) ịṇṣṭẹạḍ ọf̣ ḅẹịṇg̣ ḥịḍḍẹṇ ịṇ ṣḳẹḷẹṭọṇ. Ḍịṣạḅḷẹ ṭọ ḳẹẹp̣ ịṭ ịṇ ṣḳẹḷẹṭọṇ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Çọṇṭẹṇṭ Ẹx̣ṭṛạçṭịọṇ"
+        }
+      }
+    },
+    "mo": {
+      "displayName": "ṂỌ (Ģẹṭṭẹx̣ṭ, ḅịṇạṛỵ)",
+      "description": "Ẉṛịṭẹṛ f̣ọṛ çọṃp̣ịḷẹḍ g̣ẹṭṭẹx̣ṭ ṂỌ çạṭạḷọg̣ṣ. Çọṇṣụṃẹṣ Ḅḷọçḳṣ ạṇḍ ẹṃịṭṣ ạ ḅịṇạṛỵ çạṭạḷọg̣ ḳẹỵẹḍ ḅỵ (ṃṣg̣çṭx̣ṭ, ṃṣg̣ịḍ). ṃṣg̣çṭx̣ṭ ịṣ ṭạḳẹṇ f̣ṛọṃ Ḅḷọçḳ.P̣ṛọp̣ẹṛṭịẹṣ[\"çọṇṭẹx̣ṭ\"] ẉḥẹṇ p̣ṛẹṣẹṇṭ, ẹḷṣẹ Ḅḷọçḳ.Ṇạṃẹ, ẹḷṣẹ Ḅḷọçḳ.ỊḌ.",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".mo"
+      ],
+      "mimeTypes": [
+        "application/x-gettext-translation"
+      ]
+    },
+    "odf": {
+      "displayName": "Ọp̣ẹṇ Ḍọçụṃẹṇṭ F̣ọṛṃạṭ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ Ọp̣ẹṇḌọçụṃẹṇṭ (ỌḌṬ\/ỌḌṢ\/ỌḌP̣\/ỌḌĢ) f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "office-doc",
+      "extensions": [
+        ".odt",
+        ".ods",
+        ".odp",
+        ".odg",
+        ".odf"
+      ],
+      "mimeTypes": [
+        "application/vnd.oasis.opendocument.text",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "application/vnd.oasis.opendocument.presentation"
+      ],
+      "properties": {
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹx̣ṭụạḷ çọṇṭẹṇṭ, ṇạṃẹḷỵ ịṃạg̣ẹ ạççẹṣṣịḅịḷịṭỵ ṭẹx̣ṭ (ṣṿg̣:ṭịṭḷẹ\/ṣṿg̣:ḍẹṣç ạḷṭ-ṭẹx̣ṭ ạṇḍ ḷọṇg̣ ḍẹṣçṛịp̣ṭịọṇṣ) ạṇḍ f̣ọṛṃ-çọṇṭṛọḷ ḍịṣp̣ḷạỵ ṣṭṛịṇg̣ṣ (f̣ọṛṃ:ḷạḅẹḷ\/f̣ọṛṃ:ṭịṭḷẹ\/f̣ọṛṃ:ḥẹḷp̣-ṭẹx̣ṭ), ịṣ ṣụṛf̣ạçẹḍ ạṣ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ) ịṇṣṭẹạḍ ọf̣ ḅẹịṇg̣ ḥịḍḍẹṇ ịṇ ṣḳẹḷẹṭọṇ. Ḍịṣạḅḷẹ ṭọ ḳẹẹp̣ ịṭ ịṇ ṣḳẹḷẹṭọṇ."
+        },
+        "translate_hidden_content": {
+          "title": "Ṭṛạṇṣḷạṭẹ Ḥịḍḍẹṇ Çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ, ḥịḍḍẹṇ çọṇṭẹṇṭ ịṣ ẹx̣ṭṛạçṭẹḍ ạṣ ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ."
+        },
+        "translate_notes": {
+          "title": "Ṭṛạṇṣḷạṭẹ P̣ṛẹṣẹṇṭạṭịọṇ Ṇọṭẹṣ",
+          "description": "Ịf̣ ṭṛụẹ, p̣ṛẹṣẹṇṭạṭịọṇ ṣp̣ẹạḳẹṛ ṇọṭẹṣ ạṛẹ ẹx̣ṭṛạçṭẹḍ ạṣ ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Çọṇṭẹṇṭ Ẹx̣ṭṛạçṭịọṇ"
+        }
+      }
+    },
+    "openxml": {
+      "displayName": "Ọf̣f̣ịçẹ Ọp̣ẹṇ X̣ṂḶ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ḌỌÇX̣\/P̣P̣ṬX̣\/X̣ḶṢX̣ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "office-doc",
+      "extensions": [
+        ".docx",
+        ".docm",
+        ".dotx",
+        ".dotm",
+        ".xlsx",
+        ".xlsm",
+        ".xltx",
+        ".xltm",
+        ".pptx",
+        ".pptm",
+        ".ppsx",
+        ".potx"
+      ],
+      "mimeTypes": [
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      ],
+      "properties": {
+        "aggressive_cleanup": {
+          "title": "Ạg̣g̣ṛẹṣṣịṿẹ çọḍẹ çḷẹạṇụp̣",
+          "description": "Ṣṭṛịp̣ ṛẹṿịṣịọṇ ỊḌṣ, p̣ṛọọf̣ịṇg̣ ẹṛṛọṛṣ, ạṇḍ ọṭḥẹṛ ṇọịṣẹ ḅẹf̣ọṛẹ ṃẹṛg̣ịṇg̣ ṛụṇṣ."
+        },
+        "automatically_accept_revisions": {
+          "title": "Ạççẹp̣ṭ ṛẹṿịṣịọṇṣ ạụṭọṃạṭịçạḷḷỵ",
+          "description": "Ạụṭọṃạṭịçạḷḷỵ ạççẹp̣ṭ ṭṛạçḳẹḍ çḥạṇg̣ẹṣ ḅẹf̣ọṛẹ ẹx̣ṭṛạçṭịọṇ. Ẉḥẹṇ ṭṛụẹ (ḍẹf̣ạụḷṭ, ṃạṭçḥịṇg̣ Okapi), ịṇṣẹṛṭẹḍ ṛụṇṣ ạṛẹ ḳẹp̣ṭ ạṇḍ ḍẹḷẹṭẹḍ ṛụṇṣ ạṛẹ ḍṛọp̣p̣ẹḍ; ṛọẉṣ ṃạṛḳẹḍ ẉịṭḥ <w:trPr><w:del\/> (ẸÇṂẠ-376 §17.13.5.13) ạṛẹ ṛẹṃọṿẹḍ ẹṇṭịṛẹḷỵ; ṛọẉṣ ṃạṛḳẹḍ ẉịṭḥ <w:trPr><w:ins\/> (§17.13.5.16) ạṛẹ ḳẹp̣ṭ."
+        },
+        "code_finder_rules": {
+          "title": "Çọḍẹ F̣ịṇḍẹṛ Ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ."
+        },
+        "complex_field_definitions_to_extract": {
+          "title": "Çọṃp̣ḷẹx̣ f̣ịẹḷḍ ḍẹf̣ịṇịṭịọṇṣ ṭọ ẹx̣ṭṛạçṭ",
+          "description": "F̣ịẹḷḍ ịṇṣṭṛụçṭịọṇ p̣ṛẹf̣ịx̣ẹṣ ṭọ ẹx̣ṭṛạçṭ (ẹ.g̣., \"ḤỴP̣ẸṚḶỊṆḲ\", \"ṚẸF̣\")."
+        },
+        "exclude_colors": {
+          "title": "Ẹx̣çḷụḍẹ ṣp̣ẹçịf̣ịç f̣ọṇṭ çọḷọṛṣ",
+          "description": "F̣ọṇṭ çọḷọṛṣ ṭọ ẹx̣çḷụḍẹ (ḥẹx̣ ṚĢḄ, ẹ.g̣., \"F̣F̣0000\" f̣ọṛ ṛẹḍ)."
+        },
+        "exclude_highlight_colors": {
+          "title": "Ẹx̣çḷụḍẹ ḥịg̣ḥḷịg̣ḥṭ çọḷọṛṣ",
+          "description": "Ḥịg̣ḥḷịg̣ḥṭ çọḷọṛṣ ṭọ ẹx̣çḷụḍẹ (ẹ.g̣., \"ỵẹḷḷọẉ\", \"ṛẹḍ\")."
+        },
+        "exclude_styles": {
+          "title": "Ẹx̣çḷụḍẹ ṣṭỵḷẹṣ",
+          "description": "P̣ạṛạg̣ṛạp̣ḥ\/çḥạṛạçṭẹṛ ṣṭỵḷẹ ṇạṃẹṣ ṭọ ẹx̣çḷụḍẹ."
+        },
+        "excluded_columns": {
+          "title": "Ẹx̣çḷụḍẹḍ çọḷụṃṇṣ",
+          "description": "Çọḷụṃṇ ḷẹṭṭẹṛṣ ṭọ ẹx̣çḷụḍẹ (ẹ.g̣., \"Ạ\", \"Ç\", \"ẠẠ\")."
+        },
+        "excluded_sheets": {
+          "title": "Ẹx̣çḷụḍẹḍ ṣḥẹẹṭṣ",
+          "description": "Ṣḥẹẹṭ ṇạṃẹṣ ṭọ ẹx̣çḷụḍẹ f̣ṛọṃ ẹx̣ṭṛạçṭịọṇ."
+        },
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹx̣ṭụạḷ çọṇṭẹṇṭ ịṣ ṣụṛf̣ạçẹḍ: ịṃạg̣ẹ\/ṣḥạp̣ẹ ạḷṭ-ṭẹx̣ṭ (ḍẹṣçṛ\/ṭịṭḷẹ ọṇ ḍọçP̣ṛ\/çṆṿP̣ṛ) ạṣ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ), ạṇḍ P̣ọẉẹṛP̣ọịṇṭ\/Ẹx̣çẹḷ çọṃṃẹṇṭ ṭẹx̣ṭ ạṣ ḍạṭạ p̣ạṛṭṣ, ịṇṣṭẹạḍ ọf̣ ḅẹịṇg̣ ḥịḍḍẹṇ ịṇ ọp̣ạq̣ụẹ ṣḳẹḷẹṭọṇ. Ḍịṣạḅḷẹ ṭọ ḳẹẹp̣ ịṭ ọp̣ạq̣ụẹ."
+        },
+        "extract_run_fonts_info": {
+          "title": "Ẹx̣ṭṛạçṭ ṛụṇ f̣ọṇṭṣ ịṇf̣ọ",
+          "description": "Ẹṃịṭ f̣ọṇṭ ṃẹṭạḍạṭạ ạṣ ạṇṇọṭạṭịọṇṣ ọṇ ḅḷọçḳṣ."
+        },
+        "font_mappings": {
+          "title": "F̣ọṇṭ ṃạp̣p̣ịṇg̣ṣ",
+          "description": "F̣ọṇṭ ṇạṃẹ ṭọ ṣçṛịp̣ṭ g̣ṛọụp̣ ṃạp̣p̣ịṇg̣ (ẹ.g̣., \"ṂṢ Ģọṭḥịç\": \"j̣ạ\")."
+        },
+        "ignore_soft_hyphen_tag": {
+          "title": "Ịg̣ṇọṛẹ ṣọf̣ṭ ḥỵp̣ḥẹṇ ṭạg̣ṣ",
+          "description": "Ịg̣ṇọṛẹ ṣọf̣ṭ ḥỵp̣ḥẹṇ ṭạg̣ṣ ịṇ ṭḥẹ ḍọçụṃẹṇṭ."
+        },
+        "include_highlight_colors": {
+          "title": "Ịṇçḷụḍẹ ḥịg̣ḥḷịg̣ḥṭ çọḷọṛṣ",
+          "description": "Ịf̣ ṇọṇ-ẹṃp̣ṭỵ, ọṇḷỵ ẹx̣ṭṛạçṭ ṭẹx̣ṭ ẉịṭḥ ṭḥẹṣẹ ḥịg̣ḥḷịg̣ḥṭ çọḷọṛṣ."
+        },
+        "include_styles": {
+          "title": "Ịṇçḷụḍẹ ṣṭỵḷẹṣ",
+          "description": "Ịf̣ ṇọṇ-ẹṃp̣ṭỵ, ọṇḷỵ ẹx̣ṭṛạçṭ ṭẹx̣ṭ ẉịṭḥ ṭḥẹṣẹ ṣṭỵḷẹṣ."
+        },
+        "included_slides": {
+          "title": "Ịṇçḷụḍẹḍ ṣḷịḍẹ ṇụṃḅẹṛṣ",
+          "description": "Ịf̣ ṇọṇ-ẹṃp̣ṭỵ, ọṇḷỵ ẹx̣ṭṛạçṭ ṭḥẹṣẹ ṣḷịḍẹ ṇụṃḅẹṛṣ (1-ḅạṣẹḍ)."
+        },
+        "line_separator_replacement": {
+          "title": "Ḷịṇẹ ṣẹp̣ạṛạṭọṛ ṛẹp̣ḷạçẹṃẹṇṭ ṣṭṛịṇg̣",
+          "description": "Ṛẹp̣ḷạçẹṃẹṇṭ ṣṭṛịṇg̣ f̣ọṛ ḷịṇẹ ṣẹp̣ạṛạṭọṛ çḥạṛạçṭẹṛṣ."
+        },
+        "replace_line_separator": {
+          "title": "Ạḍḍ ḷịṇẹ ṣẹp̣ạṛạṭọṛ ạṣ çḥạṛạçṭẹṛ",
+          "description": "Ṛẹp̣ḷạçẹ Ụṇịçọḍẹ ḷịṇẹ ṣẹp̣ạṛạṭọṛ (Ụ+2028) ịṇ ọụṭp̣ụṭ."
+        },
+        "replace_no_break_hyphen_tag": {
+          "title": "Ṛẹp̣ḷạçẹ ṇọ-ḅṛẹạḳ ḥỵp̣ḥẹṇ ṭạg̣ṣ",
+          "description": "Ṛẹp̣ḷạçẹ ṇọ-ḅṛẹạḳ ḥỵp̣ḥẹṇ ṭạg̣ṣ ẉịṭḥ ṭḥẹ ṇọṇ-ḅṛẹạḳịṇg̣ ḥỵp̣ḥẹṇ çḥạṛạçṭẹṛ."
+        },
+        "tab_as_character": {
+          "title": "Ạḍḍ ṭạḅ ạṣ çḥạṛạçṭẹṛ",
+          "description": "Ṭṛẹạṭ ṭạḅ ẹḷẹṃẹṇṭṣ ạṣ ṭạḅ çḥạṛạçṭẹṛṣ ịṇṣṭẹạḍ ọf̣ p̣ḷạçẹḥọḷḍẹṛ ṣp̣ạṇṣ."
+        },
+        "translate_charts": {
+          "title": "Ṭṛạṇṣḷạṭẹ çḥạṛṭ ṭẹx̣ṭ",
+          "description": "Ẹx̣ṭṛạçṭ ṣṭṛịṇg̣ṣ f̣ṛọṃ ẹṃḅẹḍḍẹḍ çḥạṛṭṣ."
+        },
+        "translate_comments": {
+          "title": "Ṭṛạṇṣḷạṭẹ çọṃṃẹṇṭṣ",
+          "description": "Ẹx̣ṭṛạçṭ çọṃṃẹṇṭ ṭẹx̣ṭ f̣ṛọṃ Ẉọṛḍ ḍọçụṃẹṇṭṣ."
+        },
+        "translate_diagrams": {
+          "title": "Ṭṛạṇṣḷạṭẹ ḍịạg̣ṛạṃ ḍạṭạ",
+          "description": "Ẹx̣ṭṛạçṭ ṭẹx̣ṭ f̣ṛọṃ ṢṃạṛṭẠṛṭ ḍịạg̣ṛạṃṣ."
+        },
+        "translate_doc_properties": {
+          "title": "Ṭṛạṇṣḷạṭẹ ḍọçụṃẹṇṭ p̣ṛọp̣ẹṛṭịẹṣ",
+          "description": "Ẹx̣ṭṛạçṭ ṭịṭḷẹ, ṣụḅj̣ẹçṭ, ḳẹỵẉọṛḍṣ f̣ṛọṃ ḍọçụṃẹṇṭ p̣ṛọp̣ẹṛṭịẹṣ."
+        },
+        "translate_footnotes": {
+          "title": "Ṭṛạṇṣḷạṭẹ f̣ọọṭṇọṭẹṣ ạṇḍ ẹṇḍṇọṭẹṣ",
+          "description": "Ẹx̣ṭṛạçṭ f̣ọọṭṇọṭẹṣ ạṇḍ ẹṇḍṇọṭẹṣ f̣ṛọṃ Ẉọṛḍ ḍọçụṃẹṇṭṣ."
+        },
+        "translate_headers_footers": {
+          "title": "Ṭṛạṇṣḷạṭẹ ḥẹạḍẹṛṣ ạṇḍ f̣ọọṭẹṛṣ",
+          "description": "Ẹx̣ṭṛạçṭ ṭẹx̣ṭ f̣ṛọṃ ḥẹạḍẹṛṣ ạṇḍ f̣ọọṭẹṛṣ ịṇ Ẉọṛḍ ḍọçụṃẹṇṭṣ."
+        },
+        "translate_hidden_slides": {
+          "title": "Ṭṛạṇṣḷạṭẹ ḥịḍḍẹṇ ṣḷịḍẹṣ",
+          "description": "Ẹx̣ṭṛạçṭ çọṇṭẹṇṭ f̣ṛọṃ ḥịḍḍẹṇ ṣḷịḍẹṣ ịṇ P̣ọẉẹṛP̣ọịṇṭ."
+        },
+        "translate_hidden_text": {
+          "title": "Ṭṛạṇṣḷạṭẹ ḥịḍḍẹṇ ṭẹx̣ṭ",
+          "description": "Ẹx̣ṭṛạçṭ ṭẹx̣ṭ ẉịṭḥ ṭḥẹ ṿạṇịṣḥ (ḥịḍḍẹṇ) p̣ṛọp̣ẹṛṭỵ ịṇ Ẉọṛḍ ḍọçụṃẹṇṭṣ."
+        },
+        "translate_hyperlinks": {
+          "title": "Ẹx̣ṭṛạçṭ ẹx̣ṭẹṛṇạḷ ḥỵp̣ẹṛḷịṇḳṣ",
+          "description": "Ẹx̣ṭṛạçṭ ḥỵp̣ẹṛḷịṇḳ ṭẹx̣ṭ f̣ọṛ ṭṛạṇṣḷạṭịọṇ."
+        },
+        "translate_shared_strings": {
+          "title": "Ṭṛạṇṣḷạṭẹ ṣḥạṛẹḍ ṣṭṛịṇg̣ṣ",
+          "description": "Ẹx̣ṭṛạçṭ ṣḥạṛẹḍ ṣṭṛịṇg̣ṣ f̣ṛọṃ Ẹx̣çẹḷ ẉọṛḳḅọọḳṣ."
+        },
+        "translate_sheet_names": {
+          "title": "Ṭṛạṇṣḷạṭẹ ṣḥẹẹṭ ṇạṃẹṣ",
+          "description": "Ẹx̣ṭṛạçṭ ṣḥẹẹṭ ṇạṃẹṣ ịṇ Ẹx̣çẹḷ ẉọṛḳḅọọḳṣ."
+        },
+        "translate_slide_masters": {
+          "title": "Ṭṛạṇṣḷạṭẹ ṃạṣṭẹṛ ṣḷịḍẹṣ",
+          "description": "Ẹx̣ṭṛạçṭ ṭẹx̣ṭ f̣ṛọṃ ṣḷịḍẹ ṃạṣṭẹṛṣ ịṇ P̣ọẉẹṛP̣ọịṇṭ."
+        },
+        "translate_slide_notes": {
+          "title": "Ṭṛạṇṣḷạṭẹ ṣḷịḍẹ ṇọṭẹṣ",
+          "description": "Ẹx̣ṭṛạçṭ ṣp̣ẹạḳẹṛ ṇọṭẹṣ ịṇ P̣ọẉẹṛP̣ọịṇṭ p̣ṛẹṣẹṇṭạṭịọṇṣ."
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ Ịṇḷịṇẹ Çọḍẹ Ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ p̣ạṭṭẹṛṇ-ḅạṣẹḍ ḍẹṭẹçṭịọṇ ọf̣ ịṇḷịṇẹ çọḍẹṣ (p̣ḷạçẹḥọḷḍẹṛṣ, ṭạg̣ṣ, ẹṭç.)."
+        }
+      },
+      "groups": {
+        "advanced": {
+          "label": "Ạḍṿạṇçẹḍ"
+        },
+        "excel": {
+          "label": "Ẹx̣çẹḷ Ọp̣ṭịọṇṣ"
+        },
+        "general": {
+          "label": "Ģẹṇẹṛạḷ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "powerpoint": {
+          "label": "P̣ọẉẹṛP̣ọịṇṭ Ọp̣ṭịọṇṣ"
+        },
+        "styles": {
+          "label": "Ṣṭỵḷẹ & Çọḷọṛ F̣ịḷṭẹṛịṇg̣"
+        },
+        "word": {
+          "label": "Ẉọṛḍ Ọp̣ṭịọṇṣ"
+        }
+      }
+    },
+    "plaintext": {
+      "displayName": "P̣ḷạịṇ Ṭẹx̣ṭ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ p̣ḷạịṇ ṭẹx̣ṭ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "plain-text",
+      "extensions": [
+        ".txt",
+        ".text"
+      ],
+      "mimeTypes": [
+        "text/plain"
+      ],
+      "properties": {
+        "paragraphs": {
+          "title": "P̣ạṛạg̣ṛạp̣ḥṣ",
+          "description": "Ịf̣ ṭṛụẹ, ḅḷạṇḳ-ḷịṇẹ-ṣẹp̣ạṛạṭẹḍ p̣ạṛạg̣ṛạp̣ḥṣ ḅẹçọṃẹ ḅḷọçḳṣ ịṇṣṭẹạḍ ọf̣ ịṇḍịṿịḍụạḷ ḷịṇẹṣ."
+        },
+        "segment_by_line": {
+          "description": "Ịf̣ ṭṛụẹ, ẹạçḥ ḷịṇẹ ḅẹçọṃẹṣ ạ ṣẹp̣ạṛạṭẹ ḅḷọçḳ. Ịf̣ f̣ạḷṣẹ, p̣ạṛạg̣ṛạp̣ḥṣ (ṣẹp̣ạṛạṭẹḍ ḅỵ ḅḷạṇḳ ḷịṇẹṣ) ạṛẹ ḅḷọçḳṣ."
+        },
+        "splice_lines": {
+          "title": "Ṣp̣ḷịçẹ Ḷịṇẹṣ",
+          "description": "Ịf̣ ṭṛụẹ, ḷịṇẹṣ ẹṇḍịṇg̣ ẉịṭḥ ṭḥẹ ṣp̣ḷịçẹ ṃạṛḳẹṛ ạṛẹ j̣ọịṇẹḍ ẉịṭḥ ṭḥẹ ṇẹx̣ṭ ḷịṇẹ ịṇṭọ ạ ṣịṇg̣ḷẹ ḅḷọçḳ."
+        },
+        "splice_marker": {
+          "title": "Ṣp̣ḷịçẹ Ṃạṛḳẹṛ",
+          "description": "Çọṇṭịṇụạṭịọṇ ṃạṛḳẹṛ ṛẹçọg̣ṇịẓẹḍ ạṭ ṭḥẹ ẹṇḍ ọf̣ ạ ḷịṇẹ ịṇ ṣp̣ḷịçẹ ṃọḍẹ."
+        }
+      },
+      "groups": {
+        "segmentation": {
+          "label": "Ṣẹg̣ṃẹṇṭạṭịọṇ"
+        }
+      }
+    },
+    "po": {
+      "displayName": "P̣Ọ (Ģẹṭṭẹx̣ṭ)",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ P̣Ọ\/P̣ỌṬ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".po",
+        ".pot"
+      ],
+      "mimeTypes": [
+        "text/x-gettext-translation"
+      ],
+      "properties": {
+        "allow_empty_output_target": {
+          "title": "Ạḷḷọẉ Ẹṃp̣ṭỵ Ṭạṛg̣ẹṭ Ọụṭp̣ụṭ",
+          "description": "Ạḷḷọẉ ẹṃp̣ṭỵ ṭạṛg̣ẹṭ ịṇ ọụṭp̣ụṭ ẉḥẹṇ ṇọ ṭṛạṇṣḷạṭịọṇ ịṣ ạṿạịḷạḅḷẹ"
+        },
+        "bilingual_mode": {
+          "title": "Ḅịḷịṇg̣ụạḷ Ṃọḍẹ",
+          "description": "Ịṇ ḅịḷịṇg̣ụạḷ ṃọḍẹ (ḍẹf̣ạụḷṭ), ṃṣg̣ịḍ ịṣ ṭḥẹ ṣọụṛçẹ ṭẹx̣ṭ ạṇḍ ṃṣg̣ṣṭṛ ịṣ ṭḥẹ ṭạṛg̣ẹṭ. Ịṇ ṃọṇọḷịṇg̣ụạḷ ṃọḍẹ, ṃṣg̣ịḍ ịṣ ṭṛẹạṭẹḍ ạṣ ạṇ ỊḌ."
+        },
+        "code_finder_rules": {
+          "title": "Çọḍẹ F̣ịṇḍẹṛ Ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "preserve_untranslated": {
+          "title": "P̣ṛẹṣẹṛṿẹ Ụṇṭṛạṇṣḷạṭẹḍ Ẹṇṭṛịẹṣ",
+          "description": "Ịf̣ ṭṛụẹ, ẹṇṭṛịẹṣ ẉịṭḥ ẹṃp̣ṭỵ ṃṣg̣ṣṭṛ ạṛẹ ẹṃịṭṭẹḍ ạṣ ḅḷọçḳṣ. Ịf̣ f̣ạḷṣẹ, ṭḥẹỵ ạṛẹ ṣḳịp̣p̣ẹḍ."
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ Ịṇḷịṇẹ Çọḍẹ Ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ ẉịṭḥịṇ P̣Ọ ṃẹṣṣạg̣ẹ ṭẹx̣ṭ"
+        },
+        "wrap_content": {
+          "title": "Ẉṛạp̣ Ḷọṇg̣ Çọṇṭẹṇṭ Ḷịṇẹṣ",
+          "description": "Ẉṛạp̣ ḷọṇg̣ çọṇṭẹṇṭ ḷịṇẹṣ ịṇ ọụṭp̣ụṭ ạṭ ạp̣p̣ṛọx̣ịṃạṭẹḷỵ 80 çḥạṛạçṭẹṛṣ"
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "mode": {
+          "label": "P̣ṛọçẹṣṣịṇg̣ Ṃọḍẹ"
+        },
+        "output": {
+          "label": "Ọụṭp̣ụṭ"
+        }
+      }
+    },
+    "properties": {
+      "displayName": "J̣ạṿạ P̣ṛọp̣ẹṛṭịẹṣ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ J̣ạṿạ .p̣ṛọp̣ẹṛṭịẹṣ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".properties"
+      ],
+      "mimeTypes": [
+        "text/x-java-properties"
+      ],
+      "properties": {
+        "code_finder_rules": {
+          "title": "Çọḍẹ F̣ịṇḍẹṛ Ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "comments_are_notes": {
+          "title": "Çọṃṃẹṇṭṣ ạṣ Ṇọṭẹṣ",
+          "description": "Ṭṛẹạṭ çọṃṃẹṇṭṣ ạṣ ṭṛạṇṣḷạṭọṛ ṇọṭẹṣ ạṭṭạçḥẹḍ ṭọ ṭḥẹ f̣ọḷḷọẉịṇg̣ ẹṇṭṛỵ"
+        },
+        "escape_extended_chars": {
+          "title": "Ẹṣçạp̣ẹ Ẹx̣ṭẹṇḍẹḍ Çḥạṛạçṭẹṛṣ",
+          "description": "Ẹṣçạp̣ẹ ẹx̣ṭẹṇḍẹḍ Ụṇịçọḍẹ çḥạṛạçṭẹṛṣ (ṇọṇ-ẠṢÇỊỊ) ịṇ ọụṭp̣ụṭ ụṣịṇg̣ \\ụX̣X̣X̣X̣ ṇọṭạṭịọṇ"
+        },
+        "extra_comments": {
+          "title": "Ạḍḍịṭịọṇạḷ Çọṃṃẹṇṭ Ṃạṛḳẹṛṣ",
+          "description": "Ṛẹçọg̣ṇịẓẹ ṣẹṃịçọḷọṇ ạṇḍ ḍọụḅḷẹ-ṣḷạṣḥ çọṃṃẹṇṭ ṣṭỵḷẹṣ ịṇ ạḍḍịṭịọṇ ṭọ ṣṭạṇḍạṛḍ # ạṇḍ ! ṃạṛḳẹṛṣ"
+        },
+        "extract_non_translatable_content": {
+          "title": "Ṣụṛf̣ạçẹ Ẹx̣çḷụḍẹḍ Ṿạḷụẹṣ",
+          "description": "Ṣụṛf̣ạçẹ ṭḥẹ ṿạḷụẹ ṭẹx̣ṭ ọf̣ ẹx̣çḷụḍẹḍ ẹṇṭṛịẹṣ (ḳẹỵṣ f̣ịḷṭẹṛẹḍ ọụṭ, ọṛ ụṇḍẹṛ #_ṣḳịp̣ \/ #_ḅṣḳịp̣) ạṣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ ḅḷọçḳṣ ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ ḅụṭ ṣḳịp̣p̣ẹḍ ḅỵ ṭṛạṇṣḷạṭịọṇ"
+        },
+        "extract_only_matching_key": {
+          "title": "Ẹx̣ṭṛạçṭ Ọṇḷỵ Ṃạṭçḥịṇg̣ Ḳẹỵṣ",
+          "description": "Ẉḥẹṇ ẹṇạḅḷẹḍ, ẹx̣ṭṛạçṭ ọṇḷỵ ẹṇṭṛịẹṣ ẉḥọṣẹ ḳẹỵṣ ṃạṭçḥ ṭḥẹ çọṇḍịṭịọṇ; ọṭḥẹṛẉịṣẹ ẹx̣çḷụḍẹ ṃạṭçḥịṇg̣ ḳẹỵṣ"
+        },
+        "key_condition": {
+          "title": "Ḳẹỵ Çọṇḍịṭịọṇ P̣ạṭṭẹṛṇ",
+          "description": "Ṛẹg̣ụḷạṛ ẹx̣p̣ṛẹṣṣịọṇ p̣ạṭṭẹṛṇ ṭọ ṭẹṣṭ ạg̣ạịṇṣṭ p̣ṛọp̣ẹṛṭỵ ḳẹỵṣ f̣ọṛ ẹx̣ṭṛạçṭịọṇ f̣ịḷṭẹṛịṇg̣"
+        },
+        "separator": {
+          "title": "Ṣẹp̣ạṛạṭọṛ",
+          "description": "Ḳẹỵ-ṿạḷụẹ ṣẹp̣ạṛạṭọṛ çḥạṛạçṭẹṛ (ṭỵp̣ịçạḷḷỵ '=' ọṛ ':')"
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ Ịṇḷịṇẹ Çọḍẹ Ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ ẉịṭḥịṇ p̣ṛọp̣ẹṛṭỵ ṿạḷụẹṣ"
+        },
+        "use_key_condition": {
+          "title": "Ẹṇạḅḷẹ Ḳẹỵ Çọṇḍịṭịọṇ",
+          "description": "F̣ịḷṭẹṛ ẹṇṭṛịẹṣ f̣ọṛ ẹx̣ṭṛạçṭịọṇ ḅạṣẹḍ ọṇ ạ ṛẹg̣ẹx̣ çọṇḍịṭịọṇ ạp̣p̣ḷịẹḍ ṭọ ṭḥẹịṛ ḳẹỵṣ"
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "notes": {
+          "label": "Ṇọṭẹṣ"
+        },
+        "output": {
+          "label": "Ọụṭp̣ụṭ"
+        },
+        "parsing": {
+          "label": "P̣ạṛṣịṇg̣"
+        }
+      }
+    },
+    "resx": {
+      "displayName": ".ṆẸṬ ṚẸṢX̣",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ .ṆẸṬ ṚẸṢX̣ \/ .ṛẹṣẉ (Ṃịçṛọṣọf̣ṭ ṚẹṣX̣ 2.0) ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".resx",
+        ".resw"
+      ],
+      "mimeTypes": [
+        "text/microsoft-resx"
+      ],
+      "properties": {
+        "extract_comments": {
+          "title": "Ẹx̣ṭṛạçṭ çọṃṃẹṇṭṣ ạṣ ṇọṭẹṣ",
+          "description": "Ṣụṛf̣ạçẹ ẹạçḥ ṣṭṛịṇg̣ <data> ẹṇṭṛỵ'ṣ ṣịḅḷịṇg̣ <comment> ẹḷẹṃẹṇṭ ạṣ ạ ṭṛạṇṣḷạṭọṛ ṇọṭẹ ọṇ ṭḥẹ ẹṃịṭṭẹḍ ḅḷọçḳ. Çọṃṃẹṇṭṣ ạḷẉạỵṣ ṛọụṇḍ-ṭṛịp̣ ṿẹṛḅạṭịṃ ṛẹg̣ạṛḍḷẹṣṣ ọf̣ ṭḥịṣ ṣẹṭṭịṇg̣."
+        },
+        "skip_name_data_references": {
+          "title": "Ṣḳịp̣ ṇạṃẹ-ṛẹf̣ẹṛẹṇçẹ ẹṇṭṛịẹṣ",
+          "description": "Ẹx̣çḷụḍẹ ḍẹṣịg̣ṇẹṛ ṇạṃẹ-ṛẹf̣ẹṛẹṇçẹ ẹṇṭṛịẹṣ (ṭḥọṣẹ ẉḥọṣẹ ṇạṃẹ ṣṭạṛṭṣ ẉịṭḥ \">\", ẹ.g̣. \">>çọṇṭṛọḷ.Ṇạṃẹ\") f̣ṛọṃ ẹx̣ṭṛạçṭịọṇ. Ṭḥẹṣẹ çạṛṛỵ ẈịṇF̣ọṛṃṣ f̣ịẹḷḍ ṇạṃẹṣ, ṇọṭ ỤỊ ṣṭṛịṇg̣ṣ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        }
+      }
+    },
+    "srt": {
+      "displayName": "ṢṚṬ Ṣụḅṭịṭḷẹṣ",
+      "description": "ṢụḅṚịp̣ ṣụḅṭịṭḷẹ f̣ọṛṃạṭ: ṇọ çọṇf̣ịg̣ụṛạḅḷẹ p̣ạṛạṃẹṭẹṛṣ",
+      "family": "subtitle-timedtext",
+      "extensions": [
+        ".srt"
+      ],
+      "mimeTypes": [
+        "application/x-subrip",
+        "text/srt"
+      ]
+    },
+    "tmx": {
+      "displayName": "ṬṂX̣",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ ṬṂX̣ çọṇṭẹṇṭ ṃẹṃọṛỵ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "bilingual-interchange",
+      "extensions": [
+        ".tmx"
+      ],
+      "mimeTypes": [
+        "application/x-tmx+xml"
+      ],
+      "properties": {
+        "code_finder_rules": {
+          "title": "Çọḍẹ f̣ịṇḍẹṛ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "escape_gt": {
+          "title": "Ẹṣçạp̣ẹ g̣ṛẹạṭẹṛ-ṭḥạṇ çḥạṛạçṭẹṛṣ",
+          "description": "Ẹṣçạp̣ẹ > ạṣ &g̣ṭ; ịṇ ọụṭp̣ụṭ X̣ṂḶ"
+        },
+        "exit_on_invalid": {
+          "title": "Ẹx̣ịṭ ọṇ ịṇṿạḷịḍ ṬỤṣ",
+          "description": "Ṣṭọp̣ p̣ṛọçẹṣṣịṇg̣ ẉḥẹṇ ẹṇçọụṇṭẹṛịṇg̣ ịṇṿạḷịḍ ṬỤṣ. Ẉḥẹṇ f̣ạḷṣẹ, ịṇṿạḷịḍ ṬỤṣ ạṛẹ ṣḳịp̣p̣ẹḍ."
+        },
+        "process_all_targets": {
+          "title": "Ṛẹạḍ ạḷḷ ṭạṛg̣ẹṭ ẹṇṭṛịẹṣ",
+          "description": "Ṛẹạḍ ạḷḷ ṭạṛg̣ẹṭ ḷạṇg̣ụạg̣ẹ ṬỤṾṣ f̣ṛọṃ ẹạçḥ ṬỤ. Ẉḥẹṇ f̣ạḷṣẹ, ọṇḷỵ ṭḥẹ f̣ịṛṣṭ ṭạṛg̣ẹṭ ịṣ ṛẹạḍ."
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ ịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "output": {
+          "label": "Ọụṭp̣ụṭ"
+        }
+      }
+    },
+    "ts": {
+      "displayName": "Q̣ṭ ṬṢ",
+      "family": "bilingual-interchange",
+      "mimeTypes": [
+        "application/x-ts",
+        "application/x-linguist"
+      ]
+    },
+    "tsv": {
+      "displayName": "ṬṢṾ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ÇṢṾ\/ṬṢṾ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "data-config",
+      "extensions": [
+        ".tsv"
+      ],
+      "mimeTypes": [
+        "text/tab-separated-values"
+      ],
+      "properties": {
+        "code_finder_rules": {
+          "title": "Çọḍẹ F̣ịṇḍẹṛ Ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "column_names_row": {
+          "title": "Çọḷụṃṇ Ṇạṃẹṣ Ṛọẉ",
+          "description": "1-ḅạṣẹḍ ṛọẉ ṇụṃḅẹṛ çọṇṭạịṇịṇg̣ çọḷụṃṇ ṇạṃẹṣ. 0 ṃẹạṇṣ ạụṭọ-ḍẹṭẹçṭ."
+        },
+        "columns": {
+          "title": "Çọḷụṃṇ Ṛọḷẹṣ",
+          "description": "Çọḷụṃṇ-ṛọḷẹ ṃạp̣p̣ịṇg̣ f̣ọṛ ḅịḷịṇg̣ụạḷ ṭṛạṇṣḷạṭịọṇ ṭạḅḷẹṣ: ạṇ ọḅj̣ẹçṭ ẉịṭḥ 0-ḅạṣẹḍ çọḷụṃṇ ịṇḍịçẹṣ f̣ọṛ ḳẹỵ, ṣọụṛçẹ ạṇḍ ṭạṛg̣ẹṭ (ẹ.g̣. {key: 0, source: 1, target: 2}). Ọṇ ṃẹṛg̣ẹ ọṇḷỵ ṭḥẹ ṭạṛg̣ẹṭ çọḷụṃṇ ịṣ ṛẹẉṛịṭṭẹṇ."
+        },
+        "comment_columns": {
+          "title": "Çọṃṃẹṇṭ Çọḷụṃṇṣ",
+          "description": "Çọḷụṃṇ ịṇḍịçẹṣ (0-ḅạṣẹḍ) ṭḥạṭ çọṇṭạịṇ çọṃṃẹṇṭṣ ọṛ ṇọṭẹṣ"
+        },
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹx̣ṭụạḷ çọṇṭẹṇṭ ṣụçḥ ạṣ p̣ṛẹạṃḅḷẹ ṛọẉṣ ạṇḍ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọḷụṃṇ çẹḷḷṣ ịṣ ṣụṛf̣ạçẹḍ ạṣ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ) ịṇṣṭẹạḍ ọf̣ ọp̣ạq̣ụẹ ḍạṭạ. Ḍịṣạḅḷẹ ṭọ ḳẹẹp̣ ịṭ ạṣ p̣ḷạịṇ ḍạṭạ p̣ạṛṭṣ."
+        },
+        "has_header": {
+          "title": "Ḥạṣ Ḥẹạḍẹṛ Ṛọẉ",
+          "description": "Ịf̣ ṭṛụẹ, ṭḥẹ f̣ịṛṣṭ ṛọẉ ịṣ ṭṛẹạṭẹḍ ạṣ ḥẹạḍẹṛṣ (ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ)"
+        },
+        "key_columns": {
+          "title": "Ḳẹỵ Çọḷụṃṇṣ",
+          "description": "Çọḷụṃṇ ịṇḍịçẹṣ (0-ḅạṣẹḍ) ṭḥạṭ p̣ṛọṿịḍẹ ṭḥẹ ḅḷọçḳ ỊḌ (ṣọụṛçẹ ỊḌ \/ ṛẹçọṛḍ ỊḌ)"
+        },
+        "separator": {
+          "title": "F̣ịẹḷḍ Ḍẹḷịṃịṭẹṛ",
+          "description": "F̣ịẹḷḍ ḍẹḷịṃịṭẹṛ çḥạṛạçṭẹṛ (çọṃṃạ f̣ọṛ ÇṢṾ, ṭạḅ f̣ọṛ ṬṢṾ)"
+        },
+        "text_qualifier": {
+          "title": "Ṭẹx̣ṭ Q̣ụạḷịf̣ịẹṛ",
+          "description": "Çḥạṛạçṭẹṛ ụṣẹḍ ṭọ q̣ụọṭẹ f̣ịẹḷḍ ṿạḷụẹṣ çọṇṭạịṇịṇg̣ ḍẹḷịṃịṭẹṛṣ ọṛ ṇẹẉḷịṇẹṣ"
+        },
+        "translatable_columns": {
+          "title": "Ṭṛạṇṣḷạṭạḅḷẹ Çọḷụṃṇṣ",
+          "description": "Çọḷụṃṇ ịṇḍịçẹṣ (0-ḅạṣẹḍ) ṭọ ẹx̣ṭṛạçṭ ạṣ ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ. Ịf̣ ẹṃp̣ṭỵ, ạḷḷ çọḷụṃṇṣ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ."
+        },
+        "trim_values": {
+          "title": "Ṭṛịṃ Ṿạḷụẹṣ",
+          "description": "Ịf̣ ṭṛụẹ, ḷẹạḍịṇg̣ ạṇḍ ṭṛạịḷịṇg̣ ẉḥịṭẹṣp̣ạçẹ ịṣ ṛẹṃọṿẹḍ f̣ṛọṃ çẹḷḷ ṿạḷụẹṣ"
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ Ịṇḷịṇẹ Çọḍẹ Ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ ẉịṭḥịṇ çẹḷḷ ṿạḷụẹṣ"
+        },
+        "values_start_row": {
+          "title": "Ṿạḷụẹṣ Ṣṭạṛṭ Ṛọẉ",
+          "description": "1-ḅạṣẹḍ ṛọẉ ṇụṃḅẹṛ ẉḥẹṛẹ ḍạṭạ ṿạḷụẹṣ ḅẹg̣ịṇ. 0 ṃẹạṇṣ ạụṭọ-ḍẹṭẹçṭ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "format": {
+          "label": "ÇṢṾ F̣ọṛṃạṭ Ṣẹṭṭịṇg̣ṣ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        }
+      }
+    },
+    "video": {
+      "displayName": "Ṿịḍẹọ",
+      "family": "binary-readonly",
+      "extensions": [
+        ".mp4",
+        ".mov",
+        ".m4v",
+        ".mkv",
+        ".webm",
+        ".avi"
+      ],
+      "mimeTypes": [
+        "video/mp4",
+        "video/quicktime",
+        "video/x-matroska",
+        "video/webm"
+      ]
+    },
+    "vtt": {
+      "displayName": "ẈẹḅṾṬṬ",
+      "description": "Ẉẹḅ Ṿịḍẹọ Ṭẹx̣ṭ Ṭṛạçḳṣ (ẈẹḅṾṬṬ) ṣụḅṭịṭḷẹ f̣ọṛṃạṭ",
+      "family": "subtitle-timedtext",
+      "extensions": [
+        ".vtt"
+      ],
+      "mimeTypes": [
+        "text/vtt"
+      ],
+      "properties": {
+        "cjk_chars_per_line": {
+          "title": "Ṃạx̣ çḥạṛạçṭẹṛṣ p̣ẹṛ ḷịṇẹ f̣ọṛ ÇJ̣Ḳ",
+          "description": "Ṃạx̣ịṃụṃ ṇụṃḅẹṛ ọf̣ çḥạṛạçṭẹṛṣ p̣ẹṛ ḷịṇẹ f̣ọṛ ÇJ̣Ḳ ḷạṇg̣ụạg̣ẹṣ. Ṣẹṭ ṭọ 0 ṭọ ḍịṣạḅḷẹ."
+        },
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹx̣ṭụạḷ çọṇṭẹṇṭ ṣụçḥ ạṣ ạ ṢṬỴḶẸ ḅḷọçḳ'ṣ ẹṃḅẹḍḍẹḍ ÇṢṢ ịṣ ṣụṛf̣ạçẹḍ ạṣ ạ çọṇṭẹṇṭ ḅḷọçḳ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ) ịṇṣṭẹạḍ ọf̣ ḅẹịṇg̣ ḥịḍḍẹṇ. Ḍịṣạḅḷẹ ṭọ ḳẹẹp̣ ṭḥẹ ḷẹg̣ạçỵ ọp̣ạq̣ụẹ ḅẹḥạṿịọṛ."
+        },
+        "max_chars_per_line": {
+          "title": "Ṃạx̣ çḥạṛạçṭẹṛṣ p̣ẹṛ ḷịṇẹ",
+          "description": "Ṃạx̣ịṃụṃ ṇụṃḅẹṛ ọf̣ çḥạṛạçṭẹṛṣ p̣ẹṛ ḷịṇẹ ịṇ ọụṭp̣ụṭ. Ṣẹṭ ṭọ 0 ṭọ ḍịṣạḅḷẹ."
+        },
+        "max_lines_per_caption": {
+          "title": "Ṃạx̣ ḷịṇẹṣ p̣ẹṛ çạp̣ṭịọṇ",
+          "description": "Ṃạx̣ịṃụṃ ṇụṃḅẹṛ ọf̣ ḷịṇẹṣ p̣ẹṛ çạp̣ṭịọṇ ịṇ ọụṭp̣ụṭ. Ṣẹṭ ṭọ 0 ṭọ ḍịṣạḅḷẹ."
+        },
+        "split_words": {
+          "title": "Ṣp̣ḷịṭ ẉọṛḍṣ ạṭ çḥạṛạçṭẹṛ ḷịṃịṭ",
+          "description": "Ṣp̣ḷịṭ ẉọṛḍṣ ṣọ ṭḥạṭ ṭḥẹỵ ḍọṇ'ṭ g̣ọ ọṿẹṛ ṭḥẹ çḥạṛạçṭẹṛ ḷịṃịṭ p̣ẹṛ ḷịṇẹ."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Çọṇṭẹṇṭ Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "output": {
+          "label": "Ọụṭp̣ụṭ ṣẹṭṭịṇg̣ṣ"
+        }
+      }
+    },
+    "xcstrings": {
+      "displayName": "Ạp̣p̣ḷẹ Ṣṭṛịṇg̣ Çạṭạḷọg̣",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ Ạp̣p̣ḷẹ Ṣṭṛịṇg̣ Çạṭạḷọg̣ (.x̣çṣṭṛịṇg̣ṣ) ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".xcstrings"
+      ],
+      "mimeTypes": [
+        "application/json"
+      ],
+      "properties": {
+        "extract_non_translatable_content": {
+          "title": "Ṣụṛf̣ạçẹ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ṣụṛf̣ạçẹ ạṇ ẹṇṭṛỵ'ṣ ḍẹṿẹḷọp̣ẹṛ çọṃṃẹṇṭ ṿịạ ạ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ f̣ạḷḷḅạçḳ ḅḷọçḳ ẉḥẹṇ ṭḥẹ ẹṇṭṛỵ ḥạṣ ṇọ ṭṛạṇṣḷạṭạḅḷẹ ḷẹạf̣ (ṇọ ḷọçạḷịẓạṭịọṇṣ, ạṇ ẹṃp̣ṭỵ ḷọçạḷịẓạṭịọṇṣ ọḅj̣ẹçṭ, ọṛ ạ ṣṭạḷẹ ẹṇṭṛỵ ṣḳịp̣p̣ẹḍ ḅẹçạụṣẹ ẹx̣ṭṛạçṭ_ṣṭạḷẹ ịṣ ọf̣f̣). Ẉḥẹṇ ọf̣f̣, ṭḥẹ p̣ạṛṭ ṣṭṛẹạṃ ịṣ ḅỵṭẹ-ịḍẹṇṭịçạḷ ṭọ ṭḥẹ p̣ṛịọṛ ḅẹḥạṿịọṛ."
+        },
+        "extract_stale": {
+          "title": "Ẹx̣ṭṛạçṭ ṣṭạḷẹ ẹṇṭṛịẹṣ",
+          "description": "Ẹṃịṭ ẹṇṭṛịẹṣ ẉḥọṣẹ ẹx̣ṭṛạçṭịọṇṢṭạṭẹ ịṣ \"ṣṭạḷẹ\" (ṭḥẹ ṣọụṛçẹ ṣṭṛịṇg̣ ṇọ ḷọṇg̣ẹṛ ạp̣p̣ẹạṛṣ ịṇ ṭḥẹ çọḍẹ ḅạṣẹ) ạṣ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ."
+        },
+        "mark_translated_state": {
+          "title": "Ṣṭạṭẹ f̣ọṛ ṇẹẉ ṭṛạṇṣḷạṭịọṇṣ",
+          "description": "Ṭḥẹ ṣṭṛịṇg̣Ụṇịṭ ṣṭạṭẹ ṿạḷụẹ ẉṛịṭṭẹṇ f̣ọṛ ạ ḷọçạḷịẓạṭịọṇ p̣ọp̣ụḷạṭẹḍ f̣ọṛ ṭḥẹ f̣ịṛṣṭ ṭịṃẹ. Ẹx̣ịṣṭịṇg̣ ṣṭạṭẹṣ ạṛẹ p̣ṛẹṣẹṛṿẹḍ ṿẹṛḅạṭịṃ ọṇ ṛọụṇḍ-ṭṛịp̣."
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        }
+      }
+    },
+    "xliff": {
+      "displayName": "X̣ḶỊF̣F̣ 1.2",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ X̣ḶỊF̣F̣ 1.2 ḅịḷịṇg̣ụạḷ ẹx̣çḥạṇg̣ẹ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "bilingual-interchange",
+      "extensions": [
+        ".xlf",
+        ".xliff"
+      ],
+      "mimeTypes": [
+        "application/xliff+xml",
+        "application/x-xliff+xml"
+      ],
+      "properties": {
+        "add_alt_trans": {
+          "title": "Ạḍḍ ạḷṭ-ṭṛạṇṣ ẹḷẹṃẹṇṭṣ",
+          "description": "Ạḷḷọẉ ạḍḍịṭịọṇ ọf̣ ṇẹẉ ạḷṭ-ṭṛạṇṣ ẹḷẹṃẹṇṭṣ"
+        },
+        "add_target_language": {
+          "title": "Ạḍḍ ṭạṛg̣ẹṭ-ḷạṇg̣ụạg̣ẹ ạṭṭṛịḅụṭẹ",
+          "description": "Ạḍḍ ṭḥẹ ṭạṛg̣ẹṭ-ḷạṇg̣ụạg̣ẹ ạṭṭṛịḅụṭẹ ṭọ f̣ịḷẹ ẹḷẹṃẹṇṭṣ ịf̣ ṇọṭ ạḷṛẹạḍỵ p̣ṛẹṣẹṇṭ"
+        },
+        "allow_empty_targets": {
+          "title": "Ạḷḷọẉ ẹṃp̣ṭỵ ṭạṛg̣ẹṭṣ",
+          "description": "Ạḷḷọẉ ṭạṛg̣ẹṭ ẹḷẹṃẹṇṭṣ ẉịṭḥ ẹṃp̣ṭỵ çọṇṭẹṇṭ ṭọ ḅẹ ẉṛịṭṭẹṇ"
+        },
+        "always_add_targets": {
+          "title": "Ạḍḍ ṭạṛg̣ẹṭṣ f̣ọṛ ṃọṇọḷịṇg̣ụạḷ X̣ḶỊF̣F̣",
+          "description": "Ạḍḍ ṭạṛg̣ẹṭ ẹḷẹṃẹṇṭṣ f̣ọṛ ṃọṇọḷịṇg̣ụạḷ X̣ḶỊF̣F̣ f̣ịḷẹṣ ṭḥạṭ ḥạṿẹ ṇọ ṭạṛg̣ẹṭ ịṇ ṭḥẹ ṣọụṛçẹ"
+        },
+        "code_finder_rules": {
+          "title": "Çọḍẹ f̣ịṇḍẹṛ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "edit_alt_trans": {
+          "title": "Ẹḍịṭ ạḷṭ-ṭṛạṇṣ ẹḷẹṃẹṇṭṣ",
+          "description": "Ạḷḷọẉ ẹḍịṭịṇg̣ ọf̣ ẹx̣ịṣṭịṇg̣ ạḷṭ-ṭṛạṇṣ ẹḷẹṃẹṇṭṣ"
+        },
+        "fallback_to_id": {
+          "title": "Ụṣẹ ṭṛạṇṣ-ụṇịṭ ỊḌ ạṣ ṇạṃẹ ịf̣ ṇọ ṛẹṣṇạṃẹ",
+          "description": "Ụṣẹ ṭḥẹ ṭṛạṇṣ-ụṇịṭ ịḍ ạṭṭṛịḅụṭẹ ạṣ ṭḥẹ ḅḷọçḳ ṇạṃẹ ẉḥẹṇ ṇọ ṛẹṣṇạṃẹ ạṭṭṛịḅụṭẹ ịṣ p̣ṛẹṣẹṇṭ"
+        },
+        "force_unique_ids": {
+          "title": "Ẹṇf̣ọṛçẹ ụṇịq̣ụẹ ṭṛạṇṣ-ụṇịṭ ỊḌṣ",
+          "description": "Ṛẹẉṛịṭẹ ṭṛạṇṣ-ụṇịṭ ỊḌṣ ṭọ ẹṇf̣ọṛçẹ ụṇịq̣ụẹṇẹṣṣ ạçṛọṣṣ ṭḥẹ f̣ịḷẹ"
+        },
+        "ignore_input_segmentation": {
+          "title": "Ịg̣ṇọṛẹ ịṇp̣ụṭ ṣẹg̣ṃẹṇṭạṭịọṇ",
+          "description": "Ịg̣ṇọṛẹ ṣẹg̣-ṣọụṛçẹ\/ṃṛḳ ṣẹg̣ṃẹṇṭạṭịọṇ f̣ṛọṃ ṭḥẹ ịṇp̣ụṭ X̣ḶỊF̣F̣ ạṇḍ ṭṛẹạṭ ṭḥẹ f̣ụḷḷ ṣọụṛçẹ ạṣ ạ ṣịṇg̣ḷẹ ṣẹg̣ṃẹṇṭ"
+        },
+        "include_extensions": {
+          "title": "Ịṇçḷụḍẹ X̣ḶỊF̣F̣ ẹx̣ṭẹṇṣịọṇ ẹḷẹṃẹṇṭṣ",
+          "description": "Ịṇçḷụḍẹ ṇọṇ-ṣṭạṇḍạṛḍ ṇạṃẹṣp̣ạçẹ ẹx̣ṭẹṇṣịọṇ ẹḷẹṃẹṇṭṣ ịṇ ẹx̣ṭṛạçṭẹḍ çọṇṭẹṇṭ"
+        },
+        "include_its": {
+          "title": "Ịṇçḷụḍẹ ỊṬṢ ṃạṛḳụp̣",
+          "description": "Ịṇçḷụḍẹ ỊṬṢ (Ịṇṭẹṛṇạṭịọṇạḷịẓạṭịọṇ Ṭạg̣ Ṣẹṭ) ṃạṛḳụp̣ ịṇ ẹx̣ṭṛạçṭẹḍ çọṇṭẹṇṭ"
+        },
+        "override_target_language": {
+          "title": "Ọṿẹṛṛịḍẹ ṭạṛg̣ẹṭ ḷạṇg̣ụạg̣ẹ",
+          "description": "Ọṿẹṛṛịḍẹ ṭḥẹ ṭạṛg̣ẹṭ-ḷạṇg̣ụạg̣ẹ ạṭṭṛịḅụṭẹ ịṇ ṭḥẹ ọụṭp̣ụṭ ḍọçụṃẹṇṭ ẉịṭḥ ṭḥẹ p̣ịp̣ẹḷịṇẹ ṭạṛg̣ẹṭ ḷọçạḷẹ"
+        },
+        "preserve_space_by_default": {
+          "title": "P̣ṛẹṣẹṛṿẹ ẉḥịṭẹṣp̣ạçẹ ḅỵ ḍẹf̣ạụḷṭ",
+          "description": "Ṭṛẹạṭ ạḷḷ çọṇṭẹṇṭ ạṣ x̣ṃḷ:ṣp̣ạçẹ=\"p̣ṛẹṣẹṛṿẹ\" ụṇḷẹṣṣ ẹx̣p̣ḷịçịṭḷỵ ọṿẹṛṛịḍḍẹṇ"
+        },
+        "target_state_value": {
+          "title": "Ṭạṛg̣ẹṭ ṣṭạṭẹ ṿạḷụẹ",
+          "description": "Ṣṭạṭẹ ṿạḷụẹ ṭọ ṣẹṭ ọṇ ṭạṛg̣ẹṭ ẹḷẹṃẹṇṭṣ ẉḥẹṇ ụṣẹ_ṭṛạṇṣḷạṭịọṇ_ṭạṛg̣ẹṭ_ṣṭạṭẹ ịṣ ẹṇạḅḷẹḍ"
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ ịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "use_translation_target_state": {
+          "title": "Ụp̣ḍạṭẹ ṭạṛg̣ẹṭ ṣṭạṭẹ ạṭṭṛịḅụṭẹ",
+          "description": "Ụp̣ḍạṭẹ ṭḥẹ ṣṭạṭẹ ạṭṭṛịḅụṭẹ ọṇ ṭạṛg̣ẹṭ ẹḷẹṃẹṇṭṣ ẉḥẹṇ ẉṛịṭịṇg̣ ṭṛạṇṣḷạṭẹḍ X̣ḶỊF̣F̣"
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "output": {
+          "label": "Ọụṭp̣ụṭ"
+        },
+        "states": {
+          "label": "Ṭṛạṇṣḷạṭịọṇ Ṣṭạṭẹ Ḥạṇḍḷịṇg̣"
+        }
+      }
+    },
+    "xliff2": {
+      "displayName": "X̣ḶỊF̣F̣ 2.x̣",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ X̣ḶỊF̣F̣ 2.0\/2.1\/2.2 ḅịḷịṇg̣ụạḷ ẹx̣çḥạṇg̣ẹ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "bilingual-interchange",
+      "extensions": [
+        ".xlf",
+        ".xliff"
+      ],
+      "mimeTypes": [
+        "application/xliff+xml"
+      ],
+      "properties": {
+        "code_finder_rules": {
+          "title": "Çọḍẹ f̣ịṇḍẹṛ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "discard_invalid_targets": {
+          "title": "Ḍịṣçạṛḍ ịṇṿạḷịḍ ṭạṛg̣ẹṭṣ",
+          "description": "Ḍịṣçạṛḍ ṭạṛg̣ẹṭṣ ṭḥạṭ f̣ạịḷ ṿạḷịḍạṭịọṇ ṛạṭḥẹṛ ṭḥạṇ ṛẹj̣ẹçṭịṇg̣ ṭḥẹ ẹṇṭịṛẹ f̣ịḷẹ"
+        },
+        "force_unique_ids": {
+          "title": "Ẹṇṣụṛẹ ụṇịq̣ụẹ ṭạg̣ ỊḌṣ",
+          "description": "Ẹṇṣụṛẹ ịṇḷịṇẹ ṭạg̣ ỊḌṣ ạṛẹ ụṇịq̣ụẹ ẉịṭḥịṇ ẹạçḥ ụṇịṭ"
+        },
+        "ignore_tag_type_match": {
+          "title": "Ịg̣ṇọṛẹ ṭạg̣ ṭỵp̣ẹ ṃịṣṃạṭçḥ",
+          "description": "Ịg̣ṇọṛẹ ṭạg̣ ṭỵp̣ẹ ṃịṣṃạṭçḥ ḅẹṭẉẹẹṇ ṣọụṛçẹ ạṇḍ ṭạṛg̣ẹṭ ṣẹg̣ṃẹṇṭṣ"
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ ịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "version": {
+          "title": "X̣ḶỊF̣F̣ ṿẹṛṣịọṇ",
+          "description": "Ṭạṛg̣ẹṭ X̣ḶỊF̣F̣ 2.x̣ ṿẹṛṣịọṇ ṭọ ẹṃịṭ. Ẹṃp̣ṭỵ ṃẹạṇṣ: p̣ṛẹṣẹṛṿẹ ṭḥẹ ịṇp̣ụṭ ḍọçụṃẹṇṭ ṿẹṛṣịọṇ ọṇ ṛọụṇḍṭṛịp̣, ọṭḥẹṛẉịṣẹ ḍẹf̣ạụḷṭ ṭọ 2.2.",
+          "options": {
+            "0": {
+              "label": "Ạụṭọ (p̣ṛẹṣẹṛṿẹ ịṇp̣ụṭ, ḍẹf̣ạụḷṭ 2.2)"
+            },
+            "2.0": {
+              "label": "X̣ḶỊF̣F̣ 2.0"
+            },
+            "2.1": {
+              "label": "X̣ḶỊF̣F̣ 2.1"
+            },
+            "2.2": {
+              "label": "X̣ḶỊF̣F̣ 2.2"
+            }
+          }
+        },
+        "write_original_data": {
+          "title": "Ịṇçḷụḍẹ ọṛịg̣ịṇạḷ ḍạṭạ ịṇ ọụṭp̣ụṭ",
+          "description": "Ọụṭp̣ụṭ ịṇçḷụḍẹṣ ọṛịg̣ịṇạḷ ḍạṭạ ẉḥẹṇ ạṿạịḷạḅḷẹ"
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "output": {
+          "label": "Ọụṭp̣ụṭ"
+        },
+        "states": {
+          "label": "Ṭṛạṇṣḷạṭịọṇ Ṣṭạṭẹ Ḥạṇḍḷịṇg̣"
+        }
+      }
+    },
+    "xml": {
+      "displayName": "X̣ṂḶ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ g̣ẹṇẹṛịç X̣ṂḶ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "data-config",
+      "extensions": [
+        ".xml"
+      ],
+      "mimeTypes": [
+        "text/xml",
+        "application/xml"
+      ],
+      "properties": {
+        "attributes": {
+          "title": "Ạṭṭṛịḅụṭẹ ṛụḷẹṣ",
+          "description": "Ạḍṿạṇçẹḍ ạṭṭṛịḅụṭẹ-ṣp̣ẹçịf̣ịç p̣ṛọçẹṣṣịṇg̣ ṛụḷẹṣ ẉịṭḥ ẹḷẹṃẹṇṭ ṣçọp̣ẹ çọṇṣṭṛạịṇṭṣ"
+        },
+        "block_type_map": {
+          "title": "Ḅḷọçḳ ṭỵp̣ẹ ṃạp̣",
+          "description": "Ṃạp̣ ọf̣ ẹḷẹṃẹṇṭ ṇạṃẹṣ ṭọ ḅḷọçḳ ṭỵp̣ẹ ṣṭṛịṇg̣ṣ f̣ọṛ ṣẹṃạṇṭịç ṭỵp̣ẹ ạṇṇọṭạṭịọṇ"
+        },
+        "code_finder_rules": {
+          "title": "Çọḍẹ f̣ịṇḍẹṛ ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "elements": {
+          "title": "Ẹḷẹṃẹṇṭ ṛụḷẹṣ",
+          "description": "Ạḍṿạṇçẹḍ ẹḷẹṃẹṇṭ-ṣp̣ẹçịf̣ịç p̣ṛọçẹṣṣịṇg̣ ṛụḷẹṣ ẉịṭḥ çọṇḍịṭịọṇṣ, ịṇḷịṇẹ ṃạṛḳịṇg̣, ạṇḍ ṭṛạṇṣḷạṭạḅḷẹ ạṭṭṛịḅụṭẹ ṃạp̣p̣ịṇg̣ṣ"
+        },
+        "exclude_by_default": {
+          "title": "Ẹx̣çḷụḍẹ ḅỵ ḍẹf̣ạụḷṭ",
+          "description": "Ẹx̣çḷụḍẹ ạḷḷ ẹḷẹṃẹṇṭṣ ụṇḷẹṣṣ ẹx̣p̣ḷịçịṭḷỵ ịṇçḷụḍẹḍ ḅỵ ạṇ ẹḷẹṃẹṇṭ ṛụḷẹ ẉịṭḥ ỊṆÇḶỤḌẸ"
+        },
+        "excluded_elements": {
+          "title": "Ẹx̣çḷụḍẹḍ ẹḷẹṃẹṇṭṣ",
+          "description": "Ẹḷẹṃẹṇṭ ṇạṃẹṣ ẉḥọṣẹ çọṇṭẹṇṭ ịṣ ẹx̣çḷụḍẹḍ f̣ṛọṃ ẹx̣ṭṛạçṭịọṇ"
+        },
+        "extract_non_translatable_content": {
+          "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
+          "description": "Ịf̣ ṭṛụẹ (ḍẹf̣ạụḷṭ), ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹx̣ṭụạḷ çọṇṭẹṇṭ ṣụçḥ ạṣ ẉḥịṭẹḷịṣṭ-ẹx̣çḷụḍẹḍ ẹḷẹṃẹṇṭ ṭẹx̣ṭ ạṇḍ ṿẹṛḅạṭịṃ çọḍẹ\/p̣ṛẹ ṣụḅṭṛẹẹṣ ịṣ ṣụṛf̣ạçẹḍ ạṣ çọṇṭẹṇṭ ḅḷọçḳṣ (ṿịṣịḅḷẹ ṭọ ịṇg̣ẹṣṭịọṇ\/ḶḶṂ çọṇṣụṃẹṛṣ, ṣḳịp̣p̣ẹḍ ḅỵ ṃạçḥịṇẹ ṭṛạṇṣḷạṭịọṇ) ịṇṣṭẹạḍ ọf̣ ḅẹịṇg̣ ḥịḍḍẹṇ ịṇ ṣḳẹḷẹṭọṇ. Ḍịṣạḅḷẹ ṭọ ḳẹẹp̣ ịṭ ịṇ ṣḳẹḷẹṭọṇ."
+        },
+        "group_elements": {
+          "title": "Ģṛọụp̣ ẹḷẹṃẹṇṭṣ",
+          "description": "Ẹḷẹṃẹṇṭ ṇạṃẹṣ ṭḥạṭ p̣ṛọḍụçẹ g̣ṛọụp̣\/ḷạỵẹṛ ḅọụṇḍạṛịẹṣ ịṇ ṭḥẹ ọụṭp̣ụṭ"
+        },
+        "id_attributes": {
+          "title": "ỊḌ ạṭṭṛịḅụṭẹṣ",
+          "description": "Ạṭṭṛịḅụṭẹ ṇạṃẹṣ ụṣẹḍ ṭọ ẹx̣ṭṛạçṭ ḅḷọçḳ ỊḌṣ f̣ṛọṃ ẹḷẹṃẹṇṭṣ"
+        },
+        "inline_elements": {
+          "title": "Ịṇḷịṇẹ ẹḷẹṃẹṇṭṣ",
+          "description": "Ẹḷẹṃẹṇṭ ṇạṃẹṣ ṭṛẹạṭẹḍ ạṣ ịṇḷịṇẹ (ṣp̣ạṇṣ ẉịṭḥịṇ ṭẹx̣ṭ) ṛạṭḥẹṛ ṭḥạṇ ḅḷọçḳ-ḷẹṿẹḷ"
+        },
+        "preserve_whitespace": {
+          "title": "P̣ṛẹṣẹṛṿẹ ẉḥịṭẹṣp̣ạçẹ",
+          "description": "P̣ṛẹṣẹṛṿẹ ọṛịg̣ịṇạḷ ẉḥịṭẹṣp̣ạçẹ ịṇ ṭẹx̣ṭ çọṇṭẹṇṭ ịṇṣṭẹạḍ ọf̣ çọḷḷạp̣ṣịṇg̣ ịṭ"
+        },
+        "preserve_whitespace_elements": {
+          "title": "P̣ṛẹṣẹṛṿẹ ẉḥịṭẹṣp̣ạçẹ ẹḷẹṃẹṇṭṣ",
+          "description": "Ẹḷẹṃẹṇṭ ṇạṃẹṣ ṭḥạṭ p̣ṛẹṣẹṛṿẹ ẉḥịṭẹṣp̣ạçẹ ṛẹg̣ạṛḍḷẹṣṣ ọf̣ ṭḥẹ g̣ḷọḅạḷ ṣẹṭṭịṇg̣"
+        },
+        "subfilters": {
+          "title": "Ṣụḅf̣ịḷṭẹṛṣ",
+          "description": "Ạṛṛạỵ ọf̣ {pattern, format} ṃạp̣p̣ịṇg̣ṣ f̣ọṛ ẹṃḅẹḍḍẹḍ çọṇṭẹṇṭ. P̣ạṭṭẹṛṇṣ ụṣẹ ḍọṭ-ṣẹp̣ạṛạṭẹḍ ẹḷẹṃẹṇṭ p̣ạṭḥṣ ẉịṭḥ g̣ḷọḅ ṣụp̣p̣ọṛṭ."
+        },
+        "translatable_attributes": {
+          "title": "Ṭṛạṇṣḷạṭạḅḷẹ ạṭṭṛịḅụṭẹṣ",
+          "description": "Ạṭṭṛịḅụṭẹ ṇạṃẹṣ ṭḥạṭ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ ạçṛọṣṣ ạḷḷ ẹḷẹṃẹṇṭṣ"
+        },
+        "translatable_elements": {
+          "title": "Ṭṛạṇṣḷạṭạḅḷẹ ẹḷẹṃẹṇṭṣ",
+          "description": "Ẹḷẹṃẹṇṭ ṇạṃẹṣ ẉḥọṣẹ ṭẹx̣ṭ çọṇṭẹṇṭ ịṣ ṭṛạṇṣḷạṭạḅḷẹ. Ịf̣ ẹṃp̣ṭỵ, ạḷḷ ṭẹx̣ṭ çọṇṭẹṇṭ ịṣ ṭṛạṇṣḷạṭạḅḷẹ."
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ḍẹṭẹçṭịọṇ ọf̣ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        }
+      },
+      "groups": {
+        "advanced": {
+          "label": "Ạḍṿạṇçẹḍ"
+        },
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ Ṛụḷẹṣ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "parser": {
+          "label": "P̣ạṛṣẹṛ Ṣẹṭṭịṇg̣ṣ"
+        },
+        "subfilters": {
+          "label": "Ṣụḅf̣ịḷṭẹṛṣ"
+        }
+      }
+    },
+    "yaml": {
+      "displayName": "ỴẠṂḶ",
+      "description": "Çọṇf̣ịg̣ụṛạṭịọṇ f̣ọṛ ṭḥẹ ṇạṭịṿẹ ỴẠṂḶ f̣ọṛṃạṭ ṛẹạḍẹṛ\/ẉṛịṭẹṛ",
+      "family": "catalog-keyvalue",
+      "extensions": [
+        ".yaml",
+        ".yml"
+      ],
+      "mimeTypes": [
+        "application/yaml",
+        "text/yaml",
+        "application/x-yaml"
+      ],
+      "properties": {
+        "code_finder_rules": {
+          "title": "Çọḍẹ F̣ịṇḍẹṛ Ṛụḷẹṣ",
+          "description": "Ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇṣ ṭḥạṭ ṃạṭçḥ ịṇḷịṇẹ çọḍẹṣ ẉịṭḥịṇ ṭṛạṇṣḷạṭạḅḷẹ ṭẹx̣ṭ"
+        },
+        "extract_non_strings": {
+          "title": "Ẹx̣ṭṛạçṭ Ṇọṇ-Ṣṭṛịṇg̣ Ṿạḷụẹṣ",
+          "description": "Ẹx̣ṭṛạçṭ ṇọṇ-ṣṭṛịṇg̣ ṣçạḷạṛ ṿạḷụẹṣ (ḅọọḷẹạṇṣ, ṇụṃḅẹṛṣ, ṇụḷḷṣ) ạṣ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ"
+        },
+        "key_path_patterns": {
+          "title": "Ḳẹỵ P̣ạṭḥ P̣ạṭṭẹṛṇṣ",
+          "description": "Ẉḥẹṇ ṇọṇ-ẹṃp̣ṭỵ, ọṇḷỵ ḳẹỵṣ ṃạṭçḥịṇg̣ ọṇẹ ọf̣ ṭḥẹṣẹ g̣ḷọḅ p̣ạṭṭẹṛṇṣ ạṛẹ ẹx̣ṭṛạçṭẹḍ. Ṣụp̣p̣ọṛṭṣ * (ṣịṇg̣ḷẹ ḳẹỵ) ạṇḍ ** (ạṇỵ ḍẹp̣ṭḥ)."
+        },
+        "subfilter": {
+          "title": "Ṣụḅf̣ịḷṭẹṛ F̣ọṛṃạṭ",
+          "description": "Ṣụḅ-f̣ịḷṭẹṛ ṭọ ạp̣p̣ḷỵ ṭọ ṣçạḷạṛ ṿạḷụẹṣ (ẹ.g̣., 'ḥṭṃḷ' ṭọ p̣ṛọçẹṣṣ ḤṬṂḶ ẉịṭḥịṇ ỴẠṂḶ ṿạḷụẹṣ)"
+        },
+        "translate_urls": {
+          "title": "Ṭṛạṇṣḷạṭẹ ỤṚḶṣ",
+          "description": "Ṃạḳẹ ạ ṿạḷụẹ ṭḥạṭ ịṣ ọṇḷỵ ạṇ ạḅṣọḷụṭẹ ỤṚḶ ṭṛạṇṣḷạṭạḅḷẹ. Ẉḥẹṇ ọf̣f̣, ṭḥẹ ṿạḷụẹ ịṣ ẹx̣ṭṛạçṭẹḍ ạṇḍ ḳẹp̣ṭ ạṣ ẉṛịṭṭẹṇ."
+        },
+        "use_code_finder": {
+          "title": "Ẹṇạḅḷẹ Ịṇḷịṇẹ Çọḍẹ Ḍẹṭẹçṭịọṇ",
+          "description": "Ẹṇạḅḷẹ ṛẹg̣ẹx̣-ḅạṣẹḍ ịṇḷịṇẹ çọḍẹ ḍẹṭẹçṭịọṇ ẉịṭḥịṇ ṣṭṛịṇg̣ ṿạḷụẹṣ"
+        }
+      },
+      "groups": {
+        "extraction": {
+          "label": "Ẹx̣ṭṛạçṭịọṇ"
+        },
+        "inlineCodes": {
+          "label": "Ịṇḷịṇẹ Çọḍẹṣ"
+        },
+        "subfilters": {
+          "label": "Ṣụḅf̣ịḷṭẹṛṣ"
+        }
+      }
+    }
+  },
+  "models": {
+    "claude-opus-4-8": {
+      "note": "1Ṃ çọṇṭẹx̣ṭ ịṣ ṣṭạṇḍạṛḍ, ẉịṭḥ ṇọ ḷọṇg̣-çọṇṭẹx̣ṭ ṣụṛçḥạṛg̣ẹ."
+    },
+    "claude-opus-5": {
+      "note": "1Ṃ çọṇṭẹx̣ṭ ịṣ ṣṭạṇḍạṛḍ, ẉịṭḥ ṇọ ḷọṇg̣-çọṇṭẹx̣ṭ ṣụṛçḥạṛg̣ẹ."
+    },
+    "claude-opus-5-5": {
+      "note": "1Ṃ çọṇṭẹx̣ṭ ịṣ ṣṭạṇḍạṛḍ, ẉịṭḥ ṇọ ḷọṇg̣-çọṇṭẹx̣ṭ ṣụṛçḥạṛg̣ẹ."
+    },
+    "claude-sonnet-4": {
+      "note": "Ṛẹạçḥẹḍ ịṇ p̣ṛọḍụçṭịọṇ ṭḥṛọụg̣ḥ ṭḥẹ Ḅẹḍṛọçḳ ịṇf̣ẹṛẹṇçẹ p̣ṛọf̣ịḷẹ ẹụ.ạṇṭḥṛọp̣ịç.çḷạụḍẹ-ṣọṇṇẹṭ-4-6."
+    },
+    "gemini-3": {
+      "note": "F̣ạḷḷḅạçḳ çẹịḷịṇg̣ṣ f̣ọṛ ạṇỵ Ģẹṃịṇị 3.x̣ ịḍ ẉịṭḥọụṭ ạ ṃọṛẹ ṣp̣ẹçịf̣ịç ẹṇṭṛỵ."
+    },
+    "gemini-3.1-pro": {
+      "note": "P̣ṛọṃp̣ṭṣ ọṿẹṛ 200ḳ ịṇp̣ụṭ ṭọḳẹṇṣ ạṛẹ ḅịḷḷẹḍ ạṭ ạ ḥịg̣ḥẹṛ ṭịẹṛ."
+    },
+    "gemini-3.5-flash": {
+      "note": "Ģọọg̣ḷẹ ṣẹṛṿẹṣ ṭḥịṣ ịḍ ḅỵ ṛọụṭịṇg̣ ịṭ ṭọ g̣ẹṃịṇị-3.6-f̣ḷạṣḥ."
+    },
+    "gpt-4o": {
+      "note": "Ṣụp̣ẹṛṣẹḍẹḍ ọṇ ṭḥẹ Ọp̣ẹṇẠỊ ẠP̣Ị, ḅụṭ ṣṭịḷḷ ṭḥẹ Ạẓụṛẹ Ọp̣ẹṇẠỊ ḍẹf̣ạụḷṭ, ḅẹçạụṣẹ Ạẓụṛẹ ḍẹp̣ḷọỵṃẹṇṭṣ ḷạg̣ ṭḥẹ p̣ụḅḷịç ẠP̣Ị ạṇḍ ṭḥẹ ḍẹf̣ạụḷṭ ịṣ ḍẹḷịḅẹṛạṭẹḷỵ çọṇṣẹṛṿạṭịṿẹ. Ṭḥẹ ṛẹṭịṛẹṃẹṇṭ ḍạṭẹ ịṣ Ọp̣ẹṇẠỊ'ṣ; Ạẓụṛẹ ṣẹṭṣ ịṭṣ ọẉṇ."
+    },
+    "gpt-5.6": {
+      "note": "Ṃạṭçḥẹṣ g̣p̣ṭ-5.6-ṣọḷ ạṇḍ g̣p̣ṭ-5.6-ḷụṇạ; g̣p̣ṭ-5.6-ṭẹṛṛạ ḥạṣ ịṭṣ ọẉṇ ẹṇṭṛỵ."
+    },
+    "gpt-6.1-sol": {
+      "note": "P̣ṛọṃp̣ṭṣ ọṿẹṛ 272ḳ ịṇp̣ụṭ ṭọḳẹṇṣ ạṛẹ ḅịḷḷẹḍ ạṭ ạ ḥịg̣ḥẹṛ ṭịẹṛ."
+    },
+    "gpt-6.1-terra": {
+      "note": "P̣ṛọṃp̣ṭṣ ọṿẹṛ 272ḳ ịṇp̣ụṭ ṭọḳẹṇṣ ạṛẹ ḅịḷḷẹḍ ạṭ ạ ḥịg̣ḥẹṛ ṭịẹṛ."
+    },
+    "llama3.2": {
+      "note": "Ṛụṇṣ ḷọçạḷḷỵ ṭḥṛọụg̣ḥ Ọḷḷạṃạ; çẹịḷịṇg̣ṣ ḍẹp̣ẹṇḍ ọṇ ṭḥẹ p̣ụḷḷẹḍ q̣ụạṇṭịṣạṭịọṇ, ṣọ ṇọṇẹ ạṛẹ p̣ịṇṇẹḍ ḥẹṛẹ."
+    },
+    "o3": {
+      "note": "Ṛẹạṣọṇịṇg̣ ṃọḍẹḷ; ḳẹp̣ṭ f̣ọṛ çạḷḷẹṛṣ ẉḥọ ṇạṃẹ ịṭ ẹx̣p̣ḷịçịṭḷỵ."
+    }
+  }
+}

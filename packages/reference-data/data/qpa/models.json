@@ -1,0 +1,371 @@
+{
+  "generatedAt": "2026-12-09T09:39:09Z",
+  "asOf": "2026-11-15",
+  "note": "Generated from providers/ai/models.json via scripts/gen-refs. Do not edit here; edit the catalog and run `make generate-reference-docs`.",
+  "models": [
+    {
+      "id": "claude-opus-5-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Opus 5.5",
+      "aliases": [
+        "opus"
+      ],
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "active",
+      "introduced": "2026-11-15",
+      "note": "1Ṃ çọṇṭẹx̣ṭ ịṣ ṣṭạṇḍạṛḍ, ẉịṭḥ ṇọ ḷọṇg̣-çọṇṭẹx̣ṭ ṣụṛçḥạṛg̣ẹ."
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Sonnet 5.5",
+      "aliases": [
+        "sonnet"
+      ],
+      "defaultFor": [
+        "anthropic"
+      ],
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "active",
+      "introduced": "2026-11-15"
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Haiku 5.5",
+      "aliases": [
+        "haiku"
+      ],
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "active",
+      "introduced": "2026-11-15"
+    },
+    {
+      "id": "claude-opus-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Opus 5",
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "superseded",
+      "introduced": "2026-08-27",
+      "supersededBy": "claude-opus-5-5",
+      "note": "1Ṃ çọṇṭẹx̣ṭ ịṣ ṣṭạṇḍạṛḍ, ẉịṭḥ ṇọ ḷọṇg̣-çọṇṭẹx̣ṭ ṣụṛçḥạṛg̣ẹ."
+    },
+    {
+      "id": "claude-opus-4-8",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Opus 4.8",
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "claude-opus-5-5",
+      "note": "1Ṃ çọṇṭẹx̣ṭ ịṣ ṣṭạṇḍạṛḍ, ẉịṭḥ ṇọ ḷọṇg̣-çọṇṭẹx̣ṭ ṣụṛçḥạṛg̣ẹ."
+    },
+    {
+      "id": "claude-sonnet-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Sonnet 5",
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "claude-sonnet-5-5"
+    },
+    {
+      "id": "claude-fable-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Fable 5",
+      "aliases": [
+        "fable"
+      ],
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "active",
+      "introduced": "2026-07-14"
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Haiku 4.5",
+      "recommended": true,
+      "maxOutputTokens": 64000,
+      "contextWindow": 200000,
+      "status": "superseded",
+      "introduced": "2026-07-03",
+      "supersededBy": "claude-haiku-5-5"
+    },
+    {
+      "id": "claude-sonnet-4",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Sonnet 4",
+      "recommended": true,
+      "maxOutputTokens": 64000,
+      "contextWindow": 200000,
+      "status": "superseded",
+      "introduced": "2026-04-03",
+      "supersededBy": "claude-sonnet-5-5",
+      "note": "Ṛẹạçḥẹḍ ịṇ p̣ṛọḍụçṭịọṇ ṭḥṛọụg̣ḥ ṭḥẹ Ḅẹḍṛọçḳ ịṇf̣ẹṛẹṇçẹ p̣ṛọf̣ịḷẹ ẹụ.ạṇṭḥṛọp̣ịç.çḷạụḍẹ-ṣọṇṇẹṭ-4-6."
+    },
+    {
+      "id": "claude-opus-4",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Opus 4",
+      "recommended": true,
+      "maxOutputTokens": 32000,
+      "contextWindow": 200000,
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "claude-opus-5-5"
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-6.1 Terra",
+      "defaultFor": [
+        "openai"
+      ],
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1050000,
+      "status": "active",
+      "introduced": "2026-11-15",
+      "note": "P̣ṛọṃp̣ṭṣ ọṿẹṛ 272ḳ ịṇp̣ụṭ ṭọḳẹṇṣ ạṛẹ ḅịḷḷẹḍ ạṭ ạ ḥịg̣ḥẹṛ ṭịẹṛ."
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-6.1 Sol",
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1050000,
+      "status": "active",
+      "introduced": "2026-11-15",
+      "note": "P̣ṛọṃp̣ṭṣ ọṿẹṛ 272ḳ ịṇp̣ụṭ ṭọḳẹṇṣ ạṛẹ ḅịḷḷẹḍ ạṭ ạ ḥịg̣ḥẹṛ ṭịẹṛ."
+    },
+    {
+      "id": "gpt-6-astra",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-6 Astra",
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1050000,
+      "status": "active",
+      "introduced": "2026-11-15"
+    },
+    {
+      "id": "gpt-6-luna",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-6 Luna",
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1050000,
+      "status": "active",
+      "introduced": "2026-11-15"
+    },
+    {
+      "id": "gpt-5.6",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-5.6",
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1050000,
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "gpt-6.1-sol",
+      "note": "Ṃạṭçḥẹṣ g̣p̣ṭ-5.6-ṣọḷ ạṇḍ g̣p̣ṭ-5.6-ḷụṇạ; g̣p̣ṭ-5.6-ṭẹṛṛạ ḥạṣ ịṭṣ ọẉṇ ẹṇṭṛỵ."
+    },
+    {
+      "id": "gpt-5.6-terra",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-5.6 Terra",
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1050000,
+      "status": "superseded",
+      "introduced": "2026-11-15",
+      "supersededBy": "gpt-6.1-terra"
+    },
+    {
+      "id": "gpt-5",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-5",
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 400000,
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "gpt-6.1-sol",
+      "retirementDate": "2026-12-11"
+    },
+    {
+      "id": "gpt-4.1",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-4.1",
+      "recommended": true,
+      "maxOutputTokens": 32768,
+      "contextWindow": 1047576,
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "gpt-6-luna",
+      "retirementDate": "2027-01-14"
+    },
+    {
+      "id": "gpt-4o",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-4o",
+      "defaultFor": [
+        "azureopenai"
+      ],
+      "recommended": true,
+      "maxOutputTokens": 16384,
+      "contextWindow": 128000,
+      "status": "superseded",
+      "introduced": "2026-04-03",
+      "supersededBy": "gpt-6-luna",
+      "retirementDate": "2027-01-14",
+      "note": "Ṣụp̣ẹṛṣẹḍẹḍ ọṇ ṭḥẹ Ọp̣ẹṇẠỊ ẠP̣Ị, ḅụṭ ṣṭịḷḷ ṭḥẹ Ạẓụṛẹ Ọp̣ẹṇẠỊ ḍẹf̣ạụḷṭ, ḅẹçạụṣẹ Ạẓụṛẹ ḍẹp̣ḷọỵṃẹṇṭṣ ḷạg̣ ṭḥẹ p̣ụḅḷịç ẠP̣Ị ạṇḍ ṭḥẹ ḍẹf̣ạụḷṭ ịṣ ḍẹḷịḅẹṛạṭẹḷỵ çọṇṣẹṛṿạṭịṿẹ. Ṭḥẹ ṛẹṭịṛẹṃẹṇṭ ḍạṭẹ ịṣ Ọp̣ẹṇẠỊ'ṣ; Ạẓụṛẹ ṣẹṭṣ ịṭṣ ọẉṇ."
+    },
+    {
+      "id": "o3",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "OpenAI o3",
+      "recommended": false,
+      "maxOutputTokens": 100000,
+      "contextWindow": 200000,
+      "status": "superseded",
+      "introduced": "2026-06-22",
+      "supersededBy": "gpt-6.1-sol",
+      "retirementDate": "2026-12-11",
+      "note": "Ṛẹạṣọṇịṇg̣ ṃọḍẹḷ; ḳẹp̣ṭ f̣ọṛ çạḷḷẹṛṣ ẉḥọ ṇạṃẹ ịṭ ẹx̣p̣ḷịçịṭḷỵ."
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 3.8 Flash",
+      "recommended": true,
+      "maxOutputTokens": 65536,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2026-11-15"
+    },
+    {
+      "id": "gemini-3.5-flash",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 3.5 Flash",
+      "defaultFor": [
+        "gemini"
+      ],
+      "recommended": true,
+      "maxOutputTokens": 65536,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2026-07-14",
+      "note": "Ģọọg̣ḷẹ ṣẹṛṿẹṣ ṭḥịṣ ịḍ ḅỵ ṛọụṭịṇg̣ ịṭ ṭọ g̣ẹṃịṇị-3.6-f̣ḷạṣḥ."
+    },
+    {
+      "id": "gemini-3.1-pro",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 3.1 Pro",
+      "recommended": false,
+      "maxOutputTokens": 64000,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2026-07-14",
+      "note": "P̣ṛọṃp̣ṭṣ ọṿẹṛ 200ḳ ịṇp̣ụṭ ṭọḳẹṇṣ ạṛẹ ḅịḷḷẹḍ ạṭ ạ ḥịg̣ḥẹṛ ṭịẹṛ."
+    },
+    {
+      "id": "gemini-3.1-flash-lite",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 3.1 Flash-Lite",
+      "recommended": true,
+      "maxOutputTokens": 64000,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2026-07-14"
+    },
+    {
+      "id": "gemini-3-flash",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 3 Flash",
+      "recommended": true,
+      "maxOutputTokens": 64000,
+      "contextWindow": 1048576,
+      "status": "superseded",
+      "introduced": "2026-04-03",
+      "supersededBy": "gemini-3.5-flash"
+    },
+    {
+      "id": "gemini-3",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 3 (family default)",
+      "recommended": false,
+      "maxOutputTokens": 64000,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2026-04-03",
+      "note": "F̣ạḷḷḅạçḳ çẹịḷịṇg̣ṣ f̣ọṛ ạṇỵ Ģẹṃịṇị 3.x̣ ịḍ ẉịṭḥọụṭ ạ ṃọṛẹ ṣp̣ẹçịf̣ịç ẹṇṭṛỵ."
+    },
+    {
+      "id": "gemini-2",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 2",
+      "recommended": true,
+      "maxOutputTokens": 8192,
+      "contextWindow": 1048576,
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "gemini-3.5-flash"
+    },
+    {
+      "id": "llama3.2",
+      "provider": "ollama",
+      "providerLabel": "Ollama",
+      "label": "Llama 3.2 (3B)",
+      "defaultFor": [
+        "ollama"
+      ],
+      "recommended": true,
+      "status": "active",
+      "introduced": "2026-06-22",
+      "note": "Ṛụṇṣ ḷọçạḷḷỵ ṭḥṛọụg̣ḥ Ọḷḷạṃạ; çẹịḷịṇg̣ṣ ḍẹp̣ẹṇḍ ọṇ ṭḥẹ p̣ụḷḷẹḍ q̣ụạṇṭịṣạṭịọṇ, ṣọ ṇọṇẹ ạṛẹ p̣ịṇṇẹḍ ḥẹṛẹ."
+    }
+  ]
+}

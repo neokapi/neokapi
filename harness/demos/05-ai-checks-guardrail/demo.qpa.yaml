@@ -1,0 +1,70 @@
+id: 05-ai-checks-guardrail
+title: F̣ịṇḍ ạ ṃịṣṣịṇg̣ p̣ḷạçẹḥọḷḍẹṛ ạṇḍ ạ çḥạṇg̣ẹḍ p̣ṛọḍụçṭ ṇạṃẹ
+subtitle: "Ạ ḍṛọp̣p̣ẹḍ p̣ḷạçẹḥọḷḍẹṛ ạṇḍ ạ ṭṛạṇṣḷạṭẹḍ p̣ṛọḍụçṭ ṇạṃẹ, f̣ọụṇḍ ṭḥẹ ẉạỵ ạ ṭẹṣṭ f̣ịṇḍṣ ṭḥẹṃ."
+kind: use-case
+publishAs: kapi-checks-guardrail
+# A scripted plain-shell demo (no Claude): the checks are deterministic, so the
+# commands run for real and their output is recorded exactly.
+terminal: shell
+brand: kapi
+cwd: ~/checkout
+needsAi: false
+captureTimeoutSec: 120
+aspects:
+  - checks as tests
+  - do-not-translate
+  - placeholder integrity
+  - gate in CI
+outro:
+  line: Ạḍḍ ṭḥẹ g̣ạṭẹ ṭọ ỵọụṛ ÇỊ j̣ọḅ.
+  pointer: kapi check --ship
+
+# The first check exits 3 on camera, as it would block a merge. `expectExit: 3`
+# makes a take where that check passes fail the capture. Both runs drop stderr,
+# so the recording shows only the findings table and the verdict.
+script:
+  - comment: A prepared German fixture contains two planted defects.
+  - command: cat app.de.json
+  - comment: Check the translation against the source, the way you run tests.
+  - command: kapi check app.json --target app.de.json --target-lang de --dnt "Acme Cloud" 2>/dev/null
+    expectExit: 3
+  - comment: "A dropped placeholder and a changed product name. Copy the prepared repair."
+  - command: cp -f app.de.fixed.json app.de.json && cat app.de.json
+  - comment: Run the same check again.
+  - command: kapi check app.json --target app.de.json --target-lang de --dnt "Acme Cloud" 2>/dev/null
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ṭḥịṣ p̣ṛẹp̣ạṛẹḍ ẹx̣ạṃp̣ḷẹ ḥạṣ ṭẉọ p̣ḷạṇṭẹḍ ḍẹf̣ẹçṭṣ: ạ ḍṛọp̣p̣ẹḍ p̣ḷạçẹḥọḷḍẹṛ ạṇḍ ạ çḥạṇg̣ẹḍ p̣ṛọḍụçṭ ṇạṃẹ. Ẉẹ ṛụṇ ṭḥẹ ṛẹạḷ çḥẹçḳẹṛ, ṭḥẹṇ çọp̣ỵ ạ p̣ṛẹp̣ạṛẹḍ ṛẹp̣ạịṛ ṭọ ṣḥọẉ ṭḥẹ ṣạṃẹ çḥẹçḳṣ p̣ạṣṣịṇg̣.
+  - id: german
+    kind: terminal
+    through: 2
+    caption: Ạ p̣ṛẹp̣ạṛẹḍ ṭạṛg̣ẹṭ f̣ịḷẹ ẉịṭḥ ṭẉọ p̣ḷạṇṭẹḍ ḍẹf̣ẹçṭṣ.
+    text: >-
+      Ṭḥẹ ṭạṛg̣ẹṭ f̣ịḷẹ çọṇṭạịṇṣ ạ ṃịṣṣịṇg̣ çọụṇṭ p̣ḷạçẹḥọḷḍẹṛ ạṇḍ ạ çḥạṇg̣ẹḍ p̣ṛọṭẹçṭẹḍ ṇạṃẹ. Ṭḥẹ ṣọụṛçẹ ạṇḍ ṭḥẹ çọṇf̣ịg̣ụṛẹḍ p̣ṛọṭẹçṭẹḍ ṭẹṛṃ p̣ṛọṿịḍẹ ṭḥẹ ẹṿịḍẹṇçẹ f̣ọṛ ṭḥẹṣẹ çḥẹçḳṣ.
+  - id: check
+    kind: terminal
+    through: 4
+    highlight: { text: [FAILS] }
+    caption: "Ṭḥẹ g̣ạṭẹ f̣ạịḷṣ, ạṇḍ ṇạṃẹṣ ḅọṭḥ f̣ịṇḍịṇg̣ṣ."
+    text: >-
+      kapi çḥẹçḳ ṛẹạḍṣ ṭḥẹ Ģẹṛṃạṇ ạg̣ạịṇṣṭ ṭḥẹ Ẹṇg̣ḷịṣḥ ạṇḍ ṛụṇṣ ṭḥẹ ṛụḷẹṣ ṭḥẹ ẉạỵ ṭẹṣṭṣ ṛụṇ: p̣ṛọṭẹçṭẹḍ ṇạṃẹṣ ạṇḍ p̣ḷạçẹḥọḷḍẹṛ ịṇṭẹg̣ṛịṭỵ. Ṭḥẹ çọụṇṭ p̣ḷạçẹḥọḷḍẹṛ ịṣ ṃịṣṣịṇg̣, ṭḥẹ p̣ṛọḍụçṭ ṇạṃẹ ẉạṣ ṭṛạṇṣḷạṭẹḍ, ạṇḍ ṭḥẹ çọṃṃạṇḍ ẹx̣ịṭṣ ṭḥṛẹẹ.
+  - id: fix
+    kind: terminal
+    through: 6
+    caption: "Çọp̣ỵ ạ p̣ṛẹp̣ạṛẹḍ ṛẹp̣ạịṛ, ṭḥẹṇ ṛụṇ ṭḥẹ çḥẹçḳṣ ạg̣ạịṇ."
+    text: >-
+      Ṭḥẹ çọp̣ỵ çọṃṃạṇḍ ṛẹp̣ḷạçẹṣ ṭḥẹ ṭạṛg̣ẹṭ ẉịṭḥ ạ p̣ṛẹp̣ạṛẹḍ ṛẹp̣ạịṛ. Ịṭ ṛẹṣṭọṛẹṣ ṭḥẹ p̣ḷạçẹḥọḷḍẹṛ ạṇḍ p̣ṛọṭẹçṭẹḍ ṇạṃẹ. Ṭḥịṣ ṣṭẹp̣ ḍẹṃọṇṣṭṛạṭẹṣ ạ ṛẹp̣ạịṛ f̣ịx̣ṭụṛẹ, ṇọṭ ạṇ ạg̣ẹṇṭ ḍịạg̣ṇọṣịṇg̣ ọṛ ẉṛịṭịṇg̣ ṭḥẹ çọṛṛẹçṭịọṇ.
+  - id: pass
+    kind: terminal
+    through: 8
+    highlight: { text: [PASS] }
+    caption: "Ẹx̣ịṭ 0, f̣ṛọṃ ṭḥẹ çọṃṃạṇḍ ṭḥạṭ j̣ụṣṭ ẹx̣ịṭẹḍ 3."
+    text: >-
+      Ṭḥẹ ṣạṃẹ çḥẹçḳ ạg̣ạịṇ, ạṇḍ ịṭ p̣ạṣṣẹṣ. Ṭḥẹ çọṃṃạṇḍ ḍịḍ ṇọṭ çḥạṇg̣ẹ, ṭḥẹ ṛụḷẹṣ ḍịḍ ṇọṭ çḥạṇg̣ẹ, ạṇḍ ṭḥẹ ṭạṛg̣ẹṭ ṭẹx̣ṭ çḥạṇg̣ẹḍ. Ṭḥịṣ p̣ạṣṣ çọṿẹṛṣ ṭḥọṣẹ çọṇf̣ịg̣ụṛẹḍ çḥẹçḳṣ, ṇọṭ f̣ạçṭụạḷ ạççụṛạçỵ ọṛ ọṿẹṛạḷḷ ṭṛạṇṣḷạṭịọṇ q̣ụạḷịṭỵ.
+  - id: outro
+    kind: outro
+    text: >-
+      P̣ụṭ ṭḥẹ g̣ạṭẹ ịṇ ỵọụṛ çọṇṭịṇụọụṣ ịṇṭẹg̣ṛạṭịọṇ j̣ọḅ. Ẹx̣ịṭ ṭḥṛẹẹ ṣṭọp̣ṣ ṭḥẹ ṃẹṛg̣ẹ, ṭḥẹ ẉạỵ ạ f̣ạịḷịṇg̣ ṭẹṣṭ ḍọẹṣ.

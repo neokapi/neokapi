@@ -1,0 +1,91 @@
+id: bowrain-web-project-screens
+title: "Ọṇẹ ṛẹçọṛḍ ọf̣ ṭḥẹ p̣ṛọj̣ẹçṭ'ṣ ṛụḷẹṣ, f̣ọṛ ṭḥẹ ẉḥọḷẹ ṭẹạṃ"
+subtitle: "Ạ p̣ṛọj̣ẹçṭ'ṣ Ọṿẹṛṿịẹẉ, Ṛẹạḍẹṛ ạṇḍ Ṛụḷẹṣ ịṇ ṭḥẹ ḅṛọẉṣẹṛ."
+tagline: the server-side platform companion to kapi
+kind: use-case
+publishAs: bowrain-web-project-screens
+terminal: desktop
+target: web
+brand: bowrain
+needsAi: false
+# One continuous narration read: uniform voice across scenes.
+oneshot: true
+aspects:
+  - A project opens on its Overview
+  - A check over every file, on the server
+  - A fix filed as a source proposal
+  - The team queue and who kept what
+
+# Recording needs the Docker stack and a seed run, which writes
+# BOWRAIN_SCREENS_PROJECT_ID. That project's context holds undecided
+# suggestions, synced with the bowrain context backend, and one of its files
+# has a fixable finding. The walk refuses to start without the id.
+#
+# reader, fix, assign and keep carry no crop: the walk crops each to what it
+# marks (beatSpan in record-desktop.ts). assign drives the team queue's
+# assignee picker.
+outro:
+  line: Ạḍḍ çọṇṭẹx̣ṭ ẉịṭḥ ḅạçḳẹṇḍ bowrain ṭọ kapi.ỵạṃḷ.
+  pointer: kapi context sync
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ạ p̣ṛọj̣ẹçṭ ọṇ Bowrain ọp̣ẹṇṣ ọṇ ịṭṣ Ọṿẹṛṿịẹẉ. Ỵọụṛ ṭẹạṃ ṛẹạḍṣ ẉḥạṭ ạṣṣịṣṭạṇṭṣ ṇọṭịçẹḍ, çḥẹçḳṣ ẹṿẹṛỵ f̣ịḷẹ ọṇ ṭḥẹ ṣẹṛṿẹṛ, ạṇḍ ḍẹçịḍẹṣ ẉḥạṭ ḥọḷḍṣ, ịṇ ọṇẹ p̣ḷạçẹ.
+  - id: overview
+    kind: desktop
+    beat: overview
+    caption: Ạ p̣ṛọj̣ẹçṭ ọp̣ẹṇṣ ọṇ ịṭṣ Ọṿẹṛṿịẹẉ.
+    crop: { selector: ['[data-slot="overview-decide"]', '[data-slot="overview-counts"]', '[data-slot="overview-suggestions"]'] }
+    text: >-
+      Ọp̣ẹṇịṇg̣ ạ p̣ṛọj̣ẹçṭ ḷạṇḍṣ ọṇ ịṭṣ Ọṿẹṛṿịẹẉ. Ṭḥẹ çọụṇṭṣ ṛẹạḍ f̣ịḷẹṣ, ḅḷọçḳṣ, ṛụḷẹṣ ạṇḍ f̣ịṇḍịṇg̣ṣ. Ẹạçḥ ṛọẉ ụṇḍẹṛ Ṣụg̣g̣ẹṣṭịọṇṣ ịṣ ṣọṃẹṭḥịṇg̣ ạṇ ạṣṣịṣṭạṇṭ ṣụg̣g̣ẹṣṭẹḍ ạṇḍ ṇọḅọḍỵ ḥạṣ ḍẹçịḍẹḍ ỵẹṭ, ạṇḍ ṭḥẹ Ḍẹçịḍẹ ḅụṭṭọṇ çọụṇṭṣ ṭḥẹṃ.
+  - id: run
+    kind: desktop
+    beat: run
+    caption: "Ẹṿẹṛỵ f̣ịḷẹ, çḥẹçḳẹḍ ọṇ ṭḥẹ ṣẹṛṿẹṛ."
+    crop: { selector: ['[data-slot="overview-run"]', '[data-slot="overview-counts"]'] }
+    text: >-
+      Ṛụṇ ọṇ ẹṿẹṛỵṭḥịṇg̣ çḥẹçḳṣ ẹṿẹṛỵ f̣ịḷẹ ọṇ ṭḥẹ ṣẹṛṿẹṛ ạṣ ọṇẹ j̣ọḅ, ẉḥịçḥ ṭạḳẹṣ ṭḥẹ ṛẹṿịẹẉ p̣ẹṛṃịṣṣịọṇ. Ẉḥẹṇ ṭḥẹ j̣ọḅ f̣ịṇịṣḥẹṣ, ṭḥẹ f̣ịṇḍịṇg̣ṣ çọụṇṭ ṛẹạḍṣ ẉḥạṭ ṭḥẹ çḥẹçḳṣ ṛẹp̣ọṛṭẹḍ.
+  - id: reader
+    kind: desktop
+    beat: reader
+    caption: "Ọṇẹ f̣ịḷẹ, ịṭṣ f̣ịṇḍịṇg̣ṣ, ạṇḍ ṭḥẹ ṛụḷẹṣ ạṭ ịṭ."
+    text: >-
+      Ạ f̣ịḷẹ ọp̣ẹṇṣ ịṇ ṭḥẹ Ṛẹạḍẹṛ. Ẹạçḥ f̣ịṇḍịṇg̣ ṣịṭṣ ụṇḍẹṛ ṭḥẹ ḅḷọçḳ ịṭ ịṣ ịṇ, ạṇḍ ṭḥẹ ṃạṛg̣ịṇ ḷịṣṭṣ ṭḥẹ ṛụḷẹṣ ṭḥạṭ ḥọḷḍ ạṭ ṭḥịṣ f̣ịḷẹ.
+  - id: fix
+    kind: desktop
+    beat: fix
+    caption: "Ạ f̣ịx̣, f̣ịḷẹḍ ạṣ ạ ṣọụṛçẹ p̣ṛọp̣ọṣạḷ."
+    text: >-
+      F̣ịx̣ f̣ịḷẹṣ ạ ṣọụṛçẹ p̣ṛọp̣ọṣạḷ ạṇḍ ḷẹạṿẹṣ ṭḥẹ f̣ịḷẹ ạṣ ịṭ ịṣ. P̣ṛọp̣ọṣẹḍ ṭạḳẹṣ ṭḥẹ ḅụṭṭọṇ'ṣ p̣ḷạçẹ ạṇḍ ọp̣ẹṇṣ ṭḥẹ ḷịṣṭ ọf̣ ọp̣ẹṇ p̣ṛọp̣ọṣạḷṣ, ẉḥẹṛẹ ạṇ ạp̣p̣ṛọṿạḷ ạp̣p̣ḷịẹṣ ṭḥẹ çḥạṇg̣ẹ ạṇḍ ḳẹẹp̣ṣ ẹṿẹṛỵ ịṇḷịṇẹ çọḍẹ.
+  - id: rules
+    kind: desktop
+    beat: rules
+    caption: Ṭḥẹ ṭẹạṃ q̣ụẹụẹ.
+    crop: { selector: ['[data-slot="list-detail-list"]', '[data-slot="decide-question"]'] }
+    text: >-
+      Ṛụḷẹṣ ịṣ ṭḥẹ ṭẹạṃ q̣ụẹụẹ. Ẹạçḥ ṣụg̣g̣ẹṣṭịọṇ ẉạịṭịṇg̣ f̣ọṛ ạ ḍẹçịṣịọṇ ịṣ ạ ṛọẉ, ḅẹṣịḍẹ ṭḥẹ q̣ụẹṣṭịọṇ ạḅọụṭ ṭḥẹ ọṇẹ ṣẹḷẹçṭẹḍ.
+  - id: assign
+    kind: desktop
+    beat: assign
+    caption: Ạṣṣịg̣ṇẹḍ ṭọ ạ ṭẹạṃṃạṭẹ.
+    text: >-
+      Ạṣṣịg̣ṇẹḍ ṭọ ṇạṃẹṣ ẉḥọ ạṇṣẉẹṛṣ ịṭ. Ṭḥẹ p̣ịçḳẹṛ ḷịṣṭṣ ṭḥẹ ẉọṛḳṣp̣ạçẹ'ṣ ṃẹṃḅẹṛṣ, Ṃạṛịạ ṭạḳẹṣ ṭḥịṣ ọṇẹ, ạṇḍ ṭḥẹ q̣ụẹụẹ ṣḥọẉṣ ḥẹṛ ṇạṃẹ.
+  - id: keep
+    kind: desktop
+    beat: keep
+    caption: "Ḳẹp̣ṭ, ạṣ ỵọụ."
+    text: >-
+      Ḳẹẹp̣ ṛẹçọṛḍṣ ṭḥẹ ṛụḷẹ ạṣ ỵọụ, ịṇ ṭḥẹ p̣ṛọj̣ẹçṭ'ṣ çọṇṭẹx̣ṭ, ạṇḍ ṭḥẹ ṛọẉ ḷẹạṿẹṣ ṭḥẹ q̣ụẹụẹ.
+  - id: kept
+    kind: desktop
+    beat: kept
+    caption: "Ẉḥọ ḳẹp̣ṭ ẹạçḥ ṛụḷẹ, ṇẹẉẹṣṭ f̣ịṛṣṭ."
+    crop: { selector: '[data-slot="kept-rules"]' }
+    text: >-
+      Ḳẹp̣ṭ ḅỵ ḷịṣṭṣ ẹṿẹṛỵ ṛụḷẹ ịṇ f̣ọṛçẹ, ẉịṭḥ ẉḥọ ḳẹp̣ṭ ịṭ, ṭḥẹ ḍạỵ, ạṇḍ ẉḥẹṛẹ ịṭ ḥọḷḍṣ. Ṭḥẹ ṛụḷẹ ỵọụ ḳẹp̣ṭ ịṣ ạṭ ṭḥẹ ṭọp̣.
+  - id: outro
+    kind: outro
+    text: >-
+      Ẹṿẹṛỵ çḥẹçḳọụṭ ṛẹạḍṣ ṭḥẹ ṣạṃẹ ḍẹçịṣịọṇṣ ọṇ ịṭṣ ṇẹx̣ṭ kapi çọṇṭẹx̣ṭ ṣỵṇç.

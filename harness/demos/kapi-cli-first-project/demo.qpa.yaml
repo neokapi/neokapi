@@ -1,0 +1,115 @@
+id: kapi-cli-first-project
+title: "Ỵọụṛ f̣ịṛṣṭ p̣ṛọj̣ẹçṭ, f̣ṛọṃ ṭḥẹ ṭẹṛṃịṇạḷ"
+subtitle: "Ṣẹṭ ụp̣ ạ p̣ṛọj̣ẹçṭ, çḥọọṣẹ ỵọụṛ ṛụḷẹṣ, f̣ịx̣ ṭḥẹ ṭẹx̣ṭ ṭḥạṭ ḅṛẹạḳṣ ṭḥẹṃ, ạṇḍ ṣḥạṛẹ ṭḥẹ ṛụḷẹṣ."
+kind: use-case
+publishAs: kapi-cli-first-project
+# The CLI half of "Your first project" (web/docs/kapi/get-started/first-project.mdx),
+# step for step. Every command is deterministic and offline, and nothing calls
+# a model. The last line of each `kapi explain` names the next step, so the runs
+# walk the guide's order.
+#
+# `kapi rules` runs in a pseudo-terminal (`keys:`), so it asks as it does for a
+# person, and the two answers are typed at its prompts. The `kapi check` with
+# `expectExit: 3` is the kept rule failing on camera; a take where it passed
+# fails the capture.
+terminal: shell
+brand: kapi
+cwd: ~/acme-docs
+needsAi: false
+# The sandbox is the folder; kapi init writes the recipe on camera, and every
+# command after it finds the project by walking up.
+project: true
+captureTimeoutSec: 240
+aspects:
+  - one project, start to finish
+  - the next step on every run of kapi explain
+  - rules Claude Code follows
+outro:
+  line: Ṭṛỵ ịṭ ịṇ ạ f̣ọḷḍẹṛ ọf̣ ỵọụṛ ọẉṇ.
+  pointer: kapi init
+
+# A repository with a remote, so `kapi share --via git` has somewhere to push.
+# The remote is a bare repository inside the sandbox, kept out of the tree.
+setup:
+  - git init -q
+  - git config user.email docs@acme.example
+  - git config user.name Acme
+  - git init -q --bare .origin.git
+  - echo .origin.git >> .git/info/exclude
+  - git remote add origin "$PWD/.origin.git"
+  - git add -A
+  - git commit -qm "Acme help center"
+  - git push -q origin HEAD
+
+script:
+  - comment: A folder of help-center docs, with a README and five pages.
+  - command: ls README.md docs
+  - comment: Set up the project and Claude Code.
+  - command: kapi init
+  - comment: See a summary of the project.
+  - command: kapi explain
+  - comment: Press k to keep each suggestion.
+  - command: kapi rules
+    keys: [k, k]
+  - comment: Find the text that breaks a rule.
+  # The kept rule must fail here: this is the beat.
+  - command: kapi check docs/guide.md
+    expectExit: 3
+  - comment: Fix the text that breaks a rule.
+  - command: kapi fix
+  - comment: Commit, then share the rules through git.
+  - command: git add -A && git commit -qm "Add kapi"
+  - command: kapi share --via git
+  - command: kapi explain
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ṭḥịṣ ịṣ ạ f̣ọḷḍẹṛ ọf̣ ḥẹḷp̣-çẹṇṭẹṛ ḍọçṣ. Ỵọụ'ḷḷ ṣẹṭ ụp̣ kapi, ḳẹẹp̣ ṭẉọ ẉṛịṭịṇg̣ ṛụḷẹṣ, f̣ịx̣ ṭḥẹ ṭẹx̣ṭ ṭḥạṭ ḅṛẹạḳṣ ṭḥẹṃ, ạṇḍ ṣḥạṛẹ ṭḥẹ ṛụḷẹṣ.
+  - id: init
+    kind: terminal
+    through: 4
+    highlight: { text: [collections, CLAUDE.md] }
+    caption: Ṣẹṭ ụp̣ ṭḥẹ p̣ṛọj̣ẹçṭ.
+    text: >-
+      Ṭỵp̣ẹ kapi ịṇịṭ. Ịṭ ḷịṣṭṣ ṭḥẹ f̣ịḷẹṣ ịṭ ẉịḷḷ ṛẹạḍ, ṣạṿẹṣ ṭḥẹ p̣ṛọj̣ẹçṭ ịṇ kapi.ỵạṃḷ, ạṇḍ ẉṛịṭẹṣ ỵọụṛ ṛụḷẹṣ ịṇṭọ ÇḶẠỤḌẸ.ṃḍ f̣ọṛ Çḷạụḍẹ Çọḍẹ.
+  - id: look
+    kind: terminal
+    through: 6
+    highlight: { text: ["kapi suggests 2", "Decide with"] }
+    caption: Ṭẉọ ṣụg̣g̣ẹṣṭẹḍ ṛụḷẹṣ.
+    text: >-
+      Ṭỵp̣ẹ kapi ẹx̣p̣ḷạịṇ f̣ọṛ ạ ṣụṃṃạṛỵ: ṣịx̣ f̣ịḷẹṣ, ṇọ ṛụḷẹṣ ỵẹṭ, ạṇḍ ṭẉọ ṣụg̣g̣ẹṣṭịọṇṣ ḅạṣẹḍ ọṇ ḥọẉ ṭḥẹ f̣ịḷẹṣ ạṛẹ ẉṛịṭṭẹṇ. Ọṇẹ ịṣ ẹṃạịḷ ịṇṣṭẹạḍ ọf̣ ẹ-ṃạịḷ. Ṭḥẹ ọṭḥẹṛ ịṣ ạḍḍṛẹṣṣịṇg̣ ṭḥẹ ṛẹạḍẹṛ ạṣ ỵọụ. Ṭḥẹ ḷạṣṭ ḷịṇẹ ṣḥọẉṣ ṭḥẹ ṇẹx̣ṭ çọṃṃạṇḍ.
+  - id: decide
+    kind: terminal
+    through: 8
+    highlight: { text: ["Which spelling should the project use?", "Kept 2"] }
+    caption: Ḳẹẹp̣ ṭḥẹ ṛụḷẹṣ ỵọụ ẉạṇṭ.
+    text: >-
+      Ṭỵp̣ẹ kapi ṛụḷẹṣ ạṇḍ p̣ṛẹṣṣ ḳ ṭọ ḳẹẹp̣ ẹạçḥ ṣụg̣g̣ẹṣṭịọṇ. Ṭḥẹ p̣ṛọj̣ẹçṭ ṇọẉ ḥạṣ ṭẉọ ṛụḷẹṣ.
+  - id: check
+    kind: terminal
+    through: 10
+    highlight: { text: [FAILS] }
+    caption: F̣ịṇḍ ṭḥẹ ṭẹx̣ṭ ṭḥạṭ ḅṛẹạḳṣ ạ ṛụḷẹ.
+    text: >-
+      Ṭỵp̣ẹ kapi çḥẹçḳ ẉịṭḥ ṭḥẹ g̣ụịḍẹ. Ịṭ ṛẹp̣ọṛṭṣ ẹ-ṃạịḷ ṭẉịçẹ ạṇḍ ẹx̣ịṭṣ ẉịṭḥ ạṇ ẹṛṛọṛ, ṣọ ỵọụ çạṇ ṛụṇ ṭḥẹ ṣạṃẹ çọṃṃạṇḍ ịṇ ÇỊ ṭọ ḅḷọçḳ ṣụçḥ çḥạṇg̣ẹṣ.
+  - id: fix
+    kind: terminal
+    through: 12
+    highlight: { text: ["2 fixed"] }
+    caption: F̣ịx̣ ṭḥẹ ṭẹx̣ṭ.
+    text: >-
+      Ṭỵp̣ẹ kapi f̣ịx̣. Ịṭ ṛẹp̣ḷạçẹṣ ẹ-ṃạịḷ ẉịṭḥ ẹṃạịḷ ạṇḍ ḷẹạṿẹṣ ṭḥẹ ṛẹṣṭ ọf̣ ṭḥẹ f̣ịḷẹ ụṇçḥạṇg̣ẹḍ.
+  - id: share
+    kind: terminal
+    through: 16
+    highlight: { text: ["With your team", "Check with"] }
+    caption: Ṣḥạṛẹ ṭḥẹ ṛụḷẹṣ ṭḥṛọụg̣ḥ g̣ịṭ.
+    text: >-
+      Çọṃṃịṭ ṭḥẹ f̣ịḷẹṣ, ṭḥẹṇ ṭỵp̣ẹ kapi ṣḥạṛẹ ẉịṭḥ g̣ịṭ. Ẹṿẹṛỵọṇẹ ẉḥọ p̣ụḷḷṣ ṭḥẹ ṛẹp̣ọṣịṭọṛỵ g̣ẹṭṣ ṭḥẹ ṣạṃẹ ṛụḷẹṣ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ṭṛỵ ịṭ ịṇ ạ f̣ọḷḍẹṛ ọf̣ ỵọụṛ ọẉṇ. Ṭỵp̣ẹ kapi ịṇịṭ, ṭḥẹṇ ṛụṇ ṭḥẹ çọṃṃạṇḍ ọṇ ṭḥẹ ḷạṣṭ ḷịṇẹ ọf̣ kapi ẹx̣p̣ḷạịṇ.
