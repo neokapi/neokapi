@@ -723,6 +723,8 @@ func (s *EventEmittingStore) ListUnitDecisions(ctx context.Context, projectID, s
 	return ds.ListUnitDecisions(ctx, projectID, stream)
 }
 
+var _ store.RejectionReader = (*EventEmittingStore)(nil)
+
 // ListRejectedDecisions forwards the optional RejectionReader capability. A
 // store without it holds no rejections to read.
 func (s *EventEmittingStore) ListRejectedDecisions(ctx context.Context, projectID, stream, variant string) ([]venue.UnitDecision, error) {
@@ -755,6 +757,28 @@ func (s *EventEmittingStore) DecisionsComponent(ctx context.Context, projectID, 
 		return "", err
 	}
 	return venue.DecisionsComponent(decisions), nil
+}
+
+var _ store.RejectionLedger = (*EventEmittingStore)(nil)
+
+// RecordRepeatedDrafts forwards the optional RejectionLedger capability. A
+// draft started on the server counts toward a unit's stop through here.
+func (s *EventEmittingStore) RecordRepeatedDrafts(ctx context.Context, projectID, stream string, drafts []store.DraftBasis) error {
+	rl, ok := s.inner.(store.RejectionLedger)
+	if !ok {
+		return fmt.Errorf("content store %T keeps no rejection tallies", s.inner)
+	}
+	return rl.RecordRepeatedDrafts(ctx, projectID, stream, drafts)
+}
+
+// ListRejectionTallies forwards the optional RejectionLedger capability. A
+// store without it has counted no rejections.
+func (s *EventEmittingStore) ListRejectionTallies(ctx context.Context, projectID, stream string) ([]store.RejectionTally, error) {
+	rl, ok := s.inner.(store.RejectionLedger)
+	if !ok {
+		return nil, nil
+	}
+	return rl.ListRejectionTallies(ctx, projectID, stream)
 }
 
 // GetUnitDecision forwards the optional UnitDecisionReader capability. A store
