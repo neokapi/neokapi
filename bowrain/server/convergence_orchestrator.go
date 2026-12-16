@@ -950,8 +950,9 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				pending = append(pending, l)
 			}
 		}
+		newlyOwed := 0
 		if vw != nil {
-			o.markRecheckFailures(ctx, vw, failing.byLocaleName())
+			newlyOwed = o.markRecheckFailures(ctx, vw, failing.byLocaleName())
 			owed, unnamed := owedItems(pending, stats, basis, failing.byItem)
 			vw.derivedAs(true, localeNames(locales), allLocales, owed, unnamed)
 		}
@@ -959,6 +960,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			Pending:       pending,
 			Produced:      produced,
 			FailingChecks: failingTotal,
+			NewlyOwed:     newlyOwed,
 			UnitTotals:    unitTotals,
 		}, nil
 	}
@@ -1114,12 +1116,13 @@ func (o *convergenceOrchestrator) deriveItems(
 			pending = append(pending, l)
 		}
 	}
-	o.markRecheckFailures(ctx, vw, failing)
+	newlyOwed := o.markRecheckFailures(ctx, vw, failing)
 	vw.derivedAs(false, localeNames(locales), allLocales, owed, false)
 	return convergence.PassState{
 		Pending:       pending,
 		Produced:      produced,
 		FailingChecks: failingTotal,
+		NewlyOwed:     newlyOwed,
 		UnitTotals:    unitTotals,
 	}, nil
 }
