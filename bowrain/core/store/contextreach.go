@@ -37,17 +37,7 @@ type ContextReachStore interface {
 // ContextReaches finds the reach store behind a content store, looking
 // through any decorator that names what it wraps, as ContextSessions does.
 func ContextReaches(cs ContentStore) (ContextReachStore, bool) {
-	for cs != nil {
-		if s, ok := cs.(ContextReachStore); ok {
-			return s, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[ContextReachStore](cs)
 }
 
 // ReachWordsDigest names a list of words independent of order and case, the

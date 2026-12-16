@@ -14,6 +14,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/admission"
 )
 
 // Admission is the only code that appends to a project's context log. It
@@ -26,17 +28,8 @@ import (
 // package that may use it. There is no list of exceptions: a new writer
 // goes through admission, or this test fails.
 
-// logWriteCalls are the store calls that write context objects. Admission
-// calls them; the store packages implement them.
-var logWriteCalls = []string{"PutContextObjects", "PutContextObjectsThen", "PutContextObjectsOn"}
-
-// verdictCalls build a review gate verdict, a system operation only
-// admission records.
-var verdictCalls = []string{"GateVerdict", "GateVerdictBy"}
-
-// firstSegmentCalls build the server's first segment of a new project's
-// log, which the store writes in the transaction that creates the project.
-var firstSegmentCalls = []string{"FirstSegment"}
+// The guarded calls are declared in reserved.go, which the event-emitting
+// store's capability parity test reads too.
 
 // Where each kind of write may appear, as directories under bowrain/.
 var (
@@ -137,11 +130,11 @@ func TestOnlyAdmissionWritesTheContextLog(t *testing.T) {
 	allowed := func(u logUse) []string {
 		name := strings.TrimSuffix(u.what, "()")
 		switch {
-		case slices.Contains(logWriteCalls, name):
+		case slices.Contains(admission.LogWriteCalls, name):
 			return append(slices.Clone(admissionDirs), storeDirs...)
-		case slices.Contains(verdictCalls, name):
+		case slices.Contains(admission.VerdictCalls, name):
 			return admissionDirs
-		case slices.Contains(firstSegmentCalls, name):
+		case slices.Contains(admission.FirstSegmentCalls, name):
 			return storeDirs
 		}
 		return storeDirs
@@ -166,12 +159,7 @@ func TestOnlyAdmissionWritesTheContextLog(t *testing.T) {
 
 // guarded reports a name of one of the guarded functions or methods.
 func guarded(name string) bool {
-	for _, list := range [][]string{logWriteCalls, verdictCalls, firstSegmentCalls} {
-		if slices.Contains(list, name) {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(admission.ReservedCalls(), name)
 }
 
 // constString is the value of a string literal or of a + of them.

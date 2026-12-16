@@ -59,15 +59,5 @@ type TouchedBlockText struct {
 // TouchedBlocks finds the TouchedBlockReader a content store offers, looking
 // through the stores that wrap another (Unwrap), as Governance does.
 func TouchedBlocks(s any) (TouchedBlockReader, bool) {
-	for s != nil {
-		if r, ok := s.(TouchedBlockReader); ok {
-			return r, true
-		}
-		inner, ok := s.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		s = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[TouchedBlockReader](s)
 }

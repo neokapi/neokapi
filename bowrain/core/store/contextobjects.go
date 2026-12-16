@@ -129,6 +129,13 @@ var ErrServerObject = errors.New("only the server writes that context object")
 // bytes leaves it as it is, and one with other bytes is refused with
 // ErrContextObjectExists.
 type ContextObjectStore interface {
+	ContextObjectReader
+	ContextObjectWriter
+}
+
+// ContextObjectReader reads a project's context objects and the key its
+// context is bound to. A decorator of the content store forwards it.
+type ContextObjectReader interface {
 	// ListContextObjects returns the names under dir, which is one of the
 	// layout's directories (workspace.RemoteLogDir, RemoteBlobDir,
 	// RemoteCheckpointsDir), sorted in byte order.
@@ -136,12 +143,6 @@ type ContextObjectStore interface {
 	// GetContextObject returns one object, and ErrNoContextObject for a name
 	// the project does not hold.
 	GetContextObject(ctx context.Context, projectID, name string) (*ContextObject, error)
-	// PutContextObjects creates the objects of batch in one transaction and
-	// stamps each new one with pushedBy. When one name is refused, no object
-	// of the batch is written and the error is a *ContextObjectExistsError
-	// naming it. A blob whose name is not the address of its bytes is
-	// refused before anything is written.
-	PutContextObjects(ctx context.Context, projectID string, pushedBy Pusher, batch []ContextObject) error
 	// DigestContextObjects returns the SHA256 digest of every object under
 	// dir, keyed by name. A reader compares it with the list it read before
 	// to learn which objects are new without reading any of them.
@@ -149,6 +150,19 @@ type ContextObjectStore interface {
 	// ContextKey returns the project key (workspace.ProjectKey) the project's
 	// context is bound to, and an empty key before a push has bound one.
 	ContextKey(ctx context.Context, projectID string) (string, error)
+}
+
+// ContextObjectWriter writes a project's context objects and binds its key.
+// Only admission writes the log (admission.LogWriteCalls), so a decorator of
+// the content store does not forward it: a writer reaches the store
+// underneath through ContextObjects.
+type ContextObjectWriter interface {
+	// PutContextObjects creates the objects of batch in one transaction and
+	// stamps each new one with pushedBy. When one name is refused, no object
+	// of the batch is written and the error is a *ContextObjectExistsError
+	// naming it. A blob whose name is not the address of its bytes is
+	// refused before anything is written.
+	PutContextObjects(ctx context.Context, projectID string, pushedBy Pusher, batch []ContextObject) error
 	// BindContextKey binds the project's context to key when it is bound to
 	// none, and returns the key it is bound to after the call: key itself, or
 	// the key an earlier push bound.
@@ -162,17 +176,7 @@ var ErrNoContextProject = errors.New("no project by that id")
 // ContextObjects finds the context object store behind a content store,
 // looking through any decorator that names what it wraps, as ShipVerdicts does.
 func ContextObjects(cs ContentStore) (ContextObjectStore, bool) {
-	for cs != nil {
-		if s, ok := cs.(ContextObjectStore); ok {
-			return s, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[ContextObjectStore](cs)
 }
 
 // ContextTx is one transaction on a store's context objects: what it reads
@@ -221,15 +225,5 @@ type ContextTxStore interface {
 // ContextTxs finds the transactional context object store behind a content
 // store, looking through any decorator that names what it wraps.
 func ContextTxs(cs ContentStore) (ContextTxStore, bool) {
-	for cs != nil {
-		if s, ok := cs.(ContextTxStore); ok {
-			return s, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[ContextTxStore](cs)
 }

@@ -34,15 +34,5 @@ type ContextAssignmentStore interface {
 // looking through any decorator that names what it wraps, as ContextObjects
 // does.
 func ContextAssignments(cs ContentStore) (ContextAssignmentStore, bool) {
-	for cs != nil {
-		if s, ok := cs.(ContextAssignmentStore); ok {
-			return s, true
-		}
-		inner, ok := cs.(interface{ Unwrap() ContentStore })
-		if !ok {
-			return nil, false
-		}
-		cs = inner.Unwrap()
-	}
-	return nil, false
+	return Capability[ContextAssignmentStore](cs)
 }
