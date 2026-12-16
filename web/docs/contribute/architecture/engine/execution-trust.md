@@ -2,7 +2,7 @@
 id: execution-trust
 sidebar_position: 6
 title: "Execution trust"
-description: "Two tools and one format run code the configuration names, and a comment edit runs a project's formatter; every surface that can reach them answers whether a person chose it, and only the recipe surface and kapi apply ask."
+description: "Two tools and one format run code that the configuration specifies, and a comment edit runs a project's formatter. Each surface that can reach them checks whether a person chose it, and only the recipe surface and kapi apply prompt."
 keywords: [neokapi, architecture decision, execution trust, exec class, external-command, script, consent, sandbox, supply chain]
 ---
 
@@ -10,278 +10,288 @@ keywords: [neokapi, architecture decision, execution trust, exec class, external
 
 ## Summary {#summary}
 
-Two built-in tools exist to run code a *file* chooses: `external-command` spawns
-a subprocess from its own config, and `script` evaluates recipe-supplied
-JavaScript. So does one format: `exec` reads content by shelling out. Together
-they are the **exec class**.
+Two built-in tools run code that a *file* specifies. `external-command` starts
+a subprocess from its own config, and `script` evaluates JavaScript from the
+recipe. One format does the same: `exec` reads content by running a shell
+command. Together they form the **exec class**.
 
-Every surface that can name an exec-class tool answers one question, *did a
-person choose this?*, and the answer is a property of the surface rather than
-of the tool:
+Each surface that can run an exec-class tool checks whether a person chose it.
+The result depends on the surface, and is the same for every tool:
 
-| Surface | Where the argv comes from | Answer |
+| Surface | Where the argv comes from | Result |
 | --- | --- | --- |
-| `kapi exec <tool>` | the command line the user typed | runs; this **is** the choice |
+| `kapi exec <tool>` | the command line the user typed | runs; typing the command **is** the choice |
 | A `kapi.yaml` recipe | a file in the working directory | prompts once, records the answer, prompts again when the argv changes |
 | A `.kpz` package | an archive from elsewhere | stripped on ingest |
-| The MCP agent surface | a model | refused, including under `--all-tools` |
+| The MCP agent surface | a model | rejected, including under `--all-tools` |
 
-Only the recipe row can ask, because it is the only one with a person present and
-a legitimate reason to say yes. The rest have a fixed answer, so they do not ask.
+Only the recipe surface prompts. It is the only surface where a person is
+present and could have a valid reason to say yes. The other surfaces always
+give the same result, so they do not prompt.
 
-A comment edit's project formatter is decided the same way, at the edit that
-would run it: `kapi apply` prompts once per formatter configuration and records the answer.
-Comment edits run through `kapi apply` alone, so the MCP surface starts no
-formatter.
+kapi handles a comment edit's project formatter the same way, at the edit
+that would run it. `kapi apply` prompts once per formatter configuration and
+records the answer. Only `kapi apply` runs comment edits, so the MCP surface
+starts no formatter.
 
 ## Context {#context}
 
-### Discovery makes a recipe an ambient input {#discovery-makes-a-recipe-an-ambient-input}
+### Recipe discovery {#discovery-makes-a-recipe-an-ambient-input}
 
 `core/project.ResolveLayout` finds a project by walking up from the working
-directory, the way `git` finds a repository. This is the right behaviour for a
-tool people run inside checkouts, and it means **entering a directory is enough
-to bind its recipe**. A recipe is therefore something the user stood next to rather
-than something they opened.
+directory, the way `git` finds a repository. This suits a tool that people run
+inside checkouts. It also means that **entering a directory is enough to bind
+its recipe**. The user does not have to open a recipe for kapi to use it.
 
-Most of what a recipe declares is inert: languages, content globs, gates,
-per-tool settings. The exec class is not: a flow step names a program and the
-framework would run it, with the user's privileges and the user's whole
-environment. That environment includes provider API keys, which resolve from
-conventional variables by design.
+Most recipe settings have no side effects: languages, content globs, gates,
+per-tool settings. Exec-class settings are different. A flow step specifies a
+program, and the framework would run it with the user's privileges and the
+user's whole environment. That environment includes provider API keys, which
+kapi reads from conventional variables by design.
 
-This is the `npm postinstall` threat model. What distinguishes that model is
-that running the code was never surfaced as a decision; build tooling runs code
-constantly.
+This is the `npm postinstall` threat model. In that model, nobody is ever asked
+whether the code should run, even though build tooling runs code all the time.
 
-### The same classification, applied on every surface {#the-same-classification-applied-on-every-surface}
+### One classification on every surface {#the-same-classification-applied-on-every-surface}
 
 Two surfaces reject exec-class tools outright, because neither has a user to prompt:
 
-- **MCP** withholds both tools from the agent surface, and does not
-  fold them into `--all-tools`, because *"show me every tool"* and *"let a caller
-  execute arbitrary commands"* are different requests
+- **MCP** hides both tools from the agent surface and leaves them out of
+  `--all-tools`. A request to *"show me every tool"* differs from a request to
+  *"let a caller execute arbitrary commands"*
   ([Agent surfaces: MCP and skills](../surfaces/agent-surfaces.md)).
-- **`.kpz` ingest** (`kpz.SanitizeRecipe`) strips exec-class steps, their arming
-  config, and exec-class format bindings from a package's recipe, because a
-  package has crossed a trust boundary and a hostile packer will not sanitise on
-  the way out.
+- **`.kpz` ingest** (`kpz.SanitizeRecipe`) strips exec-class steps, the config
+  that enables them, and exec-class format bindings from a package's recipe. A
+  package has crossed a trust boundary, and a hostile packer will not remove
+  them before sending it.
 
-The recipe arm is the one case where the answer legitimately varies, so it is the
-one arm that prompts.
+The recipe surface is the only case where the right answer can vary, so it is
+the only surface that prompts.
 
 ## Decision {#decision}
 
-### A sticky, per-project decision, keyed to what was approved {#a-sticky-per-project-decision-keyed-to-what-was-approved}
+### Stored decision per project and approved command {#a-sticky-per-project-decision-keyed-to-what-was-approved}
 
-The gate is in `host.LoadProjectInteractive`, the wrapper every project-aware
-command already routes through, so every command inherits it at once.
-`core/project.ExecSurface` enumerates the exec-class sites in a loaded recipe:
-flow steps including nested `parallel:` branches, the `defaults.tools` and
+The gate is in `host.LoadProjectInteractive`. Every project-aware command
+already goes through this wrapper, so every command gets the gate.
+`core/project.ExecSurface` lists the exec-class sites in a loaded recipe: flow
+steps including nested `parallel:` branches, the `defaults.tools` and
 `defaults.locales.*.tools` presets, and format bindings on content collections
-and their items. An empty surface, which is every recipe in this repository and
-the overwhelming majority of real ones, means there is nothing to decide and
-nothing is shown.
+and their items. Most recipes, including every recipe in this repository, have
+an empty surface. kapi then has nothing to check and shows nothing.
 
-`ensureExecTrust` then resolves the question in a fixed order: no exec sites →
-nothing to decide; the environment opt-in set → granted for this process, not
-recorded; a recorded decision at the current digest → honoured silently; a
-terminal → show what would run and prompt; otherwise → reject.
+`ensureExecTrust` then checks these cases in a fixed order:
 
-The stored record answers *what was approved*, not *which project was trusted*:
+1. No exec sites: nothing to check.
+2. The environment opt-in is set: granted for this process, not recorded.
+3. A recorded decision matches the current digest: applied without a prompt.
+4. A terminal is present: kapi shows what would run and prompts.
+5. Otherwise: rejected.
 
-- **It is keyed by absolute recipe path**, so a second checkout of the same
-  project is a second decision. Approval is not copied with a project.
-- **It carries a digest of the exec surface alone** (`ExecSurfaceDigest`), each
-  site's location, kind, name, and canonical config, rather than of the whole
-  file. Adding a target language keeps the approval; adding an argument to the approved
-  command does not. This is what makes a sticky decision safe: it attaches to the
-  argv a person read, so a recipe cannot be approved once and rewritten
-  afterwards.
-- **It covers everything the project can make kapi execute**
-  (`project.ExecSurfaceIn`): the recipe's flows, presets and formats, and
-  every flow file in its `flows_dir:`. `ExecSurfaceSources` names the recipe
-  fields the walk reads, and a test holds every field of the recipe to that
-  list or to `ExecSurfaceNonSources`, so a new place a step can be declared
-  joins the walk. kapi's built-in flows run no exec-class tool, which a test
-  also holds. The record keeps where each command is declared, so a flow file
-  a pull adds triggers a new prompt that names the file.
-- **It covers the regular files the commands name inside the project, and
-  the project's id.** A script file, an executable given by a path, and each
-  argument that resolves to a regular file in the project are hashed into the
-  digest; a named file that is or passes through a link out of the project is
-  refused rather than hashed. The question, the refusal and `kapi trust list`
-  show three groups: the files checked by content, what the commands name and
-  kapi does not check, and the commands that hand a program code as a string,
-  whose files kapi cannot see. kapi checks the files listed, not what they run
-  or read, and does not guess what `npm run`, `make` or a `PATH` lookup will
-  execute. The record keeps each file's hash, so the next prompt names the file
-  that changed. The id distinguishes two projects at one path and proves
-  nothing about which one a recipe is
+The stored record describes *what was approved*, and does not mark a project as
+trusted:
+
+- **The key is the absolute recipe path.** A second checkout of the same
+  project needs its own decision. Approval is not copied with a project.
+- **The record stores a digest of the exec surface only** (`ExecSurfaceDigest`):
+  each site's location, kind, name, and canonical config. It does not hash the
+  whole file. Adding a target language keeps the approval. Adding an argument to
+  the approved command removes it. This is why a stored decision is safe: it
+  applies to the argv a person read, so nobody can approve a recipe once and
+  rewrite it afterwards.
+- **The digest covers everything the project can make kapi execute**
+  (`project.ExecSurfaceIn`): the recipe's flows, presets and formats, and every
+  flow file in its `flows_dir:`. `ExecSurfaceSources` lists the recipe fields
+  that the walk reads. A test requires every recipe field to appear in that
+  list or in `ExecSurfaceNonSources`, so any new place to declare a step is
+  added to the walk. kapi's built-in flows run no exec-class tool, and a test
+  checks that too. The record stores where each command is declared, so when a
+  pull adds a flow file, the new prompt shows that file.
+- **The digest covers the regular files the commands refer to inside the
+  project, and the project's id.** kapi hashes a script file, an executable
+  given by a path, and each argument that resolves to a regular file in the
+  project. If a referenced file is a link out of the project, or goes through
+  one, kapi rejects it and does not hash it. The prompt, the rejection and
+  `kapi trust list` show three groups: the files checked by content, the things
+  the commands refer to that kapi does not check, and the commands that pass a
+  program code as a string, whose files kapi cannot see. kapi checks the listed
+  files. It does not check what they run or read, and it does not guess what
+  `npm run`, `make` or a `PATH` lookup will execute. The record stores each
+  file's hash, so the next prompt shows which file changed. The id distinguishes
+  two projects at one path. It proves nothing about which project a recipe
+  belongs to
   ([how the files are found and hashed](../../implementation/engine/exec-trust-record.md#the-files-a-command-names)).
-- **It is checked at every build, not once per process.**
-  `checkExecToolAllowed` reads the project's commands and named files again
-  each time a flow builds an exec-class step, rehashing a file only when its
-  size or modification time changed. The desktop and a daemon reject a script
-  changed after the answer. The desktop prompts before each run through a dialog
-  that shows the three groups. It records the answer only while the project
-  still digests to what it showed. A daemon rejects the run and prints the approving
-  command. A rejection with no terminal to prompt at exits 1 (`error`).
-- **A recipe cannot set what kapi sets.** `working_dir` and `invoke_dir` on a
-  command are kapi's own: a recipe that sets either is rejected with a message,
-  and a recipe's value is never passed to the command as `KAPI_INVOKE_DIR`.
-- **It is stored under `ConfigDir()`**, not in the project's `.kapi/`. The state
-  directory is documented as safe to delete and regenerate, so a record there
-  would evaporate on a routine clean, and could also ship inside the project
-  for the next person to inherit. `ConfigDir()` honours `KAPI_CONFIG_DIR`, so a
-  run isolated per the in-repo dogfood contract cannot read or write the
-  developer's real decisions.
+- **kapi checks the decision at every build, not once per process.**
+  `checkExecToolAllowed` reads the project's commands and referenced files again
+  each time a flow builds an exec-class step. It rehashes a file only when the
+  file's size or modification time changed. The desktop and a daemon reject a
+  script that changed after the approval. The desktop prompts before each run
+  with a dialog that shows the three groups. It records the answer only if the
+  project's digest still matches what the dialog showed. A daemon rejects the
+  run and prints the command that approves it. When there is no terminal to
+  prompt at, the rejection exits 1 (`error`).
+- **A recipe cannot set the values kapi sets.** `working_dir` and `invoke_dir`
+  on a command belong to kapi. kapi rejects a recipe that sets either one, with
+  a message, and never passes a recipe's value to the command as
+  `KAPI_INVOKE_DIR`.
+- **The record is stored under `ConfigDir()`**, outside the project's `.kapi/`.
+  The state directory is documented as safe to delete and regenerate. A record
+  there would disappear on a routine clean, and it could also ship inside the
+  project for the next person to inherit. `ConfigDir()` follows
+  `KAPI_CONFIG_DIR`, so a run isolated under the in-repo dogfood contract cannot
+  read or write the developer's real decisions.
 
-Declines are recorded too. A declined recipe prints how to answer again,
-so a person is never prompted repeatedly for an answer they have already given.
+kapi records declines too. When a person declines a recipe, kapi prints how to
+change the answer, so nobody is prompted again and again for an answer they
+already gave.
 
-### A recipe's commands run from the project root {#a-recipes-commands-run-from-the-project-root}
+### Working directory for recipe commands {#a-recipes-commands-run-from-the-project-root}
 
-A recipe is found by walking up from wherever the person stands, so a
-command that ran in the invoking directory would mean a different
-`./tool.sh` from each directory under the project, and its approval would
-have to ask again in each. `host.recipeCommandConfig` fixes the meaning
-instead: every flow builds its tools through `toolFromStep` or
-`buildToolByName`, both pass an exec-class step's configuration through it,
-and it sets `external-command`'s working directory to the project root and
-reads a relative `script_file` from the root. The directory kapi was started in is passed to the command as
-`KAPI_INVOKE_DIR`, for a command that needs it. The CLI, the desktop, a
-plugin daemon and a convergence run all build their steps there. `kapi exec`
-builds no recipe step: the command a person types runs in their own
-directory. A project's formatter already follows the same rule: it runs in
-the directory of the configuration file that selects it, with its executable
-resolved to an absolute path.
+kapi finds a recipe by walking up from the person's current directory. If a
+command ran in that directory, `./tool.sh` would point to a different file in
+each directory under the project, and each directory would need its own
+approval. `host.recipeCommandConfig` gives the path one fixed meaning. Every
+flow builds its tools through `toolFromStep` or `buildToolByName`, and both
+pass an exec-class step's configuration through `host.recipeCommandConfig`. It
+sets the working directory of `external-command` to the project root, and reads
+a relative `script_file` from the root. kapi passes the directory it was
+started in to the command as `KAPI_INVOKE_DIR`, for commands that need it. The
+CLI, the desktop, a plugin daemon and a convergence run all build their steps
+this way. `kapi exec` builds no recipe step, so a command a person types runs
+in their own directory. A project's formatter follows the same rule: it runs in
+the directory of the configuration file that selects it, and kapi resolves its
+executable to an absolute path.
 
-### `kapi trust` is the record's front door {#kapi-trust-is-the-records-front-door}
+### The `kapi trust` command {#kapi-trust-is-the-records-front-door}
 
-The record is read and changed through one command family, in `host/exectrustadmin.go`
-with a cobra shell in `cli/trust.go`. Exec is the only trust decision kapi
-keeps, so the family is flat and every verb is about the exec surface:
+One command family reads and changes the record. It is in
+`host/exectrustadmin.go`, with a cobra shell in `cli/trust.go`. Exec is the
+only trust decision kapi stores, so the family is flat and every verb works on
+the exec surface:
 
 | Verb | What it does |
 | --- | --- |
-| `kapi trust list` | Every recorded decision: path, allow or deny, when, and how it stands against the file at that path now. `current` means the next run honours it silently; `changed` means the recipe runs something else and the next run prompts again; `missing` and `unreadable` name a recipe that is gone or does not load; `unverified` is a formatter decision, whose digest covers files only `kapi apply` reads. |
-| `kapi trust show [-p]` | What the recipe would run (`ExecSurface`) and the decision recorded for it, without starting a run. |
-| `kapi trust revoke <path>` | Withdraws the decision, allow or deny, so the next run prompts again. Withdrawing a decision nobody recorded succeeds and reports that. |
-| `kapi trust allow [-p]` | Records an allow for what the recipe runs now, without a run. It shows the surface and confirms at a terminal; with no terminal it records nothing unless `--yes` is given. |
+| `kapi trust list` | Lists every recorded decision: path, allow or deny, when, and its status against the file at that path today. `current` means the next run applies it without a prompt. `changed` means the recipe runs something else, and the next run prompts again. `missing` and `unreadable` mark a recipe that is gone or does not load. `unverified` marks a formatter decision, whose digest covers files that only `kapi apply` reads. |
+| `kapi trust show [-p]` | Shows what the recipe would run (`ExecSurface`) and the decision recorded for it, without starting a run. |
+| `kapi trust revoke <path>` | Removes the decision, allow or deny, so the next run prompts again. Removing a decision that was never recorded succeeds and reports that. |
+| `kapi trust allow [-p]` | Records an allow for what the recipe runs today, without a run. It shows the surface and prompts for confirmation at a terminal. With no terminal it records nothing unless you pass `--yes`. |
 
-`allow` takes `--yes` where the gate does not, because the command is itself
-the explicit act the gate's prompt requests: a person who types `kapi trust
-allow --yes` has chosen this recipe, which a script passing `--yes` for plugin
-installs has not. The environment grant stays process-scoped: `show` reports
-it, and neither `allow` nor the gate records it. `list` and `show` take
-`--out json`.
+`allow` accepts `--yes` and the gate does not. Running the command is itself
+the explicit act that the gate's prompt requests. A person who types `kapi
+trust allow --yes` has chosen this recipe. A script that passes `--yes` for
+plugin installs has not. The environment grant applies to one process only:
+`show` reports it, and neither `allow` nor the gate records it. `list` and
+`show` accept `--out json`.
 
-### `--yes` does not grant execution trust {#--yes-does-not-grant-execution-trust}
+### The `--yes` flag {#--yes-does-not-grant-execution-trust}
 
-`--yes` means *"do not stop for prompts I would obviously accept"*, and it is
-already passed by every unattended script that enables plugin auto-install. Reusing
-it as the key for this decision would mean every existing automation silently
-acquired the right to run whatever a checked-out recipe named, and automation
-over untrusted checkouts is precisely the population the gate exists for. The
-flag would have granted the thing it was introduced to gate.
+`--yes` means *"do not stop for prompts I would obviously accept"*. Every
+unattended script that enables plugin auto-install already passes it. If
+`--yes` also approved exec-class tools, every existing automation would
+silently gain the right to run any command in a checked-out recipe. Automation
+over untrusted checkouts is exactly the case the gate exists for. So `--yes`
+does not grant execution trust.
 
-`KAPI_TRUST_EXEC=1` is the separate opt-in, named for what it grants. It is
-process-scoped and never written to the record: a container's config directory is
-not a place to persist a decision. Unlike `KAPI_NO_PROJECT` and
-`KAPI_PLUGINS_DIR_ONLY`, which treat any non-empty value as set, it requires an
-affirmative value; reading `KAPI_TRUST_EXEC=0` as "yes" would be the wrong
-failure for a switch like this.
+`KAPI_TRUST_EXEC=1` is the separate opt-in, and its name says what it grants.
+It applies to one process and kapi never writes it to the record, because a
+container's config directory is a poor place to store a decision.
+`KAPI_NO_PROJECT` and `KAPI_PLUGINS_DIR_ONLY` treat any non-empty value as set.
+`KAPI_TRUST_EXEC` requires an affirmative value, because reading
+`KAPI_TRUST_EXEC=0` as "yes" would be the wrong failure for this switch.
 
-With no terminal and no opt-in, kapi **stops**, and prints the recipe, the sites,
-and the ways to answer: `kapi trust allow` from a terminal, or the opt-in.
-Assuming yes when no person can be prompted would make the gate a formality.
+With no terminal and no opt-in, kapi **stops**. It prints the recipe, the
+sites, and the ways to approve: `kapi trust allow` from a terminal, or the
+opt-in. If kapi assumed yes whenever no person could be prompted, the gate
+would have no effect.
 
-### Refusal is enforced at load and under tool construction {#refusal-is-enforced-at-load-and-under-tool-construction}
+### Enforcement at load and tool construction {#refusal-is-enforced-at-load-and-under-tool-construction}
 
-The prompt is the user experience; it is not the enforcement point. A handful of
-internal paths load a recipe directly rather than through
-`LoadProjectInteractive`, and whether a subprocess spawns should not depend on
-which of them got there first. `App.checkExecToolAllowed` therefore sits on
-`toolFromStep` and `buildToolByName` (the two chokepoints through which
-recipe-driven configuration becomes a tool) and fails to build an exec-class
-tool with no decision behind it. It never prompts: by the time a flow is
-assembling steps there is no sensible place to stop and prompt. It re-reads the
-record instead, so a project already approved keeps working on those paths.
+The prompt is the user-facing part. The enforcement happens elsewhere. A few
+internal paths load a recipe directly, without `LoadProjectInteractive`, and
+the decision to start a subprocess must not depend on which path ran first.
+`App.checkExecToolAllowed` therefore runs inside `toolFromStep` and
+`buildToolByName`, the two places where recipe configuration becomes a tool. It
+fails to build an exec-class tool that has no decision behind it. It never
+prompts, because a flow that is assembling steps has no good place to stop and
+prompt. It reads the record again, so a project that was already approved keeps
+working on those paths.
 
-`kapi exec <tool>` is untouched. It builds from the registry with an argv the
-user typed, which is the user's own intent rather than a file's.
+`kapi exec <tool>` is unchanged. It builds the tool from the registry with an
+argv the user typed, so the intent comes from the user and not from a file.
 
-### A project's formatter is an exec site at the edit that runs it {#a-projects-formatter-is-an-exec-site-at-the-edit-that-runs-it}
+### Project formatters {#a-projects-formatter-is-an-exec-site-at-the-edit-that-runs-it}
 
-A comment edit in a language a plugin writes is held to the formatter the edited
-file's project configures ([the format system](format-system.md)). That formatter runs
-code the project controls: an executable the project can install, and a
-configuration that for prettier and vite-plus is code. `core/project.FormatterExecSite`
-makes it an exec site, and `host/exectrust_formatter.go` resolves it with the
-recipe arm's record, prompt and environment grant.
+When a plugin writes a language, a comment edit in that language must pass the
+formatter that the edited file's project configures
+([the format system](format-system.md)). That formatter runs code the project
+controls: an executable the project can install, and, for prettier and
+vite-plus, a configuration that is itself code.
+`core/project.FormatterExecSite` makes the formatter an exec site, and
+`host/exectrust_formatter.go` handles it with the recipe surface's record,
+prompt and environment grant.
 
-It is decided at the edit rather than at load. No other command runs a formatter,
-and a site in the recipe's surface would make every command in a project with a
-formatter configuration prompt or fail. The record is keyed by the configuration
-file that selected the formatter, since a formatter's project often has no
-recipe. The plugin lists each formatter's configuration files as the formatter
-searches for them, so the nearest one kapi finds is the one the formatter loads,
-and a `package.json` or `package.yaml` counts only when it holds a top-level
-`prettier` key. The digest holds the SHA-256 of:
+kapi checks the formatter at the edit, not at load. No other command runs a
+formatter. If the formatter were a site in the recipe's surface, every command
+in a project with a formatter configuration would prompt or fail. The record's
+key is the configuration file that selected the formatter, because a
+formatter's project often has no recipe. The plugin lists each formatter's
+configuration files in the order the formatter searches for them, so the
+nearest one kapi finds is the one the formatter loads. A `package.json` or
+`package.yaml` counts only when it has a top-level `prettier` key. The digest
+contains the SHA-256 of:
 
 - the formatter's command and its executable;
-- the interpreter that runs the executable: the program its first line names,
-  or, for a `node_modules/.bin` shim, the node the shim runs and the script it
-  hands that node;
+- the interpreter that runs the executable: the program on its first line, or,
+  for a `node_modules/.bin` shim, the node that the shim runs and the script it
+  passes to that node;
 - every configuration file in the formatter's list, from the edited file's
-  directory up to the directory of the one that selected it.
+  directory up to the directory of the file that selected it.
 
-A change to any of them triggers a new prompt. What that code loads in turn is outside the
-digest: the modules the script, the interpreter or a configuration file imports,
-the plugins a configuration names, and the programs a shell script runs. So a
-recorded allow covers the files it names and the project's dependencies as
-installed. The formatter runs with kapi's environment, with every `PATH`
-entry that is not an absolute path removed, so a program the formatter looks up
-is never found relative to the project.
+A change to any of these triggers a new prompt. The digest does not cover what
+that code loads in turn: the modules that the script, the interpreter or a
+configuration file imports, the plugins a configuration lists, and the programs
+a shell script runs. So a recorded allow covers the listed files and the
+project's dependencies as installed. The formatter runs with kapi's
+environment, with every non-absolute `PATH` entry removed, so a program the
+formatter looks up is never found relative to the project.
 
-`kapi apply` resolves the question in the recipe arm's order, and prompts only when
-the change set was not read from standard input. The MCP surface writes no code
-comment, so its row in the table above holds for formatters too: an agent that
-may write files can write the configuration a formatter loads, and nobody is
-present to ask. A decision is recorded only by answering that prompt.
+`kapi apply` checks these cases in the same order as the recipe surface. It
+prompts only when it did not read the change set from standard input. The MCP
+surface writes no code comment, so its row in the table above applies to
+formatters too. An agent that can write files can write the configuration a
+formatter loads, and no person is present to ask. Only an answer to that prompt
+records a decision.
 
 ## Consequences {#consequences}
 
-- **No recipe in this repository arms an exec-class tool.** No recipe here, no
-  sample, and no example names one. A comment edit in this repository's own
+- **No recipe in this repository enables an exec-class tool.** No recipe,
+  sample or example here refers to one. A comment edit in this repository's own
   TypeScript does prompt: the root `vite.config.ts` imports `vite-plus`, which
   selects oxfmt, and `kapi apply` prompts before running it.
-- **The tools are not removed, deprecated, or hidden.** `external-command` and
-  `script` keep their config factories, their schemas, their CLI commands, and
-  their reference pages ([the tool system](tool-system.md)). The change is that a
-  recipe cannot arm them silently.
-- **A single classification, applied everywhere.** `IsExecClassTool` and
-  `IsExecClassFormat` are in `core/project` so the recipe arm, the gRPC arm, the
-  package-ingest arm, and the enforcement backstop cannot drift from one another.
-- **Recipe text reaching a terminal is sanitised.** The prompt shows the command
-  it is asking about, and that text is attacker-authored. Control characters are
-  stripped and the summary is clipped, so the question cannot be repainted or
-  scrolled away by the thing it is asking about.
-- **Losing the record costs one prompt.** It is not authoritative state; an
-  unreadable or corrupt file is treated as "nothing decided yet" rather than as
-  an error. `kapi trust revoke` withdraws a decision, and the file is plain
-  JSON for a person reading it.
+- **The tools stay available.** `external-command` and `script` keep their
+  config factories, schemas, CLI commands and reference pages
+  ([the tool system](tool-system.md)). A recipe cannot enable them silently.
+- **One classification applies everywhere.** `IsExecClassTool` and
+  `IsExecClassFormat` are in `core/project`, so the recipe surface, the gRPC
+  surface, package ingest and the enforcement backstop all use the same rules.
+- **kapi sanitises recipe text before it reaches a terminal.** The prompt shows
+  the command in question, and an attacker may have written that text. kapi
+  strips control characters and clips the summary, so the command text cannot
+  repaint or scroll away the prompt.
+- **Losing the record costs one prompt.** The record is not authoritative
+  state. kapi treats an unreadable or corrupt file as "nothing decided yet" and
+  does not report an error. `kapi trust revoke` removes a decision, and the file
+  is plain JSON that a person can read.
 
 ## Related {#related}
 
 - [The tool system](tool-system.md): `external-command` and `script` as ordinary tools
-- [The format system](format-system.md): the `exec` format that reads by shelling out, and the project formatter a comment edit runs under execution trust
+- [The format system](format-system.md): the `exec` format that reads by running a shell command, and the project formatter that a comment edit runs under execution trust
 - [The project model](../context/project-model.md): recipe discovery by upward walk, and the `.kapi/` state directory
 - [Content packages](../multilingual/content-packages.md): `.kpz` ingest sanitisation
 - [Agent surfaces](../surfaces/agent-surfaces.md): why the MCP surface rejects exec-class tools, and why `--all-tools` does not change that
 
 ## Implementation notes {#implementation-notes}
 
-- [How the execution-trust digest finds and hashes files](../../implementation/engine/exec-trust-record.md): how the digest finds and hashes the files a command names
+- [How the execution-trust digest finds and hashes files](../../implementation/engine/exec-trust-record.md): how the digest finds and hashes the files a command refers to
 - [The comment layer (core/comment)](../../implementation/engine/comment-layer.md#the-formatter-under-execution-trust): the formatter's trust digest

@@ -2,7 +2,7 @@
 id: prompts-and-batching
 sidebar_position: 5
 title: "Prompts and batching"
-description: "Every prompt kapi sends is rendered by a typed builder from attributed sections, batch size is derived from what a model can emit rather than configured as a number, the reply is id-keyed JSON, and a truncated reply is carried as a signal instead of committed as a translation."
+description: "A typed builder renders every prompt kapi sends from attributed sections. Batch size comes from how much a model can emit, with no fixed number to configure. The reply is JSON keyed by id, and a truncated reply is reported as a signal and never saved as a translation."
 keywords: [neokapi, architecture decision, prompts, batching, output tokens, truncation, prompt injection, structured output]
 ---
 
@@ -10,27 +10,27 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # Prompts and batching
 
-## The three questions {#the-three-questions}
+## Design questions {#the-three-questions}
 
-kapi sends a user's content to a language model on their behalf. Three questions
-follow, and answering them by accident produces one defect in three places:
+kapi sends a user's content to a language model for them. This raises three
+design questions. If each place in the code handles them separately, the same
+defect appears in three places:
 
-1. **What is in a prompt, and who owns each part of it?** A prompt written
-   inline at its call site is invisible to the user, to the docs and to any
-   test.
-2. **How much content goes into one call?** A batch size exposed as a form field
-   puts a question to the user that nobody is equipped to answer.
-3. **What happens when that content is hostile, or merely looks like it?** A
-   numbered text blob mapped back by position has no frame the content cannot
-   forge.
+1. **What is in a prompt, and who owns each part of it?** If a prompt is written
+   inline where it is called, the user, the docs and the tests cannot see it.
+2. **How much content goes into one call?** A batch size shown as a form field
+   asks the user a question that nobody has the information to answer.
+3. **What happens when the content is hostile, or only looks hostile?** If kapi
+   sends a numbered block of text and maps the reply back by position, the
+   content can imitate the numbering.
 
-## Prompts are rendered by a typed builder {#prompts-are-rendered-by-a-typed-builder}
+## The prompt builder {#prompts-are-rendered-by-a-typed-builder}
 
-Every prompt kapi sends is rendered by a typed builder in `core/ai/prompt` from
-**attributed sections**. Each section carries a kind (task, constraint,
-instruction, voice, terminology pinned from the terms store, context, and the
-content itself) and an origin saying what produced it. Every call also carries
-a **prompt id**, so an unlabelled use of someone's content cannot exist.
+A typed builder in `core/ai/prompt` renders every prompt kapi sends from
+**attributed sections**. Each section has a kind (task, constraint,
+instruction, voice, terminology from the terms store, context, and the content
+itself) and an origin that records what produced it. Every call also has a
+**prompt id**, so kapi cannot use someone's content without a label.
 
 <PipelineDiagram
   stages={[
@@ -48,40 +48,41 @@ a **prompt id**, so an unlabelled use of someone's content cannot exist.
     { label: "config fingerprint", sub: "invalidates cached targets", role: "qa" },
   ]}
   channelLabel=""
-  caption="The prompt the binary sends, the prompt the user is shown, and the prompt the docs describe are the same object."
+  caption="The prompt the binary sends, the prompt the user sees, and the prompt the docs describe are the same object."
 />
 
-That buys three things at once:
+This gives three benefits:
 
-- **`--explain-prompts`** shows the exact prompt of a real run, each section
-  attributed to the thing that produced it. The bare flag prints to stderr; given
-  a path it writes the exchanges as JSON.
+- **`--explain-prompts`** shows the exact prompt of a real run. Each section is
+  attributed to what produced it. The bare flag prints to stderr. With a path,
+  it writes the exchanges as JSON.
 - **The [prompt reference](/reference/prompts) is generated** from the same
-  builders the binary uses, and a CI drift gate fails the build when the
-  committed reference stops matching. The docs cannot describe a prompt kapi does
-  not send. A hand-written page can, and the errors it invites (claiming a
-  prompt carries surrounding blocks, or memory matches) are invisible to a
-  reader.
-- **The prompt's contract is fingerprinted** into the translate config, so a
-  stored translation is served again only while the prompt asks the model for
-  the same thing ([The reuse key is the contract, not the wording](#the-reuse-key-is-the-contract-not-the-wording)).
+  builders the binary uses. A CI drift check fails the build when the committed
+  reference does not match. The docs therefore cannot describe a prompt kapi
+  does not send. A hand-written page could, and a reader would not see the
+  errors. For example, it could claim that a prompt includes surrounding blocks
+  or memory matches when it does not.
+- **The prompt's contract is fingerprinted** into the translate config. kapi
+  reuses a stored translation only while the prompt still asks the model for
+  the same thing ([The reuse key](#the-reuse-key-is-the-contract-not-the-wording)).
 
-The corollary is that **prompts never fork per provider**. Providers differ in
-*mechanism* (one constrains output by grammar, another by a response-format
-parameter) and in *capability* (schema subsets, output ceilings). Those
-differences are absorbed by the structured-chat seam and a declared limits
-record ([Model and translation providers](../engine/model-providers.md)); they are never absorbed by
-rewording a prompt. A provider-specific prompt would escape the drift gate, the
-reference and the fingerprint at once: one provider could quietly send a
-different translate prompt than every other, and nothing would say so.
+It follows that **prompts never differ by provider**. Providers differ in
+*mechanism* (one constrains output with a grammar, another with a
+response-format parameter) and in *capability* (schema subsets, output
+ceilings). The structured-chat interface and a declared limits record handle
+these differences ([Model and translation providers](../engine/model-providers.md)).
+kapi never rewords a prompt to handle them. A prompt for one provider would
+bypass the drift check, the reference and the fingerprint together. One
+provider could then send a different translate prompt from all the others, and
+nothing would report it.
 
-## The reuse key is the contract, not the wording {#the-reuse-key-is-the-contract-not-the-wording}
+## The reuse key {#the-reuse-key-is-the-contract-not-the-wording}
 
-A stored AI translation is served again when its reuse key matches the key the
-run computes. The key hashes what decides the translation, and leaves out how
-the prompt phrases the request:
+kapi reuses a stored AI translation when its reuse key matches the key the run
+computes. The key hashes the inputs that affect the translation. It leaves out
+the wording of the prompt:
 
-| Moves the key, and the translation is drafted again | Leaves the key, and the translation serves |
+| Changes the key, so the translation is drafted again | Leaves the key unchanged, so the translation is reused |
 | --- | --- |
 | the source text (the block's own content key) | a rewording of the prompt's instructions |
 | the locales and the recipe's instruction | a rewording of the voice section |
@@ -92,351 +93,364 @@ the prompt phrases the request:
 | the prompt contract (`prompt.TranslateContract`) | |
 
 The **prompt contract** is the version of what the translate prompt asks of the
-model: the task, a constraint, the shape of the reply. A golden test holds the
-rendered prompt, and fails on any change to it until its author records the
-change as wording (the contract stays) or as a contract change (after raising
-the version). A contract cannot move, or stay put, by accident.
+model: the task, the constraints, and the shape of the reply. A golden test
+stores the rendered prompt. It fails on any change to it until the author
+records the change either as wording (the contract stays the same) or as a
+contract change (after raising the version). The contract therefore never
+changes, or stays the same, by accident.
 
-The voice section has its own pair. `profile.RenderVoiceGuideCompact` is the
-prompt's wording of a voice profile; `profile.VoiceKey` renders the same fields
-in a frozen form, pinned by a golden test, and is what the reuse key and the
-context fingerprint read ([Freshness](../context/freshness.md)). Rewording the
-voice section serves every stored translation again and makes none stale. A
-new profile field that reaches the prompt must reach the key, which a test
-checks one field at a time.
+The voice section has its own pair of functions.
+`profile.RenderVoiceGuideCompact` produces the prompt's wording of a voice
+profile. `profile.VoiceKey` renders the same fields in a frozen form, fixed by
+a golden test. The reuse key and the context fingerprint read
+`profile.VoiceKey` ([Freshness](../context/freshness.md)). If you reword the voice
+section, kapi still reuses every stored translation and marks none as stale. A
+new profile field that reaches the prompt must also reach the key. A test
+checks this one field at a time.
 
-A translation made under an older contract is a decision, never an automatic
-re-draft:
+When a translation was made under an older contract, a person decides what to
+do. kapi never drafts it again automatically:
 
-- **On this machine**, `kapi up` asks at a terminal and keeps it otherwise.
-  `--redraft=keep` serves it and stamps it with the current contract;
-  `--redraft=redraft` drafts it again. `kapi up --plan` reports the count and
-  what drafting them again would cost.
-- **On a server**, the project setting `redraft_on_contract_change` decides:
-  `ask` (the default) waits for a person to choose Keep or Translate again,
-  `never` keeps, `always` drafts them again at each item's next job or recheck.
-  `kapi up --redraft` on the server venue makes the same decision for the
-  project before its run, and needs the manage-project permission. A connected
-  `kapi up --local` reads the setting.
+- **On this machine**, `kapi up` prompts at a terminal and otherwise keeps the
+  translation. `--redraft=keep` reuses it and stamps it with the current
+  contract. `--redraft=redraft` drafts it again. `kapi up --plan` reports the
+  count and the cost of drafting them again.
+- **On a server**, the project setting `redraft_on_contract_change` controls
+  the outcome. `ask` (the default) waits for a person to choose Keep or
+  Translate again. `never` keeps the translation. `always` drafts it again at
+  the item's next job or recheck. On the server venue, `kapi up --redraft` makes
+  the same choice for the project before its run and requires the
+  manage-project permission. A connected `kapi up --local` reads the setting.
 
-So a release that rewords the prompt re-drafts nothing, and one that raises
-the contract re-drafts only in projects that opted in.
+A release that only rewords the prompt therefore drafts nothing again. A
+release that raises the contract drafts again only in projects that opted in.
 
-## Batch size is derived from the output ceiling {#batch-size-is-derived-from-the-output-ceiling}
+## Batch size {#batch-size-is-derived-from-the-output-ceiling}
 
-**The binding constraint is output tokens, not the context window.** For
-translation, output tracks input: translating N tokens produces roughly N
-tokens. Current frontier models read an order of magnitude more than they can
-emit, so the ceiling on "how much can we translate in one call" is what the model
-can *say*, not what it can *read*. Filling a huge context with source text you
-cannot emit translations for is a truncated reply, not a strategy.
+**Output tokens limit a batch more than the context window does.** For
+translation, output follows input: translating N tokens produces about N
+tokens. Current frontier models can read an order of magnitude more than they can
+emit. The limit on how much kapi can translate in one call is therefore how
+much the model can *write*. If you fill a large context with source text that
+the model cannot translate in one reply, the reply is truncated.
 
-**A fixed block count is the wrong unit.** The same hundred blocks are a few
-hundred tokens of interface strings or hundreds of thousands of tokens of prose.
-kapi packs each call against a token budget derived from the model's declared
-output limit, with a backstop on the number of blocks. That backstop is a guard
-rail rather than the decision, because the token budget binds first on anything
-longer than an interface string.
+**A fixed block count is the wrong unit.** The same hundred blocks can be a few
+hundred tokens of interface strings or hundreds of thousands of tokens of
+prose. kapi fills each call up to a token budget derived from the model's
+declared output limit. A limit on the number of blocks acts as a backstop. The
+backstop is a safety limit. For anything longer than an interface string, the
+token budget takes effect first.
 
-**And it is not a decidable question for a user.** The right count depends on the
-model's ceiling, on the length of *their* segments, and on a quality-versus-N
-curve that has never been published for segment translation. A form field
-defaulting to a number gives nobody control; it gives them a way to break their
-run. The user-facing choice is therefore `batching: auto | single`, a question
-they can actually answer, with a numeric pin available as a hidden override for
-a recipe that must reproduce a historical run, and for the eval sweep.
+**A user cannot choose the right number.** The right count depends on the
+model's ceiling, on the length of *their* segments, and on how quality changes
+with N. Nobody has published that curve for segment translation. A form field
+with a default number gives users no real control. It only gives them a way to
+break their run. The user-facing choice is therefore `batching: auto | single`,
+which a user can answer. A hidden numeric override exists for a recipe that
+must reproduce a past run, and for the eval sweep.
 
 One case overrides the setting in the other direction. On-device models
-translate far better per block than batched into one long structured
-generation (a small local model tends to ignore the "return JSON" instruction
-and emit plain numbered text), so a local provider is forced to one block per
-call unless the user deliberately asked for something smaller.
+translate much better one block at a time than in one long structured
+generation. A small local model often ignores the "return JSON" instruction
+and emits plain numbered text. kapi therefore sends one block per call to a
+local provider, unless the user explicitly asked for something smaller.
 
-## A truncated reply is carried as a signal {#a-truncated-reply-is-carried-as-a-signal}
+## Truncated replies {#a-truncated-reply-is-carried-as-a-signal}
 
-A model that stops at its output cap has produced the *beginning* of an answer.
-Under a JSON schema that is invalid JSON and fails loudly. In free text, the
-single-block path of a local provider, it is a shorter translation, which is to say it is
-indistinguishable from a translation, and committing it corrupts the document
-with nothing to notice.
+When a model stops at its output limit, it has produced only the *start* of an
+answer. Under a JSON schema, the result is invalid JSON and fails visibly. In
+free text, which the single-block path of a local provider uses, the result is
+a shorter translation. It looks like any other translation. Saving it would
+corrupt the document, and nothing would notice.
 
-So truncation is **carried, never inferred**. Every provider reads its API's
-finish signal on every method it implements (blocking and streaming, free text
-and structured) and reports it as a field on the response, or as a distinct
-error where the reply shape leaves nothing to return. The translate response
-carries the same field, because the translate path never reads the chat response.
+kapi therefore **reports truncation explicitly and never guesses it**. Every
+provider reads its API's finish signal in every method it implements (blocking
+and streaming, free text and structured). It reports the signal as a field on
+the response. Where the reply has nothing to return, it reports a separate
+error instead. The translate response has the same field, because the
+translate path never reads the chat response.
 
-Two responses, because there are two situations:
+There are two cases, and kapi handles them differently:
 
-- **A batch** was kapi's choice, so its consequences are kapi's to absorb: halve
-  it and ask again, down to a single block.
-- **A single block** already has a call to itself and a budget sized for it.
-  There is no smaller request left to make, so the run stops and reports the reason.
-  Failing a run is recoverable; a plausible-looking half-translation stamped as a
-  draft is not.
+- **A batch** was kapi's choice, so kapi handles the result. It halves the
+  batch and sends the request again, down to a single block.
+- **A single block** already has a call of its own and a budget sized for it.
+  No smaller request is possible, so the run stops and reports the reason. A
+  failed run can be recovered. A half-translation that looks plausible and is
+  saved as a draft cannot.
 
-The budget follows the packer. A block is isolated into a batch of one exactly
-when its estimated output alone exceeds the call budget, so the blocks that
-reach the single-block path are the ones already known to be large, and that path
-derives its own output cap the same way a batch does rather than falling back to
-a provider's constructor default. That derivation only ever *raises* the cap: a
-reasoning model draws its thoughts from the same allowance as its answer, so
-sizing a short block's request down to what its words need would be a new way to
-truncate one.
+The budget follows the packer. A block goes into a batch of its own exactly
+when its estimated output alone exceeds the call budget. The blocks that reach
+the single-block path are therefore the ones already known to be large. That
+path computes its own output limit the same way a batch does and does not fall
+back to a provider's constructor default. The computation only ever *raises*
+the limit. A reasoning model uses the same allowance for its thinking and its
+answer, so reducing a short block's limit to what its words need would cause a
+new kind of truncation.
 
-The output budget also charges for the reply's **shape** as well as its words.
-The JSON scaffolding the schema wraps around each item costs per *item* rather
-than per word, and on a batch of many short interface strings it is most of the
-reply. A budget covering the translation's words alone sets a cap smaller
-than the reply it has just requested, and truncates itself on exactly the
-catalogs kapi is most often pointed at.
+The output budget also accounts for the **shape** of the reply as well as its
+words. The JSON structure that the schema adds around each item costs tokens
+per *item*, not per word. In a batch of many short interface strings, it is
+most of the reply. A budget that counts only the translated words would set a
+limit smaller than the reply it requested. It would truncate itself on the
+catalogs kapi processes most often.
 
-## The payload is id-keyed JSON {#the-payload-is-id-keyed-json}
+## Payload format {#the-payload-is-id-keyed-json}
 
-The reply is mapped back by **segment id**, not by position, and kapi accepts
-only the ids it sent. A dropped segment is therefore a detectable absence,
-retried individually, rather than an off-by-one that silently shifts every
-translation after it.
+kapi maps the reply back by **segment id**, not by position, and accepts only
+the ids it sent. A missing segment is therefore a detectable gap that kapi
+retries on its own. It cannot become an off-by-one error that shifts every
+later translation without warning.
 
-The payload is **JSON**, not numbered lines and not XML tags, for two reasons.
-Content containing a bracketed number or a closing tag could forge a boundary in
-a delimiter-framed payload, and that needs no attacker; a numbered list is
-enough. And the text carries inline markup as literal placeholder tags the model
-must reproduce verbatim; XML-escaping the payload would mangle precisely what
-the tag-fidelity constraint demands be preserved. JSON escaping is lossless and
-cannot be broken out of from inside a string.
+The payload is **JSON**. It does not use numbered lines or XML tags, for two
+reasons. First, in a payload framed by delimiters, content that contains a
+bracketed number or a closing tag could imitate a boundary. This needs no
+attacker. A numbered list in the content is enough. Second, the text contains
+inline markup as literal placeholder tags that the model must reproduce
+exactly. XML-escaping the payload would change exactly the tags the
+tag-fidelity constraint requires to stay intact. JSON escaping is lossless, and
+content inside a JSON string cannot break out of it.
 
-For the same reason the payload is written **without HTML escaping**. The
-standard encoder escapes angle brackets and ampersands by default, which is a
-defence for embedding JSON in a script tag and irrelevant to a prompt. With it
-on, every placeholder tag is sent to the model in escaped form; some models decode
-it and some echo the escapes back, corrupting the markup of every tagged segment
-they translate. The model is asked to reproduce a tag, so it is shown a tag.
+For the same reason, kapi writes the payload **without HTML escaping**. By
+default, the standard encoder escapes angle brackets and ampersands. That
+protects JSON embedded in a script tag and has no use in a prompt. With
+escaping on, every placeholder tag would reach the model in escaped form. Some
+models decode it, and some copy the escapes back. The second group would
+corrupt the markup of every tagged segment they translate. The model must
+reproduce a tag, so kapi shows it a tag.
 
-Ids are batch-local (`s1`, `s2`, …) rather than the block's content key, because
-content keys are content-derived: two blocks with identical source text share
-one, which in a batch is a collision, not an identifier
+Ids are local to the batch (`s1`, `s2`, …) instead of the block's content key.
+Content keys are derived from content, so two blocks with the same source text
+share one. In a batch, that is a collision and cannot serve as an identifier
 ([Identity](../foundations/identity.md)).
 
-A single block is held to a schema too. On a hosted provider (OpenAI, Azure
-OpenAI, Anthropic, Gemini) its reply is one object with one `translation`
-field, and the whole reply must be that object. A free-text reply gives a
-model's remarks, a second attempt or a line of reasoning a place beside the
-translation, and every caller commits what comes back. Local and command-line
+A single block also uses a schema. On a hosted provider (OpenAI, Azure OpenAI,
+Anthropic, Gemini), its reply is one object with one `translation` field, and
+the whole reply must be that object. A free-text reply leaves room for the
+model's remarks, a second attempt or a line of reasoning next to the
+translation, and every caller saves what comes back. Local and command-line
 providers keep the free-text reply, for the reason given under batch size.
 
-## A draft is validated before it is kept {#a-draft-is-validated-before-it-is-kept}
+## Draft validation {#a-draft-is-validated-before-it-is-kept}
 
-A schema fixes where the translation goes, and the model still chooses what
-goes in the field. So every reply, batched or single, is held to the checks a
-stored translation fails anyway before kapi writes it: placeholders and inline codes carried exactly once, no added line breaks, a
-bounded length, and no trace of the model reasoning aloud. The exact checks and
-their limits are in [the prompts and batching note](/contribute/implementation/multilingual/prompts-and-batching#draft-validation).
+A schema fixes where the translation goes, but the model still chooses what
+goes in the field. Before kapi writes any reply, batched or single, it runs the
+checks that a stored translation would fail anyway: placeholders and inline
+codes present exactly once, no added line breaks, a limited length, and no
+trace of the model reasoning aloud. The exact checks and their limits are in
+[the prompts and batching note](/contribute/implementation/multilingual/prompts-and-batching#draft-validation).
 
-A batch segment that fails is drafted on its own. A single reply that fails is
-asked for once more, with the rejected reply and the reason shown as a rejected
-draft. A second failure leaves the unit without a new draft and reports the
-reason; the run goes on, and the unit stays owed. A re-draft takes the same
-path.
+If a segment in a batch fails, kapi drafts it on its own. If a single reply
+fails, kapi requests it once more and includes the rejected reply and the
+reason as a rejected draft. If the second attempt also fails, the unit gets no
+new draft and kapi reports the reason. The run continues, and the unit stays
+pending. A redraft follows the same path.
 
-## What the model is told besides the block {#what-the-model-is-told-besides-the-block}
+## Context sent with a block {#what-the-model-is-told-besides-the-block}
 
-There are two very different things you can put in a translation prompt, and
-conflating them produces a worse translation for more money:
+A translation prompt can contain two very different kinds of material. Mixing
+them up produces a worse translation at a higher cost:
 
-- **Segments the model must emit.** Every one is a task competing for attention
-  and a distractor for every other. Adding them degrades quality, and at size the
-  failure is dropped or renumbered segments rather than clumsier wording.
-- **Reference material the model must not translate.** Close to free upside: it
-  disambiguates without adding work.
+- **Segments the model must emit.** Each one is a task that competes for
+  attention and distracts from every other. Adding more lowers quality. At
+  large sizes, the failure is dropped or renumbered segments, which is worse
+  than clumsy wording.
+- **Reference material the model must not translate.** This costs little and
+  helps a lot. It resolves ambiguity without adding work.
 
-So context is its own configuration axis, `none | key | neighbours`, defaulting
-to `key`:
+Context is therefore a separate configuration setting, `none | key |
+neighbours`, with `key` as the default:
 
-- **`key`** sends the block's key or path. It is the cheapest disambiguation
-  there is, it is already in the document, and it is *stable*: a block's key is a
-  function of the block, so sending it cannot make a cached translation wrong. A
-  bare "Save" is a coin flip between a verb and a noun.
+- **`key`** sends the block's key or path. It is the cheapest way to resolve
+  ambiguity. It is already in the document, and it is *stable*: a block's key
+  depends only on the block, so sending it cannot make a cached translation
+  wrong. A bare "Save" could be a verb or a noun, with equal odds.
 - **`neighbours`** adds the surrounding source blocks as reference. It costs
-  tokens, and it makes a block's translation depend on text that is not the
-  block, so callers fold a neighbourhood digest into the cache key, and an edit
-  to one string re-translates its neighbours. That is correct, and it is not
-  free, which is why it is opt-in.
+  tokens. It also makes a block's translation depend on text outside the block.
+  Callers therefore add a digest of the neighbouring blocks to the cache key,
+  and an edit to one string causes its neighbours to be translated again. That
+  is correct, but it has a cost, so it is opt-in.
 
-A segment may also carry a **`prior`**: what that block said before, and the
-translation approved for it then, drawn from the content memory's version
-chain ([Content memory](../context/content-memory.md#version-chains-and-governed-reuse)).
+A segment can also include a **`prior`**: the block's earlier text and the
+translation approved for it at that time, taken from the content memory's
+version chain ([Content memory](../context/content-memory.md#version-chains-and-governed-reuse)).
 It is reference material of the second kind. The prompt states that the prior
-is history rather than a segment to emit and that its wording is not to be
-reused where the source has changed; it is included only when the memory's
-governance gate confirms the earlier translation was approved under rules that still
-apply, and it is folded into the fingerprint like every other section.
+is history and not a segment to emit, and that its wording must not be reused
+where the source has changed. kapi includes it only when the memory's
+governance gate confirms that the earlier translation was approved under rules
+that still apply. It is added to the fingerprint like every other section.
 
-A segment a reviewer rejected carries **`rejected_drafts`**: the latest
-earlier drafts of that block a reviewer rejected, each with its reasons and the
-reviewer's note, supplied by the host from the decision history under one
-configuration key, `review_feedback`, which only the host can grant. The
+A segment that a reviewer rejected includes **`rejected_drafts`**: the latest
+earlier drafts of that block that a reviewer rejected, each with its reasons
+and the reviewer's note. The host supplies them from the decision history under
+one configuration key, `review_feedback`, which only the host can enable. The
 section states that the notes describe what was wrong with earlier drafts and
-do not change the voice and terms above it. A new draft that repeats rejected
-wording is not kept, the feedback is folded into the draft's fingerprint so a
-changed note makes that unit stale and no other, and after a bounded number of
-rejections of one source the loop leaves the unit for a person. The limits,
-the ordering, the quoting and the fingerprint are in
+do not change the voice and terms above it. kapi discards a new draft that
+repeats rejected wording. The feedback is added to the draft's fingerprint, so
+a changed note makes that unit stale and no other. After a limited number of
+rejections of one source, the loop leaves the unit for a person. The limits,
+the ordering, the quoting and the fingerprint are described in
 [the prompts and batching note](/contribute/implementation/multilingual/prompts-and-batching#review-feedback).
 
-## Prompt injection is contained structurally {#prompt-injection-is-contained-structurally}
+## Prompt injection {#prompt-injection-is-contained-structurally}
 
-The text kapi translates is frequently not written by the person running kapi.
-The prompt states the data/instruction boundary as an attributed constraint,
-visible in `--explain-prompts` and in the reference, but that is **defence in
-depth and nothing more**. No prompt-level rule reliably stops a model from
-following an instruction embedded in its input, and this decision does not claim
-otherwise.
+The person running kapi often did not write the text kapi translates. The
+prompt states the boundary between data and instructions as an attributed
+constraint. You can see it in `--explain-prompts` and in the reference. It is
+only an **extra layer of defence**. No rule in a prompt reliably stops a model
+from following an instruction embedded in its input, and this design does not
+claim that it does.
 
-What contains the damage:
+These measures limit the damage:
 
-- **No capability.** The call has no tools, no filesystem, no network. An
-  injected instruction cannot act; at worst it produces a wrong translation. The
-  blast radius is content, not capability
+- **No capability.** The call has no tools, no filesystem and no network. An
+  injected instruction cannot act. At worst it produces a wrong translation. The
+  damage is limited to content and cannot extend to actions
   ([Execution trust](../engine/execution-trust.md)).
-- **Constrained decoding.** The reply is held to a JSON schema by the provider's
-  own mechanism, so it can fill a shape but not escape it.
-- **Id validation.** An injected omission is caught, not silently absorbed.
-- **An unforgeable frame.** See the payload above.
+- **Constrained decoding.** The provider's own mechanism constrains the reply to a
+  JSON schema. The reply can fill the shape but cannot break out of it.
+- **Id validation.** kapi detects an injected omission and does not accept it
+  silently.
+- **A frame the content cannot imitate.** See the payload section above.
 
-The residual exposure, an injected instruction corrupting the *text* of a
-translation, is what the checks and review passes exist to catch.
+The remaining risk is an injected instruction that corrupts the *text* of a
+translation. The checks and review passes are there to catch it.
 
 ## Consequences {#consequences}
 
-- Adding a prompt means adding it to the catalog; a guard test fails otherwise,
-  so a prompt cannot ship undocumented.
-- Adding a provider means declaring its limits. A provider that does not is
-  treated as unknown and packed conservatively: smaller batches, not truncated
-  replies.
-- Rewording a prompt leaves every reuse key in place and fails the reference
-  drift gate until the docs are regenerated. Changing what a prompt asks raises
-  its contract, and each project decides what happens to the translations made
-  under the older one.
-- The block cap is set from a measurement of translation itself and re-measured
-  as models move, because a ceiling checked once decays into folklore.
+- To add a prompt, you add it to the catalog. A guard test fails otherwise, so
+  a prompt cannot ship without documentation.
+- To add a provider, you declare its limits. kapi treats a provider without
+  declared limits as unknown and packs its batches conservatively. The result
+  is smaller batches and no truncated replies.
+- Rewording a prompt keeps every reuse key and fails the reference drift check
+  until the docs are regenerated. Changing what a prompt asks raises its
+  contract. Each project then decides what happens to the translations made
+  under the older contract.
+- The block limit comes from a measurement of translation itself. It is
+  measured again as models change, because a limit checked only once goes out
+  of date.
 
 ## Measuring the ceiling {#measuring-the-ceiling}
 
-`make batch-eval` sweeps blocks-per-call over a fixed corpus and scores each N.
-It scores **structural integrity** (does every segment come back, under the id
-it was sent, with its placeholders and inline tags intact?) rather than wording,
-for two reasons: that is the failure the literature attributes to batching, and
-in this pipeline it is a correctness failure rather than a style complaint. A
-translation missing its placeholder cannot be written back into the source file
-at all.
+`make batch-eval` runs a sweep of blocks per call over a fixed corpus and
+scores each N. It scores **structural integrity**: does every segment come
+back, under the id it was sent with, with its placeholders and inline tags
+intact? It does not score wording, for two reasons. The research literature
+attributes this kind of failure to batching. In this pipeline it is also a
+correctness failure and not a matter of style. A translation missing its
+placeholder cannot be written back into the source file at all.
 
-Scoring structure needs no reference translations, so the curve can be measured
-on any corpus, in any language pair, for the price of the calls.
+Scoring structure needs no reference translations. You can therefore measure
+the curve on any corpus, in any language pair, for the cost of the calls.
 
 **The corpus is part of the experiment.** A corpus smaller than the batch size
-measures nothing about batching: at thirty blocks, N=32 is not a batch of
-thirty-two but the whole document in one call, and the sweep reports the
-*corpus's* ceiling as the models'. So the corpus scales, holding the stressor mix
-roughly constant and generating every block distinct, since duplicate source text
-would let a model translate one segment and copy it into the next, manufacturing
-the exact failure the eval exists to detect. It deliberately carries what
-batching is documented to break: long prose, placeholders and inline markup, and
-the same source text under two different keys, which is the case positional batch
-mapping corrupts silently. The authored core keeps a stable digest so published
-runs stay comparable.
+tells you nothing about batching. With thirty blocks, N=32 is the whole
+document in one call and not a batch of thirty-two, and the sweep would report
+the *corpus's* limit as the models' limit. The corpus therefore scales up. It
+keeps the mix of difficult cases about the same, and every generated block is
+distinct. Duplicate source text would let a model translate one segment and
+copy it into the next, which would cause the exact failure the eval is meant to
+detect. The corpus includes, on purpose, the cases batching is known to break:
+long prose, placeholders and inline markup, and the same source text under two
+different keys. Positional batch mapping corrupts the last case without any
+warning. The hand-written core of the corpus keeps a stable digest, so
+published runs stay comparable.
 
-A run against the demo stub exercises the plumbing and measures nothing about
-any model. Such runs are marked as simulated and the dashboard excludes them from
-every chart; a stub's flawless curve is exactly the number someone would
-otherwise quote.
+A run against the demo stub tests the wiring and measures nothing about any
+model. Such runs are marked as simulated, and the dashboard leaves them out of
+every chart. Otherwise someone might quote a stub's perfect curve.
 
-### The measurement is kept {#the-measurement-is-kept}
+### The measurement record {#the-measurement-is-kept}
 
-The publishing target sweeps the real models and appends to a committed
-history behind the **/batch-eval** dashboard, keyed by the corpus digest so
-runs on different corpora are never drawn as one line. How the history is kept
-is in [the prompts and batching note](/contribute/implementation/multilingual/prompts-and-batching#batch-eval-record).
+The publishing target runs the sweep on the real models and appends the results
+to a committed history behind the **/batch-eval** dashboard. The history is
+keyed by the corpus digest, so runs on different corpora never appear as one
+line. The way the history is stored is described in
+[the prompts and batching note](/contribute/implementation/multilingual/prompts-and-batching#batch-eval-record).
 
-### What the sweep found {#what-the-sweep-found}
+### Sweep results {#what-the-sweep-found}
 
-**There is no batching cliff.** Structural integrity stays above 99% at every
-batch size swept, including six hundred segments answered in a single call with
-nothing dropped, merged, renumbered or stripped of a placeholder. The
-batch-prompting literature's degradation-with-N does not transfer to
-translation, and the reason is plain: translating segment 300 does not
-require having reasoned correctly about segment 299. The items are independent.
-The small-batch figures in the literature were measured on classification and
-reasoning, where they are not.
+**There is no sudden drop in quality at large batch sizes.** Structural
+integrity stays above 99% at every batch size tested. This includes six
+hundred segments answered in a single call, with nothing dropped, merged,
+renumbered or stripped of a placeholder. The decline with N that the
+batch-prompting literature reports does not apply to translation. The reason
+is simple: translating segment 300 does not depend on correct reasoning about
+segment 299. The items are independent. The literature measured its
+small-batch figures on classification and reasoning tasks, where items are not
+independent.
 
-**What breaks does not break more with N.** These are stochastic models, and a
-sweep of this size drops a segment somewhere. Measured as breaks per 1,000
-blocks the trend runs the other way: the small batches are the worse ones, and
-the damage there is the kind that matters, broken placeholders at the smallest
-sizes and none at any size above them. More calls means more chances to fumble a
-placeholder and less context in which to recognise one, which is the opposite of
-the effect a low block cap guards against.
+**Errors do not increase with N.** These are stochastic models, and a sweep of
+this size drops a segment somewhere. Measured as errors per 1,000 blocks, the
+trend goes the other way: the small batches are worse. The errors there are
+also the serious kind: broken placeholders at the smallest sizes, and none at
+any larger size. More calls give more chances to break a placeholder and less
+context to recognise one. A low block limit is meant to prevent the opposite
+effect.
 
-**Whether batching saves money depends on the provider and its pricing
-mechanism.** Every call carries a fixed overhead, the system prompt plus the
-JSON schema constraining the reply, paid once per call however many blocks ride
-along. Where that overhead is large, batching amortises it and cost per thousand
-words falls steeply with N. Where it is small, there is little to amortise and
-the batched reply must carry an id and a JSON envelope per segment, so output
-tokens grow while output is priced several times input: the effects cancel and
-cost comes out flat. What batching buys on *every* provider is throughput.
+**Whether batching saves money depends on the provider and its pricing.**
+Every call has a fixed overhead: the system prompt plus the JSON schema for the
+reply. This is paid once per call, however many blocks the call includes.
+Where the overhead is large, batching spreads it out, and the cost per thousand
+words drops steeply with N. Where the overhead is small, there is little to
+spread. The batched reply must also include an id and a JSON envelope for each
+segment, so output tokens grow, and output costs several times as much as
+input. The two effects cancel out, and the cost stays flat. On *every*
+provider, batching increases throughput.
 
-**The constraint that actually binds a batch is the output ceiling, and it bills
-rather than breaks.** A blocking call may emit at most our own non-streaming
-cap, which is not a model limit but the consequence of holding a synchronous
-HTTP connection open for minutes. A batch whose reply would exceed it comes back
-truncated; under a JSON schema a fragment is invalid JSON, so the batch is halved
-and the work redone. Nothing is corrupted, which is precisely why it stays
-invisible: the integrity line reads a flat 100% while the bill quietly doubles.
-An oversized batch is wasteful rather than dangerous, and silently so.
+**The output limit constrains a batch in practice, and it raises cost instead
+of breaking output.** A blocking call can emit at most our own non-streaming
+limit. This is not a model limit. It exists because a synchronous HTTP
+connection cannot stay open for minutes. A batch whose reply would exceed it
+comes back truncated. Under a JSON schema, a fragment is invalid JSON, so kapi
+halves the batch and does the work again. Nothing is corrupted, which is why
+the problem is hard to see: the integrity line stays at 100% while the cost
+doubles. An oversized batch is wasteful but not dangerous, and the waste is
+easy to miss.
 
-That is why the dashboard's lead chart is **cost per thousand source words
-against N** on a log axis rather than integrity against N. Every integrity point
-sits near the ceiling, so on a 0–100% axis it renders as a flat line: a null
-result drawn as if it were the finding, with the small real variation squeezed
-into invisibility. Cost is the thing that moves: a slope down on the left where
-per-call overhead is amortised, a broad shallow minimum, and a wall on the right
-where the output ceiling forces a split and the same words are paid for twice.
-Integrity is still plotted, because a model can regress behind a stable alias and
-nobody would be told, but as **breaks per thousand blocks**, an axis on which a
-regression would be visible, and framed as the guard it is rather than the
-headline it is not.
+The dashboard's main chart therefore shows **cost per thousand source words
+against N** on a log axis, instead of integrity against N. Every integrity
+point is near the top, so on a 0–100% axis it appears as a flat line. That
+would present a null result as if it were the main finding, and hide the small
+real variation. Cost is the value that changes. It slopes down on the left as
+the per-call overhead is spread out, has a broad shallow minimum, and rises
+sharply on the right where the output limit forces a split and the same words
+are paid for twice. The chart still plots integrity, because a model can get
+worse behind a stable alias without any notice. It shows integrity as **errors
+per thousand blocks**, an axis on which a regression would be visible, and
+presents it as a safety check and not as the main result.
 
-The record exists because model aliases are not stable artefacts: the same alias
-points at different weights over time. Re-run the sweep when the models move.
+The record exists because model aliases are not stable: the same alias points
+to different weights over time. Run the sweep again when the models change.
 
-## Open {#open}
+## Open questions {#open}
 
-- **Prompt caching is unused on every provider.** It targets precisely the fixed
-  per-call overhead that dominates small-batch cost, at a fraction of the input
-  rate. This is the largest unexploited saving the eval has surfaced, and taking
-  it would weaken batching's cost argument accordingly.
-- **Subscription-billed routes have no cost figure.** They are not billed per
-  token and their reported token counts do not describe an API call. Costing them
-  needs a sweep against the metered API.
-- **Streaming could raise the output ceiling.** The measured batching gains
-  flatten before that ceiling, so these results do not establish a benefit from
-  increasing it.
-- **The measurement is single-target.** German was selected to test the output
-  budget with comparatively long translations. Other languages may have different
-  length and tokenization costs. The harness accepts a target flag for further
-  measurements.
+- **No provider uses prompt caching.** Caching targets exactly the fixed
+  per-call overhead that dominates the cost of small batches, at a fraction of
+  the input rate. It is the largest unused saving the eval has found. Using it
+  would also reduce the cost advantage of batching.
+- **Routes billed by subscription have no cost figure.** They are not billed
+  per token, and their reported token counts do not describe an API call. To
+  cost them, you would need a sweep against the metered API.
+- **Streaming could raise the output limit.** The measured gains from batching
+  level off before that limit, so these results do not show a benefit from
+  raising it.
+- **The measurement uses one target language.** German was chosen to test the
+  output budget with relatively long translations. Other languages may have
+  different length and tokenization costs. The harness accepts a target flag
+  for more measurements.
 
 ## Related {#related}
 
 - [Identity](../foundations/identity.md): why a content key cannot serve as a batch-local id
-- [Execution trust](../engine/execution-trust.md): the capability boundary that bounds an injection's blast radius
-- [Model and translation providers](../engine/model-providers.md): the structured-chat seam, declared limits, and finish signals
-- [Multimodal content](multimodal-content.md): the per-modality refinement prompts built the same way
+- [Execution trust](../engine/execution-trust.md): the capability boundary that limits the damage an injection can do
+- [Model and translation providers](../engine/model-providers.md): the structured-chat interface, declared limits, and finish signals
+- [Multimodal content](multimodal-content.md): the refinement prompts for each modality, built the same way
 - [Voice profiles](../context/voice-profiles.md): the voice section of a prompt
 - [Terms](../context/terms.md): the terminology section of a prompt
-- [Content memory](../context/content-memory.md): the version chain a `prior` reference is drawn from
-- [Prompt reference](/reference/prompts): the generated, drift-gated catalog of every prompt kapi sends
+- [Content memory](../context/content-memory.md): the version chain that supplies a `prior` reference
+- [Prompt reference](/reference/prompts): the generated catalog of every prompt kapi sends, checked for drift
 
 ## Implementation notes {#implementation-notes}
 

@@ -2,7 +2,7 @@
 id: model-providers
 sidebar_position: 7
 title: "Model and translation providers"
-description: "Language-model capabilities plug in through an LLMProvider interface in providers/ai and machine-translation engines through a narrower MTProvider interface in providers/mt; both are reached from ordinary tools and share one credential resolver."
+description: "Language models plug in through an LLMProvider interface in providers/ai, and machine-translation engines through a smaller MTProvider interface in providers/mt. Ordinary tools call both, and both use one credential resolver."
 keywords: [neokapi, architecture decision, LLMProvider, MTProvider, model catalog, multimodal, streaming, credentials, batching, providers]
 ---
 
@@ -12,46 +12,47 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-Two provider interfaces sit under the framework's tools, in two packages:
+The framework's tools use two provider interfaces, in two packages:
 `providers/ai` (package `aiprovider`) for language models, and `providers/mt`
-(package `mtprovider`) for machine-translation engines. They share the tools that
-call them, the credential resolver, and the registration pattern; they differ in
-surface area, because an LLM and an MT engine are asked for different things.
+(package `mtprovider`) for machine-translation engines. Both use the same
+calling tools, the same credential resolver, and the same registration
+pattern. Their interfaces differ in size, because tools use an LLM and an MT
+engine for different tasks.
 
-`LLMProvider` carries translation, chat, and schema-constrained structured
-output, with **multimodal** messages (content is an ordered list of text, image,
-audio, or video parts) and an optional streaming extension for live thinking
-progress. `MTProvider` is one method: plain text in, plain text out. The
-framework ships built-in LLM backends and **no** classic MT
-engines: the translation core is LLM-first, and MT engines arrive as plugins that
-register a config factory. On the CLI surface there is one `translate` command
-across every backend, selected by `--provider`, and one `qa` command, whose
-`--mode` selects the rule checks or the AI review.
+`LLMProvider` supports translation, chat, and structured output constrained by
+a schema. Its messages are **multimodal**: content is an ordered list of text,
+image, audio, or video parts. An optional streaming extension reports live
+thinking progress. `MTProvider` has one method: plain text in, plain text out.
+The framework includes built-in LLM backends and **no** classic MT engines.
+The translation core is built around LLMs. MT engines come from plugins that
+register a config factory. On the CLI there is one `translate` command for
+every backend, selected with `--provider`, and one `qa` command. Its `--mode`
+selects the rule checks or the AI review.
 
 ## Context {#context}
 
-Modern language models are capable translators, reviewers, and term extractors.
-Treating them as a separate service would lose the composability of the streaming
-pipeline: model-backed tools should sit alongside memory leverage, term
-enforcement, and checks in the same flow.
+Modern language models translate, review, and extract terms well. A separate
+service for them would lose the composability of the streaming pipeline.
+Model-backed tools should run in the same flow as memory reuse, term
+enforcement, and checks.
 
-Model APIs come with practical constraints: rate limits, cost per token,
-transient failures, and variable latency. The framework's answer is to keep the
-provider interface thin and leave it to the calling tool to set how much work to batch
-into a single request and how many requests to run in parallel. Workspace-scale
-orchestration (asynchronous job queues, multi-tenant quotas) belongs to a
-platform layer rather than to the framework primitives.
+Model APIs have practical limits: rate limits, cost per token, transient
+failures, and variable latency. The framework keeps the provider interface thin.
+The calling tool sets how much work goes into one request and how many requests
+run in parallel. Orchestration at workspace scale (asynchronous job queues,
+multi-tenant quotas) belongs to a platform layer and stays out of the framework
+primitives.
 
-Providers also differ in their structured-output mechanism: some use a
+Providers also use different mechanisms for structured output. Some use a
 `response_format` JSON schema, some use tool-use with an input schema, some a
-`format: json` switch, some a response-schema hint. A single interface must paper
-over these details while giving tools a predictable contract.
+`format: json` switch, and some a response-schema hint. One interface must hide
+these details and give tools a predictable contract.
 
-Machine translation is a different shape. An MT engine is a deterministic
-translation service with a minimal surface (source text, source locale, target
-locale, translated text) and no notion of terminology context, format hints, or
-surrounding blocks. Forcing both through `LLMProvider` would waste parameters on
-MT and obscure the difference.
+Machine translation has a different shape. An MT engine is a deterministic
+translation service with a minimal interface (source text, source locale,
+target locale, translated text). It has no concept of terminology context,
+format hints, or surrounding blocks. If both went through `LLMProvider`, MT
+would receive parameters it cannot use, and the difference would be hidden.
 
 ## Decision {#decision}
 
@@ -69,19 +70,19 @@ type LLMProvider interface {
 }
 ```
 
-`ChatStructured` extends `Chat` with a JSON Schema constraint that forces the
-provider to return structured output. The `JSONSchema` type carries `Name`,
+`ChatStructured` extends `Chat` with a JSON Schema constraint, so the provider
+must return structured output. The `JSONSchema` type has `Name`,
 `Description`, `Schema`, and a `Strict` flag for providers that support strict
 validation.
 
-Provider configuration is schema-driven: fields in a model-backed tool's config
-generate CLI flags automatically via `schema.FromStruct()`, so no manual flag
-registration is needed ([the tool system](tool-system.md)).
+Provider configuration comes from a schema. `schema.FromStruct()` generates CLI
+flags from the fields in a model-backed tool's config, so you do not register
+flags by hand ([the tool system](tool-system.md)).
 
 #### Multimodal content {#multimodal-content}
 
-A `Message`'s content is an ordered list of typed parts, so one interface carries
-text, images, audio, and video:
+A `Message`'s content is an ordered list of typed parts, so one interface
+handles text, images, audio, and video:
 
 ```go
 type Message struct {
@@ -105,111 +106,116 @@ const (
 )
 ```
 
-A media part carries its payload as a **`model.Media`** (the framework's
+A media part stores its payload as a **`model.Media`** (the framework's
 binary-reference type, [the content model](../foundations/content-model.md)) with
-precedence `BlobKey > URI > Data`, rather than a bare `[]byte`. A small slice rides
-inline; a larger one, such as a video clip, is a blob key or URI and is never
-forced into memory. A single helper at the provider's HTTP boundary resolves the
-`Media` to the backend's wire form (base64 inline, or a fetchable URL where the
-provider supports one), so provider implementations stay **storage-agnostic**:
-they never read a file or the blob store. This keeps one binary idiom across
-`Media`, plugin I/O, and provider content.
+precedence `BlobKey > URI > Data`. It does not use a bare `[]byte`. A small
+slice is stored inline. A larger one, such as a video clip, is a blob key or
+URI and is never loaded into memory by force. One helper at the provider's HTTP
+boundary converts the `Media` to the backend's wire form (base64 inline, or a
+fetchable URL where the provider supports one). Provider implementations
+therefore stay **storage-agnostic**. They never read a file or the blob store.
+`Media`, plugin I/O, and provider content all handle binary data the same way.
 
-A text-only message is a single `text` part, so translation, check, and term
-tools use the interface with no media parts; the common path carries no media
-ceremony. Image, audio, and video parts carry a Block's media anchor into the
-prompt, which is what the multimodal refinement tier sends
+A text-only message is a single `text` part. Translation, check, and term tools
+use the interface with no media parts, so the common path has no media
+overhead. Image, audio, and video parts bring a Block's media anchor into the
+prompt. The multimodal refinement tier sends these parts
 ([Multimodal content](../multilingual/multimodal-content.md)).
 
-Backends differ in which input modalities they accept, so `InputModalities()`
-advertises a provider's reach (`Modality` being the image/audio/video subset of
-`ContentKind`; text is always accepted) and a caller selects a provider that fits
-rather than discovering the limit at call time. The live per-provider set is on
-the generated [AI Models reference](/models).
+Backends accept different input modalities. `InputModalities()` reports which
+ones a provider accepts. `Modality` is the image/audio/video subset of
+`ContentKind`, and text is always accepted. A caller picks a provider that
+fits before the call, and does not find the limit at call time. The current set
+for each provider is on the generated [AI Models reference](/models).
 
 #### Built-in LLM providers {#built-in-llm-providers}
 
 The framework registers backends for Anthropic, OpenAI, Azure OpenAI, Gemini,
-and Ollama, plus two non-network providers: a mock provider for deterministic
-tests, and a `demo` provider that returns illustrative output so the browser
-playground can run model-backed commands with no API keys. A `claude-code`
-provider runs prompts through a locally installed Claude Code CLI, billing the
-user's subscription instead of an API key: keyless, though not local, since
-content is still sent to the vendor.
+and Ollama. It also registers two providers that use no network. A mock
+provider supports deterministic tests. A `demo` provider returns sample output,
+so the browser playground can run model-backed commands with no API keys. A
+`claude-code` provider runs prompts through a locally installed Claude Code
+CLI. It bills the user's subscription instead of an API key. It needs no key,
+but it is not local, because content still goes to the vendor.
 
-Ollama is the on-device backend, driving a local runtime over HTTP with no key
-and managed through `kapi models ollama`. `aiprovider.IsLocalProvider` is a
-*registration* property, not a hardcoded list: a provider sets it when it
-registers, so plugin-registered providers declare themselves local the same way
-the built-ins do, and the transformer placement pass
-([the tool system](tool-system.md)) can refine remote-egress away for them.
+Ollama is the on-device backend. It drives a local runtime over HTTP with no
+key, and you manage it with `kapi models ollama`. `aiprovider.IsLocalProvider`
+is set at *registration*, and there is no hardcoded list. A provider sets it
+when it registers, so plugin-registered providers mark themselves local the
+same way the built-ins do. The transformer placement pass
+([the tool system](tool-system.md)) can then remove the remote-egress effect for
+them.
 
-Cost is a registration property too. A provider whose calls bill no one
+Cost is also a registration property. A provider whose calls cost nothing
 (`pseudo-ai`, `demo`, Ollama) registers as free, and `aiprovider.IsMetered`
-answers false for it. A host that counts AI spend against a usage cap or a
-credit balance reads that property in both places: it neither records a free
-provider's tokens nor refuses its calls when the cap is spent. A provider that
-declares nothing, or an id nobody registered, is metered.
+returns false for it. A host that counts AI spend against a usage cap or a
+credit balance reads this property in both places. It does not record a free
+provider's tokens, and it does not reject its calls when the cap is spent. A
+provider that declares nothing, or an unregistered id, is metered.
 
-Plugins register further providers at runtime, so the live provider set is
-whatever `aiprovider.Providers()` returns, not a fixed list; it surfaces as the
-`provider` option in the [`translate` reference](/reference/tools/translate).
-Default models are not listed in prose, because they change with every model
-generation. They are in the model catalog, below.
+Plugins register more providers at runtime. The current provider set is
+whatever `aiprovider.Providers()` returns. It appears as the `provider` option
+in the [`translate` reference](/reference/tools/translate). This page does not
+list default models, because they change with every model generation. The
+model catalog, below, lists them.
 
 Each provider takes a `Config` struct with API key, base URL, model name, and
-generation parameters. Azure additionally accepts a `TokenProvider` function,
-enabling passwordless access via Managed Identity.
+generation parameters. Azure also accepts a `TokenProvider` function for
+passwordless access through Managed Identity.
 
 #### The model catalog {#the-model-catalog}
 
-The models kapi supports are described in one place: `providers/ai/models.json`,
-a curated catalog embedded into the framework and read as `aiprovider.Models()`.
-It is the single source of truth, and the rest derives from it.
+One file describes the models kapi supports: `providers/ai/models.json`. It is
+a curated catalog, embedded into the framework and read as
+`aiprovider.Models()`. It is the single source of truth, and everything else
+is derived from it.
 
-**Why data, and why curated.** One catalog rather than model knowledge spread
-over a default-model constant per provider, a prefix-to-ceilings map, and a
-separate price table. None of these answers the question users actually have:
-*is this model current, superseded, or retired, and since when?* The catalog
-carries the defaults and the ceilings (`LimitsForModel` resolves through it; a
-test asserts every provider default is catalogued and marked as that provider's
-default) as well as the lifecycle. It is **data** because a model list hardcoded
-in Go goes stale silently; it is **curated** because vendor APIs return only what
-is live today as a flat list of ids; they do not say when a model entered
-neokapi, what replaced it, or when it retires. Those are facts about *our*
-support, and only a human, or an agent reading a model card, can supply them.
+**Why data, and why curated.** The catalog replaces model knowledge spread
+across a default-model constant per provider, a prefix-to-ceilings map, and a
+separate price table. None of those showed what users need to know: *is this
+model current, superseded, or retired, and since when?* The catalog stores the
+defaults and the ceilings as well as the lifecycle. `LimitsForModel` resolves
+through it, and a test checks that every provider default is in the catalog and
+marked as that provider's default. The catalog is **data** because a model list
+hardcoded in Go goes stale without notice. It is **curated** because vendor
+APIs return only a flat list of the ids live today. They do not report when a
+model entered neokapi, what replaced it, or when it retires. Those are facts
+about *our* support. Only a person, or an agent reading a model card, can
+supply them.
 
-**Each entry** carries the model's provider, label, aliases, output and context
-ceilings, and its lifecycle: `status` (`active` | `superseded`), `introduced`,
-`superseded_by`, and `retirement_date`. There is no `retired` status: a model the
-provider stops serving is **removed** from the catalog rather than kept as a
-tombstone: the catalog is the list of models kapi supports, and a dead model supports
-nothing. An announced *future* retirement is a date on a still-live entry, shown
-as a warning. A model can be one provider's current default while superseded
-elsewhere, and the catalog records that rather than papering over it; `kapi models
-list` and the `/models` page both surface it.
+**Each entry** contains the model's provider, label, aliases, output and
+context ceilings, and its lifecycle: `status` (`active` | `superseded`),
+`introduced`, `superseded_by`, and `retirement_date`. There is no `retired`
+status. When the provider stops serving a model, it is **removed** from the
+catalog and not kept as a tombstone. The catalog is the list of models kapi
+supports, and kapi cannot support a model that no longer runs. A planned
+*future* retirement is a date on a live entry, shown as a warning. A model can
+be one provider's current default and superseded elsewhere. The catalog
+records that case as it is, and both `kapi models list` and the `/models` page
+show it.
 
-**Recommended vs known.** The catalog is *descriptive*, not an allowlist: naming
-a model it does not list is never rejected: the string goes to the provider API
-as-is, and `LimitsForModel` falls back to a conservative batch size until an entry
-exists. So the catalog serves two audiences at once, and a `recommended` flag
-(absent = yes) separates them. It stays true for the models most projects should
-reach for, and is set false for a model that is fully supported but a poor
-default: capable-but-premium, overkill for faithful content work, or tuned for a
-different task. A non-recommended model keeps its ceilings and is callable by
-name; it just sits under "Advanced" on the `/models` page rather than in the
-primary list, which is sorted Recommended → Advanced → Legacy (superseded). An
-*active default* can never be non-recommended; a test enforces it.
+**Recommended vs known.** The catalog describes models and is not an
+allowlist. kapi never rejects a model the catalog does not list. It sends the
+string to the provider API as given, and `LimitsForModel` falls back to a
+conservative batch size until an entry exists. The catalog therefore serves two
+audiences, and a `recommended` flag (absent = yes) separates them. The flag is
+true for the models most projects should use. It is false for a model that is
+fully supported but a poor default: capable but expensive, more than faithful
+content work needs, or tuned for a different task. A non-recommended model
+keeps its ceilings and you can still call it by name. It is listed under
+"Advanced" on the `/models` page, outside the primary list. The page sorts
+models as Recommended → Advanced → Legacy (superseded). An *active default*
+can never be non-recommended, and a test enforces this.
 
-**Catalog validation.** A check reports catalogued models that a provider no
-longer serves and, on request, served models missing from the catalog; the
-`/models` page is generated from the catalog and cannot describe a model
-missing from it ([the checks](../../implementation/engine/model-provider-internals.md#catalog-validation)).
+**Catalog validation.** A check reports catalogued models that a provider has
+stopped serving. On request, it also reports served models missing from the
+catalog. The `/models` page is generated from the catalog and cannot describe
+a model missing from it ([the checks](../../implementation/engine/model-provider-internals.md#catalog-validation)).
 
 #### StreamingLLMProvider {#streamingllmprovider}
 
-An optional extension interface surfaces live progress events for providers that
-support them:
+An optional extension interface reports live progress events for providers
+that support them:
 
 ```go
 type StreamingLLMProvider interface {
@@ -228,58 +234,58 @@ type ChatStreamEvent struct {
 }
 ```
 
-The streaming methods deliver progress events through an `onEvent` callback and
-return the final aggregated `*ChatResponse`, rather than exposing a channel
-directly. UIs and CLI tools display live thinking progress from providers that
-support it. A provider that does not implement `StreamingLLMProvider` can still
-be used; callers that need streaming check for the extension with a type
-assertion.
+The streaming methods send progress events through an `onEvent` callback and
+return the final aggregated `*ChatResponse`. They do not expose a channel. UIs
+and CLI tools show live thinking progress from providers that support it. You
+can still use a provider that does not implement `StreamingLLMProvider`.
+Callers that need streaming check for the extension with a type assertion.
 
 #### Concurrency model {#concurrency-model}
 
-Model-backed tools call the provider directly: `Translate()` for a single block,
-`ChatStructured()` for a batch. There is no intervening worker pool, rate
-limiter, or circuit breaker in the framework. Throughput is a property of the
-tool's own configuration, illustrated by `translate` (`core/ai/tools/translate.go`):
+Model-backed tools call the provider directly: `Translate()` for a single
+block, `ChatStructured()` for a batch. The framework has no worker pool, rate
+limiter, or circuit breaker between them. Throughput depends on the tool's own
+configuration. `translate` (`core/ai/tools/translate.go`) shows how:
 
-- **Batching intent rather than a magic number.** The user-facing knob is `--batching`
-  with two values: `auto`, the default, hands sizing to a packer that fits blocks
-  to the model's context and output ceilings from the catalog; `single` pins one
-  block per call. An explicit `batch_size` in a flow step's config overrides both.
-- **Two automatic downgrades to per-block.** A *local* provider is forced to
-  `single`, because a small on-device model tends to ignore the "return JSON"
-  instruction and emit plain numbered text, and a very large prompt is a slow
+- **A batching mode instead of a fixed number.** The user-facing setting is
+  `--batching`, with two values. `auto`, the default, lets a packer size
+  batches to fit the model's context and output ceilings from the catalog.
+  `single` sends one block per call. An explicit `batch_size` in a flow step's
+  config overrides both.
+- **Two automatic switches to one block per call.** A *local* provider always
+  uses `single`. A small on-device model often ignores the "return JSON"
+  instruction and emits plain numbered text, and a very large prompt is a slow
   generation with no intermediate feedback. Do-not-translate enforcement also
-  forces `single` (and drops neighbour context), because each protected span is
-  masked with a sentinel that must survive one generation intact, which the batch
-  path cannot track per span.
-- **Bounded parallelism.** `BatchConcurrency` (default 1) sizes a semaphore, so
-  at most that many calls are in flight at once.
+  forces `single` and drops neighbour context. Each protected span is masked
+  with a sentinel that must survive one generation intact, and the batch path
+  cannot track that for each span.
+- **Bounded parallelism.** `BatchConcurrency` (default 1) sets the size of a
+  semaphore, so at most that many calls run at once.
 
-Under a session both the block-by-block and the batched path skip Blocks an
-earlier run already translated and write their results back as overlays, and
-the batched path writes all Parts downstream in their original order
+Under a session, both the block-by-block path and the batched path skip Blocks
+that an earlier run already translated. Both write their results back as
+overlays. The batched path writes all Parts downstream in their original order
 ([the two paths](../../implementation/engine/model-provider-internals.md#the-translate-tools-two-paths)).
 
-Streaming mode is orthogonal: when the provider implements
-`StreamingLLMProvider` and a progress callback is supplied, the tool routes calls
-through the streaming methods to surface live thinking summaries.
-Transient-failure handling (retry, backoff) is left to the individual provider
-implementations and the underlying SDK; the framework imposes no uniform retry
-policy.
+Streaming mode is independent of this. When the provider implements
+`StreamingLLMProvider` and the caller supplies a progress callback, the tool
+sends calls through the streaming methods to show live thinking summaries.
+Each provider implementation and its SDK handle transient failures (retry,
+backoff). The framework sets no common retry policy.
 
-What the framework does add is observation. `aiprovider.Traced` wraps a
-provider so that each call opens one span on the observation seam
-([the processing engine](processing-engine.md#observation-seam)) with GenAI attribute names,
-recording the model, token usage, cost and truncation, and never prompt content.
-A host that needs a circuit breaker or a budget wraps the provider outside the
-framework, with tracing outside the breaker so a refused call is still measured.
+The framework does add observation. `aiprovider.Traced` wraps a provider so
+that each call opens one span on the observation interface
+([the processing engine](processing-engine.md#observation-seam)) with GenAI attribute names.
+The span records the model, token usage, cost and truncation. It never records
+prompt content. A host that needs a circuit breaker or a budget wraps the
+provider outside the framework. Tracing goes outside the breaker, so a rejected
+call is still measured.
 
-This in-tool batching is distinct from the `ParallelBlockTool` concurrency in
-[the processing engine](processing-engine.md), which parallelizes Part dispatch across the
-pipeline rather than grouping Blocks into a single API call. Prompt construction
-and the structured batch contract are
-[Prompts and batching](../multilingual/prompts-and-batching.md).
+This batching inside a tool is separate from the `ParallelBlockTool`
+concurrency in [the processing engine](processing-engine.md). `ParallelBlockTool`
+dispatches Parts in parallel across the pipeline. It does not group Blocks into
+a single API call. Prompt construction and the structured batch contract are
+described in [Prompts and batching](../multilingual/prompts-and-batching.md).
 
 ### The MT provider interface {#the-mt-provider-interface}
 
@@ -301,34 +307,34 @@ type TranslateResponse struct {
 }
 ```
 
-The interface is minimal. One method, plain text in and out, against
-`LLMProvider`'s translate, chat, structured chat, and modality declaration.
+The interface is minimal. It has one method, plain text in and out.
+`LLMProvider` has translate, chat, structured chat, and a modality declaration.
 
-**The framework ships no classic MT engines.** The translation core is LLM-first,
-and the only built-in `MTProvider` is the offline `demo` provider. A real MT
-engine is hosted by a plugin, which registers a `ConfigFactory` with
-`mtprovider.RegisterConfigFactory(id, factory)` (and, for a credential-free
-engine, a provider factory). `mtprovider.NewProviderWithConfig(id, MTConfig{...})`
-constructs one from a generic, credential-bearing config, so the unified
-`translate` tool can build any registered engine from a flow or CLI config map
-without knowing anything about it. `mttools.Providers` is the canonical list of
-engines reachable through `kapi translate --provider <id>`; a plugin appends to
-it, which is how an engine becomes selectable and appears in the tool's provider
-enum.
+**The framework includes no classic MT engines.** The translation core is
+built around LLMs, and the only built-in `MTProvider` is the offline `demo`
+provider. A plugin hosts each real MT engine. The plugin registers a
+`ConfigFactory` with `mtprovider.RegisterConfigFactory(id, factory)` (and, for
+an engine without credentials, a provider factory).
+`mtprovider.NewProviderWithConfig(id, MTConfig{...})` builds an engine from a
+generic config that includes credentials. The unified `translate` tool can
+therefore build any registered engine from a flow or CLI config map without
+any knowledge of it. `mttools.Providers` is the canonical list of engines you
+can use through `kapi translate --provider <id>`. A plugin appends to it. That
+makes the engine selectable and adds it to the tool's provider enum.
 
-An MT provider handles locale-format conversion from BCP-47 (the framework's
-canonical form) to whatever codes it expects, accepts a `BaseURL` naming a
-self-hosted or private-cloud endpoint, and returns structured errors carrying the
-HTTP status.
+An MT provider converts locales from BCP-47 (the framework's canonical form) to
+the codes it expects. It accepts a `BaseURL` for a self-hosted or
+private-cloud endpoint. It returns structured errors that include the HTTP
+status.
 
 #### Pipeline integration {#pipeline-integration}
 
-An MT engine is called from the pipeline through `MTTranslateTool`, which
-embeds `BaseTool` ([the tool system](tool-system.md)) and sets `Produce`. It
-skips non-translatable blocks and blocks that already have a target for the
-configured locale ([its steps](../../implementation/engine/model-provider-internals.md#the-mt-translate-tool)). Because the
-tool only ever writes the target, source stays read-only by construction,
-exactly like the LLM translate path.
+The pipeline calls an MT engine through `MTTranslateTool`. This tool embeds
+`BaseTool` ([the tool system](tool-system.md)) and sets `Produce`. It skips
+non-translatable blocks and blocks that already have a target for the
+configured locale ([its steps](../../implementation/engine/model-provider-internals.md#the-mt-translate-tool)). The
+tool only ever writes the target, so the source stays read-only by
+construction, exactly as on the LLM translate path.
 
 ### Credential resolution {#credential-resolution}
 
@@ -338,43 +344,43 @@ Both provider families resolve credentials through one function,
 1. A tool that does not declare `credentials` in `Requires` is returned
    unchanged.
 2. An inline `api_key`: the `--api-key` flag, or a step's own config.
-3. A saved credential named with `--credential`.
+3. A saved credential selected with `--credential`.
 4. Nothing at all, for a **keyless local provider** (Ollama, demo): a local run
-   is never failed for want of a saved credential.
+   never fails because a saved credential is missing.
 5. The provider's environment variable, injected as the API key.
 6. Auto-detection from the store, when exactly one credential matches.
 
 Keys never appear in flow definitions or project files.
 
-**The endpoint is stored with the key.** `base_url` is part of the same decision as
-the secret sent to it, so it is stored alongside the credential (`kapi
-credentials add --base-url`) and injected during credential resolution. A flow
-step's `config:` cannot set it: `ResolveCredentials` clears the key on the way in,
-unconditionally and before every return, and re-sets it only from a resolved
-credential.
+**The endpoint is stored with the key.** `base_url` and the secret sent to it
+belong together. kapi stores the endpoint with the credential (`kapi
+credentials add --base-url`) and injects it during credential resolution. A
+flow step's `config:` cannot set it. `ResolveCredentials` clears the key on the
+way in, always, before every return. It sets the key again only from a
+resolved credential.
 
-**So a custom endpoint is set by exactly one route: the saved credential.** The
-other ways to supply a key resolve before an endpoint could be injected: an
-inline key returns immediately, and the environment fallback builds a provider
-config that has no endpoint to give. A self-hosted endpoint combined with
+**Custom endpoints.** A saved credential is the only way to set a custom
+endpoint. The other ways to supply a key resolve before an endpoint could be
+injected. An inline key returns at once. The environment fallback builds a
+provider config that has no endpoint. A self-hosted endpoint combined with
 `--api-key`, or with a provider environment variable set, therefore calls the
-*public* host, saved credential or not. This is the intended shape rather than a
-gap (the endpoint and the secret are one decision, and only a saved credential
-holds both), but it is the shape a user is most likely to be surprised by, so
-`kapi credentials add --base-url` names it and
+*public* host, whether or not a saved credential exists. This behaviour is
+intended: the endpoint and the secret belong together, and only a saved
+credential stores both. Users are likely to find it surprising, though, so
+`kapi credentials add --base-url` mentions it, and
 [Choose a translation provider](/kapi/recipes/choose-a-translation-provider)
-states it where a user is choosing.
+explains it where a user chooses a provider.
 
-The resolver enforces this rather than the tool's struct tags
+The resolver enforces this. The tool's struct tags do not
 ([why](../../implementation/engine/model-provider-internals.md#why-the-resolver-clears-the-endpoint)).
 
 ### Default provider resolution {#default-provider-resolution}
 
-*Which* provider a run uses when nothing names one is a separate question from
-*how it authenticates*, and it has exactly one resolver:
-`config.ResolveAIDefault`. It returns the provider, the model, and **where the
-value came from** (`env` | `config` | `none`), and `config.SetAIDefault` /
-`config.ClearAIDefault` are the matching single write path.
+*Which* provider a run uses when nothing specifies one is separate from *how it
+authenticates*. It has exactly one resolver: `config.ResolveAIDefault`. It
+returns the provider, the model, and **the source of the value** (`env` |
+`config` | `none`). `config.SetAIDefault` and `config.ClearAIDefault` are the
+matching single write path.
 
 Precedence, for every step of every flow a run executes (`kapi up`, `kapi run`,
 `kapi translate`, a recipe flow, a flow file and the built-in default alike):
@@ -388,36 +394,38 @@ Precedence, for every step of every flow a run executes (`kapi up`, `kapi run`,
    `ai.model`,
 5. the tool's own default.
 
-A step that names its own provider keeps it, so a flow that compares two
-providers still compares them, and the run prints a note naming each flag a
-step kept its own value over. `host.seedRunConfig` applies the rule in one
-place; `ResolveProjectFlow` and the convergence flow resolve through it, and
-the AI-setup decision (`ProjectFlowNeedsAISetup`) takes the same run
-configuration, so a run given `--provider` is never asked to set one up. The
-desktop passes none. The server venue runs with the provider its workspace is
-configured with, so `kapi up` rejects a run flag there and suggests `--local`.
+A step that sets its own provider keeps it, so a flow that compares two
+providers still compares them. The run prints a note for each flag that a step
+overrode with its own value. `host.seedRunConfig` applies the rule in one
+place. `ResolveProjectFlow` and the convergence flow resolve through it. The
+AI-setup check (`ProjectFlowNeedsAISetup`) uses the same run configuration, so
+kapi never prompts you to set up a provider when you passed `--provider`. The
+desktop passes no run flags. The server venue runs with the provider configured
+for its workspace, so `kapi up` rejects a run flag there and suggests
+`--local`.
 
-One resolver rather than six read sites, because six read sites had no shared
-answer to "what is configured, and where did it come from", so a scope bug in
-the reader was invisible in all of them at once. Reporting the *source* alongside
-the value is what lets a diagnostic name the file or the environment variable to
-change, instead of asserting that nothing is configured.
+There is one resolver instead of six places that read the setting. Six
+separate readers gave no shared view of what was configured and where it came
+from, so a scope bug in the reader went unnoticed in all of them at once. The
+resolver reports the *source* with the value. A diagnostic can then point to
+the file or environment variable to change, and does not just report that
+nothing is configured.
 
-The app config file is pinned to one path and never resolved through a search
-path, so a project's recipe, also named `kapi.yaml`, is never loaded as the app
-config ([the paths](../../implementation/engine/model-provider-internals.md#the-app-config-file)).
+The app config file has one fixed path and is never found through a search
+path. A project's recipe, also named `kapi.yaml`, is therefore never loaded as
+the app config ([the paths](../../implementation/engine/model-provider-internals.md#the-app-config-file)).
 
 ### The tools that call them {#the-tools-that-call-them}
 
-Both families reach the pipeline as ordinary tools
-([the tool system](tool-system.md)). On the CLI surface, translation is a single
-`translate` command across every backend and quality a single `qa` command; the
-backend is selected with `--provider`, while the two provider interfaces stay
-distinct underneath. `review`, `term-extract`, `entity-extract`, `voice-check`,
-`voice-infer`, and `media-refine` are the other model-backed tools; the
-authoritative list is the [Tool Reference](/tools).
+Both families enter the pipeline as ordinary tools
+([the tool system](tool-system.md)). On the CLI, translation is a single
+`translate` command for every backend, and quality is a single `qa` command.
+You select the backend with `--provider`. The two provider interfaces stay
+separate underneath. `review`, `term-extract`, `entity-extract`,
+`voice-check`, `voice-infer`, and `media-refine` are the other model-backed
+tools. The full list is in the [Tool Reference](/tools).
 
-Because they are ordinary tools, they compose naturally:
+Because they are ordinary tools, they compose like any other:
 
 <PipelineDiagram
   stages={[
@@ -431,65 +439,64 @@ Because they are ordinary tools, they compose naturally:
 />
 
 - `recycle` fills exact and generalized matches from the content memory at
-  near-zero cost.
-- `translate` translates the remainder through whichever backend `--provider`
-  named.
-- `review` annotates a review assessment using model reasoning with term and
-  memory context; it does not rewrite the target.
+  almost no cost.
+- `translate` translates the rest through the backend selected by
+  `--provider`.
+- `review` adds a review assessment as an annotation. It uses model reasoning
+  with term and memory context and leaves the target unchanged.
 - `qa` validates the result before it is written.
 
-Switching backends is a configuration change (one `--provider` value for
-another), and the rest of the flow is unchanged.
+To switch backends, you change one `--provider` value. The rest of the flow
+stays the same.
 
-Model-backed tools receive terminology context from upstream stages: matched
+Model-backed tools receive terminology context from earlier stages: matched
 terms and their preferred translations, identified entities with their
-do-not-translate flags and locale formatting hints, and a dedicated term-constraint
-section for the current Block's coordinates. Terminology is therefore a
-post-translation check and also guides the generation from the start
-([Terms](../context/terms.md)).
+do-not-translate flags and locale formatting hints, and a separate
+term-constraint section for the current Block's coordinates. Terminology is
+therefore both a check after translation and a guide for the generation from
+the start ([Terms](../context/terms.md)).
 
 ### Scope boundary {#scope-boundary}
 
-The framework's responsibility ends at the provider interfaces and the pipeline
-tools that call them. Server-side asynchronous job queues, multi-tenant quota
-enforcement, rate-limit budgets, and workspace-scale translation orchestration
-are a platform layer's concern, built on top of these framework primitives.
+The framework covers the provider interfaces and the pipeline tools that call
+them. A platform layer handles server-side asynchronous job queues,
+multi-tenant quota enforcement, rate-limit budgets, and translation
+orchestration at workspace scale. It builds on these framework primitives.
 
 ## Consequences {#consequences}
 
-- Translation is a pipeline tool, not a separate system. It composes with all
-  other tools without special orchestration.
-- Ordering is meaningful: memory leverage before generation avoids
-  re-translating exact matches, reducing cost.
-- Term and entity context flows through the pipeline via overlays, so
-  model-backed tools produce terminology-consistent output from the start.
-- Throughput tuning is on the tool, not in a hidden subsystem: a caller
-  chooses a batching intent and a batch concurrency, with no worker pool to
-  configure, and the two automatic downgrades keep correctness ahead of the
-  batch win where they conflict.
+- Translation is a pipeline tool inside the engine. It composes with all other
+  tools without special orchestration.
+- Order matters. Memory reuse before generation avoids translating exact
+  matches again, which reduces cost.
+- Term and entity context moves through the pipeline in overlays, so
+  model-backed tools produce consistent terminology from the start.
+- You tune throughput on the tool. A caller chooses a batching mode and a batch
+  concurrency, with no worker pool to configure. Where correctness and batch
+  savings conflict, the two automatic switches favour correctness.
 - `ChatStructured` gives tools a reliable JSON contract across providers with
   very different structured-output mechanisms.
-- The provider abstraction enables cost choices: a local runtime for development,
-  a hosted model for production, an MT engine where the content does not need
-  model-level context.
-- The mock and demo providers make deterministic tests and a keyless browser
-  playground possible without API calls.
-- Azure Managed Identity eliminates API-key management for that deployment while
-  the same interface continues to support key-based auth elsewhere.
-- Keeping MT engines out of the framework keeps the default binary free of
-  vendor API clients and their credentials, and makes adding one a plugin
-  decision rather than a framework change.
+- The provider abstraction supports cost choices: a local runtime for
+  development, a hosted model for production, and an MT engine where the
+  content does not need model-level context.
+- The mock and demo providers make deterministic tests and a browser
+  playground without keys possible, with no API calls.
+- Azure Managed Identity removes API-key management for that deployment. The
+  same interface still supports key-based auth elsewhere.
+- MT engines stay out of the framework. The default binary therefore contains
+  no vendor API clients or their credentials, and adding an engine is a plugin
+  change that leaves the framework as it is.
 
 ## Related {#related}
 
-- [The content model](../foundations/content-model.md): overlays on Blocks; the media anchor a multimodal message carries
+- [The content model](../foundations/content-model.md): overlays on Blocks; the media anchor in a multimodal message
 - [The processing engine](processing-engine.md): flow execution and `ParallelBlockTool`
 - [The tool system](tool-system.md): the tool pattern, provider injection, and the remote-egress side effect
 - [The plugin system](plugin-system.md): how a plugin registers a provider
 - [Multimodal content](../multilingual/multimodal-content.md): the refinement tier that sends image, audio, and video parts
 - [Prompts and batching](../multilingual/prompts-and-batching.md): prompt templates and the structured batch contract
-- [Content memory](../context/content-memory.md): `recycle` runs before generation and feeds it context
-- [Terms](../context/terms.md): term context feeds the prompt and the post-check
+- [Content memory](../context/content-memory.md): `recycle` runs before generation and supplies it with context
+- [Terms](../context/terms.md): term context goes into the prompt and the post-check
 - [The kapi CLI](../surfaces/kapi-cli.md): the credential store
 
 ## Implementation notes {#implementation-notes}

@@ -2,7 +2,7 @@
 id: math-and-equations
 sidebar_position: 4
 title: "Math and equations"
-description: "The authoritative equation markup is captured and replayed byte-for-byte while a cgo-free converter projects it into portable MathML and LaTeX on parity-safe carriers, and the natural-language prose inside an equation is made translatable through a sub-skeleton that splices the translation back in place."
+description: "The reader captures the original equation markup and writes it back byte for byte. A cgo-free converter renders it as portable MathML and LaTeX on parity-safe carriers. A sub-skeleton makes the prose inside an equation translatable and splices the translation back in place."
 keywords: [neokapi, architecture decision, math, equations, OMML, MathML, LaTeX, formula, sub-skeleton, byte-exact]
 ---
 
@@ -10,172 +10,182 @@ keywords: [neokapi, architecture decision, math, equations, OMML, MathML, LaTeX,
 
 ## Summary {#summary}
 
-An equation in a document is content. A display equation is context an
-ingestion pipeline reads, and it can itself contain natural-language
-prose (a "where", an "otherwise", a spelled-out unit) that has to be translated.
-neokapi treats math as first-class content without ever corrupting the
-authoritative source markup.
+An equation in a document is content. An ingestion pipeline reads a display
+equation as context. An equation can also contain natural-language prose,
+such as a "where", an "otherwise" or a spelled-out unit, and that prose needs
+translation. neokapi handles math as first-class content and never corrupts
+the original source markup.
 
-The design is a separation of concerns:
+The design separates these concerns:
 
-- The **authoritative markup stays verbatim.** OMML (Office Math Markup
-  Language, ECMA-376 Part 1 §22.1) is captured byte-for-byte and replayed
-  byte-for-byte. The round trip never serializes a parsed model back into the
-  document.
+- The **original markup stays verbatim.** The reader captures OMML (Office
+  Math Markup Language, ECMA-376 Part 1 §22.1) byte for byte, and the writer
+  replays it byte for byte. The round trip never serializes a parsed model
+  back into the document.
 - A **cgo-free converter** parses OMML into a small portable AST and renders
-  Presentation MathML and LaTeX: a *projection* used only to produce additional
-  portable renderings, never to reconstruct the source.
-- Those renderings ride on **parity-safe placeholder carriers**, so a
-  cross-format writer can emit math in each target's native idiom while
+  Presentation MathML and LaTeX. This *projection* only produces extra
+  portable renderings. It is never used to rebuild the source.
+- Those renderings are stored on **parity-safe placeholder carriers**. A
+  cross-format writer can emit math in each target's own notation, and
   head-to-head parity output stays byte-identical.
-- **Standalone equations surface as non-translatable formula blocks**, so
-  ingestion receives the whole formula and a cross-format export can render it.
-- The **prose inside an equation** is made translatable through a skeleton
-  **sub-skeleton** that splices the translation into the original OMML in place,
-  leaving every other byte untouched.
+- **Standalone equations appear as non-translatable formula blocks.**
+  Ingestion receives the whole formula, and a cross-format export can render
+  it.
+- A skeleton **sub-skeleton** makes the **prose inside an equation**
+  translatable. It splices the translation into the original OMML in place
+  and leaves every other byte untouched.
 
-## Why it is layered this way {#why-it-is-layered-this-way}
+## Reasons for the layers {#why-it-is-layered-this-way}
 
 Three properties of math shape the design.
 
-**Math is context.** A formula carries meaning that downstream ingestion
-benefits from reading. The classification a reader applies to any
-non-translatable-but-meaningful fragment (surface it, do not bury it in the
-skeleton) applies to an equation as much as to a code block or a caption
-([the format system](../engine/format-system.md)). An equation buried opaquely is
-context lost.
+**Math is context.** A formula has meaning that downstream ingestion can use.
+The reader surfaces any fragment that is non-translatable but meaningful,
+rather than hiding it in the skeleton. This rule applies to an equation in the
+same way as to a code block or a caption
+([the format system](../engine/format-system.md)). If an equation is hidden as
+opaque data, its context is lost.
 
 **Math can contain translatable prose.** OMML marks upright natural-language
-text inside an equation with a normal-text element: the "where" clauses,
-"otherwise" branches, and spelled-out units an author writes alongside the
-symbols. That prose is genuine translatable surface; the surrounding symbolic
-typography is not. Translating the prose while leaving the structure exact is a
-sub-document problem, not a whole-equation one.
+text inside an equation with a normal-text element. Examples are "where"
+clauses, "otherwise" branches and spelled-out units that an author writes
+beside the symbols. This prose needs translation. The symbolic typography
+around it does not. Translating the prose and keeping the structure exact is a
+problem at the level of parts of the equation, so the design handles each
+prose span separately.
 
-**Conversion is necessarily tolerant and lossy.** OMML to LaTeX is a projection
-between two notations with different coverage. A construct the converter does
-not model must degrade gracefully rather than fail a document read, and the
-result must never be treated as authoritative. So the original OMML remains the
-source of truth and the round trip replays *it*, never a re-serialization of the
-AST, which is what makes an approximation in the converter unable to mangle a
-document. Because the same conversion also runs in the browser labs, where no
-cgo is available, the converter is pure Go with no native dependency.
+**Conversion is tolerant and lossy.** OMML to LaTeX is a projection between
+two notations that cover different constructs. If the converter does not model
+a construct, it must degrade gracefully and not fail the document read. Its
+result is never treated as the original. The original OMML stays the source of
+truth, and the round trip replays the original, never a re-serialization of
+the AST. For this reason, an approximation in the converter cannot damage a
+document. The same conversion also runs in the browser labs, where cgo is not
+available, so the converter is pure Go with no native dependency.
 
-## The converter {#the-converter}
+## Converter {#the-converter}
 
-`core/math` reads OMML once into a tree of `Exp` nodes and serializes that tree
-to any number of target notations. `Exp` is a sealed interface, a closed union
-of concrete node types (numbers, identifiers, operators, fractions, scripts,
-radicals, n-ary operators, delimited groups, matrices, accents, group
-characters) marked by an unexported method.
+`core/math` reads OMML once into a tree of `Exp` nodes and serializes that
+tree to any number of target notations. `Exp` is a sealed interface: a closed
+union of concrete node types, marked by an unexported method. The node types
+are numbers, identifiers, operators, fractions, scripts, radicals, n-ary
+operators, delimited groups, matrices, accents and group characters.
 
-`FromOMML` parses the markup into a `Math` value, which serializes to
-Presentation MathML and to LaTeX and reports its natural-language prose in
-reading order. The signatures are in
-[the OMML math note](/contribute/implementation/multilingual/omml-math#public-api-surface).
+`FromOMML` parses the markup into a `Math` value. A `Math` value serializes to
+Presentation MathML and to LaTeX, and returns its natural-language prose in
+reading order.
+[The OMML math note](/contribute/implementation/multilingual/omml-math#public-api-surface)
+lists the signatures.
 
-`FromOMML` is deliberately tolerant: an element it does not model degrades to a
-best-effort node rather than failing, so a partial conversion never breaks a
-document read; an error comes back only for malformed XML. The known coverage
-approximations are recorded in [the coverage-gap ledger](/contribute/implementation/multilingual/omml-math#coverage-gap-ledger).
+`FromOMML` is tolerant by design. For an element it does not model, it returns
+a best-effort node and does not fail. A partial conversion therefore never
+breaks a document read. It returns an error only for malformed XML.
+[The coverage-gap ledger](/contribute/implementation/multilingual/omml-math#coverage-gap-ledger)
+records the known coverage approximations.
 
-Translating the embedded prose does not go through the AST at all. A separate,
-byte-oriented engine works directly on the raw OMML so every non-prose byte is
-preserved exactly. It lists each prose span with its byte offsets in the raw markup and splices
-translations into those spans in document order
+Translation of the embedded prose does not use the AST. A separate,
+byte-oriented engine works directly on the raw OMML, so it keeps every
+non-prose byte exactly. It lists each prose span with its byte offsets in the
+raw markup. It then splices translations into those spans in document order
 ([the OMML math note](/contribute/implementation/multilingual/omml-math#the-nor-splice-algorithm)).
 
-The splice replaces each prose span's CharData with its translation by document
-order, XML-escaping the replacement and copying every other byte verbatim; an
-empty or short slice leaves those spans untouched, so a no-op call returns the
-input unchanged. It never round-trips through a serializer, which is why the
-math structure is guaranteed intact.
+The splice replaces the CharData of each prose span with its translation, in
+document order. It XML-escapes the replacement and copies every other byte
+verbatim. If the slice of translations is empty or short, the remaining spans
+stay untouched, so a no-op call returns the input unchanged. The splice never
+passes the markup through a serializer, and this guarantees that the math
+structure stays intact.
 
-## Capture and surface {#capture-and-surface}
+## Capture and surfacing {#capture-and-surface}
 
-The OpenXML reader captures an OMML subtree as a paragraph-opaque sentinel run
-carrying the raw markup verbatim in the placeholder's data. How the equation is
-then surfaced depends on where it sits in the paragraph:
+The OpenXML reader captures an OMML subtree as a paragraph-opaque sentinel
+run. The raw markup is stored verbatim in the placeholder's data. How the
+reader then surfaces the equation depends on its position in the paragraph:
 
 | Position | Surfaced as | Carrier |
 | --- | --- | --- |
-| **Inline**, alongside the paragraph's own text | a placeholder run (type `struct:opaque-para-child`, subtype `openxml:oMath`) | `Ph.Data` (raw OMML) + `Ph.Equiv` (delimited LaTeX) + `Ph.Disp` (bare LaTeX) |
-| **Standalone**, an equation-only paragraph | a detached non-translatable formula block | a placeholder run carrying the same data, equiv and disp |
+| **Inline**, beside the paragraph's own text | a placeholder run (type `struct:opaque-para-child`, subtype `openxml:oMath`) | `Ph.Data` (raw OMML) + `Ph.Equiv` (delimited LaTeX) + `Ph.Disp` (bare LaTeX) |
+| **Standalone**, a paragraph that contains only the equation | a detached non-translatable formula block | a placeholder run with the same data, equiv and disp |
 
-The conversion produces two renderings from the captured markup: `Equiv` is
-LaTeX wrapped in markdown math delimiters for writers that need a
-self-delimiting form, `Disp` is the bare LaTeX for writers that supply their own
-math context. Both ride on the placeholder's own fields, never mixed into its
-data.
+The conversion produces two renderings from the captured markup. `Equiv` is
+LaTeX wrapped in Markdown math delimiters, for writers that need a
+self-delimiting form. `Disp` is the bare LaTeX, for writers that supply their
+own math context. Both are stored in the placeholder's own fields and are
+never mixed into its data.
 
-The standalone formula block is **not** skeleton-referenced: the paragraph's
-bytes, or its sub-skeleton (below), already round-trip from the skeleton, so
-the detached block exists purely as an export carrier. Surfacing is gated by the
-reader's non-translatable-content setting, which is on by default; with it off,
-the renderings are empty, no standalone block is emitted, and the markup is
-replayed verbatim from the skeleton.
+The skeleton does **not** reference the standalone formula block. The
+paragraph's bytes, or its sub-skeleton (below), already round-trip from the
+skeleton. The detached block exists only to pass the formula to exports. The
+reader's non-translatable-content setting controls surfacing, and it is on by
+default. When it is off, the renderings are empty, the reader emits no
+standalone block, and the writer replays the markup verbatim from the
+skeleton.
 
-## The carriers are parity-safe {#the-carriers-are-parity-safe}
+## Parity-safe carriers {#the-carriers-are-parity-safe}
 
-The placeholder's equivalence and display fields, and a block's semantic role,
-are excluded from the canonical parity projection
-([Parity with the Okapi Framework](../assurance/parity.md)). Attaching portable renderings to a
-placeholder and tagging a block as a formula therefore leaves head-to-head
-output byte-identical, and the parity runner additionally forces the surfacing
-setting off so it is absent from the comparison entirely.
+The canonical parity projection excludes the placeholder's equivalence and
+display fields, and a block's semantic role
+([Parity with the Okapi Framework](../assurance/parity.md)). So adding portable
+renderings to a placeholder and tagging a block as a formula leaves
+head-to-head output byte-identical. The parity runner also turns the
+surfacing setting off, so the setting has no effect on the comparison.
 
-Independently, the byte-exact document round trip replays the placeholder's raw
-data and never a re-serialization of the AST, so the converter's approximations
-cannot corrupt a document. The full projection contract belongs to
-[Parity with the Okapi Framework](../assurance/parity.md); the principle here is only that these three
-fields are parity-safe carriers.
+Separately, the byte-exact document round trip replays the placeholder's raw
+data and never a re-serialization of the AST. The converter's approximations
+therefore cannot corrupt a document.
+[Parity with the Okapi Framework](../assurance/parity.md) defines the full
+projection contract. This page states only that these three fields are
+parity-safe carriers.
 
 ## Translatable prose inside an equation {#translatable-prose-inside-an-equation}
 
-When an equation carries prose, the reader writes it to the skeleton as a
-**sub-skeleton**: verbatim markup segments interleaved with skeleton references
-to one translatable block per prose span. The contract has two halves:
+When an equation contains prose, the reader writes it to the skeleton as a
+**sub-skeleton**. A sub-skeleton is a sequence of verbatim markup segments and
+skeleton references. Each reference points to one translatable block per
+prose span. The contract has two parts:
 
-- **Untranslated**: each reference resolves to its block's source text, which
-  the writer XML-escapes back into place, reproducing the original equation
+- **Untranslated**: each reference resolves to its block's source text. The
+  writer XML-escapes it back into place and reproduces the original equation
   byte for byte.
-- **Translated**: the reference resolves to the target, splicing the
-  translation into place; the surrounding math structure is untouched.
+- **Translated**: the reference resolves to the target, and the writer splices
+  the translation into place. The math structure around it is untouched.
 
-Offsets are validated (monotonic and in range) before any block is emitted;
-otherwise the reader falls back to writing the equation verbatim, so a
-malformed capture costs the translatability of that one equation and nothing
-else.
+The reader validates the offsets (monotonic and in range) before it emits any
+block. If they are invalid, the reader writes the equation verbatim instead.
+A malformed capture then loses the translatability of that one equation and
+nothing else.
 
-The sub-skeleton mechanism itself belongs to
+The sub-skeleton mechanism belongs to
 [the format system](../engine/format-system.md) and the
-[Skeleton Store](/contribute/implementation/engine/skeleton-store) note. What this
-decision fixes is only the contract: the prose is translatable while the math is
+[Skeleton Store](/contribute/implementation/engine/skeleton-store) note. This
+decision sets only the contract: the prose is translatable and the math stays
 byte-exact.
 
 ## Cross-format rendering {#cross-format-rendering}
 
-Because the portable renderings are stored on the placeholder, an equation survives
-format-to-format conversion ([Toolbox utilities](../surfaces/toolbox.md)) rendered into
-each target's native math idiom:
+The portable renderings are stored on the placeholder. So an equation survives
+format-to-format conversion ([Toolbox utilities](../surfaces/toolbox.md)) and
+appears in each target's own math notation:
 
-- **markdown** emits the delimited form: LaTeX inside markdown math delimiters.
-- **DocLang** emits the bare form inside a formula element, which is what that
-  format mandates there.
+- **Markdown** output contains the delimited form: LaTeX inside Markdown math
+  delimiters.
+- **DocLang** output contains the bare form inside a formula element, as that
+  format requires.
 
-Both writers **skip** the prose blocks: the prose already rides inside the
-formula's LaTeX as a text group, so emitting the spans again would duplicate it.
+Both writers **skip** the prose blocks. The prose is already inside the
+formula's LaTeX as a text group, so writing the spans again would duplicate
+it.
 
-Inbound, the symmetry holds. Markdown inline math is read as an inline code run
-whose data carries the MathML markup, so math authored in one format is
-recognizable to editors and preview in another.
+Input works the same way. The Markdown reader reads inline math as an inline
+code run whose data contains the MathML markup. Editors and preview can then
+recognize math that was written in one format when it appears in another.
 
 ## Related {#related}
 
 - [The content model](../foundations/content-model.md): the placeholder equivalence and display fields, semantic roles, and the inline math vocabulary these carriers use
 - [The format system](../engine/format-system.md): the skeleton and the sub-skeleton mechanism, and the surfacing of non-translatable content
-- [The toolbox](../surfaces/toolbox.md): the cross-format conversion that renders equations into each target's math idiom
-- [Parity](../assurance/parity.md): why these carriers are excluded from the parity projection
+- [The toolbox](../surfaces/toolbox.md): the cross-format conversion that renders equations into each target's math notation
+- [Parity](../assurance/parity.md): why the parity projection excludes these carriers
 - [OMML math](/contribute/implementation/multilingual/omml-math): the coverage-approximation ledger, the AST node mapping, and the splice algorithm in detail
 
 ## Implementation notes {#implementation-notes}
