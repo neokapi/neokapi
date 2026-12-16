@@ -49,6 +49,8 @@ kapi push --concepts
 | `--dry-run`  | Show what would be uploaded without sending                                 | `false` |
 | `--stream`   | Target stream (default: auto-detected from git/CI)                          | `$auto` |
 | `--concepts` | Sync only local terms edits to the workspace (direct edits + governed change-set); no content transport, no automations | `false` |
+| `--preview`  | Push the content alone into a preview stream over main, for a pull request (see [Pull request previews](/server/pull-request-previews)) | `false` |
+| `--pr`       | The GitHub pull request a `--preview` is for, as a number or `owner/repo#<n>`; its stream is `pr/<n>` | from CI |
 
 ## The protocol {#the-protocol}
 

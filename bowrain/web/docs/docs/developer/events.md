@@ -59,7 +59,7 @@ webhook delivery live in `bowrain/event`.
 | `connector.pull.completed`   | A pull from a connector completes              |
 | `connector.push.completed`   | A push completes                               |
 | `connector.push.sent_for_review` | A push stores no content and sends source approvals for review |
-| `source.preview.pushed`      | A preview push lands in an overlay stream, which nothing drafts with AI |
+| `source.preview.pushed`      | A preview push lands in an overlay stream, which drafts with AI only once drafting is turned on |
 | `connector.sync.completed`   | A connector sync completes                     |
 | `push.automations.completed` | Every automation for a push has completed      |
 | `convergence.activity.summarized` | A stream goes quiet, or an hour passes while it stays busy: one summary of its runs since the last one |

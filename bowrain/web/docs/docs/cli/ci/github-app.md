@@ -136,17 +136,20 @@ its own GitHub App, registered once (GitHub → Settings → Developer settings 
 GitHub Apps → New):
 
 - **Webhook URL** `$SERVER/api/webhooks/github-app`, with a webhook secret,
-  subscribed to **push**, **installation** and **installation repositories**.
-  The last two keep the installation records current. Without
-  `installation`, the server misses an uninstall, and the workspace keeps a
-  claim on an installation the app has lost.
+  subscribed to **push**, **pull request**, **installation** and
+  **installation repositories**. **Pull request** drives the
+  [pull request reports and previews](/server/pull-request-previews),
+  including the `bowrain:draft` label. The last two keep the installation
+  records current. Without `installation`, the server misses an uninstall,
+  and the workspace keeps a claim on an installation the app has lost.
 - **Setup URL** `$SERVER/github/setup`, with *Redirect on update* enabled, so
   GitHub returns the person to Bowrain after an install or a repository-access
   change.
 - **Callback URL** `$SERVER/github/setup`, for the GitHub sign-in that
   connects an installation to a workspace. Generate a client secret for it.
 - **Repository permissions**: Contents read and write, Pull requests read and
-  write, Metadata read.
+  write, Checks read and write, Metadata read. Without Checks, the impact
+  report appears only as a comment.
 
 Download the app's private key and configure the server:
 

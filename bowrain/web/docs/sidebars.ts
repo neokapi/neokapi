@@ -67,6 +67,8 @@ const sidebars: SidebarsConfig = {
       items: [
         "server/review",
         "server/review-on-your-phone",
+        "server/runs",
+        "server/pull-request-previews",
       ],
     },
     {

@@ -286,8 +286,9 @@ keep the notifications and stop the email, turn off email for the
 **Automation** category in notification preferences.
 
 A run stops starting translation jobs once the workspace reaches its monthly AI
-usage limit. It stops with the reason *usage limit reached*, and the work done
-so far is kept.
+usage limit or runs out of credits. The remaining work is held rather than
+failed, the work done so far is kept, and the held work starts again on its own
+when the limit resets or credits are added. See [Run states](/server/runs#held-work).
 
 ## Loop prevention {#loop-prevention}
 

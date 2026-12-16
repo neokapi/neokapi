@@ -158,3 +158,32 @@ already-connected project untouched.
 The custom Keycloak login theme is optional; login renders with the default
 theme until you build it with `make keycloak-theme`. For the no-auth path above
 (`--anonymous`), no Keycloak login is involved at all.
+
+## Pseudo locales {#pseudo-locales}
+
+Two pseudo locales check layout and coverage without waiting for real
+translations:
+
+- **`qps`** is the classic pseudo transform of English, written by the
+  pseudo-translate tool: accents above each letter and `▒` markers around each
+  string. Text with no accents never went through the catalog, and a string
+  cut off before its closing marker was truncated.
+- **`qpa`** is drafted through a convergence run by the `pseudo-ai` provider.
+  It answers each translate prompt with a copy of the source accented below
+  each letter, with no markers and no padding, and simulates a hosted provider's latency, rate
+  limits and failures. It exercises the whole drafting path at no cost. A
+  `pseudo-ai` provider works only for the workspaces listed in
+  `BOWRAIN_PSEUDO_AI_WORKSPACES`.
+
+The default delivery bar of a pseudo locale admits every review state, so a
+`qpa` bundle publishes drafts a real language would hold back.
+
+To see the apps in one of them:
+
+- **Web.** The **Language** card in your user settings offers *Pseudo (qps)*
+  and *Pseudo (AI)* in a development build. *Pseudo (AI)* is also offered to
+  members of the `bowrain-hq` workspace, whose content converges into `qpa`.
+- **Mobile.** **Account > Language** appears in a development build and for
+  members of `bowrain-hq`. It lists English, each language the build bundles
+  and the pseudo locales. A choice is kept on the device and goes ahead of the
+  device's languages.
