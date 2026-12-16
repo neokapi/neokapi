@@ -127,8 +127,9 @@ they share. It has a stable id and a slug. Routes use the slug. Anything that
 must stay valid after a rename, such as a delivery prefix, uses the id.
 
 If the recipe has an `id:`, the server uses it as the **project** id. The
-project then has the same name locally and on the server. When a second
-checkout connects with the same id, the server returns the existing project.
+project then has the same id locally and on the server. A signed-in checkout
+can reconnect to an existing project it can access in the workspace.
+Anonymous creation with an id already in use fails.
 The project also has a **context key**, the key its context log is recorded
 under. A checkout that connects takes the server's key, so the checkout and the
 server continue one log ([the project model](../context/project-model.md#project-identity)).
@@ -136,8 +137,10 @@ server continue one log ([the project model](../context/project-model.md#project
 A project can start without a workspace. Creating such a project needs no
 sign-in. The server returns a **claim token** that authorizes sync for that one
 project. A signed-in person later uses the token to move the project into a
-workspace. Until then, the project cannot use the workspace's shared terms, and
-a push contains no terms.
+workspace. The checkout adopts the project's identity at creation. It waits
+until the project belongs to a workspace to pull the context log. Until then,
+the project cannot use the workspace's shared terms, and a push contains no
+terms.
 
 The server controls read access to a project. The contract fixes two rules. A
 published bundle is public and contains no personal names

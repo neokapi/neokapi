@@ -70,8 +70,17 @@ before it refreshes.
 | `/api/v1/<ws>/tokens/<id>` | DELETE | |
 
 When the server accepts the `id` in a project create request, the new project
-keeps it. If a project with that `id` already exists, the server returns that
-project. `properties` contains settings a person sets on the server, such as
+keeps it. A signed-in request can recover the caller's project in the same
+workspace. Anonymous creation with an existing id returns a conflict.
+
+An anonymous response includes a `context_key`. The checkout adopts it and
+stores the claim token in its sync state. The direct URL
+`<server>/projects/<project>` has no workspace for the context object routes.
+The first connection skips that read. After a successful `kapi auth claim` in
+the project, the recipe points to `<server>/<ws>/<project>` and the checkout
+can pull the log on the next sync.
+
+`properties` contains settings a person sets on the server, such as
 `redraft_on_contract_change` (`venue.PropertyRedraftOnContractChange`).
 
 ## The tree and the ref {#tree-and-ref}
