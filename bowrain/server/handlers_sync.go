@@ -1016,6 +1016,11 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	// The permission above is for the project in the path, so only that
+	// project's jobs answer. Another project's push reads as an unknown one.
+	jobList = slices.DeleteFunc(jobList, func(j *jobs.TranslationJob) bool {
+		return j.ProjectID != c.Param("id")
+	})
 
 	total := len(jobList)
 	completed := 0
@@ -1049,6 +1054,10 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 	// and the remedy rather than only that it failed.
 	if reason != "" {
 		resp["reason"] = reason
+	}
+	// The reports below are read by push id alone, off the job row.
+	if total == 0 {
+		return c.JSON(http.StatusOK, resp)
 	}
 	// What the push's review gate did not accept. The producer polls this
 	// endpoint until the ingest lands, so it is where a refusal decided in
