@@ -13,11 +13,11 @@ const (
 	// ContextBackendLocal keeps the project's context on this machine only.
 	// It is the default.
 	ContextBackendLocal = "local"
-	// ContextBackendVenue shares it with the venue project that the
+	// ContextBackendVenue shares it with the server project that the
 	// recipe's top-level block of the same name connects to. The `context:`
 	// block names no location of its own. The value is the recipe key that
-	// block is written under, so recipes keep spelling it "bowrain".
-	ContextBackendVenue = "bowrain"
+	// block is written under.
+	ContextBackendVenue = "server"
 )
 
 // ContextBackendKinds lists every backend a recipe can declare.
@@ -25,25 +25,25 @@ var ContextBackendKinds = []string{ContextBackendLocal, ContextBackendVenue}
 
 // retiredContextBackends are the backend names a recipe can no longer
 // declare. A recipe that names one fails to load, with the replacement.
-var retiredContextBackends = []string{"file", "git", "s3"}
+var retiredContextBackends = []string{"file", "git", "s3", "bowrain"}
 
 // ContextBackend is where a project's context is shared: the `context:`
 // block of a recipe.
 //
 //	context:
-//	  backend: bowrain   # local (default) or bowrain
+//	  backend: server   # local (default) or server
 //
-// A bowrain backend names no location here: the project is the one the
-// recipe's `bowrain: {url: ...}` block connects to, and the sign-in is the
+// A server backend names no location here: the project is the one the
+// recipe's `server: {url: ...}` block connects to, and the sign-in is the
 // one `kapi auth login` stores. `kapi context sync` shares the context
 // through it.
 type ContextBackend struct {
-	// Backend names the kind: local or bowrain. Empty means local.
+	// Backend names the kind: local or server. Empty means local.
 	Backend string `yaml:"backend,omitempty" json:"backend,omitempty"`
 
-	// Venue is the project a bowrain backend shares the context with. The
+	// Venue is the project a server backend shares the context with. The
 	// `context:` block never carries it: the host fills it from the recipe's
-	// `bowrain:` block (ReadContextVenue) when it resolves the backend, and
+	// `server:` block (ReadContextVenue) when it resolves the backend, and
 	// the backend's opener reads it from here.
 	Venue *ContextVenue `yaml:"-" json:"-"`
 
@@ -95,21 +95,21 @@ func (c *ContextBackend) Validate() error {
 	switch c.Kind() {
 	case ContextBackendLocal, ContextBackendVenue:
 		if c.unknown != "" {
-			return fmt.Errorf("context.%s: is not a key of the context block, which takes backend (local or bowrain) alone", c.unknown)
+			return fmt.Errorf("context.%s: is not a key of the context block, which takes backend (local or server) alone", c.unknown)
 		}
 		return nil
 	}
 	for _, retired := range retiredContextBackends {
 		if c.Backend == retired {
 			return fmt.Errorf("context.backend: the %s backend is retired. Use local to keep the context on this machine, "+
-				"or bowrain to share it through a Bowrain server (kapi share --via bowrain <server-url>)", retired)
+				"or server to share it through a server (kapi share --via server <server-url>)", retired)
 		}
 	}
-	return fmt.Errorf("context.backend: %q is not a backend; use local or bowrain", c.Backend)
+	return fmt.Errorf("context.backend: %q is not a backend; use local or server", c.Backend)
 }
 
-// ContextVenue is the Bowrain project a bowrain backend shares a project's
-// context with, as the recipe's `bowrain:` block names it.
+// ContextVenue is the Bowrain project a server backend shares a project's
+// context with, as the recipe's `server:` block names it.
 type ContextVenue struct {
 	// URL is the block's compound project URL: <server>/<workspace>/<project>
 	// or <server>/projects/<project>.
@@ -119,7 +119,7 @@ type ContextVenue struct {
 	Stream string `yaml:"stream"`
 }
 
-// RecipeVenue reads the recipe's top-level `bowrain:` block: the Bowrain
+// RecipeVenue reads the recipe's top-level `server:` block: the Bowrain
 // project the recipe connects to. ok is false for a recipe with no such block,
 // or a block with no url, since neither connects the project to anything.
 func RecipeVenue(recipePath string) (v ContextVenue, ok bool, err error) {
@@ -144,8 +144,8 @@ func RecipeVenue(recipePath string) (v ContextVenue, ok bool, err error) {
 	return v, true, nil
 }
 
-// ReadContextVenue reads the project a bowrain backend shares the context
-// with from the recipe's top-level `bowrain:` block. A recipe with no such
+// ReadContextVenue reads the project a server backend shares the context
+// with from the recipe's top-level `server:` block. A recipe with no such
 // block, or a block with no url, is refused with the key to add.
 func ReadContextVenue(recipePath string) (ContextVenue, error) {
 	data, err := os.ReadFile(recipePath)
@@ -159,7 +159,7 @@ func ReadContextVenue(recipePath string) (ContextVenue, error) {
 	node, ok := head[ContextBackendVenue]
 	if !ok {
 		return ContextVenue{}, fmt.Errorf(
-			"context.backend: a bowrain backend shares the context with the project the recipe's `%s:` block connects to, and %s has no `%s:` block; connect the project with `kapi share --via bowrain <server-url>`",
+			"context.backend: a server backend shares the context with the project the recipe's `%s:` block connects to, and %s has no `%s:` block; connect the project with `kapi share --via server <server-url>`",
 			ContextBackendVenue, recipePath, ContextBackendVenue)
 	}
 	var v ContextVenue
@@ -168,7 +168,7 @@ func ReadContextVenue(recipePath string) (ContextVenue, error) {
 	}
 	if strings.TrimSpace(v.URL) == "" {
 		return ContextVenue{}, fmt.Errorf(
-			"context.backend: a bowrain backend shares the context with the project `%s.url` names, and the `%s:` block in %s has no url",
+			"context.backend: a server backend shares the context with the project `%s.url` names, and the `%s:` block in %s has no url",
 			ContextBackendVenue, ContextBackendVenue, recipePath)
 	}
 	return v, nil

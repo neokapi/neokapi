@@ -28,7 +28,7 @@ lower-precedence layer, and `kapi config path` prints the location in use.
 kapi config get bowrain.server.url        # Read the default server URL
 kapi config set bowrain.server.url https://app.bowrain.cloud
 kapi config unset bowrain.server.url      # Restore the built-in default
-kapi config path bowrain                  # bowrain/bowrain.yaml under the user config directory
+kapi config path bowrain                  # kapi-server/kapi-server.yaml under the user config directory
 ```
 
 `kapi config list` shows every namespace at once, kapi's own keys alongside

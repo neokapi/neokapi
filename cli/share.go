@@ -13,7 +13,7 @@ import (
 
 // NewShareCmd creates `kapi share`: how far the project's rules reach, and a
 // sync through the Bowrain server that keeps them. It is the person's spelling
-// of `kapi context sync`, which stays the assistant's and CI's; --via bowrain
+// of `kapi context sync`, which stays the assistant's and CI's; --via server
 // connects the project to a server. The assembly is host.Share.
 func NewShareCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
@@ -33,19 +33,19 @@ project to: it reads what the others shared, merges it here, and shares what
 was kept on this machine. A project that is not connected prints the rungs,
 with the command that connects it.
 
---via bowrain connects the project to a Bowrain server and syncs once. It
+--via server connects the project to a Bowrain server and syncs once. It
 needs the kapi-bowrain plugin, and runs the plugin's connect, which prints
 what it prints, so its output is not JSON under --json:
 
-  kapi share --via bowrain <server-url>
+  kapi share --via server <server-url>
 
 A folder with no kapi.yaml gets the one kapi init writes. Commit kapi.yaml so
 every checkout connects to the same project.
 
-A project on Bowrain keeps its context there. --via bowrain writes
-context: {backend: bowrain} and syncs, so the context this machine holds moves
+A project on Bowrain keeps its context there. --via server writes
+context: {backend: server} and syncs, so the context this machine holds moves
 with the project. A project already connected moves its context with
-kapi share --via bowrain and no server. A recipe connected to Bowrain that
+kapi share --via server and no server. A recipe connected to Bowrain that
 keeps its context on this machine is refused with that command.
 
 --status prints the rung and the last sync without syncing. --no-push,
@@ -55,7 +55,7 @@ kapi context sync, the spelling an assistant or a CI job uses.
 It exits with status 5 when the server cannot be reached, and nothing
 changes here.`,
 		Example: "  kapi share\n" +
-			"  kapi share --via bowrain https://app.bowrain.cloud\n" +
+			"  kapi share --via server https://app.bowrain.cloud\n" +
 			"  kapi share --status",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -81,7 +81,7 @@ changes here.`,
 			return output.Print(cmd, res)
 		},
 	}
-	cmd.Flags().String("via", "", "the place to share through: bowrain <server-url>")
+	cmd.Flags().String("via", "", "the place to share through: server <server-url>")
 	cmd.Flags().Bool("status", false, "print the rung and the last sync, without syncing")
 	cmd.Flags().Bool("no-push", false, "read what others shared and share nothing back")
 	cmd.Flags().Bool("files-only", false, "write the project's rules files (.kapi/rules.md, .claude/rules/) from this machine's context, load them from AGENTS.md and CLAUDE.md, and do nothing else")

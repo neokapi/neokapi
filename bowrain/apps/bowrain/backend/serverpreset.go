@@ -16,7 +16,7 @@ import (
 //
 //  1. a managed preference: on macOS, the ServerURL key of the app's defaults
 //     domain, delivered by a device-management profile;
-//  2. the BOWRAIN_SERVER_URL environment variable;
+//  2. the KAPI_SERVER_URL environment variable;
 //  3. the server_url key of config.json in the app's configuration directory.
 //
 // Without any of them the default is Bowrain Cloud.
@@ -67,7 +67,7 @@ func configFileServerURL() string {
 func presetServerURL() string {
 	for _, source := range []func() string{
 		managedServerURL,
-		func() string { return os.Getenv("BOWRAIN_SERVER_URL") },
+		func() string { return os.Getenv("KAPI_SERVER_URL") },
 		configFileServerURL,
 	} {
 		if v := strings.TrimSpace(source()); v != "" {

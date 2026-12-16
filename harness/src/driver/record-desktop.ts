@@ -455,7 +455,7 @@ async function startBowrainStack(): Promise<{ url: string; teardown: () => Promi
   const bridge = spawn(bridgeBin, [], {
     env: goEnv({
       BOWRAIN_DESKTOP_CONFIG_DIR: BW_ISO,
-      BOWRAIN_SERVER_URL: server,
+      KAPI_SERVER_URL: server,
       BOWRAIN_TOKEN: token,
       WBRIDGE_PORT: String(BW_WBRIDGE_PORT),
       KAPI_PLUGIN_DIR: path.join(BW_ISO, "plugins"),
@@ -2375,7 +2375,7 @@ async function bowrainCorrectionLoopWalk(c: WalkCtx): Promise<void> {
 /**
  * The project Bowrain's Overview, Reader and Rules read: one whose context holds
  * suggestions nobody has decided, synced from a checkout through the bowrain
- * context backend (`context: {backend: bowrain}` and `kapi context sync`),
+ * context backend (`context: {backend: server}` and `kapi context sync`),
  * with at least one file a check reports a fixable finding in. seed-bowrain.ts
  * builds it (ensureScreensProject); the walk refuses to start without its id.
  */
@@ -2396,7 +2396,7 @@ async function bowrainProjectScreensWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, beatSpan, cursorTo, cue } = c;
   if (!BOWRAIN_SCREENS_PROJECT_ID) {
     throw new Error(
-      "bowrain-web-project-screens: set BOWRAIN_SCREENS_PROJECT_ID to a project whose context holds undecided suggestions (sync it with context: {backend: bowrain} and kapi context sync)",
+      "bowrain-web-project-screens: set BOWRAIN_SCREENS_PROJECT_ID to a project whose context holds undecided suggestions (sync it with context: {backend: server} and kapi context sync)",
     );
   }
   const map = ['[data-slot="overview-decide"]', '[data-slot="overview-counts"]', '[data-slot="overview-suggestions"]'];

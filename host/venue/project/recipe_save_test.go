@@ -11,7 +11,7 @@ import (
 	coreproj "github.com/neokapi/neokapi/core/project"
 )
 
-// savedRecipe writes a recipe with a bowrain block and returns its path.
+// savedRecipe writes a recipe with a server block and returns its path.
 func savedRecipe(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), coreproj.RecipeFileName)
@@ -38,7 +38,7 @@ func TestSaveRecipe_ALeftoverStagedFileDoesNotBlockASave(t *testing.T) {
 	again, err := LoadRecipe(path)
 	require.NoError(t, err)
 	assert.Equal(t, "renamed", again.Name)
-	require.NotNil(t, again.Server, "the bowrain block is written with the recipe")
+	require.NotNil(t, again.Server, "the server block is written with the recipe")
 	assert.Equal(t, "https://bowrain.example/acme/app", again.Server.URL)
 	assert.NoFileExists(t, leftover)
 }

@@ -229,7 +229,7 @@ governed by nothing, and invisible to every listing that starts from the
 collections. Review it and declare what belongs; like an untracked file in a
 version-control status, it is reported and never adopted.
 
-In a server-connected project (a recipe with a bowrain: block, with the
+In a server-connected project (a recipe with a server: block, with the
 bowrain plugin installed) a SYNC column reports each file's pending-push
 standing ("2 to push" / "synced"), derived from the sync cache.
 

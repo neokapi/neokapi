@@ -16,8 +16,8 @@ kapi workspace list
 kapi workspace create --name "<name>" [--slug <slug>]
 ```
 
-The server is resolved from `--server`, then `BOWRAIN_SERVER_URL` /
-`server.url` in [`bowrain.yaml`](/cli/commands/config), then your stored login,
+The server is resolved from `--server`, then `KAPI_SERVER_URL` /
+`server.url` in [`kapi-server.yaml`](/cli/commands/config), then your stored login,
 falling back to the hosted service (`https://app.bowrain.cloud`).
 
 ## Subcommands {#subcommands}

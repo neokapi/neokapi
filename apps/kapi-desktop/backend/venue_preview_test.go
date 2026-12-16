@@ -87,8 +87,8 @@ func previewApp(t *testing.T, url string) *App {
 func signIn(t *testing.T, server, token string) {
 	t.Helper()
 	keychain.Reset()
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_TOKEN", "")
 	require.NoError(t, config.SaveAuth(config.StoredAuth{
 		ServerURL: server, AccessToken: token, User: config.StoredUser{Name: "Mira Holt"},
 	}))
@@ -149,8 +149,8 @@ func TestBowrainPreviewRefusals(t *testing.T) {
 	})
 	t.Run("no sign-in on this Mac", func(t *testing.T) {
 		keychain.Reset()
-		t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
-		t.Setenv("BOWRAIN_AUTH_TOKEN", "")
+		t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
+		t.Setenv("KAPI_SERVER_TOKEN", "")
 		got, err := previewApp(t, srv.URL+"/acme/p1").VenuePreview("t", PreviewOverview, "")
 		require.NoError(t, err)
 		assert.Equal(t, &PreviewRefusal{Action: PreviewActionSignIn}, got.Refusal)
@@ -275,8 +275,8 @@ func (rs *rotatingServer) serveRefresh(w http.ResponseWriter, r *http.Request) {
 func signInWithRefresh(t *testing.T, server, refresh string) {
 	t.Helper()
 	keychain.Reset()
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_TOKEN", "")
 	require.NoError(t, config.SaveAuth(config.StoredAuth{
 		ServerURL: server, AccessToken: "expired", RefreshToken: refresh,
 	}))
@@ -335,10 +335,10 @@ func TestBowrainPreviewRefreshRefusedAsksForSignIn(t *testing.T) {
 func TestBowrainPreviewChecksTheServerOfTheTokenItSends(t *testing.T) {
 	srv := previewServer(t)
 	keychain.Reset()
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
-	// BOWRAIN_AUTH_TOKEN with no server names none, which matches no recipe.
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "tok")
-	t.Setenv("BOWRAIN_SERVER_URL", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
+	// KAPI_SERVER_TOKEN with no server names none, which matches no recipe.
+	t.Setenv("KAPI_SERVER_TOKEN", "tok")
+	t.Setenv("KAPI_SERVER_URL", "")
 	got, err := previewApp(t, srv.URL+"/acme/p1").VenuePreview("t", PreviewOverview, "")
 	require.NoError(t, err)
 	assert.Equal(t, &PreviewRefusal{Action: PreviewActionSignIn}, got.Refusal)
@@ -365,8 +365,8 @@ func TestPreviewRefusalOfAnUnreachedRefresh(t *testing.T) {
 func TestBowrainPreviewRefreshesFromTheKeychainAfterAnotherProcessRefreshed(t *testing.T) {
 	rs := newRotatingServer(t, 1)
 	keychain.Reset()
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_TOKEN", "")
 	require.NoError(t, config.SaveAuth(config.StoredAuth{ServerURL: rs.URL, AccessToken: "access-1", RefreshToken: "refresh-1"}))
 	a := previewApp(t, rs.URL+"/acme/p1")
 

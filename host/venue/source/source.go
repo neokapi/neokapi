@@ -200,7 +200,7 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	// The cache describes ONE server's view of this project: the block hashes
 	// the server confirmed. A user may point the project at a different server
 	// or project, by switching between production and a local stack or by
-	// redirecting with BOWRAIN_PROJECT_URL. The cache then describes none of
+	// redirecting with KAPI_SERVER_PROJECT_URL. The cache then describes none of
 	// the new destination, and reusing it makes the first push conclude nothing has changed and send
 	// nothing at all.
 	//
@@ -240,11 +240,11 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 			})
 		}
 	default:
-		// No workspace or claim token in config, so try env-based auth (BOWRAIN_AUTH_TOKEN).
+		// No workspace or claim token in config, so try env-based auth (KAPI_SERVER_TOKEN).
 		// This supports CI scenarios where auth is provided via environment variable.
 		authInfo, err := config.LoadAuth()
 		if err != nil {
-			return nil, errors.New("server config requires either workspace or claim_token, or set BOWRAIN_AUTH_TOKEN")
+			return nil, errors.New("server config requires either workspace or claim_token, or set KAPI_SERVER_TOKEN")
 		}
 		// Detect claim tokens (clm_ prefix) and route them correctly.
 		if strings.HasPrefix(authInfo.AccessToken, "clm_") {

@@ -27,8 +27,8 @@ import (
 // configured. Commands that *contact* a server apply the hosted default as the
 // last step, via ResolveServerURLOrDefault.
 func AppConfig() *cliconfig.AppConfig {
-	return cliconfig.NewOverlayAppConfig("bowrain", func(cfg *cliconfig.AppConfig) {
-		_ = cfg.Viper().BindEnv("server.url", "BOWRAIN_SERVER_URL")
+	return cliconfig.NewOverlayAppConfig(config.ConfigApp, func(cfg *cliconfig.AppConfig) {
+		_ = cfg.Viper().BindEnv("server.url", config.ServerURLEnvVar)
 	})
 }
 
@@ -60,7 +60,7 @@ func ResolveServerURLFrom(explicit string) string {
 
 // ResolveServerURLOrDefault is ResolveServerURLFrom with the hosted instance as
 // the final fallback. Use it for commands that contact a server; a self-hosted
-// deployment overrides via --server or BOWRAIN_SERVER_URL.
+// deployment overrides via --server or KAPI_SERVER_URL.
 func ResolveServerURLOrDefault(explicit string) string {
 	if u := ResolveServerURLFrom(explicit); u != "" {
 		return u

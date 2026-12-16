@@ -10,7 +10,7 @@ edits, voice binding, decisions and the
 [settings the recipe controls](/cli/project-model#settings-a-push-carries) to the
 workspace, where the browser, Kapi Desktop and every other checkout read them.
 `kapi push` only moves content and drafts nothing. With the project's
-`bowrain.converge` policy at its default `on-push`, the server starts a run
+`server.converge` policy at its default `on-push`, the server starts a run
 when it receives the push.
 
 ## Usage {#usage}

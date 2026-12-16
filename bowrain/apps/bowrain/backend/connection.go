@@ -150,7 +150,7 @@ func (a *App) connectWithToken(serverURL, token string) error {
 }
 
 // GetDefaultServerURL returns the default server URL for the desktop app: the
-// preset an organisation made (a managed preference, BOWRAIN_SERVER_URL, or
+// preset an organisation made (a managed preference, KAPI_SERVER_URL, or
 // the config file; see serverpreset.go), else Bowrain Cloud.
 func (a *App) GetDefaultServerURL() string {
 	if preset := presetServerURL(); preset != "" {
@@ -649,7 +649,7 @@ func (a *App) SelectWorkspace(slug string) error {
 //
 // Desktop credentials live in the shared host/venue/config store, the same
 // OS keychain scheme (service "kapi", URL-namespaced keys) and metadata file
-// (~/.config/bowrain/auth.json) the kapi CLI + kapi-bowrain plugin use. This is
+// (~/.config/kapi-server/auth.json) the kapi CLI + kapi-bowrain plugin use. This is
 // what makes a desktop login and a CLI login mutually visible. loadDesktopAuth
 // first runs a one-time migration off the legacy desktop-only scheme (see
 // desktopauth_migrate.go).

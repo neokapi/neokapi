@@ -26,18 +26,18 @@ func TestShare_FreshFolder(t *testing.T) {
 
 	ladder := kapiIn(t, dir, "share", "-p", recipePath)
 	assert.True(t, strings.HasPrefix(ladder, "How far your rules reach\n"), ladder)
-	assert.Contains(t, ladder, "Managed on Bowrain   kapi share --via bowrain <server-url>")
+	assert.Contains(t, ladder, "Managed on Bowrain   kapi share --via server <server-url>")
 	assert.NotContains(t, ladder, "With your team")
 	assert.NoFileExists(t, recipePath)
 
 	out, err := kapiAllowFail(t, "share", "-p", recipePath, "--via", "folder", t.TempDir())
 	require.Error(t, err, out)
-	assert.Contains(t, out, `--via "folder" is not a place to share through; use bowrain <server-url>`)
+	assert.Contains(t, out, `--via "folder" is not a place to share through; use server <server-url>`)
 	assert.NoFileExists(t, recipePath, "nothing is written")
 
 	require.NoError(t, os.WriteFile(recipePath, []byte("version: v1\nname: retired\ncontext:\n  backend: git\n"), 0o644))
 	out, err = kapiAllowFail(t, "share", "-p", recipePath, "--status")
 	require.Error(t, err, out)
 	assert.Contains(t, out, "the git backend is retired")
-	assert.Contains(t, out, "kapi share --via bowrain <server-url>")
+	assert.Contains(t, out, "kapi share --via server <server-url>")
 }

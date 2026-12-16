@@ -32,7 +32,7 @@ there is no separate `bowrain` binary. Every command below is invoked as `kapi
 
 ## The project model {#the-project-model}
 
-A connected project is a kapi project whose recipe declares a `bowrain:` block:
+A connected project is a kapi project whose recipe declares a `server:` block:
 
 - **`kapi.yaml`**: the recipe (committed): languages, content collections,
   flows, plugins, the voice binding, and the server connection

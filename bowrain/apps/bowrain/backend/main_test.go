@@ -19,16 +19,16 @@ func TestMain(m *testing.M) {
 	// top of the per-test mocks.
 	keychain.Reset()
 
-	// Isolate auth from the developer's real ~/.config/bowrain/auth.json.
+	// Isolate auth from the developer's real ~/.config/kapi-server/auth.json.
 	// Desktop credentials persist through the shared host/venue/config store,
-	// which resolves its metadata file via BOWRAIN_CONFIG_DIR; pin it to a
+	// which resolves its metadata file via KAPI_SERVER_CONFIG_DIR; pin it to a
 	// throwaway dir so no test reads or clobbers a real login. Individual auth
 	// tests override this with their own temp dir.
 	authDir, err := os.MkdirTemp("", "bowrain-test-auth")
 	if err != nil {
 		panic(err)
 	}
-	os.Setenv("BOWRAIN_CONFIG_DIR", authDir)
+	os.Setenv("KAPI_SERVER_CONFIG_DIR", authDir)
 
 	// Isolate the legacy desktop config directory the sign-in migration reads.
 	desktopDir, err := os.MkdirTemp("", "bowrain-test-desktop")

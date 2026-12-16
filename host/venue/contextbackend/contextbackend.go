@@ -1,9 +1,9 @@
 // Package contextbackend makes the bowrain context backend available to every
-// project: a recipe with `context: {backend: bowrain}` shares its context with
-// the Bowrain project its `bowrain:` block connects to, through
+// project: a recipe with `context: {backend: server}` shares its context with
+// the Bowrain project its `server:` block connects to, through
 // host/venue/contextremote.
 //
-// Importing the package registers the "bowrain" backend with the host.
+// Importing the package registers the "server" backend with the host.
 package contextbackend
 
 import (
@@ -21,10 +21,10 @@ func init() {
 }
 
 // open builds the remote on the project the host resolved from the recipe's
-// `bowrain:` block.
+// `server:` block.
 func open(_ context.Context, spec project.ContextBackend) (workspace.Remote, error) {
 	if spec.Venue == nil {
-		return nil, errors.New("bowrain: the backend was not resolved from the recipe's bowrain: block")
+		return nil, errors.New("bowrain: the backend was not resolved from the recipe's server: block")
 	}
 	return contextremote.New(contextremote.Options{URL: spec.Venue.URL})
 }

@@ -22,7 +22,7 @@ import (
 
 // ServerSpec captures the optional bowrain-server connection details for a
 // project recipe. A recipe with no Server is a pure local project; a recipe
-// with Server is bowrain-connected and can be operated by `kapi push`,
+// with Server is server-connected and can be operated by `kapi push`,
 // `kapi pull`, etc.
 //
 // Only the connection coordinates live here. Lifecycle policy
@@ -78,19 +78,19 @@ func (s *ServerSpec) ResolvedConverge() ConvergePolicy {
 	return s.Converge
 }
 
-// ProjectURLEnvVar redirects a bowrain-connected recipe at a different
+// ProjectURLEnvVar redirects a server-connected recipe at a different
 // server/workspace/project, without editing the recipe.
 //
 // It exists for dogfooding. A repo whose committed recipe points at production
 // cannot be iterated on locally without editing that recipe, and an edited
 // recipe is one `git commit -a` away from redirecting everyone's pushes. This
 // makes the local run an environment variable instead, the same shape as
-// BOWRAIN_AUTH_TOKEN, which already supplies the credential the same way.
+// KAPI_SERVER_TOKEN, which already supplies the credential the same way.
 //
 // It REDIRECTS, it does not CONNECT: a recipe with no server block stays a
 // pure local project however this is set. Arming a project for a server is a
 // decision that belongs in the recipe, in git, where it can be reviewed.
-const ProjectURLEnvVar = "BOWRAIN_PROJECT_URL"
+const ProjectURLEnvVar = "KAPI_SERVER_PROJECT_URL"
 
 // resolvedURL is the compound project URL in force: the environment override
 // when set and the recipe is already connected, otherwise the recipe's own.

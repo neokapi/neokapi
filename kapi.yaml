@@ -68,7 +68,7 @@
 # (AD-038). Adding a collection here needs no Makefile change — see
 # docs/internals/l10n-ci.md. The context graph this project is governed by —
 # voice profile, terms, reviewed content memory — is kept on the Bowrain project
-# the bowrain: block below names: `kapi context sync` reads it and shares what
+# the server: block below names: `kapi context sync` reads it and shares what
 # you recorded.
 version: v1
 # This project's stable identity. It survives a rename, a move and a clone,
@@ -76,7 +76,7 @@ version: v1
 id: prj_6x7ttpbbrhisq4m63uqjrm7uki
 name: neokapi
 context:
-  backend: bowrain
+  backend: server
 defaults:
   source_language: en
   # qpa is drafted by the simulated pseudo-ai provider the bowrain-hq workspace
@@ -671,16 +671,15 @@ flows:
 # key is set (BYO burns no credits, DECISIONS L3) — via `kapi up` or the REST
 # convergence endpoint. Transport (kapi push) stays pure either way.
 #
-# This `bowrain:` block is the platform's own key, and declaring it is what makes
-# the recipe bowrain-connected: kapi reads `url:` and `converge:` through the
-# venue seam and never the key's name. It is the ONLY in-repo kapi invocation
+# This `server:` block connects the recipe to the Bowrain server: kapi reads
+# `url:` and `converge:` through the venue seam and never the key's name. It is the ONLY in-repo kapi invocation
 # that binds here — every other one isolates via KAPI_NO_PROJECT (CLAUDE.md
 # "Dogfooding kapi"), so tests / make targets / recorders are unaffected. The
 # nightly + manual run is .github/workflows/converge-content.yml (gated on the
-# DOGFOOD_SYNC_ENABLED repo variable, token in BOWRAIN_AUTH_TOKEN).
+# DOGFOOD_SYNC_ENABLED repo variable, token in the BOWRAIN_AUTH_TOKEN secret).
 #
-# To disconnect: re-comment this block, set context.backend back to git, and
+# To disconnect: re-comment this block, set context.backend back to local, and
 # unset DOGFOOD_SYNC_ENABLED.
-bowrain:
+server:
   url: "https://app.bowrain.cloud/bowrain-hq/uek630Q5"   # <server>/<workspace>/<project-id>
   converge: manual     # push never auto-converges; start the loop deliberately

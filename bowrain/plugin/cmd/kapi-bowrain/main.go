@@ -28,6 +28,7 @@ import (
 
 	"github.com/neokapi/neokapi/cli"
 	cliconfig "github.com/neokapi/neokapi/host/config"
+	venueconfig "github.com/neokapi/neokapi/host/venue/config"
 	"github.com/spf13/cobra"
 
 	// The bowrain plugin's commands package init() registers the
@@ -191,8 +192,8 @@ func buildVersionCmd() *cobra.Command {
 }
 
 func newBowrainAppConfig() *cliconfig.AppConfig {
-	return cliconfig.NewOverlayAppConfig("bowrain", func(cfg *cliconfig.AppConfig) {
+	return cliconfig.NewOverlayAppConfig(venueconfig.ConfigApp, func(cfg *cliconfig.AppConfig) {
 		cfg.Viper().SetDefault("server.url", "http://localhost:8080")
-		_ = cfg.Viper().BindEnv("server.url", "BOWRAIN_SERVER_URL")
+		_ = cfg.Viper().BindEnv("server.url", venueconfig.ServerURLEnvVar)
 	})
 }

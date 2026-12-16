@@ -54,11 +54,11 @@ wizard. Use flags for non-interactive CI/CD usage.
 
 The server URL is determined from (first match wins):
   1. --server flag
-  2. BOWRAIN_SERVER_URL environment variable / server.url in ~/.config/bowrain/bowrain.yaml
+  2. KAPI_SERVER_URL environment variable / server.url in ~/.config/kapi-server/kapi-server.yaml
   3. Existing auth state (from kapi auth login)
   4. The hosted service (https://app.bowrain.cloud), used only when init
      contacts a server (sign-in, --anonymous, --email, --project); a plain
-     init with nothing configured writes a recipe with no bowrain: block
+     init with nothing configured writes a recipe with no server: block
 
 Use --anonymous to create a project without signing in.
 Use --email to create a project and email a link to claim it.`,

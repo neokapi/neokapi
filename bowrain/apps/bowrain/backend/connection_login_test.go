@@ -92,7 +92,7 @@ func TestStartLoginHoldsVerifierAndState(t *testing.T) {
 
 func TestLoginRedeemsTheCode(t *testing.T) {
 	keychain.Reset()
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
 
 	app := newTestApp(t)
 	cs := newCodeServer(t, "code-1", "") // challenge set below, once the verifier exists

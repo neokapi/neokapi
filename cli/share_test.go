@@ -72,13 +72,13 @@ func TestShareCmd_FromAFreshFolder(t *testing.T) {
 
 	out := runRoot(t, "share")
 	assert.True(t, strings.HasPrefix(out, "How far your rules reach\n"), out)
-	assert.Contains(t, out, "    Managed on Bowrain   kapi share --via bowrain <server-url>  (needs the kapi-bowrain plugin)\n")
+	assert.Contains(t, out, "    Managed on Bowrain   kapi share --via server <server-url>  (needs the kapi-bowrain plugin)\n")
 	assert.NotContains(t, out, "With your team")
 	assert.NoFileExists(t, filepath.Join(dir, "kapi.yaml"), "the ladder writes nothing")
 
 	out, err := runRootErr(t, "share", "--via", "folder", filepath.Join(t.TempDir(), "team"))
 	require.Error(t, err, out)
-	assert.Contains(t, err.Error(), `--via "folder" is not a place to share through; use bowrain <server-url>`)
+	assert.Contains(t, err.Error(), `--via "folder" is not a place to share through; use server <server-url>`)
 	assert.Equal(t, host.ExitUsage, host.ExitCode(nil, err))
 	assert.NoFileExists(t, filepath.Join(dir, "kapi.yaml"), "nothing is written")
 
@@ -103,12 +103,12 @@ func TestShareCmd_ARetiredBackendIsRefused(t *testing.T) {
 	out, err := runRootErr(t, "share", "--status")
 	require.Error(t, err, out)
 	assert.Contains(t, err.Error(), "the s3 backend is retired")
-	assert.Contains(t, err.Error(), "kapi share --via bowrain <server-url>")
+	assert.Contains(t, err.Error(), "kapi share --via server <server-url>")
 }
 
 func TestShareCmd_BowrainWithoutThePlugin(t *testing.T) {
 	dir := shareFolder(t)
-	out, err := runRootErr(t, "share", "--via", "bowrain", "https://bowrain.example")
+	out, err := runRootErr(t, "share", "--via", "server", "https://bowrain.example")
 	require.Error(t, err, out)
 	assert.Contains(t, err.Error(), "kapi plugin install bowrain")
 	assert.Contains(t, err.Error(), "brew install neokapi/tap/bowrain-cli")

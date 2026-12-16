@@ -565,7 +565,7 @@ func TestStatus_VenueLine(t *testing.T) {
 	recipePath := filepath.Join(root, "kapi.yaml")
 	recipe, err := os.ReadFile(recipePath)
 	require.NoError(t, err)
-	withVenue := string(recipe) + "\nbowrain:\n  url: https://bowrain.example/acme/demo\n  converge: on-push\n"
+	withVenue := string(recipe) + "\nserver:\n  url: https://bowrain.example/acme/demo\n  converge: on-push\n"
 	require.NoError(t, os.WriteFile(recipePath, []byte(withVenue), 0o644))
 
 	t.Chdir(root)

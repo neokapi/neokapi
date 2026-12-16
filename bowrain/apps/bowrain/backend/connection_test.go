@@ -17,19 +17,19 @@ import (
 
 func TestGetDefaultServerURLDefault(t *testing.T) {
 	app := newTestApp(t)
-	t.Setenv("BOWRAIN_SERVER_URL", "")
+	t.Setenv("KAPI_SERVER_URL", "")
 	assert.Equal(t, DefaultServerURL, app.GetDefaultServerURL())
 }
 
 func TestGetDefaultServerURLEnvOverride(t *testing.T) {
 	app := newTestApp(t)
-	t.Setenv("BOWRAIN_SERVER_URL", "https://bowrain.mymac")
+	t.Setenv("KAPI_SERVER_URL", "https://bowrain.mymac")
 	assert.Equal(t, "https://bowrain.mymac", app.GetDefaultServerURL())
 }
 
 func TestGetDefaultServerURLTrimsTrailingSlash(t *testing.T) {
 	app := newTestApp(t)
-	t.Setenv("BOWRAIN_SERVER_URL", "https://bowrain.mymac/")
+	t.Setenv("KAPI_SERVER_URL", "https://bowrain.mymac/")
 	assert.Equal(t, "https://bowrain.mymac", app.GetDefaultServerURL())
 }
 
@@ -37,14 +37,14 @@ func TestGetDefaultServerURLTrimsTrailingSlash(t *testing.T) {
 //
 // Desktop credentials now persist through the shared host/venue/config store
 // (keychain service "kapi", URL-namespaced keys, metadata at
-// $BOWRAIN_CONFIG_DIR/auth.json), the same scheme the kapi CLI uses, which is
+// $KAPI_SERVER_CONFIG_DIR/auth.json), the same scheme the kapi CLI uses, which is
 // what makes a desktop login and a CLI login mutually visible. These tests
 // exercise that shared store via the desktop's loadDesktopAuth wrapper.
 
 func TestSaveAndLoadDesktopAuth(t *testing.T) {
 	keychain.Reset()
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 
 	stored := config.StoredAuth{
 		ServerURL:   "http://localhost:8080",
@@ -77,7 +77,7 @@ func TestSaveAndLoadDesktopAuth(t *testing.T) {
 
 func TestLoadDesktopAuthMissing(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 
 	_, err := loadDesktopAuth()
 	require.Error(t, err)
@@ -86,7 +86,7 @@ func TestLoadDesktopAuthMissing(t *testing.T) {
 func TestSaveDesktopAuthPermissions(t *testing.T) {
 	keychain.Reset()
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 
 	stored := config.StoredAuth{
 		ServerURL:   "http://localhost:8080",
@@ -116,7 +116,7 @@ func TestSaveDesktopAuthPermissions(t *testing.T) {
 func TestDesktopAuthJSONFormat(t *testing.T) {
 	keychain.Reset()
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 
 	stored := config.StoredAuth{
 		ServerURL:    "http://localhost:8080",
@@ -153,7 +153,7 @@ func TestMigrateLegacyDesktopAuth(t *testing.T) {
 	legacyDir := t.TempDir()
 	sharedDir := t.TempDir()
 	t.Setenv("BOWRAIN_DESKTOP_CONFIG_DIR", legacyDir)
-	t.Setenv("BOWRAIN_CONFIG_DIR", sharedDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", sharedDir)
 
 	// Seed the legacy scheme: metadata file + keychain tokens.
 	legacyMeta := `{"server_url":"http://localhost:8080","expiry":"2099-01-01T00:00:00Z","user":{"id":"u1","email":"a@b.com","name":"Alice"}}`
@@ -254,7 +254,7 @@ func TestDisconnectEmitsStateChange(t *testing.T) {
 func TestLogoutRemovesAuthFile(t *testing.T) {
 	keychain.Reset()
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 
 	// Save auth first.
 	stored := config.StoredAuth{
@@ -280,7 +280,7 @@ func TestLogoutRemovesAuthFile(t *testing.T) {
 
 func TestConnectToServerNoStoredAuth(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 
 	app := newTestApp(t)
 	err := app.ConnectToServer("http://localhost:8080")
@@ -294,7 +294,7 @@ func TestConnectToServerNoStoredAuth(t *testing.T) {
 func TestConnectToServerExpiredToken(t *testing.T) {
 	keychain.Reset()
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 
 	// Save expired auth.
 	stored := config.StoredAuth{
@@ -320,7 +320,7 @@ func TestCancelLogin(t *testing.T) {
 
 func TestTryAutoConnectNoAuth(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 
 	app := newTestApp(t)
 	app.TryAutoConnect()
@@ -349,7 +349,7 @@ func TestHandleDeepLinkMissingID(t *testing.T) {
 func TestTryAutoConnectExpiredAuth(t *testing.T) {
 	keychain.Reset()
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 
 	stored := config.StoredAuth{
 		ServerURL:   "http://localhost:8080",

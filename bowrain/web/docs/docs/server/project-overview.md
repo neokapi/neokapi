@@ -24,8 +24,8 @@ the `bowrain` backend:
 
 ```yaml
 context:
-  backend: bowrain
-bowrain:
+  backend: server
+server:
   url: https://app.bowrain.cloud/my-team/abc123
 ```
 
@@ -45,7 +45,7 @@ bowrain:
 
 To connect a checkout:
 
-1. `kapi share --via bowrain <server-url>` connects the project, moves its
+1. `kapi share --via server <server-url>` connects the project, moves its
    context to Bowrain from wherever it was kept, and syncs. `kapi share` then
    reports the place as *Managed on Bowrain*.
 2. `kapi context sync` reads what the team decided and sends what this machine

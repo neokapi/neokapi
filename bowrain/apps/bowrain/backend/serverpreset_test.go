@@ -17,7 +17,7 @@ func presetSources(t *testing.T, managed, env, file string) {
 	managedServerURL = func() string { return managed }
 	t.Cleanup(func() { managedServerURL = prev })
 
-	t.Setenv("BOWRAIN_SERVER_URL", env)
+	t.Setenv("KAPI_SERVER_URL", env)
 
 	dir := t.TempDir()
 	t.Setenv("BOWRAIN_DESKTOP_CONFIG_DIR", dir)

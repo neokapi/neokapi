@@ -38,7 +38,7 @@ func standInVenue(t *testing.T, app *App, script string) {
 	t.Cleanup(func() { app.PluginHost = nil })
 }
 
-// TestShare_ViaBowrain: with the plugin, --via bowrain runs its connect
+// TestShare_ViaBowrain: with the plugin, --via server runs its connect
 // handler on the recipe it writes; a connect that fails takes away the recipe
 // the share wrote, and the folder is left as it was.
 func TestShare_ViaBowrain(t *testing.T) {
@@ -55,7 +55,7 @@ func TestShare_ViaBowrain(t *testing.T) {
 
 	t.Run("the connect writes its block", func(t *testing.T) {
 		standInVenueRemote(t)
-		standInVenue(t, app, `printf 'bowrain:\n  url: %s\n' "$4" >> kapi.yaml`)
+		standInVenue(t, app, `printf 'server:\n  url: %s\n' "$4" >> kapi.yaml`)
 		root := contentFolder(t)
 		res, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(root), Via: ShareViaVenue, Location: "https://bowrain.example/acme/site"})
 		require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestShare_ViaBowrain(t *testing.T) {
 		standInVenue(t, app, "exit 0")
 		root := contentFolder(t)
 		_, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(root), Via: ShareViaVenue})
-		require.ErrorContains(t, err, "kapi share --via bowrain <server-url>")
+		require.ErrorContains(t, err, "kapi share --via server <server-url>")
 		assert.Equal(t, ExitUsage, ExitCode(nil, err))
 		assert.NoFileExists(t, recipeOf(root))
 	})

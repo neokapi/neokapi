@@ -97,7 +97,7 @@ export function ServerConnect({
   const [optionsOpen, setOptionsOpen] = useState(() => loadServerChoice() !== null);
 
   // The default is the backend's: the server an organisation preset (a
-  // managed preference, BOWRAIN_SERVER_URL or the config file), else Bowrain
+  // managed preference, KAPI_SERVER_URL or the config file), else Bowrain
   // Cloud. A person who never chose a server follows it.
   useEffect(() => {
     const apply = (url: string) => {

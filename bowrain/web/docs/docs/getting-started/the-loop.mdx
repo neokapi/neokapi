@@ -52,7 +52,7 @@ Each of the three steps happens in its own place:
 />
 
 - **Produce: a run.** A server-side flow over connector content, a push under
-  the `bowrain.converge` policy, or a developer's `kapi up` takes each block as
+  the `server.converge` policy, or a developer's `kapi up` takes each block as
   far up its lifecycle as a flow can without a person.
 - **Promote: review.** Items that a run sets aside appear in the project's
   [review session](/server/review). There a person, or several people sharing
@@ -144,7 +144,7 @@ A connector, push policy or explicit command can start a server run:
     },
     {
       title: "A push policy",
-      sub: "bowrain.converge: on-push",
+      sub: "server.converge: on-push",
       role: "qa",
       steps: ["a push is received", "the server runs", "results are ready to pull"],
     },
@@ -165,8 +165,8 @@ A connector, push policy or explicit command can start a server run:
   [repository connector](/server/connectors/github) turns a push webhook into a
   run and delivers the results as a pull request. The repository needs no
   pipeline.
-- **From a push policy.** With `bowrain.converge: on-push` in the recipe's
-  `bowrain:` block, every push starts a server-side run, and the project stays
+- **From a push policy.** With `server.converge: on-push` in the recipe's
+  `server:` block, every push starts a server-side run, and the project stays
   current without anyone running a command. You set the policy per project, in
   the same way a repository sets CI to run on `git push`. See
   [Automation](/server/automation).
@@ -191,7 +191,7 @@ Every surface reads the same derived state:
   app, and an in-flight run can be canceled.
 - **In the terminal**, [`kapi status`](/cli/commands/status) shows the
   per-language coverage grid, the server standing, and the effective venue and
-  `bowrain.converge` policy.
+  `server.converge` policy.
 - **In the review session**, translations waiting for review are the worklist.
   A run reports them as awaiting a person and exits zero.
 

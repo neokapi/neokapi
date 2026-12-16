@@ -8283,7 +8283,7 @@ export class ProjectPointsResult {
 
 /**
  * ProjectServer describes where a project's `kapi up` runs. A project whose
- * recipe declares a `bowrain:` block is Bowrain-connected: the canonical run
+ * recipe declares a `server:` block is Bowrain-connected: the canonical run
  * executes on the server. The desktop still runs the local engine for "Bring
  * up to date", so the UI discloses the venue honestly rather than implying a
  * remote run happened.
@@ -8301,7 +8301,7 @@ export class ProjectServer {
     constructor($$source = {}) {
         if (!("connected" in $$source)) {
             /**
-             * Connected reports whether the recipe carries a `bowrain:` block with a URL.
+             * Connected reports whether the recipe carries a `server:` block with a URL.
              * @member
              * @type {boolean}
              */
@@ -8357,7 +8357,7 @@ export class ProjectServer {
 
 /**
  * ProjectSharing is where a project's context is kept and how far it reaches:
- * this machine's workspace, or the Bowrain server the recipe's `bowrain:`
+ * this machine's workspace, or the Bowrain server the recipe's `server:`
  * block connects it to.
  */
 export class ProjectSharing {
@@ -8368,7 +8368,7 @@ export class ProjectSharing {
     constructor($$source = {}) {
         if (!("kind" in $$source)) {
             /**
-             * Kind is local or bowrain.
+             * Kind is local or server.
              * @member
              * @type {string}
              */

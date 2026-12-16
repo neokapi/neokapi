@@ -28,7 +28,7 @@ agent session recorded six term rules. The workspace activity feed
 recipe changes and every context write.
 
 **The context.** On the dogfood project (workspace `bowrain-hq`, project
-`uek630Q5`, from `kapi.yaml`'s `bowrain.url`):
+`uek630Q5`, from `kapi.yaml`'s `server.url`):
 
 | Measure | Value |
 | --- | --- |

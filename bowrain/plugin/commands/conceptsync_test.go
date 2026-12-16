@@ -435,7 +435,7 @@ func TestPlanConceptsNewConceptCreatesDirectly(t *testing.T) {
 // permanently inert. This test drives the real conceptPull → SetConceptBaseline
 // → conn.Close() → conceptPush sequence against an httptest workspace server.
 func TestConceptPull_BaselineSurvivesConnectorCloseThenPushReadsIt(t *testing.T) {
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "tok")
+	t.Setenv("KAPI_SERVER_TOKEN", "tok")
 
 	// The App is what reaches the project's store, and it is what closes it:
 	// terminology now lives in `.kapi/work/store.db`, so pull, push and the connector

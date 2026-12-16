@@ -39,8 +39,8 @@ The action downloads the correct binary for the runner platform (Linux, macOS, o
 | ------------ | ---------------------------------------------------------- | -------- |
 | `version`    | CLI version to install, or `latest`                        | `latest` |
 | `plugins`    | Comma or newline-separated plugin refs to install, as the registry names them (`''` to install nothing) | `bowrain` |
-| `auth-token` | Bowrain server JWT (exported as `BOWRAIN_AUTH_TOKEN`)      | `""`     |
-| `server`     | Bowrain server URL (exported as `BOWRAIN_SERVER_URL`); self-hosted only, the hosted service is the default | `""`     |
+| `auth-token` | Bowrain server JWT (exported as `KAPI_SERVER_TOKEN`)      | `""`     |
+| `server`     | Bowrain server URL (exported as `KAPI_SERVER_URL`); self-hosted only, the hosted service is the default | `""`     |
 
 ### Action Outputs {#action-outputs}
 
@@ -79,7 +79,7 @@ jobs:
         with:
           version: "1.2.0"
           plugins: bowrain@1.2.0
-          auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          auth-token: ${{ secrets.KAPI_SERVER_TOKEN }}
           server: https://dev.bowrain.cloud
 
       - uses: neokapi/kapi-action@v1
@@ -163,7 +163,7 @@ jobs:
     with:
       server: https://dev.bowrain.cloud
     secrets:
-      bowrain-auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+      bowrain-auth-token: ${{ secrets.KAPI_SERVER_TOKEN }}
 ```
 
 On a server-connected project the `bowrain-auth-token` secret and `server`
@@ -235,7 +235,7 @@ you add to enforce the release bar.
 ## Example: Push source on Push to Main {#example-push-source-on-push-to-main}
 
 Send source changes to Bowrain Cloud when they are merged to `main`. Push only moves
-content. With `bowrain.converge: on-push`, the server then catches the project
+content. With `server.converge: on-push`, the server then catches the project
 up on its own schedule. Use `kapi up` instead of `kapi push` if you want CI to
 watch the run and commit the results back:
 
@@ -258,14 +258,14 @@ jobs:
         with:
           version: "1.2.0"
           plugins: bowrain@1.2.0
-          auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          auth-token: ${{ secrets.KAPI_SERVER_TOKEN }}
           server: https://dev.bowrain.cloud
 
       - name: Push to Bowrain Cloud
         run: kapi push
 ```
 
-The `auth-token` and `server` inputs export `BOWRAIN_AUTH_TOKEN` and `BOWRAIN_SERVER_URL` as environment variables, which the CLI picks up automatically.
+The `auth-token` and `server` inputs export `KAPI_SERVER_TOKEN` and `KAPI_SERVER_URL` as environment variables, which the CLI picks up automatically.
 
 ## Example: Scheduled catch-up {#example-scheduled-catch-up}
 
@@ -292,7 +292,7 @@ jobs:
         with:
           version: "1.2.0"
           plugins: bowrain@1.2.0
-          auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          auth-token: ${{ secrets.KAPI_SERVER_TOKEN }}
           server: https://dev.bowrain.cloud
 
       - uses: neokapi/kapi-action@v1
@@ -335,7 +335,7 @@ jobs:
         with:
           version: "1.2.0"
           plugins: bowrain@1.2.0
-          auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          auth-token: ${{ secrets.KAPI_SERVER_TOKEN }}
           server: https://dev.bowrain.cloud
 
       - name: Pull from Bowrain Cloud
@@ -364,10 +364,10 @@ kapi supports two authentication methods in CI:
 
 | Method                   | How                                    | Best For                                |
 | ------------------------ | -------------------------------------- | --------------------------------------- |
-| **Environment variable** | Set `BOWRAIN_AUTH_TOKEN`               | GitHub Actions (via `auth-token` input) |
+| **Environment variable** | Set `KAPI_SERVER_TOKEN`               | GitHub Actions (via `auth-token` input) |
 | **Device flow**          | Run `kapi auth login` interactively | Local development                       |
 
-The `auth-token` input on the setup action is the simplest approach: it exports the token as `BOWRAIN_AUTH_TOKEN`, which the CLI checks before looking for stored credentials.
+The `auth-token` input on the setup action is the simplest approach: it exports the token as `KAPI_SERVER_TOKEN`, which the CLI checks before looking for stored credentials.
 
 ### Generating a CI Token {#generating-a-ci-token}
 
@@ -381,7 +381,7 @@ kapi auth token create --name "CI" --expire-days 90
 The token (`bwt_...`) is shown once, so store it right away as a GitHub Actions secret:
 
 ```bash
-gh secret set BOWRAIN_AUTH_TOKEN --repo your-org/your-repo
+gh secret set KAPI_SERVER_TOKEN --repo your-org/your-repo
 ```
 
 You can list and revoke tokens with `kapi auth token list` and `kapi auth token delete`.

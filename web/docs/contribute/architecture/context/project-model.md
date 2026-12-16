@@ -335,7 +335,13 @@ project-scoped extension marked as the venue. The framework then reads exactly
 two fields from it, `url:` and `converge:`. It finds the venue through that
 registration and never by a key name.
 [The server venue](../server/the-server-venue.md) describes what a server
-behind the binding must provide to kapi.
+behind the binding must provide to kapi. The server plugin registers the key
+`server:`, and a recipe that keeps its context there declares
+`context: {backend: server}`.
+
+A top-level key the recipe no longer has, a venue key of an earlier release
+among them, fails the load with the key that replaced it. Kept as an unknown
+extension, it would leave a connected project running as a local one.
 
 The recipe's project settings are sent with its governance document: the
 venue's `converge:` policy, `defaults.translate_after` and the recipe's term

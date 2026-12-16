@@ -1,15 +1,15 @@
 // Package contextremote keeps a project's shared context on the Bowrain
-// project the recipe's `bowrain:` block connects to.
+// project the recipe's `server:` block connects to.
 //
 // Each object of the context layout (core/workspace) is one context object of
 // the project, read and written through the server's context object routes.
 // The server creates an object once and refuses other bytes under a name it
 // holds, which is all the layout asks of a store. The sign-in is the one
-// `kapi auth login` keeps in the OS keychain, or BOWRAIN_AUTH_TOKEN in CI.
+// `kapi auth login` keeps in the OS keychain, or KAPI_SERVER_TOKEN in CI.
 //
 // The package links no host runtime, so the server's tests drive the remote
 // against the real routes without taking on the host's dependencies.
-// host/venue/contextbackend registers it as the "bowrain" backend.
+// host/venue/contextbackend registers it as the "server" backend.
 package contextremote
 
 import (
@@ -24,7 +24,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -35,7 +34,7 @@ import (
 // The schema package registers the platform's recipe keys on import, which a
 // binary linking this package must not take on, so the name is spelt here and
 // a test holds the two equal.
-const projectURLEnvVar = "BOWRAIN_PROJECT_URL"
+const projectURLEnvVar = "KAPI_SERVER_PROJECT_URL"
 
 // maxBatchBytes bounds the object bytes of one push request. The server reads
 // a request body of at most 50 MB, and base64 grows the bytes by a third.
@@ -96,7 +95,7 @@ func parseProjectURL(raw string) (server, ws, pid string, err error) {
 	// Every request carries a bearer token, so it travels over TLS unless it
 	// never leaves this machine.
 	if u.Scheme == "http" && !loopback(u.Hostname()) {
-		return "", "", "", fmt.Errorf("bowrain: %s sends the sign-in unencrypted: give bowrain.url an https:// address (http:// is taken for localhost only)", raw)
+		return "", "", "", fmt.Errorf("bowrain: %s sends the sign-in unencrypted: give server.url an https:// address (http:// is taken for localhost only)", raw)
 	}
 	segments := strings.Split(strings.Trim(u.Path, "/"), "/")
 	if len(segments) != 2 || segments[0] == "" || segments[1] == "" {
@@ -127,14 +126,14 @@ func (r *Remote) api() (*apiclient.Client, error) {
 		}
 		auth, err := config.LoadAuth()
 		if err != nil {
-			r.clientErr = fmt.Errorf("%w: bowrain: no sign-in for %s: run `kapi auth login` (or set BOWRAIN_AUTH_TOKEN in CI)", workspace.ErrRemoteUnreachable, r.server)
+			r.clientErr = fmt.Errorf("%w: bowrain: no sign-in for %s: run `kapi auth login` (or set KAPI_SERVER_TOKEN in CI)", workspace.ErrRemoteUnreachable, r.server)
 			return
 		}
 		// The recipe names the server, and anyone can write a recipe. The
 		// stored tokens go only to the server the sign-in itself names; a
 		// sign-in that names none is refused rather than trusted.
 		if authServer := config.NormalizeServerURL(auth.ServerURL); authServer == "" || authServer != r.server {
-			r.clientErr = fmt.Errorf("bowrain: the stored sign-in does not name %s: run `kapi auth login` against it (in CI, set BOWRAIN_SERVER_URL beside BOWRAIN_AUTH_TOKEN)", r.server)
+			r.clientErr = fmt.Errorf("bowrain: the stored sign-in does not name %s: run `kapi auth login` against it (in CI, set KAPI_SERVER_URL beside KAPI_SERVER_TOKEN)", r.server)
 			return
 		}
 		c := apiclient.NewWorkspaceClient(r.server, r.workspace, r.project, auth.AccessToken)
@@ -150,11 +149,18 @@ func (r *Remote) api() (*apiclient.Client, error) {
 	return r.client, r.clientErr
 }
 
+// DescriptorKind is the kind the remote describes itself by. The workspace
+// keys its sync state by kind and location (workspace.RemoteDescriptor.ID),
+// so the value is persisted on every machine that has synced: renaming it
+// would forget what each one already pushed and pulled. It names this
+// implementation of the remote, not the recipe key.
+const DescriptorKind = "bowrain"
+
 // Describe reports the project. The venue judges every operation pushed to
 // it and records its own verdicts, so the remote is governed.
 func (r *Remote) Describe() workspace.RemoteDescriptor {
 	return workspace.RemoteDescriptor{
-		Kind: project.ContextBackendVenue, Location: r.server + "/" + r.workspace + "/" + r.project, Governed: true,
+		Kind: DescriptorKind, Location: r.server + "/" + r.workspace + "/" + r.project, Governed: true,
 	}
 }
 
@@ -334,7 +340,7 @@ func (r *Remote) refusal(verb, name string, err error) error {
 		// The details carry the bare name of the refused object.
 		return fmt.Errorf("%w: %s", workspace.ErrObjectExists, e.Details)
 	case e.StatusCode == http.StatusNotFound && e.Code == apiclient.ContextObjectNoProjectCode:
-		return fmt.Errorf("bowrain %s %s: %s holds no project %s/%s; check the url in the recipe's bowrain: block",
+		return fmt.Errorf("bowrain %s %s: %s holds no project %s/%s; check the url in the recipe's server: block",
 			verb, name, r.server, r.workspace, r.project)
 	case e.StatusCode == http.StatusUnauthorized:
 		return fmt.Errorf("%w: bowrain %s %s: the server did not accept the sign-in: run `kapi auth login`", workspace.ErrRemoteUnreachable, verb, name)

@@ -11,8 +11,8 @@ import (
 
 func TestLoadAuthFromEnvVar(t *testing.T) {
 	keychain.Reset()
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token-123")
-	t.Setenv("BOWRAIN_SERVER_URL", "https://bowrain.example.com")
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token-123")
+	t.Setenv("KAPI_SERVER_URL", "https://bowrain.example.com")
 
 	auth, err := LoadAuth()
 	require.NoError(t, err)
@@ -24,7 +24,7 @@ func TestLoadAuthFromEnvVar(t *testing.T) {
 
 func TestLoadAuthFromEnvVarWithoutServerURL(t *testing.T) {
 	keychain.Reset()
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token-123")
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token-123")
 
 	auth, err := LoadAuth()
 	require.NoError(t, err)
@@ -35,9 +35,9 @@ func TestLoadAuthFromEnvVarWithoutServerURL(t *testing.T) {
 func TestLoadAuthEnvVarTakesPrecedence(t *testing.T) {
 	keychain.Reset()
 	dir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", dir)
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "env-token")
-	t.Setenv("BOWRAIN_SERVER_URL", "https://env-server.example.com")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", dir)
+	t.Setenv("KAPI_SERVER_TOKEN", "env-token")
+	t.Setenv("KAPI_SERVER_URL", "https://env-server.example.com")
 
 	require.NoError(t, SaveAuth(StoredAuth{
 		ServerURL:   "https://disk-server.example.com",
@@ -53,7 +53,7 @@ func TestLoadAuthEnvVarTakesPrecedence(t *testing.T) {
 func TestLoadAuthFromKeychain(t *testing.T) {
 	keychain.Reset()
 	dir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", dir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", dir)
 
 	require.NoError(t, SaveAuth(StoredAuth{
 		ServerURL:    "https://bowrain.example.com",
@@ -71,7 +71,7 @@ func TestLoadAuthFromKeychain(t *testing.T) {
 func TestLoadAuthNoMetadataFile(t *testing.T) {
 	keychain.Reset()
 	dir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", dir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", dir)
 
 	_, err := LoadAuth()
 	assert.Error(t, err)
@@ -80,8 +80,8 @@ func TestLoadAuthNoMetadataFile(t *testing.T) {
 func TestStoredSignInReadsNoKeychain(t *testing.T) {
 	keychain.Reset()
 	dir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", dir)
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", dir)
+	t.Setenv("KAPI_SERVER_TOKEN", "")
 
 	_, _, ok := StoredSignIn()
 	assert.False(t, ok, "nothing stored")
@@ -98,8 +98,8 @@ func TestStoredSignInReadsNoKeychain(t *testing.T) {
 	assert.Equal(t, "https://bowrain.example.com", server)
 	assert.Equal(t, "Mira Holt", user.Name)
 
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "env-token")
-	t.Setenv("BOWRAIN_SERVER_URL", "https://env.example.com")
+	t.Setenv("KAPI_SERVER_TOKEN", "env-token")
+	t.Setenv("KAPI_SERVER_URL", "https://env.example.com")
 	server, user, ok = StoredSignIn()
 	require.True(t, ok)
 	assert.Equal(t, "https://env.example.com", server)
@@ -109,7 +109,7 @@ func TestStoredSignInReadsNoKeychain(t *testing.T) {
 func TestDeleteAuthClearsKeychainAndFile(t *testing.T) {
 	keychain.Reset()
 	dir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", dir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", dir)
 
 	require.NoError(t, SaveAuth(StoredAuth{
 		ServerURL:    "https://bowrain.example.com",

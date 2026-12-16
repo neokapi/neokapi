@@ -22,7 +22,7 @@ func appWithNamespace(t *testing.T) *App {
 			Capabilities: manifest.Capabilities{
 				ConfigNamespaces: []manifest.ConfigNamespace{{
 					Prefix:      "bowrain",
-					App:         "bowrain",
+					App:         "kapi-server",
 					Description: "Per-machine Bowrain defaults",
 					Keys: []manifest.ConfigKey{
 						{Key: "server.url", Description: "Default Bowrain server URL"},
@@ -44,16 +44,16 @@ func appWithNamespace(t *testing.T) *App {
 func TestConfigSetRoutesNamespacedKeyToThePlugin(t *testing.T) {
 	iso := t.TempDir()
 	t.Setenv("KAPI_CONFIG_DIR", iso)
-	t.Setenv("BOWRAIN_CONFIG_DIR", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", "")
 	a := appWithNamespace(t)
 
 	res, err := a.ConfigSet("bowrain.server.url", "https://app.bowrain.cloud")
 	require.NoError(t, err)
 	assert.Equal(t, "bowrain", res.Entry.Scope)
-	assert.Equal(t, filepath.Join(iso, "bowrain", "bowrain.yaml"), res.Entry.File)
+	assert.Equal(t, filepath.Join(iso, "kapi-server", "kapi-server.yaml"), res.Entry.File)
 
 	// The plugin's own reader must see it under the un-prefixed key.
-	stored, err := config.GlobalConfigValues("bowrain")
+	stored, err := config.GlobalConfigValues("kapi-server")
 	require.NoError(t, err)
 	assert.Equal(t, "https://app.bowrain.cloud", stored["server.url"])
 	assert.NotContains(t, stored, "bowrain.server.url", "the prefix is a routing token, not part of the key")
@@ -68,7 +68,7 @@ func TestConfigSetRoutesNamespacedKeyToThePlugin(t *testing.T) {
 // TestConfigUnsetRoutesNamespacedKey: unset crosses the namespace boundary too.
 func TestConfigUnsetRoutesNamespacedKey(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	t.Setenv("BOWRAIN_CONFIG_DIR", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", "")
 	a := appWithNamespace(t)
 
 	_, err := a.ConfigSet("bowrain.server.url", "https://app.bowrain.cloud")
@@ -87,7 +87,7 @@ func TestConfigUnsetRoutesNamespacedKey(t *testing.T) {
 // each installed plugin's, each spelled the way `kapi config set` takes it back.
 func TestConfigListSpansEveryNamespace(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	t.Setenv("BOWRAIN_CONFIG_DIR", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", "")
 	a := appWithNamespace(t)
 
 	require.NoError(t, config.SetGlobalConfig(config.KeyAIProvider, "ollama"))
@@ -126,11 +126,11 @@ func TestConfigUnknownPrefixStaysAppScoped(t *testing.T) {
 func TestConfigPathNamespace(t *testing.T) {
 	iso := t.TempDir()
 	t.Setenv("KAPI_CONFIG_DIR", iso)
-	t.Setenv("BOWRAIN_CONFIG_DIR", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", "")
 	a := appWithNamespace(t)
 
 	assert.Equal(t, filepath.Join(iso, "kapi.yaml"), a.ConfigPath("").Entry.File)
-	assert.Equal(t, filepath.Join(iso, "bowrain", "bowrain.yaml"), a.ConfigPath("bowrain").Entry.File)
+	assert.Equal(t, filepath.Join(iso, "kapi-server", "kapi-server.yaml"), a.ConfigPath("bowrain").Entry.File)
 }
 
 // TestConfigNamespaceHint gives an error message something true to point at.

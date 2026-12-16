@@ -42,7 +42,7 @@ func newVenueTestProject(t *testing.T, connected bool) string {
 	projecttest.ResetExtensions()
 	t.Cleanup(projecttest.ResetExtensions)
 	project.RegisterExtensionGroup("platform", []project.Extension{
-		{Name: "bowrain", Scope: project.ScopeProject, Venue: true},
+		{Name: "server", Scope: project.ScopeProject, Venue: true},
 	})
 
 	dir := t.TempDir()
@@ -72,7 +72,7 @@ flows:
           provider: demo
 `
 	if connected {
-		body += `bowrain:
+		body += `server:
   url: https://bowrain.example/ws/venue-test
   converge: manual
 `

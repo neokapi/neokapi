@@ -184,6 +184,11 @@ func TestKapiProject_RetiredKeys(t *testing.T) {
 			"version: v1\nverified_gate:\n  established: 100\n",
 			"verified_gate: is no longer a recipe key. Use established_gate",
 		},
+		{
+			"a bowrain: block names the server block that replaced it",
+			"version: v1\nbowrain:\n  url: https://app.example/acme/p1\n",
+			"bowrain: is no longer a recipe key. Use server",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

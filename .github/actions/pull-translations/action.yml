@@ -5,8 +5,8 @@ description: >-
   any point leaves the committed translations in place and warns: target
   languages lagging behind never block a build.
 
-# The calling step sets BOWRAIN_AUTH_TOKEN in its env (the secret of that
-# name); without it the action skips the pull. It is read from the
+# The calling step sets KAPI_SERVER_TOKEN in its env, from the
+# BOWRAIN_AUTH_TOKEN secret; without it the action skips the pull. It is read from the
 # environment rather than an input so the release guards can read the steps.
 inputs:
   setup-node:
@@ -26,7 +26,7 @@ runs:
   using: composite
   steps:
     # The last known translations are cached per server, project and stream:
-    # the recipe's bowrain.url names the first two, and the stream is main.
+    # the recipe's server.url names the first two, and the stream is main.
     - name: Decide whether to pull
       id: armed
       shell: bash
@@ -37,7 +37,7 @@ runs:
           exit 0
         fi
         echo "armed=true" >> "$GITHUB_OUTPUT"
-        url="$(awk '/^bowrain:/ { b = 1; next } /^[^ #]/ { b = 0 } b && $1 == "url:" { gsub(/"/, "", $2); print $2; exit }' kapi.yaml)"
+        url="$(awk '/^server:/ { b = 1; next } /^[^ #]/ { b = 0 } b && $1 == "url:" { gsub(/"/, "", $2); print $2; exit }' kapi.yaml)"
         owner="$(printf '%s' "${url#*://}" | tr -c 'A-Za-z0-9.' '-')"
         echo "cache-prefix=kapi-last-known-v1-${owner:-unknown}-main-" >> "$GITHUB_OUTPUT"
 

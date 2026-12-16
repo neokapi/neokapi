@@ -21,14 +21,14 @@ func writeRecipe(t *testing.T, body string) string {
 	return recipe
 }
 
-// A bowrain backend names no location of its own: it shares the context with
-// the project the recipe's bowrain: block connects to.
+// A server backend names no location of its own: it shares the context with
+// the project the recipe's server: block connects to.
 func TestResolveContextBackend_BowrainReadsTheBowrainBlock(t *testing.T) {
 	recipe := writeRecipe(t, `version: v1
 source_language: en
 context:
-  backend: bowrain
-bowrain:
+  backend: server
+server:
   url: https://bowrain.example/acme/p123
   stream: v2
 `)
@@ -45,29 +45,29 @@ bowrain:
 	assert.Equal(t, "Context: Managed on Bowrain (https://bowrain.example/acme/p123), declared in the recipe.\n", b.String())
 }
 
-// A recipe that declares a bowrain backend and no bowrain: block is refused,
+// A recipe that declares a server backend and no server: block is refused,
 // with the key to add and the command that adds it.
 func TestResolveContextBackend_BowrainWithoutTheBlockIsRefused(t *testing.T) {
 	recipe := writeRecipe(t, `version: v1
 source_language: en
 context:
-  backend: bowrain
+  backend: server
 `)
 	_, err := ResolveContextBackend(recipe)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no `bowrain:` block")
-	assert.Contains(t, err.Error(), "kapi share --via bowrain <server-url>")
+	assert.Contains(t, err.Error(), "no `server:` block")
+	assert.Contains(t, err.Error(), "kapi share --via server <server-url>")
 
 	recipe = writeRecipe(t, `version: v1
 source_language: en
 context:
-  backend: bowrain
-bowrain:
+  backend: server
+server:
   converge: manual
 `)
 	_, err = ResolveContextBackend(recipe)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "`bowrain.url`")
+	assert.Contains(t, err.Error(), "`server.url`")
 }
 
 // The context: block takes backend alone: a location a retired backend read
@@ -76,9 +76,9 @@ func TestResolveContextBackend_BowrainTakesNoLocationFields(t *testing.T) {
 	recipe := writeRecipe(t, `version: v1
 source_language: en
 context:
-  backend: bowrain
+  backend: server
   bucket: acme
-bowrain:
+server:
   url: https://bowrain.example/acme/p123
 `)
 	_, err := ResolveContextBackend(recipe)
@@ -86,11 +86,11 @@ bowrain:
 	assert.Contains(t, err.Error(), "context.bucket: is not a key of the context block")
 }
 
-// A pull or a push through a bowrain backend names Bowrain and the project,
+// A pull or a push through a server backend names Bowrain and the project,
 // never the backend kind.
 func TestDescribeRemote_NamesBowrainForTheProduct(t *testing.T) {
 	assert.Equal(t, "Bowrain (https://bowrain.example/acme/p123)",
-		describeRemote(workspace.RemoteDescriptor{Kind: project.ContextBackendVenue, Location: "https://bowrain.example/acme/p123"}))
+		describeRemote(workspace.RemoteDescriptor{Kind: "bowrain", Location: "https://bowrain.example/acme/p123", Governed: true}))
 	assert.Equal(t, "folder the page's folder", describeRemote(workspace.RemoteDescriptor{Kind: "folder", Location: "the page's folder"}))
 }
 
@@ -100,8 +100,8 @@ func TestShare_BowrainBackendIsTheTopRung(t *testing.T) {
 	recipe := writeRecipe(t, `version: v1
 source_language: en
 context:
-  backend: bowrain
-bowrain:
+  backend: server
+server:
   url: https://bowrain.example/acme/p123
 `)
 	app, _ := contextOpsApp(t)

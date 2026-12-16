@@ -29,7 +29,7 @@ var ErrNotWorkspaceClaimed = errors.New("project is not claimed into a workspace
 // project: the graph lives on the workspace content group (/api/v1/:ws/...),
 // not under a project, so a claim-token-only project cannot read it. It also
 // requires a bearer token, resolved exactly like push/pull — the OS keychain
-// after `kapi auth login`, or BOWRAIN_AUTH_TOKEN in CI (config.LoadAuth).
+// after `kapi auth login`, or KAPI_SERVER_TOKEN in CI (config.LoadAuth).
 //
 // "Not claimed into a workspace" wraps ErrNotWorkspaceClaimed; everything else
 // is a plain error and callers must treat it as a failure.
@@ -56,7 +56,7 @@ func NewKnowledgeClient(project *Project) (*apiclient.Client, error) {
 	// fortnight of terminology edits stayed on one laptop.
 	authInfo, err := config.LoadAuth()
 	if err != nil {
-		return nil, errors.New("reading the workspace knowledge graph requires authentication: run 'kapi auth login' (or set BOWRAIN_AUTH_TOKEN in CI)")
+		return nil, errors.New("reading the workspace knowledge graph requires authentication: run 'kapi auth login' (or set KAPI_SERVER_TOKEN in CI)")
 	}
 	if authServer := config.NormalizeServerURL(authInfo.ServerURL); authServer != "" && authServer != serverURL {
 		return nil, fmt.Errorf("auth token is for %s but project points to %s", authInfo.ServerURL, serverURL)

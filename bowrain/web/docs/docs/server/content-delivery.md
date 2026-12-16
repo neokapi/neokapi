@@ -166,7 +166,7 @@ https://cdn.bowrain.cloud/content/<workspace id>/<project id>/
 ```
 
 The root uses ids, not names, so renaming a workspace or project keeps the
-address. The project id is the last segment of the `bowrain.url` in the
+address. The project id is the last segment of the `server.url` in the
 project's `kapi.yaml`. The workspace id is the `id` that
 `GET /api/v1/<workspace>` answers with.
 

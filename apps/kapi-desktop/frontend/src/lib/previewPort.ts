@@ -3,7 +3,7 @@
 // or check, so the screens draw no control that changes the project.
 //
 // The local port reads the tab's own project on this Mac. The remote port
-// reads the server the recipe's `bowrain:` block connects to, through the
+// reads the server the recipe's `server:` block connects to, through the
 // sign-in on this Mac; the Share page picks it when the recipe names a
 // server and a sign-in names that server.
 

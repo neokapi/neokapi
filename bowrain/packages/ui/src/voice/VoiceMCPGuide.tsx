@@ -16,7 +16,7 @@ import { Copy, Check } from "../components/icons";
 interface VoiceMCPGuideProps {
   /** Origin of the Bowrain server this workspace lives on (shown in the sign-in + CI steps). */
   serverUrl?: string;
-  /** API token for headless/CI auth (BOWRAIN_AUTH_TOKEN). */
+  /** API token for headless/CI auth (KAPI_SERVER_TOKEN). */
   apiToken?: string;
 }
 
@@ -76,8 +76,8 @@ export function VoiceMCPGuide({
           command: "kapi",
           args: ["mcp"],
           env: {
-            BOWRAIN_SERVER_URL: serverUrl,
-            BOWRAIN_AUTH_TOKEN: apiToken,
+            KAPI_SERVER_URL: serverUrl,
+            KAPI_SERVER_TOKEN: apiToken,
           },
         },
       },

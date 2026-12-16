@@ -167,8 +167,8 @@ jobs:
       - name: Check reference dossier prose
         run: make check-reference-prose
         env:
-          BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
-          BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+          KAPI_SERVER_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          KAPI_SERVER_URL: https://app.bowrain.cloud
 
       # Check package and Homebrew descriptions through their governed
       # collections. The target builds and stages the kapi-sourcecode plugin
@@ -176,8 +176,8 @@ jobs:
       - name: Check the prose kapi governs
         run: make check-governed-prose
         env:
-          BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
-          BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+          KAPI_SERVER_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          KAPI_SERVER_URL: https://app.bowrain.cloud
 
       # The documentation, gated per-PR for the first time. It was governed by
       # the voice profile and checked by nothing on a PR: converge-content.yml runs
@@ -187,8 +187,8 @@ jobs:
       - name: Check the documentation prose
         run: make check-docs-prose
         env:
-          BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
-          BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+          KAPI_SERVER_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          KAPI_SERVER_URL: https://app.bowrain.cloud
 
       # Only a push to main saves the context, so every run that may restore
       # it reads what main last pulled. The paths match the restore step's.

@@ -51,10 +51,10 @@
       {"name": "experiment_status", "description": "Report context-graph change-sets and their blast radius"}
     ],
     "schema_extensions": [
-      {"name": "bowrain",      "scope": "project", "group": "bowrain", "venue": true},
-      {"name": "automations",  "scope": "project", "group": "bowrain", "depends_on": "bowrain"},
-      {"name": "assets",       "scope": "project", "group": "bowrain", "depends_on": "bowrain"},
-      {"name": "brand_voice",  "scope": "project", "group": "bowrain", "depends_on": "bowrain"},
+      {"name": "server",       "scope": "project", "group": "bowrain", "venue": true},
+      {"name": "automations",  "scope": "project", "group": "bowrain", "depends_on": "server"},
+      {"name": "assets",       "scope": "project", "group": "bowrain", "depends_on": "server"},
+      {"name": "brand_voice",  "scope": "project", "group": "bowrain", "depends_on": "server"},
       {"name": "collection",   "scope": "item",    "group": "bowrain"}
     ],
     "source_connectors": [
@@ -63,8 +63,8 @@
     "config_namespaces": [
       {
         "prefix": "bowrain",
-        "app": "bowrain",
-        "description": "Per-machine Bowrain defaults (the project's own bowrain: block lives in the recipe)",
+        "app": "kapi-server",
+        "description": "Per-machine Bowrain defaults (the project's own server: block lives in the recipe)",
         "keys": [
           {"key": "server.url", "description": "Default Bowrain server URL offered by `kapi init`"}
         ]

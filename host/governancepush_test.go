@@ -23,7 +23,7 @@ id: `+projectIDFor(name)+`
 name: `+name+`
 defaults:
   source_language: en
-bowrain:
+server:
   url: https://bowrain.example/acme/p123
 `), 0o600))
 	return root

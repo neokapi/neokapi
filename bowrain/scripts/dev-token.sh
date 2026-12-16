@@ -5,11 +5,11 @@
 # TTL — fine for one command, wrong for a dogfood loop or a CI job, where the
 # mid-session expiry surfaces as an "invalid token" push half an hour in. This
 # script trades that JWT for a workspace API token (the api_tokens table), the
-# credential BOWRAIN_AUTH_TOKEN is actually meant to carry in long-running use.
+# credential KAPI_SERVER_TOKEN is actually meant to carry in long-running use.
 #
 # Usage:
-#   BOWRAIN_AUTH_TOKEN=$(bash dev-token.sh http://localhost:8080 bowrain-hq)
-#   BOWRAIN_AUTH_TOKEN=$(bash dev-token.sh http://localhost:8080 bowrain-hq user@example.com "User Name" 30)
+#   KAPI_SERVER_TOKEN=$(bash dev-token.sh http://localhost:8080 bowrain-hq)
+#   KAPI_SERVER_TOKEN=$(bash dev-token.sh http://localhost:8080 bowrain-hq user@example.com "User Name" 30)
 
 set -euo pipefail
 

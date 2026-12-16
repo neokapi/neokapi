@@ -131,7 +131,7 @@ func TestTryReconnectNoServerURL(t *testing.T) {
 
 func TestTryReconnectNoAuth(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 
 	app := newTestApp(t)
 	app.mu.Lock()

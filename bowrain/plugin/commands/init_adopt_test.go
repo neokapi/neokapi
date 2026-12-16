@@ -46,10 +46,10 @@ func webProjectVenue(t *testing.T, ws, pid, key string) *httptest.Server {
 func TestInitConnectAdoptsTheProjectsIdentity(t *testing.T) {
 	isolateKapi(t)
 	t.Setenv("KAPI_DATA_DIR", t.TempDir())
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
 	const key = "prj_webprojectkeyaaaaaaaaaaaaaa"
 	srv := webProjectVenue(t, "harbour", "web01", key)
-	t.Setenv("BOWRAIN_SERVER_URL", srv.URL)
+	t.Setenv("KAPI_SERVER_URL", srv.URL)
 
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)

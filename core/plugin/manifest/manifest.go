@@ -268,7 +268,7 @@ type ConfigNamespace struct {
 	Prefix string `json:"prefix"`
 
 	// App is the config app name whose global file backs the namespace
-	// (config.GlobalConfigFilePath(App): e.g. ~/.config/bowrain/bowrain.yaml).
+	// (config.GlobalConfigFilePath(App): e.g. ~/.config/kapi-server/kapi-server.yaml).
 	// Defaults to Prefix when empty.
 	App string `json:"app,omitempty"`
 

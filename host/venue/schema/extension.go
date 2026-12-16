@@ -14,16 +14,16 @@ import (
 // load when no host has registered the bowrain schema.
 const Group = "bowrain"
 
-// VenueKey is the recipe key that connects a project to a bowrain server: the
-// url, the stream and the convergence policy. It is the platform's own name
-// because the block is the platform — the framework finds it through the venue
-// flag on the registration, never by spelling it out.
-const VenueKey = "bowrain"
+// VenueKey is the recipe key that connects a project to a server: the url,
+// the stream and the convergence policy. It names the server contract rather
+// than one implementation of it. The framework finds it through the venue flag
+// on the registration, never by spelling it out.
+const VenueKey = "server"
 
 func init() {
 	coreproj.RegisterExtensionGroup(Group, []coreproj.Extension{
 		// ── Project-level top-level keys ──────────────────────────
-		// `bowrain:` is the connection itself — the venue key kapi reads to
+		// `server:` is the connection itself: the venue key kapi reads to
 		// decide where the loop runs. Everything else only means something
 		// inside that relationship (automations fire on push and pull,
 		// `assets:` governs media asset sync, `brand_voice:` is validated
@@ -100,7 +100,7 @@ func CheckRetiredProjectKeys(doc []byte) error {
 	return nil
 }
 
-// serverDecoder validates the top-level `bowrain:` block.
+// serverDecoder validates the top-level `server:` block.
 var serverDecoder = coreproj.ExtensionDecoderFunc(func(n yaml.Node) error {
 	var s ServerSpec
 	if err := n.Decode(&s); err != nil {

@@ -17,7 +17,7 @@ import (
 // Where a project's context reaches.
 //
 // The context lives in this machine account's workspace, which every clone and
-// worktree of the project on this machine reads. A `bowrain:` block connects
+// worktree of the project on this machine reads. A `server:` block connects
 // the project to a Bowrain server, which then keeps the context, and `kapi
 // share` pulls and pushes through it. The Share page reads both here.
 
@@ -148,7 +148,7 @@ func (a *App) ShareView(tabID string) (*ShareView, error) {
 		out.Sharing.Kind, out.Sharing.Location, out.Sharing.From = b.Kind, b.Location, b.From
 	}
 	out.Sharing.Status = res.Status
-	// A `bowrain:` block without a URL still connects the project, and the
+	// A `server:` block without a URL still connects the project, and the
 	// host then names the server in words, which are no URL to open.
 	if strings.Contains(res.Server, "://") {
 		out.Sharing.VenueURL = res.Server

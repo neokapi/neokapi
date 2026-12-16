@@ -63,7 +63,7 @@ has its files written where the recipe points, and the files of a locale
 waiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to
 'kapi merge' and claims no gate.
 
-Venue: in a server-connected project (a recipe with a bowrain: block, with the
+Venue: in a server-connected project (a recipe with a server: block, with the
 bowrain plugin installed) the loop runs on the Bowrain server by default, on
 the org's keys, against the org's shared Memory and terminology, and this command
 pushes local changes, streams the server run's live progress, and pulls the

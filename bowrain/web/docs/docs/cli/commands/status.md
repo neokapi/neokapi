@@ -37,7 +37,7 @@ project with no target language is reported as monolingual.
 
 ### The server section {#the-server-section}
 
-On a connected project (the recipe declares a `bowrain:` block), the plugin
+On a connected project (the recipe declares a `server:` block), the plugin
 adds the server's standing: the server URL and project, blocks pending push and
 pending pull against the tree the project last declared (see
 [`kapi push`](/cli/commands/push)), the last sync time, any run in flight with
@@ -54,7 +54,7 @@ two more lines:
 ### The venue {#the-venue}
 
 Where `kapi up` would run the loop, `server` or `local`, with the recipe's
-`bowrain.converge` policy, and a note when the venue is degraded (a server is
+`server.converge` policy, and a note when the venue is degraded (a server is
 declared but the bowrain plugin is missing).
 
 ## Options {#options}

@@ -29,9 +29,9 @@ func TestAClaimTokenGoesOnlyToTheServerItWasIssuedFor(t *testing.T) {
 		{"another project recorded", func(srv string) (string, string) { return srv, "proj999" }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("BOWRAIN_AUTH_TOKEN", "")
+			t.Setenv("KAPI_SERVER_TOKEN", "")
 			// No sign-in of the person running the tests is read or sent.
-			t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
+			t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
 			var mu sync.Mutex
 			var auth []string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

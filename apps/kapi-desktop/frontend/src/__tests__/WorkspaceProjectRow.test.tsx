@@ -179,15 +179,15 @@ describe("how far a project's context reaches", () => {
   });
 
   it("spells the reach out, with where the shared copy is, for the tooltip", () => {
-    expect(reachDetail(at("bowrain", "app.bowrain.cloud"))).toBe(
+    expect(reachDetail(at("server", "app.bowrain.cloud"))).toBe(
       "Connected to Bowrain at app.bowrain.cloud",
     );
     expect(reachDetail(at("local"))).toBe("On this Mac");
   });
 
   it("names a context kept on Bowrain for the product, without a venue host to read", () => {
-    expect(sharingWord(at("bowrain"))).toBe("Bowrain");
-    expect(reachDetail(at("bowrain", undefined, "https://app.bowrain.cloud/acme/help"))).toBe(
+    expect(sharingWord(at("server"))).toBe("Bowrain");
+    expect(reachDetail(at("server", undefined, "https://app.bowrain.cloud/acme/help"))).toBe(
       "Managed on Bowrain, at https://app.bowrain.cloud/acme/help",
     );
   });
