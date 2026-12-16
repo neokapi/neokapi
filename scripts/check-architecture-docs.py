@@ -238,14 +238,20 @@ def resolve_link(from_file: str, target: str) -> str | None:
     return os.path.normpath(os.path.join(os.path.dirname(from_file), target))
 
 
-def section_links(text: str, from_file: str, heading: str) -> list[str] | None:
-    """The links in the `## <heading>` section, or None when there is none."""
+def section_body(text: str, heading: str) -> str | None:
     m = re.search(r"^##\s+" + re.escape(heading) + r"\s*(?:\{#[^}]*\})?\s*$", text, re.MULTILINE)
     if not m:
         return None
     rest = text[m.end():]
     nxt = re.search(r"^#{1,2}\s", rest, re.MULTILINE)
-    body = rest[: nxt.start()] if nxt else rest
+    return rest[: nxt.start()] if nxt else rest
+
+
+def section_links(text: str, from_file: str, heading: str) -> list[str] | None:
+    """The links in the `## <heading>` section, or None when there is none."""
+    body = section_body(text, heading)
+    if body is None:
+        return None
     out = []
     for target in re.findall(r"\]\(([^)\s]+)", body):
         path = resolve_link(from_file, target)
@@ -279,6 +285,17 @@ def validate_note_links(root: str, cfg, tracked: list[str]) -> list[str]:
         with open(os.path.join(root, rel), encoding="utf-8") as f:
             return f.read()
 
+    for directory in (AD_DIR, NOTE_DIR):
+        index = f"{directory}/README.md"
+        if index not in tracked or not os.path.isfile(os.path.join(root, index)):
+            problems.append(f"{index}: missing overview")
+            continue
+        pages = {p for p in tracked if p.startswith(directory + "/") and p.endswith((".md", ".mdx"))
+                 and os.path.basename(p).lower() not in INDEX_NAMES}
+        linked = {resolve_link(index, link) for link in re.findall(r"\]\(([^)\s]+)", read(index))}
+        for page in sorted(pages - linked):
+            problems.append(f"{index}: add a link to {page}")
+
     pointed: dict[str, set[str]] = {}
     for t in tracked:
         if not t.startswith(NOTE_DIR + "/") or not t.endswith((".md", ".mdx")):
@@ -300,6 +317,8 @@ def validate_note_links(root: str, cfg, tracked: list[str]) -> list[str]:
                                 f"it implements; add one, or list the note under `note_links.unlinked` in {MAP_FILE}")
             continue
         targets = value if isinstance(value, list) else [value]
+        if not targets:
+            problems.append(f"{t}: empty `{field}` list; name the decision this note implements")
         for v in targets:
             path = resolve_link(t, v) if isinstance(v, str) else None
             if not path or not path.startswith(AD_DIR + "/") or not os.path.isfile(os.path.join(root, path)):
@@ -313,11 +332,14 @@ def validate_note_links(root: str, cfg, tracked: list[str]) -> list[str]:
         if os.path.basename(t).lower() in INDEX_NAMES or not os.path.isfile(os.path.join(root, t)):
             continue
         want = pointed.get(t, set())
-        listed = section_links(read(t), t, heading)
+        text = read(t)
+        listed = section_links(text, t, heading)
         if listed is None:
-            if want:
-                problems.append(f"{t}: no `## {heading}` section; it should list: " + ", ".join(sorted(want)))
+            expected = ": " + ", ".join(sorted(want)) if want else ""
+            problems.append(f"{t}: no `## {heading}` section{expected}")
             continue
+        if not listed and not want and (section_body(text, heading) or "").strip() != "None.":
+            problems.append(f"{t}: link an implementation note under `## {heading}` or state `None.`")
         have = set(listed)
         for missing in sorted(want - have):
             problems.append(f"{t}: `## {heading}` does not list {missing}, which names this decision")
@@ -647,6 +669,12 @@ def self_test() -> int:
         note = f"{NOTE_DIR}/engine/n1.md"
         fm = "---\ntitle: N1\narchitecture: ../../architecture/engine/e-01.md\n---\n# N1\n"
         ad_with = "# E1\n\n## Implementation notes\n\n- [N1](../../implementation/engine/n1.md)\n"
+        no_notes = "## Implementation notes\n\nNone.\n"
+        ad_index = "[E1](engine/e-01.md) [E2](engine/e-02.md#terms)\n"
+        note_index = "[N1](engine/n1.md) [R](repo/r.md)\n"
+        write(f"{AD_DIR}/README.md", ad_index)
+        write(f"{NOTE_DIR}/README.md", note_index)
+        write(f"{AD_DIR}/engine/e-02.md", no_notes)
         write(note, fm)
         write(f"{NOTE_DIR}/repo/r.md", "---\ntitle: R\n---\n")
         write(f"{AD_DIR}/engine/e-01.md", ad_with)
@@ -654,6 +682,22 @@ def self_test() -> int:
         git(tmp, "add", "-A")
         _, probs = validate()
         expect("links: valid", probs == [])
+
+        write(f"{NOTE_DIR}/README.md", "[R](repo/r.md)\n")
+        write(f"{AD_DIR}/README.md", "[E1](engine/e-01.md)\n")
+        _, probs = validate()
+        expect("links: both indexes must list their pages",
+               len(probs) == 2 and all("add a link" in p for p in probs))
+        write(f"{AD_DIR}/README.md", ad_index)
+        write(f"{NOTE_DIR}/README.md", note_index)
+        write(f"{AD_DIR}/engine/e-02.md", "## Implementation notes\n\nTBD\n")
+        _, probs = validate()
+        expect("links: placeholder section", any("link an implementation note" in p for p in probs))
+        write(f"{AD_DIR}/engine/e-02.md", no_notes)
+        write(note, "---\narchitecture: []\n---\n")
+        _, probs = validate()
+        expect("links: empty decision list", any("empty `architecture`" in p for p in probs))
+        write(note, fm)
 
         write(f"{AD_DIR}/engine/e-01.md", "# E1\n\n## Implementation notes {#notes}\n\n"
               "- [N1](/contribute/implementation/engine/n1)\n\n## Other\n")
@@ -673,7 +717,7 @@ def self_test() -> int:
         _, probs = validate()
         expect("links: AD lists a note that names another AD",
                any("e-02.md" in p and "does not name this decision" in p for p in probs))
-        write(f"{AD_DIR}/engine/e-02.md", "x\n")
+        write(f"{AD_DIR}/engine/e-02.md", no_notes)
 
         write(note, "---\ntitle: N1\n---\n")
         _, probs = validate()
@@ -689,7 +733,7 @@ def self_test() -> int:
         _, probs = validate()
         expect("links: a note naming two ADs", probs == [])
         write(note, fm)
-        write(f"{AD_DIR}/engine/e-02.md", "x\n")
+        write(f"{AD_DIR}/engine/e-02.md", no_notes)
 
         write(MAP_FILE, good_map + links.replace("reason: repository internals", "reason: ''"))
         _, probs = validate()

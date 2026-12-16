@@ -45,8 +45,13 @@ section that lists its notes. Every note links its decision in the front matter
 
 ## Maintain the architecture map {#maintain-the-map}
 
-Run `make check-architecture-docs` after adding a decision or moving a
-contract. The check reads `docs/internals/architecture-map.yaml`.
+Link each new decision from this overview. Link each new note from the
+[implementation overview](/contribute/implementation/index). A decision
+with no implementation notes must say `None.` in its closing section.
+
+Run `make check-architecture-docs` after adding a page or moving a contract.
+It checks both indexes, the links between decisions and notes, and the
+paths in `docs/internals/architecture-map.yaml`.
 
 - Under `entries`, set `ad` to the file relative to
   `web/docs/contribute/architecture/`. Its `paths` are repository-relative
