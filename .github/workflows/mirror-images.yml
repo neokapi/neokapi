@@ -1,11 +1,17 @@
 name: Mirror images
 
-# Copies a third-party image the test suite runs into ghcr.io/neokapi so CI
-# pulls it with the workflow token instead of from Docker Hub unauthenticated,
-# whose pull limit a busy day exhausts (#3130). Dispatch it once per new tag,
-# then point the test at the new tag.
+# Copies the third-party images CI runs into ghcr.io/neokapi, so a job pulls
+# them from there instead of from Docker Hub unauthenticated. Docker Hub
+# refuses such pulls from GitHub runners when its limit is reached, which fails
+# the job before any test or build starts (#3130).
+#
+# The schedule refreshes the tags below, which their publishers move with each
+# patch release. A dispatch copies the one image it names: run it for a new tag
+# before a workflow starts to use that tag.
 
 on:
+  schedule:
+    - cron: "40 4 * * 1" # Mondays 04:40 UTC
   workflow_dispatch:
     inputs:
       source:
@@ -23,7 +29,7 @@ permissions:
 
 jobs:
   mirror:
-    name: Mirror ${{ inputs.source }}:${{ inputs.tag }}
+    name: Mirror images
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -34,8 +40,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Mirror the image
+      - name: Mirror the images
         env:
           SOURCE: ${{ inputs.source }}
           TAG: ${{ inputs.tag }}
-        run: bash scripts/mirror-image.sh "$SOURCE" "$TAG"
+        run: |
+          set -euo pipefail
+          # A scheduled run has no inputs.
+          if [ -n "$SOURCE" ]; then
+            bash scripts/mirror-image.sh "$SOURCE" "$TAG"
+            exit 0
+          fi
+          # The PostgreSQL service of the CI test jobs.
+          bash scripts/mirror-image.sh library/postgres 16-alpine
+          # The builder docker/setup-buildx-action starts.
+          bash scripts/mirror-image.sh moby/buildkit buildx-stable-1
