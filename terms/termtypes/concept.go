@@ -121,13 +121,22 @@ func (c *Concept) TargetTerms(locale model.LocaleID) []Term {
 	return result
 }
 
-// UsableTerms returns the terms a translation into locale may use: every term
-// in that locale except the forbidden and deprecated ones, with the preferred
-// term first.
+// UsableForTranslation reports whether the status permits this term in a
+// translation. A term with no status remains usable.
+func (t Term) UsableForTranslation() bool {
+	switch t.Status {
+	case model.TermPreferred, model.TermApproved, model.TermAdmitted, "":
+		return true
+	}
+	return false
+}
+
+// UsableTerms returns the terms a translation into locale may use, with
+// preferred terms first. TargetTerms also includes terms awaiting review.
 func (c *Concept) UsableTerms(locale model.LocaleID) []Term {
 	var preferred, rest []Term
 	for _, t := range c.Terms {
-		if !sameLocale(t.Locale, locale) || t.Status == model.TermForbidden || t.Status == model.TermDeprecated {
+		if !sameLocale(t.Locale, locale) || !t.UsableForTranslation() {
 			continue
 		}
 		if t.Status == model.TermPreferred {
@@ -139,7 +148,8 @@ func (c *Concept) UsableTerms(locale model.LocaleID) []Term {
 	return append(preferred, rest...)
 }
 
-// PreferredTerm returns the preferred (or first approved) term for a locale.
+// PreferredTerm returns the first preferred term in locale, falling back
+// to the first usable term. It returns nil when no term is usable.
 func (c *Concept) PreferredTerm(locale model.LocaleID) *Term {
 	var fallback *Term
 	for i := range c.Terms {
@@ -149,7 +159,7 @@ func (c *Concept) PreferredTerm(locale model.LocaleID) *Term {
 		if c.Terms[i].Status == model.TermPreferred {
 			return &c.Terms[i]
 		}
-		if fallback == nil && c.Terms[i].Status != model.TermForbidden && c.Terms[i].Status != model.TermDeprecated {
+		if fallback == nil && c.Terms[i].UsableForTranslation() {
 			t := c.Terms[i]
 			fallback = &t
 		}
@@ -158,7 +168,7 @@ func (c *Concept) PreferredTerm(locale model.LocaleID) *Term {
 }
 
 // HeadTerm returns the term a concept is known by in a locale: its preferred
-// term, else the first approved one, else the first term of any status. A term
+// term, else the first usable one, else the first term of any status. A term
 // rule derived from a concept keys on this rather than on SourceTerm, because
 // the terms bundle orders a locale's terms by text, so the first of them is as
 // likely to be a deprecated synonym ("ship") as the term in use ("vessel").

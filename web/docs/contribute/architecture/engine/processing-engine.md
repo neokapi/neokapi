@@ -66,14 +66,20 @@ resource types it handles. Other types pass through unchanged.
 
 ### Executor {#executor}
 
-`flow.DefaultExecutor` runs tool chains with one goroutine per tool:
+`flow.DefaultExecutor` runs each tool in its own goroutine. Buffered
+channels connect adjacent tools. On a tool error, `errgroup` cancels the
+shared context and returns the first error.
 
-- Each tool in the chain runs in its own goroutine.
-- Buffered channels (configurable size) connect adjacent tools.
-- `errgroup` collects the first error and cancels the shared context.
-- A semaphore worker pool limits how many documents run in parallel.
-- `ToolFactories` create new tool instances for each document, so concurrent
-  documents never share mutable tool state.
+- `ExecuteWithChannels` runs one stream with the supplied tool instances.
+  The caller feeds parts into the first channel. A file runner can do this
+  from a format reader.
+- `Execute` limits the number of items in progress with `MaxConcurrency`.
+  It uses factories to create fresh tools per item when the flow supplies
+  them. Otherwise it reuses the given instances. Tools that hold per-item
+  state need a factory for parallel runs.
+
+See [the executor entry points](../../implementation/engine/executor.md#entry-points)
+for the input and lifecycle of each run.
 
 Configuration uses the functional-options pattern:
 
@@ -158,8 +164,8 @@ Each execution layer has its own concurrency control:
 | Layer             | Scope                  | Control                                 | Order                        |
 | ----------------- | ---------------------- | --------------------------------------- | ---------------------------- |
 | ParallelBlockTool | Blocks within one tool | N workers, at most N accepted blocks    | Strict Part order            |
-| BatchExecutor     | Multiple files         | FileConcurrency semaphore               | File order preserved         |
-| Executor          | Multiple documents     | MaxConcurrency semaphore                | Document order preserved     |
+| BatchExecutor     | Multiple files         | `FileConcurrency`                       | Results in input order       |
+| Executor          | Multiple items         | `MaxConcurrency`                        | Collectors can run concurrently |
 | TappingTool       | Observation            | Input and output interceptor goroutines | Sequential per tool boundary |
 
 The channel capacities and the windows of each parallel stage limit the Parts

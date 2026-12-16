@@ -141,8 +141,8 @@ func entry(id, en, nb string) memory.Entry {
 	}
 }
 
-// Each subsystem must behave through the shared pool exactly as it does through
-// its own file — the migrations are the same, so the round trips must be too.
+// Each subsystem must round trip its data through the shared pool as it does
+// through a standalone store.
 func TestSubsystems_RoundTripThroughSharedPool(t *testing.T) {
 	db := openStore(t, newLayout(t))
 	ctx := t.Context()
@@ -381,11 +381,8 @@ func TestClose_IsIdempotent(t *testing.T) {
 	assert.NotNil(t, again.Raw())
 }
 
-// The block cache is two tables, and a flow run writes only the second: it
-// persists the overlays it produced without caching the blocks it parsed. So
-// "has this been extracted?" and "is there anything here worth carrying?" are
-// different questions, and pack must ask the second — under the four-file
-// layout a run-only project still had a blocks.db on disk and packed fine.
+// A flow can save overlays without caching the blocks it parsed. A project
+// archive must include those overlays even when the block table is empty.
 func TestHasBlockCache_TrueForOverlaysAlone(t *testing.T) {
 	db := openStore(t, newLayout(t))
 	ctx := t.Context()
@@ -404,4 +401,30 @@ func TestHasBlockCache_TrueForOverlaysAlone(t *testing.T) {
 	cache, err := db.HasBlockCache(ctx)
 	require.NoError(t, err)
 	assert.True(t, cache, "overlays alone are still content the block cache holds")
+}
+
+func TestHoldsContextWithoutACheckout(t *testing.T) {
+	ctx := t.Context()
+	raw, err := storage.Open(filepath.Join(t.TempDir(), "context.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = raw.Close() })
+	held, err := projectdb.HoldsContext(ctx, raw)
+	require.NoError(t, err)
+	assert.False(t, held)
+
+	mem, err := memory.NewSQLiteStoreFromDB(raw)
+	require.NoError(t, err)
+	require.NoError(t, mem.Add(ctx, entry("id", "One", "En")))
+	held, err = projectdb.HoldsContext(ctx, raw)
+	require.NoError(t, err)
+	assert.True(t, held, "an entry alone counts, even before the other stores open")
+}
+
+func TestHoldsContextWithDecisionsAlone(t *testing.T) {
+	ctx := t.Context()
+	db := openStore(t, newLayout(t))
+	require.NoError(t, db.Work().Put(ctx, unit("u1", "intro", "Save")))
+	held, err := projectdb.HoldsContext(ctx, db.Raw())
+	require.NoError(t, err)
+	assert.True(t, held)
 }

@@ -20,7 +20,7 @@ Use these references for the corresponding implementation details:
 | Parity testing decision | `web/docs/contribute/architecture/assurance/parity.md` |
 | Round-trip / three-engine test harness | `docs/internals/roundtrip-testing.md` |
 | General testing conventions | `docs/internals/TESTING.md` |
-| Interface signatures | `docs/internals/INTERFACES.md` |
+| Interface signatures | [Go source index](INTERFACES.md#data-format-interfaces) |
 | Skeleton store binary format | `web/docs/contribute/implementation/engine/skeleton-store.md` |
 | Maturity rubric + levels + audit procedure | `docs/internals/format-maturity.md` |
 

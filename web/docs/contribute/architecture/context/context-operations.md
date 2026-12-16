@@ -692,8 +692,9 @@ Flags and tools are listed in
 [Command and agent surfaces](../../implementation/context/context-operations.md#command-and-agent-surfaces).
 
 Operations are the data that moves between machines.
-`host.App.SyncProjectContext` (`kapi context sync`) pulls from the backend set
-by `context.backend` in `kapi.yaml`. That backend is a hosted venue. With
+`host.App.SyncProjectContext` (`kapi context sync`) pulls from the
+[backend the host resolves](project-model.md#converging-somewhere-else)
+for a connected project. With
 `local`, there is nothing to sync with. The command merges by id. It settles a
 merge when `--merged` identifies one. It pushes unless `--no-push` is given.
 `kapi store export` and `import` move the operations as one file

@@ -1,7 +1,7 @@
 ---
 sidebar_position: 9
 title: Pipeline
-description: "The neokapi pipeline is the concurrent execution engine that runs flows: each tool stage runs in its own goroutine, connected by buffered channels of Parts, with context cancellation and error propagation via errgroup."
+description: "How neokapi passes document parts through a flow, when it buffers a document and which Go entry point to use for a file, stream or batch."
 keywords: [pipeline, goroutines, channels, concurrent, streaming, errgroup, execution engine]
 ---
 
@@ -10,134 +10,121 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # Pipeline
 
-The **pipeline** is how neokapi runs a [flow](/framework/flows). A flow names
-the tools and their order. The pipeline runs them concurrently: a
-[format reader](/framework/formats), a chain of [tools](/framework/tools), and a
-format writer, each in its own goroutine and connected by buffered channels of
-[Parts](/framework/content-model).
+Suppose you need to preview a message catalog and check the generated text.
+The [flow](/framework/flows) specifies the order of the tools. The pipeline
+passes each [part](/framework/content-model) through them in that order.
+While one tool checks a message, another can prepare the next one.
 
 <PipelineDiagram
   animated
+  channelLabel="parts"
   stages={[
-    { label: "RawDocument" },
-    { label: "Reader", sub: "DataFormat", role: "io", note: "drains first", channel: "" },
-    { label: "Tool 1", note: "goroutine" },
-    { label: "Tool 2", note: "goroutine" },
-    { label: "⋯" },
-    { label: "Writer", sub: "DataFormat", role: "io", note: "goroutine" },
-    { label: "Output" },
+    { label: "messages.json", channel: "bytes" },
+    { label: "Reader", sub: "JSON", role: "io" },
+    { label: "pseudo-translate", sub: "add test text", role: "translate" },
+    { label: "qa", sub: "check the result", role: "qa" },
+    { label: "Writer", sub: "JSON", role: "io", channel: "bytes" },
+    { label: "Preview" },
   ]}
 />
 
-The executor is built on Go's native concurrency: goroutines for the stages,
-channels for the connections, and `errgroup` for coordination.
+The reader and writer are the file [bindings](/framework/flows#source-and-sink-the-flows-ends).
+The same tools can also process parts supplied by a project store or an
+interchange file.
 
-The reader and writer shown here are the **file binding**, the default way
-content enters and leaves the pipeline. The same tool stream can instead be bound
-to a project store, a `.kpz` workspace, or an interchange file, with no reader or
-writer ([flows: source and sink](/framework/flows#source-and-sink-the-flows-ends)).
-
-:::tip Watch it run, step by step
-Run a file through a pipeline and drive it with **Next**. Each step advances the
-stream by one event, so you can watch Parts move out of the reader, through the
-tools, and into the writer, inspecting how each Part changes at every stage. This
-runs the real `kapi` engine in your browser via WebAssembly.
+:::tip Follow the greeting through the flow
+Run the sample in your browser. Inspect the `pseudo-translate` step and look
+for the `{name}` placeholder. Compare the input and output at the sink.
+Use **Step forward** to replay one event at a time. You can also load a
+recorded trace to examine a run captured outside the browser.
 :::
 
 <FlowLab withRecordedTraces defaultScenarioId="pseudo" defaultSampleId="messages-json" />
 
-## Streaming, not batching {#streaming-not-batching}
+## When the reader can stream {#streaming-not-batching}
 
-The reader emits Parts as it parses, and those Parts flow downstream while the
-reader is still working. Each tool processes a Part as
-soon as it receives it and forwards it, so the writer can begin emitting output
-before the reader has finished reading. Memory use stays bounded by the size of
-the channel buffers and the Parts in flight, not by the size of the document.
+For a JSON round trip, a streaming reader can pass parts to the tools while it
+continues reading. The writer can then reconstruct the file as edited parts
+arrive. The [Go preview example](/framework/go-quickstart) runs this way.
 
-The [content model](/framework/content-model) follows from this: a `Part` is the
-indivisible unit that flows through, and a document is a stream of Parts (layer
-starts, blocks, data, layer ends).
+Some readers need the whole document. The file runner collects their parts
+before running the tools. A writer can also need the original bytes or retain
+parts until it has enough information to write the output. A limit on the
+channel buffer bounds the queue between stages. The total memory for a run
+also depends on the format and tools.
 
 ## Channels and backpressure {#channels-and-backpressure}
 
-Adjacent stages are connected by **buffered channels**, by default a buffer of
-64 Parts. The buffer decouples the stages so a fast reader does not have to wait
-on a slow tool for every single Part, but it is bounded: when the buffer fills,
-the upstream stage blocks on its send until the downstream stage catches up.
-That blocking is the backpressure. A slow tool, such as an AI translation step
-waiting on a network call, throttles the reader that feeds it, with no explicit
-rate limiting or queue management.
+The executor runs each tool in a goroutine. It connects adjacent tools with
+a buffered channel that holds 64 parts by default. When a slow stage fills
+its input queue, the upstream stage waits until there is room. This is
+backpressure.
 
-Each tool runs `Process(ctx, in, out)` in its own goroutine. The executor wires
-stage `i`'s output channel to stage `i+1`'s input channel, launches a goroutine
-per tool, and closes each output channel when its tool returns. Channel close is
-the end-of-stream signal: a tool's `Process` loop exits when its input channel is
-closed and drained, then closes its own output, which signals the next tool, and
-so on down to the writer.
+A tool reads its input until the channel closes and it has processed the
+remaining parts. The executor closes the output channel when the tool returns.
+If you [implement a tool](/contribute/tools), leave that channel open for
+the executor to close.
 
 ## Error handling and cancellation {#error-handling-and-cancellation}
 
-The stages are coordinated by an `errgroup.Group`. If any tool's `Process`
-returns an error, the group cancels a shared context derived from the caller's
-context. Every stage selects on `ctx.Done()` in its channel operations, so
-cancellation propagates promptly to all goroutines: a stage blocked on a send or
-a receive wakes up and returns. On a partial failure the pipeline tears down
-with no leaked goroutines, and the caller receives the first error.
+If a tool returns an error, the executor cancels the context shared by the
+tool stages. A caller can also cancel the run, for example when a request
+times out. A custom tool must observe cancellation while waiting on a
+channel or an external service.
 
-Because cancellation flows from the caller's context, a pipeline is also
-cancellable from the outside. Closing a CLI run, a request timeout, and a desktop
-"stop" button all cancel the same context and unwind every stage.
+With `RunStream`, the destination may already contain part of the output when
+an error occurs. If your application needs a complete document before it can
+publish a result, stage the output and check the error first. For a file on
+disk, `FileRunner.RunFile` stages the output and checks for changes to the
+destination before committing it.
 
 ## Layers of concurrency {#layers-of-concurrency}
 
-The tool chain is one of three independent concurrency layers:
-
-| Layer                      | What runs concurrently                                          |
-| -------------------------- | --------------------------------------------------------------- |
-| **Stage (tool) pipeline**  | Each tool in the chain runs in its own goroutine, the default.  |
-| **Intra-tool blocks**      | A block-handling tool can fan its work across N goroutines while preserving Part order (see [Tools](/framework/tools)). |
-| **Batch documents**        | The executor processes many input files in parallel, bounded by a concurrency limit. |
-
-Document-level batching is controlled on the executor. `MaxConcurrency` bounds
-how many documents run at once (`1` is sequential, `0` means use the number of
-CPUs) and a semaphore enforces the bound. With fail-fast enabled (the default),
-the first document error cancels the remaining work; with it disabled, the
-executor runs every document and reports errors together. Each document gets its
-own tool chain (via the flow's [tool factories](/framework/flows)) so concurrent
-documents never share tool state.
+| Layer | What can run concurrently |
+| --- | --- |
+| Stages | Tools handle different parts of the same document. |
+| Blocks | A [tool](/framework/tools) can process several blocks in parallel and restore their order before passing them on. |
+| Documents | The batch executor processes multiple sets of parts. It creates tools for each document through factories. |
 
 ## Configuring the executor {#configuring-the-executor}
 
-The executor is created with functional options:
+For a file or a stream of bytes, use the [file runner](/framework/go-quickstart#running-flows-instead-of-wiring-channels).
+For parts that you already have in memory, create a `flow.BatchFile` per
+document. Give the batch executor a slice of `flow.ToolFactory` functions.
+Each function should return a fresh tool for one document.
 
 ```go
-executor := flow.NewExecutor(
-    flow.WithMaxConcurrency(4), // documents in parallel; 0 = NumCPU, 1 = sequential
-    flow.WithChannelSize(64),   // inter-tool channel buffer
-    flow.WithFailFast(true),    // cancel remaining documents on first error
+batch := flow.NewBatchExecutorWithOptions(
+    flow.WithFileConcurrency(4),
+    flow.WithBatchChannelSize(64),
+    flow.WithBatchFailFast(true),
 )
-err := executor.Execute(ctx, f, items)
+results, err := batch.Execute(ctx, factories, files)
 ```
 
-With no options it runs sequentially, with a channel buffer of 64 and fail-fast
-on. `Execute` takes a built flow and a slice of items (each an input document, an
-output path, and a target locale) and runs the whole batch.
+On success, the results contain the processed parts in input document order.
+The options constructor defaults to one document at a time. Set
+`WithFileConcurrency(0)` to use the CPU count. With fail-fast enabled, the
+first error cancels the batch. Disable it to collect errors in input order.
 
-A caller that feeds Parts in and reads results out directly, with no files, can
-ask the executor for the chain's input and output channels. The executor wires
-the same goroutine-per-tool pipeline and leaves the ends open for the caller.
+For a live stream of parts, `DefaultExecutor.ExecuteWithChannels` connects the
+tools in `Flow.Tools`. Feed the input and drain the output concurrently.
+Close the input when you finish sending, then call the returned wait function
+to check for errors. Arrange for the sender to stop if the output closes
+early.
+
+The separate `DefaultExecutor.Execute` method starts a tool chain per item
+with an empty input channel. Supplying `Item.Input` and `Item.OutputPath`
+alone performs no file I/O.
 
 ## Observation {#observation}
 
-Because the pipeline is a stream of Parts, work can be observed without
-disturbing it. The executor accepts **collectors** that are fed the output Parts
-of each document as it completes. Cross-document analysis (scoping reports,
-repetition analysis across a batch) accumulates its results this way. A
-collector reads the finished stream from outside the tool chain.
+A collector can aggregate information across documents.
+Pass collectors after the files in `batch.Execute`. They receive each
+document's output parts when processing finishes. With parallel documents,
+collectors can see results in a different order from the returned slice.
 
 ## Related reading {#related-reading}
 
-- [Flows](/framework/flows): the graph the pipeline executes.
-- [Tools](/framework/tools): the stages that run in the pipeline.
-- [Content Model](/framework/content-model): the Part that streams through it.
-- [Processing Engine](/contribute/architecture/engine/processing-engine): the design rationale.
+- [Content model](/framework/content-model) describes the parts each stage receives.
+- [Processing engine](/contribute/architecture/engine/processing-engine) explains the design.

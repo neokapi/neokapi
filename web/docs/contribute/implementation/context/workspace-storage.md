@@ -635,11 +635,22 @@ withheld values, in kept drafts too.
 
 ## Sharing through a remote {#sharing-through-a-remote}
 
-A recipe's `context.backend` sets where a project's context is shared. `local`,
-the default, keeps it in this machine's workspace. Otherwise a hosted venue
-that the recipe connects to keeps it. The block accepts no other key.
-`project.ContextBackend.Validate` rejects any other kind and lists the valid
-values. `kapi context sync` pulls, settles a merge when `--merged` gives one,
+`host.ResolveContextBackend` reads the recipe without opening a store.
+`ContextBackendInfo.From` records how it resolved the backend.
+
+| Recipe | Backend | `From` |
+| --- | --- | --- |
+| No `server.url` or `context:` block | `local` | `default` |
+| `server.url` and no `context:` block | `server` | `venue` |
+| `context: {backend: local}` without a connection | `local` | `recipe` |
+| `context: {backend: server}` with a project URL | `server` | `recipe` |
+
+`project.ContextBackend.Validate` accepts only `backend` in the block.
+The host returns a `ContextSplitError` if a connected recipe declares a
+local backend. A server backend requires `server.url`. Opening its remote
+also requires a project in a workspace.
+
+`kapi context sync` pulls, settles a merge when `--merged` gives one,
 and pushes (`host.App.SyncProjectContext`). `kapi context sync --status`
 reports the backend and the last known distance without contacting it. Every
 shared backend is a `workspace.Remote` with the same layout:

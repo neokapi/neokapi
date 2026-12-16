@@ -126,6 +126,7 @@ func TestIsGovernedOp(t *testing.T) {
 		{"term.remove ordinary", mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1"}), false, false},
 		{"relation.remove ordinary", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{RelationID: "r1"}), false, false},
 		{"unknown op error", mustOp(t, 1, OpType("nope"), map[string]string{}), false, true},
+		{"term.add malformed payload error", ChangeSetOp{Op: OpTermAdd, Payload: json.RawMessage(`{`)}, false, true},
 		{"term.status malformed payload error", ChangeSetOp{Op: OpTermStatus, Payload: json.RawMessage(`{`)}, false, true},
 	}
 
@@ -138,6 +139,33 @@ func TestIsGovernedOp(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestGovernanceForNewTerms(t *testing.T) {
+	for _, tc := range []struct {
+		status   model.TermStatus
+		governed bool
+	}{
+		{model.TermPreferred, true},
+		{model.TermForbidden, true},
+		{model.TermProposed, false},
+		{model.TermApproved, false},
+		{model.TermAdmitted, false},
+		{model.TermDeprecated, false},
+	} {
+		t.Run(string(tc.status), func(t *testing.T) {
+			translation := term("Warnung", "de", tc.status)
+			add := mustOp(t, 1, OpTermAdd, TermAddPayload{ConceptID: "c1", Term: translation})
+			create := mustOp(t, 1, OpConceptCreate, ConceptCreatePayload{
+				Concept: concept("c1", term("warning", "en", model.TermApproved), translation),
+			})
+			for _, op := range []ChangeSetOp{add, create} {
+				got, err := IsGovernedOp(op)
+				require.NoError(t, err)
+				assert.Equal(t, tc.governed, got, op.Op)
+			}
 		})
 	}
 }
@@ -299,9 +327,7 @@ func TestCanMerge(t *testing.T) {
 			wantErr:  true,
 		},
 		{
-			// The basis waives the second reviewer, never the first: a
-			// solo_owner basis on someone else's review is simply a peer
-			// review, and still counts.
+			// An approval by another reviewer counts on either basis.
 			name:     "governed foreign approval on the solo_owner basis",
 			cs:       approvedCS,
 			governed: true,

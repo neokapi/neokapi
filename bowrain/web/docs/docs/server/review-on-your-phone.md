@@ -1,17 +1,20 @@
 ---
 sidebar_position: 5
 title: Review on your phone
-description: The Bowrain mobile app shows the translations waiting for review in one language as a deck of cards. You approve, reject, fix or put off each card with a swipe or a button.
+description: Review project terms and translations on your phone. Decide a term for many uses or review one sentence at a time.
 keywords: [review, mobile app, phone, iOS, review deck, swipe, fix, bowrain]
 ---
 
 # Review on your phone
 
-The Bowrain mobile app shows the translations waiting for your review as a
-deck of cards, one language at a time. You read a card and decide with a swipe
-or a button. A decision made on the phone needs the same review permission as
-one made in the [review session](/server/review), and Bowrain records it the
-same way.
+Start with the project's **Review plan**. Choose **Review context** to
+[decide what a term means and how to translate it](/server/terminology#review-a-term).
+Keeping a term here can affect many sentences. These decisions require
+permission to manage terms.
+
+For individual sentences, open the translation deck for a language you
+review. Use a swipe or a button to decide each card. These decisions use
+the same review permission as the [review session](/server/review).
 
 The app is in beta on iOS.
 

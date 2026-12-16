@@ -96,3 +96,14 @@ func TestExamples(t *testing.T) {
 	assert.Len(t, e.For("flow"), 2)
 	assert.Nil(t, e.For("other"))
 }
+
+func TestImportedProposalWaitsForTranslationReview(t *testing.T) {
+	cp := keptConcept()
+	cp.Terms = append(cp.Terms, termtypes.Term{Text: "arbeidsområde", Locale: "nb", Status: model.TermProposed})
+	require.True(t, NeedsTranslation(cp, "en", "nb"))
+	require.True(t, SetTranslation(&cp, "en", "nb", "arbeidsområde"))
+	KeepTranslation(&cp, "nb", "arbeidsområde")
+	assert.False(t, NeedsTranslation(cp, "en", "nb"))
+	require.Len(t, cp.Terms, 2)
+	assert.Equal(t, model.TermPreferred, cp.Terms[1].Status)
+}

@@ -65,8 +65,9 @@ advisory.
 - **Advisory** makes a use of the concept's forbidden, competitor or retired
   terms report without failing. When it is unset, such a use fails.
 
-A CSV import creates a concept with one preferred term per locale. A user who
-needs only a word list therefore supplies only a word list. Locales are stored
+A bilingual CSV row supplies one term per language. Both terms take the
+row's status, which defaults to approved. A monolingual row can establish
+the meaning and the source wording before anyone translates it. Locales are stored
 in canonical BCP-47 form, so a check in `en-US` finds a term recorded under
 `en_US`.
 The structs, the interface and the TBX extensions are in the
@@ -89,8 +90,8 @@ A terms bundle (`kind: "kapi-terms"`) serializes the store as JSON.
 path is `.kapi/terms.json`. A project has exactly one set of terms, so one
 conventional path is enough. The content memory, by contrast, has a bundle per
 surface ([Content memory](content-memory.md)). The recipe contains no terms
-file path. A profile may bind a standalone store by name with `termstore:`. A
-project with empty terms tables enforces nothing. If a checkout has a bundle
+file path. A profile may bind a standalone store by name with `termstore:`. With empty project tables,
+profile bindings and declared rules can still govern the text. If a checkout has a bundle
 beside an empty store, kapi prints a notice that suggests `kapi store import`.
 A bundle has no effect until a person imports it.
 
@@ -109,11 +110,13 @@ against a baseline recorded at the last pull:
   (definitions, notes, proposed terms, ungoverned relations) apply directly.
   Governed edits are sent together as one change set on the reviewed path. A
   governed edit is one of: a term made forbidden or preferred, a forbidden
-  status removed, a `replaced-by` relation, a deleted concept.
+  status removed, a change to do-not-translate, a `replaced-by` relation or
+  a deleted concept.
 
-The status classification below defines which edits are governed: a
-transition to *forbidden* or *preferred*, or away from *forbidden*. A term with
-either status has therefore been approved by a reviewer.
+The framework classifies a change to *forbidden* or *preferred*, or away
+from *forbidden*, as governed. The application records the review. A status
+alone gives no evidence of who approved it. An import can supply the status
+directly.
 
 ### Lookup and matching {#tiered-lookup-and-the-one-matcher}
 
@@ -179,6 +182,15 @@ declare a finding's rule, the finding records the rule's source in
 [Context operations](context-operations.md)) reports every hit and fails none.
 
 ### The terms gate {#the-terms-gate}
+
+A concept can govern the wording in one language while another language
+still awaits review. For each target language, use the preferred term for
+drafting. If there is none, use the first approved, admitted or unmarked
+term in store order. The check accepts any of those renderings and their
+declared forms. A proposed, deprecated or forbidden target term can appear
+in a search but cannot supply a rendering. With no usable target term, the
+concept supplies no translation rule for that language. A do-not-translate
+concept requires the source wording even when it has no target terms.
 
 Two sources of term rules apply to a translation. The first is the terms
 bound at the location of its source: the project's store, or the `termstore:`
@@ -307,11 +319,11 @@ described in the
 ### The command surface {#the-command-surface}
 
 `kapi terms` has the subcommands `import`, `export`, `lookup`, `search`,
-`occurrences`, `stats`, `expand`, `validate` and `list`. The store selector is
-**`--termstore`**, because `--terms` is the boolean gate on
-`kapi exec dnt-check`. A test guards the difference from `--memory`. A profile
-binds a store by name with `profiles.<name>.termstore`, never by path. The
-word `terms` refers to the contents, never to a store.
+`occurrences`, `stats`, `expand`, `validate` and `list`. For store operations such as
+`kapi terms import` and `lookup`, select a named store with `--name`. A profile
+binds a store by name with `profiles.<name>.termstore`. For `kapi check`,
+`--termstore` selects the store. The `--terms` option of
+`kapi exec dnt-check` lists strings to keep verbatim.
 `kapi terms occurrences` reads the occurrence index in the block cache
 ([the context store and graph](context-store-and-graph.md)).
 

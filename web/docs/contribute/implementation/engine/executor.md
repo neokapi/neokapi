@@ -11,6 +11,35 @@ architecture: ../../architecture/engine/processing-engine.md
 
 Implements [the processing engine](../../architecture/engine/processing-engine.md).
 
+## Entry points {#entry-points}
+
+Choose the entry point by where your input comes from.
+
+| Input | Entry point | How it runs |
+| --- | --- | --- |
+| A file on disk | `FileRunner.RunFile` | Opens a format reader and writer and supplies the parts to the chain. |
+| A stream of parts | `DefaultExecutor.ExecuteWithChannels` | Uses `Flow.Tools`. The caller feeds the input and reads the output. |
+| Files already read into parts | `BatchExecutor.Execute` | Builds a chain per file from factories. Returns results in input order. |
+| Items for a chain that generates its own output | `DefaultExecutor.Execute` | Runs a chain per item and passes its output to the collectors. The first input channel starts closed. This path does not read `Item.Input`. |
+
+The `flow.Executor` interface exposes only `Execute`. The default
+implementation prefers tool factories for that method. Without factories
+it reuses the same instances across items, so concurrent runs require
+tools that can safely share their state. For `ExecuteWithChannels`, use
+`AddTool`. A flow containing only factories passes the input through
+unchanged on this path.
+
+For a stream, let the feeder close the input. Give it a way to stop if
+a tool fails before reading all the parts. For example, signal the
+feeder through a separate channel when the output closes and have it
+select on that channel as well as the send. Drain the output before
+calling `wait()`. The executor returns a tool error or a session commit
+error through `wait()`.
+
+The default executor calls `SessionProcess` on a session tool when the
+store is persistent. A batch run uses `Process` for every tool. See
+[the tool interfaces](../../interfaces.md#tool-interfaces).
+
 ## Parallel block tool {#parallel-block-tool}
 
 The dispatcher numbers every incoming Part. It accepts at most N blocks whose
@@ -28,15 +57,15 @@ dropped Part advances the sequence and emits nothing.
 
 ## Batch executor configuration {#batch-executor-configuration}
 
-`flow.BatchExecutor` constructs a tool chain for each file. The file
-concurrency limit bounds concurrent chains. The executor returns results
-in input order and closes shared resources when the batch finishes.
+`NewBatchExecutorWithOptions` uses one file at a time, a channel capacity
+of 64 and cancellation on the first error. Use `WithBatchFailFast(false)`
+to let the remaining files continue. Set `WithFileConcurrency` to
+change the number of parallel files. The options constructor interprets
+`WithFileConcurrency(0)` as the number of logical CPUs.
 
-The constructors in [`core/flow/batch.go`](https://github.com/neokapi/neokapi/blob/main/core/flow/batch.go)
-differ on failure policy. `NewBatchExecutor(BatchConfig{})` keeps the
-zero value of `FailFast`, so other files can continue.
-`NewBatchExecutorWithOptions()` sets `FailFast` to true unless the caller
-overrides it with `WithBatchFailFast(false)`.
+If you pass a `BatchConfig` directly to `NewBatchExecutor`, the zero value
+of `FailFast` is false. Both constructors accept shared resources. The
+executor closes them when `Execute` returns.
 
 ## Follow a written document {#follow-a-written-document}
 
