@@ -99,12 +99,24 @@ entries:
       # the plugin manifest type and its JSON schema
       - core/plugin/manifest/manifest.go
       - core/plugin/manifest/schema.json
+      - cli/pluginattach/attach.go
       # the bridge plugin's gRPC protocol
       - core/plugin/proto/v2/*.proto
       # the recipe's requires: syntax
       - core/project/requires.go
       # the protocol version
       - core/plugin/conformance/conformance.go
+    notes:
+      - note: engine/plugin-host.md
+        paths:
+          - host/pluginhost/discover.go
+          - host/pluginhost/daemon.go
+      - note: engine/plugin-protocol-v1.md
+        paths:
+          - core/plugin/conformance/binary_checks.go
+      - note: engine/plugin-model.md
+        paths:
+          - cli/plugin_registry.go
 
   - ad: engine/execution-trust.md
     paths:

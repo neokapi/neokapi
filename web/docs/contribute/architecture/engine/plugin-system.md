@@ -188,22 +188,27 @@ kapi's environment **except** the provider API-key variables, because
 installing a plugin does not give it the user's model credentials. kapi passes
 the exit code through. The plugin keeps no state between calls.
 
-Command attachment follows the **no-shadowing rule**: installing a plugin never
-changes the meaning of an existing kapi verb. Plugins extend kapi the way `gh`
-extends `git`. In detail:
+#### Extending an existing command {#command-contributions}
 
-- Every plugin command also attaches under a per-plugin group command,
-  `kapi <group> <verb>`. `group` is the plugin-level `group` field in the
-  manifest, and defaults to the plugin name.
-- A plugin command whose name matches a built-in attaches under the group
-  **only**, and the built-in keeps the top-level verb. Use this layout for verbs
-  whose plugin meaning differs from the core meaning.
-- A command marked `"hidden": true` is dispatch **plumbing** that a built-in
-  calls. Users do not type it. Hidden commands can still be routed, but kapi
-  leaves them out of `--help` and completion.
-- A plugin that needs to take part in a core verb uses a
-  `command_contribution`, or hidden plumbing that the built-in dispatches. It
-  never uses a command with the same name.
+A built-in command keeps its name and flags when a plugin is installed.
+A plugin can provide its own command under a group or contribute an
+optional step to a built-in command.
+
+- **New command.** The group name defaults to the plugin name. If the
+  group is available, the plugin's command is reachable as
+  `kapi <group> <verb>`. An available verb can also appear at the top
+  level. A built-in with the same name keeps the top-level spelling.
+  A hidden command stays callable and is omitted from help and completion.
+- **Extra step.** A contribution owns a set of flags on a built-in
+  command. It cannot extend another plugin's command. The set attaches
+  together so a conflict cannot leave a partial set or let an existing
+  option trigger the handler. A conflict produces a warning.
+
+The built-in action must succeed before an engaged handler runs.
+For example, a setup command can write a local recipe before a
+contribution connects to a server. If the connection fails, the command
+reports failure and the recipe remains. The handler must tolerate another
+attempt on that project. See [activation and forwarding](../../implementation/engine/plugin-protocol-v1.md#command-contributions).
 
 #### Mode B: session subprocess {#mode-b-session-subprocess}
 
