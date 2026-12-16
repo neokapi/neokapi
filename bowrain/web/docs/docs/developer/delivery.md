@@ -6,10 +6,11 @@ description: The events, checks, bucket keys, cache headers and configuration be
 
 # Content delivery implementation
 
-This page holds the detail behind
-[Content delivery](/developer/architecture/delivery). The bundle format itself
+Architecture: [Content delivery](/developer/architecture/delivery).
+
+The bundle format itself
 (paths, pointer, manifest, records, bars, reader rules) is the kapi
-[delivery bundle note](https://neokapi.github.io/contribute/implementation/venue/delivery-bundle)
+[delivery bundle note](https://neokapi.github.io/contribute/implementation/server/delivery-bundle)
 and is not repeated here.
 
 The code sits in three places:
@@ -118,7 +119,3 @@ Credentials come from the default AWS chain.
 license line, and hands the records to the same pull path as a server pull.
 The repository's own site builds read their translations this way through
 `.github/actions/pull-bundle`.
-
-## Architecture page {#architecture-page}
-
-This page implements [Content delivery](/developer/architecture/delivery).

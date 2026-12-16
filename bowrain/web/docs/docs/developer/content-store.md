@@ -7,6 +7,8 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # Content Store
 
+Architecture: [Content and streams](/developer/architecture/content-and-streams).
+
 The Content Store is the versioned, content-addressable persistence layer for Bowrain projects.
 
 It implements the storage side of the server venue contracts:
@@ -211,7 +213,3 @@ Server-side flows read from and write to the content store through the flow
 service: a run loads the project's blocks
 from the store, executes the flow, and stores the produced targets back. See
 [Server-side flows](/server/flows).
-
-## Architecture page {#architecture-page}
-
-This page implements [Content and streams](/developer/architecture/content-and-streams).

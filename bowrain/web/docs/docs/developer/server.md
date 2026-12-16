@@ -5,6 +5,8 @@ sidebar_position: 14
 
 # Server API
 
+Architecture: [System architecture](/developer/architecture).
+
 Bowrain provides both REST and gRPC APIs for programmatic access to the platform.
 
 The routes kapi uses implement the server venue contracts in the kapi
@@ -484,7 +486,3 @@ The proto definitions are at `bowrain/proto/v1/neokapi_service.proto`. Generate 
 ```bash
 make proto
 ```
-
-## Architecture page {#architecture-page}
-
-This page implements [System architecture](/developer/architecture).

@@ -5,10 +5,11 @@ description: The needs-work set, the reconciler's pacing and leases, hold releas
 
 # Server convergence
 
-This page holds the detail behind
-[Convergence](/developer/architecture/convergence). The run and stream states
+Architecture: [Convergence](/developer/architecture/convergence).
+
+The run and stream states
 and hold reasons a client reads are the kapi contract in
-[V-04](https://neokapi.github.io/contribute/architecture/venue/v-04-server-convergence)
+[Convergence on the server](https://neokapi.github.io/contribute/architecture/server/server-convergence)
 and are not repeated here. Streams and overlays in the store are under
 [Streams](/developer/content-store#streams).
 
@@ -118,7 +119,3 @@ than 14 days. Closing a pull request deletes its overlay; a merge into the
 tracked branch through the workspace's own installation first promotes
 eligible review decisions onto main (`overlay_promote.go`), holding those main
 cannot place yet as pending carries for up to 14 days.
-
-## Architecture page {#architecture-page}
-
-This page implements [Convergence](/developer/architecture/convergence).
