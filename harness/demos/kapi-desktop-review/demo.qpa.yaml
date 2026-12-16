@@ -1,0 +1,63 @@
+id: kapi-desktop-review
+title: Ṛẹṿịẹẉ ạ ṭṛạṇṣḷạṭịọṇ
+subtitle: "Ṛẹạḍ ẹạçḥ ṭṛạṇṣḷạṭịọṇ ịṇ ịṭṣ p̣ḷạçẹ, ṭḥẹṇ ạp̣p̣ṛọṿẹ ịṭ ẉịṭḥ ọṇẹ ḳẹỵ."
+kind: use-case
+publishAs: kapi-desktop-review
+terminal: desktop
+brand: desktop
+needsAi: false
+# One continuous narration read: uniform voice speed and tone across scenes.
+oneshot: true
+aspects:
+  - The review list
+  - Source and translation
+  - What helps you judge it
+  - Approve
+outro:
+  line: "Ọp̣ẹṇ Ṛẹṿịẹẉ, ạṇḍ p̣ṛẹṣṣ Ạ ọṇ ạ ṭṛạṇṣḷạṭịọṇ ṭḥạṭ ṛẹạḍṣ ṛịg̣ḥṭ."
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ỵọụ'ḷḷ ṛẹạḍ ạ ṭṛạṇṣḷạṭịọṇ ịṇ ịṭṣ p̣ḷạçẹ ạṇḍ ạp̣p̣ṛọṿẹ ịṭ ẉịṭḥ ọṇẹ ḳẹỵ.
+  - id: queue
+    kind: desktop
+    beat: queue
+    caption: Ẹṿẹṛỵ ṭṛạṇṣḷạṭịọṇ ṭọ ṛẹṿịẹẉ.
+    text: >-
+      Ọp̣ẹṇ Ṛẹṿịẹẉ. Ṭḥẹ ḷịṣṭ ọṇ ṭḥẹ ḷẹf̣ṭ ṣḥọẉṣ ẹṿẹṛỵ ṭṛạṇṣḷạṭịọṇ ṭọ ṛẹṿịẹẉ.
+  - id: filters
+    kind: desktop
+    beat: filters
+    caption: F̣ịḷṭẹṛ ḅỵ ḷạṇg̣ụạg̣ẹ ọṛ ḅỵ p̣ṛọḅḷẹṃ.
+    text: >-
+      Ụṣẹ ṭḥẹ ṃẹṇụṣ ạṭ ṭḥẹ ṭọp̣ ṭọ f̣ịḷṭẹṛ ḅỵ ḷạṇg̣ụạg̣ẹ, ọṛ ṭọ ṣḥọẉ ọṇḷỵ ṭṛạṇṣḷạṭịọṇṣ ẉịṭḥ p̣ṛọḅḷẹṃṣ.
+  - id: open-unit
+    kind: desktop
+    beat: open-unit
+    caption: Ṭḥẹ Ẹṇg̣ḷịṣḥ ạṇḍ ṭḥẹ ṭṛạṇṣḷạṭịọṇ.
+    text: >-
+      Çḷịçḳ ạ ṭṛạṇṣḷạṭịọṇ. Ṭḥẹ Ẹṇg̣ḷịṣḥ ạṇḍ ṭḥẹ ṭṛạṇṣḷạṭịọṇ ạp̣p̣ẹạṛ ṣịḍẹ ḅỵ ṣịḍẹ.
+  - id: details
+    kind: desktop
+    beat: details
+    caption: Ṭḥẹ çọṇṭẹx̣ṭ f̣ọṛ ṭḥịṣ ṭṛạṇṣḷạṭịọṇ.
+    text: >-
+      Ḅẹḷọẉ, ṛẹạḍ ṭḥẹ ṭẹx̣ṭ ạṛọụṇḍ ịṭ ạṇḍ ṭḥẹ ṿẹṛṣịọṇ ạp̣p̣ṛọṿẹḍ ḷạṣṭ ṭịṃẹ.
+  - id: checks
+    kind: desktop
+    beat: checks
+    caption: Ẉḥạṭ ṭḥẹ çḥẹçḳṣ f̣ọụṇḍ.
+    text: >-
+      P̣ṛọḅḷẹṃṣ f̣ọụṇḍ ḅỵ ṭḥẹ çḥẹçḳṣ ạp̣p̣ẹạṛ ḥẹṛẹ ạṣ ẉẹḷḷ.
+  - id: decide
+    kind: desktop
+    beat: decide
+    caption: Ạp̣p̣ṛọṿẹ ẉịṭḥ ọṇẹ ḳẹỵ.
+    text: >-
+      P̣ṛẹṣṣ Ạ ṭọ ạp̣p̣ṛọṿẹ ịṭ, ạṇḍ ṭḥẹ ṇẹx̣ṭ ṭṛạṇṣḷạṭịọṇ ọp̣ẹṇṣ. Ṭọ ạp̣p̣ṛọṿẹ ạḷḷ ṭṛạṇṣḷạṭịọṇṣ ẉịṭḥọụṭ p̣ṛọḅḷẹṃṣ, çḷịçḳ Ạp̣p̣ṛọṿẹ çḷẹạṇ ḅḷọçḳṣ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ọp̣ẹṇ Ṛẹṿịẹẉ ạṇḍ p̣ṛẹṣṣ Ạ ọṇ ẹạçḥ ṭṛạṇṣḷạṭịọṇ ỵọụ ạp̣p̣ṛọṿẹ.

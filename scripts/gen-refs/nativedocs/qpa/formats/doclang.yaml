@@ -1,0 +1,34 @@
+# Native reference doc for the built-in `doclang` format.
+# Source: core/formats/doclang/{reader.go,writer.go,config.go,spec.yaml}.
+# No Okapi equivalent: DocLang is a new LF AI & Data standard.
+description: "Ṛẹạḍ ạṇḍ ẉṛịṭẹ ḌọçḶạṇg̣, ṭḥẹ ḶF̣ ẠỊ & Ḍạṭạ ọp̣ẹṇ ṣṭạṇḍạṛḍ (.ḍçḷg̣.x̣ṃḷ) f̣ọṛ ẠỊ-ṇạṭịṿẹ ḍọçụṃẹṇṭṣ, ẉịṭḥ ṣẹṃạṇṭịç ṛọḷẹṣ ạṇḍ p̣ạg̣ẹ g̣ẹọṃẹṭṛỵ."
+overview: |
+  The **DocLang** format reads and writes
+  [DocLang](https://doclang.ai), the LF AI & Data open standard for AI-native
+  documents, pinned to spec v0.6. It maps `.dclg.xml` into the neokapi content
+  model plus the structural layer (SemanticRole, GeometryAnnotation,
+  LayoutLayer). This is the file-based "consume Docling" boundary: a tool runs
+  Docling, emits DocLang, and neokapi reads it.
+
+  Coverage (v0.6): the document root + head; the block-level semantic elements
+  (heading, text, footnote, page_header, page_footer, code, formula); lists
+  (with ldiv-delimited items); groups; OTSL table/index cells (fcel, ched, rhed,
+  ecel, srow, corn) with `nl` row terminators; the element-head properties layer
+  and the 4-value location block (mapped to page geometry); and inline formatting
+  (bold, italic, underline, strikethrough, superscript, subscript).
+
+  Not yet mapped (skipped without losing surrounding content): OTSL span
+  continuations (lcel/ucel/xcel), picture/field/marker/checkbox constructs, and
+  thread/xref/href continuity.
+parameters:
+  emitGeometry:
+    description: Ẹṃịṭ <location> g̣ẹọṃẹṭṛỵ ḅḷọçḳṣ ẉḥẹṇ ẉṛịṭịṇg̣.
+    help: |-
+      Ẉṛịṭẹṛ ọp̣ṭịọṇ (ṇọ ẹf̣f̣ẹçṭ ọṇ ṛẹạḍ): ẹṃịṭ `<location>` ḅḷọçḳṣ f̣ṛọṃ ạ ḅḷọçḳ'ṣ
+      g̣ẹọṃẹṭṛỵ ạṇṇọṭạṭịọṇ. Ṣẹṭ f̣ạḷṣẹ ṭọ p̣ṛọj̣ẹçṭ ṭọ ạ g̣ẹọṃẹṭṛỵ-ḷẹṣṣ ḌọçḶạṇg̣ ẉḥẹṇ
+      ṛẹ-ẹṃịṭṭịṇg̣ ṛẹf̣ḷọẉạḅḷẹ çọṇṭẹṇṭ.
+    values: "`ṭṛụẹ` / `f̣ạḷṣẹ` (ḍẹf̣ạụḷṭ `ṭṛụẹ`)"
+limitations:
+  - ỌṬṢḶ ṣp̣ạṇ çọṇṭịṇụạṭịọṇṣ (ḷçẹḷ/ụçẹḷ/x̣çẹḷ) ạṇḍ p̣ịçṭụṛẹ/f̣ịẹḷḍ/ṃạṛḳẹṛ/çḥẹçḳḅọx̣ çọṇṣṭṛụçṭṣ ạṛẹ ṣḳịp̣p̣ẹḍ (ṣụṛṛọụṇḍịṇg̣ çọṇṭẹṇṭ ịṣ p̣ṛẹṣẹṛṿẹḍ).
+processingNotes:
+  - "Ḍịṣạṃḅịg̣ụạṭẹḍ f̣ṛọṃ g̣ẹṇẹṛịç X̣ṂḶ ḅỵ ạ çọṇṭẹṇṭ ṣṇịf̣f̣ f̣ọṛ ṭḥẹ `<ḍọçḷạṇg̣` ṭạg̣ ạṇḍ ạ ḅẹḷọẉ-ḍẹf̣ạụḷṭ f̣ọṛṃạṭ p̣ṛịọṛịṭỵ, ṣọ ạ p̣ḷạịṇ `.x̣ṃḷ` ṇẹṿẹṛ ṛẹṣọḷṿẹṣ ṭọ ḌọçḶạṇg̣ ẉḥẹṇ ṭḥẹ ṣṇịf̣f̣ ṃịṣṣẹṣ."

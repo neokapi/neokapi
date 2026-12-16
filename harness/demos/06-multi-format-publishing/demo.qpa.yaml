@@ -1,0 +1,79 @@
+id: 06-multi-format-publishing
+title: "Ṭẉọ f̣ọṛṃạṭṣ, ọṇẹ ṛẹq̣ụẹṣṭ, ṇọ çọṇṿẹṛṣịọṇ ṣṭẹp̣"
+subtitle: "Ṃạṛḳḍọẉṇ ạṇḍ ạ p̣ṛọp̣ẹṛṭịẹṣ f̣ịḷẹ, ẹạçḥ ẉṛịṭṭẹṇ ḅạçḳ ạṣ ẉḥạṭ ịṭ ẉạṣ."
+kind: use-case
+aspects:
+  - format-aware
+  - Markdown round-trip
+  - .properties round-trip
+needsAi: true
+model: sonnet
+captureTimeoutSec: 320
+outro:
+  line: Ṭṛỵ ịṭ ọṇ ṭḥẹ ọḍḍ f̣ọṛṃạṭ ịṇ ỵọụṛ ṛẹp̣ọ.
+  pointer: kapi formats
+
+prompt: >
+  We need French versions of two files: our getting-started guide README.md, and our UI
+  strings messages.properties. Can you translate both into French, keeping each in its own
+  format? Save them as README.fr.md and messages.fr.properties.
+
+artifacts:
+  - id: md-before
+    caption: "README.md: the English guide, rendered"
+    source: report
+    report: markdown
+    reportTitle: "README.md (English)"
+    path: README.md
+    width: 1100
+    height: 820
+  - id: md-after
+    caption: "README.fr.md: same headings, lists and quote, in French"
+    source: report
+    report: markdown
+    reportTitle: "README.fr.md (Français)"
+    path: README.fr.md
+    width: 1100
+    height: 820
+  - id: props
+    caption: "messages.fr.properties: keys preserved, values translated"
+    source: report
+    report: catalog
+    reportTitle: "messages.fr.properties"
+    reportSub: "kapi · Java properties round-trip"
+    path: messages.fr.properties
+    width: 1100
+    height: 700
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ọṇẹ ṛẹq̣ụẹṣṭ, ṭẉọ f̣ịḷẹṣ, ṭẉọ f̣ọṛṃạṭṣ. kapi ṛẹạḍṣ Ṃạṛḳḍọẉṇ ạṇḍ J̣ạṿạ p̣ṛọp̣ẹṛṭịẹṣ ạṣ ẉḥạṭ ṭḥẹỵ ạṛẹ, ṭṛạṇṣḷạṭẹṣ ọṇḷỵ ṭḥẹ ṭẹx̣ṭ ạ ṛẹạḍẹṛ ṣẹẹṣ, ạṇḍ ẉṛịṭẹṣ ẹạçḥ ḅạçḳ ịṇ ịṭṣ ọẉṇ f̣ọṛṃạṭ.
+  - id: md-before
+    kind: artifact
+    artifact: md-before
+    caption: "Ḥẹạḍịṇg̣ṣ, ạ ḷịṣṭ, ạ ḅḷọçḳq̣ụọṭẹ. Ạḷḷ ọf̣ ịṭ ṣỵṇṭạx̣."
+    text: >-
+      Ḥẹṛẹ ịṣ ṭḥẹ Ẹṇg̣ḷịṣḥ g̣ụịḍẹ. Ạṛọụṇḍ ṭḥẹ ṣẹṇṭẹṇçẹṣ ạṛẹ ḥẹạḍịṇg̣ṣ, ạ ḷịṣṭ ạṇḍ ạ ḅḷọçḳq̣ụọṭẹ, ạṇḍ ạ ṭṛạṇṣḷạṭọṛ ẉọṛḳịṇg̣ ọṇ ṭḥẹ ṛạẉ f̣ịḷẹ ḥạṣ ṭọ ṣṭẹp̣ ọṿẹṛ ẹṿẹṛỵ ọṇẹ ọf̣ ṭḥẹṃ.
+  - id: markdown
+    kind: terminal
+    caption: "P̣ṛọṣẹ ọụṭ, F̣ṛẹṇçḥ ḅạçḳ, ṭḥẹ ṣỵṇṭạx̣ ụṇṭọụçḥẹḍ."
+    text: >-
+      kapi p̣ạṛṣẹṣ ṭḥẹ f̣ịḷẹ ạṣ Ṃạṛḳḍọẉṇ. Ṭḥẹ p̣ṛọṣẹ g̣ọẹṣ ṭọ ṭḥẹ p̣ṛọṿịḍẹṛ ạṣ p̣ṛọṣẹ, ṭḥẹ ẹṃp̣ḥạṣịṣ ạṇḍ ṭḥẹ ḷịṇḳ ṭạṛg̣ẹṭṣ ṭṛạṿẹḷ ẉịṭḥ ịṭ ạṣ ṣṭṛụçṭụṛẹ, ạṇḍ ẉḥạṭ çọṃẹṣ ḅạçḳ ịṣ ẉṛịṭṭẹṇ ạṣ Ṃạṛḳḍọẉṇ ạg̣ạịṇ.
+  - id: md-after
+    kind: artifact
+    artifact: md-after
+    caption: "Ṭḥẹ ṣạṃẹ ḍọçụṃẹṇṭ, ịṇ F̣ṛẹṇçḥ."
+    text: >-
+      Ṭḥẹ F̣ṛẹṇçḥ g̣ụịḍẹ ṛẹṇḍẹṛṣ ạṣ ṭḥẹ Ẹṇg̣ḷịṣḥ ọṇẹ ḍịḍ. Ṣạṃẹ ḥẹạḍịṇg̣ ḷẹṿẹḷṣ, ṣạṃẹ ḷịṣṭ, ṣạṃẹ ḅḷọçḳq̣ụọṭẹ, ạṇḍ ṭḥẹ çọḍẹ ṣạṃp̣ḷẹ ịṇ ṭḥẹ ṃịḍḍḷẹ ọf̣ ịṭ ịṣ ṣṭịḷḷ ṭḥẹ çọḍẹ ṣạṃp̣ḷẹ.
+  - id: props
+    kind: artifact
+    artifact: props
+    caption: Ḳẹỵṣ ọṇ ṭḥẹ ḷẹf̣ṭ. Ọṇḷỵ ṭḥẹ ṛịg̣ḥṭ-ḥạṇḍ ṣịḍẹ ṃọṿẹḍ.
+    text: >-
+      Ṭḥẹ p̣ṛọp̣ẹṛṭịẹṣ f̣ịḷẹ ẉẹṇṭ ṭḥṛọụg̣ḥ ṭḥẹ ṣạṃẹ ṛụṇ ạṇḍ çạṃẹ ḅạçḳ ạṣ ạ p̣ṛọp̣ẹṛṭịẹṣ f̣ịḷẹ. Ẹṿẹṛỵ ḳẹỵ ọṇ ṭḥẹ ḷẹf̣ṭ ọf̣ ṭḥẹ ẹq̣ụạḷṣ ṣịg̣ṇ ịṣ ṭḥẹ ḳẹỵ ṭḥẹ çọḍẹ ḷọọḳṣ ụp̣, ạṇḍ ọṇḷỵ ṭḥẹ ṃẹṣṣạg̣ẹ ọṇ ṭḥẹ ṛịg̣ḥṭ ẉạṣ ṭṛạṇṣḷạṭẹḍ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ạṣḳ kapi ẉḥạṭ ịṭ ṛẹạḍṣ, ṭḥẹṇ ṛụṇ ṭḥẹ ṣạṃẹ ṛẹq̣ụẹṣṭ ạg̣ạịṇṣṭ ṭḥẹ f̣ọṛṃạṭ ịṇ ỵọụṛ ṛẹp̣ọṣịṭọṛỵ ṭḥạṭ ṇọṭḥịṇg̣ ẹḷṣẹ ẉịḷḷ ọp̣ẹṇ.

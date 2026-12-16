@@ -1,0 +1,74 @@
+id: 04-i18n-react-catalogs
+title: Ṭẉọ ṃọṛẹ ḷạṇg̣ụạg̣ẹṣ ịṇ ṭḥẹ f̣ọḷḍẹṛ ỵọụ ạḷṛẹạḍỵ ḥạṿẹ
+subtitle: "Ạ ṛẹạçṭ-ị18ṇẹx̣ṭ çạṭạḷọg̣ g̣ạịṇṣ F̣ṛẹṇçḥ ạṇḍ Ģẹṛṃạṇ, p̣ḷạçẹḥọḷḍẹṛṣ ịṇṭạçṭ."
+kind: framework
+aspects:
+  - i18n setup
+  - react-i18next
+  - placeholders & plurals
+needsAi: true
+model: sonnet
+captureTimeoutSec: 360
+outro:
+  line: P̣ọịṇṭ kapi ạṭ ṭḥẹ çạṭạḷọg̣ ỵọụ ạḷṛẹạḍỵ ḥạṿẹ.
+  pointer: kapi translate --target-lang fr
+
+# The English catalog is a fixture, so the prompt's claim about it is true and
+# the run is the same every time: the placeholders and the plural keys the
+# checks beat reads are the ones committed here, not ones a model invented.
+prompt: >
+  This is a React app that uses react-i18next, with its English strings in
+  public/locales/en/translation.json. Can you add French and German?
+
+artifacts:
+  - id: fr
+    caption: "public/locales/fr/translation.json"
+    source: report
+    report: catalog
+    reportTitle: "public/locales/fr/translation.json"
+    reportSub: "kapi · placeholders and plural keys preserved"
+    path: public/locales/fr/translation.json
+    width: 1120
+    height: 720
+  - id: checks
+    caption: "kapi check over the French catalog"
+    source: command
+    command: kapi check public/locales/en/translation.json --target public/locales/fr/translation.json --target-lang fr --json
+    report: json
+    reportTitle: "kapi check --json"
+    reportSub: "every placeholder and plural key, read against the English"
+    width: 1120
+    height: 760
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ṃọṣṭ ạp̣p̣ṣ ạḷṛẹạḍỵ ọẉṇ ạ çạṭạḷọg̣ f̣ọḷḍẹṛ. Ṭḥẹ ẉọṛḳ ịṣ f̣ịḷḷịṇg̣ ịṭ ẉịṭḥọụṭ ḅṛẹạḳịṇg̣ ạ p̣ḷạçẹḥọḷḍẹṛ ọṛ ạ p̣ḷụṛạḷ, ạṇḍ ṭḥạṭ ịṣ ṭḥẹ p̣ạṛṭ ạ çḥẹçḳẹṛ çạṇ ạṇṣẉẹṛ f̣ọṛ ỵọụ.
+  - id: preflight
+    kind: terminal
+    caption: Ṭḥẹ p̣ṛẹ-f̣ḷịg̣ḥṭ ạṇṣẉẹṛṣ ẉḥẹṭḥẹṛ ṭḥẹ Ẹṇg̣ḷịṣḥ ịṣ ṛẹạḍỵ.
+    highlight: pseudo
+    text: >-
+      Çḷạụḍẹ ṛụṇṣ ạ p̣ṣẹụḍọ-ṭṛạṇṣḷạṭịọṇ f̣ịṛṣṭ. Ịṭ ẹx̣p̣ạṇḍṣ ẹṿẹṛỵ Ẹṇg̣ḷịṣḥ ṣṭṛịṇg̣ ạṇḍ ṛẹọṛḍẹṛṣ ṇọṭḥịṇg̣ ẹḷṣẹ, ṣọ ạ p̣ḷạçẹḥọḷḍẹṛ ṣp̣ẹḷḷẹḍ ẉṛọṇg̣ḷỵ ịṇ ṭḥẹ çạṭạḷọg̣ ọṛ ạ p̣ḷụṛạḷ ḳẹỵ ṭḥẹ f̣ṛạṃẹẉọṛḳ ẉịḷḷ ṇọṭ ạççẹp̣ṭ ṣḥọẉṣ ụp̣ ḥẹṛẹ, ḅẹf̣ọṛẹ ạ p̣ṛọṿịḍẹṛ ịṣ p̣ạịḍ f̣ọṛ ạṇỵṭḥịṇg̣.
+  - id: translate
+    kind: terminal
+    caption: "F̣ṛẹṇçḥ ạṇḍ Ģẹṛṃạṇ, f̣ṛọṃ ṭḥẹ f̣ọṛṃạṭ kapi ṛẹạḍ."
+    text: >-
+      Ṭḥẹṇ ṭḥẹ ṭṛạṇṣḷạṭịọṇ ṛụṇṣ f̣ọṛ ḅọṭḥ ḷạṇg̣ụạg̣ẹṣ. kapi ṛẹạḍṣ ṭḥẹ f̣ịḷẹ ạṣ ạṇ ị18ṇẹx̣ṭ çạṭạḷọg̣ ṛạṭḥẹṛ ṭḥạṇ ạṣ J̣ṢỌṆ, ṣọ ṭḥẹ ịṇṭẹṛp̣ọḷạṭịọṇ p̣ḷạçẹḥọḷḍẹṛṣ ạṇḍ ṭḥẹ p̣ḷụṛạḷ ṣụf̣f̣ịx̣ẹṣ ạṛẹ ṣṭṛụçṭụṛẹ ịṭ çạṛṛịẹṣ ṛạṭḥẹṛ ṭḥạṇ ṭẹx̣ṭ ịṭ çạṇ ṛẹẉṛịṭẹ.
+  - id: fr
+    kind: artifact
+    artifact: fr
+    caption: Ṭḥẹ ḳẹỵṣ ạṛẹ ṭḥẹ Ẹṇg̣ḷịṣḥ ṭẹx̣ṭ. Ṇọṭḥịṇg̣ ịṇ ṭḥẹ çọḍẹ ṃọṿẹṣ.
+    text: >-
+      Ḥẹṛẹ ịṣ ṭḥẹ F̣ṛẹṇçḥ. Ṭḥẹ ṇạṃẹ ạṇḍ çọụṇṭ p̣ḷạçẹḥọḷḍẹṛṣ ṣịṭ ẉḥẹṛẹ ṭḥẹ çọḍẹ ẹx̣p̣ẹçṭṣ ṭḥẹṃ, ṭḥẹ p̣ḷụṛạḷ ḳẹỵṣ ạṛẹ çọṃp̣ḷẹṭẹ, ạṇḍ ṭḥẹ ḳẹỵ ọf̣ ẹṿẹṛỵ ẹṇṭṛỵ ịṣ ṣṭịḷḷ ṭḥẹ Ẹṇg̣ḷịṣḥ ṣẹṇṭẹṇçẹ.
+  - id: checks
+    kind: artifact
+    artifact: checks
+    caption: "P̣ḷạçẹḥọḷḍẹṛṣ ạṇḍ p̣ḷụṛạḷṣ, ṿẹṛịf̣ịẹḍ ạg̣ạịṇṣṭ ṭḥẹ ṣọụṛçẹ."
+    text: >-
+      Ạṇḍ ṭḥịṣ ịṣ ṭḥẹ çḥẹçḳ ṭḥạṭ ṣạỵṣ ṣọ, ṛụṇ ọṿẹṛ ṭḥẹ p̣ạịṛ. Ịṭ ṛẹạḍṣ ṭḥẹ F̣ṛẹṇçḥ ạg̣ạịṇṣṭ ṭḥẹ Ẹṇg̣ḷịṣḥ ạṇḍ ṛẹp̣ọṛṭṣ ọṇ ẹṿẹṛỵ p̣ḷạçẹḥọḷḍẹṛ ạṇḍ ẹṿẹṛỵ p̣ḷụṛạḷ f̣ọṛṃ, ẉḥịçḥ ịṣ ṭḥẹ ạṇṣẉẹṛ ỵọụ ẉạṇṭ ḅẹf̣ọṛẹ ạ ṛẹḷẹạṣẹ ṛạṭḥẹṛ ṭḥạṇ ạf̣ṭẹṛ ọṇẹ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ṛụṇ ṭḥẹ ṣạṃẹ çọṃṃạṇḍ ạg̣ạịṇṣṭ ṭḥẹ çạṭạḷọg̣ ỵọụṛ ạp̣p̣ ạḷṛẹạḍỵ ṣḥịp̣ṣ, ạṇḍ ạḍḍ ṭḥẹ ṇẹx̣ṭ ḷạṇg̣ụạg̣ẹ ṭḥẹ ṣạṃẹ ẉạỵ.

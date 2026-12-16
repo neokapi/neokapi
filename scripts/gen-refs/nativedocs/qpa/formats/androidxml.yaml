@@ -1,0 +1,51 @@
+# Native reference doc for the built-in `androidxml` format.
+# Schema source: core/formats/androidxml/config.go (Config) + schema.go.
+# Supersedes treating Android strings.xml as generic XML.
+description: Ẹx̣ṭṛạçṭ ạṇḍ ụp̣ḍạṭẹ ṭṛạṇṣḷạṭạḅḷẹ ṣṭṛịṇg̣ṣ ịṇ Ạṇḍṛọịḍ ṣṭṛịṇg̣ ṛẹṣọụṛçẹ f̣ịḷẹṣ (ṛẹṣ/ṿạḷụẹṣ/ṣṭṛịṇg̣ṣ.x̣ṃḷ).
+overview: |
+  The **Android String Resources** format reads `res/values/strings.xml`
+  files as Android string resources, rather than as generic XML. It
+  extracts `<string>`, `<string-array>` items, and `<plurals>` items
+  (by CLDR `quantity`) as translatable blocks.
+
+  Android's resource semantics are honored: entries marked
+  `translatable="false"` and bare resource references (`@string/foo`,
+  `?attr/bar`) are skipped;
+  positional/printf arguments (`%1$s`, `%d`, `%%`), `<xliff:g>` do-not-translate
+  spans, inline styling tags, and `<![CDATA[…]]>` sections are protected as
+  inline codes; and a comment immediately preceding an entry becomes a
+  translator note. Detection is content-based (a `<resources>` root with at
+  least one string/array/plurals element) so generic XML still routes to the
+  XML format. Output is a byte-faithful splice of the original: only changed
+  values are rewritten, preserving prolog, comments, whitespace, attribute
+  order, entities, and Android backslash escapes.
+parameters:
+  extract_comments:
+    description: Ạṭṭạçḥ ạ p̣ṛẹçẹḍịṇg̣ X̣ṂḶ çọṃṃẹṇṭ ạṣ ạ ṭṛạṇṣḷạṭọṛ ṇọṭẹ.
+    help: |
+      When enabled (the default), an XML `<!-- comment -->` immediately
+      preceding an entry is attached to the block as a translator note.
+    values: "`ṭṛụẹ` / `f̣ạḷṣẹ` (ḍẹf̣ạụḷṭ `ṭṛụẹ`)"
+  skip_non_translatable:
+    description: Ṣḳịp̣ ẹṇṭṛịẹṣ ṃạṛḳẹḍ ṭṛạṇṣḷạṭạḅḷẹ="f̣ạḷṣẹ".
+    help: |-
+      Ẉḥẹṇ ẹṇạḅḷẹḍ (ṭḥẹ ḍẹf̣ạụḷṭ), `<string>`/`<string-array>`/`<plurals>`
+      ẹṇṭṛịẹṣ çạṛṛỵịṇg̣ `ṭṛạṇṣḷạṭạḅḷẹ="f̣ạḷṣẹ"` ạṛẹ p̣ạṣṣẹḍ ṭḥṛọụg̣ḥ ụṇṭọụçḥẹḍ
+      ạṇḍ ṇọṭ ẹx̣ṭṛạçṭẹḍ.
+    values: "`ṭṛụẹ` / `f̣ạḷṣẹ` (ḍẹf̣ạụḷṭ `ṭṛụẹ`)"
+  skip_resource_references:
+    description: Ṣḳịp̣ ṿạḷụẹṣ ṭḥạṭ ạṛẹ ḅạṛẹ ṛẹṣọụṛçẹ ṛẹf̣ẹṛẹṇçẹṣ.
+    help: |-
+      Ẉḥẹṇ ẹṇạḅḷẹḍ (ṭḥẹ ḍẹf̣ạụḷṭ), ṿạḷụẹṣ ṭḥạṭ ạṛẹ ạ ṣịṇg̣ḷẹ ṛẹṣọụṛçẹ ṛẹf̣ẹṛẹṇçẹ
+      (`@ṣṭṛịṇg̣/f̣ọọ`, `?ạṭṭṛ/ḅạṛ`) ạṛẹ ṇọṭ ẹx̣ṭṛạçṭẹḍ.
+    values: "`ṭṛụẹ` / `f̣ạḷṣẹ` (ḍẹf̣ạụḷṭ `ṭṛụẹ`)"
+processingNotes:
+  - "`<string>`, `<string-array>` ịṭẹṃṣ, ạṇḍ `<plurals>` ịṭẹṃṣ ḅẹçọṃẹ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ; p̣ḷụṛạḷ ịṭẹṃṣ ạṛẹ ḳẹỵẹḍ ḅỵ ÇḶḌṚ q̣ụạṇṭịṭỵ."
+  - "P̣ọṣịṭịọṇạḷ/p̣ṛịṇṭf̣ ạṛg̣ṣ, `<xliff:g>`, ịṇḷịṇẹ ṣṭỵḷịṇg̣, ạṇḍ ÇḌẠṬẠ ạṛẹ p̣ṛọṭẹçṭẹḍ ạṣ ịṇḷịṇẹ çọḍẹṣ; Ạṇḍṛọịḍ ḅạçḳṣḷạṣḥ ẹṣçạp̣ẹṣ ṛọụṇḍ-ṭṛịp̣ ṿẹṛḅạṭịṃ."
+  - Ḍẹṭẹçṭịọṇ ịṣ Ṣṇịf̣f̣-ḅạṣẹḍ ṣọ p̣ḷạịṇ X̣ṂḶ ḍọçụṃẹṇṭṣ ạṛẹ ṇọṭ çḷạịṃẹḍ.
+  - "ṣṭṛịṇg̣ṣ.x̣ṃḷ ḥạṣ ṇọ ṣṭạṇḍạṛḍ ḷẹṇg̣ṭḥ ḷịṃịṭ, ṣọ kapi ṛẹạḍṣ ṇọṇẹ. Ṣẹṭ `çọṇṣṭṛạịṇṭṣ.ṃạx̣_çḥạṛṣ` ọṇ ṭḥẹ çọṇṭẹṇṭ ịṭẹṃ f̣ọṛ ạ ḥạṛḍ ḷịṃịṭ."
+examples:
+  - title: Ḳẹẹp̣ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ ẹṇṭṛịẹṣ ịṇ ṣçọp̣ẹ
+    description: Ẹx̣ṭṛạçṭ ẹṿẹṇ ẹṇṭṛịẹṣ ṃạṛḳẹḍ ṭṛạṇṣḷạṭạḅḷẹ="f̣ạḷṣẹ".
+    config: |
+      skip_non_translatable: false

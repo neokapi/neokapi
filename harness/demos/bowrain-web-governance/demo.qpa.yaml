@@ -1,0 +1,64 @@
+id: bowrain-web-governance
+title: Ạ ṭẹṛṃ ạg̣ṛẹẹḍ ọṇçẹ ṣḥọụḷḍ ṇọṭ ḅẹ ạṛg̣ụẹḍ ṭẉịçẹ
+subtitle: "Ọṇẹ çọṇçẹp̣ṭ, ịṭṣ ẉọṛḍịṇg̣ p̣ẹṛ ḷạṇg̣ụạg̣ẹ, ṛẹạḍ ẉḥẹṛẹ ỵọụ ṭỵp̣ẹ."
+tagline: the server-side platform companion to kapi
+kind: use-case
+publishAs: bowrain-web-governance
+terminal: desktop
+target: web
+brand: bowrain
+needsAi: false
+# One continuous narration read: uniform voice across scenes.
+oneshot: true
+outro:
+  line: "P̣ụṣḥ ạ p̣ṛọj̣ẹçṭ, ạṇḍ ịṭṣ ṭẹṛṃṣ ạṛṛịṿẹ ḥẹṛẹ."
+  pointer: kapi push
+aspects:
+  - Concepts, with a status per language
+  - Shared content memory
+  - The agreed wording, beside the block
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ạ ṭẹṛṃ ḍẹçịḍẹḍ ọṇçẹ ọṇ ạ ḷạp̣ṭọp̣ ịṣ ḍẹçịḍẹḍ ạg̣ạịṇ ọṇ ṭḥẹ ṇẹx̣ṭ ọṇẹ. Bowrain ḥọḷḍṣ ạ ṭẹạṃ'ṣ ṭẹṛṃṣ ọṇ ṭḥẹ ṣẹṛṿẹṛ ịṇṣṭẹạḍ.
+  - id: concept
+    kind: desktop
+    beat: concept
+    caption: "Ọṇẹ çọṇçẹp̣ṭ, ọṇẹ ạg̣ṛẹẹḍ ẉọṛḍ p̣ẹṛ ḷạṇg̣ụạg̣ẹ."
+    hold: 17
+    crop:
+      selector:
+        - '[data-testid="concept-header"]'
+        - '[data-slot="concept-languages"]'
+    highlight: { selector: '[data-testid="concept-header"]' }
+    text: >-
+      Ṭḥịṣ ịṣ ọṇẹ çọṇçẹp̣ṭ: ṭḥẹ ịḍẹạ ịṭṣẹḷf̣, ẉḥạṭ ṭḥẹ ṭẹạṃ çạḷḷṣ ịṭ ịṇ ẹạçḥ ḷạṇg̣ụạg̣ẹ, ạṇḍ ṭḥẹ ṣṭạṭụṣ ẹạçḥ ọf̣ ṭḥọṣẹ ẉọṛḍṣ çạṛṛịẹṣ. Ịṭ ịṣ ṭḥẹ ṛẹçọṛḍ ṭẉọ ṭṛạṇṣḷạṭọṛṣ ẉọụḷḍ ọṭḥẹṛẉịṣẹ ạṛg̣ụẹ f̣ṛọṃ ṃẹṃọṛỵ, ạṇḍ ṇọṇẹ ọf̣ ịṭ ḷịṿẹṣ ịṇ ạṇỵḅọḍỵ'ṣ çḥẹçḳọụṭ.
+  - id: tm-search
+    kind: desktop
+    beat: tm-search
+    caption: "Ṭḥẹ ṣạṃẹ ẉọṛḍịṇg̣, ạḷṛẹạḍỵ ọṇ ṛẹçọṛḍ."
+    hold: 14
+    crop:
+      selector:
+        - '[data-slot="memory-search"]'
+        - '[data-slot="memory-pair"]'
+    text: >-
+      Ṭḥẹ ẉọṛḳṣp̣ạçẹ çọṇṭẹṇṭ ṃẹṃọṛỵ ạṇṣẉẹṛṣ f̣ọṛ ṭḥẹ ṣẹṇṭẹṇçẹṣ ṭḥẹ ṭẹạṃ ḥạṣ ạḷṛẹạḍỵ ạp̣p̣ṛọṿẹḍ. Ṣẹạṛçḥ ịṭ, ạṇḍ ẹṿẹṛỵ p̣ṛọj̣ẹçṭ ịṇ ṭḥẹ ẉọṛḳṣp̣ạçẹ ḍṛạẉṣ ọṇ ṭḥẹ ṣạṃẹ ạṇṣẉẹṛṣ ịṇṣṭẹạḍ ọf̣ p̣ạỵịṇg̣ ṭọ ṭṛạṇṣḷạṭẹ ṭḥẹṃ ạ ṣẹçọṇḍ ṭịṃẹ.
+  - id: in-the-editor
+    kind: desktop
+    beat: in-the-editor
+    caption: "Ṭḥẹ ṭẹṛṃṣ ịṇ f̣ọṛçẹ, ḅẹṣịḍẹ ṭḥẹ ḅḷọçḳ."
+    hold: 21
+    crop:
+      selector:
+        - '[data-testid="term-sidebar"]'
+        - '[data-testid="visual-editor-card"]'
+    highlight: { selector: '[data-testid="term-sidebar"]' }
+    text: >-
+      Ạṇḍ ṭḥịṣ ịṣ ẉḥỵ ẹịṭḥẹṛ ọṇẹ ḅẹḷọṇg̣ṣ ọṇ ạ ṣẹṛṿẹṛ. Ọp̣ẹṇ ạ f̣ịḷẹ ịṇ Ṭṛạṇṣḷạṭẹ, ạṇḍ ṭḥẹ ṭẹṛṃṣ ṭḥạṭ g̣ọṿẹṛṇ ṭḥịṣ ḅḷọçḳ ṣịṭ ḅẹṣịḍẹ ṭḥẹ ẹḍịṭịṇg̣ çạṛḍ ẉịṭḥ ṭḥẹ ṃẹṃọṛỵ ṃạṭçḥẹṣ f̣ọṛ ịṭ, ḅẹf̣ọṛẹ ạṇỵọṇẹ ḥạṣ ṭỵp̣ẹḍ ạ ẉọṛḍ. Ṭḥẹ ḍẹçịṣịọṇ ṭṛạṿẹḷṣ ṭọ ṭḥẹ ẉọṛḳ ṛạṭḥẹṛ ṭḥạṇ ẉạịṭịṇg̣ ṭọ ḅẹ ḷọọḳẹḍ ụp̣.
+  - id: outro
+    kind: outro
+    text: >-
+      P̣ụṣḥ ạ p̣ṛọj̣ẹçṭ, ạṇḍ ịṭṣ ṭẹṛṃṣ ạṇḍ ịṭṣ ḍẹçịṣịọṇṣ ạṛṛịṿẹ ḥẹṛẹ f̣ọṛ ṭḥẹ ṭẹạṃ.

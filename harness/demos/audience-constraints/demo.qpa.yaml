@@ -1,0 +1,86 @@
+id: audience-constraints
+title: "Çḥạṇg̣ẹ ṭḥẹ ẹx̣p̣ḷạṇạṭịọṇ, ḳẹẹp̣ ṭḥẹ ṣḥạṛẹḍ ṛụḷẹ"
+subtitle: "F̣ọụṛ ṛẹạḍịṇg̣ ṣịṭụạṭịọṇṣ, ọṇẹ ṣḥạṛẹḍ ẉọṛḍịṇg̣ ṛụḷẹ, ạṇḍ ẹx̣p̣ḷịçịṭ ḷịṃịṭṣ ọṇ ẉḥạṭ ẉạṣ çḥẹçḳẹḍ."
+kind: use-case
+publishAs: audience-constraints
+terminal: shell
+brand: kapi
+cwd: ~/harbor-help
+needsAi: false
+fixturesFrom: samples/audience-context
+project: true
+captureTimeoutSec: 180
+# A scripted plain-shell demo: every command is deterministic and offline, so
+# it runs for real and its output is recorded exactly. Edits to the pages are
+# made with ksed, which changes the text inside the JSON and keeps its shape.
+aspects:
+  - Shared constraints across audience treatments
+  - Provenance in the finding
+  - Factual guidance remains unverified
+outro:
+  line: Ịṇṣp̣ẹçṭ ṭḥẹ ạp̣p̣ḷịçạḅḷẹ g̣ụịḍạṇçẹ ạṇḍ ṭḥẹ çḥẹçḳṣ ṭḥạṭ ạçṭụạḷḷỵ ṛạṇ.
+  pointer: kapi context <path>
+setup:
+  # The sample ships its context as files, and a fresh sandbox has a store that
+  # has never held them.
+  - kapi store import ./context --yes
+script:
+  - comment: The same service is explained for four reading situations. The child page first.
+  - command: kapi context site/locales/en/child.json
+  - comment: The adult page sits at another point, in another register, under the same shared constraints.
+  - command: kapi context site/locales/en/adult.json | head -9
+  - comment: The prepared pages pass the configured checks.
+  - command: kapi check site/locales/en/*.json
+  - comment: Put the same unsupported assurance into every page.
+  - command: ksed -i 's/is not recorded/is risk-free/' site/locales/en/*.json
+  # The gate must fail here: four pages, one shared rule, four findings.
+  - command: kapi check site/locales/en/*.json
+    expectExit: 3
+  - comment: Each finding carries the shared rule's identifier, version and source.
+  # The gate failure itself was on screen one step earlier, so stderr is
+  # dropped and the four provenance lines stand alone.
+  - command: >-
+      kapi check site/locales/en/*.json --json --jq '.findings[]|"\(.location.file)  \(.metadata.constraint_id) v\(.metadata.constraint_version)  \(.metadata.constraint_source)"' 2>/dev/null
+    expectExit: 3
+  - comment: Restore the prepared wording, and the same check passes.
+  - command: ksed -i 's/is risk-free/is not recorded/' site/locales/en/*.json
+  - command: kapi check site/locales/en/*.json
+  - comment: A different sentence contradicts the service facts without using the prohibited wording.
+  - command: ksed -i 's/cannot see inside your device/can open all your files/' site/locales/en/child.json
+  - command: kapi check site/locales/en/child.json
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ṭḥẹ ẹx̣p̣ḷạṇạṭịọṇ çḥạṇg̣ẹṣ ẉịṭḥ ṭḥẹ ṛẹạḍẹṛ. Ṭḥẹ ṣḥạṛẹḍ ṛụḷẹ ṛẹṃạịṇṣ. Ṭḥịṣ ẹx̣ạṃp̣ḷẹ ụṣẹṣ f̣ọụṛ ṛẹạḍịṇg̣ ṣịṭụạṭịọṇṣ ạṇḍ ọṇẹ ṣḥạṛẹḍ ẉọṛḍịṇg̣ ṛụḷẹ. Ịṭṣ f̣ạçṭụạḷ g̣ụịḍạṇçẹ ṛẹṃạịṇṣ ạ ṣẹp̣ạṛạṭẹ ṛẹṿịẹẉ ṛẹṣp̣ọṇṣịḅịḷịṭỵ.
+  - id: context
+    kind: terminal
+    through: 6
+    caption: "Ḍịf̣f̣ẹṛẹṇṭ ạụḍịẹṇçẹ g̣ụịḍạṇçẹ, ṭḥẹ ṣạṃẹ ṣḥạṛẹḍ çọṇṣṭṛạịṇṭṣ."
+    text: >-
+      Ạṣḳ f̣ọṛ ṭḥẹ g̣ụịḍạṇçẹ ọṇ ṭḥẹ çḥịḷḍ p̣ạg̣ẹ ạṇḍ ọṇ ṭḥẹ ạḍụḷṭ p̣ạg̣ẹ. Ṭḥẹ ṛẹg̣ịṣṭẹṛ ḍịf̣f̣ẹṛṣ, ạṇḍ ṭḥẹ ṣạṃẹ ṭẉọ ṣḥạṛẹḍ çọṇṣṭṛạịṇṭṣ ạp̣p̣ḷỵ ṭọ ḅọṭḥ, ẹạçḥ ẉịṭḥ ạṇ ịḍẹṇṭịf̣ịẹṛ, ạ ṿẹṛṣịọṇ ạṇḍ ạ ṣọụṛçẹ. Ọṇẹ p̣ṛọḥịḅịṭṣ ụṇṣụp̣p̣ọṛṭẹḍ ạṣṣụṛạṇçẹṣ; ṭḥẹ ọṭḥẹṛ ṣṭạṭẹṣ ṣẹṛṿịçẹ f̣ạçṭṣ. Ṭḥẹ p̣ṛẹp̣ạṛẹḍ p̣ạg̣ẹṣ p̣ạṣṣ ṭḥẹ çọṇf̣ịg̣ụṛẹḍ çḥẹçḳṣ.
+  - id: violation
+    kind: terminal
+    through: 11
+    highlight: { text: [FAILS, risk-free] }
+    caption: Ṭḥẹ p̣ṛọḥịḅịṭẹḍ p̣ḥṛạṣẹ f̣ạịḷṣ ịṇ ạḷḷ f̣ọụṛ ạụḍịẹṇçẹṣ.
+    text: >-
+      P̣ụṭ ṭḥẹ ṣạṃẹ p̣ṛọḥịḅịṭẹḍ p̣ḥṛạṣẹ ịṇṭọ ạḷḷ f̣ọụṛ p̣ạg̣ẹṣ. Ṭḥẹ çḥẹçḳ ẹx̣ịṭṣ ṭḥṛẹẹ ẉịṭḥ f̣ọụṛ f̣ạịḷịṇg̣ f̣ịṇḍịṇg̣ṣ, ọṇẹ p̣ẹṛ p̣ạg̣ẹ, ạṇḍ ẹạçḥ ṇạṃẹṣ ṭḥẹ ṣạṃẹ ṣḥạṛẹḍ ṛụḷẹ ẉịṭḥ ịṭṣ ṿẹṛṣịọṇ ạṇḍ ṣọụṛçẹ. Ạụḍịẹṇçẹ ṣṭỵḷẹ ọṿẹṛṛịḍẹṣ ḷẹạṿẹ ṭḥạṭ çọṇṣṭṛạịṇṭ ịṇ f̣ọṛçẹ.
+  - id: repair
+    kind: terminal
+    through: 14
+    highlight: { text: [voice.guidance] }
+    caption: P̣ṛẹp̣ạṛẹḍ ẉọṛḍịṇg̣ ṛẹṣṭọṛẹḍ; çọṇf̣ịg̣ụṛẹḍ çḥẹçḳṣ p̣ạṣṣ.
+    text: >-
+      Ṛẹṣṭọṛẹ ṭḥẹ p̣ṛẹp̣ạṛẹḍ ẉọṛḍịṇg̣ ạṇḍ ṭḥẹ ṣạṃẹ çḥẹçḳ p̣ạṣṣẹṣ. Ịṭṣ çọṿẹṛạg̣ẹ ḷịṇẹ ṇạṃẹṣ ṭḥẹ ạṇạḷỵṣịṣ ṭḥạṭ ẉạṣ ṛẹq̣ụẹṣṭẹḍ ạṇḍ ḍịḍ ṇọṭ ṛụṇ: ṭḥẹ ṣẹṛṿịçẹ f̣ạçṭṣ g̣ụịḍạṇçẹ, ẉḥịçḥ ḍẹṭẹṛṃịṇịṣṭịç ṛụḷẹṣ ḍọ ṇọṭ ạṣṣẹṣṣ.
+  - id: boundary
+    kind: terminal
+    through: 17
+    highlight: { text: [PASS, voice.guidance] }
+    caption: Ạ ḍẹṭẹṛṃịṇịṣṭịç p̣ạṣṣ ḍọẹṣ ṇọṭ ṿẹṛịf̣ỵ ṭḥẹ ṣẹṛṿịçẹ f̣ạçṭṣ.
+    text: >-
+      Ṇọẉ çḥạṇg̣ẹ ọṇẹ ṣẹṇṭẹṇçẹ ṣọ ṭḥạṭ ịṭ çọṇṭṛạḍịçṭṣ ṭḥẹ ṣẹṛṿịçẹ f̣ạçṭṣ ẉịṭḥọụṭ ṭḥẹ p̣ṛọḥịḅịṭẹḍ p̣ḥṛạṣẹ. Ṭḥẹ çḥẹçḳ p̣ạṣṣẹṣ, ạṇḍ ṭḥẹ çọṿẹṛạg̣ẹ ḷịṇẹ ạg̣ạịṇ ṣạỵṣ ṭḥẹ g̣ụịḍạṇçẹ ẉạṣ ṇọṭ ạṣṣẹṣṣẹḍ. Ṭḥẹ p̣ạṣṣ ẹṣṭạḅḷịṣḥẹṣ ṇọṭḥịṇg̣ ạḅọụṭ f̣ạçṭụạḷ ạççụṛạçỵ. Ṭḥẹ ṣẹṇṭẹṇçẹ ṣṭịḷḷ ṇẹẹḍṣ ạ p̣ẹṛṣọṇ, ọṛ ạ ṣẹṃạṇṭịç ṛẹṿịẹẉ ṭḥạṭ ịṣ ẹṿạḷụạṭẹḍ ṣẹp̣ạṛạṭẹḷỵ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ụṣẹ ṭḥẹ g̣ụịḍạṇçẹ ṭḥạṭ ạp̣p̣ḷịẹṣ, ṭḥẹṇ ịṇṣp̣ẹçṭ ẉḥịçḥ çḥẹçḳṣ çọṃp̣ḷẹṭẹḍ. Ḳẹẹp̣ ṭḥẹ ụṇṿẹṛịf̣ịẹḍ p̣ạṛṭṣ ṿịṣịḅḷẹ ịṇ ṭḥẹ ṛẹṿịẹẉ.

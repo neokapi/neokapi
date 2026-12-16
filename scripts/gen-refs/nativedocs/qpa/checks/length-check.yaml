@@ -1,0 +1,82 @@
+# Native reference doc for the `length-check` source-side check.
+# Source: core/check/sourcechecks.go (NewSourceLengthTool, LengthLimits,
+# ConstraintFindings); flags in cli/check.go; constraints in core/constraint.
+# A check, not a registry tool: it is configured by the surface profiles in
+# the context store, the recipe's channels and content items, and CLI flags.
+# The rule ids are held to the ones core/check.SourceChecks reports.
+displayName: Ḷẹṇg̣ṭḥ Çḥẹçḳ
+description: "Ḥọḷḍ ẹạçḥ ḅḷọçḳ ṭọ ṭḥẹ ḥạṛḍ ḷịṃịṭṣ ọf̣ ṭḥẹ ṣḷọṭ ịṭ f̣ịḷḷṣ ạṇḍ ṭọ ṭḥẹ g̣ụịḍạṇçẹ ọf̣ ṭḥẹ ṣụṛf̣ạçẹ ịṭ ṛẹṇḍẹṛṣ ọṇ, ịṇ ṭḥẹ ṣọụṛçẹ ạṇḍ ịṇ ẹạçḥ ṭṛạṇṣḷạṭịọṇ."
+rules:
+  - id: length.max-chars-exceeded
+    severity: major
+    reports: The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding names the count and the limit, and for guidance the surface and the slot kind.
+    fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
+  - id: length.max-lines-exceeded
+    severity: major
+    reports: The block's text takes more lines than its slot allows or its surface's guidance gives. The finding names the count and the limit.
+    fix: Shorten the text or join its lines, or raise the limit when the slot has more room.
+  - id: length.max-words-exceeded
+    severity: major
+    reports: The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding names the limit and the count.
+    fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
+  - id: length.max-seconds-exceeded
+    severity: major
+    reports: The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding names the estimate and the limit.
+    fix: Shorten the text, or raise the guidance when the slot has more time.
+overview: |-
+  Ṭḥẹ **Ḷẹṇg̣ṭḥ Çḥẹçḳ** ḥọḷḍṣ ẹṿẹṛỵ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳ ṭọ ṭẉọ ḳịṇḍṣ ọf̣ ḷịṃịṭ.
+
+  Ạ **ḥạṛḍ ḷịṃịṭ** çọṃẹṣ f̣ṛọṃ ṭḥẹ ṣḷọṭ ịṭṣẹḷf̣, ạṇḍ ạ ṭẹx̣ṭ ọṿẹṛ ịṭ f̣ạịḷṣ:
+
+  - ạ ḷịṃịṭ ṭḥẹ f̣ọṛṃạṭ ṛẹçọṛḍṣ ọṇ ṭḥẹ ḅḷọçḳ, ṣụçḥ ạṣ ạṇ X̣ḶỊF̣F̣ 1.2 `ṃạx̣ẉịḍṭḥ`
+    çọụṇṭẹḍ ịṇ çḥạṛạçṭẹṛṣ ọṛ ạ ḍẹṣịg̣ṇ ṭọọḷ'ṣ ṃạx̣ịṃụṃ ḷẹṇg̣ṭḥ;
+  - f̣ọṛ ạ f̣ọṛṃạṭ ṭḥạṭ çạṇṇọṭ çạṛṛỵ ạ ḷịṃịṭ, ạṇ ẹx̣ạçṭ `ṃạx̣_çḥạṛṣ` ọṛ
+    `ṃạx̣_ḷịṇẹṣ` ọṇ ạ çọṇṭẹṇṭ ịṭẹṃ'ṣ `çọṇṣṭṛạịṇṭṣ:`;
+  - `--ṃạx̣-çḥạṛṣ` ạṇḍ `--ṃạx̣-ẉọṛḍṣ` ọṇ ṭḥẹ çọṃṃạṇḍ ḷịṇẹ.
+
+  Ẉḥẹṇ ṣẹṿẹṛạḷ ḥạṛḍ ḷịṃịṭṣ ạp̣p̣ḷỵ, ṭḥẹ ṣṭṛịçṭẹṣṭ ẉịṇṣ. `--ṃạx̣-çḥạṛṣ` ọṿẹṛṛịḍẹṣ
+  ṭḥẹ ṛẹṣụḷṭịṇg̣ çḥạṛạçṭẹṛ ḷịṃịṭ f̣ọṛ ẹṿẹṛỵ ḅḷọçḳ.
+
+  **Ģụịḍạṇçẹ** çọṃẹṣ f̣ṛọṃ ṭḥẹ ṣụṛf̣ạçẹ p̣ṛọf̣ịḷẹ ṭḥẹ f̣ịḷẹ'ṣ çḥạṇṇẹḷ ṇạṃẹṣ
+  (`ṣụṛf̣ạçẹ:`), ẉḥịçḥ ṭḥẹ p̣ṛọj̣ẹçṭ'ṣ çọṇṭẹx̣ṭ ṣṭọṛẹ ḥọḷḍṣ, f̣ọṛ ṭḥẹ ḅḷọçḳ'ṣ ṣḷọṭ
+  ḳịṇḍ. Ṭḥẹ ḳịṇḍ ịṣ ṭḥẹ ọṇẹ ṭḥẹ çọṇṭẹṇṭ ịṭẹṃ ṣẹḷẹçṭṣ (`ḳịṇḍ: ḅụṭṭọṇ`),
+  ẹḷṣẹ ṭḥẹ ọṇẹ ṭḥẹ f̣ọṛṃạṭ ṛẹçọṛḍṣ, ẹḷṣẹ ṭḥẹ ọṇẹ ṭḥẹ ḅḷọçḳ'ṣ ḳẹỵ ṇạṃẹṣ ạṃọṇg̣
+  ṭḥẹ ḳịṇḍṣ ṭḥẹ ṣụṛf̣ạçẹ ḍẹçḷạṛẹṣ. Ạ ṭẹx̣ṭ ọṿẹṛ ṭḥẹ g̣ụịḍạṇçẹ ṛẹp̣ọṛṭṣ ạṇḍ ḍọẹṣ
+  ṇọṭ f̣ạịḷ, ụṇḷẹṣṣ ṭḥẹ ṣụṛf̣ạçẹ ṃạṛḳṣ ṭḥạṭ ṣḷọṭ `f̣ạịḷṣ: ṭṛụẹ` ẉịṭḥọụṭ
+  `ạḍṿịṣọṛỵ: ṭṛụẹ`.
+
+  Ṭḥẹ ṣọụṛçẹ ịṣ ḥẹḷḍ ṭọ ṭḥẹ ḷịṃịṭṣ ạṣ ẉṛịṭṭẹṇ. Ẹạçḥ ṭṛạṇṣḷạṭịọṇ ịṣ ḥẹḷḍ ṭọ
+  ṭḥẹ ṣạṃẹ ḷịṃịṭṣ, ẉịṭḥ ẹṿẹṛỵ çḥạṛạçṭẹṛ ḷịṃịṭ, ḥạṛḍ ọṛ g̣ụịḍạṇçẹ, ṛạịṣẹḍ ḅỵ
+  ṭḥẹ ạḷḷọẉạṇçẹ ṭḥẹ çọṇṭẹx̣ṭ ṣṭọṛẹ ḥọḷḍṣ f̣ọṛ ịṭṣ ḷạṇg̣ụạg̣ẹ
+  (`kapi çọṇṭẹx̣ṭ ṣụṛf̣ạçẹ ạḷḷọẉạṇçẹ ṇḅ 15%`).
+
+  Çḥạṛạçṭẹṛṣ ạṛẹ çọụṇṭẹḍ ạṣ ṛụṇẹṣ, ṣọ ạ ḷịṃịṭ ṃẹạṇṣ ṭḥẹ ṣạṃẹ ṭḥịṇg̣ ẉḥạṭẹṿẹṛ
+  ṣçṛịp̣ṭ ṭḥẹ çọṇṭẹṇṭ ịṣ ịṇ. Ḷịṇẹṣ ạṛẹ çọụṇṭẹḍ ạṣ ḷịṇẹ ḅṛẹạḳṣ p̣ḷụṣ ọṇẹ. Ạ ẉọṛḍ ịṣ
+  çọụṇṭẹḍ ṭḥẹ ẉạỵ ṭḥẹ ṛẹṣṭ ọf̣ ṭḥẹ ẹṇg̣ịṇẹ çọụṇṭṣ ẉọṛḍṣ.
+
+  Ạ çọḍẹ çọṃṃẹṇṭ f̣ịḷḷṣ ṇọ ṣḷọṭ, ṣọ ịṭ ịṣ ḥẹḷḍ ṭọ `--ṃạx̣-çḥạṛṣ` ạṇḍ
+  `--ṃạx̣-ẉọṛḍṣ` ạḷọṇẹ.
+parameters:
+  --max-chars:
+    description: "Ṃạx̣ịṃụṃ çḥạṛạçṭẹṛṣ ạ ḅḷọçḳ ṃạỵ ḥọḷḍ, ọṿẹṛṛịḍịṇg̣ ṭḥẹ ḍẹçḷạṛẹḍ ḷịṃịṭ."
+    help: |-
+      Ṛẹp̣ọṛṭṣ ạ ḅḷọçḳ ẉḥọṣẹ ṭẹx̣ṭ ịṣ ḷọṇg̣ẹṛ ṭḥạṇ ṭḥịṣ ṃạṇỵ çḥạṛạçṭẹṛṣ. Ịṭ
+      ṛẹp̣ḷạçẹṣ ṭḥẹ ḷịṃịṭ ṭḥẹ ṛẹçịp̣ẹ ọṛ ṭḥẹ f̣ọṛṃạṭ ṣẹṭṣ, ạṇḍ ạ ṭṛạṇṣḷạṭịọṇ ṣṭịḷḷ
+      ṭạḳẹṣ ịṭṣ ḷạṇg̣ụạg̣ẹ'ṣ ạḷḷọẉạṇçẹ ọṿẹṛ ịṭ. Çọụṇṭẹḍ ịṇ ṛụṇẹṣ. Ḷẹf̣ṭ ọf̣f̣ ḅỵ
+      `0`, ẉḥịçḥ ịṣ ṭḥẹ ḍẹf̣ạụḷṭ.
+    values: "ịṇṭẹg̣ẹṛ ≥ 0 (ḍẹf̣ạụḷṭ `0`, ọf̣f̣)"
+  --max-words:
+    description: Ṃạx̣ịṃụṃ ẉọṛḍṣ ạ ṣọụṛçẹ ḅḷọçḳ ṃạỵ ḥọḷḍ.
+    help: |-
+      Ṛẹp̣ọṛṭṣ ạ ḅḷọçḳ ẉḥọṣẹ ṣọụṛçẹ ḥọḷḍṣ ṃọṛẹ ṭḥạṇ ṭḥịṣ ṃạṇỵ ẉọṛḍṣ. Ḷẹf̣ṭ ọf̣f̣ ḅỵ
+      `0`, ẉḥịçḥ ịṣ ṭḥẹ ḍẹf̣ạụḷṭ.
+    values: "ịṇṭẹg̣ẹṛ ≥ 0 (ḍẹf̣ạụḷṭ `0`, ọf̣f̣)"
+limitations:
+  - "Ạ f̣ọṛṃạṭ ḷịṃịṭ çọụṇṭẹḍ ịṇ p̣ịx̣ẹḷṣ, p̣ọịṇṭṣ ọṛ ḅỵṭẹṣ ịṣ ṇọṭ ṃẹạṣụṛẹḍ; ọṇḷỵ ạ çḥạṛạçṭẹṛ ḷịṃịṭ ịṣ ṛẹạḍ."
+  - Ạ ṣụṛf̣ạçẹ p̣ṛọf̣ịḷẹ'ṣ ṛẹṇḍẹṛịṇg̣ ṃẹạṣụṛẹ (ạ ẉịḍṭḥ ạṇḍ ạ f̣ọṇṭ) ịṣ ṛẹçọṛḍẹḍ ạṇḍ ṇọṭ ỵẹṭ ṃẹạṣụṛẹḍ; g̣ụịḍạṇçẹ ịṣ çọụṇṭẹḍ ịṇ çḥạṛạçṭẹṛṣ ạṇḍ ḷịṇẹṣ.
+  - Ṭḥẹ `--ṃạx̣-ẉọṛḍṣ` f̣ḷạg̣ ạp̣p̣ḷịẹṣ ṭọ ṭḥẹ ṣọụṛçẹ ọṇḷỵ.
+  - "Ạ p̣ḷạçẹḥọḷḍẹṛ çọụṇṭṣ f̣ọṛ ṇọṭḥịṇg̣, ṣọ ṭḥẹ ṛẹṇḍẹṛẹḍ ṭẹx̣ṭ çạṇ ṛụṇ ḷọṇg̣ẹṛ ṭḥạṇ ṭḥẹ çọụṇṭ."
+processingNotes:
+  - "Ṛụṇṣ ẉḥẹṇ ạ çọṇṭẹṇṭ ịṭẹṃ ṣẹṭṣ ạ ḥạṛḍ ḷịṃịṭ, ṭḥẹ p̣ọịṇṭ'ṣ ṣụṛf̣ạçẹ g̣ịṿẹṣ g̣ụịḍạṇçẹ, ạ ḅḷọçḳ çạṛṛịẹṣ ạ f̣ọṛṃạṭ ḷịṃịṭ, ọṛ ạ f̣ḷạg̣ ṣẹṭṣ ọṇẹ."
+  - Ṛụṇṣ ọṿẹṛ ṭṛạṇṣḷạṭạḅḷẹ ḅḷọçḳṣ; çọṇṭẹṇṭ ạ ṛẹạḍẹṛ ṣụṛf̣ạçẹṣ ạṣ ṣṭṛụçṭụṛẹ ọṛ çọḍẹ ịṣ ṇẹṿẹṛ ṃẹạṣụṛẹḍ.
+  - Ạ ṇẹg̣ạṭịṿẹ ḷịṃịṭ ịṣ ạṇ ẹṛṛọṛ ṛạṭḥẹṛ ṭḥạṇ ạ ṣịḷẹṇṭḷỵ ḍịṣạḅḷẹḍ çḥẹçḳ.

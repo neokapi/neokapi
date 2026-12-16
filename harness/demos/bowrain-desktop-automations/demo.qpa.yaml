@@ -1,0 +1,59 @@
+id: bowrain-desktop-automations
+title: Ṇọḅọḍỵ ḥạṣ ṭọ ṛẹṃẹṃḅẹṛ ṭọ ṭṛạṇṣḷạṭẹ ạṇỵṭḥịṇg̣
+subtitle: "Ạ ṛụḷẹ f̣ịṛẹṣ ọṇ p̣ụṣḥ, ạṇḍ ạ ṛụṇ çạṭçḥẹṣ ṭḥẹ p̣ṛọj̣ẹçṭ ụp̣."
+tagline: the server-side platform companion to kapi
+kind: use-case
+publishAs: bowrain-desktop-automations
+terminal: desktop
+target: bowrain-desktop
+brand: bowrain
+needsAi: false
+oneshot: true
+outro:
+  line: "Ṭḥẹ ṣạṃẹ p̣ạṣṣ, ṣṭạṛṭẹḍ f̣ṛọṃ ạ ṭẹṛṃịṇạḷ."
+  pointer: kapi up
+aspects:
+  - Standing rules per project
+  - A run started on camera
+  - Work waiting for review is in the review queue
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ṇọḅọḍỵ ḥạṣ ṭọ ṛẹṃẹṃḅẹṛ ṭọ ṭṛạṇṣḷạṭẹ ạṇỵṭḥịṇg̣. Ạ ṛụḷẹ ọṇ ṭḥẹ p̣ṛọj̣ẹçṭ ṛụṇṣ ṭḥẹ ḷọọp̣ ọṇ ṭḥẹ ṣẹṛṿẹṛ ẉḥẹṇẹṿẹṛ çọṇṭẹṇṭ ịṣ p̣ụṣḥẹḍ.
+  - id: rule
+    kind: desktop
+    beat: rule
+    caption: "Ẉḥạṭ f̣ịṛẹṣ, ạṇḍ ọṇ ẉḥạṭ."
+    hold: 15
+    text: >-
+      Ṭḥẹ ṛụḷẹṣ ạṛẹ ạ p̣ṛọj̣ẹçṭ'ṣ ṣṭạṇḍịṇg̣ ịṇṣṭṛụçṭịọṇṣ: ẉḥạṭ f̣ịṛẹṣ, ạṇḍ ọṇ ẉḥạṭ. P̣ụṣḥ çọṇṭẹṇṭ f̣ṛọṃ ạ ṛẹp̣ọṣịṭọṛỵ ọṛ ạ çọṇṇẹçṭọṛ, ạṇḍ ṭḥẹ ṣẹṛṿẹṛ ṛụṇṣ ṭḥẹ ḷọọp̣ ẉịṭḥọụṭ ạṇỵọṇẹ ọp̣ẹṇịṇg̣ ṭḥịṣ ṣçṛẹẹṇ ọṛ f̣ịḷịṇg̣ ạ ṛẹq̣ụẹṣṭ f̣ọṛ ịṭ.
+  - id: run-now
+    kind: desktop
+    beat: run-now
+    caption: "Ạ p̣ạṣṣ, ṣṭạṛṭẹḍ ḅỵ ḥạṇḍ."
+    hold: 15
+    crop: { selector: '[data-testid="runs-list"]' }
+    text: >-
+      Ṛụṇ ṇọẉ ṣṭạṛṭṣ ṭḥẹ ṇẹx̣ṭ p̣ạṣṣ ḅỵ ḥạṇḍ. Çḥọọṣẹ ṭḥẹ ṣçọp̣ẹ, ạṇḍ ạ ṛẹạḷ ṛụṇ ḅẹg̣ịṇṣ ọṇ ṭḥẹ ṣẹṛṿẹṛ, ẉịṭḥ ṭḥẹ ṭẹạṃ'ṣ ḳẹỵṣ ạṇḍ ṭḥẹ ṭẹạṃ'ṣ g̣ạṭẹṣ, ạṇḍ ạp̣p̣ẹạṛṣ ạṭ ṭḥẹ ṭọp̣ ọf̣ ṭḥẹ ṭạḅḷẹ ṣṭṛạịg̣ḥṭ ạẉạỵ.
+  - id: settled
+    kind: desktop
+    beat: settled
+    caption: "Ụp̣ ṭọ ḍạṭẹ, ọṛ ẉạịṭịṇg̣ f̣ọṛ ṛẹṿịẹẉ ẉịṭḥ ạ ṛẹạṣọṇ."
+    hold: 16
+    crop: { selector: '[data-testid="run-row"]' }
+    highlight: { selector: '[data-testid="run-row"]' }
+    text: >-
+      Ẹạçḥ ṛụṇ çạṭçḥẹṣ ṭḥẹ p̣ṛọj̣ẹçṭ ụp̣ ạṇḍ ṭḥẹṇ ṣẹṭṭḷẹṣ. Ṭḥẹ ṛọẉ ṣạỵṣ ẉḥạṭ ẹṿẹṛỵ ḷạṇg̣ụạg̣ẹ g̣ọṭ ọụṭ ọf̣ ṭḥẹ p̣ạṣṣ, ạṇḍ ạṇỵṭḥịṇg̣ ṭḥạṭ ṇẹẹḍṣ ạ p̣ẹṛṣọṇ ẉạịṭṣ f̣ọṛ ṛẹṿịẹẉ ṛạṭḥẹṛ ṭḥạṇ ṣḥịp̣p̣ịṇg̣.
+  - id: parked
+    kind: desktop
+    beat: parked
+    caption: Ẉọṛḳ ẉạịṭịṇg̣ f̣ọṛ ṛẹṿịẹẉ ịṣ ạḷṛẹạḍỵ ịṇ ṛẹṿịẹẉ.
+    hold: 14
+    text: >-
+      Ẉọṛḳ ẉạịṭịṇg̣ f̣ọṛ ṛẹṿịẹẉ ịṣ ạḷṛẹạḍỵ ịṇ ṭḥẹ ṛẹṿịẹẉ q̣ụẹụẹ, f̣ọṛ ṣọṃẹḅọḍỵ ẉḥọ ḥọḷḍṣ ṭḥẹ p̣ẹṛṃịṣṣịọṇ f̣ọṛ ṭḥạṭ ḷạṇg̣ụạg̣ẹ, ạṇḍ ṭḥẹ ṇẹx̣ṭ ṛụṇ p̣ịçḳṣ ụp̣ ẉḥẹṛẹ ṭḥịṣ ọṇẹ ṣṭọp̣p̣ẹḍ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ṭḥẹ ṣạṃẹ p̣ạṣṣ ṛụṇṣ f̣ṛọṃ ạ ṭẹṛṃịṇạḷ, ẉịṭḥ ọṇẹ çọṃṃạṇḍ.

@@ -1,0 +1,52 @@
+id: kapi-desktop-flows
+title: Ẹḍịṭ ạ f̣ḷọẉ
+subtitle: "Ạḍḍ ạ ṣṭẹp̣, çḥạṇg̣ẹ ṭḥẹ ọṛḍẹṛ, ạṇḍ ṃạḳẹ ịṭ ṭḥẹ p̣ṛọj̣ẹçṭ'ṣ ḍẹf̣ạụḷṭ."
+kind: use-case
+publishAs: kapi-desktop-flows
+terminal: desktop
+brand: desktop
+needsAi: false
+# One continuous narration read: uniform voice speed and tone across scenes.
+oneshot: true
+aspects:
+  - Steps
+  - Step order
+  - The default flow
+outro:
+  line: "Çḷịçḳ Ḅṛịṇg̣ ụp̣ ṭọ ḍạṭẹ, ạṇḍ ṭḥẹ ạp̣p̣ ṛụṇṣ ỵọụṛ f̣ḷọẉ."
+
+# Cue word the walk waits for: reorder (drag).
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ạ f̣ḷọẉ ịṣ ṭḥẹ ḷịṣṭ ọf̣ ṣṭẹp̣ṣ ṭḥạṭ ṛụṇ ẉḥẹṇ ỵọụ çḷịçḳ Ḅṛịṇg̣ ụp̣ ṭọ ḍạṭẹ. Ỵọụ'ḷḷ ạḍḍ ạ ṣṭẹp̣ ṭḥạṭ ṛẹụṣẹṣ ẹạṛḷịẹṛ ṭṛạṇṣḷạṭịọṇṣ.
+  - id: open-flow
+    kind: desktop
+    beat: open-flow
+    caption: "Ṭṛạṇṣḷạṭẹ, ṭḥẹṇ çḥẹçḳ."
+    text: >-
+      Ịṇ P̣ṛọj̣ẹçṭ Ṣẹṭṭịṇg̣ṣ, ọp̣ẹṇ ṭḥẹ F̣ḷọẉṣ ṭạḅ ạṇḍ çḷịçḳ ṭṛạṇṣḷạṭẹ-ạṇḍ-q̣ạ. Ịṭṣ ṭẉọ ṣṭẹp̣ṣ ạṛẹ Ṭṛạṇṣḷạṭẹ, ṭḥẹṇ Q̣ụạḷịṭỵ Çḥẹçḳ.
+  - id: add-step
+    kind: desktop
+    beat: add-step
+    caption: Ạḍḍ ṭḥẹ Ṛẹçỵçḷẹ ṣṭẹp̣.
+    text: >-
+      Çḷịçḳ Ạḍḍ ṣṭẹp̣ ạṇḍ ṣẹạṛçḥ f̣ọṛ ṛẹçỵçḷẹ. Ṛẹçỵçḷẹ ṛẹụṣẹṣ ṭṛạṇṣḷạṭịọṇṣ ỵọụ ạḷṛẹạḍỵ ḥạṿẹ, ṣọ ọṇḷỵ ṇẹẉ ṭẹx̣ṭ g̣ọẹṣ ṭọ ṭḥẹ p̣ṛọṿịḍẹṛ.
+  - id: reorder
+    kind: desktop
+    beat: reorder
+    caption: Ṛẹçỵçḷẹ ṛụṇṣ f̣ịṛṣṭ.
+    text: >-
+      Ṛẹçỵçḷẹ ṃụṣṭ ṛụṇ ḅẹf̣ọṛẹ Ṭṛạṇṣḷạṭẹ. Ḍṛạg̣ ịṭ ṭọ ṭḥẹ ṭọp̣.
+  - id: default
+    kind: desktop
+    beat: default
+    highlight: { selector: '[data-testid="flow-default-badge"]' }
+    caption: Ụṣẹ ṭḥịṣ f̣ḷọẉ ḅỵ ḍẹf̣ạụḷṭ.
+    text: >-
+      Ṭụṛṇ ọṇ Ḍẹf̣ạụḷṭ f̣ḷọẉ. Ḅṛịṇg̣ ụp̣ ṭọ ḍạṭẹ ṇọẉ ụṣẹṣ ṭḥịṣ f̣ḷọẉ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ạḍḍ ṭḥẹ ṣṭẹp̣ṣ ỵọụ ṇẹẹḍ. Ḅṛịṇg̣ ụp̣ ṭọ ḍạṭẹ ṛụṇṣ ṭḥẹṃ ịṇ ọṛḍẹṛ.

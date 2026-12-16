@@ -1,0 +1,89 @@
+id: kapi-bilingual-workflow
+title: Ṭḥẹ ḥạṇḍ-ọf̣f̣ ịṣ ạ ḅịḷịṇg̣ụạḷ f̣ịḷẹ
+subtitle: "kapi ẉṛịṭẹṣ ṭḥẹ X̣ḶỊF̣F̣ p̣ṛẹ-f̣ịḷḷẹḍ f̣ṛọṃ ṃẹṃọṛỵ, ạṇḍ ṭạḳẹṣ ṭḥẹ ṭṛạṇṣḷạṭẹḍ ọṇẹ ḅạçḳ."
+kind: use-case
+publishAs: bilingual-workflow
+# A scripted plain-shell demo (no Claude): extract/merge/memory are deterministic, so
+# the commands run for real and their output is recorded exactly. KAPI_NO_PROJECT
+# is set by the shell harness, so extract/merge take the recipe via `-p kapi.yaml`.
+terminal: shell
+brand: kapi
+cwd: ~/app
+needsAi: false
+captureTimeoutSec: 120
+aspects:
+  - XLIFF 2.x round-trip
+  - Content-memory pre-fill + absorb
+  - any CAT tool
+  - full provenance
+outro:
+  line: "Ẹx̣ṭṛạçṭ, ṣẹṇḍ ṭḥẹ f̣ọḷḍẹṛ, ṃẹṛg̣ẹ ṭḥẹ ṛẹṭụṛṇ."
+  pointer: kapi extract && kapi merge -i out/
+
+# Each comment names exactly what the command below it does. The XLIFF file name
+# is <source-rel-slug>.<src>-to-<tgt>.xliff (host/extract.go), so the pre-fill
+# beat can name the French file without a wildcard.
+script:
+  - comment: A React app's English strings, ready to send out for translation.
+  - command: cat src/locales/en/messages.json
+  - comment: "One-time: seed the project content memory from a corporate TMX."
+  - command: kapi memory import corporate.tmx -p kapi.yaml --all-pairs
+  - comment: kapi extract writes one bilingual XLIFF per target locale, pre-filled from memory.
+  - command: kapi extract -p kapi.yaml
+  - command: ls out/
+  - comment: Inside the file, every segment the memory already answers arrives with a target on it.
+  - command: head -20 out/src-locales-en-messages.en-US-to-fr-FR.xliff
+  - comment: A translator fills the rest in their CAT tool. Here, a stand-in that writes what a returned file carries.
+  - command: ./translator-returns.sh out/*.xliff
+  - comment: kapi merge applies the returned XLIFFs back onto the source.
+  - command: kapi merge -p kapi.yaml -i out/
+  - comment: kapi memory audit traces exactly what this merge wrote into the memory.
+  - command: kapi memory audit -p kapi.yaml --batch $(ls .kapi/work/cache/extractions | head -1) --limit 10
+  - comment: The catalog is now translated into French, ready to ship.
+  - command: cat src/locales/fr-FR/messages.json
+
+artifacts:
+  - id: fr
+    caption: "src/locales/fr-FR/messages.json, merged from the translator's return"
+    source: report
+    report: catalog
+    reportTitle: "src/locales/fr-FR/messages.json (Français)"
+    reportSub: "kapi · keys preserved, every value translated"
+    path: src/locales/fr-FR/messages.json
+    width: 1120
+    height: 720
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ẉḥẹṇ ạ p̣ẹṛṣọṇ ḍọẹṣ ṭḥẹ ṭṛạṇṣḷạṭịṇg̣, ṭḥẹ ḥạṇḍ-ọf̣f̣ ịṣ ạ ḅịḷịṇg̣ụạḷ f̣ịḷẹ. kapi ẉṛịṭẹṣ ṭḥẹ X̣ḶỊF̣F̣ p̣ṛẹ-f̣ịḷḷẹḍ f̣ṛọṃ çọṇṭẹṇṭ ṃẹṃọṛỵ, ṭạḳẹṣ ṭḥẹ ṭṛạṇṣḷạṭẹḍ f̣ịḷẹ ḅạçḳ, ạṇḍ ṛẹçọṛḍṣ ẉḥẹṛẹ ẹṿẹṛỵ ẹṇṭṛỵ çạṃẹ f̣ṛọṃ.
+  - id: extract
+    kind: terminal
+    through: 7
+    caption: "Ọṇẹ f̣ịḷẹ p̣ẹṛ ḷọçạḷẹ, ạṇḍ ṭḥẹ ḷẹṿẹṛạg̣ẹ çọụṇṭẹḍ ḅẹf̣ọṛẹ ịṭ ịṣ ṣẹṇṭ."
+    text: >-
+      Ṭḥẹ p̣ṛọj̣ẹçṭ'ṣ ṃẹṃọṛỵ ịṣ ṣẹẹḍẹḍ ọṇçẹ f̣ṛọṃ ạ çọṛp̣ọṛạṭẹ ẹx̣çḥạṇg̣ẹ f̣ịḷẹ. Ṭḥẹṇ ọṇẹ ẹx̣ṭṛạçṭ ẉṛịṭẹṣ ạ ḅịḷịṇg̣ụạḷ f̣ịḷẹ p̣ẹṛ ṭạṛg̣ẹṭ ḷọçạḷẹ, ạṇḍ ịṭ ṛẹp̣ọṛṭṣ ẉḥạṭ ịṭ f̣ọụṇḍ: ṭḥẹ ẹx̣ạçṭ ṃạṭçḥẹṣ, ṭḥẹ f̣ụẓẓỵ ọṇẹṣ, ạṇḍ ṭḥẹ ṣẹg̣ṃẹṇṭṣ ṇọḅọḍỵ ḥạṣ ṣẹẹṇ ḅẹf̣ọṛẹ.
+  - id: prefilled
+    kind: terminal
+    through: 9
+    highlight: { text: ["<target"] }
+    caption: Ṭḥẹ ṃẹṃọṛỵ'ṣ ạṇṣẉẹṛṣ ạṛẹ ạḷṛẹạḍỵ ịṇ ṭḥẹ f̣ịḷẹ.
+    text: >-
+      Ọp̣ẹṇ ṭḥẹ F̣ṛẹṇçḥ f̣ịḷẹ ạṇḍ ṭḥẹ p̣ṛẹ-f̣ịḷḷ ịṣ ṿịṣịḅḷẹ. Ạ ṣẹg̣ṃẹṇṭ ṭḥẹ ṃẹṃọṛỵ ạṇṣẉẹṛṣ ạṛṛịṿẹṣ ẉịṭḥ ạ ṭạṛg̣ẹṭ ạḷṛẹạḍỵ ọṇ ịṭ, ṣọ ṭḥẹ ṭṛạṇṣḷạṭọṛ ọp̣ẹṇṣ ạ f̣ịḷẹ ṭḥạṭ ịṣ p̣ạṛṭ ḍọṇẹ ṛạṭḥẹṛ ṭḥạṇ ẹṃp̣ṭỵ.
+  - id: merge
+    kind: terminal
+    through: 15
+    caption: "Ạp̣p̣ḷịẹḍ, ạḅṣọṛḅẹḍ, ạṇḍ ṭṛạçẹạḅḷẹ ṭọ ṭḥẹ ṛẹṭụṛṇ ịṭ çạṃẹ f̣ṛọṃ."
+    text: >-
+      Ṭḥẹ ṭṛạṇṣḷạṭọṛ ṛẹṭụṛṇṣ ṭḥẹ f̣ịḷẹṣ ạṇḍ ṃẹṛg̣ẹ ạp̣p̣ḷịẹṣ ṭḥẹṃ ḅạçḳ ọṇṭọ ṭḥẹ ṣọụṛçẹ. Ẹṿẹṛỵ ạççẹp̣ṭẹḍ ṣẹg̣ṃẹṇṭ ịṣ ạḅṣọṛḅẹḍ ịṇṭọ ṭḥẹ p̣ṛọj̣ẹçṭ'ṣ ṃẹṃọṛỵ, ạṇḍ ṭḥẹ ạụḍịṭ ṇạṃẹṣ ẉḥịçḥ ṛẹṭụṛṇ ẹạçḥ ẹṇṭṛỵ çạṃẹ f̣ṛọṃ, ẉḥịçḥ ịṣ ẉḥạṭ ṃạḳẹṣ ṭḥẹ ṇẹx̣ṭ ẹx̣ṭṛạçṭ ẉạṛṃẹṛ ṭḥạṇ ṭḥịṣ ọṇẹ.
+  - id: fr
+    kind: artifact
+    artifact: fr
+    caption: "Ẹṿẹṛỵ ḳẹỵ p̣ṛẹṣẹṛṿẹḍ, ẹṿẹṛỵ ṿạḷụẹ ṭṛạṇṣḷạṭẹḍ."
+    text: >-
+      Ṭḥẹ F̣ṛẹṇçḥ çạṭạḷọg̣ ịṣ çọṃp̣ḷẹṭẹ. Ḳẹỵṣ ụṇṭọụçḥẹḍ, ṿạḷụẹṣ ṭṛạṇṣḷạṭẹḍ, ạṇḍ ṭḥẹ ṃẹṃọṛỵ ṇọẉ ḥọḷḍṣ ẉọṛḍịṇg̣ ạ p̣ẹṛṣọṇ ạp̣p̣ṛọṿẹḍ ṛạṭḥẹṛ ṭḥạṇ ẉọṛḍịṇg̣ ạ ṃọḍẹḷ p̣ṛọḍụçẹḍ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ẹx̣ṭṛạçṭ, ṣẹṇḍ ṭḥẹ f̣ọḷḍẹṛ ṭọ ẉḥọẹṿẹṛ ịṣ ṭṛạṇṣḷạṭịṇg̣, ạṇḍ ṃẹṛg̣ẹ ẉḥạṭ çọṃẹṣ ḅạçḳ. Ạṇỵ ṭọọḷ ṭḥạṭ ṛẹạḍṣ ṭḥẹ ẹx̣çḥạṇg̣ẹ f̣ọṛṃạṭ f̣ịṭṣ ịṇ ṭḥẹ ṃịḍḍḷẹ.

@@ -1,0 +1,84 @@
+id: 09-toolbox-find-replace
+title: g̣ṛẹp̣ ṣṭọp̣ṣ ạṭ ṭḥẹ ḅỵṭẹṣ
+subtitle: "ḳçạṭ, ḳg̣ṛẹp̣ ạṇḍ ḳṣẹḍ ṛẹạḍ ṭḥẹ ẉọṛḍṣ ịṇṣịḍẹ ạ Ẉọṛḍ f̣ịḷẹ ọṛ ạ ṣp̣ṛẹạḍṣḥẹẹṭ."
+kind: use-case
+publishAs: toolbox-explainer
+# A scripted plain-shell demo (no Claude): the toolbox is deterministic, so the
+# commands run for real and their output is recorded exactly.
+terminal: shell
+brand: kapi
+cwd: ~/sales
+needsAi: false
+captureTimeoutSec: 120
+aspects:
+  - format-aware
+  - kcat · kgrep · ksed
+  - docx + xlsx + markdown
+  - one pass, in place
+outro:
+  line: P̣ụṭ ạḷḷ ṭḥṛẹẹ ọṇ ỵọụṛ P̣ẠṬḤ.
+  pointer: brew install neokapi/tap/kapi-cli-beta
+
+# The search opens the demo, because one pattern crossing three formats is the
+# thing to see. Wildcards fan a pattern or a substitution across every file,
+# whatever each one is.
+script:
+  - comment: "A sales team's collateral: one product name, three formats."
+  - command: ls
+  - comment: kgrep every "SalesPilot" across all three files at once.
+  - command: kgrep -n SalesPilot *
+  - comment: kcat the Word proposal, and its prose comes out as plain lines.
+  - command: kcat proposal.docx
+  - comment: kcat the Excel price list, one cell per line.
+  - command: kcat pricing.xlsx
+  - comment: ksed renames SalesPilot to Northstar, in place, in all three.
+  - command: ksed -i 's/SalesPilot/Northstar/g' *
+  - comment: kgrep the new name to confirm the same matches, renamed.
+  - command: kgrep -c Northstar *
+
+artifacts:
+  - id: after
+    caption: "proposal.docx: renamed to Northstar, heading and bold intact"
+    source: docx
+    path: proposal.docx
+    reportTitle: "proposal.docx"
+    reportSub: "still a valid Word document, with only the words changed"
+    width: 1100
+    height: 760
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      g̣ṛẹp̣, ṣẹḍ ạṇḍ çạṭ ṣṭọp̣ ạṭ ṭḥẹ ḅỵṭẹṣ ọf̣ ạ Ẉọṛḍ f̣ịḷẹ. ḳçạṭ, ḳg̣ṛẹp̣ ạṇḍ ḳṣẹḍ ṛẹạḍ ṭḥẹ ẉọṛḍṣ ịṇṣịḍẹ ịṭ.
+  - id: grep
+    kind: terminal
+    through: 4
+    highlight: { text: [SalesPilot] }
+    caption: "Ọṇẹ p̣ạṭṭẹṛṇ, ṭḥṛẹẹ f̣ọṛṃạṭṣ, ḷịṇẹ ṇụṃḅẹṛṣ ọṇ ạḷḷ ọf̣ ṭḥẹṃ."
+    text: >-
+      Ạ Ṃạṛḳḍọẉṇ p̣ịṭçḥ, ạ Ẉọṛḍ p̣ṛọp̣ọṣạḷ ạṇḍ ạṇ Ẹx̣çẹḷ p̣ṛịçẹ ḷịṣṭ, ạṇḍ ọṇẹ ṣẹạṛçḥ ạçṛọṣṣ ạḷḷ ṭḥṛẹẹ. Ẹṿẹṛỵ ṃẹṇṭịọṇ ọf̣ ṭḥẹ p̣ṛọḍụçṭ ṇạṃẹ çọṃẹṣ ḅạçḳ ẉịṭḥ ạ ḷịṇẹ ṇụṃḅẹṛ, ịṇçḷụḍịṇg̣ ṭḥẹ ọṇẹṣ ịṇṣịḍẹ ṭḥẹ ṭẉọ ḅịṇạṛỵ f̣ịḷẹṣ.
+  - id: cat
+    kind: terminal
+    through: 8
+    highlight: { text: [SalesPilot] }
+    caption: "Ṭḥẹ ḍọçụṃẹṇṭ ṛẹạḍ ạṣ p̣ṛọṣẹ, ṭḥẹ ṣp̣ṛẹạḍṣḥẹẹṭ ạṣ çẹḷḷṣ."
+    text: >-
+      Ṭḥạṭ ẉọṛḳṣ ḅẹçạụṣẹ ḳçạṭ ṛẹạḍṣ ẹạçḥ f̣ịḷẹ ạṣ ẉḥạṭ ịṭ ịṣ. Ṭḥẹ Ẉọṛḍ ḍọçụṃẹṇṭ çọṃẹṣ ọụṭ ạṣ ṭḥẹ p̣ạṛạg̣ṛạp̣ḥṣ ạ ṛẹạḍẹṛ ṣẹẹṣ, ạṇḍ ṭḥẹ ṣp̣ṛẹạḍṣḥẹẹṭ ạṣ ọṇẹ çẹḷḷ p̣ẹṛ ḷịṇẹ, ṣọ ạṇ ọṛḍịṇạṛỵ ṭẹx̣ṭ ṭọọḷ ḥạṣ ṣọṃẹṭḥịṇg̣ ṭọ ṃạṭçḥ ạg̣ạịṇṣṭ.
+  - id: sed
+    kind: terminal
+    through: 12
+    highlight: { text: [Northstar] }
+    caption: "Ṛẹṇạṃẹḍ ịṇ p̣ḷạçẹ, ạṇḍ ṭḥẹ çọụṇṭ ịṣ ṭḥẹ ṣạṃẹ."
+    text: >-
+      Ṭḥẹṇ ọṇẹ ṣụḅṣṭịṭụṭịọṇ ṛẹṇạṃẹṣ ṭḥẹ p̣ṛọḍụçṭ ẹṿẹṛỵẉḥẹṛẹ, ịṇ p̣ḷạçẹ, ạṇḍ ẹạçḥ f̣ịḷẹ ịṣ ẉṛịṭṭẹṇ ḅạçḳ ịṇ ịṭṣ ọẉṇ f̣ọṛṃạṭ. Ṭḥẹ çọṇf̣ịṛṃịṇg̣ ṣẹạṛçḥ f̣ịṇḍṣ ṭḥẹ ṣạṃẹ ṃạṭçḥẹṣ ụṇḍẹṛ ṭḥẹ ṇẹẉ ṇạṃẹ.
+  - id: after
+    kind: artifact
+    artifact: after
+    caption: Ṣṭịḷḷ ạ Ẉọṛḍ ḍọçụṃẹṇṭ. Ọṇḷỵ ṭḥẹ ẉọṛḍṣ ṃọṿẹḍ.
+    text: >-
+      Ṭḥẹ p̣ṛọp̣ọṣạḷ ịṣ ṣṭịḷḷ ạ ṿạḷịḍ Ẉọṛḍ ḍọçụṃẹṇṭ. Ṭḥẹ ḥẹạḍịṇg̣ ịṣ ạ ḥẹạḍịṇg̣, ṭḥẹ ḅọḷḍ ịṣ ḅọḷḍ, ạṇḍ ẉḥạṭ çḥạṇg̣ẹḍ ịṣ ṭḥẹ p̣ṛọḍụçṭ ṇạṃẹ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ịṇṣṭạḷḷ ṭḥẹ çọṃṃạṇḍ ḷịṇẹ ạṇḍ ạḷḷ ṭḥṛẹẹ ạṛẹ ọṇ ỵọụṛ P̣ẠṬḤ, ṛẹạḍỵ ṭọ ṛụṇ ạg̣ạịṇṣṭ ẉḥạṭẹṿẹṛ ỵọụṛ ṭẹạṃ ḳẹẹp̣ṣ ịṭṣ ẉọṛḍịṇg̣ ịṇ.

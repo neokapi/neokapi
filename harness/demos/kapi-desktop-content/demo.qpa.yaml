@@ -1,0 +1,52 @@
+id: kapi-desktop-content
+title: Ỵọụṛ f̣ịḷẹṣ ạṇḍ p̣ṛọg̣ṛẹṣṣ
+subtitle: "Ṣẹẹ ḥọẉ f̣ạṛ ẹạçḥ ḷạṇg̣ụạg̣ẹ ḥạṣ çọṃẹ, ạṇḍ ọp̣ẹṇ ạ f̣ịḷẹ ṭọ ṛẹạḍ ịṭ."
+kind: use-case
+publishAs: kapi-desktop-content
+terminal: desktop
+brand: desktop
+needsAi: false
+# One continuous narration read: uniform voice speed and tone across scenes.
+oneshot: true
+aspects:
+  - Progress by language
+  - Your files
+  - Reading a file
+outro:
+  line: "Ẹḍịṭ ạ f̣ịḷẹ, ạṇḍ ṭḥẹ p̣ṛọg̣ṛẹṣṣ ụp̣ḍạṭẹṣ."
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ỵọụ'ḷḷ çḥẹçḳ ṭḥẹ p̣ṛọg̣ṛẹṣṣ ọf̣ ẹạçḥ ḷạṇg̣ụạg̣ẹ ạṇḍ ṛẹạḍ ọṇẹ f̣ịḷẹ.
+  - id: open-project
+    kind: desktop
+    beat: open-project
+    caption: Ṭḥẹ p̣ṛọj̣ẹçṭ ạṭ ạ g̣ḷạṇçẹ.
+    text: >-
+      Ọp̣ẹṇ ṭḥẹ Ḳạp̣ịṂạṛṭ ṣạṃp̣ḷẹ. Ịṇ P̣ṛọj̣ẹçṭ Ṣẹṭṭịṇg̣ṣ, ọp̣ẹṇ ṭḥẹ Çọṇṭẹṇṭ ṭạḅ. Ṭḥẹ ṭọp̣ ṣḥọẉṣ ṭḥẹ ạṃọụṇṭ ọf̣ ṭẹx̣ṭ ạṇḍ ṭḥẹ ḷạṇg̣ụạg̣ẹṣ.
+  - id: extract
+    kind: desktop
+    beat: extract
+    hold: 8
+    caption: P̣ṛọg̣ṛẹṣṣ f̣ọṛ ẹạçḥ g̣ṛọụp̣ ọf̣ f̣ịḷẹṣ.
+    text: >-
+      Ḅẹḷọẉ, ẹạçḥ g̣ṛọụp̣ ọf̣ f̣ịḷẹṣ ḥạṣ ạ ṛọẉ ẉịṭḥ ṭḥẹ p̣ṛọg̣ṛẹṣṣ f̣ọṛ ẹạçḥ ḷạṇg̣ụạg̣ẹ.
+  - id: patterns
+    kind: desktop
+    beat: patterns
+    caption: Ṭḥẹ f̣ịḷẹṣ ịṇ ạ g̣ṛọụp̣.
+    text: >-
+      Çḷịçḳ ạ g̣ṛọụp̣ ṭọ ḷịṣṭ ịṭṣ f̣ịḷẹṣ.
+  - id: keys
+    kind: desktop
+    beat: keys
+    hold: 6
+    caption: Ṭḥẹ ṭẹx̣ṭ ọf̣ ọṇẹ f̣ịḷẹ.
+    text: >-
+      Çḷịçḳ ạ f̣ịḷẹ ṭọ ṛẹạḍ ịṭ. Ẹạçḥ ḷịṇẹ ọf̣ ṭẹx̣ṭ ạp̣p̣ẹạṛṣ ṇẹx̣ṭ ṭọ ịṭṣ ḳẹỵ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ẹḍịṭ ạ f̣ịḷẹ, ạṇḍ ṭḥẹ p̣ṛọg̣ṛẹṣṣ ṣḥọẉṇ ḥẹṛẹ ụp̣ḍạṭẹṣ.

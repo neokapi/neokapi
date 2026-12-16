@@ -1,0 +1,50 @@
+id: bowrain-web-correction-loop
+title: Ṛẹṿịẹẉ ṛẹçụṛṛịṇg̣ çọṛṛẹçṭịọṇṣ ḅẹf̣ọṛẹ ṃạḳịṇg̣ ạ ṛụḷẹ
+subtitle: Ṛẹp̣ẹạṭẹḍ çọṛṛẹçṭịọṇṣ ḅẹçọṃẹ çạṇḍịḍạṭẹṣ f̣ọṛ ẹx̣p̣ḷịçịṭ ṛẹṿịẹẉ.
+tagline: the correction-learning loop on bowrain
+kind: use-case
+publishAs: bowrain-web-correction-loop
+terminal: desktop
+target: web
+brand: bowrain
+needsAi: false
+# One continuous narration read: uniform voice across scenes.
+oneshot: true
+outro:
+  line: Çọṛṛẹçṭịọṇṣ ṃạḍẹ ọṿẹṛ ṂÇP̣ çọụṇṭ ṭọọ.
+  pointer: bowrain.cloud/docs/server/context-voice
+aspects:
+  - Corrections that recur become candidates
+  - The blast radius, before it lands
+  - Promoted into the workspace's terms
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Bowrain çọḷḷẹçṭṣ ṛẹçụṛṛịṇg̣ çọṛṛẹçṭịọṇṣ ạṣ çạṇḍịḍạṭẹṣ. Ạ ṛẹṿịẹẉẹṛ ịṇṣp̣ẹçṭṣ ṭḥẹịṛ ẹf̣f̣ẹçṭ ạṇḍ ẹx̣p̣ḷịçịṭḷỵ p̣ṛọṃọṭẹṣ ạ çạṇḍịḍạṭẹ ḅẹf̣ọṛẹ ịṭ ḅẹçọṃẹṣ ạ çḥẹçḳ.
+  - id: candidates
+    kind: desktop
+    beat: candidates
+    caption: Ạ p̣ḥṛạṣịṇg̣ ṭḥẹ ṭẹạṃ ḳẹp̣ṭ çọṛṛẹçṭịṇg̣.
+    hold: 18
+    text: >-
+      Ṭḥẹṣẹ ạṛẹ ṭḥẹ çạṇḍịḍạṭẹṣ. Ẹạçḥ ịṣ ạ p̣ḥṛạṣịṇg̣ ṭḥẹ ṭẹạṃ ḳẹp̣ṭ çḥạṇg̣ịṇg̣: ṭḥẹ ẉọṛḍ ṭḥạṭ ṃịṣṣẹḍ ṭḥẹ ṿọịçẹ, ẉḥạṭ ṭḥẹỵ ṛẹp̣ḷạçẹḍ ịṭ ẉịṭḥ, ạṇḍ ḥọẉ ṃạṇỵ ṣẹp̣ạṛạṭẹ çọṛṛẹçṭịọṇṣ ṣṭạṇḍ ḅẹḥịṇḍ ịṭ. Ọṇẹ çọṛṛẹçṭịọṇ p̣ṛọṿẹṣ ṇọṭḥịṇg̣, ṣọ ḅẹḷọẉ ṭḥẹ ṭḥṛẹṣḥọḷḍ ṇọṭḥịṇg̣ ịṣ p̣ṛọp̣ọṣẹḍ ạṭ ạḷḷ.
+  - id: evaluate
+    kind: desktop
+    beat: evaluate
+    caption: Ḥọẉ ṃụçḥ çọṇṭẹṇṭ ṭḥịṣ ẉọụḷḍ ṇẹẉḷỵ f̣ḷạg̣.
+    hold: 17
+    text: >-
+      Ḅẹf̣ọṛẹ p̣ṛọṃọṭịṇg̣ ạṇỵṭḥịṇg̣, p̣ṛẹṿịẹẉ ṭḥẹ ḅḷạṣṭ ṛạḍịụṣ. Ṭḥẹ ḍịạḷọg̣ çọụṇṭṣ ḥọẉ ṃụçḥ ọf̣ ṭḥẹ çọṇṭẹṇṭ ạḷṛẹạḍỵ ịṇ ṭḥẹ p̣ṛọj̣ẹçṭ ṭḥịṣ ṛụḷẹ ẉọụḷḍ ṇẹẉḷỵ f̣ḷạg̣, ṣọ ṇọḅọḍỵ p̣ṛọṃọṭẹṣ ạ ṛụḷẹ ạṇḍ ḍịṣçọṿẹṛṣ ịṭṣ çọṣṭ f̣ṛọṃ ṭḥẹ f̣ạịḷụṛẹṣ ịṭ çạụṣẹṣ ṭḥẹ f̣ọḷḷọẉịṇg̣ ṃọṛṇịṇg̣.
+  - id: promote
+    kind: desktop
+    beat: promote
+    caption: "P̣ṛọṃọṭẹḍ ịṇṭọ ṭḥẹ ṭẹṛṃṣ, ạṇḍ ṛẹçọṛḍẹḍ ạṣ ỵọụṛṣ."
+    hold: 18
+    text: >-
+      P̣ṛọṃọṭẹ ịṭ, ạṇḍ ṭḥẹ çọṛṛẹçṭịọṇ ḅẹçọṃẹṣ ạ ṛụḷẹ ịṇ ṭḥẹ ẉọṛḳṣp̣ạçẹ'ṣ ṭẹṛṃṣ, ẉḥịçḥ ḷạṭẹṛ çḥẹçḳṣ ẹṇf̣ọṛçẹ f̣ọṛ ṭḥẹ p̣ẹọp̣ḷẹ ẉṛịṭịṇg̣ ạṇḍ ṭḥẹ ẠỊ ṭọọḷṣ ạḷịḳẹ. Ṭḥẹ çạṇḍịḍạṭẹ ḷẹạṿẹṣ Ṣụg̣g̣ẹṣṭẹḍ f̣ọṛ Ẹṣṭạḅḷịṣḥẹḍ, ẉḥịçḥ ṛẹçọṛḍṣ ẉḥọ p̣ṛọṃọṭẹḍ ịṭ ạṇḍ ẉḥẹṇ.
+  - id: outro
+    kind: outro
+    text: >-
+      Ṛẹṿịẹẉ ṭḥẹ ṛẹçụṛṛịṇg̣ çọṛṛẹçṭịọṇ, ịṇṣp̣ẹçṭ ịṭṣ ṣçọp̣ẹ, ṭḥẹṇ p̣ṛọṃọṭẹ ṭḥẹ çạṇḍịḍạṭẹ. Ḷạṭẹṛ çḥẹçḳṣ çạṇ ạp̣p̣ḷỵ ṭḥạṭ ṛụḷẹ ẉḥẹṛẹ ịṭ ḅẹḷọṇg̣ṣ.

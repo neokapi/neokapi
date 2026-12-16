@@ -1,0 +1,119 @@
+id: s0-northsea-checks
+title: Çḥẹçḳ ṭḥẹ ṛụḷẹṣ ỵọụṛ p̣ṛọj̣ẹçṭ ṛẹçọṛḍṣ
+subtitle: "Ọṇẹ ṛẹp̣ọṣịṭọṛỵ, ọṇẹ ḷạṇg̣ụạg̣ẹ, ạṇḍ ạ g̣ạṭẹ ṭḥạṭ ṛụṇṣ ẉịṭḥ ṇọ ṣẹṛṿẹṛ ạṇḍ ṇọ ṃọḍẹḷ."
+kind: use-case
+publishAs: monolingual-governance
+# A scripted plain-shell demo: every command is deterministic, so it runs for
+# real and its output is recorded exactly. Nothing here reaches a network.
+#
+# Three `kapi check` runs exit 3 on purpose, because a failing gate is the point
+# of those beats. Each declares it with `expectExit: 3`, so a take where the
+# gate silently passed would fail the capture instead of shipping.
+terminal: shell
+brand: kapi
+cwd: ~/northsea
+needsAi: false
+# The sandbox IS the Northsea sample project, copied from samples/northsea so
+# the recording and the sample a reader clones cannot drift apart.
+fixturesFrom: samples/northsea
+project: true
+captureTimeoutSec: 180
+aspects:
+  - offline gates
+  - decisions, not edits
+  - record a scoped term decision
+outro:
+  line: Ṛụṇ ṭḥẹ g̣ạṭẹ ọṿẹṛ ṭḥẹ p̣ṛọṣẹ ịṇ ỵọụṛ ṛẹp̣ọṣịṭọṛỵ.
+  pointer: kapi check
+
+# The graph the sample ships is committed here, so the recording starts where a
+# reviewer starts: with the gates, not with the adoption s0-northsea-context
+# already tells.
+setup:
+  - git init -q
+  - git config user.email ops@northsea.example
+  - git config user.name Northsea
+  - git add -A
+  - git commit -qm "Northsea content and its context graph"
+  # s0-northsea-context tells the adoption; here the context is already in the
+  # store, so the recording can open on the gates.
+  - kapi store import ./context --yes
+
+script:
+  - comment: A company repository. Operator documentation, interface strings, one marketing page. One language.
+  - command: ls
+  - comment: One verb reconciles the committed graph and the sources, so the gates read a project that is up to date.
+  - command: kapi up
+  - comment: Run the gates the way you run tests.
+  # The gate must fail here: one failing finding is the substance of this beat.
+  - command: kapi check
+    expectExit: 3
+  - comment: The same findings, in the shape CI reads.
+  # Same gate, same exit code: the JSON a reader inspects is the failing run,
+  # not a second run with the gate turned off. The report goes to the file and
+  # the one-line error on stderr is dropped, so the terminal shows the exit.
+  - command: kapi check --json > findings.json 2>/dev/null
+    expectExit: 3
+  - comment: Three of those are wording the source got wrong, so correct the source.
+  - command: ksed -i 's/our seamless integration/our unified integration/' landing/index.html
+  - command: ksed -i 's/Release a mooring earlier/Release a berth earlier/' docs/berths.md
+  - command: ksed -i 's/by ship name/by vessel name/' app/strings.en.json
+  - comment: The reviewer also spots a word the graph has never been told about. Northsea says berth, and the page says dock. That is a decision rather than an edit.
+  - command: echo '{"op":"term","action":"upsert","term":"dock","locale":"en-GB","status":"forbidden","replacement":"berth"}' > decisions.jsonl
+  - command: kapi apply decisions.jsonl
+  - comment: The reviewer recorded a term decision. The next check uses that rule.
+  # And again here: a decision that changed nothing would be no decision at all.
+  - command: kapi check
+    expectExit: 3
+  - command: ksed -i 's/could not dock when the pilot called/could not reach its berth when the pilot called/' landing/index.html
+  - comment: Converge, and read where you stand.
+  - command: kapi up
+  - command: kapi status
+  - command: kapi check
+
+artifacts:
+  - id: findings
+    caption: "kapi check --json: rule, point and replacement, per finding"
+    source: report
+    report: json
+    path: findings.json
+    reportTitle: "kapi check --json"
+    reportSub: "what CI reads on every pull request"
+    width: 1200
+    height: 900
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ṭḥịṣ ṛẹp̣ọṣịṭọṛỵ çọṇṭạịṇṣ ḍọçụṃẹṇṭạṭịọṇ, ịṇṭẹṛf̣ạçẹ ṣṭṛịṇg̣ṣ ạṇḍ ạ ṃạṛḳẹṭịṇg̣ p̣ạg̣ẹ ịṇ ọṇẹ ḷạṇg̣ụạg̣ẹ. Ạṇ ẹḍịṭ ḥạṣ ịṇṭṛọḍụçẹḍ ạ f̣ọṛḅịḍḍẹṇ ṭẹṛṃ. Çọṇf̣ịg̣ụṛẹḍ çḥẹçḳṣ ṛẹp̣ọṛṭ ṭḥọṣẹ ẉọṛḍịṇg̣ ṿịọḷạṭịọṇṣ. Ṭḥẹỵ ḍọ ṇọṭ ạṣṣẹṣṣ ẹṿẹṛỵ ạṣp̣ẹçṭ ọf̣ ẉṛịṭịṇg̣.
+  - id: check
+    kind: terminal
+    through: 8
+    highlight: { text: [FAILS, REPORTS] }
+    caption: "Ọṇẹ f̣ịṇḍịṇg̣ f̣ạịḷṣ, ạṇḍ ṭḥẹ ṛẹṣṭ ṛẹp̣ọṛṭ."
+    text: >-
+      Ạ ḅạṇṇẹḍ ẉọṛḍ ọṇ ṭḥẹ ṃạṛḳẹṭịṇg̣ p̣ạg̣ẹ f̣ạịḷṣ ṭḥẹ çḥẹçḳ. Ạ ṛẹṭịṛẹḍ ṭẹṛṃ ṣṭịḷḷ ịṇ ṭḥẹ ḍọçụṃẹṇṭạṭịọṇ ọṇḷỵ ṛẹp̣ọṛṭṣ, ḅẹçạụṣẹ ṭḥẹ p̣ṛọj̣ẹçṭ ṃạṛḳṣ ịṭ ạṣ ṛẹṭịṛẹḍ ṛạṭḥẹṛ ṭḥạṇ f̣ọṛḅịḍḍẹṇ. Ẹṿẹṛỵ f̣ịṇḍịṇg̣ ṇạṃẹṣ ṭḥẹ ṛụḷẹ, ṭḥẹ p̣ọịṇṭ ịṭ ịṣ ṣçọp̣ẹḍ ṭọ, ạṇḍ ṭḥẹ f̣ịx̣.
+  - id: findings
+    kind: artifact
+    artifact: findings
+    caption: "Ṭḥẹ ṣạṃẹ ṛụṇ, ịṇ ṭḥẹ ṣḥạp̣ẹ ạ p̣ụḷḷ ṛẹq̣ụẹṣṭ ṛẹạḍṣ."
+    text: >-
+      Ṭḥẹ ṣạṃẹ f̣ịṇḍịṇg̣ṣ ịṇ ṃạçḥịṇẹ ṣḥạp̣ẹ, f̣ṛọṃ ṭḥẹ ṣạṃẹ f̣ạịḷịṇg̣ ṛụṇ. Ẹạçḥ ọṇẹ çạṛṛịẹṣ ịṭṣ ṛụḷẹ, ṭḥẹ f̣ịḷẹ ạṇḍ ḅḷọçḳ ịṭ ṣịṭṣ ạṭ, ạṇḍ ṭḥẹ ṛẹp̣ḷạçẹṃẹṇṭ, ẉḥịçḥ ịṣ ẉḥạṭ ạ p̣ụḷḷ-ṛẹq̣ụẹṣṭ çḥẹçḳ ạṇḍ ạṇ ạṣṣịṣṭạṇṭ ḅọṭḥ ṛẹạḍ.
+  - id: correct
+    kind: terminal
+    through: 15
+    caption: "Ṭḥṛẹẹ çọṛṛẹçṭịọṇṣ, ạṇḍ ọṇẹ ḍẹçịṣịọṇ."
+    text: >-
+      Ṭḥṛẹẹ f̣ịṇḍịṇg̣ṣ çọṇçẹṛṇ ẉọṛḍịṇg̣, ṣọ ṭḥẹ ṣọụṛçẹ ịṣ çọṛṛẹçṭẹḍ. Ṭḥẹ f̣ọụṛṭḥ ịṣ ḍịf̣f̣ẹṛẹṇṭ: ṭḥẹ ṛẹṿịẹẉẹṛ ṇọṭịçẹṣ ạ ẉọṛḍ ṭḥẹ g̣ṛạp̣ḥ ḥạṣ ṇẹṿẹṛ ḅẹẹṇ ṭọḷḍ ạḅọụṭ. Ṭḥạṭ ịṣ ạ ḍẹçịṣịọṇ, ṣọ ịṭ ịṣ ẉṛịṭṭẹṇ ḍọẉṇ ạṣ ọṇẹ ọp̣ẹṛạṭịọṇ ịṇ ṭḥẹ ṭẹṛṃṣ ṭḥẹ p̣ṛọj̣ẹçṭ ṛẹạḍṣ.
+  - id: learned
+    kind: terminal
+    through: 22
+    highlight: { text: [dock, berth] }
+    caption: Ṭḥẹ ṇẹx̣ṭ ṛụṇ ẹṇf̣ọṛçẹṣ ṭḥẹ ṛẹçọṛḍẹḍ ṭẹṛṃ ḍẹçịṣịọṇ.
+    text: >-
+      Ṛụṇ ṭḥẹ çḥẹçḳ ạg̣ạịṇ ạṇḍ ịṭ f̣ịṇḍṣ ẉḥạṭ ṭḥẹ p̣ṛẹṿịọụṣ ṛụṇ p̣ạṣṣẹḍ. Ọṇẹ ọp̣ẹṛạṭịọṇ ṛẹạçḥẹḍ ḅọṭḥ ṭḥẹ ṛẹçọṛḍ ạṇḍ ṭḥẹ g̣ạṭẹ. F̣ịx̣ ṭḥẹ ḷạṣṭ ọṇẹ, çọṇṿẹṛg̣ẹ, ạṇḍ ṭḥẹ çọṇf̣ịg̣ụṛẹḍ çḥẹçḳṣ p̣ạṣṣ ịṇ ọṇẹ ḷạṇg̣ụạg̣ẹ, ẉịṭḥ ṇọ ṣẹṛṿẹṛ ạṇḍ ṇọ çṛẹḍẹṇṭịạḷ. F̣ạçṭụạḷ ạççụṛạçỵ ạṇḍ ọṿẹṛạḷḷ ẉṛịṭịṇg̣ q̣ụạḷịṭỵ ṣṭịḷḷ ṇẹẹḍ ṭḥẹịṛ ọẉṇ ṛẹṿịẹẉ.
+  - id: outro
+    kind: outro
+    text: >-
+      P̣ọịṇṭ ṭḥẹ ṣạṃẹ g̣ạṭẹ ạṭ ṭḥẹ p̣ṛọṣẹ ịṇ ỵọụṛ ṛẹp̣ọṣịṭọṛỵ. Ẹx̣ịṭ ṭḥṛẹẹ ịṣ ṭḥẹ f̣ịṇḍịṇg̣ ḷịṣṭ, ạṇḍ ịṭ ṛụṇṣ ọf̣f̣ḷịṇẹ.
