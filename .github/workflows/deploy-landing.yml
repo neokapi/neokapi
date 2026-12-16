@@ -125,6 +125,16 @@ jobs:
       # PR previews still build it via web-landing.yml. VITE_POSTHOG_KEY is the
       # PUBLIC client-side key (same as _build-web.yml); prod always has analytics.
       #
+      # qpa for the landing and the bowrain docs comes from the translations
+      # bundle Bowrain publishes to the CDN, read without the server or its
+      # database. When no bundle is published yet, the step warns and the
+      # builds carry the files the checkout holds.
+      - name: Pull the published translations
+        uses: ./.github/actions/pull-bundle
+        with:
+          locales: qpa
+          cdn-url: ${{ vars.DOCS_CDN_URL }}
+
       # The landing belongs to main, so a stable docs run leaves it alone.
       - name: Build bowrain-web-landing (apex root)
         if: ${{ env.CHANNEL == 'next' }}
