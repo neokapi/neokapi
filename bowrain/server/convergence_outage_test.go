@@ -372,15 +372,40 @@ func (h *outageHarness) await(runID string) *bstore.ConvergenceRun {
 // frenchTargets counts the project's blocks that hold a French target.
 func (h *outageHarness) frenchTargets(projectID, word string) int {
 	h.t.Helper()
-	blocks, err := h.cs.GetBlocks(h.t.Context(), platstore.BlockQuery{ProjectID: projectID, Stream: "main"})
+	n, err := h.countFrenchTargets(h.t.Context(), projectID, word)
 	require.NoError(h.t, err)
+	return n
+}
+
+func (h *outageHarness) countFrenchTargets(ctx context.Context, projectID, word string) (int, error) {
+	blocks, err := h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: projectID, Stream: "main"})
+	if err != nil {
+		return 0, err
+	}
 	n := 0
 	for _, b := range blocks {
 		if b.Block != nil && strings.Contains(b.Block.SourceText(), word) && b.Block.HasTarget(model.LocaleFrench) {
 			n++
 		}
 	}
-	return n
+	return n, nil
+}
+
+// drafted returns a channel closed once n of the project's blocks holding
+// word have a French target, read on each change set the worker announces.
+func (h *outageHarness) drafted(projectID, word string, n int) <-chan struct{} {
+	done := make(chan struct{})
+	var once sync.Once
+	sub := h.s.EventBus.Subscribe(platev.EventContentChanged, func(ev platev.Event) {
+		if ev.ProjectID != projectID {
+			return
+		}
+		if got, err := h.countFrenchTargets(context.Background(), projectID, word); err == nil && got >= n {
+			once.Do(func() { close(done) })
+		}
+	})
+	h.t.Cleanup(func() { h.s.EventBus.Unsubscribe(sub) })
+	return done
 }
 
 // latestRun returns the project's newest run.
@@ -452,7 +477,18 @@ func TestAIOutage_HoldThenReleaseWithoutDoubleWork(t *testing.T) {
 	p2 := h.project("second")
 
 	// The spend limit is reached between the two items: the Alpha item is
-	// translated, the Bravo item is refused.
+	// translated, the Bravo item is refused. The worker runs both items' jobs
+	// at once, so the Bravo call waits for the Alpha drafts: a refusal that
+	// came first would take the Alpha job back before it started.
+	alpha := h.drafted(p1, "Alpha", 3)
+	theOutageFake.onCall(func(text string) {
+		if strings.Contains(text, "Bravo") {
+			select {
+			case <-alpha:
+			case <-t.Context().Done():
+			}
+		}
+	})
 	theOutageFake.refuse("Bravo")
 	r1 := h.await(h.start(h.s, p1).ID)
 	assert.Equal(t, bstore.ConvergenceRunParked, r1.State)
