@@ -452,6 +452,19 @@ func TestPRImpact_CommentModes(t *testing.T) {
 	})
 }
 
+// fire runs every waiting report now, as the end of its debounce delay
+// would. A test that must act between a push and its report sets a long
+// debounce and calls fire once it has acted.
+func (r *prImpactRunner) fire() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, t := range r.pending {
+		if t.Stop() {
+			t.Reset(0)
+		}
+	}
+}
+
 func TestPRImpact_ForbiddenChecksFallBackToTheComment(t *testing.T) {
 	e := newPRImpactEnv(t, "")
 	e.gh.set(func() { e.gh.checksForbidden = true })
@@ -497,11 +510,14 @@ func TestPRImpact_ForkIsReadThroughTheAppOnly(t *testing.T) {
 
 func TestPRImpact_RapidPushesReportTheLatestHeadOnly(t *testing.T) {
 	e := newPRImpactEnv(t, "")
-	e.s.prImpact.debounce = 300 * time.Millisecond
+	// The debounce outlasts the test, so all three pushes arrive while the
+	// report waits however slowly they are delivered; fire ends the wait.
+	e.s.prImpact.debounce = time.Hour
 	for _, h := range []string{"aaaa1111", "bbbb2222", "cccc3333"} {
 		e.flaggedPR(5, h)
 		e.deliver(t, "synchronize", 5, h, "acme/site")
 	}
+	e.s.prImpact.fire()
 	e.s.prImpact.wait()
 	creates, _, comments, _ := e.gh.snapshot()
 	require.Len(t, creates, 1, "one report for a burst of pushes")
@@ -515,11 +531,15 @@ func TestPRImpact_RapidPushesReportTheLatestHeadOnly(t *testing.T) {
 
 func TestPRImpact_AnotherInstancesNewerHeadSupersedes(t *testing.T) {
 	e := newPRImpactEnv(t, "")
+	// The report waits until fire, so the newer head is recorded before it
+	// runs however long the steps between take.
+	e.s.prImpact.debounce = time.Hour
 	e.flaggedPR(5, "old11111")
 	e.deliver(t, "synchronize", 5, "old11111", "acme/site")
 	// Another server instance received a newer push before this one's report
 	// ran: the database row names it.
 	require.NoError(t, e.s.PRImpactHeads.Note(context.Background(), "acme/site", 5, "new22222"))
+	e.s.prImpact.fire()
 	e.s.prImpact.wait()
 	creates, _, comments, _ := e.gh.snapshot()
 	assert.Empty(t, creates, "a superseded report does not start")
