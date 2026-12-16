@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
+	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/project"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
@@ -51,4 +54,52 @@ func applyProjectRedraftPolicy(cmd *cobra.Command, proj *project.Project) {
 		return
 	}
 	app.SetRedraftPolicy(policy)
+}
+
+// serverRedraft reads --redraft for a server run, so a value the server would
+// refuse is refused before anything is pushed.
+func serverRedraft(cmd *cobra.Command) (string, error) {
+	v, _ := cmd.Flags().GetString("redraft")
+	switch tool.OlderPrompt(v) {
+	case "", tool.OlderPromptKeep, tool.OlderPromptRedraft:
+		return v, nil
+	}
+	return "", fmt.Errorf("--redraft takes keep or redraft, got %q", v)
+}
+
+// reportRunOlderPrompt says what the server did with --redraft: how many AI
+// translations made with an older prompt it kept or translates again in this
+// run. A server that predates --redraft answers nothing, and the run says the
+// flag had no effect. Under --json it is one older_prompt record.
+func reportRunOlderPrompt(cmd *cobra.Command, stream *output.NDJSONStream, redraft string, got *apiclient.ConvergenceRunOlderPrompt) {
+	if redraft == "" {
+		return
+	}
+	if stream != nil {
+		rec := struct {
+			Type     string `json:"type"`
+			Decision string `json:"decision"`
+			Count    int    `json:"count"`
+			Applied  bool   `json:"applied"`
+		}{Type: "older_prompt", Decision: redraft, Applied: got != nil}
+		if got != nil {
+			rec.Count = got.Count
+		}
+		stream.Emit(rec)
+		return
+	}
+	if app != nil && app.Quiet {
+		return
+	}
+	w := cmd.ErrOrStderr()
+	switch {
+	case got == nil:
+		fmt.Fprintln(w, "Note: the server did not act on --redraft, because it predates the flag. "+
+			"A project manager can decide on the project's Runs page.")
+	case got.Count == 0:
+	case got.Decision == string(tool.OlderPromptRedraft):
+		fmt.Fprintf(w, "%d AI translation(s) made with an older prompt are translated again.\n", got.Count)
+	default:
+		fmt.Fprintf(w, "Kept %d AI translation(s) made with an older prompt.\n", got.Count)
+	}
 }

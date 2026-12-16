@@ -1,0 +1,15 @@
+=== empty
+key: 
+context fingerprint: e274cd478d050d03
+=== example
+key: Rewrite in this direction: "a" becomes "b".
+context fingerprint: 6b7a907842a88032
+=== full
+key: Voice profile (personality: precise, plain; formality: formal; emotion: neutral; humor: none; use active voice; sentence length: short; point of view: second; contractions: sometimes). Tone guidance: Explain what a thing is and what it does. Avoid these patterns: marketing superlatives (such as powerful, blazing); em dashes. The document must carry these: the product name (such as kapi). Code comments: a sentence over 25 words is flagged, and so is a comment over 30 words, a doc comment over 150 or a package doc comment over 300, and a change adding 8 or more comment lines and more than 1 for each code line. Never use these terms (use the replacement): "termbase" → "terms store". Never use these terms (rephrase to avoid them): "magic". Rewrite in this direction: "Unleash powerful workflows" becomes "Run a flow over each file"; "It just works" becomes "It reads the file and writes the result". Shared constraints: c1 v1 (brand): Name no competitor [guidance; semantic verification unsupported by deterministic checks]
+context fingerprint: 4688a0bec03d85d9
+=== nil
+key: 
+context fingerprint: e274cd478d050d03
+=== tone
+key: Voice profile (personality: warm; formality: casual).
+context fingerprint: 4a8da80f017579b9

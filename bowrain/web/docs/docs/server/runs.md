@@ -103,11 +103,26 @@ cost in credits:
   change.
 
 Both need the manage project permission and are recorded in the audit log.
-The project property `redraft_on_contract_change` decides whether Bowrain asks:
-`ask` (the default) shows the banner, `always` translates them again on the
-stream's next run, and `never` keeps them. Set it with
+A change to the wording alone marks nothing: translations made under the same
+instructions in other words stay current.
+
+The project setting **When the AI prompt changes** decides whether Bowrain
+asks. In the API it is the project property `redraft_on_contract_change`:
+
+| Setting | Value | What happens |
+| --- | --- | --- |
+| Ask | `ask` (the default) | The banner waits for a person to choose. |
+| Translate again | `always` | They are drafted again on each item's next run or recheck. |
+| Keep them | `never` | They are kept. |
+
+Set it on the project's settings page, or with
 `PATCH /api/v1/<workspace>/<project>` and the body
 `{"properties": {"redraft_on_contract_change": "always"}}`.
+
+`kapi up --redraft=redraft` and `kapi up --redraft=keep` make the same choice
+for the project before the server's run starts, and need the same permission.
+The run reports how many translations the choice covered. Without the flag,
+the setting applies.
 
 ## In the terminal {#in-the-terminal}
 

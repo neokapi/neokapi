@@ -62,9 +62,9 @@ That buys three things at once:
   not send. A hand-written page can, and the errors it invites (claiming a
   prompt carries surrounding blocks, or memory matches) are invisible to a
   reader.
-- **The prompt is fingerprinted** into the translate config, so rewording a
-  prompt invalidates cached targets rather than silently serving a translation
-  produced by a prompt that has since changed.
+- **The prompt's contract is fingerprinted** into the translate config, so a
+  stored translation is served again only while the prompt asks the model for
+  the same thing ([The reuse key is the contract, not the wording](#the-reuse-key-is-the-contract-not-the-wording)).
 
 The corollary is that **prompts never fork per provider**. Providers differ in
 *mechanism* (one constrains output by grammar, another by a response-format
@@ -74,6 +74,53 @@ record ([Model and translation providers](../engine/model-providers.md)); they a
 rewording a prompt. A provider-specific prompt would escape the drift gate, the
 reference and the fingerprint at once: one provider could quietly send a
 different translate prompt than every other, and nothing would say so.
+
+## The reuse key is the contract, not the wording {#the-reuse-key-is-the-contract-not-the-wording}
+
+A stored AI translation is served again when its reuse key matches the key the
+run computes. The key hashes what decides the translation, and leaves out how
+the prompt phrases the request:
+
+| Moves the key, and the translation is drafted again | Leaves the key, and the translation serves |
+| --- | --- |
+| the source text (the block's own content key) | a rewording of the prompt's instructions |
+| the locales and the recipe's instruction | a rewording of the voice section |
+| the voice profile's content (`profile.VoiceKey`) | a provider-neutral change to how turns are laid out |
+| the term rules and the terms kept verbatim | |
+| the provider and the model | |
+| the neighbour context and reuse switches | |
+| the prompt contract (`prompt.TranslateContract`) | |
+
+The **prompt contract** is the version of what the translate prompt asks of the
+model: the task, a constraint, the shape of the reply. A golden test holds the
+rendered prompt, and fails on any change to it until its author records the
+change as wording (the contract stays) or as a contract change (after raising
+the version). A contract cannot move, or stay put, by accident.
+
+The voice section has its own pair. `profile.RenderVoiceGuideCompact` is the
+prompt's wording of a voice profile; `profile.VoiceKey` renders the same fields
+in a frozen form, pinned by a golden test, and is what the reuse key and the
+context fingerprint read ([Freshness](../context/freshness.md)). Rewording the
+voice section serves every stored translation again and makes none stale. A
+new profile field that reaches the prompt must reach the key, which a test
+checks one field at a time.
+
+A translation made under an older contract is a decision, never an automatic
+re-draft:
+
+- **On this machine**, `kapi up` asks at a terminal and keeps it otherwise.
+  `--redraft=keep` serves it and stamps it with the current contract;
+  `--redraft=redraft` drafts it again. `kapi up --plan` reports the count and
+  what drafting them again would cost.
+- **On a server**, the project setting `redraft_on_contract_change` decides:
+  `ask` (the default) waits for a person to choose Keep or Translate again,
+  `never` keeps, `always` drafts them again at each item's next job or recheck.
+  `kapi up --redraft` on the server venue makes the same decision for the
+  project before its run, and needs the manage-project permission. A connected
+  `kapi up --local` reads the setting.
+
+So a release that rewords the prompt re-drafts nothing, and one that raises
+the contract re-drafts only in projects that opted in.
 
 ## Batch size is derived from the output ceiling {#batch-size-is-derived-from-the-output-ceiling}
 
@@ -267,9 +314,10 @@ translation, is what the checks and review passes exist to catch.
 - Adding a provider means declaring its limits. A provider that does not is
   treated as unknown and packed conservatively: smaller batches, not truncated
   replies.
-- Rewording any prompt moves the fingerprint (re-translating affected blocks) and
-  fails the reference drift gate until the docs are regenerated. Both are
-  intended.
+- Rewording a prompt leaves every reuse key in place and fails the reference
+  drift gate until the docs are regenerated. Changing what a prompt asks raises
+  its contract, and each project decides what happens to the translations made
+  under the older one.
 - The block cap is set from a measurement of translation itself and re-measured
   as models move, because a ceiling checked once decays into folklore.
 

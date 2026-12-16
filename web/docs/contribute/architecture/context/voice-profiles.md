@@ -74,9 +74,13 @@ are what the projects' logs fold to. On a server a profile also carries a
 revision: a write or a delete names the revision it read and is refused when
 the profile has moved since. Every write records one context operation
 ([Context operations](context-operations.md)). The profile's fingerprint digests
-everything that decides what the profile governs, and it is one input to the
-context fingerprint a producer stamps on its output
-([Freshness and the composite ref](freshness.md)).
+everything that decides what the profile governs. The context fingerprint a
+producer stamps on its output reads the profile through `VoiceKey`, a frozen
+rendering of the fields the translate prompt carries, rather than through the
+prompt's wording of them (`RenderVoiceGuideCompact`). A rewording of the
+prompt's voice section therefore makes no translation stale, and a change to
+what the profile says does ([Freshness and the composite ref](freshness.md),
+[Prompts and batching](../multilingual/prompts-and-batching.md#the-reuse-key-is-the-contract-not-the-wording)).
 
 The field-level schema, the override rules and the validation rules are in the
 [voice profile note](../../implementation/context/voice-profiles.md).

@@ -60,6 +60,11 @@ workspace's voice profiles by name; the recipe states whether one is bound).
   --local   run the loop on this machine instead, then push the results so the
             server stays up to date.
 
+  --redraft keep or redraft the project's AI translations made with an older
+            prompt before the run starts. It decides for the whole project
+            and needs the manage-project permission. Without it the
+            project's "When the AI prompt changes" setting applies.
+
 Without a bowrain: block the command is the local loop, identical to kapi up in
 the open-source binary.
 
@@ -109,6 +114,9 @@ func runUp(cmd *cobra.Command, _ []string) error {
 	if err := cli.UndeclaredServerFlagError(cli.UndeclaredFlags(cmd, ServerRunFlags)); err != nil {
 		return err
 	}
+	if _, err := serverRedraft(cmd); err != nil {
+		return err
+	}
 	return runServerUp(cmd, proj)
 }
 
@@ -116,7 +124,7 @@ func runUp(cmd *cobra.Command, _ []string) error {
 // declares the same list for server-up (a test holds the two equal), and
 // kapi up forwards a server run only the flags the manifest declares,
 // refusing the rest before it dispatches.
-var ServerRunFlags = []string{"project", "json", "local", "timeout", "fail-on-incomplete-watch", "fail-on-unwritten"}
+var ServerRunFlags = []string{"project", "json", "local", "timeout", "fail-on-incomplete-watch", "fail-on-unwritten", "redraft"}
 
 // pushAfterLocalConverge uploads the results of a local converge to the server
 // so the remote copy never lags behind a `kapi up --local`.
@@ -291,9 +299,11 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	// Phase 2b: start (or join) the server convergence run. Scope defaults to
 	// "all" (the CLI gates via the confirm above, not a subset); Confirmed records
 	// that the estimate was shown and accepted.
+	redraft, _ := serverRedraft(cmd)
 	run, err := client.StartConvergenceRun(ctx, apiclient.StartConvergenceRunRequest{
 		Trigger:   "cli",
 		Confirmed: true,
+		Redraft:   redraft,
 	})
 	if err != nil {
 		return fmt.Errorf("start server run: %w", err)
@@ -301,6 +311,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	if !app.Quiet && !jsonOut {
 		fmt.Fprintf(stderr, "Server run %s started.\n", runName(run.ID))
 	}
+	reportRunOlderPrompt(cmd, jsonStream, redraft, run.OlderPrompt)
 	// The id travels as data too. A consumer that loses the stream still holds
 	// the handle `kapi status` takes, and it holds it from the start rather than
 	// only in the closing record.

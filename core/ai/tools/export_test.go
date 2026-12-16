@@ -2,6 +2,9 @@ package tools
 
 import (
 	"context"
+	"testing"
+
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
@@ -52,4 +55,13 @@ func ToolProvider(t any) aiprovider.LLMProvider {
 // which a stored target made under prompt contract 1 holds.
 func ExportConfigFingerprints(t *AITranslateTool) (contract, rendered string) {
 	return t.configFP, t.renderedFP
+}
+
+// RewordVoiceGuide replaces the translate prompt's voice section for the
+// test, as a release that rewords it would.
+func RewordVoiceGuide(t *testing.T, render func(*coreprofile.VoiceProfile) string) {
+	t.Helper()
+	was := renderVoiceGuide
+	renderVoiceGuide = render
+	t.Cleanup(func() { renderVoiceGuide = was })
 }

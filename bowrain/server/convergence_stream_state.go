@@ -259,6 +259,10 @@ func (s *Server) HandleStartConvergenceStreamRun(c *echo.Context) error {
 		trigger = "manual"
 	}
 	ctx := c.Request().Context()
+	older, err := s.applyRunRedraft(c, c.Param("id"), c.Param("stream"), req.Redraft)
+	if err != nil {
+		return runRedraftErr(c, err)
+	}
 	run, created, err := s.convergence.StartRun(ctx, c.Param("id"), c.Param("stream"), trigger, req.Locales)
 	if err != nil {
 		return serverErr(c, err)
@@ -271,7 +275,9 @@ func (s *Server) HandleStartConvergenceStreamRun(c *echo.Context) error {
 	if created {
 		status = http.StatusCreated
 	}
-	return c.JSON(status, startStreamRunResponse{Run: toConvergenceRunView(run), Stream: toConvergenceStreamView(st, reason)})
+	view := toConvergenceRunView(run)
+	view.OlderPrompt = older
+	return c.JSON(status, startStreamRunResponse{Run: view, Stream: toConvergenceStreamView(st, reason)})
 }
 
 // publishStreamChanged announces that a view of the stream opened or ended,
