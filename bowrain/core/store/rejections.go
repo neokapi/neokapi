@@ -72,3 +72,14 @@ type RejectionLedger interface {
 	// above zero.
 	ListRejectionTallies(ctx context.Context, projectID, stream string) ([]RejectionTally, error)
 }
+
+// RejectionReader reads the decisions of one variant that a reviewer rejected,
+// without reading the rest of the stream's ledger. A draft is told about the
+// rejections of the units it drafts (jobs.TranslateBinding), and every batch
+// of a pass asks again, so the read is sized by the rejections rather than by
+// the ledger.
+type RejectionReader interface {
+	// ListRejectedDecisions returns the stream's decisions for variant whose
+	// review state is venue.ReviewStateRejected, in ledger order.
+	ListRejectedDecisions(ctx context.Context, projectID, stream, variant string) ([]venue.UnitDecision, error)
+}

@@ -319,14 +319,39 @@ func (s *PostgresStore) ListUnitDecisions(ctx context.Context, projectID, stream
 func listUnitDecisionsTx(ctx context.Context, tx Querier, projectID, stream string) ([]venue.UnitDecision, error) {
 	stream = storeutil.DefaultStream(stream)
 	rows, err := tx.QueryContext(ctx,
-		`SELECT item_name, unit, variant, status, revision, basis, review_state,
-			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated
+		`SELECT `+unitDecisionColumns+`
 		 FROM unit_decisions WHERE project_id=$1 AND stream=$2
 		 ORDER BY item_name, unit, variant`,
 		projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list decisions: %w", err)
 	}
+	return scanUnitDecisions(rows, projectID, stream)
+}
+
+// ListRejectedDecisions implements platstore.RejectionReader. The partial
+// index idx_unit_decisions_rejected holds only the rejected rows, so the read
+// costs what it returns.
+func (s *PostgresStore) ListRejectedDecisions(ctx context.Context, projectID, stream, variant string) ([]venue.UnitDecision, error) {
+	stream = storeutil.DefaultStream(stream)
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+unitDecisionColumns+`
+		 FROM unit_decisions
+		 WHERE project_id=$1 AND stream=$2 AND variant=$3 AND review_state=$4
+		 ORDER BY item_name, unit, variant`,
+		projectID, stream, variant, venue.ReviewStateRejected)
+	if err != nil {
+		return nil, fmt.Errorf("list rejected decisions: %w", err)
+	}
+	return scanUnitDecisions(rows, projectID, stream)
+}
+
+// unitDecisionColumns are the columns scanUnitDecisions reads, in its order.
+const unitDecisionColumns = `item_name, unit, variant, status, revision, basis, review_state,
+			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated`
+
+// scanUnitDecisions reads rows selected as unitDecisionColumns and closes them.
+func scanUnitDecisions(rows *sql.Rows, projectID, stream string) ([]venue.UnitDecision, error) {
 	defer rows.Close()
 
 	var out []venue.UnitDecision

@@ -2124,6 +2124,7 @@ CREATE INDEX idx_unclaimed_expires ON public.unclaimed_projects USING btree (exp
 CREATE INDEX idx_unit_decisions_decider ON public.unit_decisions USING btree (project_id, stream, decided_by, decided_at DESC)
 CREATE INDEX idx_unit_decisions_item ON public.unit_decisions USING btree (project_id, stream, item_id)
 CREATE INDEX idx_unit_decisions_project ON public.unit_decisions USING btree (project_id, stream)
+CREATE INDEX idx_unit_decisions_rejected ON public.unit_decisions USING btree (project_id, stream, variant) WHERE (review_state = 'rejected'::text)
 CREATE INDEX idx_users_oidc_sub ON public.users USING btree (oidc_sub)
 CREATE INDEX idx_versions_project ON public.versions USING btree (project_id)
 CREATE INDEX idx_voice_profiles_workspace ON public.voice_profiles USING btree (workspace_id)

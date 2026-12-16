@@ -3032,4 +3032,17 @@ var Migrations = []storage.Migration{
 			INSERT INTO review_deck_sorter (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 		`,
 	},
+	{
+		Version:     102,
+		Description: "an index of the rejected review decisions",
+		SQL: `
+			-- Every translation batch reads the rejected decisions of its
+			-- language to tell the draft what a reviewer turned down. Without
+			-- an index the read visits every decision of the stream; this one
+			-- holds only the rejected rows, which are few.
+			CREATE INDEX IF NOT EXISTS idx_unit_decisions_rejected
+				ON unit_decisions(project_id, stream, variant)
+				WHERE review_state = 'rejected';
+		`,
+	},
 }

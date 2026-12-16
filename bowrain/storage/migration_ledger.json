@@ -471,6 +471,11 @@
       "identity": "073a64d52452c91729d1d513e6652d4d",
       "names": ["when the review deck sorter last swept"]
     },
+    "102": {
+      "description": "an index of the rejected review decisions",
+      "identity": "b69f5872ab7ad12505ab3df6951e1267",
+      "names": ["an index of the rejected review decisions"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

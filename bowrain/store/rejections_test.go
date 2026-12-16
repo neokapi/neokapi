@@ -99,3 +99,53 @@ func rejectedOwed(t *testing.T, s platstore.DecisionStore, projectID string) int
 	}
 	return n
 }
+
+// ListRejectedDecisions returns exactly the rejected rows of one variant: the
+// stream's ledger filtered to that variant and review state, in ledger order.
+// A rejection in another language, another stream or another project, and a
+// decision of any other state, is left out.
+func TestListRejectedDecisions(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := createTestProject(t, s)
+	other := createTestProject(t, s)
+	for _, proj := range []string{p.ID, other.ID} {
+		require.NoError(t, s.StoreBlocksForItem(ctx, proj, "main", "en.json", []*model.Block{
+			blockWithTarget("greeting", "Hello", "Hei", model.TargetStatusTranslated),
+			blockWithTarget("farewell", "Goodbye", "Ha det", model.TargetStatusTranslated),
+			blockWithTarget("thanks", "Thanks", "Takk", model.TargetStatusTranslated),
+		}))
+	}
+	decide := func(project, unit, variant string, state string) {
+		t.Helper()
+		_, err := s.UpsertUnitDecisions(ctx, project, "main", []venue.UnitDecision{{
+			ItemName: "en.json", Unit: unit, Variant: variant,
+			ReviewState: state, Reasons: []string{"tone"}, Note: "Too formal.",
+			Revision: nbTextRevision("Hei"), Basis: sourceRevision("Hello"), Updated: "2026-12-16T10:00:00Z",
+		}})
+		require.NoError(t, err)
+	}
+	decide(p.ID, "greeting", "nb", venue.ReviewStateRejected)
+	decide(p.ID, "thanks", "nb", venue.ReviewStateRejected)
+	decide(p.ID, "farewell", "nb", venue.ReviewStateApproved)
+	decide(p.ID, "greeting", "de", venue.ReviewStateRejected)
+	decide(other.ID, "farewell", "nb", venue.ReviewStateRejected)
+
+	all, err := s.ListUnitDecisions(ctx, p.ID, "main")
+	require.NoError(t, err)
+	var want []venue.UnitDecision
+	for _, d := range all {
+		if d.Variant == "nb" && d.ReviewState == venue.ReviewStateRejected {
+			want = append(want, d)
+		}
+	}
+	require.Len(t, want, 2)
+
+	got, err := s.ListRejectedDecisions(ctx, p.ID, "main", "nb")
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+
+	none, err := s.ListRejectedDecisions(ctx, p.ID, "draft", "nb")
+	require.NoError(t, err)
+	assert.Empty(t, none, "another stream holds no rejections")
+}
