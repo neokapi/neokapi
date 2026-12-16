@@ -2,7 +2,7 @@
 id: visual-editor
 sidebar_position: 6
 title: "The visual editor data model"
-description: "The preview kit is a render-and-inspect surface over the content model: a Part stream becomes a ContentTree, normalized to a format-shaped RenderDoc, rendered with vocabulary-styled runs and overlay marks through a projection declared per run kind; a host commits an edit as a change set with the revision it rendered, and the change service writes it back through reader, skeleton and writer."
+description: "The preview kit renders and inspects the content model. A Part stream becomes a ContentTree, which is normalized to a format-shaped RenderDoc and rendered with vocabulary-styled runs and overlay marks, through a projection declared per run kind. A host commits an edit as a change set with the revision it rendered, and the change service writes it back through reader, skeleton and writer."
 keywords: [neokapi, architecture decision, visual editor, preview kit, ContentTree, RenderDoc, DocumentViewer, BlockInspector, vocabulary, overlays, RunSpec, round-trip, change set]
 ---
 
@@ -12,20 +12,21 @@ import { PipelineDiagram, RoundTripDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-The visual editor is a **render-and-inspect surface over the content model**
-([the content model](../foundations/content-model.md)), shipped as a kit in
-`@neokapi/ui-primitives` under the `./preview` subpath. A document's `Part`
-stream is projected in Go to a hierarchical, JSON-serializable **`ContentTree`**
-(`core/editor`), then normalized on the TypeScript side to a **`RenderDoc`**
-whose `kind` drives a format-shaped renderer. Inline runs are styled through the
-**vocabulary**; stand-off **overlays** render as inline marks whose accent is a
-function of the overlay type *and* the span's own properties. Every projection
-of a run sequence to text is declared per run kind, so a placeholder or a plural
-can never vanish from a view. The kit draws and inspects. A host that edits
-commits through the change service ([the change contract](../engine/the-change-contract.md)):
-it sends a change set naming the revision it rendered, and the service applies it
-to the block and writes the document back through reader, skeleton and writer,
-whoever edited.
+The visual editor renders and inspects the content model
+([the content model](../foundations/content-model.md)). It ships as a kit in
+`@neokapi/ui-primitives` under the `./preview` subpath. Go code in
+`core/editor` projects a document's `Part` stream to a hierarchical,
+JSON-serializable **`ContentTree`**. TypeScript code then normalizes the tree
+to a **`RenderDoc`**, whose `kind` selects a format-shaped renderer. The
+**vocabulary** sets the style of inline runs. Stand-off **overlays** render as
+inline marks. The accent of a mark depends on the overlay type *and* on the
+span's own properties. Each projection of a run sequence to text is declared
+per run kind, so a placeholder or a plural cannot vanish from a view. The kit
+draws and inspects content. A host that edits content commits through the
+change service ([the change contract](../engine/the-change-contract.md)). It
+sends a change set that includes the revision it rendered. The service applies
+the change set to the block and writes the document back through reader,
+skeleton and writer, whoever made the edit.
 
 <RoundTripDiagram
   animated
@@ -43,44 +44,45 @@ whoever edited.
   forwardLabel="render"
   backLabel="edit → write"
   ariaLabel="The visual editor over the content model: render forward, edit and write back"
-  caption="The top row projects model to pixels; the bottom row commits an edit and reconstructs faithful output."
+  caption="The top row projects the model to pixels. The bottom row commits an edit and rebuilds faithful output."
 />
 
 ## Context {#context}
 
-The content model, the format system and its byte-faithful skeleton, the tool
+The content model, the format system with its byte-faithful skeleton, the tool
 system, and the interchange package family each have their own decision record.
-The editor spans two of them and belongs to neither, for two reasons.
+The editor uses two of them and is part of neither, for two reasons.
 
-**It spans Go and TypeScript.** The model is projected to a `ContentTree` in
-`core/editor`, then normalized and rendered in `packages/ui`. The hand-off, the
-`ContentTree` and its TypeScript mirror, is the seam where the two halves meet,
-and a seam nobody wrote down is a seam that drifts.
+**It spans Go and TypeScript.** `core/editor` projects the model to a
+`ContentTree`, and `packages/ui` normalizes and renders it. The `ContentTree`
+and its TypeScript mirror form the interface between the two halves. An
+undocumented interface tends to drift, so this record documents it.
 
-**The back path is the least obvious part.** Every surface that edits content
-sends the same change set to the same service, so the contract worth pinning
-down is *read → change set → write*, and the kit's part in it is the read.
+**The write path is the least obvious part.** Every surface that edits content
+sends the same change set to the same service. The contract to document is
+*read → change set → write*, and the kit handles the read.
 
 ## Decision {#decision}
 
-### The editor renders the content model {#the-editor-renders-the-content-model}
+### Content model rendering {#the-editor-renders-the-content-model}
 
-The bridge between the engine and any preview surface is the **`ContentTree`**
-(`core/editor/anatomy.go`): a hierarchical, JSON-serializable view of a
-document's `Part` stream. `BuildContentTree` walks the stream with a container
-stack, attaching each part to the innermost open container and producing nodes of
-kind `layer`, `group`, `block`, `data`, or `media`.
+The **`ContentTree`** (`core/editor/anatomy.go`) connects the engine to every
+preview surface. It is a hierarchical, JSON-serializable view of a document's
+`Part` stream. `BuildContentTree` walks the stream with a container stack. It
+attaches each part to the innermost open container and produces nodes of kind
+`layer`, `group`, `block`, `data`, or `media`.
 
-A block node preserves what the model holds: the **run sequences** for source and
-each target, per-target metadata, the stand-off **overlay views** carrying the
-text each span covers, and **segment spans** derived by run-index range from the
-segmentation overlay ([Segmentation](../multilingual/segmentation.md)).
+A block node keeps everything the model stores: the **run sequences** for the
+source and each target, per-target metadata, the stand-off **overlay views**
+with the text each span covers, and **segment spans**. The segment spans come
+from the segmentation overlay, by run-index range
+([Segmentation](../multilingual/segmentation.md)).
 
-`ContentTree` is distinct from the editor's other projection, **`BlockIndex`**,
-which flattens a block's source to plain strings for reconstruction. The preview
-kit consumes the run-preserving `ContentTree`, so the editor renders exactly what
-the model holds (inline placeholders, paired codes, plurals) rather than a
-lossy string view.
+The editor has a second projection, **`BlockIndex`**, which is separate from
+`ContentTree`. `BlockIndex` flattens a block's source to plain strings for
+reconstruction. The preview kit uses the run-preserving `ContentTree`. So the
+editor renders exactly what the model stores, including inline placeholders,
+paired codes and plurals, and does not use a lossy string view.
 
 ### Render path {#render-path}
 
@@ -93,139 +95,144 @@ lossy string view.
     { label: "RenderDoc", sub: "renderDoc.ts", note: "STRUCTURE_RULES" },
     { label: "View", sub: "DocumentViewer", role: "tool" },
   ]}
-  caption="A Part stream becomes a hierarchical tree, normalized to a format-shaped document whose kind selects the renderer."
+  caption="A Part stream becomes a hierarchical tree. The tree is normalized to a format-shaped document, and its kind selects the renderer."
 />
 
-**`treeToRenderDoc`** normalizes a `ContentTree` into a `RenderDoc` whose
-`kind` (`slides`, `sheet`, `doc`, `pages`, `list`, or `sections`) selects the
-renderer, and every block projects to a render line carrying its id, text,
-inline codes, per-locale targets, role, overlays, and annotations.
-**`DocumentViewer`** composes the full surface: a header, a source-to-target
-toggle when target locales exist, and tabs that appear when the tree carries
-what they show ([Document structure tiers](../engine/document-structure-tiers.md),
+**`treeToRenderDoc`** normalizes a `ContentTree` into a `RenderDoc`. Its `kind`
+(`slides`, `sheet`, `doc`, `pages`, `list`, or `sections`) selects the
+renderer. Each block projects to a render line with its id, text, inline codes,
+per-locale targets, role, overlays and annotations. **`DocumentViewer`**
+builds the full surface. It has a header, a source-to-target toggle when the
+document has target locales, and tabs that appear when the tree contains data
+for them ([Document structure tiers](../engine/document-structure-tiers.md),
 [Multimodal content](../multilingual/multimodal-content.md)). The shape
-detectors, the renderers and the tab rules are in
+detectors, the renderers and the tab rules are described in
 [the visual editor note](/contribute/implementation/surfaces/visual-editor#render-doc-and-viewer).
 
-### Projection is declared per run kind {#projection-is-declared-per-run-kind}
+### Run projection per kind {#projection-is-declared-per-run-kind}
 
-Turning a run sequence into text is the step every surface performs and the one
-easiest to get wrong. The lossy form is a loop that keeps text runs and skips
-the rest, which reads as "concatenate the text" and behaves as "delete every
-placeholder, paired code and plural". Nothing fails; the content is gone.
+Every surface turns run sequences into text, and this step is easy to get
+wrong. The lossy form is a loop that keeps text runs and skips the rest. It
+looks like "concatenate the text", but it deletes every placeholder, paired
+code and plural. No error is raised, and the content is lost.
 
-So a projection is **declared**, never looped. A `RunSpec`
+So each projection is **declared** and never written as a loop. A `RunSpec`
 (`packages/kapi-format/src/run-projection.ts`) covers every kind in
-`RUN_KINDS`, and its type is a mapped type over that list, so a spec that omits
-a kind does not compile. Each kind is rendered, expanded, dropped with a stated
-reason, or declared unsupported and reported, in which case the spec's required
-`fallback` is drawn in its place. A kind added to the model breaks every
-projection until each has said what it does with it.
-`scripts/check-run-projection.sh` keeps a hand-written loop from returning; it
-runs in `make lint` and in CI.
+`RUN_KINDS`. Its type is a mapped type over that list, so a spec that leaves
+out a kind does not compile. For each kind, the spec renders it, expands it,
+drops it with a stated reason, or marks it unsupported. An unsupported kind is
+reported, and the spec's required `fallback` is drawn in its place. When the
+model gains a new kind, every projection fails to compile until it handles that
+kind. `scripts/check-run-projection.sh` stops hand-written loops from coming
+back. It runs in `make lint` and in CI.
 
-The kit's render line therefore carries a block's inline codes beside its text,
-so a placeholder is drawn as the same chip wherever it appears, and a plural
-block shows its `other` branch behind a chip that marks it as a plural, and does not render
-as an empty line. The chip names the variable a placeholder stands for, because
-the JSX vocabulary is one the default registry loads.
+So the kit's render line includes a block's inline codes beside its text. A
+placeholder is drawn as the same chip wherever it appears. A plural block shows
+its `other` branch behind a chip that marks it as a plural, instead of an empty
+line. The chip shows the variable that a placeholder stands for, because the
+default registry loads the JSX vocabulary.
 
-### Run, vocabulary, rendering {#run-vocabulary-rendering}
+### Run styling through the vocabulary {#run-vocabulary-rendering}
 
-Inline runs are styled through the **vocabulary registry**. The vocabulary packs
-are canonical as a Go embed in `core/model/vocabularies`; `packages/ui/src/vocabularies`
-carries a byte-identical mirror, and `scripts/format-ops/check-vocab-packs.mjs`
-holds the two equal in `make lint`. Resolving a run's type yields display information: a
-category, a label, HTML and display templates, a chip label, a colour, an
-equivalence text, and editing constraints. An **unknown** type is not an error:
-the registry synthesizes an entry from a default fallback, interpolating the
-type name into the templates, deriving a short chip label, and giving it a
-neutral accent and permissive constraints. The editor uses those fields for
-styled chips, tooltips, and the deletable, cloneable, and reorderable
-affordances.
+The **vocabulary registry** sets the style of inline runs. The canonical
+vocabulary packs are a Go embed in `core/model/vocabularies`.
+`packages/ui/src/vocabularies` contains a byte-identical copy, and
+`scripts/format-ops/check-vocab-packs.mjs` checks in `make lint` that the two
+match. Resolving a run's type returns display information: a category, a
+label, HTML and display templates, a chip label, a colour, an equivalence text,
+and editing constraints. An **unknown** type does not cause an error. The
+registry builds an entry from a default fallback. It inserts the type name into
+the templates, derives a short chip label, and assigns a neutral accent and
+permissive constraints. The editor uses those fields for styled chips,
+tooltips, and the delete, clone and reorder controls.
 
-This mirrors the model contract exactly: the vocabulary is **descriptive**. It
-drives display and editing affordances and is never consulted by writers, which
-replay each run's own data verbatim ([the content model](../foundations/content-model.md)).
+This matches the model contract: the vocabulary is **descriptive**. It controls
+display and editing controls. Writers never read it, because they replay each
+run's own data verbatim ([the content model](../foundations/content-model.md)).
 
-### Overlays become marks, keyed on type *and* span {#overlays-become-marks-keyed-on-type-and-span}
+### Overlay marks by type and span {#overlays-become-marks-keyed-on-type-and-span}
 
-Stand-off overlays become colour-coded, tooltipped marks. Three functions do the
-work, and each embodies a decision.
+Stand-off overlays become colour-coded marks with tooltips. Three functions do
+this work, and each one follows a design decision.
 
 **The accent key is the effective category.** A voice-vocabulary violation
-rides on the generic `qa` overlay type, so the resolver reads the span's own
-category rather than the type alone; an unknown key falls back to a neutral
-accent, so a new overlay type renders before anyone teaches the table about it.
+uses the generic `qa` overlay type. So the resolver reads the span's own
+category as well as the type. An unknown key falls back to a neutral accent, so
+a new overlay type renders before anyone adds it to the table.
 
 **Spans are located by their text.** The renderer works over the concatenated
-literal text, so it matches the engine-extracted span text, and drops a span
-whose text it cannot locate rather than mispositioning it.
+literal text, so it matches the span text that the engine extracted. If it
+cannot find a span's text, it drops the span so the mark is never placed in the
+wrong position.
 
-**Overlaps flatten innermost-wins.** The narrowest covering span owns each
-character, so a term inside an entity still shows as the term.
+**For overlaps, the innermost span applies.** The narrowest covering span
+controls each character, so a term inside an entity still shows as the term.
 
-The style table, the search cursor and the flattening are in
+The style table, the search cursor and the flattening are described in
 [the visual editor note](/contribute/implementation/surfaces/visual-editor#overlay-marks).
 
-`BlockInspector` is the structural counterpart to the styled preview: a
-collapsible per-block view rendering the source run sequence, each variant's row
-(variant key, status, score, origin), each overlay's rows (type, side, layer, and
-per-span id, run range, text, and properties), annotation rows, the properties
-grid, and flag badges.
+`BlockInspector` is the structural view beside the styled preview. It is a
+collapsible per-block view. It shows the source run sequence, a row for each
+variant (variant key, status, score, origin), the rows for each overlay (type,
+side, layer, and per-span id, run range, text and properties), annotation
+rows, the properties grid and flag badges.
 
-### The kit renders and inspects; a host commits {#the-kit-renders-and-inspects-a-host-commits}
+### Kit and host responsibilities {#the-kit-renders-and-inspects-a-host-commits}
 
 `@neokapi/ui-primitives` is the single source of truth for the kit, exported
-under `./preview`: the viewer and format preview, the file browser, the block
-inspector, the structure, layout, and content-tree views, run sequences and code
-views, the multimodal viewers for timed media and raster overlays, and the
-supporting utilities (the render-doc normalizer, the overlay style and span
-resolvers, run-range mapping, role styling, geometry flattening, and the
-vocabulary registry).
+under `./preview`. It contains the viewer and format preview, the file browser,
+the block inspector, the structure, layout and content-tree views, run sequence
+and code views, the multimodal viewers for timed media and raster overlays, and
+the supporting utilities. The utilities are the render-doc normalizer, the
+overlay style and span resolvers, run-range mapping, role styling, geometry
+flattening, and the vocabulary registry.
 
 | Consumer | How it uses the kit |
 | --- | --- |
 | Kapi Desktop | file inspection inside a project tab ([Kapi Desktop](kapi-desktop.md)) |
 | Kapi Lab | wraps the viewer to inspect engine output; the explorers use the tree and browser views |
-| The playground and docs site | the same viewer over WASM-produced output |
+| The playground and docs site | the same viewer over output produced by WASM |
 
-The kit holds no commit path, which keeps it dependency-light UI every one of
-those consumers shares. A host that edits builds the commit beside the viewer on
-the change service. Kapi Desktop's document view does: a click on a block in the
-Preview puts it in focus, and Edit opens the block's source, or the translation
-the view shows, in an editor under the document. The editor reads the block
-through the service, draws each inline code as a chip and a plural a form at a
-time (a translation's own plural, which the read lists beside the block), and
-saves a `set_content` with the revision it read; the document is
-inspected again once the change lands. A block that changed since it was read is
-refused with the text it holds now, which the editor shows before asking to
-apply the edit over it ([Kapi Desktop](kapi-desktop.md)).
+The kit has no commit path. This keeps it a light UI package with few
+dependencies, which all of those consumers share. A host that edits builds the
+commit next to the viewer, on top of the change service. Kapi Desktop's
+document view works this way. When you click a block in the Preview, it gets
+focus. Edit then opens the block's source, or the translation that the view
+shows, in an editor below the document. The editor reads the block through the
+service. It draws each inline code as a chip and shows a plural one form at a
+time, using the translation's own plural, which the read lists beside the
+block. It saves a `set_content` with the revision it read. Once the change is
+applied, the document is inspected again. If the block changed after it was
+read, the service rejects the change and returns the block's current text. The
+editor shows that text and prompts before it applies the edit over it
+([Kapi Desktop](kapi-desktop.md)).
 
-The editing layer above the kit is a package of its own, `@neokapi/editor`
-(`packages/editor`). It holds the editor's model types and block views, and the
-edit loop: the edition editor, and the sender that commits a change set and
-answers a stale or gate refusal. A host supplies the data through a port of
-required reads and optional actions, the pattern `@neokapi/project-screens`
-uses, so every surface that edits a document draws one editor over its own
-transport. The review queue builds on it in `@neokapi/review`
-([the review model](context-centric-review.md)).
+The editing layer above the kit is a separate package, `@neokapi/editor`
+(`packages/editor`). It contains the editor's model types and block views, and
+the edit loop: the edition editor, and the sender that commits a change set and
+handles a rejection for a stale revision or a gate. A host supplies the data
+through a port with required reads and optional actions, the same pattern that
+`@neokapi/project-screens` uses. So every surface that edits a document draws
+the same editor over its own transport. The review queue builds on it in
+`@neokapi/review` ([the review model](context-centric-review.md)).
 
 ### Edit path and round-trip {#edit-path-and-round-trip}
 
-The editor-side `BlockIndex` carries a flattened, string-valued view; its
-`UpdateTarget` method mutates that in-memory projection and is a **test helper**,
-not a commit path.
+The editor-side `BlockIndex` stores a flattened, string-valued view. Its
+`UpdateTarget` method changes that in-memory projection. It is a **test
+helper** and is not a commit path.
 
 A surface commits an edit as a change set
-([the change contract](../engine/the-change-contract.md)): an operation addressed to an
-edition of a block (`{doc, block, edition}`), naming in `if_match` the revision
-of that edition the surface rendered, with the new content in the placeholder
-form a read shows. The change service applies it with `change.ApplyBlock`, the
-one function that changes a block's content, checks the result, and commits it
-through the document's home, which for a project file is the file itself. A
-revision that moved since the read refuses the change with the edition as it
-stands, so no surface overwrites a change it did not read.
+([the change contract](../engine/the-change-contract.md)). The change set is an
+operation on an edition of a block (`{doc, block, edition}`). Its `if_match`
+field contains the revision of that edition that the surface rendered, and it
+contains the new content in the placeholder form that a read returns. The
+change service applies it with `change.ApplyBlock`, the one function that
+changes a block's content. The service checks the result and commits it
+through the document's home. For a project file, the home is the file itself.
+If the revision changed after the read, the service rejects the change and
+returns the edition as it is. So no surface overwrites a change it did not
+read.
 
 <PipelineDiagram
   animated
@@ -237,78 +244,83 @@ stands, so no surface overwrites a change it did not read.
     { label: "Writer", sub: "+ skeleton" },
     { label: "Output", sub: "faithful original", role: "io" },
   ]}
-  caption="The change service replays the document through its reader, applies the change set to the blocks it names, and reconstructs byte-faithful output through the skeleton."
+  caption="The change service replays the document through its reader, applies the change set to the listed blocks, and rebuilds byte-faithful output through the skeleton."
 />
 
-The round-trip is a framework mechanism independent of who edited: the document
-is replayed through its reader, the change is applied to the emitted block parts,
-and the writer reconstructs the document by pairing the reader's skeleton emitter
-with the writer's skeleton consumer, interleaving literal skeleton fragments with
-the edited runs rather than re-serializing a parse tree
-([the format system](../engine/format-system.md)). The equivalent bilingual round-trip
-for a translator hand-off is the extract and merge workflow
-([Bilingual format interop](../multilingual/bilingual-interop.md)); an agent sends the same
-change set through `kapi apply` or its MCP tools ([Agent surfaces: MCP and skills](agent-surfaces.md)).
+The round-trip is a framework mechanism and works the same for every editor.
+The document is replayed through its reader. The change is applied to the
+block parts that the reader emits. The writer rebuilds the document by pairing
+the reader's skeleton emitter with the writer's skeleton consumer. It
+interleaves literal skeleton fragments with the edited runs and does not
+re-serialize a parse tree ([the format system](../engine/format-system.md)).
+For a hand-off to a translator, the equivalent bilingual round-trip is the
+extract and merge workflow
+([Bilingual format interop](../multilingual/bilingual-interop.md)). An agent
+sends the same change set through `kapi apply` or its MCP tools
+([Agent surfaces: MCP and skills](agent-surfaces.md)).
 
-### What persists, what is reconstructed {#what-persists-what-is-reconstructed}
+### Persisted and rebuilt data {#what-persists-what-is-reconstructed}
 
 Within the content model and its interchange family
 ([Content packages](../multilingual/content-packages.md)):
 
-- **Editions** are first-class records: runs plus status, origin, score and the
-  edition each was derived from, the source under the empty edition key beside
-  each translation (KBF schema 2.0).
-- **Annotations** are the block-scoped typed carrier; the block file carries
-  blocks, their editions, and properties, and the JSON-Lines sidecar carries annotation
-  overlays with their anchor kinds.
+- **Editions** are first-class records. Each has runs plus status, origin,
+  score and the edition it was derived from. The source is stored under the
+  empty edition key beside each translation (KBF schema 2.0).
+- **Annotations** are the typed, block-scoped container. The block file
+  contains blocks, their editions and properties. The JSON-Lines sidecar
+  contains annotation overlays with their anchor kinds.
 - **The skeleton** is the binary skeleton store ([the format system](../engine/format-system.md)).
 
-**Overlays are reconstructed on demand** rather than serialized as positional
-structure: segmentation is recomputed from the runs, and term, entity, and check
-overlays are re-attached by the tools that produce them within a session. Because
-overlay spans anchor to run ranges, a source rewrite shifts or drops them through
-the framework's overlay remapping; targets and annotations are unaffected.
+**Overlays are rebuilt on demand** and are not serialized as positional
+structure. Segmentation is computed again from the runs. Within a session, the
+tools that produce term, entity and check overlays attach them again. Overlay
+spans anchor to run ranges, so when the source is rewritten, the framework's
+overlay remapping shifts or drops them. Targets and annotations are not
+affected.
 
 ## Consequences {#consequences}
 
-- The editor has one documented contract shared by every consumer, so a new
-  render kind, overlay accent, or inspector row is a contained change against a
-  known seam.
-- Rendering is a **pure projection** of the content model: the editor cannot
-  diverge from what the engine holds, because it consumes the run-preserving
-  tree rather than a separate model.
-- A projection that forgets a run kind fails to compile, and a hand-written
-  loop fails lint, so content cannot silently disappear from a view.
-- Resolving the accent from type *and* span keeps one overlay type able to carry
-  several kinds of finding without the renderer flattening them into one colour.
-- Locating spans by text rather than by range makes the marks robust across the
-  run-to-text projection, at the price of silently dropping a span whose text
-  does not appear, which is the right trade when the alternative is a mark on
-  the wrong words.
-- Committing stays **outside** the kit, in the host, and every host commits
-  through the one change service, which is what keeps the kit dependency-light
-  and every edit governed and recorded the same way.
-- Faithful round-trip is a property of reader, skeleton, and writer, not of any
-  editor: applying the change set to the read blocks and replaying the document
-  is what reconstructs it.
-- Overlays are ephemeral in the live preview: a durable interpretation must be
-  stored as an annotation, or re-derived by re-running the tool that produced it.
+- The editor has one documented contract that every consumer shares. A new
+  render kind, overlay accent or inspector row is a contained change against a
+  known interface.
+- Rendering is a **pure projection** of the content model. The editor reads the
+  run-preserving tree and has no separate model, so it cannot diverge from what
+  the engine stores.
+- A projection that leaves out a run kind fails to compile, and a hand-written
+  loop fails lint. So content cannot silently disappear from a view.
+- The accent comes from the type *and* the span. So one overlay type can
+  represent several kinds of finding, and the renderer still shows them in
+  different colours.
+- The renderer finds spans by text and not by range. This keeps the marks
+  correct across the run-to-text projection. The cost is that a span whose text
+  does not appear is silently dropped. That is better than a mark on the wrong
+  words.
+- Committing happens **outside** the kit, in the host, and every host commits
+  through the one change service. This keeps the kit light, and every edit is
+  governed and recorded the same way.
+- Faithful round-trip depends on the reader, skeleton and writer, and on no
+  particular editor. The document is rebuilt by applying the change set to the
+  blocks that were read and replaying the document.
+- Overlays are ephemeral in the live preview. To keep an interpretation, store
+  it as an annotation, or derive it again by running the tool that produced it.
 - `BlockIndex.UpdateTarget` is a test helper. A commit is a change set
   through the change service.
 
 ## Open questions {#open-questions}
 
-- **Overlay persistence.** The framework has no persistence layer for positional
-  overlays; the JSON-Lines sidecar is defined but not yet read or written by the
-  preview kit. Whether term, entity, and check overlays should persist rather than
-  always be re-derived is unsettled.
-- **`BlockIndex` lifecycle on edit.** Whether a frontend holds its own index and
-  sends delta edits, or re-derives it after each commit, is not pinned down.
-- **Display-hint and content-reference scope.** Whether these are populated by
-  every reader and persisted by a given host store is format- and
-  application-dependent.
-- **Segment span ids across edits.** Whether overlay span ids stay stable when
-  source text changes, or shift with rebasing.
+- **Overlay persistence.** The framework has no persistence layer for
+  positional overlays. The JSON-Lines sidecar is defined, but the preview kit
+  does not read or write it yet. It is undecided whether term, entity and check
+  overlays should persist or always be derived again.
+- **`BlockIndex` lifecycle on edit.** It is undecided whether a frontend keeps
+  its own index and sends delta edits, or derives the index again after each
+  commit.
+- **Scope of display hints and content references.** Whether every reader fills
+  them in, and whether a given host store persists them, depends on the format
+  and the application.
+- **Segment span ids across edits.** It is open whether overlay span ids stay
+  stable when the source text changes, or shift with rebasing.
 
 ## Related {#related}
 

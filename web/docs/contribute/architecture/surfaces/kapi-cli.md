@@ -2,7 +2,7 @@
 id: kapi-cli
 sidebar_position: 1
 title: "The kapi CLI"
-description: "The kapi binary is a thin Cobra shell over the cobra-free host runtime: verbs grouped by intent, ad-hoc and project modes resolved by a git-style upward walk, one output-format contract, and a stable exit-code contract that scripts and agents branch on."
+description: "The kapi binary is a thin Cobra shell over the cobra-free host runtime. It groups verbs by intent, finds projects with a git-style upward walk, and uses one output format contract and a stable exit-code table that scripts and agents can rely on."
 keywords: [neokapi, architecture decision, kapi CLI, command surface, project resolution, exit codes, output format, credential store, MCP]
 ---
 
@@ -14,37 +14,39 @@ import { PhaseFlow } from "@neokapi/docs-shared";
 
 `kapi` is the binary a person types. It is a thin [Cobra](https://github.com/spf13/cobra)
 shell (`cli/`) over the cobra-free host runtime (`host/`), assembled in
-`kapi/cmd/kapi`. Verbs are grouped by intent rather than by subsystem (*Work*,
-*Languages*, *Assets*, *Advanced*), and every one of them runs either ad hoc on
-files you name or inside a project, which the CLI finds by a git-style upward
-walk for a `kapi.yaml` recipe. Three contracts make the surface scriptable: one
-output-format resolution shared by every command, one exit-code table, and one
-JSON error envelope. Configuration is in the user config directory; provider
-API keys are in the OS keychain. The same binary also answers to the toolbox
-names ([Toolbox utilities](toolbox.md)) and starts an MCP server for agents
+`kapi/cmd/kapi`. Verbs are grouped by what you want to do, and the groups do
+not follow subsystems (*Work*, *Languages*, *Assets*, *Advanced*). Every verb
+runs either ad hoc on files you list or inside a project. The CLI finds the
+project by walking up the directory tree to a `kapi.yaml` recipe, as git does.
+Three contracts make the commands scriptable: one output-format resolution
+shared by every command, one exit-code table, and one JSON error envelope.
+Configuration is stored in the user config directory. Provider API keys are
+stored in the OS keychain. The same binary also runs as the toolbox commands
+([Toolbox utilities](toolbox.md)) and starts an MCP server for agents
 ([Agent surfaces: MCP and skills](agent-surfaces.md)).
 
 ## Context {#context}
 
-The framework has to reach three callers that share every capability and share
-almost no invocation style.
+The framework serves three kinds of caller. They use the same capabilities, but
+they invoke them in very different ways.
 
-An engineer processing a file needs one command, no state, and a usable exit
-code. A team running a repeatable workflow needs the same capability bound to a
-recipe under version control, so that "run it again" means the same thing on
-another machine. An AI assistant needs typed input and output and a signal it can
-branch on without reading prose.
+An engineer processing a file needs one command, no state, and a useful exit
+code. A team running a repeatable workflow needs the same capability tied to a
+recipe under version control, so that running it again gives the same result
+on another machine. An AI assistant needs typed input and output, and a signal
+it can act on without reading prose.
 
-Splitting these into separate binaries would fork the behaviour three ways. A
-single binary with progressive complexity does not: the ad-hoc invocation is the
-project invocation with the project left out, and the agent surfaces are the same
-host functions under a different transport.
+Three separate binaries would split the behaviour three ways. A single binary
+with progressive complexity keeps it in one place. The ad-hoc invocation is
+the project invocation without the project. The agent entry points call the
+same host functions over a different transport.
 
-The module boundary follows from that. `host/` holds the runtime (registries,
-services, project resolution, the storage layer) and has no dependency on Cobra.
-`cli/` is the Cobra shell that binds flags to it. `kapi/` is the binary that wires
-the shell up, adds the release-channel and self-update behaviour, and embeds
-nothing else. See [the framework and its modules](../foundations/framework-and-modules.md) for the
+The module boundary follows from this. `host/` contains the runtime
+(registries, services, project resolution, the storage layer) and has no
+dependency on Cobra. `cli/` is the Cobra shell that binds flags to it. `kapi/`
+is the binary that wires up the shell and adds the release-channel and
+self-update behaviour. It embeds nothing else. See
+[the framework and its modules](../foundations/framework-and-modules.md) for the
 full dependency direction.
 
 ## Decision {#decision}
@@ -52,134 +54,134 @@ full dependency direction.
 ### Binary and module layout {#binary-and-module-layout}
 
 `kapi` is a Go binary at `kapi/cmd/kapi/`, in the `kapi` module. It depends on
-the framework, `host`, and `cli`, and on no plugin's code: a plugin is
-discovered at runtime through the manifest model and dispatched as a subprocess
-([the plugin system](../engine/plugin-system.md)), so the binary's dependency set is the
-three modules above and nothing a plugin brings. The module's directory layout
-is in [the CLI conventions note](/contribute/implementation/surfaces/cli-conventions#binary-layout).
+the framework, `host`, and `cli`, and on no plugin's code. kapi discovers each
+plugin at runtime through the manifest model and runs it as a subprocess
+([the plugin system](../engine/plugin-system.md)). The binary's dependencies are
+therefore the three modules above, with nothing from any plugin. The module's
+directory layout is described in [the CLI conventions note](/contribute/implementation/surfaces/cli-conventions#binary-layout).
 
-`cli.KapiCommandSet(app)` is the single source of truth for what the binary
-exposes. The root command adds those, then attaches plugin commands and
-contributions on top. Built-ins always register first, so installing a plugin can
-never change what an existing verb means; a plugin command that collides with a
-built-in attaches under its plugin group instead. The browser build registers
-`cli.BrowserCommandSet`, which mirrors the native set verb for verb and records
-the verbs a browser cannot run ([WASM Engine ABI](/contribute/implementation/surfaces/wasm-engine-abi)).
+`cli.KapiCommandSet(app)` is the single source of truth for the commands the
+binary exposes. The root command adds them, then attaches plugin commands and
+contributions. Built-ins always register first, so installing a plugin can
+never change the meaning of an existing verb. If a plugin command has the same
+name as a built-in, it attaches under its plugin group instead. The browser
+build registers `cli.BrowserCommandSet`. That set matches the native set verb
+for verb and records the verbs a browser cannot run ([WASM Engine ABI](/contribute/implementation/surfaces/wasm-engine-abi)).
 
-### Verbs are grouped by intent {#verbs-are-grouped-by-intent}
+### Command groups {#verbs-are-grouped-by-intent}
 
-`kapi --help` renders four groups (`cli.AddCommandGroups`), and the group a verb
-lands in is the decision about who it is for.
+`kapi --help` shows four groups (`cli.AddCommandGroups`). The group a verb is
+in reflects who it is for.
 
 | Group | What it contains |
 | --- | --- |
-| **Work** | the loop over a project's own content: bringing it up to date, checking it, reading its status, recording decisions, applying an edit, asking what context applies, and the project-composition verbs |
-| **Languages** | the guardrailed built-in flows over files you name: a real translation pass and its pseudo-translation pre-flight |
-| **Assets** | the standing resources a project draws on: content memory, terms, voice profiles, models, credentials |
-| **Advanced** | the plumbing the porcelain composes, and the machinery around it: one named flow, one registry tool, the bilingual hand-off, the package verbs, block-level inspection and measurement, the registry listings, plugin management, configuration, and the MCP server |
+| **Work** | the loop over a project's own content: bringing it up to date, checking it, reading its status, recording decisions, applying an edit, looking up the context that applies, and the project-composition verbs |
+| **Languages** | the built-in flows with guardrails, over files you list: a real translation pass and its pseudo-translation pre-flight |
+| **Assets** | the long-lived resources a project uses: content memory, terms, voice profiles, models, credentials |
+| **Advanced** | the low-level commands the higher-level ones are built from, and the tooling around them: one named flow, one registry tool, the bilingual hand-off, the package verbs, block-level inspection and measurement, the registry listings, plugin management, configuration, and the MCP server |
 
-A command family divides the same way when its verbs serve different
-readers. `kapi context` (Work) lists a person's verbs (`review`, `reset`,
-`search`, `sync`) under *Commands* and the two an assistant uses (`note`,
-`log`) under *For assistants*, and the maintenance of the store those verbs
+A command family is split the same way when its verbs serve different readers.
+`kapi context` (Work) lists the verbs a person uses (`review`, `reset`,
+`search`, `sync`) under *Commands*. It lists the two an assistant uses
+(`note`, `log`) under *For assistants*. Maintenance of the store those verbs
 read is a separate command, `kapi store` (Advanced: `import`, `export`,
 `rebuild`, `locales`) ([Context operations](../context/context-operations.md#surfaces)).
 
-Version, update, telemetry and shell-completion stay ungrouped, registry tools render
-no root group at all, and `kapi hook` is hidden. The [command reference](/reference/commands/up) is
-generated from the binary, so it is the current list rather than this prose.
+Version, update, telemetry and shell completion have no group. Registry tools
+have no root group at all, and `kapi hook` is hidden. The
+[command reference](/reference/commands/up) is generated from the binary, so it
+gives the current list. This page may lag behind it.
 
-Two verbs carry the layering explicitly. `kapi run <flow>` executes one named
-flow; `kapi exec <tool>` executes exactly one registry tool with nothing around
-it. The porcelain verbs are compositions over that layer: a project catch-up
-runs many tools across many files, and a translation pass is a flow with recycling
-and checks around it. Reach for the plumbing when you want precisely one tool's
-behaviour.
+Two verbs show the layering directly. `kapi run <flow>` runs one named flow.
+`kapi exec <tool>` runs exactly one registry tool with nothing around it. The
+higher-level verbs are built from that layer. A project catch-up runs many
+tools across many files. A translation pass is a flow with recycling and checks
+around it. Use the low-level verbs when you want exactly one tool's behaviour.
 
-### Verbs for people, change sets for scripts {#verbs-for-people-change-sets-for-scripts}
+### Edits from the command line {#verbs-for-people-change-sets-for-scripts}
 
-An edit is written to a file through the change service
-([the change contract](../engine/the-change-contract.md)), and the command line offers it
-two ways. People keep verbs that say what they do: `ksed` compiles a
-substitution into `replace_text` operations, each guarded by the revision `ksed`
-read, and applies them through the service. Scripts and agents send a
-kapi.change/v1 change set to `kapi apply`, which reads one JSON object, JSONL or
-an array of operations from a file or standard input, applies it whole or not at
-all, previews it with `--dry-run`, prints the kapi.change-result/v1 result with
-`--json`, and prints the contract's schema with `--schema`. The command line
-stamps the actor the environment names; a change set names none.
+The change service writes every edit to a file
+([the change contract](../engine/the-change-contract.md)). The command line offers
+two ways to send it one. People use verbs that describe what they do. `ksed`
+compiles a substitution into `replace_text` operations. Each operation is
+guarded by the revision `ksed` read, and `ksed` applies them through the
+service. Scripts and agents send a kapi.change/v1 change set to `kapi apply`.
+`kapi apply` reads one JSON object, JSONL or an array of operations from a file
+or standard input. It applies the whole set or nothing. It previews the set
+with `--dry-run`, prints the kapi.change-result/v1 result with `--json`, and
+prints the contract's schema with `--schema`. The command line records the
+actor from the environment. A change set does not specify one.
 
-`kapi inspect` is the read that pairs with it. It reads through the same
-service, with the format and configuration the recipe binds inside a project
-(the one `-p` names, or the one discovery finds), and prints each block's
+`kapi inspect` is the matching read command. It reads through the same
+service. Inside a project (the one `-p` points to, or the one discovery finds)
+it uses the format and configuration the recipe sets. It prints each block's
 reference and revision, so an operation copies what the read printed instead of
-constructing an address. A file of the project is named by its
-project-relative path, and a file outside it by its absolute path, which
-`kapi apply` in the project resolves the same way. `ksed` resolves the files it
-is given the same way, so `--print-ops` prints the change set `ksed` would
-apply and `kapi apply` applies it as printed, from any directory of the
-project; `kapi apply --print-ops` prints the set as decoded. The format a
-person can read is the format an agent sends. The flow verbs (`kapi translate`,
-`pseudo-translate`, `run`, `up`, and `kapi exec` for a tool that writes) take
-`--print-ops` as well: the run writes no file and records no change, and prints
-the change set it would apply, which `kapi apply` applies to the same bytes;
-each file it leaves out is named on stderr
+building an address. A file in the project is identified by its
+project-relative path. A file outside it is identified by its absolute path.
+`kapi apply` in the project resolves both the same way. `ksed` resolves its
+input files the same way too. `--print-ops` therefore prints the change set
+`ksed` would apply, and `kapi apply` applies it as printed, from any directory
+of the project. `kapi apply --print-ops` prints the set as decoded. A person
+and an agent use the same readable format. The flow verbs (`kapi translate`,
+`pseudo-translate`, `run`, `up`, and `kapi exec` for a tool that writes) also
+take `--print-ops`. With it, the run writes no file and records no change. It
+prints the change set it would apply, and `kapi apply` applies that set to the
+same bytes. The run lists each file it leaves out on stderr
 ([the change contract](../engine/the-change-contract.md#flows)).
 
-Registry tools do not appear as top-level verbs; they are reached through
-`kapi exec`. The generated [command reference](/reference/commands/exec) lists
-each one with its schema, so the set stays derived from the registry rather than
-transcribed into prose.
+Registry tools are not top-level verbs. You run them through `kapi exec`. The
+generated [command reference](/reference/commands/exec) lists each one with its
+schema, so the list comes from the registry and is not copied into prose.
 
 ### Ad-hoc and project modes {#ad-hoc-and-project-modes}
 
-Most verbs work on files you name. Where a project would supply defaults, the
-verb takes `-p` / `--project` (registered by `host.AddProjectFlag`) and resolves
-it through one shared helper, `host.ResolveProjectPath`, re-exported as
-`cli.ResolveProjectPath`.
+Most verbs work on files you list. Where a project would supply defaults, the
+verb takes `-p` / `--project` (registered by `host.AddProjectFlag`). It
+resolves the project through one shared helper, `host.ResolveProjectPath`,
+re-exported as `cli.ResolveProjectPath`.
 
 <PhaseFlow
   nodes={[
-    { label: "Explicit -p <path>", sub: "wins outright", role: "io" },
+    { label: "Explicit -p <path>", sub: "always used", role: "io" },
     { label: "KAPI_NO_PROJECT set", sub: "stop: no implicit project", edge: "not given", role: "qa" },
     { label: "KAPI_PROJECT", sub: "environment override", edge: "not set" },
     { label: "Upward walk", sub: "project.ResolveLayout(cwd)", edge: "empty", role: "annotate" },
     { label: "Ad-hoc mode", sub: "or \"not a kapi project\"", edge: "nothing found" },
   ]}
-  caption="Project resolution: an explicit flag wins, an opt-out stops discovery, and otherwise the walk finds the nearest kapi.yaml the way git finds .git."
+  caption="Project resolution: an explicit flag takes priority, an opt-out stops discovery, and otherwise the walk finds the nearest kapi.yaml the way git finds .git."
 />
 
-The upward walk is what makes a project work like a repository: run a verb
-anywhere inside the tree and it binds to the recipe above it. `KAPI_NO_PROJECT`
-is the opt-out, and anything that runs *inside* a project tree without wanting
-to act on it (a test harness, a nested build) depends on it. Setting
-`KAPI_PROJECT` to the empty string does not disable discovery; only a non-empty
+The upward walk makes a project work like a repository. Run a verb anywhere
+inside the tree and it binds to the recipe above it. `KAPI_NO_PROJECT` turns
+discovery off. Anything that runs *inside* a project tree but must not act on
+it (a test harness, a nested build) depends on it. Setting `KAPI_PROJECT` to
+the empty string does not disable discovery. Only a non-empty
 `KAPI_NO_PROJECT` does.
 
-Once a project resolves, it supplies the defaults a flag would otherwise have to
-carry: source and target locales, concurrency and encoding, the bound stores, and
-the plugin scoping that narrows format detection to what the recipe declares
-([the project model](../context/project-model.md)).
+Once a project resolves, it supplies defaults that a flag would otherwise have
+to set: source and target locales, concurrency and encoding, the bound stores,
+and the plugin scoping that limits format detection to the formats the recipe
+declares ([the project model](../context/project-model.md)).
 
-Every locale that enters through a flag, an environment variable, a recipe or a
-file is canonicalized on the way in. `core/locale.Canonical` accepts what people
-and file formats write (`nb_NO`, `en_US.UTF-8`, `NB-no`) and returns the BCP-47
-form the rest of the system holds, and it rejects a value that is not a locale,
-so a typo cannot become an identity nothing checks. The recipe's `locale_format`
-(`bcp-47`, the default, or `posix`) controls only how a locale is spelled in the
-paths kapi writes; internally there is one spelling.
+kapi canonicalizes every locale that comes in through a flag, an environment
+variable, a recipe or a file. `core/locale.Canonical` accepts the forms people
+and file formats write (`nb_NO`, `en_US.UTF-8`, `NB-no`). It returns the
+BCP-47 form the rest of the system stores. It rejects a value that is not a
+locale, so a typo cannot become an unchecked identity. The recipe's
+`locale_format` (`bcp-47`, the default, or `posix`) controls only how a locale
+is spelled in the paths kapi writes. Internally there is one spelling.
 
 `kapi exec <tool>` takes `-p` / `--project` like every other project-aware
-command, and its progress bar is `--progress` with no shorthand. Naming a
-project changes the configuration that applies to the run (the recipe's tool presets, term rules
-and stores); the files named on the command line stay the files named, each
-read by the format its extension calls for.
+command. Its progress bar is `--progress`, with no shorthand. Specifying a
+project changes the configuration for the run (the recipe's tool presets, term
+rules and stores). The files on the command line stay the same files. kapi
+reads each one with the format its extension indicates.
 
-### One output contract {#one-output-contract}
+### Output format {#one-output-contract}
 
-Every command that produces output resolves its format through `host/output`,
-which registers `--json`, `--text`, `--output-format`, and `--jq` once. Resolution
-is by precedence, highest first:
+Every command that produces output resolves its format through `host/output`.
+That package registers `--json`, `--text`, `--output-format`, and `--jq` once.
+Resolution follows this precedence, highest first:
 
 1. `--jq <expr>`: a filter implies JSON.
 2. `--json`.
@@ -187,13 +189,13 @@ is by precedence, highest first:
 4. `--output-format=<text|table|json|yaml>`.
 5. Default: text.
 
-YAML emits the same structured record as JSON. Text is the human rendering:
-tables, aligned columns, colour when the terminal supports it and `--color` /
-`NO_COLOR` permit it.
+YAML emits the same structured record as JSON. Text is for people: tables,
+aligned columns, and colour when the terminal supports it and `--color` /
+`NO_COLOR` allow it.
 
-Each command declares its result as a concrete Go type with `json` tags, and the
-type is expected to be complete rather than a transcription of what text mode
-shows. Types that render themselves implement one interface:
+Each command declares its result as a concrete Go type with `json` tags. The
+type must be complete. It must not be a copy of what text mode shows. Types
+that render themselves implement one interface:
 
 ```go
 type TextFormatter interface {
@@ -201,8 +203,8 @@ type TextFormatter interface {
 }
 ```
 
-A type without one falls back to formatted JSON, so a new command is never
-unreadable, only unpolished.
+A type without it falls back to formatted JSON. A new command is therefore
+always readable, even before it has a polished text form.
 
 ### Exit codes and the error envelope {#exit-codes-and-the-error-envelope}
 
@@ -211,24 +213,24 @@ unreadable, only unpolished.
 | 0 | `ExitOK` | success |
 | 1 | `ExitError` | operational error, the default for a failed command |
 | 2 | `ExitUsage` | usage error, and the toolbox's grep-style "trouble" status |
-| 3 | `ExitGate` | a quality or voice gate was not met, or `kapi apply` refused a change set (nothing was written) |
+| 3 | `ExitGate` | a quality or voice gate was not met, or `kapi apply` rejected a change set (nothing was written) |
 | 4 | `ExitNotRun` | a check reached no verdict: it checked no content, or an analyzer missed its canary |
-| 5 | `ExitUnreachable` | the context backend `kapi context sync` shares through, or a change set's backend, could not be reached; nothing changed on either side |
+| 5 | `ExitUnreachable` | kapi could not reach the context backend that `kapi context sync` uses, or a change set's backend; nothing changed on either side |
 | 130 | `ExitSignal` | interrupted (128 + SIGINT) |
 
-A draft that scores below its threshold is not a crash, and a script that
-cannot tell the two apart has to choose between ignoring real failures and
-treating every low score as one. A check over nothing is neither: it is not a
-pass, and it has no findings to fix. `host.ErrQualityGate` maps to `ExitGate`
-and `host.ErrCheckNotRun` to `ExitNotRun`; a pull or push that cannot reach its
-backend tags its error with `ExitUnreachable`, so a CI job can retry it; a
-command can request any other code by tagging its error with
-`host.WithExitCode`. `host.ErrSilentExit` requests a non-zero exit with the
-message suppressed, which is how the toolbox reports "no match" as a status
-rather than as an error line ([Toolbox utilities](toolbox.md)).
+A draft that scores below its threshold is different from a crash. A script
+that cannot tell them apart must either ignore real failures or treat every
+low score as one. A check over no content is a third case. It did not pass,
+and it has no findings to fix. `host.ErrQualityGate` maps to `ExitGate`, and
+`host.ErrCheckNotRun` maps to `ExitNotRun`. When a pull or push cannot reach
+its backend, it tags its error with `ExitUnreachable`, so a CI job can retry
+it. A command can request any other code by tagging its error with
+`host.WithExitCode`. `host.ErrSilentExit` requests a non-zero exit with no
+message. The toolbox uses it to report "no match" as a status without an
+error line ([Toolbox utilities](toolbox.md)).
 
-Under `--json`, a failure is a structured envelope rather than a prose line, with
-the code symbol mirroring the exit code:
+Under `--json`, a failure is a structured envelope instead of a line of text.
+The code symbol matches the exit code:
 
 ```json
 {
@@ -238,23 +240,24 @@ the code symbol mirroring the exit code:
 ```
 
 Long-running verbs can also stream progress to stderr as NDJSON with
-`--progress=jsonl`, keeping stdout reserved for the result. The full machine
+`--progress=jsonl`. Stdout stays reserved for the result. The full machine
 contract is documented in [Scripting & JSON contract](/reference/cli-contract).
 
 ### Credentials and configuration {#credentials-and-configuration}
 
-The credential store is in `host/credentials/` and is shared with Kapi Desktop
-([Kapi Desktop](kapi-desktop.md)). Non-secret provider configuration is JSON at
-`providers.json` under the kapi config directory; API keys go to the OS keychain
+The credential store is in `host/credentials/`, and Kapi Desktop uses it too
+([Kapi Desktop](kapi-desktop.md)). Non-secret provider configuration is JSON in
+`providers.json` in the kapi config directory. API keys go to the OS keychain
 under the service name `kapi`: macOS Keychain, Windows Credential Manager, or
-libsecret on Linux. Where no keychain exists, a provider key is read from its
-conventional environment variable, the list `core/credentials/providerenv`
-names, and the host strips those variables from every plugin subprocess
-environment so a key kapi holds is never passed to a plugin by accident.
+libsecret on Linux. Where no keychain exists, kapi reads a provider key from
+its conventional environment variable, as listed in
+`core/credentials/providerenv`. The host removes those variables from the
+environment of every plugin subprocess, so kapi never passes one of its keys to
+a plugin by accident.
 
-Application configuration sits in the same directory: `~/.config/kapi` on Linux,
-`~/Library/Application Support/kapi` on macOS, overridable with
-`KAPI_CONFIG_DIR`, and printed by `kapi config path`:
+Application configuration is in the same directory: `~/.config/kapi` on Linux,
+`~/Library/Application Support/kapi` on macOS. You can override it with
+`KAPI_CONFIG_DIR`, and `kapi config path` prints it:
 
 ```
 kapi.yaml                # global settings
@@ -262,14 +265,14 @@ providers.json           # provider configs (keys in the keychain)
 plugins/                 # installed plugins
 ```
 
-`kapi.yaml` here holds global defaults: output format, log level, plugin
-directory, UI language, update channel, telemetry opt-in, default provider. This
-is the *global* config file and is not the project recipe, which is a
-`kapi.yaml` at a project root ([the project model](../context/project-model.md)). CLI
-flags override configuration values; `KAPI_`-prefixed environment variables
-override the file. `KAPI_PLUGINS_DIR` names an alternative plugin root.
+`kapi.yaml` here contains global defaults: output format, log level, plugin
+directory, UI language, update channel, telemetry opt-in, default provider.
+This is the *global* config file. It is separate from the project recipe,
+which is a `kapi.yaml` at a project root ([the project model](../context/project-model.md)). CLI
+flags override configuration values. `KAPI_`-prefixed environment variables
+override the file. `KAPI_PLUGINS_DIR` sets an alternative plugin root.
 
-### `kapi init` proposes, and wires the agents {#kapi-init-proposes-and-wires-the-agents}
+### Project initialization {#kapi-init-proposes-and-wires-the-agents}
 
 `kapi init` creates a project without interactive prompts. It proposes content
 collections from existing files and records the matches in recipe comments
@@ -279,75 +282,75 @@ collections from existing files and records the matches in recipe comments
   `--tools writing,translation` when the recipe declares target languages, in
   each host's own configuration file (`.mcp.json`, `.cursor/mcp.json`,
   `.vscode/mcp.json`, `.codex/config.toml`);
-- a short `SKILL.md` describing context retrieval, notes about what the
-  project does and what a person changed, and checks, with CLI and MCP equivalents and session-reporting guidance.
+- a short `SKILL.md` that describes context retrieval, notes about what the
+  project does and what a person changed, and checks, with CLI and MCP equivalents and guidance on reporting a session.
 
-Rerunning initialization preserves existing collections and reports uncovered
-content. It updates generated MCP entries to match the recipe while preserving
-custom entries. Obsolete generated skill files are identified by content and
-removed; user-authored files remain intact.
+Running initialization again keeps existing collections and reports content
+that no collection covers. It updates generated MCP entries to match the recipe
+and keeps custom entries. It identifies obsolete generated skill files by
+their content and removes them. Files a user wrote stay as they are.
 
-### `kapi help <topic>` serves the guidance {#kapi-help-topic-serves-the-guidance}
+### Help topics {#kapi-help-topic-serves-the-guidance}
 
-The skill stays short because the binary carries the rest. `kapi help` prints
-the command overview and then the topics; `kapi help <topic>` prints one,
-served from the embedded skill references (`host/skills`), with links between
-references rewritten as the `kapi help` command that serves each. An agent
-therefore reads the guidance of the binary it is running. A topic that shares a
-name with a command (`check`, `context`, `translate`, `voice`) prints the guide
-and names the command's own `--help`.
+The skill stays short because the binary contains the rest of the guidance.
+`kapi help` prints the command overview and then the topics. `kapi help <topic>`
+prints one topic from the embedded skill references (`host/skills`). Links
+between references are rewritten as the `kapi help` command that prints each
+one. An agent therefore reads the guidance that matches the binary it runs. A
+topic with the same name as a command (`check`, `context`, `translate`,
+`voice`) prints the guide and points to the command's own `--help`.
 
-### Agent and toolbox surfaces on the same binary {#agent-and-toolbox-surfaces-on-the-same-binary}
+### Agent and toolbox entry points {#agent-and-toolbox-surfaces-on-the-same-binary}
 
-`kapi mcp` starts an MCP server over stdio, serving the tool sets `--tools`
-names (`writing`, with the `context://` resources, when it names none);
-`--all-tools` and `--all-flows` add tools no set holds, for debugging, and
-`--all` serves every set and both. `kapi hook` provides the
+`kapi mcp` starts an MCP server over stdio. It serves the tool sets listed in
+`--tools`. With no `--tools`, it serves `writing` and the `context://`
+resources. `--all-tools` and `--all-flows` add tools that are in no set, for
+debugging. `--all` serves every set and both extras. `kapi hook` provides the
 assistant-integration hooks. Both are covered in
 [Agent surfaces: MCP and skills](agent-surfaces.md).
 
-The binary also answers to `kcat`, `kgrep`, `ksed`, `kconv`, and `kdiff` when
-invoked under those names, busybox-style, and carries them as hidden subcommands
-so `kapi kgrep` and `kgrep` behave identically ([Toolbox utilities](toolbox.md)).
+The binary also runs as `kcat`, `kgrep`, `ksed`, `kconv`, and `kdiff` when
+invoked under those names, busybox-style. It includes them as hidden
+subcommands, so `kapi kgrep` and `kgrep` behave the same way ([Toolbox utilities](toolbox.md)).
 
 ## Consequences {#consequences}
 
-- One binary covers ad-hoc processing, project workflows, agent integration, and
-  the toolbox, with no build flags and no separate distributions.
-- Because the CLI is a shell over `host`, every capability it exposes is
-  reachable without Cobra, which is what lets Kapi Desktop and embedded runs
-  share the implementation instead of reimplementing it.
-- Grouping by intent means the help output answers "what am I trying to do"
-  rather than "what subsystem is this", and it gives the porcelain/plumbing split
-  a place to live in the interface itself.
-- The shared output contract makes `jq` and language-specific parsers work
-  uniformly, and the JSON error envelope means a scripted caller never parses
+- One binary covers ad-hoc processing, project workflows, agent integration,
+  and the toolbox, with no build flags and no separate distributions.
+- The CLI is a shell over `host`, so every capability it exposes is reachable
+  without Cobra. Kapi Desktop and embedded runs therefore share the
+  implementation instead of reimplementing it.
+- Grouping by intent organizes the help output by the task you want to do
+  instead of by subsystem. It also gives the split between high-level and
+  low-level commands a place in the interface itself.
+- The shared output contract makes `jq` and language-specific parsers work the
+  same way everywhere. With the JSON error envelope, a script never parses
   prose.
-- The distinct gate exit code lets CI and agents branch on "below threshold"
-  versus "crashed" without reading output, the property the assistant loops in
-  [Agent surfaces: MCP and skills](agent-surfaces.md) depend on.
-- Keychain storage keeps API keys out of shell history and anything committed;
-  a key supplied through the environment is accepted and scrubbed from every
+- The separate gate exit code lets CI and agents tell "below threshold" from
+  "crashed" without reading output. The assistant loops in
+  [Agent surfaces: MCP and skills](agent-surfaces.md) depend on this.
+- Keychain storage keeps API keys out of shell history and out of anything
+  committed. kapi accepts a key from the environment and removes it from every
   subprocess.
-- One locale spelling inside the system means a target language written three
-  ways in three places still resolves to one translation.
+- The system uses one locale spelling internally. A target language written
+  three ways in three places still resolves to one translation.
 - Ad-hoc mode has no state beyond the input file, so a CI job needs nothing
-  provisioned to run one.
+  set up in advance to run one.
 
 ## Related {#related}
 
-- [The framework and its modules](../foundations/framework-and-modules.md): the module boundary the CLI sits on
+- [The framework and its modules](../foundations/framework-and-modules.md): the module boundary under the CLI
 - [The processing engine](../engine/processing-engine.md): flow execution behind `kapi run`
 - [The tool system](../engine/tool-system.md): the registry behind `kapi exec`
 - [The plugin system](../engine/plugin-system.md): runtime plugin discovery and `kapi plugin`
-- [Model providers](../engine/model-providers.md): the credentials the store holds
+- [Model providers](../engine/model-providers.md): the credentials in the store
 - [The project model](../context/project-model.md): the `kapi.yaml` recipe that project mode loads
-- [Kapi Desktop](kapi-desktop.md): the visual companion sharing this credential store
+- [Kapi Desktop](kapi-desktop.md): the visual companion that shares this credential store
 - [Agent surfaces](agent-surfaces.md): MCP, skills, and the hooks
 - [Toolbox utilities](toolbox.md): the multi-call names on this binary
 - [The review model](context-centric-review.md): what `kapi status --review` renders
 - [WASM Engine ABI](/contribute/implementation/surfaces/wasm-engine-abi): the browser build's command set and its recorded gaps
-- [Command reference](/reference/commands/up): the generated, per-command surface
+- [Command reference](/reference/commands/up): the generated reference for each command
 - [Scripting & JSON contract](/reference/cli-contract): structured results, progress events, exit codes
 
 ## Implementation notes {#implementation-notes}
