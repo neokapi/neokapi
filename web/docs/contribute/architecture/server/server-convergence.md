@@ -42,10 +42,17 @@ while it waits. The other is a stream state it can read at any time.
 
 `host.App.ResolveUpVenue` selects the venue for `kapi up`, once, for every
 surface that offers the verb. The loop runs on the server when the recipe binds
-a venue and an installed plugin provides the server half. Otherwise it runs
-locally. In a connected project, `--local` runs the loop on this machine and
-then pushes, so the server's copy is current. `--server` disables the local
-fallback. A plan (`--plan`) never dispatches. The local plan over the working
+a venue, and locally when it binds none. The server half comes from an
+installed plugin that reads the recipe's server block. When no installed plugin
+does, the run fails. The error names the plugin and the version to install. A
+local run in its place would spend the developer's provider and leave the
+server without the results. `kapi push` and `kapi pull` fail the same way, and
+`kapi status` reports the cause.
+
+In a connected project, `--local` runs the loop on this machine and then
+pushes, so the server's copy is current. Without a plugin that serves the
+project, `--local` still runs the loop, and a warning says that nothing is
+pushed. `--server` fails in a project that binds no venue. A plan (`--plan`) never dispatches. The local plan over the working
 tree previews the server's actions.
 
 On the server venue, `kapi up` is a push, a run, and a pull:

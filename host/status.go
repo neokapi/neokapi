@@ -98,14 +98,14 @@ type StatusConflict struct {
 
 // StatusVenue names the effective convergence venue for a server-connected
 // recipe: where `kapi up` would run, the recipe's server.converge policy,
-// and a note when the venue degrades (server declared but plumbing absent).
+// and a note when no installed plugin can run it there.
 type StatusVenue struct {
-	// Venue is "server" or "local".
+	// Venue is "server".
 	Venue string `json:"venue"`
 	// ConvergePolicy echoes the recipe's server.converge value, when set.
 	ConvergePolicy string `json:"converge_policy,omitempty"`
-	// Note explains a degraded venue (e.g. the bowrain plugin is missing,
-	// so a declared server cannot converge from this machine).
+	// Note is why `kapi up` cannot run at the venue from this machine, and
+	// the plugin to install.
 	Note string `json:"note,omitempty"`
 }
 
@@ -1019,20 +1019,17 @@ func (a *App) appendServerStatus(cmd Command, recipePath string, proj *project.K
 
 // statusVenue derives the effective convergence venue for the status report.
 // nil for a recipe that binds none (no ambiguity to report). With one bound,
-// the venue is "server" when a plugin provides the server-up plumbing `kapi up`
-// dispatches to, otherwise a degraded "local" with a note.
+// the venue is the server, and a note says when no installed plugin serves it,
+// in which case `kapi up` fails.
 func (a *App) statusVenue(proj *project.KapiProject) *StatusVenue {
-	binding, ok := proj.Venue()
+	binding, ok := serverBinding(proj)
 	if !ok {
 		return nil
 	}
-	v := &StatusVenue{ConvergePolicy: binding.Converge}
-	if a.PluginHost != nil && a.PluginHost.CommandRoute("server-up") != nil {
-		v.Venue = "server"
-		return v
+	v := &StatusVenue{Venue: string(UpVenueServer), ConvergePolicy: binding.Converge}
+	if problem := a.serverPluginProblem(serverUpCommand, binding.Key); problem != "" {
+		v.Note = "kapi up cannot run there: " + problem
 	}
-	v.Venue = "local"
-	v.Note = "bowrain plugin not installed; kapi up runs on this machine and does not push"
 	return v
 }
 

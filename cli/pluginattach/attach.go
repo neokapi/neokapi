@@ -28,6 +28,10 @@ type AttachOptions struct {
 	// per-plugin SourceConnectorDispatcher (registered via
 	// RegisterSourceConnectorDispatcher) handles the actual RPC.
 	DaemonPool *pluginhost.DaemonPool
+
+	// Check, when non-nil, runs before a plugin command is dispatched, with
+	// the arguments after the command's name. Its error refuses the command.
+	Check func(route *pluginhost.CommandRoute, args []string) error
 }
 
 // AttachCommands adds one cobra command to parent for each Mode-A
@@ -113,7 +117,7 @@ func AttachCommandsWithOptions(parent *cobra.Command, host *pluginhost.Host, opt
 	for _, route := range host.CommandRoutes() {
 		// Group spelling first: always available, collision-free by scope.
 		group := groupFor(route)
-		groupChild := buildCobraCommandWithDispatch(route, opts.DaemonPool)
+		groupChild := buildCobraCommandWithDispatch(route, opts)
 		groupChild.Hidden = route.Command.Hidden
 		group.AddCommand(groupChild)
 
@@ -124,7 +128,7 @@ func AttachCommandsWithOptions(parent *cobra.Command, host *pluginhost.Host, opt
 			// with a conflict report, in pluginhost.NewHost.)
 			continue
 		}
-		top := buildCobraCommandWithDispatch(route, opts.DaemonPool)
+		top := buildCobraCommandWithDispatch(route, opts)
 		top.Hidden = route.Command.Hidden
 		parent.AddCommand(top)
 		taken[route.Command.Name] = true
@@ -159,7 +163,12 @@ func AttachCommandsWithOptions(parent *cobra.Command, host *pluginhost.Host, opt
 // A daemon-dispatched route reads its arguments before any daemon starts:
 // --help prints the route's help, and a flag the route does not take refuses
 // the command.
-func buildCobraCommandWithDispatch(route *pluginhost.CommandRoute, pool *pluginhost.DaemonPool) *cobra.Command {
+func buildCobraCommandWithDispatch(route *pluginhost.CommandRoute, opts AttachOptions) *cobra.Command {
+	pool := opts.DaemonPool
+	check := opts.Check
+	if check == nil {
+		check = func(*pluginhost.CommandRoute, []string) error { return nil }
+	}
 	c := route.Command
 	cmd := &cobra.Command{
 		Use:                c.Name,
@@ -171,6 +180,9 @@ func buildCobraCommandWithDispatch(route *pluginhost.CommandRoute, pool *pluginh
 			"plugin": route.Plugin.Name(),
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := check(route, args); err != nil {
+				return err
+			}
 			if pool != nil && pluginhost.SupportsModeCDispatch(route.Plugin.Name(), c.Name) &&
 				route.Plugin.Manifest.Daemon != nil {
 				err := pluginhost.DispatchViaDaemon(cmd.Context(), pool, route.Plugin, c.Name, args)
@@ -188,7 +200,7 @@ func buildCobraCommandWithDispatch(route *pluginhost.CommandRoute, pool *pluginh
 	// child inherits DisableFlagParsing and execs the plugin with the full
 	// subcommand path. Subcommands may nest (e.g. "auth token create").
 	for _, sub := range c.Subcommands {
-		cmd.AddCommand(buildSubcommandTree(route, []string{c.Name}, sub))
+		cmd.AddCommand(buildSubcommandTree(route, check, []string{c.Name}, sub))
 	}
 	return cmd
 }
@@ -226,7 +238,7 @@ func printRouteHelp(cmd *cobra.Command, help *pluginhost.RouteHelp) error {
 // children) from a manifest Subcommand. parentPath is the chain of command
 // names from the top-level command down to (but not including) sub, so the
 // plugin is invoked with the full path: <binary> command <parentPath...> <sub> [args].
-func buildSubcommandTree(route *pluginhost.CommandRoute, parentPath []string, sub manifest.Subcommand) *cobra.Command {
+func buildSubcommandTree(route *pluginhost.CommandRoute, check func(*pluginhost.CommandRoute, []string) error, parentPath []string, sub manifest.Subcommand) *cobra.Command {
 	// path is the full command chain including this subcommand.
 	path := append(append([]string{}, parentPath...), sub.Name)
 	pluginName := route.Plugin.Name()
@@ -236,12 +248,15 @@ func buildSubcommandTree(route *pluginhost.CommandRoute, parentPath []string, su
 		DisableFlagParsing: true,
 		Annotations:        map[string]string{"plugin": pluginName},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := check(route, args); err != nil {
+				return err
+			}
 			// path[0] is the top-level command; the rest is the subcommand chain.
 			return pluginhost.ExecPluginSubcommandPath(cmd.Context(), route, path[1:], args)
 		},
 	}
 	for _, child := range sub.Subcommands {
-		subCmd.AddCommand(buildSubcommandTree(route, path, child))
+		subCmd.AddCommand(buildSubcommandTree(route, check, path, child))
 	}
 	return subCmd
 }

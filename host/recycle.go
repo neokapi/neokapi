@@ -42,9 +42,8 @@ func (a *App) RecycleExactMatches(ctx context.Context, projectPath, sourceLang s
 	if err != nil || plan.Totals.MemoryExact == 0 {
 		return RecycleResult{}, err
 	}
-	dec, err := a.ResolveUpVenue(projectPath, UpVenueOptions{})
-	if err != nil || dec.Venue == UpVenueServer {
-		return RecycleResult{}, err
+	if _, connected := recipeServerBinding(projectPath); connected {
+		return RecycleResult{}, nil
 	}
 
 	res := RecycleResult{ByLocale: map[string]int{}}

@@ -332,8 +332,8 @@ as `requires:`. When the typed verb belongs to a plugin, no installed plugin
 routes it, and the recipe declares that plugin's key, kapi explains the
 situation and offers to install the plugin. It prompts on a terminal, installs
 under `--yes`, and then runs the verb the user typed. In CI, behind a pipe, or
-under `--quiet`, it prints both install routes (`kapi plugin install <name>`
-and the Homebrew formula) and exits `ExitUsage`. A mistyped verb that no plugin
+under `--quiet`, it prints both install routes (`kapi plugin install`, at the
+version released with this kapi, and the Homebrew formula) and exits `ExitUsage`. A mistyped verb that no plugin
 claims keeps cobra's error and its suggestions.
 
 To do this, kapi needs one piece of data that is in the missing manifest: the

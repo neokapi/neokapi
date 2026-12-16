@@ -579,8 +579,10 @@ its first line, and `kapi status` reports
 the effective venue and `server.converge` policy alongside the coverage grid.
 `kapi up --local` overrides the venue for one run, running the loop on your
 machine and then pushing the results so the server is never left stale;
-`kapi up --server` requires the server venue and fails if it is unavailable,
-for CI that must never spend local keys.
+`kapi up --server` requires the server venue and fails in a project that
+declares none, for CI that must never spend local keys. When no installed plugin
+reads the recipe's server block, `kapi up` fails and names the plugin version to
+install.
 
 **`kapi push` only moves data; it never translates.** A server that keeps the
 project continuously caught up (`server.converge`) is an explicit per-project

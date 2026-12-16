@@ -157,7 +157,11 @@ func TestResolveUpVenue(t *testing.T) {
 		wantServer bool
 	}{
 		{name: "no venue bound runs here", wantVenue: UpVenueLocal},
-		{name: "venue bound but no plumbing runs here", connected: true, wantVenue: UpVenueLocal, wantServer: true},
+		{name: "venue bound but no plumbing fails", connected: true, wantErr: "kapi plugin install bowrain", wantServer: true},
+		{
+			name: "local without plumbing runs here", connected: true,
+			opts: UpVenueOptions{Local: true}, wantVenue: UpVenueLocal, wantServer: true,
+		},
 		{name: "venue bound with plumbing dispatches", connected: true, plumbing: true, wantVenue: UpVenueServer, wantServer: true},
 		{
 			name: "local still dispatches so the server is pushed", connected: true, plumbing: true,
@@ -252,9 +256,8 @@ func TestRunUpDispatch_ServerVenueForwardsTheEmbeddedOptions(t *testing.T) {
 	}
 }
 
-// TestRunUpDispatch_LocalVenueRunsTheLoopHere keeps the fallback honest: with
-// the plumbing absent, a connected recipe still converges locally rather than
-// failing, the same degradation the CLI has.
+// TestRunUpDispatch_LocalVenueRunsTheLoopHere: with the plumbing absent, a
+// connected recipe converges on this machine when the caller asks for that.
 func TestRunUpDispatch_LocalVenueRunsTheLoopHere(t *testing.T) {
 	recipe := newVenueTestProject(t, true)
 	a := &App{}
@@ -264,6 +267,7 @@ func TestRunUpDispatch_LocalVenueRunsTheLoopHere(t *testing.T) {
 		UntilGate: false,
 		MaxPasses: 1,
 		NoChecks:  true,
+		Local:     true,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, out)
@@ -423,7 +427,7 @@ func TestConvergeAISetup_FollowsTheVenue(t *testing.T) {
 		{name: "server run needs no key", connected: true, plumbing: true, step: anthropic, want: AISetupNone},
 		{name: "local run in a connected project needs a model", connected: true, plumbing: true, local: true, step: noProvider, want: AISetupChooseModel},
 		{name: "local run in a connected project needs the key", connected: true, plumbing: true, local: true, step: anthropic, want: AISetupMissingCredential},
-		{name: "connected project without plumbing runs here", connected: true, step: noProvider, want: AISetupChooseModel},
+		{name: "local run without plumbing needs a model", connected: true, local: true, step: noProvider, want: AISetupChooseModel},
 		{name: "project with no venue needs a model", plumbing: true, step: noProvider, want: AISetupChooseModel},
 		{name: "project with no venue needs the key", plumbing: true, step: anthropic, want: AISetupMissingCredential},
 	}

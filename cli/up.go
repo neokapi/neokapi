@@ -21,10 +21,11 @@ import (
 // looping ON by default.
 //
 // up owns the verb in every install (the no-shadowing rule). The venue is
-// resolved here: when the recipe binds a convergence venue and a plugin
-// provides the hidden `server-up` plumbing (kapi-bowrain), the run is
-// dispatched there: push, converge on the server, stream progress, pull
-// results. Otherwise the loop runs locally via ExecuteUp. The resolved venue
+// resolved here: when the recipe binds a convergence venue, the run is
+// dispatched to the plugin that provides the hidden `server-up` plumbing
+// (kapi-bowrain): push, converge on the server, stream progress, pull
+// results. With no such plugin the command fails, unless --local asks for the
+// run on this machine. A recipe that binds none runs locally via ExecuteUp. The resolved venue
 // is printed up front whenever a bound venue makes the choice ambiguous.
 func NewUpCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
@@ -63,13 +64,15 @@ has its files written where the recipe points, and the files of a locale
 waiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to
 'kapi merge' and claims no gate.
 
-Venue: in a server-connected project (a recipe with a server: block, with the
-bowrain plugin installed) the loop runs on the Bowrain server by default, on
+Venue: in a server-connected project (a recipe with a server: block) the loop
+runs on the Bowrain server by default, through the bowrain plugin, on
 the org's keys, against the org's shared Memory and terminology, and this command
 pushes local changes, streams the server run's live progress, and pulls the
 produced targets. --local keeps the loop on this machine and then pushes the
-results so the server never goes stale; --server fails rather than falling
-back to a local run. The resolved venue is printed first whenever the recipe
+results so the server never goes stale. Without a bowrain plugin that reads
+the server: block, up fails and names the version to install; --local then
+runs the loop here and pushes nothing. --server fails in a project with no
+server: block. The resolved venue is printed first whenever the recipe
 connects to a server. Without that block, up is purely local.
 
 --plan is a dry run in every venue: instead of running anything, up reports
@@ -119,7 +122,7 @@ advisory: it never approves a block, and 'kapi status --review' lists it.`,
 	AddUpFlags(cmd)
 	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return host.UpFlagError(err) })
 	cmd.Flags().Bool("local", false, "run the loop on this machine even when the recipe declares a server (the results are then pushed so the server stays current)")
-	cmd.Flags().Bool("server", false, "require the server venue: fail rather than run the loop locally when the recipe has no server or the server plumbing is unavailable")
+	cmd.Flags().Bool("server", false, "require the server venue: fail when the recipe has no server: block, rather than run the loop on this machine")
 	cmd.Flags().Duration("timeout", 15*time.Minute, "server venue: maximum time to wait for the server run to finish before pulling available results")
 	// Registered here as well as in the plumbing that acts on it: this command
 	// parses argv and forwards what the user set, so a flag only the plumbing
@@ -182,9 +185,7 @@ func runUpWithVenue(a *App, cmd *cobra.Command, projectPath string) error {
 		return pluginhost.ExecPluginCommand(cmd.Context(), dec.Route, forwardedFlagArgs(cmd.Flags(), "server"))
 	}
 
-	if dec.HasServer && dec.Route == nil && !BoolFlag(cmd, "plan") {
-		a.WarnIfServerRecipeConvergingLocally(cmd, projectPath)
-	}
+	a.WarnResultsNotPushed(cmd, dec)
 	// The server venue's own flags wait on a server run, so a run on this
 	// machine refuses them rather than accepting a flag it cannot honour.
 	for _, name := range []string{"timeout", "fail-on-incomplete-watch", "fail-on-unwritten"} {

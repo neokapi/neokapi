@@ -9,7 +9,6 @@ import (
 
 	"github.com/mattn/go-isatty"
 	"github.com/neokapi/neokapi/core/convergence"
-	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -109,41 +108,14 @@ func AddUpFlags(cmd Command) {
 	cmd.Flags().Bool("json", false, "output the structured result as JSON")
 }
 
-// ServerRecipeURL reports whether the recipe at projectPath binds a
-// convergence venue, and the declared URL when parsable. Best-effort: a load
-// or decode error reports none, ExecuteUp surfaces real load failures.
-func (a *App) ServerRecipeURL(projectPath string) (hasServer bool, url string) {
-	proj, err := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true})
-	if err != nil {
-		return false, ""
-	}
-	venue, ok := proj.Venue()
-	return ok, venue.URL
-}
-
-// WarnIfServerRecipeConvergingLocally prints a one-line stderr warning when a
-// recipe binds a convergence venue but the built-in up (no plugin providing
-// the venue's plumbing) is about to converge it locally: the run spends the
-// user's own AI provider and never pushes, so the server copy would silently
-// go stale. Best-effort: any load error just skips the warning (ExecuteUp
-// reports real load failures).
-func (a *App) WarnIfServerRecipeConvergingLocally(cmd Command, projectPath string) {
-	if a.Quiet {
+// WarnResultsNotPushed prints the warning a local run of a connected project
+// gets when no installed plugin can push its results (UpVenueDecision.
+// NotPushed). It prints nothing for any other run, and under --quiet.
+func (a *App) WarnResultsNotPushed(cmd Command, dec UpVenueDecision) {
+	if a.Quiet || dec.NotPushed == "" {
 		return
 	}
-	proj, err := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true})
-	if err != nil {
-		return
-	}
-	venue, ok := proj.Venue()
-	if !ok {
-		return
-	}
-	fmt.Fprintf(cmd.ErrOrStderr(),
-		"warning: this project declares a %s: block, but the bowrain plugin is not installed. "+
-			"Running the loop locally on your own AI provider; results are NOT pushed to the server. "+
-			"Install kapi-bowrain to run `kapi up` on the server (org keys, shared content memory, team review).\n",
-		venue.Key)
+	fmt.Fprintln(cmd.ErrOrStderr(), notPushedWarning(dec.NotPushed))
 }
 
 // ExecuteUp is the local-venue `kapi up` execution behind the command: load
