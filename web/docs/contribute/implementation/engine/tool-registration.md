@@ -107,9 +107,9 @@ func ResolveFlowLocales(
 ) [][]string
 ```
 
-The runner passes the flow's `*StepsSpec` plus a map from `registry.ToolID` to
-`registry.ToolInfo`, which carries each tool's cardinality and default-locale
-metadata.
+The runner passes the flow's `*StepsSpec` and a map from `registry.ToolID` to
+`registry.ToolInfo`. Each `ToolInfo` contains the tool's cardinality and
+default-locale metadata.
 
 ## Parameter schemas {#parameter-schemas}
 
@@ -147,8 +147,8 @@ type PseudoConfig struct {
 }
 ```
 
-`schema.ApplyConfig()` bridges `map[string]any` configuration (from flow YAML) to
-a typed struct via a JSON round-trip.
+`schema.ApplyConfig()` converts `map[string]any` configuration (from flow YAML)
+into a typed struct through a JSON round-trip.
 
 ## Registration {#registration}
 
@@ -162,17 +162,18 @@ reg.RegisterWithSchema("pseudo-translate", func() tool.Tool {
    toolMeta("pseudo-translate", "Pseudo Translate", schema.CategoryTranslation, ...)))
 ```
 
-The factory is a zero-argument `func() tool.Tool` (`registry.ToolFactory`); it
-returns a tool built from a default config, with no error return. A separate
+The factory is a zero-argument `func() tool.Tool` (`registry.ToolFactory`). It
+returns a tool built from a default config and has no error return. A separate
 config factory (`SetConfigFactory`) builds the tool from a config map when flow
 YAML overrides the defaults.
 
-`RegisterAll(reg)` in `core/tools/register.go` auto-registers all built-in tools.
-The model-backed tools are auto-registered separately by `aitools.RegisterAll`
-and `mttools.RegisterAll` (`core/ai/tools`, `core/mt/tools`), called alongside
-the built-ins during app init. Each registers with a default offline factory plus
-a config factory; the real provider is resolved from the credential-bearing
-config map at tool-creation time, not at registration time
+`RegisterAll(reg)` in `core/tools/register.go` registers all built-in tools.
+`aitools.RegisterAll` and `mttools.RegisterAll` (`core/ai/tools`,
+`core/mt/tools`) register the model-backed tools separately. The app calls them
+together with the built-in registration during startup. Each model-backed tool
+registers a default offline factory and a config factory. The real provider is
+resolved from the config map, which contains the credentials, when the tool is
+created. Registration does not resolve it
 ([Model and translation providers](../../architecture/engine/model-providers.md)).
 
 ## Tool groups {#tool-groups}
@@ -190,15 +191,20 @@ reg.RegisterGroup(registry.ToolGroupDef{
 
 ## The immutability backstop {#the-immutability-backstop}
 
-The read views hand back the block's live run slices, which Go cannot make deeply
-immutable without copying. So a **backstop** in `BaseTool`'s block dispatch
-content-hashes source and targets around each handler and errors if a handler
-edited a surface its capability forbids, catching in-place edits made through
-those aliased slices. Hashing every block twice per handler is dev and test
-tooling, not production work, so it is **off unless a caller enables it**: an
-executor opts a whole run in with `flow.WithImmutabilityCheck`, any dispatch path
-opts in per context with `tool.WithImmutabilityCheck`, and the tool, tools, and
-flow test suites turn it on for every test. `change.ApplyBlock` likewise asserts
-that every *surviving* overlay span on an edition it rewrites still resolves
-**in bounds** against the new runs, on the source and on every target, so a
-rebase that left an overlay dangling is rejected; that check is unconditional.
+The read views return the block's live run slices. Go cannot make these deeply
+immutable without copying them. A **backstop** in `BaseTool`'s block dispatch
+therefore hashes the content of the source and targets before and after each
+handler. It returns an error if a handler edited a surface that its capability
+forbids. This catches in-place edits made through the shared slices.
+
+Hashing every block twice per handler is a development and test aid, so the
+check is **off unless a caller enables it**:
+
+- An executor enables it for a whole run with `flow.WithImmutabilityCheck`.
+- Any dispatch path enables it per context with `tool.WithImmutabilityCheck`.
+- The tool, tools and flow test suites enable it for every test.
+
+`change.ApplyBlock` also checks every overlay span that *remains* on an edition
+it rewrites. Each span must resolve **in bounds** against the new runs, on the
+source and on every target. A rebase that leaves an overlay pointing outside
+the runs is rejected. This check always runs.

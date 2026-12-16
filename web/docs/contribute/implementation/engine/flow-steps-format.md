@@ -36,12 +36,13 @@ type FlowStep struct {
 
 ## Transformers as ordered steps {#transformers-as-ordered-steps}
 
-Tools that rewrite the source/model (redaction, a simplifier, normalization)
-are ordinary entries in `steps:`; there is no separate structural stage
-([the tool system](../../architecture/engine/tool-system.md)). A flow that declares the
-removed `source_transforms:` field is rejected by `StepsToGraph` with a
-migration error pointing at [the tool system](../../architecture/engine/tool-system.md) and directing the author to list the
-transformers as ordered steps.
+Tools that rewrite the source or model (redaction, a simplifier,
+normalization) are ordinary entries in `steps:`. They run as part of the step
+list, with no separate structural stage
+([the tool system](../../architecture/engine/tool-system.md)). `StepsToGraph`
+rejects a flow that declares a `source_transforms:` field. The error message
+links to [the tool system](../../architecture/engine/tool-system.md) and
+explains that the transformers must be listed as ordered steps.
 
 ```yaml
 steps:
@@ -50,9 +51,9 @@ steps:
   - tool: qa
 ```
 
-Transformer ordering is validated by the placement pass
-(`core/flow/placement.go`), which runs beside data-flow validation at every
-flow build/load gate and emits these diagnostics:
+The placement pass (`core/flow/placement.go`) validates transformer order.
+It runs beside data-flow validation every time a flow is built or loaded, and
+emits these diagnostics:
 
 | Rule id | Severity | Trigger |
 | --- | --- | --- |
@@ -69,16 +70,16 @@ flow build/load gate and emits these diagnostics:
    with an edge from the previous step's node, and an edge from every branch to
    the next step's node
 
-Auto-assigned IDs follow `tool-N` pattern. Positions auto-layout left-to-right.
-The graph is tool nodes only; the flow's source and sink are bindings resolved
-at run time ([Flows and I/O binding](../../architecture/engine/flows-and-io-binding.md)), not nodes.
+Auto-assigned IDs follow the `tool-N` pattern. Positions are laid out
+automatically from left to right. The graph contains only tool nodes. The
+flow's source and sink are bindings that are resolved at run time
+([Flows and I/O binding](../../architecture/engine/flows-and-io-binding.md)).
 
-A `parallel:` block exists in the definition model only. Every host runs a flow
-as an ordered tool chain
-([the processing engine](../../architecture/engine/processing-engine.md#flow-definitions)):
-the project flow runner builds one tool per step and fails on a `parallel:`
-step.
-Write a flow meant to run as ordered steps.
+A `parallel:` block exists in the definition model only. Every host runs a
+flow as an ordered tool chain
+([the processing engine](../../architecture/engine/processing-engine.md#flow-definitions)).
+The project flow runner builds one tool per step and fails on a `parallel:`
+step. Write a flow that you intend to run as ordered steps.
 
 ## Examples {#examples}
 
@@ -111,10 +112,10 @@ steps:
 Each `FlowNode` has:
 
 - **ID**: unique identifier within the definition
-- **Type**: `flow.NodeTool` for a processing step. `NodeReader` and
-  `NodeWriter` remain in the `NodeType` vocabulary for the editor's graph, but
-  every built-in and steps-compiled flow carries tool nodes only, because the
-  ends are bindings ([Flows and I/O binding](../../architecture/engine/flows-and-io-binding.md))
+- **Type**: `flow.NodeTool` for a processing step. The `NodeType` vocabulary
+  also includes `NodeReader` and `NodeWriter` for the editor's graph. Every
+  built-in and steps-compiled flow contains only tool nodes, because the ends
+  are bindings ([Flows and I/O binding](../../architecture/engine/flows-and-io-binding.md))
 - **Name**: the registered name of the tool (e.g. `"pseudo-translate"`)
 - **Label**: optional display label for UI rendering
 - **Config**: optional key-value configuration map
@@ -123,15 +124,15 @@ Each `FlowNode` has:
 ## Ordering a definition {#ordering-a-definition}
 
 Each `FlowEdge` connects a source node to a target node. `TopologicalOrder()`
-orders the nodes with Kahn's algorithm and reports a cycle as an error;
+orders the nodes with Kahn's algorithm and reports a cycle as an error.
 `Validate()` checks node identifiers, node types and edge endpoints. Each host
-path derives the chain in its own way:
+path builds the chain in its own way:
 
 - The built-in flow path checks data flow and transformer placement, then
   orders the tool nodes by their canvas X position (`orderedToolNodes`).
-- The project flow runner builds one tool per step, in step order, and rejects
-  a flow holding a `parallel:` step before it builds any.
+- The project flow runner builds one tool per step, in step order. It rejects
+  a flow that contains a `parallel:` step before it builds any tool.
 - A Go caller that fills `Flow.Tools` supplies the order itself.
 
-No path schedules branches concurrently or joins their results, so a flow meant
-to run is a linear chain.
+No path runs branches concurrently or joins their results. A flow that you
+intend to run must therefore be a linear chain.

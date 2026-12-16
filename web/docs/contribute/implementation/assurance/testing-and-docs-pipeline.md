@@ -52,8 +52,8 @@ same name (`make check-eval`, `make conversion-eval`, `make context-eval`,
 `make batch-eval`, `make authoring-eval`, `make skill-eval`, `make mcp-eval`),
 a `-publish` variant where a run costs calls, and a committed dataset under
 `web/src/pages/<eval>/` that the site renders. `make eval-index` rebuilds the
-cover page, and each card's freshness is read out of its dataset rather than
-typed on the card.
+cover page. Each card reads its freshness from its dataset, so nobody types it
+on the card.
 
 ## Site layout {#site-layout}
 
@@ -83,18 +83,19 @@ web/
 
 Demo assets for the site come from one authored unit compiled into two artifacts:
 
-1. **The walkthrough prompt** is what a human writes. Each is at
-   `web/walkthroughs/{id}.md` with YAML frontmatter declaring an ordered scene
-   list, each scene carrying an id, a kind, a binary, fixtures, and a
+1. **The walkthrough prompt** is the part a person writes. Each prompt is at
+   `web/walkthroughs/{id}.md`. Its YAML frontmatter declares an ordered scene
+   list. Each scene has an id, a kind, a binary, fixtures, and a
    `smoke_contract` of commands to re-run for regression. The prose sections are
    the source of truth for everything on the published page.
 
 2. **The interactive embed** is generated from the companion
    `web/walkthroughs/{id}.scene.yaml`. `scripts/walkthrough-gen/gen.ts` compiles
-   each scene into a playground embed config, keeps the prompt's `smoke_contract`
-   in sync, and writes any fixture bytes the embed seeds in the browser under
-   `web/scenes/{id}/`. The generator is deterministic: it formats its output with
-   the workspace formatter and writes no timestamps, so re-runs are idempotent:
+   each scene into a playground embed config and keeps the prompt's
+   `smoke_contract` in sync. It writes any fixture bytes that the embed seeds in
+   the browser under `web/scenes/{id}/`. The generator is deterministic. It
+   formats its output with the workspace formatter and writes no timestamps, so
+   re-runs are idempotent:
 
    ```bash
    node --experimental-strip-types scripts/walkthrough-gen/gen.ts <id>     # one walkthrough
@@ -102,14 +103,14 @@ Demo assets for the site come from one authored unit compiled into two artifacts
    node --experimental-strip-types scripts/walkthrough-gen/gen.ts --check  # fail if any output is stale
    ```
 
-   The embeds are committed, so the site builds straight from them; regenerate only
-   when a `.scene.yaml` changes. There is no make target or CI step that invokes
-   the generator; it is run by hand. The embeds render live in the browser against
-   the CLI compiled to WebAssembly (`make web-wasm-cli`).
+   The embeds are committed, so the site builds directly from them. Regenerate
+   them only when a `.scene.yaml` changes. You run the generator by hand. No make
+   target or CI step runs it. The embeds render live in the browser against the
+   CLI compiled to WebAssembly (`make web-wasm-cli`).
 
 3. **The published page** interleaves the prompt's prose into the MDX under
-   `web/docs/kapi/`, embedding the playground as the primary artifact and, where a
-   narrated explainer exists, a themed video:
+   `web/docs/kapi/`. It embeds the playground as the primary artifact. Where a
+   narrated explainer exists, it also embeds a themed video:
 
    ```mdx
    import { ThemedVideo } from "@neokapi/docs-shared";
@@ -123,8 +124,8 @@ Demo assets for the site come from one authored unit compiled into two artifacts
    />
    ```
 
-   `ThemedVideo` matches the active colour scheme; the harness supplies matched
-   light and dark WebM files, preferred for size and quality.
+   `ThemedVideo` matches the active colour scheme. The harness supplies matched
+   light and dark WebM files. WebM is used for its size and quality.
 
 ## Asset generation targets {#asset-generation-targets}
 

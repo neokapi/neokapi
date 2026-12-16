@@ -11,13 +11,13 @@ keywords: [context operations, operation log, settling, review, widen, narrow, r
 
 Implements [Context operations](../../architecture/context/context-operations.md).
 
-The AD states the model; this note names the fields, the counting rules and the
-flags.
+The architecture document describes the model. This note lists the fields, the
+counting rules and the flags.
 
-## The record {#the-record}
+## Record fields {#the-record}
 
-`contextop.Record` (`core/contextop`) is one recorded change. The payload a log
-stores is the record without its folded fields.
+`contextop.Record` (`core/contextop`) is one recorded change. A log stores the
+record without its folded fields.
 
 ```go
 type Record struct {
@@ -57,67 +57,71 @@ order.
 ### Check runs {#check-runs}
 
 A `check` operation records one run of the project's checks for an assistant.
-The Claude Code Stop hook runs `kapi check --ship` as a turn ends
+The Claude Code Stop hook runs `kapi check --ship` at the end of a turn
 (`CheckRun.Hook` is `stop`). Its PostToolUse hook runs `kapi check <file>` on
-the one file an edit wrote (`edit`). `CheckRun` holds the files the turn
-edited, the failing findings by file, rule id and quote, and whether the run was
-clean.
+the one file that an edit wrote (`edit`). `CheckRun` contains the files that
+the turn edited, the failing findings by file, rule id and quote, and whether
+the run was clean.
 
-The id derives from the session and the event the run answered. For a Stop hook
-run that is the id of the transcript's last entry, which Claude Code writes
-after every Stop hook, so each Stop is a run of its own. For an edit hook run it
-is the id of the tool call. A hook that runs twice for one event records one
-operation. Check runs stay on the machine that recorded them
+The id is derived from the session and the event that triggered the run. For a
+Stop hook run, the event is the transcript's last entry. Claude Code writes a
+new entry after every Stop hook, so each Stop is a separate run. For an edit
+hook run, the event is the tool call. A hook that runs twice for one event
+records one operation. Check runs stay on the machine that recorded them
 (`projector.LocalKinds`).
 
-A failing finding that one run reports and the session's next run on the same
-file does not find counts as caught. A Stop hook run covers every file. An edit
-hook run covers its one file and the findings whose rule the writing check
-reports (`CheckRun.Covers`). `host.App.SessionOutcomes` derives the count from
-the log; nothing stores it.
+A failing finding counts as caught when one run reports it and the session's
+next run on the same file does not find it. A Stop hook run covers every file.
+An edit hook run covers its one file, and the findings whose rule the writing
+check reports (`CheckRun.Covers`). `host.App.SessionOutcomes` computes the
+count from the log. The count is not stored.
 
 ### Voice edits and imports {#voice-edits-and-imports}
 
-Every write of a voice profile records an `edit` carrying a `VoiceEdit`: the
-profile id, the fields that changed, the profile as it stood before (as YAML)
-and a fingerprint of the profile the write left. Dropping the edit restores the
-previous profile only while nothing has written the profile since. A hosted
-venue records the same operation in the transaction that writes the profile.
+Every write of a voice profile records an `edit` with a `VoiceEdit`. The
+`VoiceEdit` contains the profile id, the fields that changed, the previous
+profile as YAML, and a fingerprint of the profile after the write. Dropping
+the edit restores the previous profile, but only if nothing has written the
+profile since. A hosted venue records the same operation in the transaction
+that writes the profile.
 
-An `import` carries an `ImportSource` (terms, memory, voice or decisions; the
-project-relative path; the number of items) and one evidence entry with the path
-and `sha256:<digest>` of the bytes read.
+An `import` has an `ImportSource` and one evidence entry. The `ImportSource`
+contains the kind (terms, memory, voice or decisions), the project-relative
+path and the number of items. The evidence entry contains the path and the
+`sha256:<digest>` of the bytes read.
 
 ### Attestations {#attestations}
 
-An `attest` operation carries an `Attestation`: the item (`op`, `concept` or
-`voice_rule`), the revision read, the verdict `keep`, and a `ReviewBasis`
-(`peer`, `agent_authored`, `solo_owner`, `self_warned`). The writer that
-records it decides the basis; the reviewer never chooses it. Only a person
-attests.
+An `attest` operation has an `Attestation`. It contains the item (`op`,
+`concept` or `voice_rule`), the revision read, the verdict `keep`, and a
+`ReviewBasis` (`peer`, `agent_authored`, `solo_owner`, `self_warned`). The
+writer that records the operation sets the basis. The reviewer never chooses
+it. Only a person can attest.
 
 ## Term rules from an observation {#term-rules-from-an-observation}
 
 `kapi context note --term Quickcast --instead-of "Quick cast"` records the form
-the project uses and a form it avoids. `contextop.AvoidedForms` derives the rest
-with no model: the `--instead-of` forms, then the spacing, hyphen and
-capitalisation variants of a compound. The rule above avoids `Quick cast`,
-`Quick-cast` and `QuickCast`.
+that the project uses and a form that it avoids. `contextop.AvoidedForms`
+derives the other forms without a model. It takes the `--instead-of` forms,
+then the spacing, hyphen and capitalisation variants of a compound. The rule
+above avoids `Quick cast`, `Quick-cast` and `QuickCast`.
 
-A compound's parts come from the term's own spaces, hyphens and case changes,
-or, for a closed word such as `Quickcast`, from an `--instead-of` form that
-breaks it. A lower-case phrase such as `content memory` yields only
-`content-memory`. A word with no parts avoids what `--instead-of` lists. The
-first avoided form becomes the rule's term and the rest its forms. A rule whose
-avoided forms differ from the term only in case matches as written, so the rule
-about `quickcast` never fires on `Quickcast`. An observed term that names
-nothing to avoid is refused.
+The parts of a compound come from the term's own spaces, hyphens and case
+changes. For a closed word such as `Quickcast`, they come from an
+`--instead-of` form that splits it. A lower-case phrase such as
+`content memory` yields only `content-memory`. For a word with no parts, the
+avoided forms are the `--instead-of` forms. The first avoided form becomes the
+rule's term, and the others become its forms. If the avoided forms differ from
+the term only in case, the rule matches case-sensitively. So the rule about
+`quickcast` never matches `Quickcast`. kapi rejects an observed term with no
+form to avoid.
 
 ## Settling {#settling}
 
 `contextop.settle` runs inside the fold, after every person's decision and
-before disagreements are marked. It groups suggestions that state one rule: the
-same form to use, a form to avoid in common, at points that meet.
+before disagreements are marked. It groups suggestions that state the same
+rule. Such suggestions have the same form to use, share a form to avoid, and
+apply at overlapping points.
 
 | Signal | Recorded as | Effect |
 | --- | --- | --- |
@@ -132,111 +136,115 @@ same form to use, a form to avoid in common, at points that meet.
 | The content moves to a rejected form after it was recorded | `signal`, source `usage` | Against |
 
 The group shares one standing. Each member settles on the person signals seen
-where that member holds: a correction counts for a member whose scope covers
-the correction's point (`seenWithin`), and a merge signal names the member whose
-scope the changed files sat in. The correction a suggestion was drawn from is
-not evidence for that suggestion alone.
+within its own scope. A correction counts for a member whose scope covers the
+correction's point (`seenWithin`). A merge signal refers to the member whose
+scope contains the changed files. A suggestion's source correction does not
+count as evidence for that suggestion alone.
 
-`Ledger.Settle` records an `establish` for each suggestion the log supports and
-no `establish` names yet: actor `tool settle`, the suggestion as target, the
-person signals in `Because`. Its content address derives from the target and
-that evidence, so two machines settling one log record one operation.
+`Ledger.Settle` records an `establish` for each suggestion that the log
+supports and that no `establish` targets yet. The record has the actor
+`tool settle`, the suggestion as its target, and the person signals in
+`Because`. Its content address is derived from the target and that evidence.
+So two machines that settle the same log record one operation.
 
-`Record.Standing` carries the counts. Surfaces show them as counts:
+`Record.Standing` contains the counts. Surfaces show them as counts:
 `seen in 3 sessions · 14 of 15 uses in docs/ · merged in #412`.
 
 ### Where signals are recorded {#where-signals-are-recorded}
 
 - **Merge.** `kapi context sync --merged <range>` (`host.App.SettleContext`)
-  reads the diff the range made inside the project. For each suggestion whose
-  scope covers a changed file it counts added lines that write the preferred
-  form and removed lines that held a rejected one. A suggestion with either
-  count above zero gets a `signal` naming the commit, the pull request (read
-  from a squash or merge subject when `--pr` is not given) and the merger. The
-  address covers the suggestion, the commit and the counts, so settling a range
-  twice records nothing new. `SyncProjectContext` runs it between its pull and
-  its push.
-- **Usage.** A whole-project `kapi check` and `kapi up` count, for each
-  suggestion and established rule whose scope covers the content, the uses of
-  the preferred form and of the avoided forms, and record a `usage` signal as
-  tool `check` when the counts differ from the latest recorded. A check of named
-  files or a diff records none. For an established rule, a later count that
-  writes a rejected form more often than the count at the time the rule came
-  into force is drift, which the review digest reports.
+  reads the diff of the range inside the project. For each suggestion whose
+  scope covers a changed file, it counts two things: added lines with the
+  preferred form, and removed lines with a rejected form. If either count is
+  above zero, the suggestion gets a `signal`. The signal records the commit,
+  the pull request and the merger. The pull request comes from `--pr`, or from
+  a squash or merge subject. The address covers the suggestion, the commit and
+  the counts, so settling a range twice records nothing new.
+  `SyncProjectContext` runs this step between its pull and its push.
+- **Usage.** A whole-project `kapi check` and `kapi up` count the uses of the
+  preferred form and of the avoided forms. They count for each suggestion and
+  established rule whose scope covers the content. When the counts differ from
+  the latest recorded counts, they record a `usage` signal as tool `check`. A
+  check of named files or of a diff records no signal. For an established rule,
+  drift is a later count in which a rejected form appears more often than when
+  the rule came into force. The review digest reports drift.
 - **Applied.** An agent's edit through `kapi apply` or `apply_edits` records an
-  `applied` signal as tool `apply` for each suggestion whose preferred form the
+  `applied` signal as tool `apply`, for each suggestion whose preferred form the
   edit writes.
 
 ## Review {#review}
 
 `host.App.DecideContextReview` takes one round (`ContextReviewRequest`: `Keep`,
 `Drop`, `Choose`, `Session`, `WidenTo`, `Replacement`, `Advisory`, `ValidFrom`,
-`ValidTo`, `Note`) and records the choice, then the drops, then the keeps, so a
-keep never meets a rival the same round drops. `ChooseContextSide` drops the
-rivals and keeps the chosen side, one operation per step. A digest item carries
-`Droppable` and `Widenable`. `DropContextOperation` takes a dropped rule back
-out of the stores.
+`ValidTo`, `Note`). It records the choice first, then the drops, then the
+keeps. So a keep never conflicts with a rival that the same round drops.
+`ChooseContextSide` drops the rivals and keeps the chosen side, with one
+operation per step. A digest item has the fields `Droppable` and `Widenable`.
+`DropContextOperation` removes a dropped rule from the stores.
 
 `host.App.NarrowRule` (`kapi rules narrow <id> --to <collection|folder>`) adds
-the coordinates of the point a collection or folder resolves to, and records a
-keep at that scope. The rule's concept moves with it. A place that adds no
-coordinate is refused.
+the coordinates of the point that a collection or folder resolves to. It then
+records a keep at that scope. The rule's concept moves with it. kapi rejects a
+collection or folder that adds no coordinate.
 
 ## Scope {#scope}
 
 ### Widening {#widening}
 
-`kapi context review --keep <id> --widen-to <where>`; on an established rule the
-same flags record a `widen`.
+Use `kapi context review --keep <id> --widen-to <where>`. On an established
+rule, the same flags record a `widen`.
 
-| `--widen-to` | What the scope drops | Where the rule then holds |
+| `--widen-to` | Removed from the scope | Where the rule then applies |
 | --- | --- | --- |
 | an axis, such as `channel` | that axis; `product` drops the profile too | every value of the axis, at the rest of the point |
 | `project` | the profile and the axes it derives (`product`, `channel`) | every point of the project |
 | `workspace` | the profile, its axes and the project | every project of the workspace |
 
-An axis no profile derives, such as a declared brand, stays through `project`
-and `workspace`. `ContextWidenOptions` lists what is open to a subject. A note
-is offered its axes only, and a request to widen a note to the workspace is
-refused before anything is recorded.
+An axis that no profile derives, such as a declared brand, stays in the scope
+for `project` and `workspace`. `ContextWidenOptions` lists the widening
+options for a subject. A note gets only its axes as options. kapi rejects a
+request to widen a note to the workspace before it records anything.
 
-Workspace rules are `workspace.Rule` rows in `workspace.db`: an id, a kind, the
-source project and an opaque JSON payload. A project's own term takes precedence
-over a workspace rule for the same term. The widened rule is written as a
-`rules.write` operation under the project where it was decided, so it syncs with
-that project.
+Workspace rules are `workspace.Rule` rows in `workspace.db`. Each row has an
+id, a kind, the source project and an opaque JSON payload. A project's own term
+takes precedence over a workspace rule for the same term. kapi writes the
+widened rule as a `rules.write` operation under the project where the decision
+was made, so the rule syncs with that project.
 
-### A rule's concept at its point {#a-rules-concept-at-its-point}
+### Concept scope for a rule {#a-rules-concept-at-its-point}
 
-Keeping or settling a rule whose evidence was seen where a profile applies
-writes the concept with `terms.PropProfile` and `terms.PropCoordinates`
+Suppose a rule's evidence was seen where a profile applies. When a person keeps
+the rule, or the rule settles, kapi writes the concept with
+`terms.PropProfile` and `terms.PropCoordinates`
 (`channel=app,product=quickcast`). `projectConcepts` keeps the concepts that
-hold at a point (`terms.AtPointIn`, through `StoreSelection.Holding`): scoped to
-no profile or the governing one, and to no coordinates or coordinates the point
-sits at.
+apply at a point (`terms.AtPointIn`, through `StoreSelection.Holding`). A
+concept applies when it is scoped to no profile or to the governing profile,
+and to no coordinates or to coordinates that contain the point.
 
 ### Narrowing a submission {#narrowing-a-submission}
 
-A note, a correction or a suggested rule takes the point its evidence resolves
-to (`basisAt` in `host/contextops.go`). `kapi context note --point axis=value`
-(repeatable), `point` on MCP `context_note`, and `ContextObserveRequest.Point`
-or `ContextCorrectRequest.Point` may narrow it. For each named axis:
+A note, a correction or a suggested rule gets the point that its evidence
+resolves to (`basisAt` in `host/contextops.go`). These inputs can narrow it:
+`kapi context note --point axis=value` (repeatable), `point` on MCP
+`context_note`, and `ContextObserveRequest.Point` or
+`ContextCorrectRequest.Point`. For each given axis:
 
-- the value must be legal for the axis as the recipe types it;
-- where the evidence's point sets the axis, the new value must sit within it;
-- where it does not, the axis is added;
-- `product` and `channel` are refused, because the evidence's file sets them;
-  the error names that file.
+- the value must be valid for the axis type in the recipe;
+- if the evidence's point sets the axis, the new value must be within it;
+- if it does not, the axis is added;
+- kapi rejects `product` and `channel`, because the evidence's file sets
+  them. The error gives that file.
 
 ### Typed coverage and overlap {#typed-coverage-and-overlap}
 
-`Scope.CoversIn(space, point)` holds when, on every axis the scope names, the
-point's value sits within the scope's (`axis.Space.Contains`). An untyped axis
-compares by equality; `Scope.Covers(point)` is `CoversIn(nil, point)`.
-`Ledger.WithAxes` gives the fold each project's space, and overlap uses
-`axis.Space.Overlaps`. `App.contextLedger` builds every ledger: it types a
-project's axes from the recipe of a checkout the workspace registry lists on
-this machine, cached by the recipe's modification time.
+`Scope.CoversIn(space, point)` is true when, on every axis in the scope, the
+point's value is within the scope's value (`axis.Space.Contains`). An untyped
+axis compares by equality. `Scope.Covers(point)` is `CoversIn(nil, point)`.
+`Ledger.WithAxes` gives the fold the space of each project, and overlap uses
+`axis.Space.Overlaps`. `App.contextLedger` builds every ledger. It takes the
+axis types of a project from the recipe of a checkout that the workspace
+registry lists on this machine. It caches the types by the recipe's
+modification time.
 
 ### Windows {#windows}
 
@@ -244,130 +252,146 @@ this machine, cached by the recipe's modification time.
 an RFC3339 instant (`project.ParseValidityBound`). They are set by
 `--valid-from`/`--valid-to` on `kapi context note` and `review --keep`, and by
 `valid_from`/`valid_to` on MCP `context_note`. `Scope.InForce(at)` tests an
-instant; `ResolveRequest.At` carries it. Keeping writes the window onto the
-term's `Validity`, and `terms.InForceAt` filters terms at an instant.
+instant, and `ResolveRequest.At` passes the instant in. Keeping writes the
+window to the term's `Validity`, and `terms.InForceAt` filters terms at an
+instant.
 
 ## Reading the log as of an instant {#reading-the-log-as-of-an-instant}
 
-`Ledger.RecordsAsOf(ctx, at, f)` folds only operations accepted at or before
-`at`, with `workspace.SetAside` computed over that prefix. The instant is an
-argument rather than a `Filter` field because it changes which operations fold.
+`Ledger.RecordsAsOf(ctx, at, f)` folds only the operations accepted at or
+before `at`. It computes `workspace.SetAside` over that prefix. The instant is
+an argument and not a `Filter` field, because it changes which operations
+fold.
 
-`Ledger.Histories(ctx, f, limit)` folds the log as of every distinct instant at
-which it accepted an operation of the project, and reports each subject's first
-status and every change. Cost grows with the square of the log length, so past
-`limit` instants (`HistoryLimit`, 500) each subject reports only its first and
-current status and the result is marked incomplete.
+`Ledger.Histories(ctx, f, limit)` folds the log as of every distinct instant
+at which the log accepted an operation of the project. It reports the first
+status of each subject and every change. The cost grows with the square of the
+log length. So beyond `limit` instants (`HistoryLimit`, 500), it reports only
+the first and current status of each subject, and marks the result as
+incomplete.
 
 ## Imports in the store {#imports-in-the-store}
 
-An import writes each file as one projector batch: one store operation per store
-it writes, with large payloads in a blob. Which files are read, and when, is in
-[Context operations](/contribute/architecture/context/context-operations).
+An import writes each file as one projector batch. The batch has one store
+operation per store it writes, with large payloads in a blob.
+[Context operations](/contribute/architecture/context/context-operations)
+describes which files an import reads, and when.
 
 ## Operation ids {#operation-ids}
 
-`workspace.NewOpID` writes 24 characters of lower-case Crockford base32 (no `i`,
-`l`, `o`, `u`): eight for the milliseconds since 2026-01-01 UTC and sixteen
-random. Where the clock has not passed the newest id, the time part advances one
-millisecond past it. `workspace.Merge` unions logs by id. An operation may carry
-a content address; where two machines recorded one address under different ids,
-the older id stands. The local backend keeps an arrival position beside the id,
-which `Head` returns and `Since` reads from.
+`workspace.NewOpID` writes 24 characters of lower-case Crockford base32 (no
+`i`, `l`, `o`, `u`). The first eight characters encode the milliseconds since
+2026-01-01 UTC, and the other sixteen are random. If the clock has not passed
+the newest id, the time part is set to one millisecond after it.
+`workspace.Merge` unions logs by id. An operation may have a content address.
+If two machines recorded one address under different ids, the older id wins.
+The local backend stores an arrival position next to the id. `Head` returns
+this position, and `Since` reads from it.
 
 `workspace.ShortOpID` shows ten characters. Every verb resolves an unambiguous
-prefix; an ambiguous one fails with `workspace.AmbiguousOpIDError` listing the
-candidates.
+prefix. An ambiguous prefix fails with `workspace.AmbiguousOpIDError`, which
+lists the candidates.
 
 ## Cost {#cost}
 
-The ledger selects `context.*` operations alone (`Backend.Select` with a kind
-prefix, from an index on the kind), and contest detection compares only rules
-that share a form. With 13,000 other operations and 500 to 800 context
-operations, sixteen concurrent agents record an observation with a p99 of 32 ms.
+The ledger selects only `context.*` operations (`Backend.Select` with a kind
+prefix, from an index on the kind). Contest detection compares only rules that
+share a form. With 13,000 other operations and 500 to 800 context operations,
+sixteen concurrent agents record an observation with a p99 of 32 ms.
 
 ## Admission at a venue {#admission-at-a-venue}
 
-The detail behind [Admission](../../architecture/context/context-operations.md#admission),
+This section gives the detail for
+[Admission](../../architecture/context/context-operations.md#admission),
 [Governance writes](../../architecture/context/context-operations.md#governance-writes),
 [System writes](../../architecture/context/context-operations.md#system-writes) and [Surfaces](../../architecture/context/context-operations.md#surfaces).
 
-### The log transaction {#the-log-transaction}
+### Log transaction {#the-log-transaction}
 
-A venue runs it on a log transaction (`contextop.LogTx`: `Select` and `Put`).
-On the server, `admission.Admit` writes the segment, a verdict for each
-suggestion and a judgement for each admitted governed operation in one
-transaction, on PostgreSQL and SQLite alike. A push, the push worker, the
-server's context ledger, and the terms and voice writers append through it,
-judged by the request's principal; the push worker reads the principal the
-commit recorded. Every append takes the workspace's lock first, before a
-store's own lock and before any project's, so two appends never wait on each
-other in opposite orders.
+A venue runs admission on a log transaction (`contextop.LogTx`: `Select` and
+`Put`). On the server, `admission.Admit` writes three things in one
+transaction: the segment, a verdict for each suggestion, and a judgement for
+each admitted governed operation. This works the same on PostgreSQL and
+SQLite. A push, the push worker, the server's context ledger, and the terms
+and voice writers all append through it. Admission judges each append by the
+request's principal. The push worker reads the principal from the commit.
+Every append takes the workspace's lock first, before a store's own lock and
+before any project's lock. So two appends never wait on each other in
+opposite orders.
 
-Admission is the venue's only writer of a project's log. A test
-(`TestOnlyAdmissionWritesTheContextLog`) walks the server's source and fails
-on a store put of context objects, a verdict or a first segment made outside
-the package allowed to make it, so a new write path that goes around
-admission fails it.
+Admission is the only code at the venue that writes a project's log. A test
+(`TestOnlyAdmissionWritesTheContextLog`) walks the server's source. It fails
+on a store put of context objects, a verdict or a first segment outside the
+package that is allowed to make them. So a new write path that bypasses
+admission fails the test.
 
 ### Governance write ids {#governance-write-ids}
 
-A governance write's id must sort after its base, and may name an instant at
-most ten minutes past the venue's clock. Admission refuses a later one with
+The id of a governance write must sort after its base. Its instant may be at
+most ten minutes after the venue's clock. Admission rejects a later id with
 `contextop.RefusedOrder`.
 
 ### Co-authorship filters {#co-authorship-filters}
 
-The deck and a review session
-narrow to co-authored work with `?coauthored=agent`, and to the part of it
-the reader directed with `?coauthored=mine`. The server applies the filter,
-and the deck counts both.
+The deck and a review session filter to co-authored work with
+`?coauthored=agent`. They filter to the part of that work that the reader
+directed with `?coauthored=mine`. The server applies the filter, and the deck
+shows both counts.
 
 ### Opening a project's log {#opening-a-projects-log}
 
-A project has a log from the moment the venue creates it. The venue mints the
-project's context key, or keeps the identity a checkout creating it names, and
-opens the log with a segment of its own, under the server's mark, holding one
-`workspace.OpCreateProject` operation, in the transaction that creates the
-project. A project created
-before then gets its key and that segment once, when the venue starts, and its
-workspace's rows are then brought to the logs (below). Running the pass again
-writes nothing. A terms or voice write that reaches no project with a log,
-in a workspace with no project or limited to projects that hold no key, is
-refused (`termslog.ErrNoProject`, `voicewrite.ErrNoProject`, 409). It would
-take no effect, and the store writes no row of its own. Approving a hosted
-context scan is the one write that creates the log it needs: in a workspace
-with no project, the approval first creates the workspace's first project,
-named for the workspace, when the caller may create projects, and records the
-profile and the terms there.
+A project has a log from the moment the venue creates it. In the transaction
+that creates the project, the venue does two things:
+
+- It creates the project's context key, or keeps the identity given by the
+  checkout that creates the project.
+- It opens the log with its own segment, under the server's mark. The segment
+  contains one `workspace.OpCreateProject` operation.
+
+An older project without a key and a log gets both once, when the venue
+starts. The venue then brings its workspace's rows to the logs
+(see below). Running the pass again writes nothing.
+
+The venue rejects a terms or voice write that reaches no project with a log
+(`termslog.ErrNoProject`, `voicewrite.ErrNoProject`, 409). This happens in a
+workspace with no project, or when the write is limited to projects without a
+key. Such a write would have no effect, and the store writes no row of its
+own. Approving a hosted context scan is the only write that creates the log it
+needs. In a workspace with no project, the approval first creates the
+workspace's first project, if the caller may create projects. The project
+gets the workspace's name. The approval then records the profile and the
+terms there.
 
 ### Unaccounted rows {#unaccounted-rows}
 
-The rows are what the admitted, judged operations of the logs fold to, and
-nothing more. A row no admitted operation accounts for, such as one written
-before every write was recorded or while a project of the workspace had no
-log, is dropped when the rows are brought to the logs, for terms and voice
-alike. The venue records nothing on its own account to keep it; a person
-brings it back with a write that admission judges, such as a manager's push.
-At start the venue rebuilds the rows of each workspace whose logs hold an
-object under the server's writer name that no reader admits
-(`UntrustedServerWorkspaces`): one stored with no mark before the server
-marked its own, or an operation under the mark outside the system writes.
+The rows contain exactly what the admitted, judged operations of the logs fold
+to. Some rows have no admitted operation behind them. Examples are rows
+written before every write was recorded, or while a project of the workspace
+had no log. The venue drops such rows when it brings the rows to the logs, for
+terms and voice alike. The venue records nothing on its own account to keep
+such a row. A person can restore it with a write that admission judges, such
+as a manager's push.
+
+At start, the venue rebuilds the rows of each workspace whose logs contain an
+object that no reader accepts under the server's writer name
+(`UntrustedServerWorkspaces`). This is either an object stored without a mark
+before the server marked its own objects, or an operation under the mark that
+is outside the system writes.
 
 ### Judgement objects on a remote {#judgement-objects-on-a-remote}
 
-A checkout reads the same records. A remote that reports itself `Governed`
-lists its judgement objects under `judged/` beside the log
-(`workspace.RemoteJudgedDir`), and a pull reads the ones it has not read. A
-governed operation from such a remote takes effect only when a marker names
-it (`workspace.Sync`). For one no marker names, the checkout keeps a verdict
-of its own beside the segment, which every reader of its log applies. That
-verdict never travels: the checkout notes it as one the remote holds, so no
-push sends it. Its id sorts just after the operation it names, so a verdict
-the venue records later, reinstating the operation, sorts after it and
-applies. A pull from a governing remote through a projector that cannot say
-which kinds the remote judges is refused. No push may write under
-`judged/`.
+A checkout reads the same records. A remote that reports itself as `Governed`
+lists its judgement objects under `judged/`, next to the log
+(`workspace.RemoteJudgedDir`). A pull reads the objects that it has not read
+yet. A governed operation from such a remote takes effect only when a marker
+refers to it (`workspace.Sync`). For an operation without a marker, the
+checkout keeps its own verdict next to the segment. Every reader of the
+checkout's log applies that verdict. The verdict stays on the checkout: the
+checkout records it as already present on the remote, so no push sends it.
+Its id sorts just after the operation it refers to. So a later venue verdict
+that reinstates the operation sorts after it and applies. kapi rejects a pull
+from a governing remote through a projector that cannot report which kinds
+the remote judges. No push may write under `judged/`.
 
 ## Command and agent surfaces {#command-and-agent-surfaces}
 
@@ -382,21 +406,24 @@ which kinds the remote judges is refused. No push may write under
 | `kapi context sync` | `--merged`, `--pr`, `--merger`, `--no-push`, `--files-only` | `signal`, `establish` |
 | `kapi store import` | `--force` | `import` |
 
-A log line prints the kind once, marks a contested entry
-`[contested by #0n79tw5k9s]` and ends a suggestion's line with its standing.
-`kapi context review` moves a per-machine "since you last looked" marker, which
-`--peek` leaves in place.
+A log line prints the kind once. It marks a contested entry with
+`[contested by #0n79tw5k9s]`, and ends a suggestion's line with its standing.
+`kapi context review` moves a per-machine "since you last looked" marker.
+`--peek` leaves the marker in place.
 
-The agent tools are `context_note` (an observation; a person's change with
-`from`, `to`, `suggest`; `withdraw`; and `point`, `valid_from`, `valid_to`) and
-`context_session_summary`, which reports what one session recorded and ends
-with the `kapi context review --session <id>` command. `context_note` rejects a
-term rule or a change that names neither a `path` nor a `quote`.
+There are two agent tools:
 
-The MCP server stamps the actor: kind `agent`, the name from the client's
-`initialize`, and one session per server process. An actor argument is
-rejected. Shell commands detect the actor from the environment. A person is
-named by git `user.email`, or `user.name` when no email is set.
+- `context_note` records an observation; a person's change with `from`, `to`
+  and `suggest`; a `withdraw`; and `point`, `valid_from` and `valid_to`.
+- `context_session_summary` reports what one session recorded, and ends with
+  the `kapi context review --session <id>` command.
+
+`context_note` rejects a term rule or a change without a `path` or a `quote`.
+
+The MCP server sets the actor: kind `agent`, the name from the client's
+`initialize`, and one session per server process. It rejects an actor
+argument. Shell commands detect the actor from the environment. A person is
+identified by git `user.email`, or by `user.name` when no email is set.
 
 The host API (`host/contextops.go`, `host/contextreview.go`,
 `host/contextreset.go`, `host/rules_decide.go`) takes typed requests and returns

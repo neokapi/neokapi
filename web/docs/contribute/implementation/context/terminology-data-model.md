@@ -10,7 +10,7 @@ keywords: [terminology data model, Concept, Term, SQLite, TBX import, CSV, term 
 
 Implements [Terms](../../architecture/context/terms.md).
 
-The Go structs and the `Terminology` interface behind the terms store.
+This note describes the Go structs and the `Terminology` interface behind the terms store.
 
 ## Data Model: Concept-Oriented {#data-model-concept-oriented}
 
@@ -52,35 +52,39 @@ one terms store while staying filterable.
 
 `DoNotTranslate` marks a concept whose source term is the same string in every
 locale (a product name, a trademark, a format acronym). It is independent of
-whether a target term exists, and it is passed to the tools as a `TermRule` with
-`DoNotTranslate` set. The SQL backends keep it in the `do_not_translate` column
-of `tb_concepts` (SQLite migration 5, Postgres migration 7), the bundle and the
-JSON export as `do_not_translate`, the concept API and concept sync as
-`do_not_translate`, and TBX as `<descrip type="x-doNotTranslate">true</descrip>`.
+whether a target term exists. It is passed to the tools as a `TermRule` with
+`DoNotTranslate` set. It is stored in these places:
+
+- the SQL backends: the `do_not_translate` column of `tb_concepts` (SQLite
+  migration 5, Postgres migration 7);
+- the bundle and the JSON export: `do_not_translate`;
+- the concept API and concept sync: `do_not_translate`;
+- TBX: `<descrip type="x-doNotTranslate">true</descrip>`.
 
 `Forms` are the term's other surface shapes in its own language (a plural, a
 definite form, a case ending). `NormalizedConcept` trims them and drops blanks,
-repeats and the term's own text before any backend writes them, so every backend
-reads back the same list; `Term.Surfaces()` is the text followed by the forms,
-which is what a scan matches. A single-term `Lookup` finds a term in its exact
-tier by a declared form that is the whole query: each SQL backend returns the
+repeats and the term's own text before any backend writes them. Every backend
+therefore reads back the same list. `Term.Surfaces()` is the text followed by the
+forms, and a scan matches against it. A single-term `Lookup` finds a term in its
+exact tier when a declared form is the whole query. Each SQL backend returns the
 terms with forms (`TermCandidateSource.Forms`), and `LookupTiered` keeps those
-the shared matcher finds spanning the query. The SQL backends keep them as a JSON array in the
-`forms` column of `tb_terms` (SQLite migration 4), the `.terms.json` bundle as a
-`forms` array, and TBX as one `<termNote type="x-surfaceForm">` per form.
+that the shared matcher finds spanning the query. The SQL backends store forms as
+a JSON array in the `forms` column of `tb_terms` (SQLite migration 4). The
+`.terms.json` bundle stores them as a `forms` array, and TBX as one
+`<termNote type="x-surfaceForm">` per form.
 
-Progressive disclosure: CSV import auto-creates Concepts with a single preferred Term per locale, so a user who needs only a word list provides nothing more.
+Progressive disclosure: CSV import creates Concepts with a single preferred Term per locale. A user who needs only a word list provides nothing more.
 
 ### Declaring and checking forms {#declaring-and-checking-forms}
 
-`host.ProposeTermForms` selects the terms to expand (every language except the
-source language unless `TermsExpandOptions.Locales` names some, skipping
-do-not-translate concepts and terms that already declare forms), calls the
-provider through `aitools.ExpandTermForms` in batches of 40 per language, and
+`host.ProposeTermForms` selects the terms to expand. It selects every language
+except the source language, unless `TermsExpandOptions.Locales` lists some. It
+skips do-not-translate concepts and terms that already declare forms. It calls
+the provider through `aitools.ExpandTermForms` in batches of 40 per language, and
 drops a form spelled the same as another term in that language.
-`host.ApplyFormsProposals` writes the survivors onto the concepts, and
-`TermsFormsTarget` saves them to the bundle named on the command line, the
-project's committed terms source, or the selected store, in that order.
+`host.ApplyFormsProposals` writes the remaining forms onto the concepts.
+`TermsFormsTarget` saves them to the first available of: the bundle given on the
+command line, the project's committed terms source, or the selected store.
 
 `terms.ValidateConcepts(concepts, sourceLocale)` returns `Problem`s. Errors are a
 missing or repeated concept id, a term with no text or locale, and an unknown
@@ -115,7 +119,7 @@ type Terminology interface {
 Import and export are standalone functions rather than interface methods:
 `ImportJSON`/`ExportJSON`, `ImportCSV`/`ExportCSV`, and `ImportTBX`/`ExportTBX`
 (the ISO TBX interchange format, with `TBXImportOptions`/`TBXExportOptions`).
-Framework backends: in-memory (CLI batch) and SQLite (persistent). A backend
+The framework provides two backends: in-memory (CLI batch) and SQLite (persistent). A backend
 with wider isolation can be supplied behind the same interface.
 
 `TermMatch` is what a lookup returns: the concept, the matched term, a score, a
@@ -134,114 +138,123 @@ UI search uses the same FTS5 `trigram` index for substring matching on term text
 
 Text normalization applies Unicode NFC (`golang.org/x/text/unicode/norm`) via `NormalizeTerm()` before comparison, handling Arabic diacritics, Hangul jamo composition, and accented Latin characters.
 
-The `terms/schema` package declares the tables once and emits them in two SQL dialects. The second dialect's equivalent of the FTS index is a `pg_trgm` GIN index on `text_lower` and a `search_tsv` column; the framework ships only the SQLite backend.
+The `terms/schema` package declares the tables once and emits them in two SQL dialects. The second dialect's equivalent of the FTS index is a `pg_trgm` GIN index on `text_lower` and a `search_tsv` column. The framework ships only the SQLite backend.
 
 ## Locating declared terms {#locating-declared-terms}
 
-`terms.Locate(ctx, LocateRequest)` is the one pass that finds every declared
-term in a text. A `LocateRequest` carries the text and its runs, the
-`profile.TermRuleSet`s the caller holds (the terms a voice file carries through
-`profile.CarriedRuleSets`, the rules established across the workspace, a tool's
-`term_rules:` as its own set), each naming where it is held in `From`,
-the bound `Terminology` store, the locale, and the domains, minimum score and
-validity scope passed through to the store lookup. It returns `Occurrence`s:
-the matched text (for a store term, the form as spelled in the text), the rule or
-concept that declared it, its status or whether a rule hit fails,
-whether it is do-not-translate, byte offsets into the text, and a
-`model.Anchor` into the runs (`model.RangeAnchorForBytes`). Rule hits come
-first, then store matches, deduped across the candidate languages. An
-occurrence is a use, not a verdict; the consuming gate determines which uses are
+`terms.Locate(ctx, LocateRequest)` is the single pass that finds every declared
+term in a text. A `LocateRequest` contains:
+
+- the text and its runs;
+- the caller's `profile.TermRuleSet`s: the terms in a voice file, through
+  `profile.CarriedRuleSets`; the rules established across the workspace; and a
+  tool's `term_rules:` as its own set. Each set records its location in `From`;
+- the bound `Terminology` store;
+- the locale;
+- the domains, minimum score and validity scope, which are passed to the store
+  lookup.
+
+It returns `Occurrence`s. Each contains the matched text (for a store term, the
+form as spelled in the text), the rule or concept that declared it, its status or
+whether a rule hit fails, whether it is do-not-translate, byte offsets into the
+text, and a `model.Anchor` into the runs (`model.RangeAnchorForBytes`). Rule hits
+come first, then store matches, deduplicated across the candidate languages. An
+occurrence records a use only. The consuming gate determines which uses are
 violations.
 
 ## Matching a text {#matching-a-text}
 
-`check.TermMatcher` is the one definition of a use. A store term is found under
-its text and under each form it declares, and the match names the term, so "Two
-alerts" is a use of `alert` when the term lists `alerts`. dnt-check and the model
+`check.TermMatcher` is the single definition of a use. A store term is found by
+its text and by each form it declares, and the match reports the term. "Two
+alerts" is therefore a use of `alert` when the term lists `alerts`. dnt-check and the model
 sweep's term traps look terms up with `check.FindTerm` directly.
 
 **Two entry points.** `profile.MatchTermRulesInRuns` takes a block's text and the
-runs it flattens from, and searches the search text (`profile.SearchText`): the
-HTML reader keeps a character reference such as `&amp;` or `&eacute;` as an
-inline code, and in the search text the reference stands for the character it
-spells. Each hit is mapped back to offsets of the block's text. A hit whose
-first or last character a reference spells (`caf&eacute;` for `café`) carries
-`Spelled`, the words as the page shows them; no span of the block's text holds
-those words, so the hit has no position and no surface builds an edit from it
-(`check.Fix`, the rewrite and the blast radius skip it).
-`profile.MatchTermRulesInText` takes text with no runs, such as text submitted
-for checking, and reads a reference written in it as its own characters.
+runs it is flattened from, and searches the search text (`profile.SearchText`).
+The HTML reader keeps a character reference such as `&amp;` or `&eacute;` as an
+inline code. In the search text, the reference is replaced by the character it
+encodes. Each hit is mapped back to offsets in the block's text. If a reference
+encodes the first or last character of a hit (`caf&eacute;` for `café`), the hit
+has `Spelled`, the words as the page displays them. No span of the block's text
+contains those words, so the hit has no position and no surface builds an edit
+from it (`check.Fix`, the rewrite and the blast radius skip it).
+`profile.MatchTermRulesInText` takes text without runs, such as text submitted
+for checking, and reads a reference written in it as literal characters.
 
 **Source side of `term-check`.** An English source also finds a term's regular
 inflections, the endings -s, -es, -ed and -ing and -d after a final e, so "Two
-new alerts" uses `alert`. A derivation is a word of its own ("translation" uses
+new alerts" uses `alert`. A derivation is a separate word ("translation" uses
 `translation`), and a hyphenated compound such as "pseudo-translate" is one
-word. A source in another language finds a term as written or as a declared
-form. The source side reads program syntax as syntax (`check.TermText`): inline
-code and fenced blocks, a quoted kapi command such as 'kapi check --staged', an
-indented example command line up to its shell comment, and a flag name such as
-`--diff-range`. A source word rule reports where a term is written, so it reads
-code and leaves it out only when its `scope` is `prose`. A do-not-translate rule
-reads the source with only placeholders as syntax, so a product name inside a
-command is still held to being kept. Where the terms of two rules cover the same
-words, only the longer one is demanded.
+word. In a source in another language, a term is found as written or as a
+declared form. The source side treats program syntax as syntax
+(`check.TermText`): inline code and fenced blocks, a quoted kapi command such as
+'kapi check --staged', an indented example command line up to its shell comment,
+and a flag name such as `--diff-range`. A source word rule reports wherever a
+term is written, so it reads code, and skips code only when its `scope` is
+`prose`. A do-not-translate rule treats only placeholders in the source as
+syntax, so a product name inside a command must still be kept. Where the terms
+of two rules cover the same words, only the longer one is required.
 
-**Target side.** A demanded rule is satisfied when the target contains the
+**Target side.** A required rule is satisfied when the target contains the
 preferred rendering, any admitted or approved term of the concept, or a declared
 form of one. Containment keeps Norwegian and German compounds working
 ("kaiplassene", "Liegeplatzplan"). It also accepts a different word that happens
-to contain a rendering, such as "tilleggskrav" for `tillegg`, which is the
-accepted cost of compounds. A form that changes the word, such as "varsler" for
-`varsel`, is recognised once the term declares it, and a finding for a rule with
-no forms in a language that inflects says so. The gate records, per target
-language, which matching it used. `scripts/contexteval` pins the Norwegian case
-that would regress first, and `scripts/termeval` measures the matching (below).
+to contain a rendering, such as "tilleggskrav" for `tillegg`. This is the
+accepted cost of supporting compounds. A form that changes the word, such as
+"varsler" for `varsel`, is recognised once the term declares it. A finding for a
+rule without forms in a language that inflects states this. The gate records,
+per target language, which matching it used. `scripts/contexteval` tests the
+Norwegian case that would regress first, and `scripts/termeval` measures the
+matching (below).
 
-A plural or select is checked form by form (`TermCheckRunViolations`): each form
-of the target is held to the source's form of the same key, or to the source's
-`other` form when the source has no such form, and the finding names the form.
-`TermCheckOverlays` draws the same decision as term overlays anchored to each
-form.
+A plural or select is checked form by form (`TermCheckRunViolations`). Each form
+of the target is checked against the source's form of the same key, or against
+the source's `other` form when the source has no such form. The finding reports
+the form. `TermCheckOverlays` shows the same result as term overlays anchored to
+each form.
 
 ## The terms gate {#the-terms-gate}
 
-`host.App.gateTermRules` merges the terms bound at the point
-(`ResolveTermRulesFor`: the project's store, or the governing profile's
-`termstore:`) with the recipe's declared rules
+`host.App.gateTermRules` merges two sets of rules. The first is the terms bound
+at the point (`ResolveTermRulesFor`: the project's store, or the governing
+profile's `termstore:`). The second is the recipe's declared rules
 (`core/project.KapiProject.DeclaredTermRules`): rules on any flow step, inline
 under `flows:` or in a file in `flows_dir:`, and in the presets under
-`defaults.tools`. Those name no language and hold every target language; a
-preset under `defaults.locales.<lang>.tools` holds that language alone. A recipe
-rule for a term replaces the stored rule (`profile.WithDeclaredTermRules`). The
-users are the terminology gate of `kapi check --ship` and `--gate terms`, the
-loop checks behind `kapi status`, `ship.json` and `kapi up`, `kapi check` with a
-target, and the change service's commit check, which compares the edition
-before and after the change.
+`defaults.tools`. These specify no language and apply to every target language.
+A preset under `defaults.locales.<lang>.tools` applies to that language only. A
+recipe rule for a term replaces the stored rule (`profile.WithDeclaredTermRules`).
+The gate is used by:
+
+- the terminology gate of `kapi check --ship` and `--gate terms`;
+- the loop checks behind `kapi status`, `ship.json` and `kapi up`;
+- `kapi check` with a target;
+- the change service's commit check, which compares the edition before and
+  after the change.
 
 ## Store details {#store-details}
 
 **Locale.** Every backend normalizes `Term.Locale` on write (`locale.Normalize`)
-and queries in the same form. The concept id `kapi apply` mints for a term
-decided outside any concept, `term:<locale>:<slug>`, embeds the locale in that
+and queries in the same form. The concept id that `kapi apply` creates for a term
+decided outside any concept, `term:<locale>:<slug>`, contains the locale in that
 form.
 
 **TBX extensions.** Export writes do-not-translate as a private
 `x-doNotTranslate` concept descrip, each form as an `x-surfaceForm` term note,
-and the advisory marking as an `x-advisory` descrip; `ImportTBX` reads them back
-and other TBX readers skip them. CSV carries `advisory` as a column, and
+and the advisory marking as an `x-advisory` descrip. `ImportTBX` reads them back,
+and other TBX readers skip them. CSV stores `advisory` as a column, and
 `kapi terms import --advisory` marks every imported concept.
 
 **Stream copies.** The SQLite store reserves `terms.ShadowIDPrefix` for
 stream-specific copies of concepts and relations. Ordinary searches, counts and
-relation lists exclude them; `SearchForStream` and `RelationsForStream` include
-copies on the requested stream and the ancestors the caller supplies.
+relation lists exclude them. `SearchForStream` and `RelationsForStream` include
+copies on the requested stream and on the ancestors the caller supplies.
 
-**Lookup across projects.** A project view supplies the eligible concept IDs,
-and the same IDs filter occurrence scans before duplicate and covered matches
-are removed, so a longer term owned by another project leaves the shorter term
-in the active project visible. The SQL stores bound fuzzy candidates by length
-from the minimum score, and normalize rows written before normalized keys
-existed during lookup.
+**Lookup across projects.** A project view supplies the eligible concept IDs.
+The same IDs filter occurrence scans before duplicate and covered matches are
+removed. A longer term owned by another project therefore does not hide the
+shorter term in the active project. The SQL stores limit fuzzy candidates by
+length, based on the minimum score. During lookup, they normalize rows written
+before normalized keys existed.
 
 ## Commands {#commands}
 
@@ -250,34 +263,34 @@ index in the block cache. It searches each term under its text and every
 declared form, because the block cache's text search matches one string and
 *varsler* does not contain *varsel*.
 
-`kapi terms expand` asks a model for the forms of each term in the term's own
-language, one language at a time and in batches, and keeps a proposal only when
-it opens with the term's first three characters and is spelled differently from
-every other term in that language. By default it asks for target terms and skips
-terms that already declare forms. `kapi terms validate` reports the structural
+`kapi terms expand` requests the forms of each term in the term's own language
+from a model, one language at a time and in batches. It keeps a proposal only
+when the proposal starts with the term's first three characters and is spelled
+differently from every other term in that language. By default it requests forms
+for target terms and skips terms that already declare forms. `kapi terms validate` reports the structural
 errors a store rejects, and warns about a target term with no forms in a
 language that inflects and about a form spelled the same as another term.
 
 ## Pipeline Tools {#pipeline-tools}
 
-The terminology tools run as ordinary pipeline stages ([the tool system](/contribute/architecture/engine/tool-system)). Every governed step takes its rules under one key, `term_rules:`, as `[]profile.TermRule`. `term-check` and `dnt-check` are registered in `core/tools/register.go`, so a recipe or `kapi exec` names them; `term-lookup` and `term-enforce` are library stages in `terms/tool.go` that the runner appends behind any registered tool whose schema requires a terms store (`host/flow.go`), and `kapi tools` does not list them:
+The terminology tools run as ordinary pipeline stages ([the tool system](/contribute/architecture/engine/tool-system)). Every governed step takes its rules under one key, `term_rules:`, as `[]profile.TermRule`. `term-check` and `dnt-check` are registered in `core/tools/register.go`, so a recipe or `kapi exec` can use them. `term-lookup` and `term-enforce` are library stages in `terms/tool.go`. The runner appends them after any registered tool whose schema requires a terms store (`host/flow.go`), and `kapi tools` does not list them:
 
 **`term-lookup`** (Enrich). Runs `terms.Locate` over the source with the store and the step's `term_rules:`, and attaches a `TermAnnotation` per occurrence as an overlay span whose `Range` is the occurrence's `model.Anchor`. Downstream tools (AI translate, checks) use these annotations for context.
 
-**`translate`** (Produce, AI). Renders `term_rules:` into its prompt through two projections, because one line shape cannot carry both instructions: `profile.TermRuleMap` for the rules that name a replacement, and `profile.DoNotTranslateTerms` for the rules marked `DoNotTranslate`, which the map drops for want of one. Each is scoped to the text of the call, the renderings by `profile.ScopeTermRules` and the do-not-translate terms by `profile.ScopedDoNotTranslateTerms`, which matches containment on the raw text so a term written inside a command is still included in the prompt, as term-check requires it there. `profile.GovernanceContext` folds the unscoped projections into the context fingerprint stamped on the target, so setting or clearing the flag marks the content stale; an empty do-not-translate list contributes nothing to the hash, leaving a project that marks no concept with the fingerprints it has. The strings named by `--dnt` or the recipe are masked before the model instead (`dntMask`), a stronger guarantee that costs the batched path: a run configured with them translates one block per call.
+**`translate`** (Produce, AI). Renders `term_rules:` into its prompt through two projections, because one line shape cannot express both instructions. `profile.TermRuleMap` is for the rules that have a replacement. `profile.DoNotTranslateTerms` is for the rules marked `DoNotTranslate`, which the map drops because they have no replacement. Each is scoped to the text of the call: the renderings by `profile.ScopeTermRules`, and the do-not-translate terms by `profile.ScopedDoNotTranslateTerms`. The latter matches containment on the raw text, so a term written inside a command is still included in the prompt, because term-check requires it there. `profile.GovernanceContext` includes the unscoped projections in the context fingerprint stamped on the target, so setting or clearing the flag marks the content stale. An empty do-not-translate list adds nothing to the hash, so a project that marks no concept keeps its existing fingerprints. The strings given by `--dnt` or the recipe are instead masked before the model (`dntMask`). This is a stronger guarantee, but it disables the batched path: a run configured with them translates one block per call.
 
-**`term-check`** (Validate). Holds the target to the renderings its `term_rules:` require, deciding each block through `TermCheckViolations`. `terms.RulesFromConcepts` derives the rules every surface uses: a concept's head term with its forms as `Term` and `Forms`, its preferred target term with its forms as `Replacement` and `ReplacementForms`, and every other admitted, approved or unmarked target term as an entry in `Accepted`. The source side reads `check.TermText` of the block's text, which overwrites placeholders, inline code and fenced blocks, quoted kapi commands, indented example command lines up to a shell comment, and flag names byte for byte, because code keeps its words in a translation and a term written there owes no rendering whatever the rule's scope; a do-not-translate rule reads `check.PlaceholderText` instead, so a term inside a command is still demanded. It finds each rule's term with `check.FindEnglishInflectionsIn` when `SourceLocale` is English and the rule declares no forms, and with `check.FindTermFormsIn` over the term and its forms otherwise; `check.KeepLongestDeclared` then drops a term covered by a longer declared one. A demanded rule is satisfied when the target contains any of `TermRule.Renderings()` or a declared form of one. A rule marked `DoNotTranslate` names no rendering and is satisfied when `check.PlaceholderText` of the target contains, in its own casing, the term, a declared form, or the text of one of the source's occurrences (`keptVerbatim`). A violation of a rule lands in `term-check-errors`, and one of a rule marked `advisory` in `term-check-warnings`; any other rule with no replacement demands nothing. The bilingual comparison matches in the rule's own casing only when the tool config or the rule sets `case_sensitive`, since the replacement is in another language. `TermCheckMatching` summarizes the mode for `check.Execution.TermMatching`, counting do-not-translate rules among the rules applied, and `TermCheckCanaries` builds a deleted-rendering canary and a clipped-word canary (`check.ClipWord`) for the first rule with a replacement, and a not-kept canary for the first do-not-translate rule.
+**`term-check`** (Validate). Checks the target against the renderings that its `term_rules:` require, and evaluates each block through `TermCheckViolations`. `terms.RulesFromConcepts` derives the rules that every surface uses: a concept's head term with its forms as `Term` and `Forms`, its preferred target term with its forms as `Replacement` and `ReplacementForms`, and every other admitted, approved or unmarked target term as an entry in `Accepted`. The source side reads `check.TermText` of the block's text. That function overwrites placeholders, inline code and fenced blocks, quoted kapi commands, indented example command lines up to a shell comment, and flag names byte for byte. Code keeps its words in a translation, so a term written in code requires no rendering, whatever the rule's scope. A do-not-translate rule reads `check.PlaceholderText` instead, so a term inside a command is still required. It finds each rule's term with `check.FindEnglishInflectionsIn` when `SourceLocale` is English and the rule declares no forms, and with `check.FindTermFormsIn` over the term and its forms otherwise; `check.KeepLongestDeclared` then drops a term covered by a longer declared one. A required rule is satisfied when the target contains any of `TermRule.Renderings()` or a declared form of one. A rule marked `DoNotTranslate` has no rendering and is satisfied when `check.PlaceholderText` of the target contains, in its own casing, the term, a declared form, or the text of one of the source's occurrences (`keptVerbatim`). A violation of a rule goes into `term-check-errors`, and a violation of a rule marked `advisory` goes into `term-check-warnings`. Any other rule without a replacement requires nothing. The bilingual comparison matches in the rule's own casing only when the tool config or the rule sets `case_sensitive`, since the replacement is in another language. `TermCheckMatching` summarizes the mode for `check.Execution.TermMatching`, counting do-not-translate rules among the rules applied, and `TermCheckCanaries` builds a deleted-rendering canary and a clipped-word canary (`check.ClipWord`) for the first rule with a replacement, and a not-kept canary for the first do-not-translate rule.
 
-**`term-enforce`** (Validate). For each source term in the store, checks that an acceptable target-locale rendering is present and reports the block where it is missing. A forbidden or deprecated source concept is redirected through its `use-instead` or `replaced-by` relation (`resolveReplacement`), so the expected rendering is the replacement concept's preferred term.
+**`term-enforce`** (Validate). For each source term in the store, checks that an acceptable target-locale rendering is present, and reports the block where it is missing. A forbidden or deprecated source concept is redirected through its `use-instead` or `replaced-by` relation (`resolveReplacement`), so the expected rendering is the replacement concept's preferred term.
 
-**`dnt-check`** (Validate). Checks that do-not-translate terms survive verbatim into the target. `DNTCheckConfig.EffectiveTerms` unions the strings named directly with every rule in `term_rules:` marked `DoNotTranslate`; a store is not required. The gates, the loop checks (`host.computeLoopCheckExclusions`) and `kapi check --target` hold the store's do-not-translate concepts through `term-check`, so one decision applies to every rule the terms bind; `dnt-check` serves the strings a recipe or `--dnt` names.
+**`dnt-check`** (Validate). Checks that do-not-translate terms survive verbatim into the target. `DNTCheckConfig.EffectiveTerms` combines the strings listed directly with every rule in `term_rules:` marked `DoNotTranslate`. A store is not required. The gates, the loop checks (`host.computeLoopCheckExclusions`) and `kapi check --target` check the store's do-not-translate concepts through `term-check`, so one result applies to every rule the terms bind. `dnt-check` handles the strings that a recipe or `--dnt` lists.
 
 Related AI and redaction tools (registered in `core/ai/tools/` and
 `core/tools/`):
 
 **`term-extract`** (Enrich, AI). LLM extraction of candidate terms. Uses an AI provider from [Model and translation providers](/contribute/architecture/engine/model-providers).
 
-**`entity-extract`** (Enrich, AI). Named entity annotation (people, organizations, products, dates, locations). Serves multiple purposes: content-memory generalization ([Content memory](/contribute/architecture/context/content-memory)), do-not-translate markers, translation hints, and terminology candidate discovery. Should run early in the pipeline, before `recycle`.
+**`entity-extract`** (Enrich, AI). Named entity annotation (people, organizations, products, dates, locations). It is used for several purposes: content-memory generalization ([Content memory](/contribute/architecture/context/content-memory)), do-not-translate markers, translation hints, and terminology candidate discovery. Should run early in the pipeline, before `recycle`.
 
 **`redact`** (Transform). Privacy tool replacing entity values with typed placeholders (e.g., "John" -> `\{PERSON\}`) before external services. See [Redaction and clearance](/contribute/architecture/context/redaction).
 
@@ -292,14 +305,19 @@ with no declared forms, and term-check with the forms the terms store declares
 plus the reviewed forms in `scripts/termeval/testdata/forms.json`. The corpora
 are the project's Norwegian content memory, the compass catalogs and the
 tidewatch memory, and the rules come
-from `terms.RulesFromConcepts`. For each corpus, language and mode it reports the
-demands, the fails, the false fails among true uses, the demands whose source
-match is not a use of the term, and the constructed negatives (a rendering deleted
-or clipped) the mode passes. The labels in `testdata/labels.json` were made by
-agents and are pending a person's review. `go run ./scripts/termeval` prints the
-table, `-forms` and `-labels` run it against another file, and
-`go test ./scripts/termeval` pins that no stage mode passes a negative and that
-every demand and fail is labelled.
+from `terms.RulesFromConcepts`. For each corpus, language and mode it reports:
+
+- the demands;
+- the fails;
+- the false fails among true uses;
+- the demands whose source match is not a use of the term;
+- the constructed negatives (a rendering deleted or clipped) that the mode
+  passes.
+
+Agents made the labels in `testdata/labels.json`, and a person has not reviewed
+them yet. `go run ./scripts/termeval` prints the table, and `-forms` and
+`-labels` run it against another file. `go test ./scripts/termeval` checks that
+no stage mode passes a negative and that every demand and fail is labelled.
 
 ## Concept relations {#concept-relations}
 
@@ -337,22 +355,23 @@ open-ended: a caller picks a vocabulary, such as a `market` key.
 ## Status transitions {#status-transitions}
 
 `ValidateTransition(from, to model.TermStatus) error` accepts any transition
-between known statuses (it rejects only unknown statuses), and
+between known statuses. It rejects only unknown statuses.
 `IsGovernedTransition(from, to) bool` reports whether a transition is
 consequential: any transition to `forbidden` or `preferred`, or from
-`forbidden`. The framework classifies; it imposes no review workflow.
+`forbidden`. The framework classifies transitions and imposes no review
+workflow.
 
 ## Content model extensions {#content-model-extensions}
 
 - `TermAnnotation`: matched term with concept, target terms, status, score and
-  match type; its position is the `Range` of the overlay span that carries it.
+  match type; its position is the `Range` of the overlay span that contains it.
 - `EntityAnnotation`: named entity with type and do-not-translate flag.
 
 These join `AltTranslation` as first-class annotations on Blocks ([the content model](/contribute/architecture/foundations/content-model)).
 
 ## Code map {#code-map}
 
-Where the parts of [Terms](/contribute/architecture/context/terms) are in
+This table lists where the parts of [Terms](/contribute/architecture/context/terms) are in
 the code:
 
 | Concept | Code |

@@ -13,9 +13,8 @@ Implements [the framework and its modules](../../architecture/foundations/framew
 
 ## The package layout {#the-package-layout}
 
-Within the framework module, packages group by responsibility. These are the
-primary groups rather than an exhaustive listing; the source tree is the
-authoritative set:
+Within the framework module, packages are grouped by responsibility. The list
+below shows the primary groups. For the complete set, see the source tree:
 
 ```
 core/

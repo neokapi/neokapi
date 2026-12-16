@@ -15,58 +15,67 @@ Implements [the content model](../../architecture/foundations/content-model.md).
 
 One set of accessors addresses every edition by its key: `Edition(k)`,
 `SetEdition(k, e)`, `SetEditionStatus(k, s)`, `RemoveEdition(k)`,
-`EditionKeys()`, `EachEdition`, `NativeEditions()` and `Authoritative(policy)`,
-the edition every other one is derived from. With no policy that is the first
-native edition, the one the block was read in; a project's policy names the
-source language its recipe declares. The zero key and the source language name
-the edition the block was read in, and a same-language edition with a tone or a
-channel (`en;channel=short`) is an edition of its own. A bilingual file whose
-two languages are one (an XLIFF file from en-US to en-US) holds an edition under
-the source language. That key then addresses it, and only the zero key addresses
-the source. `SetEdition` on the edition a block was read in is an edit, and the
-block keeps the source as read (`SourceAsRead`); a status stamp goes through
-`SetEditionStatus`, which changes the status alone. `EditionKeys()` lists the
-keys in a stable order, and `EachEdition` visits every edition once without
-sorting, the one the block was read in first, for loops over many blocks.
-`TargetEdition(locale)`, `SetTargetEdition(k, e)` and the locale accessors
-(`TargetText`, `SetTargetRuns`, …) address the editions other than the one the
-block was read in. There the source language addresses an edition only when the
-block holds one of its own, and `EachTargetEdition` visits each under the key it
-is filed under.
+`EditionKeys()`, `EachEdition`, `NativeEditions()` and `Authoritative(policy)`.
+`Authoritative(policy)` returns the edition from which every other edition is
+derived. With no policy, that is the first native edition, the one the block
+was read in. A project's policy sets it to the source language that its recipe
+declares.
 
-A derived edition's derivation is read and graded from the content:
-`Derivation(k)` and `SetDerivation(k, d)` reach it, and `DerivationStanding(k)`
-reads it current while the edition it names still has the revision it records,
-stale once that edition moves (`BasisStanding(d)` grades a derivation held
-elsewhere, such as the basis of a recorded write). A revision covers the key its
-edition is filed under, and readers of one document file its source under
-different keys: none, the language the file declares, or a project's source
-language. `SourceRevisions(source)` lists the revision of the source under each,
-the property `PropReadSourceLocale` keeping a declared language on a block a
-project read files under the project's, so a basis any reader took is matched
-by content. `BasisStanding` matches a derivation from the source the same way:
-where the edition it names is the one the block was read in, or a language the
-block holds no edition in, it reads current while any of those revisions is the
-basis. `TranslateAfterLevel.AdmitsDerivation(b, from)` is the derivation
-gate: an edition is derived from `from` only once `from` is at that level or above on
+The zero key and the source language both address the edition the block was
+read in. A same-language edition with a tone or a channel (`en;channel=short`)
+is a separate edition. A bilingual file whose two languages are the same (an
+XLIFF file from en-US to en-US) has an edition under the source language. That
+key then addresses that edition, and only the zero key addresses the source.
+`SetEdition` on the edition a block was read in is an edit, and the block keeps
+the source as read (`SourceAsRead`). A status stamp goes through
+`SetEditionStatus`, which changes only the status. `EditionKeys()` lists the
+keys in a stable order. `EachEdition` visits every edition once without
+sorting, starting with the one the block was read in. Use it for loops over
+many blocks. `TargetEdition(locale)`, `SetTargetEdition(k, e)` and the locale
+accessors (`TargetText`, `SetTargetRuns`, …) address the editions other than
+the one the block was read in. With these accessors, the source language
+addresses an edition only when the block has a separate edition in that
+language. `EachTargetEdition` visits each edition under the key it is filed
+under.
+
+The derivation of a derived edition is read and graded from the content.
+`Derivation(k)` and `SetDerivation(k, d)` read and write it.
+`DerivationStanding(k)` reports it as current while the edition it refers to
+still has the recorded revision, and as stale once that edition changes.
+`BasisStanding(d)` grades a derivation stored elsewhere, such as the basis of a
+recorded write.
+
+A revision covers the key under which its edition is filed. Different readers
+of one document file its source under different keys: no key, the language the
+file declares, or a project's source language. `SourceRevisions(source)` lists
+the revision of the source under each key. When a project reads a file and files
+it under the project's source language, the property `PropReadSourceLocale`
+keeps the file's declared language on the block. A basis taken by any reader is
+therefore matched by content. `BasisStanding` matches a derivation from the
+source the same way. When the edition it refers to is the one the block was
+read in, or a language in which the block has no edition, the derivation is
+current while any of those revisions is the basis.
+`TranslateAfterLevel.AdmitsDerivation(b, from)` is the derivation gate. An
+edition is derived from `from` only once `from` is at that level or above on
 the ladder of its role.
 
 Code outside `core/model` reads and writes editions through these accessors, so
-the storage can change inside `core/model` alone; `make fieldguard` fails on a
-use of `Editions` or `Native` anywhere else outside a test.
+the storage can change inside `core/model` alone. `make fieldguard` fails on any
+use of `Editions` or `Native` elsewhere, except in a test.
 
 ## Copying a block {#copying-a-block}
 
-`CopyEditionSet()` copies a block with a set of editions of its own, its own
-entry for the edition it was read in, and each derived edition shared, so adding
-or removing an edition on either block leaves the other's set as it was.
+`CopyEditionSet()` copies a block. The copy has its own set of editions and its
+own entry for the edition it was read in, and shares each derived edition.
+Adding or removing an edition on either block leaves the other block's set
+unchanged.
 `CopyEditions(copyRuns)` also copies the runs of every edition and the source as
 read.
 
-## Span facts readers record {#span-facts-readers-record}
+## Span facts recorded by readers {#span-facts-readers-record}
 
-Readers record them from the inline markup a format carries
-(`model.SpanFacts` reads them back):
+Readers record span facts from a format's inline markup. `model.SpanFacts`
+reads them back.
 
 - HTML, and inline HTML in Markdown: an element with `lang=` or `xml:lang=`
   gives a `language` span over its words, and `<q>`, `<cite>` and `<code>`,
@@ -85,35 +94,36 @@ Readers record them from the inline markup a format carries
 
 ## Carrying span facts into a translation {#carrying-span-facts-into-a-translation}
 
-A translation carries them too, on the translation's edition. The translate
-tool records each source span fact it can place in the new translation
-(`model.Block.CarrySpanFacts`): a span that is the whole inside of a paired
-code sits inside the translation's code of the same id, wherever the
-translation moved it, and any other span sits where its words appear exactly
-once as words of their own. Each carried span names the source range it came from, and a span the
-translation reworded outside any code is not carried. An XLIFF 2 target's
-markers record their languages the same way its source's do. A check of a
-`keep_span` rule reads the carried position: the words inside the matching
-code are what the translation kept.
+A translation also has span facts, on the translation's edition. The translate
+tool records each source span fact that it can place in the new translation
+(`model.Block.CarrySpanFacts`). A span that covers the whole inside of a paired
+code is placed inside the translation's code with the same id, wherever the
+translation moved that code. Any other span is placed where its words appear
+exactly once as whole words. Each carried span records the source range it came
+from. A span whose words the translation reworded outside any code is not
+carried. The markers of an XLIFF 2 target record their languages the same way
+as the source's markers. A check of a `keep_span` rule reads the carried
+position. The words inside the matching code are the words the translation
+kept.
 
 ## Span facts in a preview {#span-facts-in-a-preview}
 
-The content tree a preview draws (`editor.BuildContentTree`) carries span facts
-as overlays of type `language` and `role`, beside the terms and findings. The
-shared preview marks their words with an underline and no fill, so a fact
-reads apart from a judgement, and names the language or role on hover.
+The content tree that a preview draws (`editor.BuildContentTree`) contains span
+facts as overlays of type `language` and `role`, beside the terms and findings.
+The shared preview marks their words with an underline and no fill, so a fact
+looks different from a judgement. It shows the language or role on hover.
 
 ## Structure and geometry outside the map {#structure-and-geometry-outside-the-map}
 
-Two annotations, `structure` and `geometry`, are held in private Block fields
-rather than in the map, while every accessor presents them exactly as if they sat
-in `Annotations`, so the wire, the stores, and every consumer see no difference.
-They are set on nearly every structured block: a
-role on any block a format gives structure to, a position on any block that comes
-from a grid or a page. A map entry costs around 285 bytes, so a spreadsheet of a
-million cells was paying a quarter of a gigabyte to hold one enum and four small
-integers per cell. Nothing else in the vocabulary is common enough to be worth
-taking out of the map, and the map stays for all of it.
+Two annotations, `structure` and `geometry`, are stored in private Block fields
+instead of the map. Every accessor returns them exactly as if they were in
+`Annotations`, so the wire, the stores and every consumer see no difference.
+They are set on nearly every structured block: a role on any block that a
+format gives structure to, and a position on any block from a grid or a page. A
+map entry costs around 285 bytes. In the map, a spreadsheet of a million cells
+would use about a quarter of a gigabyte to store one enum and four small
+integers per cell. No other annotation in the vocabulary is common enough to
+justify moving it out of the map, so the map stores all the others.
 
 ## Run projections {#run-projections}
 

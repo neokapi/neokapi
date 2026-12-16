@@ -13,9 +13,9 @@ Implements [the format system](../../architecture/engine/format-system.md).
 
 ## The registry API {#the-registry-api}
 
-A single `*registry.FormatRegistry` exposes factory lookup. Names are the
-`FormatID` string type; registration takes a factory plus static metadata, so no
-reader instance is built at startup:
+A single `*registry.FormatRegistry` provides factory lookup. Names use the
+`FormatID` string type. Registration takes a factory plus static metadata, so
+no reader instance is built at startup:
 
 ```go
 func (r *FormatRegistry) RegisterReader(name FormatID, factory FormatReaderFactory, sig format.FormatSignature, displayName string)
@@ -28,36 +28,44 @@ func (r *FormatRegistry) Detect(path string, opts DetectOptions) (FormatID, erro
 
 ## Package layout {#package-layout}
 
-A format package under `core/formats/<name>/` typically contains `reader.go`,
-`writer.go`, and `config.go`; a read-only format has no writer.
+A format package under `core/formats/<name>/` usually contains `reader.go`,
+`writer.go` and `config.go`. A read-only format has no writer.
 `formats.RegisterAll(reg, opts...)` in `core/formats/register.go` registers
-every built-in factory, and the host calls it when it builds its registry.
+every built-in factory. The host calls it when it builds its registry.
 
 ## The output chain {#the-output-chain}
 
-`BaseFormatWriter` also owns the shared **byte-level output options**
-(`format.OutputOptions`): `output.bom` (`add|remove|keep`), `output.newline`
-(`lf|crlf|keep`), and `output.encoding` (any charset in `core/encoding`; an
-explicit value wins over the run's encoding). Readers already normalize BOM and
-newlines at parse time, so these exist only to control *output* style; they
-are writer configuration rather than a pipeline stage. They are set under the
-reserved `output` key of the ordinary per-format config
-(`defaults.formats[<id>].config` in a `kapi.yaml` recipe);
-`format.SplitOutputConfig` strips that key before per-format reader/writer config
-is applied, and the base writer wraps its output stream with the post-encode chain
-(newline conversion → BOM policy → charset encoding), so every writer that embeds
-the base inherits the behaviour with no per-format code.
+`BaseFormatWriter` also implements the shared **byte-level output options**
+(`format.OutputOptions`):
+
+- `output.bom` (`add|remove|keep`)
+- `output.newline` (`lf|crlf|keep`)
+- `output.encoding` (any charset in `core/encoding`). An explicit value
+  overrides the run's encoding.
+
+Readers already normalize BOM and newlines at parse time. These options only
+control the style of the *output*. They are writer configuration, and they are
+not a pipeline stage.
+
+You set them under the reserved `output` key of the ordinary per-format config
+(`defaults.formats[<id>].config` in a `kapi.yaml` recipe).
+`format.SplitOutputConfig` removes that key before the per-format reader and
+writer config is applied. The base writer wraps its output stream with the
+post-encode chain (newline conversion → BOM policy → charset encoding). Every
+writer that embeds the base gets this behaviour with no per-format code.
 
 ## Editions in KBF {#editions-in-kbf}
 
-KBF, the content bundle, carries the editions themselves. Schema `2.0`
-(`kbf.SchemaVersion`) gives each block an `editions` map keyed by the edition
-key's text form (`fr`, `fr;tone=formal`, `en;channel=short`), with the
-document's own edition under the empty key, and each edition holds its `runs`,
-`status`, `origin`, `score` and `derived` (the edition it was made from and that
-edition's revision). A translation a reader filed under no language rides
-beside the map as `unlabelled`. The Go reader (`core/kbf`) and the TypeScript
-reader (`@neokapi/kapi-format`) also read schema `1.0`, whose `source` runs and
-`targets` map decode into the same editions, and both writers write `2.0`. The
+KBF, the content bundle, stores the editions themselves. Schema `2.0`
+(`kbf.SchemaVersion`) gives each block an `editions` map. The map is keyed by
+the text form of the edition key (`fr`, `fr;tone=formal`, `en;channel=short`).
+The document's own edition uses the empty key. Each edition contains its
+`runs`, `status`, `origin`, `score` and `derived` (the edition it was made from,
+and that edition's revision). A translation that a reader stored with no
+language is kept beside the map as `unlabelled`.
+
+The Go reader (`core/kbf`) and the TypeScript reader (`@neokapi/kapi-format`)
+also read schema `1.0`. Its `source` runs and `targets` map decode into the same
+editions. Both writers write `2.0`. The
 [content bundle reference](/reference/serialization/content-bundle) is the
 normative schema.

@@ -12,8 +12,9 @@ Implements [the i18n runtime for React](../../architecture/surfaces/i18n-runtime
 
 ## Review middleware {#review-middleware}
 
-The Vite plugin mounts a middleware at `/__kapi/review`, written against plain
-Node HTTP so it ports to any dev server, over the local interchange directory:
+The Vite plugin mounts a middleware at `/__kapi/review`. The middleware serves
+the local interchange directory. It uses plain Node HTTP, so it works with any
+dev server. It has these routes:
 
 | Route | Purpose |
 | --- | --- |
@@ -22,5 +23,6 @@ Node HTTP so it ports to any dev server, over the local interchange directory:
 | `GET {base}/annotations` | stand-off findings, keyed by block hash |
 | `GET {base}/events` | server-sent events, broadcast to every open tab |
 
-The index rebuilds whenever a block file or an overlay sidecar changes on disk,
-so an out-of-band translation or check pass shows up without a restart.
+The middleware rebuilds its index whenever a block file or an overlay sidecar
+changes on disk. A translation or check pass run outside the dev server then
+appears without a restart.

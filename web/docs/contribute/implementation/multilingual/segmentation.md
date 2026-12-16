@@ -14,33 +14,34 @@ Implements [Segmentation](../../architecture/multilingual/segmentation.md).
 
 Registration comes in two flavours. `Register` panics on a duplicate, matching
 the framework's other init-time registries. `RegisterIfAbsent` is the host's
-idempotent path for plugin-provided engines, which are re-scanned whenever the
-installed plugin set changes and must never clobber a built-in or panic on a
-repeat scan.
+idempotent path for plugin-provided engines. The host re-scans those engines
+whenever the installed plugin set changes. A re-scan must never overwrite a
+built-in engine or panic on a repeat scan.
 
 Building an engine that no linked package registered returns
 `ErrEngineUnavailable`, listing the names that are available.
 
 ## The SaT plugin build {#sat-plugin-build}
 
-The plugin is its own Go module, isolated so its native dependencies never enter
-another module's build graph, and it builds two ways from one source tree. The
-**default build** links no native libraries and is safe on any machine: the
-daemon still serves, the handshake and capability probing still answer, and a
+The plugin is a separate Go module, so its native dependencies never enter
+another module's build graph. It builds in two ways from one source tree. The
+**default build** links no native libraries and is safe on any machine. The
+daemon still serves, the handshake and capability probing still work, and a
 segment request reports the build limitation instead of crashing. The **ONNX
 build** links the tokenizer archive and loads the ONNX Runtime shared library at
-runtime; that is the configuration shipped in release archives. Because the
+runtime. Release archives ship this configuration. Because the
 inference algorithm (the block/recombine windowing, the half-precision
 conversion, the rune mapping) is pure Go, its tests build and run with no
 native dependency.
 
 Models are **not bundled**. The manifest pins each model's files by URL and
-SHA-256, and the host's model-asset machinery downloads them on first use into
-a shared cache, so a model is fetched once and verified before it is used. The
-ONNX Runtime shared library *is* shipped beside the binary and resolved from
-there, so an installed plugin needs no environment configuration.
+SHA-256. The host's model-asset code downloads them into a shared cache on first
+use. A model is therefore fetched once and verified before it is used. The ONNX
+Runtime shared library *is* shipped beside the binary and loaded from there, so
+an installed plugin needs no environment configuration.
 
-The manifest also sets `capabilities.selfcheck`, which advertises the standard
-self-check that `kapi plugin doctor` runs: it constructs the engine and lists
-the models it supports, so "installed but no working ONNX backend" is a
-diagnosable state rather than a mystery at the first segment.
+The manifest also sets `capabilities.selfcheck`. This enables the standard
+self-check that `kapi plugin doctor` runs. The self-check constructs the engine
+and lists the models it supports. A plugin that is installed but has no
+working ONNX backend is therefore reported by the doctor, before the first
+segment request fails.

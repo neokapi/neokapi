@@ -7,6 +7,6 @@
   "link": {
     "type": "generated-index",
     "slug": "/contribute/implementation/context",
-    "description": "Projects, governance, the context store and graph, and the stores a project draws on."
+    "description": "Projects, governance, the context store and graph, and the stores a project uses."
   }
 }

@@ -2,24 +2,24 @@
 sidebar_position: 0
 title: Implementation Notes Overview
 slug: index
-description: Index of Implementation Notes for the neokapi framework, grouped by area, each naming the architecture decision it implements.
+description: Index of Implementation Notes for the neokapi framework, grouped by area, with the architecture decision each note implements.
 keywords: [implementation notes, neokapi, reference, SQL schema, wire protocol, algorithms, Go interfaces]
 ---
 
 # Implementation Notes: neokapi Framework
 
-An implementation note says how one implementation meets a contract: schemas,
-routes and payloads, file layouts, algorithms, limits and tuning, and the
-trade-offs made in code. It changes with the code.
+An implementation note describes how one implementation meets a contract. It
+covers schemas, routes and payloads, file layouts, algorithms, limits and
+tuning, and the trade-offs made in code. It changes with the code.
 
-An [architecture decision](/contribute/architecture/index) says what a part is
-for, its boundaries, the contracts between parts and why. It stays true across a
-rewrite. If a second implementation could do something differently and still be
-correct, it belongs in a note.
+An [architecture decision](/contribute/architecture/index) describes the
+purpose of a part, its boundaries, the contracts between parts and the reasons
+for them. It stays true across a rewrite. If a second implementation could do
+something differently and still be correct, the detail belongs in a note.
 
-Every note names the decision it implements, in front matter
-(`architecture:`) and in its first line, and every decision lists its notes in
-a closing **Implementation notes** section.
+Every note links the decision it implements in its front matter
+(`architecture:`) and in its first line. Every decision lists its notes in a
+closing **Implementation notes** section.
 
 The notes are grouped by the same areas as the decisions, one directory each.
 
@@ -121,9 +121,9 @@ The notes are grouped by the same areas as the decisions, one directory each.
 
 ## Repository infrastructure {#repo}
 
-These notes describe how this repository is built and presented. Each names
-the decision it serves; they sit apart because they describe this repository
-rather than the framework.
+These notes describe how this repository is built and presented. Each links
+the decision it serves. They are grouped separately because their subject is this
+repository itself.
 
 | Note | Implements |
 | --- | --- |

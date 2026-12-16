@@ -13,20 +13,20 @@ Implements [Document structure tiers](../../architecture/engine/document-structu
 
 ## The build split {#the-build-split}
 
-PDF reading is registered through a build split, so the right backend is wired
-per target and the framework core stays free of PDFium:
+The PDF reader is registered through a build split. Each target gets the right
+backend, and the framework core has no PDFium dependency:
 
 - `core/formats/register_pdf_js.go` (`//go:build js`) registers the browser
-  `WasmReader`. It is read-only: there is no writer, so editing tools fail
-  cleanly rather than overwriting the document with extracted text.
+  `WasmReader`. It is read-only and has no writer, so editing tools fail
+  cleanly instead of overwriting the document with extracted text.
 - `core/formats/register_pdf_other.go` (`//go:build !js`) is a no-op. Native
-  builds have **no** in-core PDF reader, so the `pdf` format is supplied only by
-  the installed `kapi-pdfium` plugin at runtime, or is absent with an actionable
+  builds have **no** in-core PDF reader. At runtime the installed `kapi-pdfium`
+  plugin supplies the `pdf` format. Without the plugin, kapi reports an
   "install the plugin" error.
 
 The native plugin is its own Go module,
-`github.com/neokapi/neokapi/plugins/pdfium`, outside the workspace so its cgo and
-PDFium dependencies never enter another module's build graph:
+`github.com/neokapi/neokapi/plugins/pdfium`. It sits outside the workspace, so
+its cgo and PDFium dependencies never enter another module's build graph:
 
 ```
 plugins/pdfium/
@@ -42,51 +42,70 @@ plugins/pdfium/
 ## Tier 1 {#tier-1}
 
 **Tier 1** (`internal/pdfreader/structtree.go`) reads a tagged PDF's structure
-tree directly: it builds a marked-content-ID → text and bounds map from the
-page's text objects, walks the struct tree, and maps elements onto the content
-model: `Table` becomes a table group of rows and cells (TH → header, TD → cell),
-`H1`–`H6` become headings, `P` and its relatives become paragraphs. The
-marked-content accessors are PDFium *experimental* APIs that the Go binding wires
-only under the `pdfium_experimental` build tag, and the bundled library exports
-the symbols, so the shipped plugin is built with that tag. The code itself
-carries **no** build tag: it compiles either way and, when the experimental API
-is unavailable, returns "no tagged structure" so the reader falls through to tier
-2. Untagged documents fall through the same way.
+tree directly. It builds a map from marked-content ID to text and bounds, using
+the page's text objects. It then walks the struct tree and maps elements onto
+the content model:
+
+- `Table` becomes a table group of rows and cells (TH → header, TD → cell).
+- `H1`–`H6` become headings.
+- `P` and its relatives become paragraphs.
+
+The marked-content accessors are PDFium *experimental* APIs. The Go binding
+exposes them only under the `pdfium_experimental` build tag. The bundled
+library exports the symbols, so the shipped plugin is built with that tag. The
+code itself has **no** build tag and compiles either way. When the experimental
+API is unavailable, it returns "no tagged structure", and the reader falls
+through to tier 2. Untagged documents fall through the same way.
 
 ## Tier 3 {#tier-3}
 
-**Tier 3** runs a layout model over the rendered page for the cases geometry
-cannot reach: borderless tables, multi-column reading order, scanned pages,
-figure and caption association. It is not part of the PDF format:
-it operates on a page raster plus blocks, and so applies to any format that can
-produce them ([Multimodal content](../../architecture/multilingual/multimodal-content.md)). Enabled with
-the `tier3` option, the plugin renders each page to a PNG at 72 DPI (so PDF
-points map 1:1 to raster pixels and the text geometry aligns) and emits it as a
-Media part marked `vision.PageRasterProperty` alongside the page's raw positioned
-blocks, applying *no* structure of its own. A host-side reader decorator
-(`host/pluginhost/tier3_reader.go`, wrapping every plugin reader as a pass-through
-until `tier3` is requested) runs the vision layout model over the raster via
-`vision.StructureFromLayout`: the model's regions and reading order are
-authoritative, the blocks' own text fills them
-(`vision.OCRResultFromBlocks`, more accurate than re-running OCR over a vector
-PDF), and `table` regions are reconstructed into row and column cells. The
-decorator deletes the rendered raster afterwards and, when the vision plugin is
-not installed, strips the request so the plugin falls back to the geometric tier
-2, so tier 3 degrades cleanly to tier 2, never worse. Browser builds have no
-native vision engine, so tier 3 is native-only.
+**Tier 3** runs a layout model over the rendered page. It handles cases that
+geometry cannot: borderless tables, multi-column reading order, scanned pages,
+and figure and caption association. Tier 3 is separate from the PDF format. It
+works on a page raster plus blocks, so it applies to any format that can
+produce them ([Multimodal content](../../architecture/multilingual/multimodal-content.md)).
+
+The `tier3` option enables it. The plugin then renders each page to a PNG at
+72 DPI, so that PDF points map 1:1 to raster pixels and the text geometry lines
+up. It emits the PNG as a Media part marked `vision.PageRasterProperty`,
+together with the page's raw positioned blocks. The plugin applies *no*
+structure of its own.
+
+A host-side reader decorator (`host/pluginhost/tier3_reader.go`) wraps every
+plugin reader and passes data through unchanged until `tier3` is requested.
+When it is, the decorator runs the vision layout model over the raster through
+`vision.StructureFromLayout`:
+
+- The model's regions and reading order take precedence.
+- The blocks' own text fills the regions (`vision.OCRResultFromBlocks`). This
+  is more accurate than running OCR again over a vector PDF.
+- `table` regions are rebuilt into row and column cells.
+
+The decorator deletes the rendered raster afterwards. When the vision plugin is
+not installed, the decorator removes the request, and the plugin falls back to
+the geometric tier 2. Tier 3 therefore degrades to tier 2 and never to
+anything worse. Browser builds have no native vision engine, so tier 3 runs
+only in native builds.
 
 ## Distribution {#distribution}
 
 `kapi-pdfium` bundles the PDFium **shared** library at `lib/<name>` beside the
-binary in the release tarball, found via an rpath baked into the binary
-(`@loader_path/lib` on macOS, `$ORIGIN/lib` on Linux, same directory on Windows):
-the same bundling shape as the ML segmenter plugin's ONNX runtime
-([Segmentation](../../architecture/multilingual/segmentation.md)) rather than a static link. Tarballs are
-built per platform on native runners (cgo, `-tags pdfium_experimental`, PDFium
-pinned to a release build), cosign-signed, and indexed in the registry, so
-`kapi plugin install pdfium` verifies the download like any other plugin
-([the plugin system](../../architecture/engine/plugin-system.md)). The CLI's Homebrew formula depends on the
-plugin's, so a `brew install` brings it along; any other install adds it with
-`kapi plugin install pdfium`; the desktop app installs it on demand the first
-time a PDF is opened; and the browser self-hosts PDFium's WASM next to the kapi
-WASM.
+binary in the release tarball. The binary finds it through a baked-in rpath:
+`@loader_path/lib` on macOS, `$ORIGIN/lib` on Linux, and the same directory on
+Windows. The ML segmenter plugin bundles its ONNX runtime the same way
+([Segmentation](../../architecture/multilingual/segmentation.md)), instead of
+linking it statically.
+
+Tarballs are built per platform on native runners (cgo,
+`-tags pdfium_experimental`, PDFium pinned to a release build). They are
+cosign-signed and indexed in the registry, so `kapi plugin install pdfium`
+verifies the download like any other plugin
+([the plugin system](../../architecture/engine/plugin-system.md)).
+
+Install paths:
+
+- The CLI's Homebrew formula depends on the plugin's formula, so
+  `brew install` installs the plugin too.
+- Any other install adds it with `kapi plugin install pdfium`.
+- The desktop app installs it on demand the first time you open a PDF.
+- The browser self-hosts PDFium's WASM next to the kapi WASM.

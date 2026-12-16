@@ -2,7 +2,7 @@
 sidebar_position: 14
 id: archive-bindings
 title: "Note: Archive fan-out and repack (core/container)"
-description: How core/container walks, transforms and opens archive entries, what it holds in memory, and how each entry runs through the file runner.
+description: How core/container walks, transforms and opens archive entries, how much of an archive it keeps in memory, and how each entry runs through the file runner.
 keywords: [core/container, archive, ZIP, TAR, fan-out, repack, Walk, Transform, OpenEntry, implementation note]
 architecture: ../../architecture/engine/flows-and-io-binding.md
 ---
@@ -13,26 +13,34 @@ Implements [Flows and I/O binding](../../architecture/engine/flows-and-io-bindin
 
 ## Reading and writing a container {#reading-and-writing-a-container}
 
-The fan-out and repack are a small, provider-agnostic substrate (`core/container`:
-`Walk` for an in-memory container, `Transform` for a streaming one, `OpenEntry`
-for a single entry) with no dependency on the format registry or the flow engine;
-the per-entry *processing* is injected by the caller. A read-only `archive`
-reader is kept as the **inspection** face only: it surfaces each entry's content
-so `kapi inspect bundle.zip` shows what is inside; it has no writer, because
-processing an archive is a binding shape ([Flows and I/O binding](../../architecture/engine/flows-and-io-binding.md#6-archives-a-source-that-fans-out-a-sink-that-repacks)), not a format round-trip.
+The fan-out and repack code is a small, provider-agnostic package
+(`core/container`). It has three entry points: `Walk` for an in-memory
+container, `Transform` for a streaming one, and `OpenEntry` for a single entry.
+The package has no dependency on the format registry or the flow engine. The
+caller supplies the processing for each entry.
+
+A read-only `archive` reader exists for **inspection** only. It reads each
+entry's content so that `kapi inspect bundle.zip` can show what is inside. It
+has no writer. Processing an archive is a binding shape ([Flows and I/O
+binding](../../architecture/engine/flows-and-io-binding.md#6-archives-a-source-that-fans-out-a-sink-that-repacks)),
+and a format round-trip is a different thing.
 
 **Memory: the whole archive is never loaded.** `Transform` opens a ZIP with
-random access (central directory plus seeks) and streams a TAR or TAR.GZ; it
-visits one entry at a time, materialises an entry's bytes only when the processor
-actually reads it (so untouched members are raw-copied for ZIP and piped through
-for TAR, never buffered), and writes the output container incrementally. Peak
-memory is a single entry, never the archive and never the full set of entries or
-results. Each entry runs through `FileRunner.RunStream` (bytes in, bytes out),
-with **no per-entry temp file** staged on disk. For a **streaming-capable** inner
-format ([the format system](../../architecture/engine/format-system.md)) the entry is not even buffered whole: it
-is read and written as a stream. A whole-document inner format is still buffered
-for the duration of its own processing (that is the format engine's
-whole-document contract), but only one entry is held at once. The inspection read
-path is the one exception: the engine hands a format reader the buffered
-document, so the read-only `archive` reader receives the archive bytes up front,
-though it still streams entries one at a time via `Walk`.
+random access (central directory plus seeks) and streams a TAR or TAR.GZ. It
+visits one entry at a time. It reads an entry's bytes into memory only when the
+processor reads that entry. Untouched members are raw-copied for ZIP and piped
+through for TAR, with no buffering. The output container is written
+incrementally. Peak memory is a single entry. The archive, the full set of
+entries and the full set of results are never in memory at once.
+
+Each entry runs through `FileRunner.RunStream` (bytes in, bytes out). No
+temporary file is written to disk for an entry. For a **streaming-capable**
+inner format ([the format system](../../architecture/engine/format-system.md)),
+the entry is read and written as a stream and is never buffered whole. A
+whole-document inner format is buffered while it is processed, because the
+format engine's whole-document contract requires that. Even then, only one
+entry is in memory at a time.
+
+The inspection read path is the one exception. The engine passes a format
+reader the buffered document, so the read-only `archive` reader receives the
+archive bytes up front. It still streams entries one at a time through `Walk`.

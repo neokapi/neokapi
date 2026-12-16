@@ -42,22 +42,27 @@ func New() string {
 
 ## The reconciliation passes {#the-reconciliation-passes}
 
-`reconcile.Blocks(scope, path, current, prior)` runs four passes (both hashes, then
-content within the block's own document, then content anywhere in the project,
-then context alone), and each pass consumes the priors it claims, so a prior
-(`reconcile.Prior`) is claimed at most once. Two blocks can never resolve to one key, which is what
-stops approving one from approving another. Callers may pass the whole project's
-priors while reconciling one document at a time, which is what lets content
-moved between files keep its identity, and lets a removed block return to its own
-history later.
+`reconcile.Blocks(scope, path, current, prior)` runs four passes:
+
+1. both hashes
+2. content within the block's own document
+3. content anywhere in the project
+4. context alone
+
+Each pass consumes the priors it matches, so each prior (`reconcile.Prior`) is
+matched at most once. Two blocks can never resolve to one key. Approving one
+block therefore never approves another. Callers may pass the whole project's
+priors while they reconcile one document at a time. Content moved between files
+then keeps its identity, and a removed block can later return to its own
+history.
 
 ## Seeding the store key {#seeding-the-store-key}
 
-That key is neither the bare content hash nor the reader's block ID. Readers
-assign file-local IDs that restart in every source file, so keying
-on the raw ID lets blocks and target overlays from different files collide, with the
-last writer winning. `blockstore.StoreKey` namespaces the key by the source file's
-project-relative path:
+The store key is different from both the bare content hash and the reader's
+block ID. Readers assign file-local IDs that restart in every source file. A key
+based on the raw ID would let blocks and target overlays from different files
+collide, and the last writer would win. `blockstore.StoreKey` namespaces the key
+by the source file's project-relative path:
 
 ```go
 func StoreKey(sourceRel, blockID, sourceText string) string
@@ -65,5 +70,5 @@ func StoreKey(sourceRel, blockID, sourceText string) string
 
 The seed is `sourceRel` plus the block ID, or `sourceRel` plus the source text when
 the reader assigned no ID, hashed with the same content-hash function. Every
-`(file, block)` pair stays distinct while staying stable across re-reads, so
-overlays written by a run are found again at merge time.
+`(file, block)` pair stays distinct and stable across re-reads. Overlays that a
+run writes are therefore found again at merge time.

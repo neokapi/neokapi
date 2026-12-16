@@ -12,10 +12,10 @@ keywords: [checkout state, data root, checkout.json, state relink, state import,
 
 Implements [the project model](../../architecture/context/project-model.md) and [Freshness and the composite ref](../../architecture/context/freshness.md).
 
-How kapi keeps a checkout's own state under the data root
-([a checkout's own state](../../architecture/context/project-model.md#a-checkouts-own-state)).
+This note describes how kapi stores the state of each checkout under the data
+root ([a checkout's own state](../../architecture/context/project-model.md#a-checkouts-own-state)).
 
-## The layout {#the-layout}
+## Directory layout {#the-layout}
 
 ```
 <data root>/checkouts/<key>/    ← THIS CHECKOUT'S STATE (never in the checkout)
@@ -28,161 +28,187 @@ How kapi keeps a checkout's own state under the data root
     └── cache/                  ← parse cache, extraction batches, collection overlays
 ```
 
-The vault holds what [Redaction and clearance](../../architecture/context/redaction.md)
-withholds, `sync/` the refs of
-[Freshness and the composite ref](../../architecture/context/freshness.md), and
-`work/store.db` the projection of
+The vault stores the originals that
+[Redaction and clearance](../../architecture/context/redaction.md) withholds.
+`sync/` stores the refs of
+[Freshness and the composite ref](../../architecture/context/freshness.md).
+`work/store.db` is the projection of
 [the context store and graph](../../architecture/context/context-store-and-graph.md).
 
-## The key {#the-key}
+## State directory key {#the-key}
 
-kapi keeps a checkout's state under the data root (`core/dataroot`), in
-`checkouts/<key>/`, and reads no state from inside a checkout.
-`core/project.Layout.LocalStateDir` names the directory, and every path to the
-store, the caches, the drafts, the locks, the sync state, the vault and the
-saved filters goes through it. `core/project.EnsureLocalDir` writes the vault
-and the sync directory owner-only.
+kapi stores a checkout's state under the data root (`core/dataroot`), in
+`checkouts/<key>/`. It reads state only from there, and never from inside the
+checkout. `core/project.Layout.LocalStateDir` returns the directory. Every path
+to the store, the caches, the drafts, the locks, the sync state, the vault and
+the saved filters is built from it. `core/project.EnsureLocalDir` creates the
+vault and the sync directory with owner-only permissions.
 
-The key is a hash of the checkout's resolved location and its root folder's
-identity, which kapi reads from the operating system: the device, inode and
-birth time on Unix (the birth time where the file system records one) and the
-volume serial number and file index on Windows. The browser build uses the
-location alone. Nothing the checkout contains feeds the key. A recipe can copy
-another project's id; it cannot give its folder another folder's identity. So
-a repository cloned where a project used to live starts with no state, and two
-checkouts of one project keep separate state. `checkout.json` beside the state
-records the location and the identity.
+The key is a hash of two values: the checkout's resolved location and the
+identity of its root folder. kapi reads the identity from the operating
+system. On Unix it is the device, the inode and the birth time (where the file
+system records a birth time). On Windows it is the volume serial number and the
+file index. The browser build uses the location only. The files in the
+checkout do not affect the key. A recipe can copy the id of another project,
+but a folder cannot take the identity of another folder. As a result, a
+repository cloned into the location of an earlier project starts with no
+state, and two checkouts of one project have separate state. `checkout.json`,
+next to the state, records the location and the identity.
 
 ## Moves, copies and remounts {#moves-copies-and-remounts}
 
-- **A checkout renamed or moved on its volume** keeps its identity. When no state
-  exists for its new location and a record has its identity and a location that
-  no longer exists, the state directory follows it. Without a birth time the
-  identity cannot tell the checkout from a new folder that reuses its inode, so
-  kapi follows no rename there (or on a platform with no identity): the checkout
-  gets fresh state and the relink command.
-- **One folder typed in two spellings** on a volume that folds case gets one
-  state directory: when no state exists under the spelling given, a record whose
-  location names the same folder now is used.
-- **Another folder at a recorded location** (a checkout deleted and something
-  else cloned there) gets fresh state. The earlier state is kept under its own
-  key, and kapi reports this once. When the state is this project's, the notice
-  prints the command that relinks it; otherwise it states that the state belongs
-  to another project.
+- **A checkout renamed or moved on its volume** keeps its identity. Suppose no
+  state exists for the new location, and a record has the same identity and a
+  location that is gone. Then kapi uses that state directory for the checkout.
+  Without a birth time, kapi cannot tell the checkout apart from a new folder
+  that reuses its inode. In that case, and on a platform with no folder
+  identity, kapi does not follow the rename. The checkout gets fresh state,
+  and kapi prints the relink command.
+- **One folder typed in two spellings** on a case-insensitive volume gets one
+  state directory. If no state exists under the given spelling, kapi uses a
+  record whose location resolves to the same folder.
+- **Another folder at a recorded location** (a checkout was deleted and
+  something else was cloned there) gets fresh state. kapi keeps the earlier
+  state under its own key and reports this once. If the earlier state belongs
+  to this project, the notice prints the relink command. Otherwise the notice
+  says that the state belongs to another project.
 - **A copy, a restored backup or a checkout moved to another volume** has
-  another identity and starts without state. kapi rebuilds `work/`; a person
-  brings the rest across with `kapi state relink --from <old location>`.
+  a different identity and starts without state. kapi rebuilds `work/`. To
+  bring the rest across, run `kapi state relink --from <old location>`.
 - **A volume mounted again with new device numbers** gives the checkout fresh
-  state. kapi reports the earlier record at the location once, and the vault
-  and the sync state wait for `kapi state relink`.
-- **A state directory with no record** (one a CI cache restored into the
-  directory `kapi state path` printed) is the checkout's by its key alone, and
-  kapi writes the record on first use.
+  state. kapi reports the earlier record at the location once. The vault and
+  the sync state stay where they are until you run `kapi state relink`.
+- **A state directory with no record** (for example, one that a CI cache
+  restored into the directory printed by `kapi state path`) belongs to the
+  checkout through its key alone. kapi writes the record on first use.
 
 ## When the directory is created {#when-the-directory-is-created}
 
-kapi creates a checkout's state directory and its record when it first has
-state to keep for the checkout: the store, the parse cache, or the fact that a
-person was given a one-time notice (`project.EnsureLayout`). A command that
-only looks at a project, such as `kapi ls` or `kapi state path`, leaves the
-data root as it found it. `kapi check`, `kapi status` and `kapi context <path>`
-open the store, because the project's terms, voice profiles and content memory
-are reached through it and its projection is in the state directory, so
-they create it on a checkout that has none.
+kapi creates a checkout's state directory and its record the first time it has
+state to store for the checkout (`project.EnsureLayout`). That state is the
+store, the parse cache, or the record that a person saw a one-time notice. A
+command that only reads a project, such as `kapi ls` or `kapi state path`,
+leaves the data root unchanged. `kapi check`, `kapi status` and
+`kapi context <path>` open the store. They read the project's terms, voice
+profiles and content memory through the store, and the store's projection is
+in the state directory. So these commands create the directory on a checkout
+that has none.
 
 ## One-time notices {#one-time-notices}
 
-The one-time notices (state recorded for another folder at the location, state
-an earlier kapi left in the checkout) are recorded in `checkout.json` as given
-only when a person saw them: the command concerns a project, its standard
-error is a terminal, and its output is text rather than `--json` or YAML
-(`project.StateNotice`, `project.RecordStateNoticeGiven`). Each command declares
-whether it concerns a project (`cli.ProjectDeclaration`). Taking `-p` declares
-it; a command that takes no `-p` declares it with `cli.UsesProject` or
-`cli.NoProject`, and a command a plugin serves resolves its project in the
-plugin's own process. kapi resolves no project before a command that concerns
-none, such as `kapi version`, `kapi help` or `kapi plugin list`.
+There are two one-time notices. One reports state recorded for another folder
+at the location. The other reports state that an earlier kapi left in the
+checkout. kapi records a notice as given in `checkout.json` only when a person
+saw it (`project.StateNotice`, `project.RecordStateNoticeGiven`). That is the
+case when all of these are true:
+
+- the command works on a project;
+- its standard error is a terminal;
+- its output is text, and neither `--json` nor YAML.
+
+Each command declares whether it works on a project
+(`cli.ProjectDeclaration`). A command that takes `-p` works on a project. A
+command without `-p` declares this with `cli.UsesProject` or `cli.NoProject`.
+A command served by a plugin resolves its project in the plugin's own process.
+kapi resolves no project before a command that works on none, such as
+`kapi version`, `kapi help` or `kapi plugin list`.
 
 Kapi Desktop shows the same lines in a dialog when a project opens
-(`host.PendingCheckoutState`), with the files an import or a relink would take,
-their sizes and the servers any sync state was issued by. The person confirms
-there, and kapi takes the plan only while it still digests to what the dialog
-showed (`host.App.ApplyCheckoutStateTransfer`). Closing the dialog records the
-lines as given.
+(`host.PendingCheckoutState`). The dialog lists the files that an import or a
+relink would move, their sizes, and the servers that issued any sync state.
+The person confirms in the dialog. kapi applies the plan only if its digest
+still matches what the dialog showed (`host.App.ApplyCheckoutStateTransfer`).
+Closing the dialog records the lines as given.
 
 ## Import and relink {#import-and-relink}
 
-`kapi state import` takes the state an earlier kapi left inside a checkout's
-`.kapi/` (the vault, the sync state, the saved filters, and the places earlier
-layouts kept them) into the checkout's state directory. `kapi state relink`
-takes the state recorded for another location. Both list every file with its
-size and the server any sync state was issued by, prompt at a terminal or take
-`--yes`, take exactly what they listed, and reject a link or an irregular file.
-`import` leaves the copies in the checkout unless asked to remove them. An agent
-or an MCP call cannot run either. `kapi state path` prints the directory.
+`kapi state import` moves state that an earlier kapi left inside a checkout's
+`.kapi/` into the checkout's state directory. This covers the vault, the sync
+state, the saved filters, and the locations where earlier layouts stored them.
+`kapi state relink` moves the state recorded for another location. Both
+commands:
 
-`checkout.json` also names the project the state belongs to: the recipe's `id`
-and its name (`dataroot.CheckoutProject`), written when kapi first writes the
-checkout's state and kept current after. A relink compares the recorded project
-with the checkout's (`project.PlanRelink`). Two different ids, an id recorded
-where the recipe now has none, or two recipes with no id and different names
-are different projects, and the relink is refused naming both. A record that
-cannot say (written before kapi recorded the project, or a recipe with no id)
-brings the saved filters and leaves the vault and the sync state in place, with
+- list every file with its size, and the server that issued any sync state;
+- prompt at a terminal, or accept `--yes`;
+- move exactly the files they listed;
+- reject a link or an irregular file.
+
+`import` leaves the copies in the checkout unless you ask it to remove them.
+An agent or an MCP call cannot run either command. `kapi state path` prints
+the directory.
+
+`checkout.json` also records the project that the state belongs to: the
+recipe's `id` and its name (`dataroot.CheckoutProject`). kapi writes these
+when it first writes the checkout's state, and keeps them current. A relink
+compares the recorded project with the checkout's project
+(`project.PlanRelink`). These cases count as different projects:
+
+- two different ids;
+- an id in the record, and no id in the current recipe;
+- two recipes with no id and different names.
+
+For a different project, kapi rejects the relink and prints both projects.
+Some records lack the information to decide, because kapi wrote them before
+it recorded the project, or because the recipe has no id. For such a record,
+the relink moves the saved filters. It leaves the vault and the sync state in
 the state directory, unless the person passes `--same-project`.
 
-The sync state is bound to one server project (its cache's `server_url`,
-`workspace` and `project_id`, compared through the host's server URL
-normalisation). A relink brings it only when the recipe's venue block names
-every one of those fields and each equals the cache's. A field that differs
-means another server project, and the sync state stays whatever the person
-states; a field either side does not name cannot say, and the sync state stays
-unless the person passes `--same-project` (`project.bindingVerdict`). A relink
-removes the directory it took from only once every file is in place and read
-back, and the plan states this.
+The sync state is bound to one server project: the cache's `server_url`,
+`workspace` and `project_id`. kapi compares them after the host's server URL
+normalisation. A relink moves the sync state only when the recipe's venue
+block sets every one of those fields, and each one equals the cache's value.
+If a field differs, the sync state belongs to another server project, and it
+stays where it is whatever the person passes. If either side leaves a field
+unset, kapi cannot compare it. The sync state then stays unless the person
+passes `--same-project` (`project.bindingVerdict`). A relink deletes the
+source directory only after every file is in place and has been read back.
+The plan states this.
 
-`kapi state import` makes no such comparison: the state it takes sits in the
-same folder as the recipe it is taken for, so the folder names the project.
-Its plan shows the servers the sync state was issued by before the person
-confirms.
+`kapi state import` skips this comparison. The state it moves is in the same
+folder as the recipe, so the folder identifies the project. Its plan shows the
+servers that issued the sync state before the person confirms.
 
-A claim token in the sync state is sent only to the server and project the sync
-state records it was issued for. A sync state that records none sends no token.
+kapi sends a claim token in the sync state only to the server and project
+that issued it, as recorded in the sync state. If the sync state records no
+issuer, kapi sends no token.
 
-kapi does not query git about a checkout's state. None of it is in the checkout,
-so nothing a repository tracks there is read as kapi's. The walk that rejects
-a link or an irregular file (`Layout.CheckState`) applies to the committed
-sources kapi still reads under `.kapi/`.
+kapi does not query git about a checkout's state. None of the state is in the
+checkout, so kapi never reads a file that a repository tracks there as its own
+state. The walk that rejects a link or an irregular file (`Layout.CheckState`)
+applies to the committed sources that kapi reads under `.kapi/`.
 
-## The parse cache {#the-parse-cache}
+## Parse cache {#the-parse-cache}
 
-The parse cache is the one part of the state a CI job carries between runs.
-`host.ParseCacheDir` names its directory for every reader and writer:
-`work/cache/docs` in the state directory, or the absolute directory
-`KAPI_PARSE_CACHE_DIR` names, which must lie outside the git work tree that
-holds the project, be no link and, on Unix, be private to the user
-(`dataroot.PrepareCacheDir`). Several checkouts may share it. An entry is filed
-under the source's path relative to the project root, the content hash and a
-key over the parse configuration, the recipe and the build, so a clone in
-another folder finds it and another project's file does not. The size and
-modification time stand for the content only in the checkout that recorded
-them, and an entry whose recorded files no longer match their digests is
-discarded and parsed again.
+The parse cache is the only part of the state that a CI job keeps between
+runs. `host.ParseCacheDir` returns its directory for every reader and writer.
+The directory is `work/cache/docs` in the state directory, or the absolute
+path in `KAPI_PARSE_CACHE_DIR`. That path must be outside the git work tree
+of the project, must not be a link and, on Unix, must be private to the user
+(`dataroot.PrepareCacheDir`). Several checkouts may share it.
+
+kapi files an entry under three values: the source's path relative to the
+project root, the content hash, and a key over the parse configuration, the
+recipe and the build. A clone in another folder finds the entry, and a file
+from another project does not. The size and modification time stand for the
+content only in the checkout that recorded them. kapi discards an entry when
+its recorded files fail to match their digests, and parses the file again.
 
 ## Extraction bookkeeping {#extraction-bookkeeping}
 
 `work/cache/extractions/<batch-id>/manifest.yaml` in the state directory
 records each `kapi extract` run
-([Bilingual format interop](/contribute/architecture/multilingual/bilingual-interop)): the
-emitted source and output pairs, per-file source SHA-256, leverage counts, the
-bilingual format version and the skeleton filenames. The batch id is stamped in
-each emitted bilingual file so `kapi merge` resolves a returning file back to
-the right extraction without guessing from its name.
+([Bilingual format interop](/contribute/architecture/multilingual/bilingual-interop)).
+It lists the emitted source and output pairs, the source SHA-256 of each file,
+leverage counts, the bilingual format version and the skeleton filenames.
+kapi writes the batch id into each emitted bilingual file. `kapi merge` reads
+it to match a returned file to the right extraction, so it never has to infer
+the extraction from the file name.
 
-## The freshness ref and its cache {#the-freshness-ref-and-its-cache}
+## Freshness ref and cache {#the-freshness-ref-and-its-cache}
 
-The ref [Freshness and the composite ref](/contribute/architecture/context/freshness) describes is
-`core/ref.Ref`:
+`core/ref.Ref` is the ref that
+[Freshness and the composite ref](/contribute/architecture/context/freshness)
+describes:
 
 ```go
 type Ref struct {
@@ -193,12 +219,12 @@ type Ref struct {
 }
 ```
 
-Where each part of it lives:
+The code for each part:
 
 | Concept | Code |
 | --- | --- |
 | Moving the position forward, never back | `Ref.Advance` |
-| The comparison | `ref.Compare(local, remote)` returns a `ref.Divergence`, one `ComponentDiff` per component; `Divergence.Moved()` names the moved governance components, `Divergence.Current()` reports that nothing diverged |
+| The comparison | `ref.Compare(local, remote)` returns a `ref.Divergence`, one `ComponentDiff` per component; `Divergence.Moved()` returns the moved governance components, `Divergence.Current()` reports that nothing diverged |
 | The two hash definitions | `ref.Fold`, `ref.Identity` |
 | Compare-and-swap per component | `ref.Assert(component, expected, actual)`, which returns a `*ref.Conflict` |
 | The default stream | `ref.DefaultStream` (`"main"`) |
@@ -206,5 +232,5 @@ Where each part of it lives:
 | The two readers | `refcache.Load` (destination-keyed, for writes) and `refcache.LoadObserved` (for reports) |
 | Binding positions to the project store | `Cache.BindStore`, given `projectdb.DB.InstanceID` |
 | The governance axis of `kapi status` | `StatusGovernance.Divergence()` in `host/status.go` |
-| The staleness note on a retrieval answer | `host/freshness.go` |
+| The staleness note on a retrieval result | `host/freshness.go` |
 | The staleness gate | `host/verify_staleness.go`, comparing `state.UnitState.GoverningBasis` |
