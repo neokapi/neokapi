@@ -33,21 +33,16 @@ on the source and translation it currently has: by their revisions where a decis
 records them, and by the source and target hashes where it was recorded before
 revisions.
 
-The shards are the ledger in a form git can track: for each block, what was
-decided about the source and the translation. `kapi store import` reads that
-shape in, and the ledger moves between machines as operations, through a
-context backend or a transfer file.
+A snapshot shows one checkout's view of those decisions. It contains the
+pair selected for each block. Other checkouts can use other pairs.
 
-This has four consequences:
-
-- The two directions agree. A snapshot writes the shards and an import reads
-  them, so a clone that runs the import picks up what the shards carry.
-- Reading a shard twice costs nothing. A line already in the ledger is left
-  alone, and a line older than what applies at its pairing is left out.
-- A snapshot leaves unchanged shards untouched, which keeps a CI step from
-  producing an empty commit.
-- A server-backed project has a different sink for the same record:
-  `kapi push` sends the decisions to the remote instead of writing shards.
+- To read a snapshot from `.kapi/state/`, run `kapi store import` at the
+  project root. Opening the project alone leaves the snapshot unread.
+- Importing the same entry twice keeps one copy. An older decision for the
+  same pair leaves the newer one in effect.
+- To move the project's history, share the context or use
+  `kapi store export -o context.kpz` and `kapi store import context.kpz`.
+  The archive carries the operations and a checkpoint.
 
 ## One shard per document {#one-shard-per-document}
 
@@ -82,17 +77,14 @@ from escaping the directory.
 
 ## Why the shards are an artifact {#why-the-shards-are-an-artifact}
 
-The decisions themselves live in the project's store, where every checkout
-reads them and a `git checkout` of another branch changes nothing about them.
-The shards are what those decisions look like as reviewable text: a team that
-keeps its approvals in a pull request reads them with `kapi store import`,
-and the
-shards sit beside the terms and the content memory they make claims about,
-because all three are nodes of one context graph.
+Suppose a reviewer approves a translation on a branch. Switching branches
+can change the text and the snapshot on disk. The local ledger still holds
+the approval. It applies where the source and translation match the pair
+the reviewer saw. A fresh clone on another machine needs the decisions
+from a shared store, an archive or a snapshot.
 
-The [overview](/reference/serialization/overview) states the general rule, and
-[Moving context](/kapi/context-portability) covers the four verbs that carry
-context between the store and files.
+See [Moving context](/kapi/context-portability) for the options and the
+[serialization overview](/reference/serialization/overview) for related formats.
 
 ## Block state {#block-state}
 
