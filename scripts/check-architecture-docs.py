@@ -17,7 +17,12 @@ with a non-empty reason.
 
 Every run also validates the map: each AD exists, each glob matches at least
 one tracked file, and each AD in the architecture tree is listed under
-`entries` or `unmapped`.
+`entries` or `unmapped`. With `note_links` in the map, it also checks that
+every implementation note names an existing AD in its front matter (or is
+listed as unlinked) and that every AD lists exactly the notes that name it.
+
+An entry may name implementation notes with paths of their own. A change to
+those paths without the note prints a reminder and never fails.
 
 Where the changed paths and the description come from:
 
@@ -56,6 +61,8 @@ except ImportError:  # pragma: no cover
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAP_FILE = "docs/internals/architecture-map.yaml"
 AD_DIR = "web/docs/contribute/architecture"
+NOTE_DIR = "web/docs/contribute/implementation"
+INDEX_NAMES = ("readme.md", "index.md", "index.mdx")
 ESCAPE_RE = re.compile(r"^[ \t>*_-]*Architecture:\s*unchanged\s*\((.*)\)\s*$", re.MULTILINE | re.IGNORECASE)
 ESCAPE_HINT = "Architecture: unchanged (<why the AD still describes the code>)"
 
@@ -114,7 +121,7 @@ def load_map(root: str) -> dict:
 def validate_map(root: str, data: dict, tracked: list[str]) -> tuple[list[dict], list[str]]:
     """Return the entries as {ad, paths, regexes} and the problems found."""
     problems: list[str] = []
-    unknown = set(data) - {"entries", "unmapped"}
+    unknown = set(data) - {"entries", "unmapped", "note_links"}
     if unknown:
         problems.append(f"{MAP_FILE}: unknown top-level key(s): {', '.join(sorted(unknown))}")
     entries_raw = data.get("entries") or []
@@ -155,7 +162,25 @@ def validate_map(root: str, data: dict, tracked: list[str]) -> tuple[list[dict],
             regexes.append(rx)
             if not any(rx.match(t) for t in tracked):
                 problems.append(f"{MAP_FILE}: {ad}: `{glob}` matches no tracked file (renamed or removed?)")
-        entries.append({"ad": ad, "paths": paths, "regexes": regexes})
+        notes = []
+        for n in item.get("notes") or []:
+            note, npaths = (n or {}).get("note"), (n or {}).get("paths")
+            if not isinstance(note, str) or not note:
+                problems.append(f"{MAP_FILE}: {ad}: an item under `notes` has no `note`")
+                continue
+            if not os.path.isfile(os.path.join(root, NOTE_DIR, note)):
+                problems.append(f"{MAP_FILE}: {ad}: {note}: no such note under {NOTE_DIR}/")
+            if not isinstance(npaths, list) or not npaths or not all(isinstance(p, str) and p for p in npaths):
+                problems.append(f"{MAP_FILE}: {ad}: {note}: `paths` must be a non-empty list of globs")
+                continue
+            nrx = []
+            for glob in npaths:
+                rx = glob_regex(glob)
+                nrx.append(rx)
+                if not any(rx.match(t) for t in tracked):
+                    problems.append(f"{MAP_FILE}: {ad}: {note}: `{glob}` matches no tracked file (renamed or removed?)")
+            notes.append({"note": note, "regexes": nrx})
+        entries.append({"ad": ad, "paths": paths, "regexes": regexes, "notes": notes})
 
     for item in unmapped_raw:
         if not isinstance(item, dict):
@@ -173,14 +198,132 @@ def validate_map(root: str, data: dict, tracked: list[str]) -> tuple[list[dict],
         if not t.startswith(prefix) or not t.endswith((".md", ".mdx")):
             continue
         rel = t[len(prefix):]
-        if os.path.basename(rel).lower() in ("readme.md", "index.md", "index.mdx"):
+        if os.path.basename(rel).lower() in INDEX_NAMES:
             continue
         if rel not in seen:
             problems.append(
                 f"{MAP_FILE}: {rel} is not in the map; add it under `entries` with the code it "
                 "describes, or under `unmapped` with a reason"
             )
+    problems += validate_note_links(root, data.get("note_links"), tracked)
     return entries, problems
+
+
+# ── links between ADs and implementation notes ─────────────────────────────
+
+
+def front_matter(text: str) -> dict:
+    if not text.startswith("---"):
+        return {}
+    end = text.find("\n---", 3)
+    if end < 0:
+        return {}
+    try:
+        fm = yaml.safe_load(text[3:end])
+    except yaml.YAMLError:
+        return {}
+    return fm if isinstance(fm, dict) else {}
+
+
+def resolve_link(from_file: str, target: str) -> str | None:
+    """A link in a docs file, as a repository path; None for an external link."""
+    target = target.split("#", 1)[0].split("?", 1)[0].strip()
+    if not target or re.match(r"^[a-z]+:", target):
+        return None
+    if target.startswith("/contribute/"):
+        path = "web/docs" + target
+        return path if path.endswith((".md", ".mdx")) else path + ".md"
+    if target.startswith("/"):
+        return None
+    return os.path.normpath(os.path.join(os.path.dirname(from_file), target))
+
+
+def section_links(text: str, from_file: str, heading: str) -> list[str] | None:
+    """The links in the `## <heading>` section, or None when there is none."""
+    m = re.search(r"^##\s+" + re.escape(heading) + r"\s*(?:\{#[^}]*\})?\s*$", text, re.MULTILINE)
+    if not m:
+        return None
+    rest = text[m.end():]
+    nxt = re.search(r"^#{1,2}\s", rest, re.MULTILINE)
+    body = rest[: nxt.start()] if nxt else rest
+    out = []
+    for target in re.findall(r"\]\(([^)\s]+)", body):
+        path = resolve_link(from_file, target)
+        if path and path.startswith(NOTE_DIR + "/"):
+            out.append(path)
+    return out
+
+
+def validate_note_links(root: str, cfg, tracked: list[str]) -> list[str]:
+    """Each note names the AD it implements, and each AD lists its notes."""
+    if cfg is None:
+        return []
+    if not isinstance(cfg, dict) or not cfg.get("field") or not cfg.get("section"):
+        return [f"{MAP_FILE}: `note_links` needs `field` and `section`"]
+    field, heading = cfg["field"], cfg["section"]
+    problems = []
+    unlinked = []
+    for u in cfg.get("unlinked") or []:
+        glob, reason = (u or {}).get("note"), (u or {}).get("reason")
+        if not isinstance(glob, str) or not glob:
+            problems.append(f"{MAP_FILE}: an item under `note_links.unlinked` has no `note`")
+            continue
+        if not isinstance(reason, str) or not reason.strip():
+            problems.append(f"{MAP_FILE}: note_links.unlinked: {glob}: needs a `reason`")
+        rx = glob_regex(glob)
+        if not any(rx.match(t[len(NOTE_DIR) + 1:]) for t in tracked if t.startswith(NOTE_DIR + "/")):
+            problems.append(f"{MAP_FILE}: note_links.unlinked: `{glob}` matches no note")
+        unlinked.append(rx)
+
+    def read(rel: str) -> str:
+        with open(os.path.join(root, rel), encoding="utf-8") as f:
+            return f.read()
+
+    pointed: dict[str, set[str]] = {}
+    for t in tracked:
+        if not t.startswith(NOTE_DIR + "/") or not t.endswith((".md", ".mdx")):
+            continue
+        rel = t[len(NOTE_DIR) + 1:]
+        if os.path.basename(rel).lower() in INDEX_NAMES or not os.path.isfile(os.path.join(root, t)):
+            continue
+        fmd = front_matter(read(t))
+        value = fmd.get(field)
+        if value == "none":
+            reason = fmd.get(f"{field}_reason")
+            if not isinstance(reason, str) or not reason.strip():
+                problems.append(f"{t}: `{field}: none` needs `{field}_reason:` saying why the note implements no "
+                                "architecture decision")
+            continue
+        if value is None:
+            if not any(rx.match(rel) for rx in unlinked):
+                problems.append(f"{t}: no `{field}:` in the front matter naming the architecture decision "
+                                f"it implements; add one, or list the note under `note_links.unlinked` in {MAP_FILE}")
+            continue
+        targets = value if isinstance(value, list) else [value]
+        for v in targets:
+            path = resolve_link(t, v) if isinstance(v, str) else None
+            if not path or not path.startswith(AD_DIR + "/") or not os.path.isfile(os.path.join(root, path)):
+                problems.append(f"{t}: `{field}: {v}` names no architecture decision under {AD_DIR}/")
+                continue
+            pointed.setdefault(path, set()).add(t)
+
+    for t in tracked:
+        if not t.startswith(AD_DIR + "/") or not t.endswith((".md", ".mdx")):
+            continue
+        if os.path.basename(t).lower() in INDEX_NAMES or not os.path.isfile(os.path.join(root, t)):
+            continue
+        want = pointed.get(t, set())
+        listed = section_links(read(t), t, heading)
+        if listed is None:
+            if want:
+                problems.append(f"{t}: no `## {heading}` section; it should list: " + ", ".join(sorted(want)))
+            continue
+        have = set(listed)
+        for missing in sorted(want - have):
+            problems.append(f"{t}: `## {heading}` does not list {missing}, which names this decision")
+        for extra in sorted(have - want):
+            problems.append(f"{t}: `## {heading}` lists {extra}, whose `{field}:` does not name this decision")
+    return problems
 
 
 # ── the change ─────────────────────────────────────────────────────────────
@@ -195,6 +338,23 @@ def escape_reason(body: str | None) -> tuple[bool, str | None]:
         return False, None
     reason = m.group(1).strip()
     return True, (reason or None)
+
+
+def note_reminders(entries: list[dict], changed: list[str]) -> list[str]:
+    """Advisory: implementation code changed without its note. Never fails."""
+    changed_set = set(changed)
+    out = []
+    for e in entries:
+        for n in e.get("notes", []):
+            if f"{NOTE_DIR}/{n['note']}" in changed_set:
+                continue
+            hits = [p for p in changed if any(rx.match(p) for rx in n["regexes"])]
+            if hits:
+                out.append(f"  {NOTE_DIR}/{n['note']} ({', '.join(hits)})")
+    if out:
+        out.insert(0, "Reminder (does not fail): this change touches code an implementation note "
+                      "describes. Check that the note still holds:")
+    return out
 
 
 def check_change(entries: list[dict], changed: list[str], body: str | None, quiet: bool = False) -> list[str]:
@@ -350,6 +510,8 @@ def run(root: str, argv: list[str]) -> int:
         if body is None:
             print(f"check-architecture-docs: {source}; the escape line is not available")
 
+    for line in note_reminders(entries, changed):
+        print(line)
     failures = check_change(entries, changed, body)
     if failures:
         for line in failures:
@@ -476,6 +638,88 @@ def self_test() -> int:
               "  - ad: context/c-01.md\n    reason: x\n")
         _, probs = validate()
         expect("map: listed twice", any("listed twice" in p for p in probs))
+
+        # Links between ADs and implementation notes.
+        git(tmp, "checkout", "-q", "-f", "-B", "notes", base)
+        git(tmp, "clean", "-q", "-fd")
+        links = ("note_links:\n  field: architecture\n  section: Implementation notes\n"
+                 "  unlinked:\n    - note: repo/**\n      reason: repository internals\n")
+        note = f"{NOTE_DIR}/engine/n1.md"
+        fm = "---\ntitle: N1\narchitecture: ../../architecture/engine/e-01.md\n---\n# N1\n"
+        ad_with = "# E1\n\n## Implementation notes\n\n- [N1](../../implementation/engine/n1.md)\n"
+        write(note, fm)
+        write(f"{NOTE_DIR}/repo/r.md", "---\ntitle: R\n---\n")
+        write(f"{AD_DIR}/engine/e-01.md", ad_with)
+        write(MAP_FILE, good_map + links)
+        git(tmp, "add", "-A")
+        _, probs = validate()
+        expect("links: valid", probs == [])
+
+        write(f"{AD_DIR}/engine/e-01.md", "# E1\n\n## Implementation notes {#notes}\n\n"
+              "- [N1](/contribute/implementation/engine/n1)\n\n## Other\n")
+        _, probs = validate()
+        expect("links: absolute link and heading id", probs == [])
+
+        write(f"{AD_DIR}/engine/e-01.md", "# E1\n")
+        _, probs = validate()
+        expect("links: AD without section", any("no `## Implementation notes` section" in p for p in probs))
+
+        write(f"{AD_DIR}/engine/e-01.md", "# E1\n\n## Implementation notes\n\nNone yet.\n")
+        _, probs = validate()
+        expect("links: AD misses a note", any("does not list" in p and "n1.md" in p for p in probs))
+
+        write(f"{AD_DIR}/engine/e-01.md", ad_with)
+        write(f"{AD_DIR}/engine/e-02.md", ad_with)
+        _, probs = validate()
+        expect("links: AD lists a note that names another AD",
+               any("e-02.md" in p and "does not name this decision" in p for p in probs))
+        write(f"{AD_DIR}/engine/e-02.md", "x\n")
+
+        write(note, "---\ntitle: N1\n---\n")
+        _, probs = validate()
+        expect("links: note without field", any("n1.md: no `architecture:`" in p for p in probs))
+
+        write(note, "---\narchitecture: ../../architecture/engine/gone.md\n---\n")
+        _, probs = validate()
+        expect("links: note names a missing AD", any("names no architecture decision" in p for p in probs))
+
+        write(note, "---\narchitecture:\n  - ../../architecture/engine/e-01.md\n"
+              "  - ../../architecture/engine/e-02.md\n---\n")
+        write(f"{AD_DIR}/engine/e-02.md", ad_with)
+        _, probs = validate()
+        expect("links: a note naming two ADs", probs == [])
+        write(note, fm)
+        write(f"{AD_DIR}/engine/e-02.md", "x\n")
+
+        write(MAP_FILE, good_map + links.replace("reason: repository internals", "reason: ''"))
+        _, probs = validate()
+        expect("links: unlinked without reason", any("needs a `reason`" in p for p in probs))
+        write(MAP_FILE, good_map + links.replace("repo/**", "repo/gone.md"))
+        _, probs = validate()
+        expect("links: unlinked glob matches nothing", any("matches no note" in p for p in probs)
+               and any("r.md: no `architecture:`" in p for p in probs))
+
+        write(MAP_FILE, good_map + links)
+        write(note, "---\narchitecture: none\narchitecture_reason: a how-to\n---\n")
+        write(f"{AD_DIR}/engine/e-01.md", "# E1\n\n## Implementation notes {#implementation-notes}\n\nNone.\n")
+        _, probs = validate()
+        expect("links: note with none and a reason", probs == [])
+        write(note, "---\narchitecture: none\n---\n")
+        _, probs = validate()
+        expect("links: none without a reason", any("architecture_reason" in p for p in probs))
+        write(note, fm)
+        write(f"{AD_DIR}/engine/e-01.md", ad_with)
+
+        # Advisory reminders for notes.
+        write(MAP_FILE, good_map.replace("paths: [core/format/reader.go]\n",
+              "paths: [core/format/reader.go]\n    notes:\n      - note: engine/n1.md\n"
+              "        paths: [core/format/impl.go]\n") + links)
+        entries, probs = validate()
+        expect("notes: valid", probs == [])
+        expect("notes: reminder", any("engine/n1.md" in l for l in note_reminders(entries, ["core/format/impl.go"])))
+        expect("notes: no reminder when touched",
+               note_reminders(entries, ["core/format/impl.go", note]) == [])
+        expect("notes: reminder never fails", check_change(entries, ["core/format/impl.go"], None) == [])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

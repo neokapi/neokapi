@@ -144,6 +144,8 @@ done when it has been run, not when its tests pass.
   code it describes. When a pull request changes a mapped path, it must also
   change that AD, or its description carries a line `Architecture: unchanged
   (<reason>)`. A new AD, or a renamed contract file, needs a map entry too.
+  The same check keeps decisions and implementation notes linked both ways:
+  each note names its AD in its front matter, and each AD lists its notes.
 - **Three rounds, then stop.** When a check still fails after three attempts
   to fix it, bring in the person with what fails and what you tried.
 - **Never weaken a check to pass it**: no skipped or deleted test, no sleep or
