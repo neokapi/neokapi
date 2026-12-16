@@ -20,7 +20,8 @@ address. The server's part is to ask, through events on the bus:
 
 - when a project's main stream goes quiet after content converged on it;
 - when a manager asks for a publication now;
-- when a project or workspace stops being publishable, for a revocation.
+- when a project stops being publishable or its workspace is deleted, for a
+  revocation.
 
 The worker's publisher handles these in a durable consumer group, so a
 request made during a deploy is not lost.

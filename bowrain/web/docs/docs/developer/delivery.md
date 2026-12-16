@@ -30,7 +30,7 @@ The server asks the worker to publish or revoke with these events:
 | --- | --- | --- |
 | `convergence.activity.summarized` with `deliver: "true"` | An item on main converged and the stream went quiet | Publish the stream |
 | `content.publish_requested` | A member called `POST /:ws/:id/delivery/publish` | Publish the named stream |
-| `content.revoke_requested` | Opt-out, a project made non-public, archived or deleted, a workspace made non-public or deleted | Take the project's bundles down, or every project's for `scope: workspace` |
+| `content.revoke_requested` | Opt-out, a project made non-public, archived or deleted, a workspace deleted | Take the project's bundles down, or every project's for `scope: workspace` |
 
 `delivery.Consumer` reads these in the durable consumer group
 `content-publish`, so a summary that arrives during a deploy is still handled.
@@ -46,9 +46,10 @@ goes quiet is summarized at a one-hour cap, but that summary carries no
 ## Publishability {#publishability}
 
 `Publisher.Publishable` refuses a project unless the project exists and is not
-archived, its workspace exists and `auth.WorkspaceVisibility` answers
-`public` (a personal workspace always answers `private`), the latest opt-in row
-is enabled, and the project's `dashboard_visibility` is `public`.
+archived, its workspace exists, the latest opt-in row is enabled, and the
+project's `dashboard_visibility` is `public`. The workspace's visibility is not
+read: only a project in a team workspace can be made public, and that is
+enforced where the visibility is set.
 
 The check runs when a publication starts and again right before the pointer
 moves, because building a publication takes a while. A refusal is logged at
