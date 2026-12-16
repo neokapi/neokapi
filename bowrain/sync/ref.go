@@ -121,8 +121,17 @@ func ContextComponentOf(ctx context.Context, cs platstore.ContentStore, projectI
 	return venue.ComputeContextHash(hashes), nil
 }
 
-// DecisionsComponentOf folds the stream's decision ledger.
+// DecisionsComponentOf folds the stream's decision ledger. A store that
+// answers the component itself (platstore.DecisionsComponentReader) is asked
+// for it.
 func DecisionsComponentOf(ctx context.Context, cs platstore.ContentStore, projectID, stream string) (string, error) {
+	if cr, ok := cs.(platstore.DecisionsComponentReader); ok {
+		component, err := cr.DecisionsComponent(ctx, projectID, stream)
+		if err != nil {
+			return "", fmt.Errorf("ref decisions component: %w", err)
+		}
+		return component, nil
+	}
 	ds, ok := cs.(platstore.DecisionStore)
 	if !ok {
 		return "", nil

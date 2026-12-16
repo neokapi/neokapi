@@ -744,6 +744,19 @@ func (s *EventEmittingStore) ListUnitDecisionsSince(ctx context.Context, project
 	return decisions, 0, err
 }
 
+// DecisionsComponent forwards the optional DecisionsComponentReader
+// capability. A store without it folds its whole ledger.
+func (s *EventEmittingStore) DecisionsComponent(ctx context.Context, projectID, stream string) (string, error) {
+	if dc, ok := s.inner.(store.DecisionsComponentReader); ok {
+		return dc.DecisionsComponent(ctx, projectID, stream)
+	}
+	decisions, err := s.ListUnitDecisions(ctx, projectID, stream)
+	if err != nil {
+		return "", err
+	}
+	return venue.DecisionsComponent(decisions), nil
+}
+
 // GetUnitDecision forwards the optional UnitDecisionReader capability. A store
 // without it holds no ledger to read, which reads as "no decision yet": the
 // same answer a unit awaiting its first decision gives.
