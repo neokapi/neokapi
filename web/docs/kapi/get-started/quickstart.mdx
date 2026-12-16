@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 title: Try it in your browser
-description: "Engine demonstrations that run the real kapi binary in your browser: pseudo-translate a file, count its words, and list the formats, tools and flows. No install."
+description: "Preview a message catalog with longer labels, compare it with the source and measure how much text requires translation."
 keywords: [kapi, quickstart, browser, playground, pseudo-translate, word count, command line]
 ---
 
@@ -9,82 +9,78 @@ import RunnableSnippet from "@site/src/components/KapiPlayground/RunnableSnippet
 
 # Try it in your browser
 
-These are demonstrations of the engine underneath kapi: pseudo-translate a
-file, count its words, and list the formats, tools and flows the engine supports.
-Each one runs the **real `kapi` binary** in your browser, with no install and no
-setup. To set up the writing gate for a project of your own, start with
-[Your first project](/kapi/get-started/first-project).
+A storefront has a greeting and a shopping cart. Before you translate the
+interface, check that the app can still load the catalog when the messages
+change. Then estimate how much text you need to translate.
 
-These are **ad-hoc** runs (one command, one file, configured by flags), the
-right shape for one-off jobs, scripting, and CI. Each command below has a
-**▸ Run** button, and nothing leaves your machine. The first run takes a moment
-to start; later runs start at once.
+Press **Run** to try each step. The browser runs kapi on a sample file.
+You can complete the exercise without installing kapi or connecting a model.
 
-For a guided path through the whole tool, the [learning labs](/learn) run a
-sample company's repository in the same engine, chapter by chapter: what a
-project is, what applies to a file, the checks, an edit, and then the loop that
-adds languages.
+## Preview the labels {#pseudo-translate-a-file}
 
-## Pseudo-translate a file {#pseudo-translate-a-file}
-
-Generate pseudo-translations to test your UI for truncation and layout issues.
-Press **▸ Run**: it seeds a small `messages.json` and writes `messages-qps.json`,
-which you can preview in the **Files** panel:
+The sample file is `messages.json`. Generate a second catalog with test text
+in the `qps` pseudo-locale.
 
 <RunnableSnippet
   cmd="kapi pseudo-translate messages.json -o messages-qps.json"
   seed={["messages.json"]}
 />
 
-The output is accented text like `▒ Ĥéĺĺö, Ŵöŕĺḋ! ▒` that exposes untranslated
-strings and layout problems. With no `--target-lang`, kapi uses the `qps`
-pseudo-locale; pass `--target-lang` to target a real locale.
+In **Files**, compare `messages.json` with `messages-qps.json`. Find the
+`cart` key under `items`. Its path stays the same so the app can look up the
+message. The value gains accents and a marker at each end.
 
-## Size the content {#size-the-content}
+To test a narrower layout, add padding to the messages and compare the
+new file with the first preview.
 
-Estimate translation volume for cost planning:
+<RunnableSnippet
+  cmd="kapi exec pseudo-translate messages.json --target-lang qps --expansion-percent 30 -o messages-long.json"
+  seed={["messages.json"]}
+/>
+
+Look for the extra `~` characters. In your own app, load the test catalog and
+check whether both markers fit on each button. A label without markers is a
+reason to check which file the app loaded and whether the label came from the
+catalog. See [Preview before you ship](/kapi/recipes/pseudo-translate).
+
+## Measure the source {#size-the-content}
+
+Use the original catalog to estimate the work. Each message in this sample
+becomes one [block](/framework/content-model), including the nested cart
+message.
 
 <RunnableSnippet cmd="kapi inspect --stats messages.json" seed={["messages.json"]} />
 
-## Explore formats, tools, and flows {#explore-formats-tools-and-flows}
+You should see three blocks and nine words. The keys identify messages and
+stay out of the word count.
 
-List every format kapi reads, then the processing tools and composable flows:
+## Read the counts in a script {#edit-before-you-run}
 
-<RunnableSnippet cmd="kapi formats" />
-<RunnableSnippet cmd="kapi tools" />
-<RunnableSnippet cmd="kapi flows" />
-
-## Edit before you run {#edit-before-you-run}
-
-With `editable`, the command is placed at the prompt instead of running
-automatically; press **Enter** when you're ready, or tweak it first:
+Press **Run**, then **Enter** to see the report as JSON. Find the word count
+under `total.words`. To print only that number, replace `--json` with
+`--jq .total.words` before pressing **Enter**.
 
 <RunnableSnippet cmd="kapi inspect --stats messages.json --json" seed={["messages.json"]} editable />
 
-For a full interactive terminal, open the [CLI playground](/learn/free-terminal).
+## Try a different file {#explore-formats-tools-and-flows}
 
-## Beyond the demo {#beyond-the-demo}
+Check the **Read** and **Write** columns for your format. A reader lets you
+inspect the file. Generating a preview in the same format also requires a
+writer.
 
-The commands that talk to a model or edit files in place run after you
-[install](/kapi/get-started/installation); each has its own guide:
+<RunnableSnippet cmd="kapi formats" />
 
-- **Read, check, and edit any file**: `kapi inspect`, `kapi check`, and the one
-  write verb `kapi apply`: [Edit content](/kapi/recipes/rewrite-content) and
-  [Check content like tests](/kapi/recipes/verify-content).
-- **Translate with your AI**: one `kapi models setup` confirm connects your
-  Claude subscription, an API key, or a local Ollama model:
-  [Translate with your AI](/kapi/recipes/translate-content).
-- **Keep AI output on-brand**: voice profiles, scoring, and rewrite:
-  [Brand guide in 10 minutes](/kapi/recipes/brand-guide-in-10-minutes).
-- **Drive it from Claude**: the Agent Skill and MCP server:
-  [Use with Claude](/kapi/get-started/use-with-claude).
+Use the [tool reference](/tools) to find individual operations and
+[flows](/framework/flows) to see how to combine them.
 
-## Next: set up a project {#next-set-up-a-project}
+## Keep exploring {#beyond-the-demo}
 
-Once you work on the same content more than once, a kapi project captures the
-content patterns, your flows and, if you translate, your languages, so you stop
-repeating flags. `kapi init` also wires the coding agents in the repository for
-kapi, and from then on what they notice about how you write is recorded for you
-to confirm: [create your first project](/kapi/get-started/first-project) on the
-desktop, from your agent, or on the CLI ([Projects](/kapi/projects) explains the
-model).
+- [Explore the storefront](/learn/mart-formats) to check prices and plural messages.
+- [Use neokapi from Go](/framework/go-quickstart) to generate a preview in your application.
+- [Open the terminal](/learn/free-terminal) to experiment with other commands.
+
+## Set up a project {#next-set-up-a-project}
+
+For repeated work, [create a project](/kapi/get-started/first-project).
+You can record which files belong together and which writing rules apply
+before you add any target languages.

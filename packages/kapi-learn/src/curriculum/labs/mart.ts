@@ -1,5 +1,4 @@
-// Series 3, "The content engine": formats, tools, flows and stores, in the
-// Mart sample.
+// The content engine labs share the KapiMart sample.
 //
 // KapiMart is a storefront for small retailers: an interface catalog in
 // nested JSON, an About page in Markdown, three locales at different stages,
@@ -19,6 +18,7 @@ const DOCS = {
   memory: { label: "Content memory", href: "/framework/content-memory" },
   terms: { label: "Terminology", href: "/framework/terminology" },
   firstProject: { label: "Your first project", href: "/kapi/get-started/first-project" },
+  preview: { label: "Use neokapi from Go", href: "/framework/go-quickstart" },
   pseudo: { label: "Preview before you ship", href: "/kapi/recipes/pseudo-translate" },
 };
 
@@ -26,20 +26,20 @@ export const martFormats: Lab = {
   id: "mart-formats",
   series: "engine",
   position: 1,
-  title: "Any format, one model",
-  tagline: "A JSON catalog and a Markdown page, read into the same blocks.",
+  title: "Preview a storefront",
+  tagline: "Check prices and plural messages, then export the About page as HTML.",
   summary:
-    "The engine reads every format into one content model: blocks of runs, where inline codes, placeholders and plurals travel with the text. This lab inspects KapiMart's catalog and its About page, pseudo-translates the catalog without losing a placeholder, and re-expresses the page as HTML through the model.",
+    "Prepare a test catalog for KapiMart. Check that shoppers can still see the price and the right wording for one item or several. Then see how the same content model carries a Markdown heading into HTML.",
   sample: "mart",
   concepts: ["content model", "block", "run", "inline code", "reader and writer", "round trip"],
-  docs: [DOCS.contentModel, DOCS.inline, DOCS.formats, DOCS.pseudo],
+  docs: [DOCS.contentModel, DOCS.inline, DOCS.formats, DOCS.pseudo, DOCS.preview],
   minutes: 5,
   chapters: [
     {
       id: "tree",
       title: "A storefront's content",
       narration:
-        "KapiMart's interface strings are a nested JSON catalog; its About page is Markdown. Three locales sit beside the source at different stages: French complete, German two thirds, Japanese one third.",
+        "Start with the English messages in en.json. Look for the navigation labels and product prices. The About page lives in a separate Markdown file.",
       command: "ls src",
       expect: ["en.json", "about.md"],
       look: { file: "src/en.json", view: "preview" },
@@ -47,15 +47,16 @@ export const martFormats: Lab = {
     {
       id: "stats",
       title: "Measure the catalog",
-      narration: "Thirty-six strings, two hundred words. The numbers a quote starts from.",
+      narration:
+        "Use the word count to estimate the translation work. The block count tells you how many messages to review.",
       command: "kapi inspect --stats src/en.json",
-      expect: ["Words:"],
+      expect: ["Words:", "Blocks:"],
     },
     {
       id: "inspect-json",
       title: "The catalog as blocks",
       narration:
-        "Every string is a block named by its key, with a revision of its text. The nesting of the JSON is kept in the key path.",
+        "Find Home. The block key nav.home gives its path in the catalog. The revision identifies the version you read.",
       command: "kapi inspect src/en.json | head -30",
       expect: ['"nav.home"'],
       look: { file: "src/en.json", view: "blocks" },
@@ -64,49 +65,50 @@ export const martFormats: Lab = {
       id: "inspect-md",
       title: "The page as blocks",
       narration:
-        "Prose is addressed by structure: the heading, then the paragraph under it. A role says what the block is, so a heading is a heading in every format.",
+        "Find About KapiMart. Its block has the role heading. Look at the path of the paragraph below it and compare it with the JSON key.",
       command: "kapi inspect src/about.md | head -34",
       expect: ['"about-kapimart/p"', '"role": "heading"'],
       look: { file: "src/about.md", view: "blocks" },
     },
     {
       id: "plural",
-      title: "Inline structure travels with the text",
+      title: "Find the cart summary",
       narration:
-        "An ICU plural or select is one block whose runs the model keeps intact, so a translation cannot drop a branch unnoticed. kgrep finds it as text, with the structure visible.",
+        "One block contains both ways to describe the cart. The value of count selects the one or other branch. Find the words in each branch that need to change.",
       command: "kgrep plural src/en.json",
       expect: ["{count, plural"],
     },
     {
       id: "pseudo",
-      title: "Pseudo-translate",
+      title: "Generate a test catalog",
       narration:
-        "Pseudo-translation accents every letter and leaves every placeholder and plural branch as it was: a cheap test of a layout before a real translation exists.",
+        "Generate an accented copy of the English catalog for layout testing. Expect the words to change while the keys and placeholder names stay the same.",
       command: "kapi pseudo-translate src/en.json -o src/qps.json",
       expect: ["completed"],
     },
     {
       id: "placeholders",
-      title: "Placeholders survive",
+      title: "Check the price and item count",
       narration:
-        "The price placeholder, the plural's keyword and its selectors are untouched. The text of each branch is accented with the rest.",
+        "Look for {price} beside the accented word for each. Check that the cart summary still has one and other branches and that the words inside both changed.",
       command: "grep -n 'price_each|summary' src/qps.json",
-      expect: ["{price}", "plural"],
+      expect: ["{price} éàćĥ", "{count, plural, one {# îťéḿ ", "other {# îťéḿš "],
       look: { file: "src/qps.json", view: "raw" },
     },
     {
       id: "convert",
-      title: "Re-express through the model",
+      title: "Export the About page",
       narration:
-        "kconv reads one format and writes another. The Markdown heading becomes an h1 because both are the same block with the same role.",
+        "The Markdown reader records the heading level. The HTML writer uses it to choose the tag for the page title.",
       command: "kconv src/about.md -o src/about.html",
     },
     {
       id: "html",
-      title: "The result",
-      narration: "Headings, paragraphs and emphasis, carried across.",
+      title: "Check the heading levels",
+      narration:
+        "Find the page title in h1 and the first section title in h2. Compare their order with the Markdown page.",
       command: "head -12 src/about.html",
-      expect: ["<h1>About KapiMart</h1>"],
+      expect: ["<h1>About KapiMart</h1>", "<h2>Built for the way small shops actually work</h2>"],
       look: { file: "src/about.html", view: "preview" },
     },
     {
