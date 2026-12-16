@@ -28,17 +28,28 @@ dropped Part advances the sequence and emits nothing.
 
 ## Batch executor configuration {#batch-executor-configuration}
 
-`flow.BatchExecutor` processes multiple pre-read files through a tool chain with
-configurable file-level concurrency:
+`flow.BatchExecutor` constructs a tool chain for each file. The file
+concurrency limit bounds concurrent chains. The executor returns results
+in input order and closes shared resources when the batch finishes.
 
-```go
-type BatchConfig struct {
-    FileConcurrency int         // max files processed in parallel (default: 1)
-    ChannelSize     int         // per-pipeline channel buffer size (default: 64)
-    SharedResources []io.Closer // resources shared across files (closed at end)
-    FailFast        bool        // cancel remaining on first error (default: true)
-}
-```
+The constructors in [`core/flow/batch.go`](https://github.com/neokapi/neokapi/blob/main/core/flow/batch.go)
+differ on failure policy. `NewBatchExecutor(BatchConfig{})` keeps the
+zero value of `FailFast`, so other files can continue.
+`NewBatchExecutorWithOptions()` sets `FailFast` to true unless the caller
+overrides it with `WithBatchFailFast(false)`.
+
+## Follow a written document {#follow-a-written-document}
+
+`FileRunnerConfig.Documents` can supply a `Documents` implementation.
+`Open` runs before reading a document. A nil follower uses the default
+commit. For a non-nil `DocumentRun`, `Enter` and `Leave` can overlap
+for different blocks. Protect any shared state the callbacks update.
+
+The follower receives `Commit` once the writer has produced a staged
+document. It decides whether to call the produced document's `Commit`.
+A run that fails before reaching that point calls `Abort`. The executor
+does not call `Abort` after invoking the follower's `Commit`, even if
+that method returns an error.
 
 ## The working set of a run {#the-working-set-of-a-run}
 

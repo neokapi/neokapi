@@ -81,40 +81,16 @@ flags by hand ([the tool system](tool-system.md)).
 
 #### Multimodal content {#multimodal-content}
 
-A `Message`'s content is an ordered list of typed parts, so one interface
-handles text, images, audio, and video:
+The [message contract](https://github.com/neokapi/neokapi/blob/main/providers/ai/provider.go)
+carries a role and an ordered sequence of `ContentPart` values. A message
+from a prompt builder can also include `Sections` to explain where the
+text came from. Providers send the parts. The explanation stays with the
+caller.
 
-```go
-type Message struct {
-    Role  string        // "system" | "user" | "assistant"
-    Parts []ContentPart
-}
-
-type ContentPart struct {
-    Kind  ContentKind  // closed set, named type
-    Text  string       // Kind == ContentText
-    Media *model.Media // otherwise: a bounded slice, carried by reference
-}
-
-type ContentKind string
-
-const (
-    ContentText  ContentKind = "text"
-    ContentImage ContentKind = "image"
-    ContentAudio ContentKind = "audio"
-    ContentVideo ContentKind = "video"
-)
-```
-
-A media part stores its payload as a **`model.Media`** (the framework's
-binary-reference type, [the content model](../foundations/content-model.md)) with
-precedence `BlobKey > URI > Data`. It does not use a bare `[]byte`. A small
-slice is stored inline. A larger one, such as a video clip, is a blob key or
-URI and is never loaded into memory by force. One helper at the provider's HTTP
-boundary converts the `Media` to the backend's wire form (base64 inline, or a
-fetchable URL where the provider supports one). Provider implementations
-therefore stay **storage-agnostic**. They never read a file or the blob store.
-`Media`, plugin I/O, and provider content all handle binary data the same way.
+A part carries text or a reference to image, audio or video content.
+A provider that needs bytes requires a readable payload. A caller with
+only a blob key must materialize the slice before the call. See
+[media resolution](../../implementation/engine/model-provider-internals.md#media-resolution).
 
 A text-only message is a single `text` part. Translation, check, and term tools
 use the interface with no media parts, so the common path has no media
@@ -238,7 +214,8 @@ type ChatStreamEvent struct {
 
 The streaming methods send progress events through an `onEvent` callback and
 return the final aggregated `*ChatResponse`. They do not expose a channel. UIs
-and CLI tools show live thinking progress from providers that support it. You
+and CLI tools can display progress from providers that support it.
+Callbacks run synchronously and must return promptly. You
 can still use a provider that does not implement `StreamingLLMProvider`.
 Callers that need streaming check for the extension with a type assertion.
 
