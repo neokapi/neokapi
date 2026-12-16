@@ -72,13 +72,26 @@ const reviewDeckWhere = `
 	AND t.locale = ANY($3)`
 
 // reviewDeckFresh holds when a translation's facts were computed from the
-// rows as they stand, under the policy asked for, within the last day.
+// rows as they stand, under the policy asked for, and recently enough.
+//
+// Facts also expire with age, because the checks, terms and voice they were
+// computed under can change without touching the rows they name. Each row
+// lives between one and one and a half days, the extra part fixed by a hash of
+// its block and language (reviewDeckFactsSpread): facts computed together,
+// as a whole deck is after a push or a policy change, then come due over
+// twelve hours rather than in the same minute, so the sorter renews a few
+// hundred at a time instead of reclassifying the whole deck at once.
 const reviewDeckFresh = `(f.block_id IS NOT NULL
 	AND f.target_updated_at = t.updated_at AND f.source_revision = b.source_revision
 	AND f.policy = $4
 	AND f.prereview_at IS NOT DISTINCT FROM pr.created_at
 	AND f.decision_at IS NOT DISTINCT FROM d.updated_at
-	AND f.computed_at > NOW() - INTERVAL '1 day')`
+	AND f.computed_at > NOW() - INTERVAL '1 day' - ` + reviewDeckFactsSpread + `)`
+
+// reviewDeckFactsSpread is the part of a row's lifetime past one day: zero to
+// twelve hours, the same for the row each time its facts are computed. The
+// hash is widened before the offset so the full int4 range maps into it.
+const reviewDeckFactsSpread = `make_interval(secs => ((hashtext(f.block_id || '|' || f.locale)::bigint + 2147483648) % 43200)::double precision)`
 
 // reviewDeckSame names the translations a reviewer decides once: the same
 // source, codes included (its revision), and the same translation. A block
