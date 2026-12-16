@@ -1,4 +1,5 @@
 {
+  "key": "implementation-repo",
   "label": "Repo infrastructure",
   "position": 7,
   "collapsible": true,
