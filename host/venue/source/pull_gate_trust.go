@@ -323,9 +323,11 @@ func markupOpenings(text string) []string {
 }
 
 // icuFormArg is an argument at the start of an ICU form: {count}, or one with
-// a format, {count, number} or {when, date, short}. A plural or select holds
-// braces of its own, so it never matches here.
-var icuFormArg = regexp.MustCompile(`^\{[A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*(?:number|date|time|spellout|ordinal|duration)(?:\s*,\s*[^{}]*)?)?\}`)
+// a format, {count, number} or {when, date, short}. A style is a word or a
+// skeleton ("::currency/EUR .00"), so it takes only the characters those use:
+// no quote, pipe, dollar or parenthesis that a template engine would read. A
+// plural or select holds braces of its own, so it never matches here.
+var icuFormArg = regexp.MustCompile(`^\{[A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*(?:number|date|time|spellout|ordinal|duration)(?:\s*,\s*[A-Za-z0-9_:/.#%+ -]*)?)?\}`)
 
 func isASCIILetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 

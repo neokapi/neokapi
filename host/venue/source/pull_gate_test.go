@@ -322,4 +322,6 @@ func TestTextMarkupDelta_FormattedICUArgument(t *testing.T) {
 	assert.Empty(t, textMarkupDelta("{when, date, short}", "{{when, date, short} i dag}"))
 	assert.NotEmpty(t, textMarkupDelta("{count, number} decks waiting", "{{count, number}} kortstokker venter"))
 	assert.NotEmpty(t, textMarkupDelta("Welcome", "{{.Secret, number} x}"))
+	assert.Empty(t, textMarkupDelta("{amount, number, ::currency/EUR .00}", "{{amount, number, ::currency/EUR .00} totalt}"))
+	assert.NotEmpty(t, textMarkupDelta("{count, number} decks", `{{count, number, x" | printf "%s" .Secret | "y} x}}`))
 }
