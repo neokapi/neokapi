@@ -34,6 +34,9 @@ type PostgresStore struct {
 	// decisionsComponents keeps each stream's decisions component between
 	// reads (DecisionsComponent).
 	decisionsComponents decisionsComponents
+	// settledDecks remembers the review decks with nothing to classify
+	// (UnclassifiedReview).
+	settledDecks settledDecks
 }
 
 // SetSecretsCipher enables encryption-at-rest for secret columns (connector

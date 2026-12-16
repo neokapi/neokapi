@@ -175,15 +175,36 @@ const coAuthoredOrigin = ` AND COALESCE(t.target_json->'origin'->>'kind', '') IN
 
 // UnclassifiedReview returns the pending translations of the deck whose facts
 // are missing or no longer hold. See platstore.ReviewDeckStore.
+//
+// A deck whose last scan found nothing is remembered as settled, with what the
+// scan read from (settledDeck). The next call checks from indexes that it
+// still is (stillSettled) and answers nothing without scanning, which on a
+// large deck saves a read of every waiting translation.
 func (s *PostgresStore) UnclassifiedReview(ctx context.Context, q platstore.ReviewDeckQuery, limit int) ([]platstore.ReviewDeckEntry, error) {
+	key, remember := settledDeckKey(q)
+	if remember {
+		if m, ok := s.settledDecks.get(key); ok {
+			still, err := s.stillSettled(ctx, q, m)
+			if err != nil {
+				return nil, err
+			}
+			if still {
+				return nil, nil
+			}
+		}
+	}
+	return s.unclassifiedOrSettled(ctx, q, limit, key, remember)
+}
+
+// unclassifiedReview scans the deck for the translations to classify.
+func unclassifiedReview(ctx context.Context, tx Querier, q platstore.ReviewDeckQuery, limit int) ([]platstore.ReviewDeckEntry, error) {
 	scope, args := reviewDeckArgs(q)
-	//nolint:gosec // the skeleton is fixed literals and $N tokens; every value binds through args
 	query := `SELECT b.id, b.item_name, t.locale, COALESCE(i.collection_id, ''),
 		t.updated_at, b.source_revision, pr.created_at, d.updated_at,
 		COALESCE(d.review_state, ''), COALESCE(d.basis, ''), COALESCE(d.revision, '')` +
 		reviewDeckFrom + scope + ` AND NOT ` + reviewDeckFresh +
 		` ORDER BY ` + BlockListOrder + fmt.Sprintf(` LIMIT $%d`, len(args)+1)
-	rows, err := s.db.DB.QueryContext(ctx, query, append(args, limit)...)
+	rows, err := tx.QueryContext(ctx, query, append(args, limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("list unclassified review: %w", err)
 	}
