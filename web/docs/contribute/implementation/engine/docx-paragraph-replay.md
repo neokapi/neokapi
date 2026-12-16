@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 title: Docx paragraph replay
-description: "How a WordprocessingML round trip puts an unchanged paragraph back as the bytes its author wrote, what a rendered paragraph still keeps of them, and what the corpus and the parity slice measure."
+description: "How a WordprocessingML round trip writes an unchanged paragraph back as its original bytes, which original bytes a rendered paragraph keeps, and what the corpus test and the parity slice measure."
 keywords: [docx, WordprocessingML, paragraph replay, byte fidelity, skeleton, OpenXML, parity, neokapi]
 architecture: ../../architecture/engine/format-system.md
 ---
@@ -11,27 +11,27 @@ architecture: ../../architecture/engine/format-system.md
 Implements [the format system](../../architecture/engine/format-system.md).
 
 An untranslated round trip through `core/formats/openxml` returns 151 of the
-185 docx fixtures upstream Okapi ships byte for byte, beside 86 of 87 xlsx and
-86 of 86 pptx. This note describes the mechanism that does it for
-WordprocessingML, what it declines to replay, and what the corpus test and the
-parity slice measure.
-The store mechanics it builds on are in
+185 docx fixtures that upstream Okapi ships byte for byte. For comparison, it
+returns 86 of 87 xlsx and 86 of 86 pptx fixtures. This note describes the
+mechanism that achieves this for WordprocessingML, the cases it does not
+replay, and what the corpus test and the parity slice measure. The store
+mechanics it builds on are in
 [Skeleton store and streaming](/contribute/implementation/engine/skeleton-store).
 
-The writer projects an extracted paragraph from the model, so a paragraph that
-is rebuilt is re-serialised: its start-tag attributes, the self-closing forms
-inside it, the character references, the whitespace a producer indented it
-with, the runs the reader merged, and the run properties it rebuilt all come
-out in the writer's spelling. Replay keeps the source's spelling wherever
-nothing changed.
+The writer projects an extracted paragraph from the model, so a rebuilt
+paragraph is re-serialised. The following all come out in the writer's form:
+its start-tag attributes, the self-closing forms inside it, the character
+references, the whitespace a producer indented it with, the runs the reader
+merged, and the run properties the writer rebuilt. Replay keeps the source's
+form wherever nothing changed.
 
-## What a rebuilt paragraph loses {#what-a-rebuilt-paragraph-loses}
+## Losses in a rebuilt paragraph {#what-a-rebuilt-paragraph-loses}
 
-Measured over the 185 fixtures before replay existed, with each differing
-paragraph normalised one step at a time until both sides agreed. The first
-column counts fixtures in which the mechanism is observable, the second
-counts paragraphs, and the third counts paragraphs where that mechanism alone
-explains the whole difference.
+These figures were measured over the 185 fixtures without replay. Each
+differing paragraph was normalised one step at a time until both sides
+matched. The first column counts fixtures in which the mechanism appears. The
+second counts paragraphs. The third counts paragraphs where that mechanism
+alone explains the whole difference.
 
 | Mechanism | Fixtures | Paragraphs | Sufficient |
 | --- | --- | --- | --- |
@@ -44,204 +44,211 @@ explains the whole difference.
 | Inter-element whitespace collapsed | 51 | 115 | 0 |
 | Residual past all of the above | 54 | 132 | 54 |
 
-The self-closing row counts the markup a paragraph carries rather than the
-paragraph itself: a drawing's `<mc:AlternateContent>` subtree passes through
-the model and out through Go's `xml` encoder, so every empty element in the
-anchor came back as a start and end pair. The residual row is complex fields
-whose result runs the writer reconstructs, `<w:lastRenderedPageBreak>`, `<w:t>`
-splits the run merger cannot express, and a `<w:sdtEndPr>` dropped from a
-structured document tag.
+The self-closing row counts the markup inside a paragraph, not the paragraph
+itself. A drawing's `<mc:AlternateContent>` subtree passes through the model
+and out through Go's `xml` encoder, so every empty element in the anchor came
+back as a start and end pair. The residual row covers four cases: complex
+fields whose result runs the writer reconstructs, `<w:lastRenderedPageBreak>`,
+`<w:t>` splits that the run merger cannot express, and a `<w:sdtEndPr>` dropped
+from a structured document tag.
 
-Two things had to change together for any fixture to come back whole. The
-writer's skippable-element strip ran over whole parts after assembly,
-`word/styles.xml` included, so 179 fixtures lost bytes in a part the reader
-never touched; it applies to rendered content only (`renderBlock`), and a
-separate pass, `stripWMLRevisionElements`, still removes revision markup from
-whole parts because accepting revisions is a decision about the document. With
-that in place, replay is what moves the count.
+A fixture comes back whole only when two conditions hold. The first concerns
+the writer's skippable-element strip. When it ran over whole parts after
+assembly, `word/styles.xml` included, 179 fixtures lost bytes in a part the
+reader never touched. The strip applies only to rendered content
+(`renderBlock`). A separate pass, `stripWMLRevisionElements`, removes revision
+markup from whole parts, because accepting revisions is a decision about the
+document. With the strip confined this way, replay is the second condition,
+and it is what raises the count.
 
 ## The mechanism {#the-mechanism}
 
-### The reader records the span {#the-reader-records-the-span}
+### Recording the span {#the-reader-records-the-span}
 
-`rawxml.go` gives the reader what it needs: `d.Offset()` is where the token
-the decoder last returned begins, `d.Pin(off)` holds the source window open
-across a subtree, and `d.Range(from, to)` returns the bytes between two
-offsets. `parseParagraph` pins the `<w:p>` start on entry, keeps the raw
-start tag, and takes the paragraph's span at the end element, so it holds the
+`rawxml.go` provides three functions for the reader. `d.Offset()` returns where
+the last token from the decoder begins. `d.Pin(off)` keeps the source window
+open across a subtree. `d.Range(from, to)` returns the bytes between two
+offsets. `parseParagraph` pins the `<w:p>` start on entry, keeps the raw start
+tag, and takes the paragraph's span at the end element. It therefore has the
 exact source bytes: the start-tag attributes, the self-closing forms, the
-character-reference spellings and the whitespace.
+character-reference forms and the whitespace.
 
-The reader brackets the paragraph's skeleton with marker refs, the device the
-ODF writer already uses for part boundaries (`skelPartStartPrefix` in
-`reader.go`), so no new skeleton entry type is needed and a writer that does
-not know the markers takes its ordinary path. `wml_replay.go` names them:
+The reader brackets the paragraph's skeleton with marker refs. The ODF writer
+uses the same device for part boundaries (`skelPartStartPrefix` in
+`reader.go`). No new skeleton entry type is needed, and a writer that does not
+recognise the markers takes its ordinary path. `wml_replay.go` defines them:
 
 - `@@SKEL_PARA@@` and `@@SKEL_PARA_BLOCK@@`, each followed by the paragraph's
-  span, precede the paragraph's skeleton. The second marks the skeleton as the
-  paragraph's frame around one block ref, which is what lets the writer replay
-  the paragraph's unchanged children into a rendered block.
-- `@@SKEL_REGION_END@@` closes the region after the paragraph;
-  `@@SKEL_REGION_END_SPAN@@` followed by a span closes a region holding
-  several paragraphs; `@@SKEL_REGION_SKIP@@` closes it with no replay.
-- `@@SKEL_REGION_START@@` opens a region ahead of a paragraph the reader holds
-  back until it finds where a complex field ends, so the region also covers
-  the skeleton written between that paragraph and the next in the meantime,
-  and the replayed bytes land in source order.
+  span, come before the paragraph's skeleton. The second marks the skeleton as
+  the paragraph's frame around one block ref. This lets the writer replay the
+  paragraph's unchanged children into a rendered block.
+- `@@SKEL_REGION_END@@` closes the region after the paragraph.
+  `@@SKEL_REGION_END_SPAN@@` followed by a span closes a region that contains
+  several paragraphs. `@@SKEL_REGION_SKIP@@` closes it with no replay.
+- `@@SKEL_REGION_START@@` opens a region before a paragraph that the reader
+  defers until it finds where a complex field ends. The region then also
+  covers the skeleton written between that paragraph and the next, and the
+  replayed bytes come out in source order.
 
-Every emission path in `parseParagraph`, and the two flushes in `wml.go` for
-paragraphs the reader defers, write the same markers; `replayParagraphBegin`
-and `replayRegionEnd` hold the state. A paragraph that is dropped, or merged
-into its neighbour, makes the region it belongs to ineligible, because the
-region's span would put it back.
+Every emission path in `parseParagraph` writes the same markers. So do the two
+flushes in `wml.go` for deferred paragraphs. `replayParagraphBegin` and
+`replayRegionEnd` keep the state. A paragraph that is dropped, or merged into
+its neighbour, makes its region ineligible, because the region's span would
+restore it.
 
-The rendered paragraph reopens with the source's start tag (`wmlParagraphOpenTag`
-drops the slash of a self-closing tag, since the writer closes the element
-itself), so `w:rsidR`, `w14:paraId` and `w14:textId` survive a translation too.
+The rendered paragraph reopens with the source's start tag. For a self-closing
+tag, `wmlParagraphOpenTag` drops the slash, because the writer closes the
+element itself. `w:rsidR`, `w14:paraId` and `w14:textId` therefore survive a
+translation too.
 
-### The writer chooses at render time {#the-writer-decides-on-the-render}
+### Choosing at render time {#the-writer-decides-on-the-render}
 
-The writer chooses the way `smlSourceContent` chooses for a shared string:
-the test is the content about to be emitted. `wmlReplayState` marks the part
-buffer at the region's start and renders every block inside as usual. A block
-is unchanged when its rendering for the target equals its rendering from the
-source runs, which `renderBlockFromSource` produces with `Writer.fromSource`
-set so `preferredRuns` answers with the source, nested textbox blocks
-included. At the region's end, if no block differed, the buffer is truncated
-back to the mark and a placeholder stands in for the span.
+The writer chooses in the same way that `smlSourceContent` chooses for a
+shared string: it tests the content about to be emitted. `wmlReplayState`
+marks the part buffer at the region's start and renders every block inside as
+usual. A block is unchanged when its rendering for the target equals its
+rendering from the source runs. `renderBlockFromSource` produces the source
+rendering with `Writer.fromSource` set, so `preferredRuns` returns the source,
+including nested textbox blocks. At the region's end, if no block differed, the
+buffer is truncated back to the mark, and a placeholder takes the place of the
+span.
 
-The second render happens only for a block whose rendering can differ:
-`changedBlocks` names every block with target runs for the locale and,
-transitively, every block whose payload carries a drawing marker for one, so
-an untranslated round trip renders each block once and a translated one
-renders each translated paragraph twice. A target that matches the source,
-codes included, replays; a target with the same text and no formatting
-is a change.
+The second render happens only for a block whose rendering can differ.
+`changedBlocks` lists every block with target runs for the locale. It also
+lists, transitively, every block whose payload contains a drawing marker for
+such a block. An untranslated round trip therefore renders each block once,
+and a translated one renders each translated paragraph twice. A target that
+matches the source, codes included, replays. A target with the same text and
+no formatting counts as a change.
 
-A tool such as `kapi sed` with no target locale edits a block's source runs
-in place, and a rendering from an edited source is its own comparison. The
-reader therefore stamps every block it emits with a digest of the source
-runs (`source_fingerprint.go`, the `openxml-source-fingerprint` annotation),
-and a writer replays nothing over a block whose runs differ from it:
-the docx region renders such a block whole, and the SpreadsheetML and
-DrawingML source forms are held back the same way. A block that is passed to the
-writer without the stamp is treated as edited, so a path that drops
-annotations loses replay rather than an edit.
+A tool such as `kapi sed` with no target locale edits a block's source runs in
+place. A rendering from an edited source must then be compared separately. The
+reader therefore stamps every block it emits with a digest of the source runs
+(`source_fingerprint.go`, the `openxml-source-fingerprint` annotation). The
+writer replays nothing over a block whose runs differ from the digest. The
+docx region renders such a block whole, and the SpreadsheetML and DrawingML
+source forms are held back the same way. A block that reaches the writer
+without the stamp is treated as edited. A path that drops annotations
+therefore loses replay and never loses an edit.
 
-The spans wait as placeholders (`<!--kapi-replay-N-->`) until the part's
-post-passes have run, the revision strip and the run fusions in `postWML`
-among them, and `restoreWMLReplays` puts them back last. No pass rewrites
-bytes the source wrote.
+The spans stay as placeholders (`<!--kapi-replay-N-->`) until the part's
+post-passes have run. These include the revision strip and the run fusions in
+`postWML`. `restoreWMLReplays` puts the spans back last. No pass rewrites bytes
+from the source.
 
-### A changed paragraph keeps what did not change {#a-changed-paragraph-keeps-what-did-not-change}
+### Unchanged children of a changed paragraph {#a-changed-paragraph-keeps-what-did-not-change}
 
 For a paragraph whose block rendered differently, `replayUnchangedChildren`
-walks three lists of the paragraph's direct children: the source span's,
-the source rendering's and the target rendering's. `wmlParagraphChildren`
-lists the children the reader renders and skips the ones it never reads
-(`<w:pPr>`, proofing marks, permission ranges, Word's `_GoBack` bookmark). When
-the three lists have the same length and a child has the same name in all
-three and rendered the same from source and target, the source's bytes for it
-go into the output; otherwise the rendered child does. A run the reader
-merged with its neighbour, or a revision wrapper it unwrapped, breaks the
-alignment or the name match and is rendered, which is what keeps a wrapper's
-bytes out of an accepted document. A translated paragraph therefore keeps the
-bytes of its unchanged drawing runs, bookmarks, comment ranges and field
-markers, and renders its text.
+walks three lists of the paragraph's direct children: from the source span,
+from the source rendering and from the target rendering.
+`wmlParagraphChildren` lists the children the reader renders. It skips the
+ones it never reads (`<w:pPr>`, proofing marks, permission ranges, Word's
+`_GoBack` bookmark).
 
-### What is not replayed {#what-is-not-replayed}
+When the three lists have the same length, and a child has the same name in
+all three and rendered the same from source and target, the output uses the
+source's bytes for that child. Otherwise it uses the rendered child. A run
+that the reader merged with its neighbour, or a revision wrapper that it
+unwrapped, breaks the alignment or the name match, so it is rendered. This
+keeps a wrapper's bytes out of an accepted document. A translated paragraph
+therefore keeps the bytes of its unchanged drawing runs, bookmarks, comment
+ranges and field markers, and renders its text.
 
-**Tracked changes.** With `AutomaticallyAcceptRevisions` set, which is the
-default, the reader's pre-pass drops what a revision deletes, the paragraph
-parser unwraps what it inserts, and the writer strips the markers. A replayed
-span would put the revision back, so `paragraphReplayable` renders any
-paragraph holding a revision wrapper, a paragraph-mark marker, a
-property-change snapshot or a move-range marker while acceptance is on. With
-acceptance off the same paragraph replays.
+### Exclusions from replay {#what-is-not-replayed}
 
-**Fields.** A complex field can straddle paragraph boundaries, and the reader
-holds a paragraph back while an extractable field is still open at its end
+**Tracked changes.** `AutomaticallyAcceptRevisions` is set by default. With it
+set, the reader's pre-pass drops what a revision deletes, the paragraph parser
+unwraps what it inserts, and the writer strips the markers. A replayed span
+would restore the revision. While acceptance is on, `paragraphReplayable`
+therefore renders any paragraph that contains a revision wrapper, a
+paragraph-mark marker, a property-change snapshot or a move-range marker. With
+acceptance off, the same paragraph replays.
+
+**Fields.** A complex field can cross paragraph boundaries. The reader defers
+a paragraph while an extractable field is still open at its end
 (`partFieldStraddle`). The region stays open while a field is open across a
-paragraph's end, so the paragraphs a field crosses are replayed together or
-rendered together; `pullLeadingFldCharEndIntoPrevParagraph` never receives a
-replayed paragraph beside a rendered one.
+paragraph's end. The paragraphs that a field crosses are therefore replayed
+together or rendered together.
+`pullLeadingFldCharEndIntoPrevParagraph` never receives a replayed paragraph
+next to a rendered one.
 
-**`xml:space`.** ECMA-376-1 §17.3.3.31 leaves whitespace handling in `<w:t>` to
-XML, and a consumer may collapse a leading or trailing space where the
-attribute is missing. The writer adds it, and `wmlTextIsSpaceSafe` renders a
-paragraph rather than replaying it over that repair; SpreadsheetML has the
-same rule in `smlTextIsSpaceSafe`. XML whitespace is space, tab, carriage
-return and line feed: a narrow no-break space or a line separator at the edge
-of a `<w:t>` is content, and such a paragraph replays.
+**`xml:space`.** ECMA-376-1 §17.3.3.31 leaves whitespace handling in `<w:t>`
+to XML. A consumer may collapse a leading or trailing space when the attribute
+is missing. The writer adds the attribute, and `wmlTextIsSpaceSafe` renders the
+paragraph instead of replaying it over that repair. SpreadsheetML has the same
+rule in `smlTextIsSpaceSafe`. XML whitespace is space, tab, carriage return and
+line feed. A narrow no-break space or a line separator at the edge of a
+`<w:t>` is content, and such a paragraph replays.
 
 **Nested content.** A textbox paragraph inside a drawing, a `<m:nor/>` prose
-span inside an equation and a drawing's alt text are blocks of their own.
-Each is a ref inside the host paragraph's region, or a marker in the host
-block's payload, and is compared like any other; a translated textbox renders
-its host paragraph.
+span inside an equation, and a drawing's alt text are separate blocks. Each is
+a ref inside the host paragraph's region, or a marker in the host block's
+payload, and is compared like any other block. A translated textbox causes its
+host paragraph to render.
 
-**Core properties.** `docProps/core.xml` keeps its byte order mark: Go's
-decoder reports it as character data in the prolog, so `parseCoreProperties`
-holds it back from the decoder and writes it to the skeleton as it was. A
-property the source wrote empty replays from its source bytes wherever it
-sits, self-closing form included; upstream Okapi omits a self-closing one
-written last inside `<cp:coreProperties>`, which the parity canonicaliser
-settles on both sides.
+**Core properties.** `docProps/core.xml` keeps its byte order mark. Go's
+decoder reports the mark as character data in the prolog, so
+`parseCoreProperties` keeps it away from the decoder and writes it to the
+skeleton unchanged. A property that the source wrote empty replays from its
+source bytes wherever it appears, including in self-closing form. Upstream
+Okapi omits a self-closing property written last inside
+`<cp:coreProperties>`. The parity canonicaliser normalises this on both sides.
 
 ## The corpus test {#the-corpus-test}
 
 `TestWMLParagraphReplay_CorpusIsByteIdentical` in
-`wml_paragraph_replay_test.go` asserts every docx fixture in `okapi-testdata`
-goes back byte for byte on an untranslated round trip, with the exclusions
-named in `docxReplayExclusions` and a reason per group;
+`wml_paragraph_replay_test.go` asserts that every docx fixture in
+`okapi-testdata` comes back byte for byte on an untranslated round trip. The
+exclusions are listed in `docxReplayExclusions`, with a reason for each group.
 `TestWMLParagraphReplay_ExclusionsAreStillNeeded` fails for a fixture that no
 longer needs its entry.
 
 | Group | Fixtures | Reason |
 | --- | ---: | --- |
-| Revision acceptance | 30 | A paragraph holding revision markup is rendered, and the accepted document differs from the source by design |
+| Revision acceptance | 30 | A paragraph containing revision markup is rendered, and the accepted document differs from the source by design |
 | DrawingML paragraphs in chart and diagram parts | 3 | Rebuilt from the model, and a DOCX package takes Okapi's `DrawingRunProperties` attribute strip on write |
-| The `xml:space` repair | 1 | `952-1.docx` holds a `<w:t>` with a trailing space and no `xml:space="preserve"` |
+| The `xml:space` repair | 1 | `952-1.docx` contains a `<w:t>` with a trailing space and no `xml:space="preserve"` |
 
 `TestByteFidelity_CorpusUntouchedParts` states the weaker contract for parts
-the reader extracted nothing from; its exclusions are the same predicates
-applied to a part.
+from which the reader extracted nothing. Its exclusions are the same
+predicates applied to a part.
 
 ## The parity slice {#the-parity-slice}
 
-The openxml chain in okapi-bridge's `parity/roundtrip/coverage_test.go` compares native
-output with upstream Okapi's after canonicalisation. Replay restores what
-Okapi's filter drops, so the canonicaliser applies the same omissions to both
-sides:
+The openxml chain in okapi-bridge's `parity/roundtrip/coverage_test.go`
+compares native output with upstream Okapi's output after canonicalisation.
+Replay restores what Okapi's filter drops, so the canonicaliser applies the
+same omissions to both sides:
 
 - `OpenXMLEffectiveRPr{StripSkippableElements: true}` drops the skippable
-  properties and the containers they empty before the §17.7 cascade runs,
-  so a paragraph mark one side dropped is not filled with effective
-  formatting on the other.
+  properties, and the containers they leave empty, before the §17.7 cascade
+  runs. A paragraph mark that one side dropped is then not filled with
+  effective formatting on the other.
 - `XMLCanonical{StripWMLSkippableElements: true}` drops `<w:lang>`,
   `<w:noProof>`, `<w:bidiVisual>`, proofing marks, permission ranges,
   `<w:lastRenderedPageBreak>`, the `_GoBack` bookmark and its end, `<w:bCs>`
   and `<w:iCs>` on a run with no complex-script text, every empty `<w:rPr>`,
-  `<w:pPr>` and `<w:sdtEndPr>`, and every run left with nothing but its
+  `<w:pPr>` and `<w:sdtEndPr>`, and every run that contains only its
   properties.
 - `XMLCanonical{MergeAdjacentWMLRuns: true}` fuses adjacent runs with equal
-  properties and the text elements inside them, the shape Okapi's `RunMerger`
-  writes.
+  properties and the text elements inside them. This matches the shape that
+  Okapi's `RunMerger` writes.
 - `XMLCanonical{StripEmptyCoreProperties: true}` drops from
-  `<cp:coreProperties>` every translatable child holding no text, so the
-  property Okapi's Jericho pending start tag leaves out matches the one native
-  replays.
+  `<cp:coreProperties>` every translatable child that contains no text. The
+  property that Okapi's Jericho pending start tag leaves out then matches the
+  one that native output replays.
 
-Over the 185 docx fixtures, native output at the canonical tier moved from 146
-before either change to 149 with the strip confined and 155 with replay; the
+Over the 185 docx fixtures, native output at the canonical tier was 146
+without either change, 149 with the strip confined, and 155 with replay. The
 bridge stays byte-equal on all 185. The slice has no tier floor for openxml
 native, so the tier table in a verbose run is the measurement.
 
 ## Cost {#cost}
 
-The write half of a round trip on the five largest fixtures, measured with
-`go test -bench` on one machine before and after replay (milliseconds per
-write, median of three runs of five). "Translated" brackets every text run.
+The table shows the write half of a round trip on the five largest fixtures.
+It was measured with `go test -bench` on one machine, without and with replay
+(milliseconds per write, median of three runs of five). "Translated" brackets
+every text run.
 
 | Fixture | Size | Before, untranslated | Before, translated | After, untranslated | After, translated |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -251,20 +258,20 @@ write, median of three runs of five). "Translated" brackets every text run.
 | `delTextAmp.docx` | 554 KB | 3.1 | 3.0 | 2.7 | 3.1 |
 | `Hangs.docx` | 279 KB | 11.3 | 11.4 | 7.1 | 23.5 |
 
-An untranslated write renders each block once and replays, and is faster than
-before on four of the five. A translated write carries the second render and
-the child alignment for every translated paragraph, which costs half as much
-again on `apissue.docx` and twice as much on `Hangs.docx`, whose paragraphs
-hold VML shapes the source render has to expand too. Allocation per write is
-unchanged.
+An untranslated write renders each block once and replays. It is faster with
+replay on four of the five fixtures. A translated write adds the second render
+and the child alignment for every translated paragraph. This costs 50% more
+on `apissue.docx` and twice as much on `Hangs.docx`, whose paragraphs contain
+VML shapes that the source render must also expand. Allocation per write does
+not change.
 
-`large-attribute.docx` is the exception in the untranslated column, and the
-time is deflate rather than replay. Its one drawing carries a megabyte of
-base64 in an `o:gfxdata` attribute with an `&#xA;` reference every 76
-characters; the source spelling deflates in 21.6 ms against 0.9 ms for the
-same attribute with raw newlines.
-An XML parser normalises a raw newline in an attribute value to a space
-(XML 1.0 §3.3.3), so the source spelling is the one that keeps the shape.
+`large-attribute.docx` is the exception in the untranslated column. The extra
+time is spent in deflate. Its one drawing has a megabyte of
+base64 in an `o:gfxdata` attribute, with an `&#xA;` reference every 76
+characters. The source form deflates in 21.6 ms, compared with 0.9 ms for the
+same attribute with raw newlines. An XML parser normalises a raw newline in an
+attribute value to a space (XML 1.0 §3.3.3), so the source form is the one
+that keeps the shape.
 
-The skeleton grows by one span per paragraph, which is the size of the
-paragraph-bearing parts once more.
+The skeleton grows by one span per paragraph. That adds roughly the size of
+the paragraph-bearing parts again.

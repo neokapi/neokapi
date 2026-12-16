@@ -10,16 +10,16 @@ architecture: ../../architecture/engine/format-system.md
 
 Implements [the format system](../../architecture/engine/format-system.md).
 
-The steps for implementing a neokapi format reader and writer, or for porting an
-Okapi filter.
+This note lists the steps for implementing a neokapi format reader and writer,
+or for porting an Okapi filter.
 
 :::note Canonical tutorial
 For the end-to-end "add a format" walkthrough, follow
-[Implementing a Format](/contribute/formats). This note focuses on the
-skeleton-store, writer-fallback, and Okapi-porting internals that sit beneath
-that tutorial. Maintainers: the maturity bar a format must clear is in
-`docs/internals/format-maturity.md`, and the consolidated engine reference in
-`docs/internals/format-engineering.md`.
+[Implementing a Format](/contribute/formats). This note covers the internals
+under that tutorial: the skeleton store, the writer fallback, and porting from
+Okapi. For maintainers, the maturity level a format must reach is in
+`docs/internals/format-maturity.md`, and the consolidated engine reference is
+in `docs/internals/format-engineering.md`.
 :::
 
 ## Terminology Mapping from Okapi {#terminology-mapping-from-okapi}
@@ -127,9 +127,9 @@ func (r *Reader) SetSkeletonStore(store *format.SkeletonStore) {
 }
 ```
 
-`BaseFormatReader` supplies `Name`/`DisplayName`/`Config`/`SetConfig`. You must
-still implement the three methods it does **not** provide: `Signature`, `Open`,
-and `Close`:
+`BaseFormatReader` provides `Name`/`DisplayName`/`Config`/`SetConfig`. You
+must implement the other three methods yourself: `Signature`, `Open` and
+`Close`:
 
 ```go
 func (r *Reader) Signature() format.FormatSignature {
@@ -159,8 +159,8 @@ func (r *Reader) Close() error {
 
 ### Read Method Pattern {#read-method-pattern}
 
-The `Read` method opens a goroutine that sends `model.PartResult` values on a
-channel. It must emit `PartLayerStart` first, then blocks/data, then
+The `Read` method starts a goroutine that sends `model.PartResult` values on a
+channel. It must emit `PartLayerStart` first, then blocks and data, then
 `PartLayerEnd`:
 
 ```go
@@ -221,22 +221,23 @@ ch <- model.PartResult{Part: &model.Part{
 
 ### Editions {#editions}
 
-`model.NewBlock` files the text as the edition the block was read in, under the
-zero edition key, whatever language the document turns out to be in. A
-bilingual format (XLIFF, PO, TMX, a CSV with a target column) files each
-translation it reads under that translation's key and marks it as held by the
-document, so the block's `NativeEditions()` say what the file holds:
+`model.NewBlock` stores the text as the edition the block was read in, under
+the zero edition key, whatever the document's language is. A bilingual format
+(XLIFF, PO, TMX, a CSV with a target column) stores each translation it reads
+under that translation's key. It marks the translation as present in the
+document, so the block's `NativeEditions()` list what the file contains:
 
 ```go
 block.SetTargetText(targetLocale, target)       // or SetTargetRuns / SetTargetEdition
 block.MarkNative(model.Variant(targetLocale))
 ```
 
-The writer writes the edition the block was read in, and, for the locale its
-`SetLocale` names, the translation it reads with `block.TargetRuns(locale)` or
-`block.TargetEdition(locale)`. Reach editions only through these accessors in
-`core/model`; a format never indexes `Block.Editions` itself. The file home
-picks which edition a pass writes by the locale it sets on the writer
+The writer writes the edition the block was read in. For the locale given to
+its `SetLocale`, it also writes the translation, which it reads with
+`block.TargetRuns(locale)` or `block.TargetEdition(locale)`. Access editions
+only through these accessors in `core/model`. A format never indexes
+`Block.Editions` directly. The file home selects the edition that a pass writes
+by setting the locale on the writer
 ([the format system](/contribute/architecture/engine/format-system)).
 
 ### Subfilter Support {#subfilter-support}
@@ -260,42 +261,42 @@ subReader, err := r.resolver.ResolveReader(subFormatName)
 // Emit PartLayerStart for child, forward sub-parts, emit PartLayerEnd
 ```
 
-Three obligations come with a child layer, and each is a way the translated
-child silently fails to reach the file when it is skipped.
+A child layer comes with three requirements. If you skip any of them, the
+translated child does not reach the file, and nothing reports an error.
 
 **Write a skeleton ref for it.** A delegated span is a range like any other
-block's: emit `layer:<id>` where the member's bytes were. A reader that emits
-the child layer and no ref produces a translated sub-document that the writer
-then drops: the exit code is 0, the file is written, and the work is only in
-the store, so a later merge reports it done.
+block's. Emit `layer:<id>` where the member's bytes were. If a reader emits
+the child layer without a ref, the writer drops the translated sub-document.
+The exit code is 0 and the file is written, but the work exists only in the
+store, so a later merge reports it as done.
 
-**Delegate what the format actually is.** Sub-filtering is for content in
-*another* format (HTML inside a JSON string, XHTML in an EPUB spine). Handing a
-format its own markup to a generic reader of the same family discards the
-format's extraction rules and its config along with them, and there is nothing
-the writer side can do to repair that. Upstream Okapi draws the same line:
-`OpenOfficeFilter` dispatches each stream of an ODF package to its own
-`ODFFilter`, never to `okf_xml`.
+**Delegate only content in another format.** Sub-filtering is for content in
+*another* format (HTML inside a JSON string, XHTML in an EPUB spine). If you
+pass a format's own markup to a generic reader of the same family, the
+format's extraction rules and config are lost. The writer cannot repair that.
+Upstream Okapi follows the same rule: `OpenOfficeFilter` dispatches each
+stream of an ODF package to its own `ODFFilter`, never to `okf_xml`.
 
-**Put the child back in the carrier it came out of.** The sub-reader is handed
-*decoded* content, so how the parent spelled it is not recoverable from the
-child's output. Record the carrier on the child layer as the reader reads it and
-have the writer honour it: for XML, a CDATA section returns as a CDATA section
-with its delimiters left in the skeleton and the child written between them
-verbatim, and escaped character data returns escaped. XML 1.0 §2.7 makes the
-two the same content, so converting either into the other would rewrite every
-such element for nothing; §2.4 makes the escaping obligatory for the second, or
-the markup the sub-reader handed back closes the element it sits in. Okapi
-encodes exactly this distinction in the parent encoder it hands the sub-filter:
-`null` for a CDATA subfilter ("we don't encode cdata") and an `XMLEncoder` for
-a PCDATA one (`AbstractMarkupFilter.handleCdataSection` /
+**Write the child back in its original carrier.** The sub-reader receives
+*decoded* content, so the child's output does not show how the parent encoded
+it. Record the carrier on the child layer when the reader reads it, and have
+the writer use it. For XML, a CDATA section is written back as a CDATA
+section, with its delimiters kept in the skeleton and the child written
+between them verbatim. Escaped character data is written back escaped. Under
+XML 1.0 §2.7 the two forms are the same content, so converting one into the
+other would rewrite every such element with no benefit. Under §2.4, escaping
+is required for the second form. Without it, the markup from the sub-reader
+would close the element that contains it. Okapi encodes the same distinction
+in the parent encoder it gives the sub-filter: `null` for a CDATA subfilter
+("we don't encode cdata") and an `XMLEncoder` for a PCDATA one
+(`AbstractMarkupFilter.handleCdataSection` /
 `handleAttributeSubfiltering`).
 
-A member nothing translated should go back as the member. The sub-writer
-serializes from the content model, so putting an untouched member through it
-rewrites markup no run had reason to change, which is why the EPUB writer
-splices into the entry's original bytes and the XML writer returns the member's
-own content when no block in the child layer holds a target.
+A member with no translations should be written back unchanged. The
+sub-writer serializes from the content model. Passing an untouched member
+through it would rewrite markup that no run changed. For this reason the EPUB
+writer inserts into the entry's original bytes, and the XML writer returns the
+member's own content when no block in the child layer has a target.
 
 ## Writer {#writer}
 
@@ -326,7 +327,7 @@ func (w *Writer) SetSkeletonStore(store *format.SkeletonStore) {
 
 ### Write Method Pattern {#write-method-pattern}
 
-The writer collects all blocks from the channel, then reconstructs the
+The writer collects all blocks from the channel and then reconstructs the
 document. It should support a fallback chain:
 
 ```go
@@ -395,68 +396,70 @@ func (w *Writer) writeFromSkeleton(
 
 ### Write-side post-processing: the no-regex convention {#write-side-post-processing-the-no-regex-convention}
 
-A format writer MUST NOT regex- or byte-rewrite its already-serialized
-output to compensate for a modeling gap. That post-processing is brittle
-(it pattern-matches serialized markup), couples to emission ordering, and
-hides the fact that the model is missing a primitive. The unified pattern
-that every writer follows instead:
+A format writer MUST NOT rewrite its already-serialized output with regexes or
+byte edits to make up for a gap in the model. Such post-processing is brittle,
+because it pattern-matches serialized markup. It depends on emission order. It
+also hides the fact that the model lacks a primitive. Every writer follows
+this pattern instead:
 
 1. **Skeleton-store emission.** The reader stores non-translatable bytes
-   verbatim; the writer replays them and splices only translated slots, so
-   the writer introduces no structural divergence to "fix up" afterward.
-2. **Symmetric compare-time canonicalization.** Cosmetic differences between
-   two writers (attribute order, namespace decls, self-closing vs
-   open/close, insignificant whitespace) are cancelled by the shared
-   `XMLCanonical` normalizer (okapi-bridge `parity/roundtrip/normalizers.go`), applied
-   to **both** `got` and `ref`. Reaching the `canon` tier rather than `byte` is
-   the norm and is sufficient.
-3. **Structural merges as canonicalization, not write-side rewriting.**
-   "Merge adjacent equivalent elements" belongs in the normalizer (applied
-   symmetrically to both sides), not in the writer (applied to one side via
-   regex). idml's `MergeAdjacentCSRs` is the template.
+   verbatim. The writer replays them and inserts only translated slots, so the
+   writer creates no structural difference that needs fixing afterwards.
+2. **Symmetric canonicalization at compare time.** The shared `XMLCanonical`
+   normalizer (okapi-bridge `parity/roundtrip/normalizers.go`) removes
+   cosmetic differences between two writers: attribute order, namespace
+   declarations, self-closing versus open/close tags, and insignificant
+   whitespace. It applies to **both** `got` and `ref`. Reaching the `canon`
+   tier instead of `byte` is normal and sufficient.
+3. **Structural merges as canonicalization.** "Merge adjacent equivalent
+   elements" belongs in the normalizer, applied to both sides. It does not
+   belong in the writer, applied to one side with a regex. idml's
+   `MergeAdjacentCSRs` is the template.
 
-Per-value **escaping of text content before its first emission** (backslash
-/ quote / newline / delimiter encoding) is not post-processing and is fine.
+Per-value **escaping of text content before its first emission** (backslash,
+quote, newline or delimiter encoding) is not post-processing and is allowed.
 
-**The one sanctioned exception** is faithfully reproducing a transform that
-Okapi *itself* performs on bytes the reader captured opaquely, where no
-symmetric normalizer can reach. openxml's DrawingML default-run hoist
-(`optimiseDMLBlockProperties` in `dml_style_optimization.go`) is the current
-template: the WML reader captures the entire `<w:drawing>` payload as opaque
-XML and replays it verbatim, so the only place to mirror Okapi's
-`StyleOptimisation.Default` hoist of common `<a:rPr>` into `<a:pPr><a:defRPr>`
-is an always-on post-skeleton flush. This is reproduction, not compensation:
-the reference output already contains the hoist, and because the payload is
-opaque to the comparator it cannot be cancelled on both sides. A writer that
-keeps such a transform MUST document the Okapi class/method it mirrors, so a
+**The one allowed exception** is an exact reproduction of a transform that
+Okapi *itself* performs on bytes that the reader captured as opaque data,
+where no symmetric normalizer can reach. openxml's DrawingML default-run hoist
+(`optimiseDMLBlockProperties` in `dml_style_optimization.go`) is the template.
+The WML reader captures the entire `<w:drawing>` payload as opaque XML and
+replays it verbatim. The only place to reproduce Okapi's
+`StyleOptimisation.Default` hoist of common `<a:rPr>` into
+`<a:pPr><a:defRPr>` is therefore an always-on flush after the skeleton. This
+reproduces Okapi's output and does not compensate for a model gap. The
+reference output already contains the hoist. The payload is opaque to the
+comparator, so the hoist cannot be removed on both sides. A writer that keeps
+such a transform MUST document the Okapi class and method it reproduces, so a
 reader can tell reproduction from compensation.
 
-> The WordprocessingML side does not qualify: native is faithful and emits
-> source `<w:rPr>` inline with no synthesised paragraph styles. Equivalence
-> with Okapi's compact `pStyle` output is proved by an effective-rPr normalizer
-> in the parity comparator, never by a write-side post-pass.
+> The WordprocessingML side does not qualify for this exception. Native output
+> is faithful and emits the source `<w:rPr>` inline, with no synthesised
+> paragraph styles. An effective-rPr normalizer in the parity comparator
+> proves equivalence with Okapi's compact `pStyle` output. A write-side
+> post-pass never does.
 
-Formats that follow this convention: html (the `lang` attribute retargeted
-through the typed `SkeletonLang` entry in skeleton mode and structurally on the
-DOM in re-parse mode) and openxml (structural `<w:r>` envelope emission and
-byte-splice run merges). When a structural
-fix is genuinely impractical, prefer a documented `div`-tier divergence or a
-tracked follow-up issue over a new write-side regex.
+Formats that follow this convention: html and openxml. html retargets the
+`lang` attribute through the typed `SkeletonLang` entry in skeleton mode, and
+on the DOM in re-parse mode. openxml uses structural `<w:r>` envelope emission
+and byte-splice run merges. When a structural fix is impractical, prefer a
+documented `div`-tier divergence or a tracked follow-up issue over a new
+write-side regex.
 
 ## Skeleton Store Integration {#skeleton-store-integration}
 
-The SkeletonStore (`core/format/skeleton.go`) enables byte-exact roundtrip of
-documents. The reader writes skeleton entries as it parses; the writer reads
-them to reconstruct the output. Tools in between only see blocks; they never
-touch the skeleton.
+The SkeletonStore (`core/format/skeleton.go`) enables a byte-exact roundtrip of
+documents. The reader writes skeleton entries as it parses. The writer reads
+them to reconstruct the output. Tools in between see only blocks and never
+access the skeleton.
 
 See [Skeleton Store](/contribute/implementation/engine/skeleton-store) for binary format and API
 details.
 
 ### Reader Side: Coalescing Buffer Pattern {#reader-side-coalescing-buffer-pattern}
 
-Do NOT write one skeleton entry per token. Use a `bytes.Buffer` to accumulate
-the skeleton text between block references, then flush before each ref:
+Do NOT write one skeleton entry per token. Use a `bytes.Buffer` to collect the
+skeleton text between block references, and flush it before each ref:
 
 ```go
 // skelText appends text to the coalescing buffer.
@@ -486,11 +489,11 @@ func (r *Reader) skelFlush() {
 }
 ```
 
-This reduces skeleton entries from ~N (one per token) to ~2B+1 (where B is the
-number of translatable blocks). For example, a JSON file with 50 strings
-produces ~101 entries instead of ~10,000.
+This reduces the number of skeleton entries from ~N (one per token) to ~2B+1,
+where B is the number of translatable blocks. For example, a JSON file with 50
+strings produces ~101 entries instead of ~10,000.
 
-### What Goes Where {#what-goes-where}
+### Skeleton and Block Placement {#what-goes-where}
 
 | Content                                           | Skeleton             | Block / Data                                  |
 | ------------------------------------------------- | -------------------- | --------------------------------------------- |
@@ -502,32 +505,35 @@ produces ~101 entries instead of ~10,000.
 | Comments / non-content metadata                   | Text or Ref          | `Data` (`PartData`) or a `NoteAnnotation`     |
 | Embedded/subfiltered content                      | Ref (`layer:<path>`) | Child layer                                   |
 
-The last two rows are the **content-fidelity surfacing** convention
-([the format system](/contribute/architecture/engine/format-system), default-ON
-per-format opt-out `extractNonTranslatableContent`): contextual non-translatable
-content is surfaced for LLM/RAG ingestion instead of being buried in skeleton.
-The body still rides a skeleton **Ref** so the round-trip stays byte-exact and
-the writer re-emits it from the (non-translatable) block; MT skips it because
-`Translatable` is false. With the flag off, these rows collapse back to plain
-skeleton `Text`, which the configuration parity pins
-([Parity with the Okapi Framework](/contribute/architecture/assurance/parity)). See
-[Content-Fidelity Surfacing](/contribute/implementation/engine/content-fidelity) for the
-implementation recipe. Translatable prose embedded *inside* an opaque payload
-(e.g. `<m:nor/>` text in a Word equation) uses the **sub-skeleton** pattern
+The rows for non-translatable contextual values and for comments follow the
+**content-fidelity surfacing** convention
+([the format system](/contribute/architecture/engine/format-system)). It is on
+by default, and each format can turn it off with
+`extractNonTranslatableContent`. Contextual non-translatable content is
+exposed for LLM and RAG ingestion, and is not hidden in the skeleton. The body
+still sits behind a skeleton **Ref**, so the round-trip stays byte-exact and
+the writer emits it again from the non-translatable block. MT skips it because
+`Translatable` is false. With the flag off, these rows become plain skeleton
+`Text`, and the configuration parity tests pin that behaviour
+([Parity with the Okapi Framework](/contribute/architecture/assurance/parity)).
+See [Content-Fidelity Surfacing](/contribute/implementation/engine/content-fidelity)
+for the implementation recipe. Translatable prose embedded *inside* an opaque
+payload (for example `<m:nor/>` text in a Word equation) uses the
+**sub-skeleton** pattern
 ([Skeleton Store](/contribute/implementation/engine/skeleton-store)).
 
-The skeleton ref replaces the **entire encoded value** (e.g., including JSON
-quotes), and the writer is responsible for re-encoding the block text in the
-format's encoding (e.g., JSON string escaping).
+The skeleton ref replaces the **entire encoded value** (for example, including
+JSON quotes). The writer must encode the block text again in the format's
+encoding (for example, JSON string escaping).
 
 ### Writer Fallback Chain {#writer-fallback-chain}
 
-Always implement a fallback for when no skeleton store is wired (e.g., when
-the format is used outside the flow executor):
+Always implement a fallback for when no skeleton store is connected (for
+example, when the format is used outside the flow executor):
 
 1. **Skeleton store**: byte-exact reconstruction (preferred)
-2. **Re-parse original**: re-tokenize from saved original content, substitute
-   blocks by path (good fidelity, requires holding original in memory)
+2. **Re-parse original**: re-tokenize the saved original content and
+   substitute blocks by path (good fidelity, keeps the original in memory)
 3. **Build from blocks**: reconstruct from blocks alone (lowest fidelity,
    always works)
 
@@ -536,107 +542,123 @@ skeleton + build-from-blocks.
 
 ### Edit Capabilities {#edit-capabilities}
 
-A writer that can write a changed attribute of an inline code implements
-`format.AttrWriter`; one that can write a new paired code of a vocabulary type
-implements `format.CodeSynthesizer` (`core/format/editcaps.go`). One that can
-add or remove a whole block implements `format.StructureEditor`
-(`core/format/structural.go`), and format-specific operations are a
-`format.NativeEditor`. The registry probes all four at registration into
-`FormatInfo.EditCapabilities`, and the change
-service passes the writer to `change.ApplyBlock` through
-`change.WriterCapabilities`, so `set_attribute`, `mark` and a new code in a
-`runs` payload apply exactly where the writer declares them.
+The capability interfaces:
+
+- A writer that can write a changed attribute of an inline code implements
+  `format.AttrWriter`.
+- A writer that can write a new paired code of a vocabulary type implements
+  `format.CodeSynthesizer` (`core/format/editcaps.go`).
+- A writer that can add or remove a whole block implements
+  `format.StructureEditor` (`core/format/structural.go`).
+- Format-specific operations are a `format.NativeEditor`.
+
+The registry probes all four at registration and records the result in
+`FormatInfo.EditCapabilities`. The change service passes the writer to
+`change.ApplyBlock` through `change.WriterCapabilities`. `set_attribute`,
+`mark` and a new code in a `runs` payload therefore apply exactly where the
+writer declares support.
 
 - `WriteAttr(seq, at, name, value)` returns a copy of `seq` with the code at
-  `at` respelled: the value inside its native data, escaped for its context
-  (an HTML or XML attribute's quotes, a Markdown link destination), and the
-  code's `Attrs` as the reader reads them from the new data. It keeps the
-  number and order of runs, which the applier checks, and every other byte;
-  the Markdown writer edits the closing `](dest)` run, or the title's opening
-  run when the link has a title. `format.ParseStartTag` locates an attribute in
-  an HTML or XML start tag. An attribute whose value the reader reads as an
-  instruction (XML's `xml:lang` or `its:translate`) is one the reader leaves
-  out of `Attrs`, and `WriteAttr` refuses it.
-- `SynthesizeCode(site)` returns both halves of a new code as the reader would
-  read them back: type, subtype, native data, attributes, the vocabulary's
-  display and constraints. Take the spelling from the format's projection of
-  the vocabulary (`htmlInlineTag`, `mdInlineTag`), so a new code and a
-  cross-format export spell a type alike. `site` names the block, the codes the
-  new one sits inside, and the runs before, inside and after it, so the writer
-  can refuse a place its syntax cannot carry (a link inside a link, emphasis
-  CommonMark would not open). Markup outside the block's runs that affects the
-  result has to be passed to the writer through the block: the HTML reader records an
-  `a` or `button` around the block as a property. Where the syntax is
-  context-sensitive, parse the markup in place with the reader's parser and
-  refuse unless it reads back as the code over the range, as the Markdown
-  writer does.
-- Return an error whose message gives the reason for anything else. The
-  applier refuses the operation as `unsupported` with that message.
+  `at` rewritten. The value goes inside the code's native data, escaped for its
+  context (an HTML or XML attribute's quotes, a Markdown link destination). The
+  code's `Attrs` are set to what the reader reads from the new data. It keeps
+  the number and order of runs, which the applier checks, and every other
+  byte. The Markdown writer edits the closing `](dest)` run, or the title's
+  opening run when the link has a title. `format.ParseStartTag` finds an
+  attribute in an HTML or XML start tag. The reader leaves out of `Attrs` any
+  attribute whose value it reads as an instruction (XML's `xml:lang` or
+  `its:translate`), and `WriteAttr` rejects such an attribute.
+- `SynthesizeCode(site)` returns both halves of a new code in the form the
+  reader would read them back: type, subtype, native data, attributes, and the
+  vocabulary's display and constraints. Take the markup from the format's
+  projection of the vocabulary (`htmlInlineTag`, `mdInlineTag`), so a new code
+  and a cross-format export write a type the same way. `site` contains the
+  block, the codes that enclose the new one, and the runs before, inside and
+  after it. The writer can then reject a place that its syntax cannot
+  represent (a link inside a link, emphasis that CommonMark would not open).
+  Markup outside the block's runs that affects the result must reach the
+  writer through the block. For example, the HTML reader records an `a` or
+  `button` around the block as a property. Where the syntax depends on
+  context, parse the markup in place with the reader's parser. Reject the code
+  unless it reads back as the code over the range, as the Markdown writer
+  does.
+- For anything else, return an error whose message gives the reason. The
+  applier rejects the operation as `unsupported` with that message.
 
-Add the cells that prove each declaration to `capabilityMatrix()` in
-`core/formats/opsmatrix_capabilities_test.go`: a fixture, the block, the
-operation, and the one change it makes to the bytes. A cell writes the document
-and reads it back; `TestCapabilityMatrixCoversEveryDeclaration` fails when a
-declaration has no cell, and a wildcard attribute declaration needs passing
-cells on two attributes and a refusal cell. Declare refusals as cells too, with
-the reason, and give the fixtures the contexts that change how markup reads
-(text wrapped over lines, a backslash, a character the syntax treats as
-markup), so a cell shows the bytes around the edit stay as written.
+Add the cells that test each declaration to `capabilityMatrix()` in
+`core/formats/opsmatrix_capabilities_test.go`. A cell has a fixture, the
+block, the operation, and the one change it makes to the bytes. A cell writes
+the document and reads it back. `TestCapabilityMatrixCoversEveryDeclaration`
+fails when a declaration has no cell. A wildcard attribute declaration needs
+passing cells on two attributes and a rejection cell. Declare rejections as
+cells too, with the reason. Give the fixtures the contexts that change how
+markup reads (text wrapped over lines, a backslash, a character the syntax
+treats as markup), so a cell shows that the bytes around the edit stay as
+written.
 
-A `StructureEditor` declaration is proved the same way in the structural
-operations matrix (`core/formats/opsmatrix_structural_test.go`), which fails
+A `StructureEditor` declaration is tested the same way in the structural
+operations matrix (`core/formats/opsmatrix_structural_test.go`). It fails
 while a declared operation has no passing cell.
 
 ### Content the Format Does Not Keep {#content-the-format-does-not-keep}
 
-Some formats keep less of a block's content than its runs hold. A Markdown
-paragraph holds no white space at its ends: written with a space after its last
-word, it reads back without one. A writer for such a format implements
-`format.ContentKeeper` (`core/format/kept.go`):
+Some formats keep less of a block's content than its runs contain. For
+example, a Markdown paragraph has no white space at its ends. A paragraph
+written with a space after its last word reads back without it. A writer for
+such a format implements `format.ContentKeeper` (`core/format/kept.go`):
 
-- `KeptRuns(block, runs)` returns the part of `runs` the format keeps when they
-  are the content of `block`. Decide by the block the reader read, as the
-  Markdown writer trims a paragraph and returns a code block whole.
-- Content the reader gave is content the format keeps, so `KeptRuns` returns it
-  as it is.
-- `format.TrimRunEdges` trims characters from the ends of the content and stops
-  at an inline code.
+- `KeptRuns(block, runs)` returns the part of `runs` that the format keeps
+  when they are the content of `block`. Base the decision on the block the
+  reader read. For example, the Markdown writer trims a paragraph and returns
+  a code block whole.
+- The format keeps all content that came from the reader, so `KeptRuns`
+  returns that content unchanged.
+- `format.TrimRunEdges` trims characters from the ends of the content and
+  stops at an inline code.
 
-The change service uses the declaration for an edit to content a file of the
-format holds. When the edit, as the format keeps it, is the content the file
-holds, the edit is unchanged and nothing is written. Without the declaration
-the service takes a write that leaves the file's bytes as they were for a
-dropped change and refuses it, on every attempt.
+The change service uses the declaration for an edit to content in a file of
+the format. When the edit, reduced to what the format keeps, equals the
+content in the file, the edit is unchanged and nothing is written. Without the
+declaration, the service treats a write that leaves the file's bytes unchanged
+as a dropped change, and rejects it on every attempt.
 
 The kept-content cells of the operations matrix
-(`core/formats/opsmatrix_kept_test.go`) add a space or a line break at an end of
-each block of the format's fixture in turn, write the document and read it back.
-A block holds when it reads back whole or as `KeptRuns` gives it. Give the
-fixture a block of every kind the format reads. A kind that does not hold is
-named in the fixture's `unkept` map with the way it fails, the reason and the
-issue that tracks it. The ways are: the writer refuses the document, the
-written document does not read, the block reads back without the edge, and the
-block reads back as other content. An entry covers only the way it names, so a
-block that starts to fail another way fails the matrix. The matrix also fails
-once no block fails the way an entry names, so the map only gets shorter.
+(`core/formats/opsmatrix_kept_test.go`) add a space or a line break at one end
+of each block of the format's fixture in turn. They write the document and
+read it back. A block passes when it reads back whole, or as `KeptRuns`
+returns it. Give the fixture a block of every kind that the format reads.
 
-### Refusing one block {#refusing-one-block}
+A kind that does not pass is listed in the fixture's `unkept` map, with the
+way it fails, the reason, and the issue that tracks it. The possible ways are:
 
-Some content a format cannot hold and a writer cannot leave out: a line break
-inside a value that is one line, a character XML has no way to write. The
-writer returns `format.RefuseBlock(format, locale, block, reason)` from
-`Write` (`core/format/refusal.go`). The error names the block and the
-edition, the locale being empty for the source. A writer that can, writes
-nothing before it has checked that every block can be written. What a streaming writer
-had written by then is no document, and the caller discards it.
+- the writer rejects the document;
+- the written document cannot be read;
+- the block reads back without the edge;
+- the block reads back as other content.
 
-The file home reads that error with `format.AsBlockRefusal`. It refuses the
+An entry covers only the way it states, so a block that starts to fail in
+another way fails the matrix. The matrix also fails when no block fails in the
+way an entry states, so the map can only get shorter.
+
+### Rejecting a single block {#refusing-one-block}
+
+Some content cannot be represented in a format, and the writer cannot leave it
+out. Examples are a line break inside a single-line value, or a character that
+XML cannot write. The writer returns
+`format.RefuseBlock(format, locale, block, reason)` from `Write`
+(`core/format/refusal.go`). The error identifies the block and the edition.
+The locale is empty for the source. Where possible, a writer checks that every
+block can be written before it writes anything. Any output that a streaming
+writer produced up to that point is not a valid document, and the caller
+discards it.
+
+The file home reads that error with `format.AsBlockRefusal`. It rejects the
 operation that changed that edition of the block as `unsupported`, with the
-writer's reason, and the other operations of the change set are not applied.
-The caller can send them again without the refused one, as a pull does. Any
-other error from `Write` is a file that could not be written, and so is the
-refusal of a block the change set did not change. Return a plain error only
-for what concerns the whole document.
+writer's reason. The other operations in the change set are not applied. The
+caller can send them again without the rejected one, as a pull does. Any other
+error from `Write` means the file could not be written. The same applies to
+the rejection of a block that the change set did not change. Return a plain
+error only for problems that affect the whole document.
 
 ## Registration {#registration}
 
@@ -656,8 +678,8 @@ reg.RegisterReader("<name>",
 reg.RegisterWriter("<name>", func() format.DataFormatWriter { return <name>fmt.NewWriter() })
 ```
 
-Use an import alias if the package name conflicts with a Go builtin (e.g.,
-`xmlfmt`, `csvfmt`).
+Use an import alias if the package name conflicts with a Go builtin (for
+example `xmlfmt`, `csvfmt`).
 
 ## Testing {#testing}
 
@@ -668,7 +690,7 @@ the standard pattern. Place test data in a `testdata/` subdirectory.
 
 #### Roundtrip Test (byte-exact) {#roundtrip-test-byte-exact}
 
-Read a file, pass blocks through unchanged, write output, compare:
+Read a file, pass the blocks through unchanged, write the output, and compare:
 
 ```go
 func roundtrip(t *testing.T, input string) string {
@@ -682,7 +704,8 @@ func roundtrip(t *testing.T, input string) string {
 
 #### Skeleton Roundtrip Test {#skeleton-roundtrip-test}
 
-Same as roundtrip but with a SkeletonStore wired between reader and writer:
+The same as the roundtrip test, with a SkeletonStore connected between reader
+and writer:
 
 ```go
 func roundtripWithSkeleton(t *testing.T, input string) string {
@@ -701,7 +724,8 @@ func roundtripWithSkeleton(t *testing.T, input string) string {
 
 #### Translation Roundtrip Test {#translation-roundtrip-test}
 
-Read, modify block targets, write, verify translated values appear:
+Read, change block targets, write, and check that the translated values
+appear:
 
 ```go
 func TestTranslation(t *testing.T) {
@@ -763,10 +787,10 @@ Before submitting a new format:
 - [ ] Reader emits `PartLayerStart` → blocks/data → `PartLayerEnd`
 - [ ] Skeleton store: coalescing buffer in reader, `writeFromSkeleton` in writer
 - [ ] Writer fallback chain (skeleton → re-parse or build-from-blocks)
-- [ ] A bilingual reader marks each translation it files with `MarkNative`
+- [ ] A bilingual reader marks each translation it stores with `MarkNative`
 - [ ] Any `AttrWriter` or `CodeSynthesizer` declaration has capability-matrix cells
 - [ ] Any `StructureEditor` declaration has structural-matrix cells
-- [ ] The kept-content cells hold, with a `ContentKeeper` for content the format does not keep
+- [ ] The kept-content cells pass, with a `ContentKeeper` for content the format drops
 - [ ] No write-side regex/byte post-processing of serialized output (see [the no-regex convention](#write-side-post-processing-the-no-regex-convention)); any Okapi-reproduction exception documents the mirrored class/method
 - [ ] Registered in `core/formats/register.go`
 - [ ] Byte-exact roundtrip tests (with and without skeleton store)
@@ -787,15 +811,16 @@ Before submitting a new format:
    ([the content model](../../architecture/foundations/content-model.md)).
 5. Emit and consume the skeleton store (`SkeletonStoreEmitter` /
    `SkeletonStoreConsumer`), assign ids through `model.IDBuilder`, and declare
-   the streaming markers if the reader and writer can both honour them.
+   the streaming markers if both the reader and the writer support streaming.
 6. Register the reader and writer factories in `formats.RegisterAll`
    (`core/formats/register.go`).
 7. If the format can host embedded content, implement `SubfilterAware` and accept
    `Subfilters []SubfilterMapping` in the config.
 8. If the writer can write a changed attribute or a new inline code, implement
-   `AttrWriter` or `CodeSynthesizer` and add the cells that prove each
+   `AttrWriter` or `CodeSynthesizer`, and add the cells that test each
    declaration to the operations matrix.
-9. If a block's shell is small enough to write on its own, as a catalog's key
-   and value are, implement `StructureEditor` and add the format's cells to the
-   structural operations matrix (`core/formats/opsmatrix_structural_test.go`),
-   which fails while a declaration has no passing cell.
+9. If a block's surrounding markup is small enough to write on its own, as a
+   catalog's key and value are, implement `StructureEditor`. Add the format's
+   cells to the structural operations matrix
+   (`core/formats/opsmatrix_structural_test.go`), which fails while a
+   declaration has no passing cell.

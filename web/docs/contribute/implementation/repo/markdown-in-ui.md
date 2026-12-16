@@ -1,7 +1,7 @@
 ---
 sidebar_position: 2
 title: Markdown in the UI
-description: Which tool, format, flow and plugin metadata fields carry markdown, and the single shared Markdown typeset primitive that every neokapi UI uses to render them.
+description: Which tool, format, flow and plugin metadata fields contain markdown, and the single shared Markdown typeset primitive that every neokapi UI uses to render them.
 keywords: [markdown, typeset, prose, react-markdown, remark-gfm, tool description, format overview, ui copy, shadcn]
 architecture: ../../architecture/surfaces/kapi-desktop.md
 ---
@@ -10,22 +10,22 @@ architecture: ../../architecture/surfaces/kapi-desktop.md
 
 Implements [Kapi Desktop](../../architecture/surfaces/kapi-desktop.md).
 
-Several metadata fields that flow from the framework to the UIs (tool and
+Several metadata fields that pass from the framework to the UIs (tool and
 format descriptions, format overviews, parameter help, example descriptions,
-long-form docs) are authored as **markdown** rather than plain text. This note is the
-canonical list of which fields carry markdown and the single component every UI
-must use to render them.
+long-form docs) are written in **markdown** and not plain text. This note is the
+canonical list of the fields that contain markdown, and of the single component
+every UI must use to render them.
 
 > **Two senses of "markdown".** This note is about markdown used as *UI copy*
-> (a `description` that contains `**bold**`, `` `code` ``, or a link). It is
-> unrelated to the **Markdown data format** (`core/formats/markdown/`,
-> `core/formats/mdx/`), the content neokapi *reads and writes*. Keep the two
+> (a `description` that contains `**bold**`, `` `code` ``, or a link). The
+> **Markdown data format** (`core/formats/markdown/`, `core/formats/mdx/`) is a
+> different thing: content that neokapi *reads and writes*. Keep the two
 > separate.
 
 ## The rule {#the-rule}
 
-**Never drop a markdown-bearing field straight into JSX as a string.** Rendering
-`{tool.description}` shows literal `**` and backticks and mangles links. Render
+**Never put a markdown field straight into JSX as a string.** Rendering
+`{tool.description}` shows literal `**` and backticks and breaks links. Render
 it through the shared typeset primitive instead:
 
 ```tsx
@@ -50,32 +50,33 @@ package) re-exports it, so bowrain apps import it from `@neokapi/ui`.
 - Block styling is the shared **`.typeset`** layer
   ([`packages/ui/src/styles/typeset.css`](https://github.com/neokapi/neokapi/blob/main/packages/ui/src/styles/typeset.css)),
   our implementation of the [shadcn/typeset](https://ui.shadcn.com/docs/changelog/2026-07-typeset)
-  contract: one CSS file, three controls (`--typeset-size` / `--typeset-leading`
-  / `--typeset-flow`) that everything else derives from, zero-specificity
-  `:where()` rules in `@layer components` (so Tailwind utilities still override),
-  `margin-block-start`-only flow (stream-stable), and colours mapped to our theme
-  tokens (themes light/dark for free). It is **not** `@tailwindcss/typography`
-  (which the repo does not ship). Variants: `.typeset-docs` (default) and
+  contract. It has one CSS file and three controls (`--typeset-size` /
+  `--typeset-leading` / `--typeset-flow`) that everything else derives from. Its
+  rules are zero-specificity `:where()` rules in `@layer components`, so
+  Tailwind utilities still override them. Flow uses only `margin-block-start`,
+  which keeps streamed content stable. Colours map to our theme tokens, so light
+  and dark themes work without extra code. The repo does **not** use
+  `@tailwindcss/typography`. Variants: `.typeset-docs` (default) and
   `.typeset-chat` (the `variant` prop). Opt a subtree out with `not-typeset` /
   `data-not-typeset`.
 - The CSS is `@import`ed from `styles/theme-tokens.css`, which every app already
   imports, so there is **no per-app CSS wiring**.
-- `inline` mode is a small bespoke path (typeset is block-oriented): it collapses
-  paragraphs to inline flow and degrades block constructs (headings, lists,
-  rules) to lightweight inline equivalents, so a one-line clamped row never shows
-  literal markup.
+- `inline` mode is a small separate path, because typeset is block-oriented. It
+  collapses paragraphs to inline flow and turns block constructs (headings,
+  lists, rules) into lightweight inline equivalents. A one-line clamped row
+  therefore never shows literal markup.
 - Empty/whitespace input renders nothing.
 
-Do **not** hand-roll another renderer (a local `react-markdown` wrapper, a regex
-`markdownToHtml` + `dangerouslySetInnerHTML`, or a bespoke `components` map).
-Those drift apart and are how the "markdown shown as a raw string" bugs crept in.
-There is one renderer.
+Do **not** write another renderer (a local `react-markdown` wrapper, a regex
+`markdownToHtml` + `dangerouslySetInnerHTML`, or a custom `components` map).
+Separate renderers drift apart, and they caused the "markdown shown as a raw
+string" bugs. Use the one renderer.
 
-## Fields that carry markdown {#fields-that-carry-markdown}
+## Fields that contain markdown {#fields-that-carry-markdown}
 
-These are the fields the UIs treat (or should treat) as markdown. The Go structs
-and the mirroring TypeScript types are annotated with a `Markdown.` / `Markdown:`
-comment so the contract is discoverable at the definition.
+The UIs treat (or should treat) these fields as markdown. The Go structs and the
+matching TypeScript types have a `Markdown.` / `Markdown:` comment, so you can
+find the contract at the definition.
 
 | Concern | Field | Go definition | TS mirror |
 | --- | --- | --- | --- |
@@ -89,10 +90,10 @@ comment so the contract is discoverable at the definition.
 | Provider | `Description` (model/provider) | `providers/ai/provider.go` `Description` | provider DTOs |
 
 Short **`display_name`**, single-word **`source`/`type`** badges, tab labels, and
-`translate="no"` document-content previews carry **no** markdown, so leave them
+`translate="no"` document-content previews contain **no** markdown, so leave them
 plain.
 
-## Where it renders today {#where-it-renders-today}
+## Current uses {#where-it-renders-today}
 
 The primitive is used across every React UI:
 
@@ -120,6 +121,6 @@ If you add a metadata field that authors will write markdown into:
 2. Add it to the table above.
 3. Render it with `<Markdown>` / `<Markdown inline>`, never as a raw string.
 
-Keep the markdown light. These are descriptions and help text, not documents:
-inline emphasis, code spans, links, short lists. Follow the register in
+Keep the markdown light. These fields are descriptions and help text. Use
+inline emphasis, code spans, links and short lists. Follow the register in
 [brand-communication](https://github.com/neokapi/neokapi/blob/main/docs/internals/brand-communication.md).

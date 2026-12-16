@@ -13,33 +13,39 @@ Implements [Model and translation providers](../../architecture/engine/model-pro
 
 ## Catalog validation {#catalog-validation}
 
-**Catalog validation.** `make check-models` (`scripts/modelcheck`) lists each
-provider's available models and reports catalogued models that the provider does
-not serve. With `-candidates`, it also reports available models missing from the catalog. The
-live half needs provider credentials and stays a manual or scheduled tool: a
-rate-limited provider must never be mistaken for a retired one, the same
-false-cliff trap the [batch eval](/batch-eval) guards against. The keyless half
-(every published price must be for a catalogued model) is an ordinary unit test,
-so it runs in `make test`. The `/models` page is generated from the catalog and
-gated by `make check-reference-docs`, so it cannot describe a model missing from the
-catalog.
+**Catalog validation.** `make check-models` (`scripts/modelcheck`) lists the
+models each provider offers. It reports catalogued models that the provider
+does not serve. With `-candidates`, it also reports available models that are
+missing from the catalog.
+
+This live check needs provider credentials, so it runs manually or on a
+schedule. A rate-limited provider must never be mistaken for a retired one.
+The [batch eval](/batch-eval) guards against the same false-cliff trap.
+
+The check that needs no key verifies that every published price belongs to a
+catalogued model. It is an ordinary unit test and runs in `make test`. The
+`/models` page is generated from the catalog and checked by
+`make check-reference-docs`, so it cannot describe a model that is missing
+from the catalog.
 
 ## The translate tool's two paths {#the-translate-tools-two-paths}
 
-The block-by-block path drives one `Translate()` call per translatable Block;
-under a session it uses the sequential skip-and-hydrate path, reading an existing
-overlay to skip already-translated Blocks and writing the result back. The
-batched path drains the input Parts, selects the translatable Blocks, groups them,
-and translates each group in a single `ChatStructured()` call, then writes all
-Parts downstream in their original order; entries missing from the structured
-response fall back to individual per-block calls. The batched path honours the
-same session overlay cache, pre-filtering cached Blocks and writing overlays on
-the way out.
+The block-by-block path makes one `Translate()` call per translatable Block.
+Under a session it uses the sequential skip-and-hydrate path. It reads any
+existing overlay, skips Blocks that are already translated, and writes the
+result back.
+
+The batched path reads all input Parts and selects the translatable Blocks. It
+groups them and translates each group in a single `ChatStructured()` call. It
+then writes all Parts downstream in their original order. If an entry is
+missing from the structured response, the tool translates that block with an
+individual call. The batched path uses the same session overlay cache. It
+filters out cached Blocks first and writes overlays on the way out.
 
 ## The MT translate tool {#the-mt-translate-tool}
 
-An MT engine is called from the pipeline through `MTTranslateTool`
-(`core/mt/tools/translate.go`), which embeds `BaseTool`
+The pipeline calls an MT engine through `MTTranslateTool`
+(`core/mt/tools/translate.go`). The tool embeds `BaseTool`
 ([the tool system](../../architecture/engine/tool-system.md)) and sets `Produce`:
 
 1. Receive a `*Part` from the input channel.
@@ -50,29 +56,30 @@ An MT engine is called from the pipeline through `MTTranslateTool`
 5. Set the translation on the block's target locale.
 6. Pass the updated Part downstream.
 
-Because the tool only ever writes the target, source stays read-only by
-construction, exactly like the LLM translate path.
+The tool only writes the target, so the source stays read-only by
+construction. The LLM translate path works the same way.
 
 ## Why the resolver clears the endpoint {#why-the-resolver-clears-the-endpoint}
 
-This is enforced in the resolver rather than by the tool's struct tags, because
-the two kinds of tag mean different things. `schema:"-"` keeps a field off the
-CLI and out of the generated form, but `core/schema.ApplyConfig` is a plain JSON
-round-trip: a step's config map sets every field with a `json` tag, whatever
-its `schema` tag specifies. Hiding a field from the form is a presentation choice;
-keeping a recipe out of it is a separate act.
+The resolver enforces this, and the tool's struct tags do not, because the two
+kinds of tag have different effects. `schema:"-"` keeps a field off the CLI and
+out of the generated form. `core/schema.ApplyConfig`, however, is a plain JSON
+round-trip. A step's config map sets every field that has a `json` tag,
+whatever its `schema` tag says. Hiding a field from the form only affects
+presentation. Stopping a recipe from setting the field needs separate code.
 
 ## The app config file {#the-app-config-file}
 
-The app config file is pinned to `config.GlobalConfigFilePath()` (the same
-function the writers use), and never resolved through a search path. A recipe is
-project configuration and app config is per-machine, so the working directory is
-not a config location: a search path reaching it would load the *recipe* as the
-app config inside any project, since a kapi project's recipe is also named
-`kapi.yaml`, and every stored default would read as empty.
+The app config file path is fixed to `config.GlobalConfigFilePath()`, the same
+function the writers use. kapi never resolves it through a search path. A
+recipe is project configuration, and app config is per-machine, so the working
+directory is never a config location. A kapi project's recipe is also named
+`kapi.yaml`. If a search path included the working directory, kapi would load
+the *recipe* as the app config inside any project, and every stored default
+would read as empty.
 
-`$HOME/.config/kapi/kapi.yaml` and `/etc/kapi/kapi.yaml` are read as
-lower-precedence layers beneath the pinned file, so a hand-written config works.
-On Linux the first of those *is* the pinned path, since `os.UserConfigDir`
-honours XDG; on macOS it resolves to `~/Library/Application Support`, which is
-why the two differ at all.
+kapi reads `$HOME/.config/kapi/kapi.yaml` and `/etc/kapi/kapi.yaml` as
+lower-precedence layers beneath the fixed file, so a hand-written config works.
+On Linux the first of those *is* the fixed path, because `os.UserConfigDir`
+follows XDG. On macOS `os.UserConfigDir` resolves to
+`~/Library/Application Support`, so the two paths differ.

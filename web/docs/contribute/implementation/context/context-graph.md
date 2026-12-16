@@ -1,7 +1,7 @@
 ---
 sidebar_position: 6
 title: "Context graph"
-description: The generic graph copy's node and edge labels, the scope tuple and id scheme, how a pass materializes a project's subgraph, the term-occurrence index, the query shapes both backing stores answer, and how the decided navigation questions map onto the graph.
+description: The node and edge labels of the generic graph copy, the scope tuple and id scheme, how a pass builds a project's subgraph, the term-occurrence index, the query shapes that both backing stores support, and how the navigation questions map onto the graph.
 architecture:
   - ../../architecture/context/context-store-and-graph.md
   - ../../architecture/context/retrieval.md
@@ -21,8 +21,8 @@ map onto it.
 
 ## Labels {#labels}
 
-`core/contextgraph` owns the vocabulary: the labels, the scope tuple, the id
-scheme, and the node and edge constructors every writer calls.
+`core/contextgraph` defines the vocabulary: the labels, the scope tuple, the id
+scheme, and the node and edge constructors that every writer calls.
 
 | Node label | What it is | Kind |
 | --- | --- | --- |
@@ -32,139 +32,147 @@ scheme, and the node and edge constructors every writer calls.
 | `concept` | a terminology concept | vocabulary |
 | `coordinate` | a point on the structural axes, a `(profile, channel)` pair | vocabulary |
 
-The coordinate node is the structural pair only. A collection's declared axes
-(brand, mode, and whatever else a recipe names under `coordinates:`) are sent on
-its context entry and folded into that entry's hash
-([Coordinates and governance](/contribute/architecture/context/coordinates-and-governance)); the
-graph's coordinate queries take the profile and the channel.
+The coordinate node contains only the structural pair. A collection's declared
+axes (brand, mode, and any others a recipe lists under `coordinates:`) are sent
+on its context entry and included in that entry's hash
+([Coordinates and governance](/contribute/architecture/context/coordinates-and-governance)).
+The graph's coordinate queries take the profile and the channel.
 
-| Edge label | Relates | Carries |
+| Edge label | Relates | Properties |
 | --- | --- | --- |
 | `uses_term` | block → concept | the term used, its status, the locale, the document, a use count, and the term's own validity window |
 | `in_collection` | block → collection | membership |
 | `governed_by` | collection → coordinate | the governing profile's validity window |
-| `blesses` | unit state → block | the pairing the decision was written against: the translation and the source basis, by revision where the decision carries them and by hash |
+| `blesses` | unit state → block | the pairing the decision was written against: the translation and the source basis, by revision where the decision records them, and by hash |
 
-The term is an edge discriminator because a concept holds several spellings
-and a project uses one of them. A block that still contains the deprecated word
-is a different finding from one that contains the preferred word, so the edge
-records the status of the term it names and that term's own window. The
-standing is a property of the concept at a coordinate: the same block gives a
-different result before and after a deprecation date, and inside the market a
-deprecation applies to versus outside it.
+The term is an edge discriminator because a concept has several spellings and
+a project uses one of them. A block that still contains the deprecated word is
+a different finding from a block that contains the preferred word. The edge
+therefore records the status of its term and that term's own window. The status
+is a property of the concept at a coordinate. The same block gives a different
+result before and after a deprecation date. It also gives a different result
+inside and outside the market that a deprecation applies to.
 
-`governed_by` carries the half-open validity window the recipe declares, so
-*what governed here on that date* is answered by the graph under the same
+`governed_by` stores the half-open validity window that the recipe declares.
+The graph can therefore answer *what governed here on that date* with the same
 temporal model as the resolution ladder.
 
-## Materializing a subgraph {#materializing-a-subgraph}
+## Building a subgraph {#materializing-a-subgraph}
 
 `host.MaterializeContextGraphInDB` writes all four edge kinds after extraction
-commits its block-write transaction. `App.ExtractToProjectStore` is the one
-extract-into-the-cache path, taken by `kapi up` on source drift and by the
-desktop's Re-extract, and it rebuilds the graph after the blocks, so no surface
-refreshes one without the other. A failed graph rebuild is a warning on the
-extraction's stats. The rows land in the workspace database for a project
-bound to a workspace, and in the projection in the embedded layout.
+commits its block-write transaction. `App.ExtractToProjectStore` is the only
+path that extracts into the cache. `kapi up` uses it on source drift, and the
+desktop's Re-extract uses it. It rebuilds the graph after the blocks, so no
+surface refreshes one without the other. A failed graph rebuild appears as a
+warning in the extraction's stats. For a project bound to a workspace, the rows
+are written to the workspace database. In the embedded layout they are written
+to the projection.
 
-Each pass clears what its scope tuple covers and rebuilds it, so several
-projects' subgraphs coexist in one `workspace.db`. Occurrence edges come from a
-term search over the block cache (`core/occurrence`), where repeated uses of one
-term in one block fold into a `count` property; `governed_by` comes from
-resolving each named collection's governance; `blesses` joins the decision
-ledger against the block cache, so a record whose block has left the cache
-keeps its node and loses its edge. A unit state names its document by the
-durable key the ledger's view records; the writer turns that key back into the
-path the block cache files blocks under before joining.
+Each pass clears the part of the graph its scope tuple covers and rebuilds it,
+so the subgraphs of several projects can exist in one `workspace.db`:
+
+- Occurrence edges come from a term search over the block cache
+  (`core/occurrence`). Repeated uses of one term in one block are combined into
+  a `count` property.
+- `governed_by` edges come from resolving the governance of each listed
+  collection.
+- `blesses` edges come from joining the decision ledger with the block cache. If
+  a record's block is no longer in the cache, the record keeps its node and
+  loses its edge.
+
+A unit state identifies its document by the durable key that the ledger's view
+records. Before the join, the writer converts that key back into the path under
+which the block cache files blocks.
 
 ## Keeping the copy current {#keeping-the-copy-current}
 
 The server rebuilds a project's subgraph after each push that changes its
-content, and rebuilds every project of a workspace after the workspace's terms
-change. Locally, each pass stamps the terms store's fingerprint in
-`store_meta`. A navigation read or a context search compares the store against
-the stamp first, and rebuilds the subgraph when they differ
+content. It rebuilds every project of a workspace after the workspace's terms
+change. Locally, each pass writes the terms store's fingerprint to
+`store_meta`. A navigation read or a context search first compares the store
+with that fingerprint, and rebuilds the subgraph when they differ
 (`host.App.RefreshContextGraph`).
 
 ## Node identity {#node-identity}
 
-An id is `<label>:<workspace>/<project>/<stream>:<local>`, with the separators
-percent-escaped inside each component so two different tuples never render to
-one id. The scope segment always has three fields.
+An id is `<label>:<workspace>/<project>/<stream>:<local>`. The separators are
+percent-escaped inside each component, so two different tuples never produce
+the same id. The scope segment always has three fields.
 
-- **Vocabulary nodes** drop the instance dimensions. One concept is one node
-  however many projects use it, so *which projects use this concept* is a
+- **Vocabulary nodes** omit the instance dimensions. One concept is one node,
+  however many projects use it. *Which projects use this concept* is therefore a
   two-hop traversal.
-- **Instance nodes** carry `(project, stream)`. Two projects holding identical
-  wording hold two block nodes with the same content key, and *same wording* is
-  a content-key equality query.
+- **Instance nodes** include `(project, stream)`. If two projects contain
+  identical wording, they have two block nodes with the same content key, and
+  *same wording* is a content-key equality query.
 
-Every node carries the non-empty components of its scope tuple as properties as
-well as in its id, so slicing a view by project or stream is a filter. An empty
-dimension is an absent key, because a property filter compares against a value.
-Locally the workspace dimension is absent: the implicit workspace has no name to
-carry. Projects relate through the vocabulary they share and through no
-project-to-project edge.
+Every node stores the non-empty components of its scope tuple as properties,
+as well as in its id. Slicing a view by project or stream is therefore a
+filter. An empty dimension is stored as an absent key, because a property
+filter compares against a value. Locally the workspace dimension is absent,
+because the implicit workspace has no name. Projects are related only through
+the vocabulary they share. There are no project-to-project edges.
 
-Within a scope, identity is durable: a block is its content key
-([Identity](/contribute/architecture/foundations/identity)), and a unit state
-is its document, block and edition. The document is part of a unit state's
-identity because a block id is unique inside its document and nowhere wider
+Within a scope, identity is durable. A block is identified by its content key
+([Identity](/contribute/architecture/foundations/identity)). A unit state is
+identified by its document, block and edition. The document is part of a unit
+state's identity because a block id is unique only inside its document
 ([Block state and the decision record](/contribute/architecture/context/block-state-and-decisions)).
-Changing a scope value changes the id, so a rename is a deterministic re-key,
-safe because a writer clears the scope it writes in the same pass. Where the
-project dimension is the recipe's `id:`, a rename of the display name leaves it
-alone, and the name rides as the `project_name` property.
+Changing a scope value changes the id, so a rename is a deterministic re-key.
+This is safe because a writer clears the scope it writes in the same pass.
+Where the project dimension is the recipe's `id:`, renaming the display name
+leaves the id unchanged, and the name is stored as the `project_name` property.
 
 ## Finding a term inside blocks {#finding-a-term-inside-blocks}
 
-Term occurrence searches text inside a JSON payload no SQL can read, so the
-block cache keeps `block_texts`: a row per block per locale (the source under
-the empty locale, each target under its own) with a contentless FTS5 trigram
-index over it, in the projection beside the blocks.
+A term occurrence search looks at text inside a JSON payload that SQL cannot
+read. The block cache therefore keeps `block_texts`, in the projection beside
+the blocks. It has one row per block per locale: the source under the empty
+locale, and each target under its own locale. A contentless FTS5 trigram index
+covers the table.
 
-The index is built before a search rather than during a write. Maintaining it
-inside every block write costs roughly seven times the write, and extraction
-writes every block in the project. A write marks the block stale, and the first
-search reconciles exactly what changed. The index selects candidates and Go
-code verifies them. The browser build uses the same matcher with a scan.
+The index is built before a search, not during a write. Maintaining it inside
+every block write costs roughly seven times the write, and extraction writes
+every block in the project. A write marks the block stale, and the first search
+updates exactly what changed. The index selects candidates, and Go code
+verifies them. The browser build uses the same matcher with a scan.
 
-`kapi terms occurrences` lists uses live from this index, with positions. The
-usage count is a different reading: `kapi context search`, the
+`kapi terms occurrences` lists uses directly from this index, with positions.
+The usage count comes from a different source. `kapi context search`, the
 `context_search` tool, the desktop's concept views and the hosted concept page
 all read it from the `uses_term` edges through `contextgraph.UsesByProject`
-(`host.FindContextUses` locally). One producer gives one number wherever the
-question is asked, as of the last extraction, and each surface states that
-beside the count. The passage a use sits in is read from the block cache by the
-content key the edge names, so a block missing from the cache costs the snippet
-and never the count.
+(`host.FindContextUses` locally). One producer gives the same number on every
+surface, as of the last extraction, and each surface shows that date beside the
+count. The passage that contains a use is read from the block cache by the
+content key on the edge. If the block is missing from the cache, the snippet is
+lost but the count is still correct.
 
 ## Query shapes {#query-shapes}
 
-The queries are in `core/contextgraph/query.go`, against two narrow read
-interfaces, `EdgeReader` and `NodeFinder`, that the local store and the hosted
-store both satisfy:
+The queries are in `core/contextgraph/query.go`. They use two narrow read
+interfaces, `EdgeReader` and `NodeFinder`, which both the local store and the
+hosted store implement:
 
 | Query | Question |
 | --- | --- |
 | `Uses` | term → blocks → collection, by traversal |
 | `ProjectsUsingConcept` | which projects use this concept |
-| `UsesByProject` | how much of it sits in each, in which words, and how it stands there at this point |
+| `UsesByProject` | how much of it each project contains, in which words, and its status there at this point |
 | `CollectionsAtCoordinate` | what is governed at this point, at this instant |
 | `BlessingsOfBlock` | which decision covers this block, at which basis |
-| `BlocksWithContentKey` | who else holds this same wording |
+| `BlocksWithContentKey` | which other blocks contain this same wording |
 
-`core/contextgraph/graphtest` is the shared suite: one fixture of two projects
-sharing a concept, one table of expected answers, run against every store that
-holds this vocabulary. Scope filtering is one predicate, `Scope.Contains`,
-treating an empty dimension as *any*, so the same call serves a project-scoped
-surface and a rollup across projects.
+`core/contextgraph/graphtest` is the shared suite. It has one fixture of two
+projects that share a concept and one table of expected results, and it runs
+against every store that implements this vocabulary. Scope filtering is one
+predicate, `Scope.Contains`, which treats an empty dimension as *any*. The same
+call therefore serves a project-scoped surface and a rollup across projects.
 
 ## Navigation over the graph {#navigation-over-the-graph}
 
-The navigation questions ([Context retrieval](/contribute/architecture/context/retrieval#navigating-the-graph))
-are answered by `core/contextnav` over a `contextnav.Sources`, which each venue
-assembles from its own stores:
+`core/contextnav` handles the navigation questions
+([Context retrieval](/contribute/architecture/context/retrieval#navigating-the-graph))
+over a `contextnav.Sources`, which each venue assembles from its own stores:
 
 | Source | Local project | Server |
 | --- | --- | --- |
@@ -172,15 +180,15 @@ assembles from its own stores:
 | text index (`blockstore.TextSearcher`) | the FTS5 trigram over `block_texts` | the run-text match over `source_json` |
 | context graph | `graph_nodes` and `graph_edges` in `workspace.db` | the workspace graph in PostgreSQL |
 | placements | the recipe, resolved per collection (`host.RecipePlacements`) | each collection's recorded `product` and `channel` |
-| decision ledger | `unit_decision`, by unit and by actor | `unit_decisions` joined to `items` by id: by item and unit on the ledger's key, by a handful of units, and by decider on `idx_unit_decisions_decider` (`DecisionIndexReader`) |
-| previous versions | the project's content memory, by chain key (`memory.VersionReader`) | the workspace's content memory on `idx_tm_ws_unit`, keeping the answers recorded for the project |
+| decision ledger | `unit_decision`, by unit and by actor | `unit_decisions` joined to `items` by id: by item and unit on the ledger's key, by a small set of units, and by decider on `idx_unit_decisions_decider` (`DecisionIndexReader`) |
+| previous versions | the project's content memory, by chain key (`memory.VersionReader`) | the workspace's content memory on `idx_tm_ws_unit`, keeping the entries recorded for the project |
 | health per file | not graded yet | `TallyDecisionBasis`, one aggregate |
-| governing context before and after a change | the recipe and an in-memory copy with the change applied, folded per collection and language through the function the staleness gate uses (`host.App.governingContextAt`) | `jobs.TranslateBinding.GoverningFingerprintAt` per collection and language; term rules only |
+| governing context before and after a change | the recipe and an in-memory copy with the change applied, combined per collection and language through the function the staleness gate uses (`host.App.governingContextAt`) | `jobs.TranslateBinding.GoverningFingerprintAt` per collection and language; term rules only |
 | approvals by governing basis | `unit_decision` in force for each `unit_view` row, grouped by file, variant, review state and basis (`state.WorkStore.GoverningTallies`) | `unit_decisions` grouped by item, variant and `governing_fingerprint` (`TallyGoverningBases`) |
-| resolution trace | the recipe (`project.KapiProject.TraceGovernance`) | the governance document of the newest admitted governance write |
-| limits at a block's place | the recipe with the context store's surface profiles and allowance attached (`contextnav.RecipeConstraints`) | the governance document with the surface profiles and allowance folded from the operation log (`projector.SurfacesAsOf`, `platstore.ProjectContextAssets`) |
+| resolution trace | the recipe (`project.KapiProject.TraceGovernance`) | the governance document of the newest accepted governance write |
+| limits at a block's place | the recipe with the context store's surface profiles and allowance attached (`contextnav.RecipeConstraints`) | the governance document with the surface profiles and allowance built from the operation log (`projector.SurfacesAsOf`, `platstore.ProjectContextAssets`) |
 | blocks over a limit per file | the check cache's `over_limit` column, from the latest project check of each file (`host.checkOverLimits`) | the project-wide check's tallies (`item_check_tallies.over_limit`) |
-| context history | the workspace log, folded as of an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | none: the server keeps no operation log of its voice profiles and terms |
+| context history | the workspace log, replayed up to an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | none: the server keeps no operation log of its voice profiles and terms |
 
 What each question reads:
 
@@ -196,77 +204,90 @@ What each question reads:
 | map summary | one grouped catalog count, and the venue's per-file grading | one aggregate each |
 | impact | one grouped catalog count; the ledger tally by basis; the governing context per distinct governance, language and recipe; up to 100 translatable blocks per re-governed collection to price a re-draft | one aggregate each, and one resolution per distinct governance |
 | explain | the catalog row for a block's key, then the recipe's ladder for its file | one row and the recipe |
-| decision context | one ledger row; the project's `terms.write` and `voice.write` operations, folded up to the decision's instant; one archived voice revision; the context operations since the decision | the project's terms and voice writes, a page of operations |
+| decision context | one ledger row; the project's `terms.write` and `voice.write` operations, replayed up to the decision's instant; one archived voice revision; the context operations since the decision | the project's terms and voice writes, a page of operations |
 
-A block's page carries `content`: the source and each translation the block
-holds, as plain text, each cut at `contextnav.ContentRunes` (2,000 characters)
-and marked `truncated` when cut. List items keep the 120-character source in
-`text`. The `previous_versions` shelf lists the answers the content memory holds
-for the block's structural key, one item per translation (`kind: version`,
-with the prior source in `text` and the approved translation in `target`),
-and leaves out the answer the block holds now.
+A block's page contains `content`: the source and each translation of the
+block, as plain text. Each text is cut at `contextnav.ContentRunes` (2,000
+characters) and marked `truncated` when cut. List items keep the 120-character
+source in `text`. The `previous_versions` shelf lists the content memory entries
+for the block's structural key, one item per translation (`kind: version`, with
+the prior source in `text` and the approved translation in `target`). It omits
+the block's current entry.
 
-A block is named by its content key in every answer (`Ref.ID`; the label is
-its structural key), and `neighbours` of `block:<content key>` reads it
-directly, with its text in each language. The review deck's cards carry the
+Every response identifies a block by its content key (`Ref.ID`; the label is
+its structural key). `neighbours` of `block:<content key>` reads the block
+directly, with its text in each language. The review deck's cards contain the
 same key as `content_key`, so a card opens its block's page and its Why.
 
-A term's `decided_by` shelf lists the context operations on its rules, the
-newest first: a rule that names the concept, or one that names none and
-whose term or replacement is one of the concept's terms. A checkout reads
-the ledger `kapi context log` reads; a hosted venue reads the project's
-operation log, and a term with no context graph still answers it.
+A term's `decided_by` shelf lists the context operations on its rules, newest
+first. It includes a rule that refers to the concept, and a rule that refers to
+no concept but whose term or replacement is one of the concept's terms. A
+checkout reads the same ledger as `kapi context log`. A hosted venue reads the
+project's operation log, so this shelf works even for a term with no context
+graph.
 
-Term uses come from the `uses_term` edges, as of the last extraction, the same
-reading every other surface reports a usage count from. A health measure a
-venue cannot grade is listed in the answer's `unavailable`.
+Term uses come from the `uses_term` edges, as of the last extraction. Every
+other surface reads its usage count from the same source. When a venue cannot
+grade a health measure, the response lists it in `unavailable`.
 
 A checkout grades the stale and awaiting-review counts live, with one
 `projectdb.DB.Join` over its view of the ledger, the block history and the
-block cache. The cache indexes each block by its document, its unit key (the
-key a decision names it by: `Key`, else `Name`, else the reader's id) and its
-source revisions under each key a reader may take one under, so a decision
-meets its block by equality and is graded without decoding a payload. The
-grading is `kapi status`'s: a decision is stale when its basis is none of the
-block's source revisions, and awaits review when the block history's latest
-change to the translation left another revision than the one it blessed; a
-translation nobody decided is graded by the loop's latest write. A cache
-extracted before it carried these columns grades nothing, and the map says so
-until the next run re-extracts it.
+block cache. The cache indexes each block by these values:
 
-`over_limit` counts the blocks whose source ran past a hard limit or the
+- its document;
+- its unit key, the key a decision uses for it (`Key`, else `Name`, else the
+  reader's id);
+- its source revisions, under each key a reader may record one under.
+
+A decision therefore matches its block by equality and is graded without
+decoding a payload. The grading is the same as in `kapi status`. A decision is
+stale when its basis matches none of the block's source revisions. It awaits
+review when the latest change to the translation in the block history left a
+revision other than the one it blessed. A translation without a decision is
+graded by the loop's latest write. A cache extracted before these columns
+existed grades nothing, and the map reports this until the next run
+re-extracts it.
+
+`over_limit` counts the blocks whose source exceeded a hard limit or the
 surface's guidance (`check.LengthCategory`) at the last project-wide check of
-each file. A file checked before the count was kept reports no count. On the
-server the count is the project check's tally. A checkout reads it from the
+each file. A file checked before the count existed reports no count. On the
+server, the count is the project check's tally. A checkout reads it from the
 check cache: a project check records it per file, and one grouped query reads
-each file's latest. The project check is a `kapi check` of the whole project
-with no flag that changes which findings a block gets: no length or pattern
-flags, no voice gate, no reader validation, no format override and no encoding
-other than the default. The map reads no count from a run with any of them.
+the latest count for each file. The project check is a `kapi check` of the whole
+project with no flag that changes the findings a block gets. That means no
+length or pattern flags, no voice gate, no reader validation, no format override
+and only the default encoding. The map reads no count from a run with any of
+these flags.
 
-A block's page carries `limits`: each edition measured against the limit it is
-held to in its language (`constraint.Limit`, with the hard limit and the
-surface's guidance), its character, line and word counts, and whether it runs
-past a hard limit (`over`) or the guidance only (`over_guidance`). The limit is
-the one `kapi check` holds the block to: the point's constraint, the slot kind
-read from the block's key, and the language's allowance for a translation.
+A block's page contains `limits`. For each edition it lists:
 
-Impact keys each resolution on what the governing context is resolved from:
-the governing profile, channel, voice binding and terms store, the coordinates
-of the point, the language, and whether the change's term rule holds there. A
-project's files therefore resolve once per distinct governance, not once per
-file. A file whose item declares a channel of its own is graded at its own
+- the limit for that edition's language (`constraint.Limit`, with the hard
+  limit and the surface's guidance);
+- its character, line and word counts;
+- whether it exceeds a hard limit (`over`) or only the guidance
+  (`over_guidance`).
+
+The limit is the same one `kapi check` applies to the block: the point's
+constraint, the slot kind read from the block's key, and the language's
+allowance for a translation.
+
+Impact keys each resolution on the inputs of the governing context: the
+governing profile, channel, voice binding and terms store, the coordinates of
+the point, the language, and whether the change's term rule applies there. A
+project's files therefore resolve once per distinct governance, and not once
+per file. A file whose item declares its own channel is graded at its own
 point. The re-draft rate is the mean `tool.EstimateTokens` over the source of
-the blocks read, which is every translatable block when a collection holds 100
-or fewer.
+the blocks read. When a collection contains 100 or fewer translatable blocks,
+every one of them is read.
 
 Explain lists each layer of the governance ladder with the recipe key that
 declared it, its state (`governs`, `out_of_window` or `not_reached`) and its
-profile's window. The decision context reconstructs the voice revision in force
-at an instant as the current revision less the revisions the log recorded for
-the profile after it, and reads that revision from the voice store's archived
-versions. The terms in force are the concepts the terms writes had left by the
-instant, selected for the point and locale exactly as a run selects them. A
-reset accepted by the instant sets aside what it set aside then. Both fold the
-whole of one project's terms and voice writes, which are few beside its blocks;
-neither reads a block.
+profile's window. The decision context rebuilds the voice revision in force at
+an instant. It starts from the current revision and removes the revisions the
+log recorded for the profile after that instant. It then reads that revision
+from the voice store's archived versions. The terms in force are the concepts
+left by the terms writes up to the instant, selected for the point and locale
+in the same way a run selects them. A reset accepted by the instant excludes
+what it excluded at that time. Both steps replay all of one project's terms and
+voice writes, which are few compared with its blocks. Neither step reads a
+block.

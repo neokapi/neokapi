@@ -16,36 +16,39 @@ Implements [Toolbox utilities](../../architecture/surfaces/toolbox.md).
 `ksed`, `kcat`, `kconv`, and `kdiff` as symlinks to `kapi`. At startup
 `cli.BusyboxRoot(app, os.Args[0])` normalises the program name, stripping any
 `.exe`, and on a match returns a standalone root for that utility instead of
-the full kapi command tree. The standalone root owns the application lifecycle
-(config load, init, shutdown) so the utility behaves identically however it was
-launched.
+the full kapi command tree. The standalone root runs the application lifecycle
+(config load, init, shutdown). The utility therefore behaves the same way
+however it was launched.
 
 **As hidden kapi subcommands.** `kapi kgrep`, `kapi ksed`, `kapi kcat`,
-`kapi kconv`, and `kapi kdiff` are thin proxies with `DisableFlagParsing` set, so
-kapi's persistent flags are *not* merged into them. Each proxy hands its raw
-argument list to the very same standalone command the symlink runs. They carry
-the k-names verbatim, one spelling everywhere, which also keeps every bare verb
-free for something else.
+`kapi kconv`, and `kapi kdiff` are thin proxies with `DisableFlagParsing` set.
+kapi does not merge its persistent flags into them. Each proxy passes its raw
+argument list to the same standalone command that the symlink runs. The
+subcommands use the k-names exactly, so each utility has one spelling
+everywhere. The bare verbs stay free for other commands.
 
-`DisableFlagParsing` is what lets the utilities keep the classic option surface.
-Without it, kapi's global `-v` / `-c` / `-q` would shadow the toolbox
-shorthands. In standalone form the busybox root never inherits those flags at
-all, so the same letters are free to define. The proxies are hidden from
-`kapi --help`, which steers users to the dedicated names.
+`DisableFlagParsing` lets the utilities keep their classic options. Without
+it, kapi's global `-v` / `-c` / `-q` would shadow the toolbox shorthands. In
+standalone form, the busybox root does not inherit those flags, so a utility can
+define the same letters. The proxies are hidden from `kapi --help`, so users see
+the dedicated names instead.
 
 ## Batch output and standard input {#batch-output-and-standard-input}
 
-`kconv`'s `-o` becomes a **batch** when it names a directory: a trailing
-separator, or a path that already is one. Each input produces one output file
-named after its stem with the target extension, and the input sub-tree is
-mirrored relative to the deepest directory every input shares. That root is
-computed from the *resolved* inputs rather than the arguments, so a
-shell-expanded glob and a kapi-expanded one behave alike, and same-named files in
-sibling directories cannot collide. Two inputs resolving to one output, and an
-output that would land on its own input, are reported and skipped, never
-silently overwritten.
+`kconv` runs a **batch** when `-o` is a directory: a path with a trailing
+separator, or a path that is already a directory. Each input produces one
+output file, named after the input's stem with the target extension. The output
+mirrors the input sub-tree relative to the deepest directory that all inputs
+share.
 
-With no `FILE`, or when `FILE` is `-`, standard input is read. A terminal stdin
-read is raced against the command context, so an interrupt (which the CLI traps
-as cancellation rather than letting the signal kill the process) returns cleanly
-rather than hanging.
+`kconv` computes that root from the *resolved* inputs, not from the arguments.
+A shell-expanded glob and a kapi-expanded glob therefore give the same layout,
+and files with the same name in sibling directories cannot collide. `kconv`
+reports and skips two inputs that resolve to one output. It also reports and
+skips an output that would land on its own input. It never overwrites either
+one silently.
+
+With no `FILE`, or when `FILE` is `-`, the utility reads standard input. A
+read from a terminal stdin is raced against the command context. The CLI traps
+an interrupt as cancellation, so the signal does not kill the process. The read
+then returns cleanly instead of hanging.
