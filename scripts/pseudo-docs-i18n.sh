@@ -78,6 +78,15 @@ if [ -z "${KAPI_DATA_DIR:-}" ]; then
     KAPI_PLUGINS_DIR_ONLY=1 KAPI_PLUGINS_DIR="" KAPI_PARSE_CACHE_DIR=
 fi
 
+# The recipe the runs bind, for its reader configuration. CI generates the
+# locale with a pinned release, which may predate the recipe's current
+# `context:` block and refuse the whole file over it. Pseudo-translation reads
+# no context, so the runs bind a copy without that block. The copy sits beside
+# kapi.yaml because the recipe's paths resolve from its own directory.
+recipe="$repo_root/.kapi-pseudo-recipe.$$.yaml"
+awk '/^context:/ { skip = 1; next } /^[^ #]/ { skip = 0 } !skip' "$repo_root/kapi.yaml" > "$recipe"
+trap 'rm -f "$recipe"; if [ -n "${kapi_scratch:-}" ]; then rm -rf "$kapi_scratch"; fi' EXIT
+
 # ── content ─────────────────────────────────────────────────────────────────
 out="i18n/qps/docusaurus-plugin-content-docs/current"
 rm -rf "$out"
@@ -104,7 +113,7 @@ while IFS= read -r f; do
   # read by the MARKDOWN reader takes a multi-line <Component …/> for a
   # paragraph of prose and translates the tag and attribute names, and 33 pages
   # stopped compiling that way. The recipe's own note says the same thing.
-  "$kapi" pseudo-translate "$f" --target-lang qps -p "$repo_root/kapi.yaml" \
+  "$kapi" pseudo-translate "$f" --target-lang qps -p "$recipe" \
     -f mdx -o "$out/$rel" -q >/dev/null
   n=$((n + 1))
 done < <(find docs -name "*.md" -o -name "*.mdx" | sort)
@@ -125,11 +134,17 @@ if [ -f plugins/neokapi-i18n.mjs ]; then
     --src "src/**/*.{tsx,jsx,ts}" --out i18n-kbf 2>/dev/null | tail -1
 
   # Each .kbf.json is content like any other, so the same tool that pseudos the
-  # docs pages pseudos these — markers and all coming from the recipe.
+  # docs pages pseudos these, markers and all coming from the recipe. The
+  # output goes outside the tree and is moved over the source afterwards: an
+  # edit in place makes kapi load the project around the file to record it,
+  # and that finds kapi.yaml itself rather than the copy above.
+  kbf_out=$(mktemp)
   while IFS= read -r f; do
-    "$kapi" pseudo-translate "$f" --target-lang qps -p "$repo_root/kapi.yaml" \
-      -o "$f" -q >/dev/null
+    "$kapi" pseudo-translate "$f" --target-lang qps -p "$recipe" \
+      -o "$kbf_out" -q >/dev/null
+    mv "$kbf_out" "$f"
   done < <(find i18n-kbf -name '*.kbf.json')
+  rm -f "$kbf_out"
 
   # Flatten to the dictionary the loader reads at build time.
   vpx neokapi-i18n compile i18n-kbf --locale qps --out i18n-runtime 2>/dev/null | tail -1
@@ -140,7 +155,7 @@ fi
 
 # ── theme ───────────────────────────────────────────────────────────────────
 work=$(mktemp -d)
-trap 'rm -rf "$work" ${kapi_scratch:+"$kapi_scratch"}' EXIT
+trap 'rm -rf "$work" "$recipe" ${kapi_scratch:+"$kapi_scratch"}' EXIT
 
 echo "==> write-translations --locale qps"
 vpx docusaurus write-translations --locale qps >/dev/null
@@ -152,7 +167,7 @@ find i18n/qps -maxdepth 2 -name "*.json" | sort | while read -r f; do
   # the theme JSON keeps the ▒ markers the recipe turns off, so a page shows
   # bracketed chrome around unbracketed content.
   $kapi pseudo-translate $f --target-lang qps -f json \
-    -p $repo_root/kapi.yaml -o $work/post.json -q
+    -p "$recipe" -o $work/post.json -q
 
   python3 - "$work/pre.json" "$work/post.json" "$f" <<'PY'
 import json, sys

@@ -377,3 +377,6 @@ packaging/.stage/
 
 # The okapi-bridge parity report the format-ops parity-publish ritual downloads.
 .parity/
+
+# The recipe copy scripts/pseudo-docs-i18n.sh binds while it runs.
+/.kapi-pseudo-recipe.*.yaml
