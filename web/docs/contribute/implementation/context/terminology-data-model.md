@@ -374,13 +374,12 @@ can leave a status unset when it imports existing state.
 | What status does a new term carry? | `IsGovernedStatus` | The term starts as `preferred` or `forbidden`. |
 | Does a new concept include a governed choice? | `GovernedCreate` | At least one term starts with either status. |
 | Does an existing term change status? | `IsGovernedTransition` | The statuses differ and the term moves to `preferred` or `forbidden`, or leaves `forbidden`. |
-| What changes across a replacement? | `GovernedUpdate` | A governed addition or transition occurs, or a forbidden term disappears. |
+| What changes across a replacement? | `GovernedUpdate` | At least one addition, transition or removal needs review under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server). |
 
 `GovernedUpdate` matches terms by `termtypes.TermIdentity`, the locale and
 lowercased text. Renaming a forbidden term to a different spelling
-removes the old identity and therefore requires review. Removing a
-preferred term alone does not. Forms belong to the same term and have no
-separate status.
+removes the old identity and therefore requires review. Forms belong to
+the same term and have no separate status.
 
 A caller classifying a replacement needs the previous terms as well as
 the proposed terms. If a reviewer bans a term while a proposal is pending,
