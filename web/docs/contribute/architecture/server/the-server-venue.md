@@ -135,12 +135,10 @@ under. A checkout that connects takes the server's key, so the checkout and the
 server continue one log ([the project model](../context/project-model.md#project-identity)).
 
 A project can start without a workspace. Creating such a project needs no
-sign-in. The server returns a **claim token** that authorizes sync for that one
-project. A signed-in person later uses the token to move the project into a
-workspace. The checkout adopts the project's identity at creation. It waits
-until the project belongs to a workspace to pull the context log. Until then,
-the project cannot use the workspace's shared terms, and a push contains no
-terms.
+sign-in. The server returns a **claim token** that authorizes content sync for
+that one project. A signed-in person can use the token to move the project
+into a workspace. Until then, a push contains no terms. The context object routes
+require a workspace, so direct context sync also waits until the claim.
 
 The server controls read access to a project. The contract fixes two rules. A
 published bundle is public and contains no personal names
