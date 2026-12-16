@@ -153,22 +153,33 @@ func commentLimitLines(p *VoiceProfile) []string {
 	}
 }
 
-// RenderVoiceGuideCompact renders a condensed single-paragraph form of the
-// profile's actionable rules, intended for inlining into a translation system
-// prompt where the full guide would be too verbose. Every constraint the full
-// guide renders is represented — tone (personality, formality, emotion, humor,
-// guidelines), style (active voice, sentence length, point of view,
-// contractions, prohibited and required patterns), and vocabulary bans (forbidden and
-// competitor terms, with or without a replacement) — so no populated profile
-// field is silently dead context at generation time. Only the illustrative
-// material (preferred terms, examples) is left to the full guide; preferred
-// term renderings travel as term rules instead. Output is deterministic.
 // maxCompactExamples is how many before/after pairs the compact form carries.
 // Three is what vendor guidance suggests is enough to steer, and this form
 // exists to be short.
 const maxCompactExamples = 3
 
-func RenderVoiceGuideCompact(p *VoiceProfile) string {
+// RenderVoiceGuideCompact renders a condensed single-paragraph form of the
+// profile's actionable rules, intended for inlining into a translation system
+// prompt where the full guide would be too verbose. Every constraint the full
+// guide renders is represented: tone (personality, formality, emotion, humor,
+// guidelines), style (active voice, sentence length, point of view,
+// contractions, prohibited and required patterns), and vocabulary bans
+// (forbidden and competitor terms, with or without a replacement), so no
+// populated profile field is silently dead context at generation time. Only
+// the illustrative material (preferred terms, examples) is left to the full
+// guide; preferred term renderings travel as term rules instead. Output is
+// deterministic.
+//
+// This is the prompt's wording. Stored translations are keyed by VoiceKey,
+// which renders the same fields in a frozen form, so a rewording here serves
+// every stored translation again. To reword, give this function a body of its
+// own and leave voiceGuideCompactV1 as it is.
+func RenderVoiceGuideCompact(p *VoiceProfile) string { return voiceGuideCompactV1(p) }
+
+// voiceGuideCompactV1 is the compact guide as VoiceKey renders it. Its output
+// for any profile is part of every stored translation's context fingerprint,
+// so it never changes: testdata/voice_key.golden holds it.
+func voiceGuideCompactV1(p *VoiceProfile) string {
 	if p == nil {
 		return ""
 	}

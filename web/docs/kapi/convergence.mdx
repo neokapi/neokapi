@@ -404,7 +404,13 @@ plan: 4 block(s) missing · 0 recycled · 4 stored · 0 AI · ≈0 tokens · 4 A
 `kapi up --redraft=redraft` translates them again and `--redraft=keep` keeps
 them. Without the flag, kapi asks at a terminal and keeps them in CI or under
 `--yes`. A kept translation is recorded as current, so the question comes once
-for each contract version.
+for each contract version. A rewording of the voice profile's section of the
+prompt leaves stored AI translations in use too; a change to the profile
+itself drafts the blocks it governs again.
+
+When the run happens on a server, `--redraft` decides for the whole project and
+needs permission to manage it. Without the flag, the project's setting for a
+prompt change applies.
 
 `kapi up --json` and `kapi up --quiet` print no plan line and ask nothing, so
 they keep these translations unless `--redraft` says otherwise. The result

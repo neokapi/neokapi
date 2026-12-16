@@ -52,6 +52,19 @@ type ConvergenceRun struct {
 	BlockedOnSource int        `json:"blocked_on_source,omitempty"`
 	CreatedAt       time.Time  `json:"created_at,omitzero"`
 	FinishedAt      *time.Time `json:"finished_at,omitempty"`
+	// OlderPrompt is what the start did with the project's AI translations
+	// made with an older prompt. The server sets it only when the start named
+	// a decision (StartConvergenceRunRequest.Redraft); a server too old to
+	// act on one leaves it nil.
+	OlderPrompt *ConvergenceRunOlderPrompt `json:"older_prompt,omitempty"`
+}
+
+// ConvergenceRunOlderPrompt is a run start's decision on the project's AI
+// translations made with an older prompt: Decision is keep or redraft, and
+// Count is how many it covered.
+type ConvergenceRunOlderPrompt struct {
+	Decision string `json:"decision"`
+	Count    int    `json:"count"`
 }
 
 // ConvergenceLocaleStanding is one locale's standing within a run: the final
@@ -72,6 +85,12 @@ type StartConvergenceRunRequest struct {
 	Scope string `json:"scope,omitempty"`
 	// Confirmed records explicit estimate confirmation (analytics/audit).
 	Confirmed bool `json:"confirmed,omitempty"`
+	// Redraft is `kapi up --redraft`: keep or redraft. The server keeps, or
+	// translates again, the project's AI translations made with an older
+	// prompt before the run starts. It is the project's decision and needs
+	// the manage-project permission. Empty leaves them to the project's
+	// redraft_on_contract_change.
+	Redraft string `json:"redraft,omitempty"`
 }
 
 // ConvergenceEstimate is the provider-free pre-flight the server computes before

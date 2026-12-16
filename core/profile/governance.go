@@ -11,7 +11,7 @@ import (
 
 // GovernanceContext resolves the provenance fields that record what governed a
 // translation producer when it wrote a target: the profile's id, the revision
-// pinned at production time, and a fingerprint of the rendered guidance plus the
+// pinned at production time, and a fingerprint of the voice (VoiceKey) plus the
 // terminology in force. Every producer (AI, MT, recycled memory) stamps these
 // onto model.Origin through this one function, so a target's governance stamp
 // does not depend on which engine wrote it: two producers under one context
@@ -30,7 +30,7 @@ func GovernanceContext(p *VoiceProfile, rules []TermRule, limit constraint.Limit
 			profileVersion = strconv.Itoa(p.Version)
 		}
 	}
-	contextFP = tool.ContextFingerprint(RenderVoiceGuideCompact(p), TermRuleMap(rules), DoNotTranslateTerms(rules), limit.Fingerprint())
+	contextFP = tool.ContextFingerprint(VoiceKey(p), TermRuleMap(rules), DoNotTranslateTerms(rules), limit.Fingerprint())
 	return
 }
 

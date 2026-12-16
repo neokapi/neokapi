@@ -719,7 +719,7 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		termMap:      coreprofile.TermRuleMap(cfg.TermRules),
 		dnt:          sanitizeDNT(cfg.DNT),
 		keepSpans:    coreprofile.Governance{Profile: cfg.Profile, KeepSpansFrom: cfg.KeepSpansFrom}.KeepSpans(string(cfg.TargetLocale)),
-		voiceGuide:   coreprofile.RenderVoiceGuideCompact(cfg.Profile),
+		voiceGuide:   renderVoiceGuide(cfg.Profile),
 		instruction:  cfg.Instruction,
 		feedback:     cfg.ReviewFeedback.Units,
 		grant:        cfg.ReviewFeedback,
@@ -802,10 +802,13 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	at := func(contract int) func(prompt.Translate) string {
 		return func(p prompt.Translate) string { return p.FingerprintAt(contract) }
 	}
-	t.configFP = aiConfigFingerprint(cfg, t.voiceGuide, at(t.contract))
-	t.renderedFP = aiConfigFingerprint(cfg, t.voiceGuide, prompt.Translate.RenderedFingerprint)
+	// The keys read the voice through VoiceKey, not the prompt's wording of it
+	// (t.voiceGuide), so a rewording of the voice section keeps every key.
+	voiceKey := coreprofile.VoiceKey(cfg.Profile)
+	t.configFP = aiConfigFingerprint(cfg, voiceKey, at(t.contract))
+	t.renderedFP = aiConfigFingerprint(cfg, voiceKey, prompt.Translate.RenderedFingerprint)
 	for c := 1; c < t.contract; c++ {
-		t.olderFP = append(t.olderFP, aiConfigFingerprint(cfg, t.voiceGuide, at(c)))
+		t.olderFP = append(t.olderFP, aiConfigFingerprint(cfg, voiceKey, at(c)))
 	}
 	if len(cfg.KeepSpansFrom) > 0 {
 		// Another voice's keep_span rules shape the draft as well, so a cached
@@ -824,22 +827,27 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	return t
 }
 
+// renderVoiceGuide is the voice section of the translate prompt. A test
+// rewords it to show that the reuse key does not read it.
+var renderVoiceGuide = coreprofile.RenderVoiceGuideCompact
+
 // aiConfigFingerprint hashes the AI translate settings that change a block's
 // output, so the session overlay cache reuses a cached target only when they are
 // unchanged. The API key, batch sizing, and progress callback do not shape the
 // result and are excluded.
 //
 // Everything prompt-shaped (the prompt contract, the instruction, the voice
-// profile guidance, the term rules, the locales) enters through promptFP, which
+// profile as coreprofile.VoiceKey renders it, the term rules, the locales)
+// enters through promptFP, which
 // is the prompt builder's Fingerprint (the contract key) or its
 // RenderedFingerprint (the key a stored target made under prompt contract 1
 // carries).
-func aiConfigFingerprint(cfg AITranslateConfig, voiceGuide string, promptFP func(prompt.Translate) string) string {
+func aiConfigFingerprint(cfg AITranslateConfig, voiceKey string, promptFP func(prompt.Translate) string) string {
 	p := prompt.Translate{
 		SourceLocale:   cfg.SourceLocale,
 		TargetLocale:   cfg.TargetLocale,
 		Instruction:    cfg.Instruction,
-		VoiceGuide:     voiceGuide,
+		VoiceGuide:     voiceKey,
 		PreferredTerms: coreprofile.TermRuleMap(cfg.TermRules),
 		DoNotTranslate: coreprofile.DoNotTranslateTerms(cfg.TermRules),
 	}

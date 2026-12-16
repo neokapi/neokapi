@@ -130,6 +130,8 @@ const TranslateContract = 1
 // the voice guidance, the term renderings and the terms kept verbatim. The
 // rendered wording is not in it, so a wording fix serves every stored
 // translation again, and a change to what is asked raises TranslateContract.
+// The AI translate tool keys with VoiceGuide set to profile.VoiceKey, the
+// frozen form of the voice, so the voice section's wording stays out as well.
 //
 // The source text is excluded, it varies per block and is fingerprinted by the
 // block's own content key.

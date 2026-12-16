@@ -47,6 +47,10 @@ type convergenceRunView struct {
 	BlockedOnSource int    `json:"blocked_on_source,omitempty"`
 	CreatedAt       string `json:"created_at,omitempty"`
 	FinishedAt      string `json:"finished_at,omitempty"`
+	// OlderPrompt is what the start did with the project's AI translations
+	// made with an older prompt, set only on the answer to a start that named
+	// a decision (Redraft).
+	OlderPrompt *RunOlderPrompt `json:"older_prompt,omitempty"`
 }
 
 func toConvergenceRunView(r *bstore.ConvergenceRun) convergenceRunView {
@@ -117,6 +121,11 @@ type startConvergenceRunRequest struct {
 	// for analytics/audit. The client owns the gate; the server never starts a run
 	// for Scope "none" but does not otherwise refuse an unconfirmed run.
 	Confirmed bool `json:"confirmed,omitempty"`
+	// Redraft is `kapi up --redraft`: keep or redraft the project's AI
+	// translations made with an older prompt before the run starts
+	// (applyRunRedraft). Empty leaves them to the project's
+	// redraft_on_contract_change.
+	Redraft string `json:"redraft,omitempty"`
 }
 
 // HandleStartConvergenceRun starts (or joins) a project convergence run.
@@ -142,6 +151,10 @@ func (s *Server) HandleStartConvergenceRun(c *echo.Context) error {
 	if trigger == "" {
 		trigger = "manual"
 	}
+	older, err := s.applyRunRedraft(c, c.Param("id"), req.Stream, req.Redraft)
+	if err != nil {
+		return runRedraftErr(c, err)
+	}
 	run, created, err := s.convergence.StartRun(c.Request().Context(), c.Param("id"), req.Stream, trigger, req.Locales)
 	if err != nil {
 		return serverErr(c, err)
@@ -150,7 +163,9 @@ func (s *Server) HandleStartConvergenceRun(c *echo.Context) error {
 	if created {
 		status = http.StatusCreated
 	}
-	return c.JSON(status, toConvergenceRunView(run))
+	view := toConvergenceRunView(run)
+	view.OlderPrompt = older
+	return c.JSON(status, view)
 }
 
 // HandleListConvergenceRuns returns a project's runs, newest first.

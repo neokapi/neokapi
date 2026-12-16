@@ -249,7 +249,7 @@ func diffGoverning(then, now *GoverningInputs) []ContextChange {
 	switch tv, nv := voiceLabel(then.Voice), voiceLabel(now.Voice); {
 	case tv != nv:
 		out = append(out, ContextChange{Aspect: "voice", From: tv, To: nv})
-	case profile.RenderVoiceGuideCompact(then.Voice) != profile.RenderVoiceGuideCompact(now.Voice):
+	case profile.VoiceKey(then.Voice) != profile.VoiceKey(now.Voice):
 		out = append(out, ContextChange{Aspect: "voice", Subject: "guidance", From: tv, To: nv})
 	}
 
