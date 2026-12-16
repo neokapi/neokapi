@@ -46,7 +46,7 @@ func TestSyncProjectContext_RefusesAProjectWithNoPlace(t *testing.T) {
 	tab, _ := openSharingProject(t, app, "Syncing")
 
 	_, err := app.SyncProjectContext(tab)
-	require.EqualError(t, err, "there is nowhere to sync with: the context stays on this machine. Connect the project to a Bowrain server to share it: `kapi share --via bowrain <server-url>`")
+	require.EqualError(t, err, "there is nowhere to sync with: the context stays on this machine. Connect the project to a Bowrain server to share it: `kapi share --via server <server-url>`")
 }
 
 // TestShareView_NoPlaceStandsOnThisMac: a recipe that names no place, and a
@@ -129,7 +129,7 @@ func TestShareView_KapiMartCountsTheMapsRules(t *testing.T) {
 	assert.Equal(t, summary.Rules, *view.Rules)
 }
 
-// TestShareView_ConnectedToVenue: a recipe with a `bowrain:` block stands on
+// TestShareView_ConnectedToVenue: a recipe with a `server:` block stands on
 // the second rung and names the server it connects to.
 func TestShareView_ConnectedToVenue(t *testing.T) {
 	app := newWorkspaceApp(t)

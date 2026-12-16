@@ -1085,7 +1085,7 @@ context:
 
 | Field | Description |
 | --- | --- |
-| `backend` | `local` keeps the context in the workspace on each machine. A server the recipe connects to can keep it instead; the server's documentation gives its value |
+| `backend` | `local` keeps the context in the workspace on each machine. `server` keeps it in the project that the recipe's `server:` block connects to |
 
 `backend` is the only field. Any other key under `context:`, or a `backend`
 value kapi does not have, fails to load the recipe with a message that names

@@ -16,9 +16,9 @@ import (
 )
 
 // venueRecipe returns the Extras override standing in for a recipe whose
-// top-level `bowrain:` block survived because the bowrain plugin is absent.
+// top-level `server:` block survived because the bowrain plugin is absent.
 func venueRecipe() map[string]any {
-	return map[string]any{"bowrain": map[string]any{"url": "https://example.test/acme/demo"}}
+	return map[string]any{"server": map[string]any{"url": "https://example.test/acme/demo"}}
 }
 
 // newMissingPluginCmd returns a synthetic command and cuts the test off from
@@ -60,7 +60,7 @@ func TestResolveMissingPluginCommand_NonInteractiveExplainsAndExitsUsage(t *test
 		"a missing plugin is a usage problem, distinct from an operational error")
 	assert.Contains(t, err.Error(), "kapi plugin install bowrain")
 	assert.Contains(t, err.Error(), "brew install neokapi/tap/bowrain-cli")
-	assert.Contains(t, err.Error(), "`bowrain:`", "the message must name the recipe key that implies the plugin")
+	assert.Contains(t, err.Error(), "`server:`", "the message must name the recipe key that implies the plugin")
 	assert.Empty(t, out.String(), "non-interactive guidance travels as the error, not as side-channel output")
 }
 
@@ -235,10 +235,10 @@ func TestResolveMissingPluginCommand_RecipeWithoutVenueBlockIsNotHandled(t *test
 
 	handled, err := app.ResolveMissingPluginCommand(newMissingPluginCmd(t), "push", nil, host.MissingPluginOptions{
 		IsTTYFn:      func() bool { return true },
-		RecipeExtras: map[string]any{}, // a recipe, but no bowrain: block
+		RecipeExtras: map[string]any{}, // a recipe, but no server: block
 	})
 
-	assert.False(t, handled, "without a bowrain: block there is nothing to push to — cobra's error stands")
+	assert.False(t, handled, "without a server: block there is nothing to push to, so cobra's error stands")
 	assert.NoError(t, err)
 }
 
@@ -248,7 +248,7 @@ func TestResolveMissingPluginCommand_RecipeWithoutVenueBlockIsNotHandled(t *test
 func TestResolveMissingPluginCommand_DetectsVenueBlockFromRecipeOnDisk(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "kapi.yaml"), []byte(
-		"version: v1\ndefaults:\n  source_language: en-US\n  target_languages: [fr-FR]\nbowrain:\n  url: https://example.test/acme/demo\n"), 0o644))
+		"version: v1\ndefaults:\n  source_language: en-US\n  target_languages: [fr-FR]\nserver:\n  url: https://example.test/acme/demo\n"), 0o644))
 
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
@@ -261,7 +261,7 @@ func TestResolveMissingPluginCommand_DetectsVenueBlockFromRecipeOnDisk(t *testin
 		IsTTYFn: func() bool { return false },
 	})
 
-	require.True(t, handled, "the bowrain: block must be detected from the recipe on disk")
+	require.True(t, handled, "the server: block must be detected from the recipe on disk")
 	require.Error(t, err)
 	assert.Equal(t, host.ExitUsage, host.ExitCode(nil, err))
 }
@@ -287,7 +287,7 @@ func TestPluginHintForVerb(t *testing.T) {
 	h, ok := host.PluginHintForVerb("push")
 	require.True(t, ok)
 	assert.Equal(t, "bowrain", h.Plugin)
-	assert.Equal(t, "bowrain", h.RecipeKey)
+	assert.Equal(t, "server", h.RecipeKey)
 
 	_, ok = host.PluginHintForVerb("extract")
 	assert.False(t, ok, "built-in verbs must never resolve to a plugin hint")

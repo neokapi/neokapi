@@ -440,14 +440,14 @@ func TestSchemaExt_VenueReachesTheRegistry(t *testing.T) {
 
 	key, found := project.VenueKey()
 	require.True(t, found, "warnings: %s", cw.joined())
-	assert.Equal(t, "bowrain", key)
-	assert.True(t, project.IsVenueKey("bowrain"))
-	assert.False(t, project.IsVenueKey("server"))
+	assert.Equal(t, "server", key)
+	assert.True(t, project.IsVenueKey("server"))
+	assert.False(t, project.IsVenueKey("bowrain"))
 
 	p := &project.KapiProject{}
 	require.NoError(t, yaml.Unmarshal([]byte(`
 version: v1
-bowrain:
+server:
   url: https://app.example/acme/demo
   converge: manual
 `), p))
@@ -455,15 +455,41 @@ bowrain:
 
 	binding, connected := p.Venue()
 	require.True(t, connected)
-	assert.Equal(t, "bowrain", binding.Key)
+	assert.Equal(t, "server", binding.Key)
 	assert.Equal(t, "https://app.example/acme/demo", binding.URL)
 	assert.Equal(t, "manual", binding.Converge)
+}
+
+// A plugin released before the server: key replaced bowrain: still declares
+// the retired key. kapi registers nothing for it and names the update, so a
+// recipe's server: block is never read as a local project's unknown key
+// without a word.
+func TestRegisterSchemaExtensions_PluginDeclaringARetiredVenueKey(t *testing.T) {
+	schemaExtMu.Lock()
+	defer schemaExtMu.Unlock()
+
+	projecttest.ResetExtensions()
+	defer projecttest.ResetExtensions()
+
+	host, cw := makeVenuePluginNamed(t, "bowrain")
+	pluginhost.RegisterSchemaExtensions(host, cw.add)
+
+	_, found := project.VenueKey()
+	assert.False(t, found, "a retired key is not registered as the venue")
+	assert.Contains(t, cw.joined(), `declares the recipe key bowrain:, which kapi no longer reads (use server`)
+	assert.Contains(t, cw.joined(), "kapi plugin update venue")
 }
 
 // makeVenuePlugin lays out a plugin whose manifest marks its recipe key as the
 // convergence venue, with no JSON Schema — the venue flag is manifest metadata,
 // independent of how the block is validated.
 func makeVenuePlugin(t *testing.T) (*pluginhost.Host, *capturedWarn) {
+	t.Helper()
+	return makeVenuePluginNamed(t, "server")
+}
+
+// makeVenuePluginNamed is makeVenuePlugin with the venue key named key.
+func makeVenuePluginNamed(t *testing.T, key string) (*pluginhost.Host, *capturedWarn) {
 	t.Helper()
 	tmp := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(tmp, "venue"), 0o755))
@@ -475,7 +501,7 @@ func makeVenuePlugin(t *testing.T) (*pluginhost.Host, *capturedWarn) {
   "capabilities": {
     "schema_extensions": [
       {
-        "name": "bowrain",
+        "name": "` + key + `",
         "scope": "project",
         "group": "bowrain",
         "venue": true

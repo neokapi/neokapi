@@ -16,22 +16,22 @@ import (
 // keyringService is the OS keychain service identifier shared with the
 // kapi CLI's `cli/credentials` store. Using a single service value means
 // users see a single keychain prompt per machine for both kapi (LLM
-// provider keys) and bowrain (server tokens).
+// provider keys) and the server's tokens.
 const keyringService = "kapi"
 
 // keyringAccessKey returns the keychain key for the access token of a
-// given bowrain server URL. Keys are namespaced with a `bowrain-auth:`
+// given server URL. Keys are namespaced with a `kapi-server-auth:`
 // prefix so they don't collide with kapi's UUID-keyed provider entries.
 func keyringAccessKey(serverURL string) string {
-	return "bowrain-auth:" + serverURL
+	return "kapi-server-auth:" + serverURL
 }
 
 // keyringRefreshKey returns the keychain key for the refresh token.
 func keyringRefreshKey(serverURL string) string {
-	return "bowrain-refresh:" + serverURL
+	return "kapi-server-refresh:" + serverURL
 }
 
-// StoredAuth is the bowrain auth payload, server URL, tokens, expiry,
+// StoredAuth is the server sign-in payload: server URL, tokens, expiry,
 // and user info. Tokens are kept in the OS keychain; everything else is
 // persisted as JSON metadata at the path returned by AuthFilePath().
 type StoredAuth struct {
@@ -49,15 +49,32 @@ type StoredUser struct {
 	Name  string `json:"name"`
 }
 
+// ConfigApp names the per-machine configuration of the server client: the
+// directory under the user config dir that holds auth.json and
+// kapi-server.yaml. The kapi config reader derives the override from it, so
+// KAPI_SERVER_CONFIG_DIR moves both files.
+const ConfigApp = "kapi-server"
+
+// The environment that signs kapi in without a stored login, for CI.
+const (
+	// ConfigDirEnvVar overrides the directory ConfigApp names.
+	ConfigDirEnvVar = "KAPI_SERVER_CONFIG_DIR"
+	// TokenEnvVar carries an API token. It is read before any stored login.
+	TokenEnvVar = "KAPI_SERVER_TOKEN"
+	// ServerURLEnvVar names the server: the one TokenEnvVar signs in to, and
+	// the per-machine default a command that contacts a server falls back to.
+	ServerURLEnvVar = "KAPI_SERVER_URL"
+)
+
 // AuthFilePath returns the path to the auth metadata file. The file
 // holds non-secret fields only; access and refresh tokens live in the OS
 // keychain.
 func AuthFilePath() string {
-	if dir := os.Getenv("BOWRAIN_CONFIG_DIR"); dir != "" {
+	if dir := os.Getenv(ConfigDirEnvVar); dir != "" {
 		return filepath.Join(dir, "auth.json")
 	}
 	configDir := dataroot.UserConfigDir()
-	return filepath.Join(configDir, "bowrain", "auth.json")
+	return filepath.Join(configDir, ConfigApp, "auth.json")
 }
 
 // SaveAuth persists auth credentials. Tokens go to the OS keychain;
@@ -92,14 +109,14 @@ func SaveAuth(a StoredAuth) error {
 
 // LoadAuth returns auth credentials. Resolution order:
 //
-//  1. BOWRAIN_AUTH_TOKEN env var (CI/CD bypass, pairs with BOWRAIN_SERVER_URL).
+//  1. KAPI_SERVER_TOKEN env var (CI/CD bypass, pairs with KAPI_SERVER_URL).
 //  2. Metadata file + tokens from the OS keychain.
 func LoadAuth() (*StoredAuth, error) {
-	if token := os.Getenv("BOWRAIN_AUTH_TOKEN"); token != "" {
+	if token := os.Getenv(TokenEnvVar); token != "" {
 		return &StoredAuth{
 			// Empty when unset: project commands then trust the recipe's
 			// server. Normalized so the landing host resolves to the app host.
-			ServerURL:   NormalizeServerURL(os.Getenv("BOWRAIN_SERVER_URL")),
+			ServerURL:   NormalizeServerURL(os.Getenv(ServerURLEnvVar)),
 			AccessToken: token,
 		}, nil
 	}
@@ -148,12 +165,12 @@ func DeleteAuth(serverURL string) error {
 
 // StoredSignIn reports the server the stored sign-in names and who it signs
 // in, without reading the OS keychain, so a page can show whether a server is
-// signed in to without a keychain prompt. With BOWRAIN_AUTH_TOKEN set, the
-// server is BOWRAIN_SERVER_URL and the user is empty. ok is false when
+// signed in to without a keychain prompt. With KAPI_SERVER_TOKEN set, the
+// server is KAPI_SERVER_URL and the user is empty. ok is false when
 // nothing is stored.
 func StoredSignIn() (serverURL string, user StoredUser, ok bool) {
-	if os.Getenv("BOWRAIN_AUTH_TOKEN") != "" {
-		return NormalizeServerURL(os.Getenv("BOWRAIN_SERVER_URL")), StoredUser{}, true
+	if os.Getenv(TokenEnvVar) != "" {
+		return NormalizeServerURL(os.Getenv(ServerURLEnvVar)), StoredUser{}, true
 	}
 	data, err := os.ReadFile(AuthFilePath())
 	if err != nil {

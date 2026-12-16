@@ -138,7 +138,7 @@ func contextLog(t *testing.T, proj *bproject.Project) []host.ContextOperation {
 // the checkout alone, and says on the project's record where the terminology
 // came from.
 func TestConceptPull_WritesTheStoreAndRecordsTheArrival(t *testing.T) {
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "tok")
+	t.Setenv("KAPI_SERVER_TOKEN", "tok")
 	returnLegApp(t)
 
 	srv := returnLegServer(t)
@@ -170,7 +170,7 @@ func TestConceptPull_WritesTheStoreAndRecordsTheArrival(t *testing.T) {
 // and a night with no new terminology must leave the record where it stood. A
 // log growing a line a night would bury the entries a person wants to read.
 func TestConceptPull_SecondPullRecordsNothing(t *testing.T) {
-	t.Setenv("BOWRAIN_AUTH_TOKEN", "tok")
+	t.Setenv("KAPI_SERVER_TOKEN", "tok")
 	returnLegApp(t)
 
 	srv := returnLegServer(t)

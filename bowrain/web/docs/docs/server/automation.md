@@ -202,7 +202,7 @@ it, the command prints the cause and the push goes ahead.
 
 ### Catching up on every push {#catching-up-on-every-push}
 
-The project's `bowrain.converge` policy controls catching the project up on
+The project's `server.converge` policy controls catching the project up on
 push. Automation rules have no part in it. With the default `on-push`, the
 server runs a full pass
 after every push: reuse, drafting, checks, terms, gates and review holds. Each
@@ -210,7 +210,7 @@ pass is recorded as a run anyone can watch:
 
 ```yaml
 # kapi.yaml
-bowrain:
+server:
   url: https://bowrain.example.com/my-team/abc123
   converge: on-push        # on-push (default) | manual
 ```

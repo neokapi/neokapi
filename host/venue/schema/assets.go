@@ -1,7 +1,7 @@
 package schema
 
 // AssetsSpec controls project-wide media asset sync behavior (per Bowrain
-// AD-007). Currently only meaningful for bowrain-connected projects, but
+// AD-007). Currently only meaningful for server-connected projects, but
 // declared at the project level so the policy is recipe-owned, not
 // server-owned.
 type AssetsSpec struct {

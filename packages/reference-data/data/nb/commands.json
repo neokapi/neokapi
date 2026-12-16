@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T21:44:46Z",
+  "generatedAt": "2026-12-16T11:30:21Z",
   "commands": [
     {
       "id": "add",
@@ -9042,7 +9042,7 @@
       ],
       "examples": [
         "kapi share",
-        "kapi share --via bowrain https://app.bowrain.cloud",
+        "kapi share --via server https://app.bowrain.cloud",
         "kapi share --status"
       ],
       "offlineCapable": true,

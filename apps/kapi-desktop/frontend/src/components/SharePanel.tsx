@@ -1,6 +1,6 @@
 // Share: how far one project's rules reach, as two rungs in one list. On this
 // Mac, the workspace every clone and worktree here reads. Managed on Bowrain,
-// the server a recipe's `bowrain:` block connects to, which keeps the context
+// the server a recipe's `server:` block connects to, which keeps the context
 // every machine that syncs the project reads.
 //
 // The backend's ShareView names the rung the way `kapi share --status` does,
@@ -46,21 +46,21 @@ import type {
 export const BOWRAIN_ABOUT_URL = "https://bowrain.cloud/docs/getting-started/kapi-vs-bowrain";
 
 /** The command that connects a project to a Bowrain server. */
-export const BOWRAIN_SHARE_COMMAND = "kapi share --via bowrain <server-url>";
+export const BOWRAIN_SHARE_COMMAND = "kapi share --via server <server-url>";
 
 /** The rungs of the ladder, nearest first. */
-export const RUNGS: ShareRungID[] = ["machine", "bowrain"];
+export const RUNGS: ShareRungID[] = ["machine", "server"];
 
 /** True when Bowrain keeps the project's context, so a sync has a place to reach. */
 export function syncsThroughVenue(sharing: ProjectSharing): boolean {
-  return sharing.kind === "bowrain";
+  return sharing.kind === "server";
 }
 
 /** The rungs a project has reached. This Mac always is; Bowrain's once the recipe connects to a server. */
 export function reachedRungs(view: ShareView): Record<ShareRungID, boolean> {
   return {
     machine: true,
-    bowrain: view.rung === "bowrain",
+    server: view.rung === "server",
   };
 }
 
@@ -165,17 +165,17 @@ export function SharePanel({
             {rung === "machine" && view.rung === "machine" && (
               <MachineDetail view={view} contextOnly={contextOnly} />
             )}
-            {rung === "bowrain" && (
+            {rung === "server" && (
               <VenueDetail
                 view={view}
                 contextOnly={contextOnly}
                 onPreview={contextOnly ? undefined : () => setPreviewing(true)}
               />
             )}
-            {rung === "bowrain" && view.rung === "bowrain" && view.error && (
+            {rung === "server" && view.rung === "server" && view.error && (
               <ViewError error={view.error} />
             )}
-            {rung === "bowrain" && syncsThroughVenue(view.sharing) && (
+            {rung === "server" && syncsThroughVenue(view.sharing) && (
               <SyncDetail
                 sharing={view.sharing}
                 onSync={() => sync.mutate()}
@@ -253,7 +253,7 @@ function RungName({ rung }: { rung: ShareRungID }) {
   switch (rung) {
     case "machine":
       return <>On this Mac</>;
-    case "bowrain":
+    case "server":
       return <>Managed on Bowrain</>;
   }
 }
@@ -267,7 +267,7 @@ function RungReach({ rung, view }: { rung: ShareRungID; view: ShareView }) {
   switch (rung) {
     case "machine":
       return <>Your rules, your assistants</>;
-    case "bowrain":
+    case "server":
       return syncsThroughVenue(view.sharing) ? (
         <SyncStanding view={view} />
       ) : (
@@ -307,7 +307,7 @@ function RungIcon({ rung, reached }: { rung: ShareRungID; reached: boolean }) {
   switch (rung) {
     case "machine":
       return <Laptop {...props} />;
-    case "bowrain":
+    case "server":
       return <Server {...props} />;
   }
 }
@@ -550,7 +550,7 @@ function VenueDetail({
       Preview
     </Button>
   );
-  if (view.rung !== "bowrain") {
+  if (view.rung !== "server") {
     return (
       <Actions>
         {preview}
@@ -612,7 +612,7 @@ function VenueDetail({
 
 /**
  * The project's Bowrain URL when it is safe to open: http or https, on the
- * host the recipe names. The URL comes from the recipe's `bowrain:` block,
+ * host the recipe names. The URL comes from the recipe's `server:` block,
  * which anyone who can commit to the project writes, so any other scheme,
  * such as `javascript:`, is refused rather than handed to the webview.
  */

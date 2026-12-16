@@ -56,8 +56,8 @@ it.
   machine does.
 - **Managed on Bowrain.** A Bowrain workspace stores every project's context in
   one place, on the server, hosted or [self-hosted](/server/self-hosting). A
-  project connects to it with `kapi share --via bowrain <server-url>`, which
-  needs the kapi-bowrain plugin. The command writes the `bowrain:` block into
+  project connects to it with `kapi share --via server <server-url>`, which
+  needs the kapi-bowrain plugin. The command writes the `server:` block into
   the recipe and moves the context there. `kapi context sync` then downloads
   what others shared and uploads what your machine recorded, so every machine
   that syncs reads the same context. Kapi Desktop shows the server and the
@@ -93,7 +93,7 @@ decisions about it, and adds the following:
 
 **kapi writes the local files and the project configuration.** The `kapi.yaml`
 recipe, with its content collections, flows, plugins, languages, coordinates,
-voice binding and `bowrain:` block, is stored in the repository and versioned
+voice binding and `server:` block, is stored in the repository and versioned
 with everything else. Changes from Bowrain are applied in your working tree,
 for you to commit. When a person
 approves an axis that a [context scan](/server/context-scan) proposed, the next

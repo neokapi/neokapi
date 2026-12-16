@@ -61,7 +61,7 @@ func TestShare_NoPlacePrintsTheLadder(t *testing.T) {
 			assert.Contains(t, out, "  * "+machineLabel())
 			assert.Contains(t, out, "your rules, your assistants")
 			assert.NotContains(t, out, "With your team")
-			assert.Contains(t, out, "    Managed on Bowrain   kapi share --via bowrain <server-url>  (needs the kapi-bowrain plugin)\n")
+			assert.Contains(t, out, "    Managed on Bowrain   kapi share --via server <server-url>  (needs the kapi-bowrain plugin)\n")
 
 			after, _ := os.ReadFile(recipeOf(tt.root))
 			assert.Equal(t, before, after, "the ladder writes nothing")
@@ -80,9 +80,9 @@ func TestShare_RefusesWhatItCannotUse(t *testing.T) {
 		want string
 		code int
 	}{
-		{name: "no such place", req: ShareRequest{Via: "ftp"}, want: `--via "ftp" is not a place to share through; use bowrain <server-url>`},
-		{name: "a folder", req: ShareRequest{Via: "folder", Location: "/tmp/x"}, want: `--via "folder" is not a place to share through; use bowrain <server-url>`},
-		{name: "git", req: ShareRequest{Via: "git"}, want: `--via "git" is not a place to share through; use bowrain <server-url>`},
+		{name: "no such place", req: ShareRequest{Via: "ftp"}, want: `--via "ftp" is not a place to share through; use server <server-url>`},
+		{name: "a folder", req: ShareRequest{Via: "folder", Location: "/tmp/x"}, want: `--via "folder" is not a place to share through; use server <server-url>`},
+		{name: "git", req: ShareRequest{Via: "git"}, want: `--via "git" is not a place to share through; use server <server-url>`},
 		{name: "a value with no place", req: ShareRequest{Location: "/tmp/x"}, want: "give it with --via"},
 		{name: "bowrain without the plugin", req: ShareRequest{Via: ShareViaVenue, Location: "https://bowrain.example"},
 			want: "needs the kapi-bowrain plugin, which is not installed: install it with `kapi plugin install bowrain` or `brew install neokapi/tap/bowrain-cli`",
@@ -111,19 +111,19 @@ func TestShare_JSON(t *testing.T) {
 	root := contextOpsProject(t, "share-json")
 	recipe, err := os.ReadFile(recipeOf(root))
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("bowrain:\n  url: https://bowrain.example/acme/site\n")...), 0o600))
+	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("server:\n  url: https://bowrain.example/acme/site\n")...), 0o600))
 	res, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(root)})
 	require.NoError(t, err)
 	data, err := json.Marshal(res)
 	require.NoError(t, err)
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(data, &got))
-	assert.Equal(t, "bowrain", got["rung"])
+	assert.Equal(t, "server", got["rung"])
 	assert.Equal(t, "https://bowrain.example/acme/site", got["server"])
 	assert.Equal(t, false, got["bowrain_plugin"])
 	backend, ok := got["backend"].(map[string]any)
 	require.True(t, ok, "the place is in the data: %s", data)
-	assert.Equal(t, "bowrain", backend["kind"])
+	assert.Equal(t, "server", backend["kind"])
 	assert.Equal(t, "https://bowrain.example/acme/site", backend["location"])
 	assert.Equal(t, "venue", backend["from"])
 	sync, ok := got["sync"].(map[string]any)
@@ -140,7 +140,7 @@ func TestShare_ARecipeConnectedToBowrain(t *testing.T) {
 	root := contextOpsProject(t, "share-bowrain")
 	recipe, err := os.ReadFile(recipeOf(root))
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("bowrain:\n  url: https://bowrain.example/acme/site\n")...), 0o600))
+	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("server:\n  url: https://bowrain.example/acme/site\n")...), 0o600))
 
 	res, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(root)})
 	require.NoError(t, err)

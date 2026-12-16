@@ -161,15 +161,15 @@ func runInitConnect(cmd *cobra.Command, _ []string) error {
 		if err != nil || auth == nil || auth.AccessToken == "" {
 			return fmt.Errorf("not signed in; run `kapi auth login --server %s`, or pass --anonymous", serverURL)
 		}
-		// Target the explicit --server / BOWRAIN_SERVER_URL; fall back to the
-		// server recorded at login. Under BOWRAIN_AUTH_TOKEN (CI/non-interactive)
+		// Target the explicit --server / KAPI_SERVER_URL; fall back to the
+		// server recorded at login. Under KAPI_SERVER_TOKEN (CI/non-interactive)
 		// auth.ServerURL is empty, so using it here posted to an empty URL.
 		targetServer := serverURL
 		if targetServer == "" {
 			targetServer = auth.ServerURL
 		}
 		if targetServer == "" {
-			return errors.New("server URL not configured. Pass --server or set BOWRAIN_SERVER_URL")
+			return errors.New("server URL not configured. Pass --server or set KAPI_SERVER_URL")
 		}
 		fmt.Fprintf(out, "Creating project on %s...\n", targetServer)
 		// connectWorkspace ("" → resolve the account's workspace; non-empty →

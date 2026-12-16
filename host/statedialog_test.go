@@ -241,7 +241,7 @@ func TestPendingCheckoutStateSaysWhenTheCommandStillLeavesTheSignIn(t *testing.T
 	recipe := filepath.Join(root, "kapi.yaml")
 	// Neither recipe carries an id, so kapi cannot confirm the project, and
 	// the two connect to different server projects.
-	require.NoError(t, os.WriteFile(recipe, []byte("version: v1\nname: app\nbowrain:\n  url: https://app.example/team/p1\n"), 0o644))
+	require.NoError(t, os.WriteFile(recipe, []byte("version: v1\nname: app\nserver:\n  url: https://app.example/team/p1\n"), 0o644))
 	first, err := project.LayoutFor(recipe)
 	require.NoError(t, err)
 	_, err = project.EnsureLocalDir(first, project.VaultDirName)
@@ -254,7 +254,7 @@ func TestPendingCheckoutStateSaysWhenTheCommandStillLeavesTheSignIn(t *testing.T
 
 	require.NoError(t, os.RemoveAll(root))
 	require.NoError(t, os.MkdirAll(root, 0o755))
-	require.NoError(t, os.WriteFile(recipe, []byte("version: v1\nname: app\nbowrain:\n  url: https://app.example/team/p2\n"), 0o644))
+	require.NoError(t, os.WriteFile(recipe, []byte("version: v1\nname: app\nserver:\n  url: https://app.example/team/p2\n"), 0o644))
 
 	pending, err := PendingCheckoutState(recipe)
 	require.NoError(t, err)

@@ -79,7 +79,7 @@ layer as a block on the target project's main content stream. Call
 
 The response reports how many items were fetched. A fetch stores source content
 and starts no run. Catch the content up as you would any project content, for
-example by starting a run or by letting the project's `bowrain.converge` policy
+example by starting a run or by letting the project's `server.converge` policy
 produce and review targets.
 
 To use the translated strings, export them from Bowrain or read them through

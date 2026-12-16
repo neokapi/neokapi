@@ -11,7 +11,7 @@ package venue
 // sent as its default, so a recipe that removes a setting returns the venue to
 // the default rather than leaving the last explicit value in place.
 const (
-	// SettingConvergePolicy is the recipe's bowrain.converge policy: on-push
+	// SettingConvergePolicy is the recipe's server.converge policy: on-push
 	// or manual.
 	SettingConvergePolicy = "converge_policy"
 

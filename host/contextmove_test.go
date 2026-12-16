@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// standInVenueRemote registers a bowrain backend that keeps the context in
+// standInVenueRemote registers a server backend that keeps the context in
 // a folder, standing in for the server, and returns the folder.
 func standInVenueRemote(t *testing.T) string {
 	t.Helper()
@@ -33,7 +33,7 @@ func standInVenueRemote(t *testing.T) string {
 func TestResolveContextBackend_ABowrainProjectKeepsItsContextThere(t *testing.T) {
 	recipe := writeRecipe(t, `version: v1
 source_language: en
-bowrain:
+server:
   url: https://bowrain.example/acme/p123
 `)
 	info, err := ResolveContextBackend(recipe)
@@ -56,19 +56,19 @@ func TestResolveContextBackend_ASplitContextIsRefused(t *testing.T) {
 		{name: "this machine", block: "context:\n  backend: local\n", where: "this machine"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			recipe := writeRecipe(t, "version: v1\nsource_language: en\n"+tt.block+"bowrain:\n  url: https://bowrain.example/acme/p123\n")
+			recipe := writeRecipe(t, "version: v1\nsource_language: en\n"+tt.block+"server:\n  url: https://bowrain.example/acme/p123\n")
 			_, err := ResolveContextBackend(recipe)
 			var split *ContextSplitError
 			require.ErrorAs(t, err, &split)
 			assert.Contains(t, err.Error(), "connects the project to Bowrain (https://bowrain.example/acme/p123)")
 			assert.Contains(t, err.Error(), "keeps its context on "+tt.where+".")
-			assert.Contains(t, err.Error(), "run `kapi share --via bowrain` to move it")
+			assert.Contains(t, err.Error(), "run `kapi share --via server` to move it")
 		})
 	}
 }
 
 // Connecting a project whose context stays on this machine moves its context
-// to Bowrain: the recipe names the bowrain backend, and the sync that follows
+// to Bowrain: the recipe names the server backend, and the sync that follows
 // pushes the context there.
 func TestShare_ViaBowrainMovesTheContext(t *testing.T) {
 	app, _ := contextOpsApp(t)
@@ -76,7 +76,7 @@ func TestShare_ViaBowrainMovesTheContext(t *testing.T) {
 	proposeUtilise(t, app, root, person)
 
 	server := standInVenueRemote(t)
-	standInVenue(t, app, `printf 'bowrain:\n  url: %s\n' "$4" >> kapi.yaml`)
+	standInVenue(t, app, `printf 'server:\n  url: %s\n' "$4" >> kapi.yaml`)
 	res, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(root), Via: ShareViaVenue, Location: "https://bowrain.example/acme/site"})
 	require.NoError(t, err)
 
@@ -102,7 +102,7 @@ func TestShare_ViaBowrainMovesTheContextOfAConnectedProject(t *testing.T) {
 	root := contextOpsProject(t, "move-connected")
 	recipe, err := os.ReadFile(recipeOf(root))
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("context:\n  backend: local\nbowrain:\n  url: https://bowrain.example/acme/site\n")...), 0o600))
+	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("context:\n  backend: local\nserver:\n  url: https://bowrain.example/acme/site\n")...), 0o600))
 	proposeUtilise(t, app, root, person)
 
 	standInVenueRemote(t)
@@ -128,7 +128,7 @@ func TestShare_ViaBowrainStopsOnARetiredBackend(t *testing.T) {
 	require.NoError(t, os.WriteFile(recipeOf(root), before, 0o600))
 
 	standInVenueRemote(t)
-	standInVenue(t, app, `printf 'bowrain:\n  url: %s\n' "$4" >> kapi.yaml`)
+	standInVenue(t, app, `printf 'server:\n  url: %s\n' "$4" >> kapi.yaml`)
 	_, err = app.Share(t.Context(), ShareRequest{Project: recipeOf(root), Via: ShareViaVenue, Location: "https://bowrain.example/acme/site"})
 	require.ErrorContains(t, err, "the git backend is retired")
 	after, err := os.ReadFile(recipeOf(root))
@@ -144,11 +144,11 @@ func TestShare_ABowrainProjectRefusesASecondPlace(t *testing.T) {
 	root := contextOpsProject(t, "split")
 	recipe, err := os.ReadFile(recipeOf(root))
 	require.NoError(t, err)
-	connected := append(bytes.Clone(recipe), []byte("bowrain:\n  url: https://bowrain.example/acme/site\n")...)
+	connected := append(bytes.Clone(recipe), []byte("server:\n  url: https://bowrain.example/acme/site\n")...)
 	require.NoError(t, os.WriteFile(recipeOf(root), connected, 0o600))
 
 	_, err = app.Share(t.Context(), ShareRequest{Project: recipeOf(root), Via: "folder", Location: t.TempDir()})
-	require.ErrorContains(t, err, `--via "folder" is not a place to share through; use bowrain <server-url>`)
+	require.ErrorContains(t, err, `--via "folder" is not a place to share through; use server <server-url>`)
 	assert.Equal(t, ExitUsage, ExitCode(nil, err))
 	after, err := os.ReadFile(recipeOf(root))
 	require.NoError(t, err)
@@ -158,7 +158,7 @@ func TestShare_ABowrainProjectRefusesASecondPlace(t *testing.T) {
 	res, err := app.Share(t.Context(), ShareRequest{Project: recipeOf(root), Status: true})
 	require.NoError(t, err)
 	assert.Equal(t, ShareRungVenue, res.Rung)
-	assert.Contains(t, res.Problem, "run `kapi share --via bowrain` to move it")
+	assert.Contains(t, res.Problem, "run `kapi share --via server` to move it")
 	rung, err := RecipeRung(recipeOf(root))
 	require.NoError(t, err)
 	assert.Equal(t, ShareRungVenue, rung)

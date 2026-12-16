@@ -37,10 +37,10 @@ The gate enforces exactly what the hub shows.
 ## Prerequisites {#prerequisites}
 
 - The project is claimed into a workspace (its `kapi.yaml` recipe has a
-  [`bowrain:` block](/cli/project-model)).
+  [`server:` block](/cli/project-model)).
 - The project has run `kapi pull` at least once, so its terms store contains
   the governed concepts.
-- The runner is authenticated. In CI, set `BOWRAIN_AUTH_TOKEN`; locally, run
+- The runner is authenticated. In CI, set `KAPI_SERVER_TOKEN`; locally, run
   [`kapi auth login`](/cli/commands/auth).
 
 ## Locally {#locally}
@@ -90,7 +90,7 @@ jobs:
         with:
           version: "1.2.0"
           plugins: bowrain@1.2.0
-          auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          auth-token: ${{ secrets.KAPI_SERVER_TOKEN }}
           server: https://dev.bowrain.cloud
 
       - name: Pull results and governed terms
@@ -100,8 +100,8 @@ jobs:
         run: kapi check --ship
 ```
 
-The `auth-token` input exports `BOWRAIN_AUTH_TOKEN`, which `kapi pull` uses to
-access the workspace; the `server` input (exported as `BOWRAIN_SERVER_URL`) is
+The `auth-token` input exports `KAPI_SERVER_TOKEN`, which `kapi pull` uses to
+access the workspace; the `server` input (exported as `KAPI_SERVER_URL`) is
 only needed for a self-hosted server, since the hosted service is the default.
 A failing gate exits non-zero and fails the job.
 

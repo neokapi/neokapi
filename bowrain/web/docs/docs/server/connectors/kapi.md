@@ -68,7 +68,7 @@ kapi init
 
 The wizard signs you in and connects the project, writing a `kapi.yaml` recipe
 at the project root and a sibling `.kapi/` directory. The recipe's
-`bowrain:` block is what makes the project connected.
+`server:` block is what makes the project connected.
 
 ## Everyday use {#everyday-use}
 
@@ -109,7 +109,7 @@ exit-code contract.
 kapi writes the local files and the project configuration. The `kapi.yaml`
 recipe, with its content collections, flows, plugins, languages, coordinates and
 voice binding, is stored in the repository and versioned with everything else,
-including the `bowrain:` block that sets the workspace. Changes from Bowrain are
+including the `server:` block that sets the workspace. Changes from Bowrain are
 applied in your working tree, for you to commit. When a person approves an axis that a
 [context scan](/server/context-scan) proposed, the next `kapi pull` edits
 `defaults.coordinates` in your working tree, and you review and commit it.

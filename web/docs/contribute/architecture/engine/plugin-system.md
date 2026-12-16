@@ -302,6 +302,17 @@ the flag.
 key with the same name reports no venue. The requirements on the server behind
 the binding are described in [the server venue](../server/the-server-venue.md).
 
+A manifest that declares a top-level key the recipe no longer has, as a plugin
+released before the key was renamed does, has that extension skipped. kapi
+warns on each run with the plugin's update command, since recipes now carry
+the replacing key and no plugin would read it.
+
+The plugin's per-machine settings (`config_namespaces`) live in a file named by
+the namespace's `app`, under the user config directory, and
+`<APP>_CONFIG_DIR` moves it. The server plugin's app is `kapi-server`, which
+also holds the sign-in metadata (`auth.json`), so `KAPI_SERVER_CONFIG_DIR`
+moves both.
+
 ### Missing-plugin verbs {#missing-plugin-verbs}
 
 A recipe does not need a `requires:` entry to depend on a plugin. A top-level

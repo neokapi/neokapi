@@ -29,7 +29,7 @@ const StreamEnvVar = "KAPI_STREAM"
 //
 //  1. flagValue (e.g. --stream)
 //  2. KAPI_STREAM environment variable (StreamEnvVar)
-//  3. configStream (recipe's bowrain.stream field), unless empty or $auto
+//  3. configStream (recipe's server.stream field), unless empty or $auto
 //  4. CI / git branch auto-detection, in the checkout that holds root
 //  5. "main" fallback
 //

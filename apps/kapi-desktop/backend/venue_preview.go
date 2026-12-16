@@ -1,7 +1,7 @@
 package backend
 
 // The Share page's preview of a connected project, read from the Bowrain
-// server the recipe's `bowrain:` block names: the server's own Overview, Reader,
+// server the recipe's `server:` block names: the server's own Overview, Reader,
 // questions and rules in force, through the sign-in `kapi auth login` keeps.
 // A refusal comes back as the server worded it, beside the one action that
 // answers it.
@@ -136,7 +136,7 @@ func previewProject(raw string) (server, ws, pid string, err error) {
 		return "", "", "", fmt.Errorf("%q is not a Bowrain project URL", raw)
 	}
 	if u.Scheme == "http" && !loopbackHost(u.Hostname()) {
-		return "", "", "", fmt.Errorf("%s would send the sign-in unencrypted: give bowrain.url an https:// address", raw)
+		return "", "", "", fmt.Errorf("%s would send the sign-in unencrypted: give server.url an https:// address", raw)
 	}
 	if info.Workspace == "" || info.ProjectID == "" {
 		return "", "", "", fmt.Errorf("%s names no project in a workspace", raw)

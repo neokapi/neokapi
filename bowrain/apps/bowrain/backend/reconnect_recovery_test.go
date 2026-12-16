@@ -137,8 +137,8 @@ func TestConnectToServerReportsARejectedSessionAsTerminal(t *testing.T) {
 // connected to and failed every attempt, silently, for the life of the app.
 func TestConnectToServerUsesTheInMemoryToken(t *testing.T) {
 	srv, probes := authOnlyServer(t, http.StatusOK)
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir()) // an empty keychain-backed store
-	t.Setenv("BOWRAIN_SERVER_URL", srv.URL)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir()) // an empty keychain-backed store
+	t.Setenv("KAPI_SERVER_URL", srv.URL)
 	t.Setenv("BOWRAIN_TOKEN", "ci-token")
 
 	app := newTestApp(t)
@@ -155,7 +155,7 @@ func TestConnectToServerUsesTheInMemoryToken(t *testing.T) {
 }
 
 func TestCredentialsForRejectsAnotherServersToken(t *testing.T) {
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
 
 	app := newTestApp(t)
 	app.mu.Lock()
@@ -168,7 +168,7 @@ func TestCredentialsForRejectsAnotherServersToken(t *testing.T) {
 
 func TestCredentialsForKeepsAnExpiredTokenThatCanRefresh(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 	require.NoError(t, config.SaveAuth(config.StoredAuth{
 		ServerURL:    "https://bowrain.example",
 		AccessToken:  "expired",
@@ -188,7 +188,7 @@ func TestCredentialsForRejectsAnExpiredTokenWithNothingToRefreshIt(t *testing.T)
 	// alone, and the mock keychain is shared by the whole package.
 	keychain.Reset()
 	tmpDir := t.TempDir()
-	t.Setenv("BOWRAIN_CONFIG_DIR", tmpDir)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", tmpDir)
 	require.NoError(t, config.SaveAuth(config.StoredAuth{
 		ServerURL:   "https://no-refresh.example",
 		AccessToken: "expired",
@@ -204,7 +204,7 @@ func TestCredentialsForRejectsAnExpiredTokenWithNothingToRefreshIt(t *testing.T)
 
 func TestReconnectLoopStopsWhenOnlyASignInCanHelp(t *testing.T) {
 	srv, _ := authOnlyServer(t, http.StatusUnauthorized)
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
 
 	app := newTestApp(t)
 	app.mu.Lock()
@@ -465,8 +465,8 @@ func TestReconnectAfterTheRelayDropsAndReturns(t *testing.T) {
 	require.True(t, ok)
 	relay := newTCPRelay(t, target.String())
 
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
-	t.Setenv("BOWRAIN_SERVER_URL", relay.URL())
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_URL", relay.URL())
 	t.Setenv("BOWRAIN_TOKEN", "ci-token")
 
 	app := newTestApp(t)

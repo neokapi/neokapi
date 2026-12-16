@@ -196,7 +196,7 @@ describe("the remote preview port", () => {
     expect(port.actorName?.({ kind: "person", name: "ada" })).toBe("ada");
     expect(port.actorName?.({ kind: "person" })).toBe("Mira Holt");
     expect(port.actorName?.({ kind: "agent", name: "claude-code" })).toBe("claude-code");
-    // BOWRAIN_AUTH_TOKEN stores no name: the screens then draw "you".
+    // KAPI_SERVER_TOKEN stores no name: the screens then draw "you".
     expect(remotePreviewPort("t9").actorName?.({ kind: "person" })).toBeUndefined();
   });
 

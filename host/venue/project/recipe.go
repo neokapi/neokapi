@@ -88,7 +88,7 @@ func FormatProjectURL(serverURL, workspace, projectID string) string {
 type Recipe struct {
 	coreproj.KapiProject `yaml:",inline"`
 
-	Server      *ServerSpec      `yaml:"bowrain,omitempty" json:"bowrain,omitempty"`
+	Server      *ServerSpec      `yaml:"server,omitempty" json:"server,omitempty"`
 	Automations []AutomationSpec `yaml:"automations,omitempty" json:"automations,omitempty"`
 	Assets      *AssetsSpec      `yaml:"assets,omitempty" json:"assets,omitempty"`
 	BrandVoice  *VoiceSpec       `yaml:"brand_voice,omitempty" json:"brand_voice,omitempty"`

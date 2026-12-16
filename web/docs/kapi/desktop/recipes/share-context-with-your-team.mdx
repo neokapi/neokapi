@@ -103,7 +103,7 @@ place kapi.yaml names could not be read." and the recipe check's message.
 | Command | What it does |
 | --- | --- |
 | `kapi share` | prints the rungs with the current one marked, with the command that connects the project, or syncs through the server `kapi.yaml` connects to |
-| `kapi share --via`, with the server's name and address | connects the project to a server, moves the context there, then syncs |
+| `kapi share --via server <server-url>` | connects the project to a server, moves the context there, then syncs |
 | `kapi share --status` | prints the rung and the last sync, without syncing |
 
 A recipe that connects to a server and sets `context: {backend: local}` keeps

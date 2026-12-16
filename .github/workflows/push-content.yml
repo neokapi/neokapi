@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+      KAPI_SERVER_URL: https://app.bowrain.cloud
       KAPI_STREAM: main
     steps:
       - uses: actions/checkout@v7

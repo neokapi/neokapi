@@ -15,7 +15,7 @@ import (
 
 // TestAddRm_LocalRecipeEditing verifies the core `kapi add`/`kapi rm` commands
 // edit the local .kapi recipe's content collections / exclude list, and — the
-// key boundary property — preserve a platform `bowrain:` block (unknown to the
+// key boundary property: preserve a platform `server:` block (unknown to the
 // framework, round-tripped via Extras) across the save.
 func TestAddRm_LocalRecipeEditing(t *testing.T) {
 	a := processOnlyApp(t)
@@ -31,7 +31,7 @@ defaults:
   source_language: en-US
   target_languages:
     - fr-FR
-bowrain:
+server:
   url: https://example.test
 collections:
   - path: existing/*.json
@@ -62,13 +62,13 @@ collections:
 	assert.Contains(t, out, "Already tracked")
 
 	// The recipe now tracks the new pattern with the detected format, AND the
-	// platform bowrain: block survived the save (Extras round-trip).
+	// platform server: block survived the save (Extras round-trip).
 	raw, err := os.ReadFile(recipe)
 	require.NoError(t, err)
 	s := string(raw)
 	assert.Contains(t, s, "src/**/*.html")
 	assert.Contains(t, s, "html") // detected format recorded
-	assert.Contains(t, s, "bowrain:")
+	assert.Contains(t, s, "server:")
 	assert.Contains(t, s, "https://example.test")
 
 	// rm: a tracked bare entry removes the mapping; bowrain: still preserved.
@@ -78,7 +78,7 @@ collections:
 	raw, err = os.ReadFile(recipe)
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "src/**/*.html")
-	assert.Contains(t, string(raw), "bowrain:")
+	assert.Contains(t, string(raw), "server:")
 
 	// rm: a non-tracked pattern is added to the exclude list.
 	out, err = run(NewRmCmd(a), "legacy/*.md")
@@ -360,7 +360,7 @@ func TestCoreKapi_RefusesRecipeRequiringUnregisteredPlugin(t *testing.T) {
 name: NeedsBowrain
 requires:
   bowrain: "*"
-bowrain:
+server:
   url: https://example.test
 `
 	require.NoError(t, os.WriteFile(recipe, []byte(yaml), 0o644))

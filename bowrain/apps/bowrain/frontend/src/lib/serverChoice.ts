@@ -3,7 +3,7 @@
 // the mobile app in @neokapi/bowrain-client; this file holds only the storage.
 //
 // The default comes from the backend (GetDefaultServerURL), which answers
-// with BOWRAIN_SERVER_URL when the environment sets it, so an organisation
+// with KAPI_SERVER_URL when the environment sets it, so an organisation
 // that runs its own server can preset it, and with Bowrain Cloud otherwise.
 // The choice is the server the next sign-in uses; a signed-in session stays on
 // its own server. The last choice is kept in the webview's storage, so it

@@ -119,7 +119,7 @@ export function GetConnectionState() {
 
 /**
  * GetDefaultServerURL returns the default server URL for the desktop app: the
- * preset an organisation made (a managed preference, BOWRAIN_SERVER_URL, or
+ * preset an organisation made (a managed preference, KAPI_SERVER_URL, or
  * the config file; see serverpreset.go), else Bowrain Cloud.
  * @returns {$CancellablePromise<string>}
  */

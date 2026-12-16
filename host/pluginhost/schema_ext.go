@@ -60,6 +60,17 @@ func RegisterSchemaExtensions(host *Host, onWarn func(msg string)) {
 			continue
 		}
 
+		// A plugin built before a top-level key was retired still declares
+		// it. Registering it would leave the plugin claiming a key every
+		// recipe that names it fails to load with, while the key that
+		// replaced it reaches no plugin, so a connected project would run as
+		// a local one. The plugin needs an update instead.
+		if replacement, retired := project.RetiredProjectKey(reg.Extension.Name); retired && scope == project.ScopeProject {
+			onWarn(fmt.Sprintf("plugin %q %s declares the recipe key %s:, which kapi no longer reads (use %s); update the plugin: kapi plugin update %s",
+				reg.Plugin.Name(), reg.Plugin.Version(), reg.Extension.Name, replacement, reg.Plugin.Name()))
+			continue
+		}
+
 		decoder := loadSchemaDecoder(reg, onWarn)
 		ext := project.Extension{
 			Name:      reg.Extension.Name,

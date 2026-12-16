@@ -97,11 +97,11 @@ context:
 | Backend | Keeps the context | Access |
 | --- | --- | --- |
 | `local` | in your workspace on this machine | yours |
-| a server's | in the project on a server the recipe connects to | whoever the server lets into that project |
+| `server` | in the project that the recipe's `server:` block connects to | whoever the server lets into that project |
 
 `backend` is the only key of the block. A project keeps its context on this
 machine until the recipe connects it to a server that keeps context. The
-command that connects it writes the server's block and the `backend` value,
+command that connects it writes the `server:` block and `backend: server`,
 and moves the context this machine holds to the server. The server's
 documentation gives both. Credentials never go in the recipe: each person
 signs in with their own account. Commit the recipe, so every checkout

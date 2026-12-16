@@ -75,8 +75,8 @@ The recipe is the configuration, and it is committed. The project's **context**
 the user's workspace, one store per project, shared by every checkout. Never
 tell the user to commit their context. To share it with their team, the user
 connects the project to a Bowrain server with
-`kapi share --via bowrain <server-url>` (it needs the kapi-bowrain plugin),
-which writes the `bowrain:` block, moves the context there and syncs; you sync
+`kapi share --via server <server-url>` (it needs the kapi-bowrain plugin),
+which writes the `server:` block, moves the context there and syncs; you sync
 with `kapi context sync`.
 
 `kapi init` also writes the project's rules where agents load them without a

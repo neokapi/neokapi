@@ -48,15 +48,15 @@ func TestServerStatus_SaysWhenTheServerWasNotReached(t *testing.T) {
 	isolateKapi(t)
 	t.Setenv("KAPI_NO_PROJECT", "")
 	automationApp(t)
-	t.Setenv("BOWRAIN_CONFIG_DIR", t.TempDir())
-	t.Setenv("BOWRAIN_PROJECT_URL", "")
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_PROJECT_URL", "")
 
 	t.Run("a connection that fails", func(t *testing.T) {
 		gone := httptest.NewServer(http.NotFoundHandler())
 		url := gone.URL
 		gone.Close()
-		t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
-		t.Setenv("BOWRAIN_SERVER_URL", url)
+		t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+		t.Setenv("KAPI_SERVER_URL", url)
 
 		got := serverStatus(t, statusProject(t, url))
 		assert.Equal(t, 1, got.PendingPush)
@@ -65,8 +65,8 @@ func TestServerStatus_SaysWhenTheServerWasNotReached(t *testing.T) {
 	})
 
 	t.Run("a connector the recipe cannot build", func(t *testing.T) {
-		t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
-		t.Setenv("BOWRAIN_SERVER_URL", "http://127.0.0.1:2")
+		t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+		t.Setenv("KAPI_SERVER_URL", "http://127.0.0.1:2")
 
 		got := serverStatus(t, statusProject(t, "http://127.0.0.1:1"))
 		assert.Equal(t, 1, got.PendingPush)
@@ -76,8 +76,8 @@ func TestServerStatus_SaysWhenTheServerWasNotReached(t *testing.T) {
 	t.Run("a server too old for the ref is reached", func(t *testing.T) {
 		old := httptest.NewServer(http.NotFoundHandler())
 		t.Cleanup(old.Close)
-		t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
-		t.Setenv("BOWRAIN_SERVER_URL", old.URL)
+		t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+		t.Setenv("KAPI_SERVER_URL", old.URL)
 
 		got := serverStatus(t, statusProject(t, old.URL))
 		assert.Equal(t, 1, got.PendingPush)

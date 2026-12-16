@@ -131,7 +131,7 @@ Your CI sends the changed files, against the commit it checked out:
 
 ```bash
 curl -X POST "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries" \
-  -H "Authorization: Bearer $BOWRAIN_AUTH_TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $KAPI_SERVER_TOKEN" -H "Content-Type: application/json" \
   -d '{"base": "<commit sha>", "title": "Converged content",
        "files": [{"path": "locales/fr/app.json", "content": "<base64>"},
                  {"path": "locales/fr/old.json", "delete": true}]}'
@@ -150,7 +150,7 @@ outside the repository, gets `400` at once. Poll the delivery until its
 
 ```bash
 curl "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries/<id>" \
-  -H "Authorization: Bearer $BOWRAIN_AUTH_TOKEN"
+  -H "Authorization: Bearer $KAPI_SERVER_TOKEN"
 ```
 
 While it runs, `written` counts the files written so far out of `files`. Once

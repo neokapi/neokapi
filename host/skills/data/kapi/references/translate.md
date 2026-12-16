@@ -215,7 +215,7 @@ state, and prints a one-line `note:` saying so. Use
 expose the same loop and dry run to an assistant. `kapi run <flow>` is only for a
 *custom* one-off pipeline (one named flow, one pass); the daily loop is `kapi up`.
 
-In a server-connected project (recipe has a `bowrain:` block), `kapi up` runs on
+In a server-connected project (recipe has a `server:` block), `kapi up` runs on
 the Bowrain server by default and streams progress back; `kapi up --local`
 runs the loop on this machine and pushes the results. The server run outlives
 the stream that watches it, so with `--json` the first record is `run_started`

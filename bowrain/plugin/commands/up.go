@@ -47,7 +47,7 @@ var upCmd = &cobra.Command{
 flow over all content across every target language, looping until every gated
 scope ships or waits for review.
 
-In a server-connected project (a recipe with a bowrain: block) the loop runs on
+In a server-connected project (a recipe with a server: block) the loop runs on
 the Bowrain server by default, on the org's keys, against the org's Memory and
 terminology, and this command pushes local changes, streams the server run's
 live progress, and pulls the produced targets when the run finishes. Translations
@@ -65,7 +65,7 @@ workspace's voice profiles by name; the recipe states whether one is bound).
             and needs the manage-project permission. Without it the
             project's "When the AI prompt changes" setting applies.
 
-Without a bowrain: block the command is the local loop, identical to kapi up in
+Without a server: block the command is the local loop, identical to kapi up in
 the open-source binary.
 
 --plan is always computed locally against the working tree (no server call): it

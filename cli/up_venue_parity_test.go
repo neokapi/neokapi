@@ -34,7 +34,7 @@ func venueParityProject(t *testing.T) string {
 	projecttest.ResetExtensions()
 	t.Cleanup(projecttest.ResetExtensions)
 	project.RegisterExtensionGroup("platform", []project.Extension{
-		{Name: "bowrain", Scope: project.ScopeProject, Venue: true},
+		{Name: "server", Scope: project.ScopeProject, Venue: true},
 	})
 
 	dir := t.TempDir()
@@ -51,7 +51,7 @@ collections:
   - name: app
     path: src/en.json
     target: src/{lang}.json
-bowrain:
+server:
   url: https://bowrain.example/ws/parity
   converge: manual
 `), 0o644))
@@ -131,7 +131,7 @@ func TestUpVenue_CLIAndMCPAgreeWithoutAServer(t *testing.T) {
 	recipe := venueParityProject(t)
 	proj, err := project.Load(recipe)
 	require.NoError(t, err)
-	delete(proj.Extras, "bowrain")
+	delete(proj.Extras, "server")
 	require.NoError(t, project.Save(recipe, proj))
 
 	a := &App{}

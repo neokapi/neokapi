@@ -174,7 +174,7 @@ offers to install it and retries; in CI it prints an actionable error pointing a
 `kapi plugin install`.
 
 A recipe can also imply a plugin without naming it: declaring a top-level key
-that a plugin's `schema_extensions` own (`bowrain:`, from the platform plugin) is
+that a plugin's `schema_extensions` own (`server:`, from the platform plugin) is
 the declaration. Typing one of that plugin's verbs without it installed gets the
 same offer rather than an unknown-command error: a prompt on a terminal, an
 install under `--yes`, then the verb runs; in CI or under `--quiet` it exits

@@ -37,12 +37,12 @@ a browser on the same machine.
 The server is resolved from (first match wins):
 
 1. the `--server` flag
-2. `BOWRAIN_SERVER_URL`, or `server.url` in the per-machine
+2. `KAPI_SERVER_URL`, or `server.url` in the per-machine
    [bowrain config](/cli/commands/config)
 3. the server of the stored login on this machine
 4. the hosted service, `https://app.bowrain.cloud`
 
-Self-hosted deployments pass `--server` or set `BOWRAIN_SERVER_URL`:
+Self-hosted deployments pass `--server` or set `KAPI_SERVER_URL`:
 
 ```bash
 kapi auth login --server https://bowrain.example.com
@@ -101,8 +101,8 @@ kapi auth token delete <token-id>
 ```
 
 The token value (`bwt_…`) is shown once, at creation. On a runner, export it as
-`BOWRAIN_AUTH_TOKEN`; the CLI checks that variable before any stored login, and
-pairs it with `BOWRAIN_SERVER_URL` on a self-hosted server. See
+`KAPI_SERVER_TOKEN`; the CLI checks that variable before any stored login, and
+pairs it with `KAPI_SERVER_URL` on a self-hosted server. See
 [The loop in CI](/cli/ci/overview#authenticating-a-runner).
 
 ## How it works {#how-it-works}
@@ -137,10 +137,10 @@ shows a code, you enter it on any device, and the CLI polls until you approve.
 ## Token storage {#token-storage}
 
 The access and refresh tokens live in the OS keychain, under the keys
-`bowrain-auth:<server-url>` and `bowrain-refresh:<server-url>`. Only non-secret
-metadata is written to `auth.json` in the bowrain config directory
-(`~/.config/bowrain` on Linux, `~/Library/Application Support/bowrain` on
-macOS; `BOWRAIN_CONFIG_DIR` overrides it):
+`kapi-server-auth:<server-url>` and `kapi-server-refresh:<server-url>`. Only non-secret
+metadata is written to `auth.json` in the `kapi-server` config directory
+(`~/.config/kapi-server` on Linux, `~/Library/Application Support/kapi-server` on
+macOS; `KAPI_SERVER_CONFIG_DIR` overrides it):
 
 ```json
 {

@@ -29,7 +29,7 @@ func sharedVenueProject(t *testing.T) (first, second string) {
 	first = contextOpsProject(t, "ctxsync-shared")
 	recipe, err := os.ReadFile(recipeOf(first))
 	require.NoError(t, err)
-	block := "context:\n  backend: bowrain\nbowrain:\n  url: https://bowrain.example/acme/ctxsync-shared\n"
+	block := "context:\n  backend: server\nserver:\n  url: https://bowrain.example/acme/ctxsync-shared\n"
 	require.NoError(t, os.WriteFile(recipeOf(first), append(recipe, []byte(block)...), 0o600))
 	second = t.TempDir()
 	require.NoError(t, os.CopyFS(second, os.DirFS(first)))

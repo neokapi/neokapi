@@ -48,10 +48,10 @@ browser on this machine.
 
 Server URL is resolved from (first match wins):
   1. --server flag
-  2. BOWRAIN_SERVER_URL environment variable / server.url in ~/.config/bowrain/bowrain.yaml
+  2. KAPI_SERVER_URL environment variable / server.url in ~/.config/kapi-server/kapi-server.yaml
   3. The server of the stored login on this machine
   4. The hosted service (https://app.bowrain.cloud); self-hosted deployments
-     set BOWRAIN_SERVER_URL or pass --server`,
+     set KAPI_SERVER_URL or pass --server`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		_, err := performLogin(cmd, clivenue.ResolveServerURLOrDefault(authServerURL))
 		return err
@@ -106,7 +106,7 @@ var authStatusCmd = &cobra.Command{
 			return output.Print(cmd, out)
 		}
 
-		// In token mode (BOWRAIN_AUTH_TOKEN, e.g. CI) LoadAuth carries only the
+		// In token mode (KAPI_SERVER_TOKEN, e.g. CI) LoadAuth carries only the
 		// server + token, not a local profile. Fetch the user from the server so
 		// status shows who you are instead of a blank user; degrade gracefully
 		// (keep it blank) if the lookup fails.
@@ -203,7 +203,7 @@ Requires authentication (run 'kapi auth login' first).`,
 			return fmt.Errorf("decode claim response: %w", err)
 		}
 
-		// Point the recipe's `bowrain.url` at the workspace project.
+		// Point the recipe's `server.url` at the workspace project.
 		proj, err := requireProject(cmd)
 		if err == nil && proj.Recipe.HasServer() {
 			// The claim token in the sync cache is spent once the claim succeeds.

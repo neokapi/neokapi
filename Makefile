@@ -1914,7 +1914,7 @@ bowrain-mobile-qps: ## Regenerate the mobile app's qps dictionary
 app-qps: kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-pulse-qps bowrain-mobile-qps ## Regenerate every app's qps dictionary
 
 # The stages below read the project's context from the workspace store. The
-# recipe keeps it on the Bowrain project its bowrain: block names, and this
+# recipe keeps it on the Bowrain project its server: block names, and this
 # pulls what that project holds that the store does not, which is what lets a fresh clone
 # converge, check and export. A second run pulls nothing, so every stage may
 # declare it.
@@ -3012,8 +3012,8 @@ check-reference-docs: i18n-catalogs ## Drift gate: fail if the committed referen
 # The isolated store starts empty, so pull the repository's context from the
 # Bowrain project before checking. Without it, checks have no voice profile or
 # term rules. A pull writes nothing there. The isolated config holds no
-# sign-in, so the pull authenticates with BOWRAIN_AUTH_TOKEN and
-# BOWRAIN_SERVER_URL, which CI sets from its secret.
+# sign-in, so the pull authenticates with KAPI_SERVER_TOKEN and
+# KAPI_SERVER_URL, which CI sets from its secret.
 import-dogfood-context: build ## Pull the repository's context from Bowrain into the isolated store the gates use
 	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi context sync --no-push -p $(CURDIR)/kapi.yaml
 

@@ -44,7 +44,7 @@ export const LOCAL_SHARING: ProjectSharing = {
 
 /** Connected to Bowrain, which keeps the context, with nothing waiting either way. */
 export const VENUE_IN_SYNC: ProjectSharing = {
-  kind: "bowrain",
+  kind: "server",
   location: PROJECT_URL,
   from: "venue",
   status: status({}),
@@ -85,7 +85,7 @@ export const VENUE_SPLIT: ProjectSharing = {
 
 /** The Share page over one of the places above, with twelve rules in force. */
 function view(sharing: ProjectSharing, over: Partial<ShareView> = {}): ShareView {
-  const rung: ShareRungID = sharing.venue_host ? "bowrain" : "machine";
+  const rung: ShareRungID = sharing.venue_host ? "server" : "machine";
   return { rung, sharing, rules: 12, bowrain_plugin: false, ...over };
 }
 
@@ -93,7 +93,7 @@ function view(sharing: ProjectSharing, over: Partial<ShareView> = {}): ShareView
 export const LOCAL_VIEW = view(LOCAL_SHARING);
 /** A `context:` block the recipe check refuses, as the backend words it. */
 export const BROKEN_PLACE_ERROR =
-  "context.backend: the git backend is retired. Use local to keep the context on this machine, or bowrain to share it through a Bowrain server (kapi share --via bowrain <server-url>)";
+  "context.backend: the git backend is retired. Use local to keep the context on this machine, or server to share it through a Bowrain server (kapi share --via server <server-url>)";
 /** On this Mac, because the recipe's `context:` block cannot be read. */
 export const BROKEN_PLACE_VIEW = view(LOCAL_SHARING, { error: BROKEN_PLACE_ERROR });
 /** On this Mac, with the kapi-bowrain plugin installed. */
@@ -104,7 +104,7 @@ export const VENUE_NEVER_SYNCED_VIEW = view(VENUE_NEVER_SYNCED, { bowrain_plugin
 export const VENUE_UNREACHABLE_VIEW = view(VENUE_UNREACHABLE, { bowrain_plugin: true });
 /** The error a recipe connected to Bowrain that keeps the context here reports. */
 export const VENUE_SPLIT_ERROR =
-  "kapi.yaml connects the project to Bowrain (https://app.bowrain.cloud/acme/help) and keeps its context on this machine. A project on Bowrain keeps its context there: run `kapi share --via bowrain` to move it.";
+  "kapi.yaml connects the project to Bowrain (https://app.bowrain.cloud/acme/help) and keeps its context on this machine. A project on Bowrain keeps its context there: run `kapi share --via server` to move it.";
 export const VENUE_SPLIT_VIEW = view(VENUE_SPLIT, {
   bowrain_plugin: true,
   error: VENUE_SPLIT_ERROR,

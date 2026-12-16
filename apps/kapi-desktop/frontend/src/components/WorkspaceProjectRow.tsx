@@ -300,7 +300,7 @@ export interface ProjectReach {
 export function projectReach(sharing?: ProjectSharing): ProjectReach | null {
   if (!sharing) return null;
   if (sharing.venue_host) return { icon: Cloud, word: "Bowrain" };
-  if (sharing.kind === "bowrain") return { icon: Cloud, word: "Bowrain" };
+  if (sharing.kind === "server") return { icon: Cloud, word: "Bowrain" };
   return { icon: Laptop, word: t("this Mac", "where a project's context is kept") };
 }
 
@@ -316,7 +316,7 @@ export function reachDetail(
 ): string {
   if (!sharing) return "";
   if (sharing.venue_host) return t("Connected to Bowrain at {host}", { host: sharing.venue_host });
-  if (sharing.kind !== "bowrain") return t("On this Mac");
+  if (sharing.kind !== "server") return t("On this Mac");
   const location = sharing.location ? shortenHome(sharing.location) : "";
   return location ? t("Managed on Bowrain, at {location}", { location }) : t("Managed on Bowrain");
 }

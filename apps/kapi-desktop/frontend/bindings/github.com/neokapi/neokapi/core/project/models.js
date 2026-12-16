@@ -702,10 +702,10 @@ export class ContentItem {
  * block of a recipe.
  * 
  * 	context:
- * 	  backend: bowrain   # local (default) or bowrain
+ * 	  backend: server   # local (default) or server
  * 
- * A bowrain backend names no location here: the project is the one the
- * recipe's `bowrain: {url: ...}` block connects to, and the sign-in is the
+ * A server backend names no location here: the project is the one the
+ * recipe's `server: {url: ...}` block connects to, and the sign-in is the
  * one `kapi auth login` stores. `kapi context sync` shares the context
  * through it.
  */
@@ -717,7 +717,7 @@ export class ContextBackend {
     constructor($$source = {}) {
         if (/** @type {any} */(false)) {
             /**
-             * Backend names the kind: local or bowrain. Empty means local.
+             * Backend names the kind: local or server. Empty means local.
              * @member
              * @type {string | undefined}
              */

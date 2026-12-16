@@ -5,8 +5,8 @@ description: >-
   any point leaves the committed translations in place and warns: target
   languages lagging behind never block a build.
 
-# The calling step sets BOWRAIN_AUTH_TOKEN in its env (the secret of that
-# name); without it the action skips the pull. It is read from the
+# The calling step sets KAPI_SERVER_TOKEN in its env, from the
+# BOWRAIN_AUTH_TOKEN secret; without it the action skips the pull. It is read from the
 # environment rather than an input so the release guards can read the steps.
 inputs:
   setup-node:
@@ -26,18 +26,18 @@ runs:
   using: composite
   steps:
     # The last known translations are cached per server, project and stream:
-    # the recipe's bowrain.url names the first two, and the stream is main.
+    # the recipe's server.url names the first two, and the stream is main.
     - name: Decide whether to pull
       id: armed
       shell: bash
       run: |
-        if [ -z "${BOWRAIN_AUTH_TOKEN:-}" ]; then
+        if [ -z "${KAPI_SERVER_TOKEN:-}" ]; then
           echo "::notice title=Committed translations::no Bowrain token in this run, so the build carries the committed translations"
           echo "armed=false" >> "$GITHUB_OUTPUT"
           exit 0
         fi
         echo "armed=true" >> "$GITHUB_OUTPUT"
-        url="$(awk '/^bowrain:/ { b = 1; next } /^[^ #]/ { b = 0 } b && $1 == "url:" { gsub(/"/, "", $2); print $2; exit }' kapi.yaml)"
+        url="$(awk '/^server:/ { b = 1; next } /^[^ #]/ { b = 0 } b && $1 == "url:" { gsub(/"/, "", $2); print $2; exit }' kapi.yaml)"
         owner="$(printf '%s' "${url#*://}" | tr -c 'A-Za-z0-9.' '-')"
         echo "cache-prefix=kapi-last-known-v1-${owner:-unknown}-main-" >> "$GITHUB_OUTPUT"
 
@@ -54,7 +54,7 @@ runs:
       with:
         version: 1.5.0-rc5
         plugins: bowrain@1.5.0-rc5
-        auth-token: ${{ env.BOWRAIN_AUTH_TOKEN }}
+        auth-token: ${{ env.KAPI_SERVER_TOKEN }}
         # setup-kapi saves the parse cache on whatever ref runs it, and only
         # main may save a cache, so the pull parses without one.
         parse-cache: "false"
@@ -109,7 +109,7 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+        KAPI_SERVER_URL: https://app.bowrain.cloud
       run: kapi context sync --no-push
 
     # kapi pull checks each translation against its source before it writes
@@ -124,7 +124,7 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+        KAPI_SERVER_URL: https://app.bowrain.cloud
         # Translations converge on main. Without this a tag or branch build
         # resolves its stream from the ref it runs on and pulls nothing.
         KAPI_STREAM: main

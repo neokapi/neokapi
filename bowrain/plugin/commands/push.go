@@ -39,7 +39,7 @@ One push is one transaction on the server. Beside the content it carries:
     directly. Governed edits (a term set to forbidden or preferred, a
     REPLACED_BY relation, a concept delete) become one change-set for review;
   - the context ledger, when the recipe keeps the project's context on the
-    server (context: {backend: bowrain}): the recorded operations the server
+    server (context: {backend: server}): the recorded operations the server
     does not hold yet.
 
 The server applies all of it or none of it. A refused terminology edit or

@@ -15,19 +15,19 @@ The loop uses the **system-installed** released kapi. Project context is stored
 in the user's workspace: terms, voice profiles, approved wording and decisions.
 
 The recipe connects the project to Bowrain and declares
-`context: {backend: bowrain}`, so the project's context is kept on the Bowrain
+`context: {backend: server}`, so the project's context is kept on the Bowrain
 project, beside the content. A CI runner starts with an empty workspace; before
 `kapi up` the job runs `kapi context sync --no-push`, which reads the context
 and shares nothing, and after it `kapi context sync` shares the decisions the
-run recorded. Both authenticate with the `BOWRAIN_AUTH_TOKEN` secret and
-`BOWRAIN_SERVER_URL`.
+run recorded. Both authenticate with the `BOWRAIN_AUTH_TOKEN` secret, which
+the workflows export as `KAPI_SERVER_TOKEN`, beside `KAPI_SERVER_URL`.
 
 `make import-dogfood-context` pulls the context into the isolated store used by
 the prose checks, and `make l10n-context-import` pulls it for the convergence
 loop. `make l10n-context-push` shares what a local run recorded. The isolated
 store has no sign-in, so a local run of the prose checks needs
-`BOWRAIN_AUTH_TOKEN` and `BOWRAIN_SERVER_URL` exported; the *Reference data*
-workflow sets both from the secret, which Dependabot pull requests read from
+`KAPI_SERVER_TOKEN` and `KAPI_SERVER_URL` exported; the *Reference data*
+workflow sets both, the token from the `BOWRAIN_AUTH_TOKEN` secret, which Dependabot pull requests read from
 the Dependabot secret of the same name.
 The isolation contract in [CLAUDE.md](../../CLAUDE.md) prevents other in-repo
 invocations from accessing the developer's project context.
@@ -469,7 +469,7 @@ name.
 
 | Kind | Name | Used by | Purpose |
 | --- | --- | --- | --- |
-| Secret | `BOWRAIN_AUTH_TOKEN` | `converge-content.yml` | a `bwt_` workspace API token of a member who manages connectors; `setup-kapi` exports it as the CLI's auth, and the delivery sends it to Bowrain |
+| Secret | `BOWRAIN_AUTH_TOKEN` | `converge-content.yml` | a `bwt_` workspace API token of a member who manages connectors; `setup-kapi` exports it as the CLI's auth (`KAPI_SERVER_TOKEN`), and the delivery sends it to Bowrain |
 | Variable | `DOGFOOD_SYNC_ENABLED` | `converge-content.yml` | must equal `true` or every job skips; no secret is read and no content moves |
 | Variable | `BOWRAIN_DELIVERY_CONNECTOR` | `converge-content.yml` | the id of the delivery-only forge connector above |
 

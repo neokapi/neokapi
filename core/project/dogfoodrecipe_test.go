@@ -121,5 +121,5 @@ func TestDogfoodRecipeVenue(t *testing.T) {
 
 	_, ok := p.Venue()
 	assert.False(t, ok, "no venue extension is registered in this module, so the block carries no meaning here")
-	assert.Contains(t, p.Extras, "bowrain", "the block still round-trips verbatim")
+	assert.Contains(t, p.Extras, "server", "the block still round-trips verbatim")
 }

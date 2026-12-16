@@ -11,7 +11,7 @@ import (
 )
 
 // serverExtra builds the yaml.Node the framework stores under a recipe's
-// `bowrain:` venue key (the bowrain schema extension), so the venue binding
+// `server:` venue key (the bowrain schema extension), so the venue binding
 // can be exercised without a full project load.
 func serverExtra(t *testing.T, body string) yaml.Node {
 	t.Helper()

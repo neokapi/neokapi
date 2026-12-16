@@ -69,7 +69,7 @@ kapi init --server https://app.bowrain.cloud --workspace acme
 3. Writes the `kapi.yaml` recipe at the project root
 4. Creates the `.kapi/` cache directory with an ignore rule that keeps all of it out of git
 5. Writes the MCP entry that starts `kapi mcp` for this project and the short kapi skill, as `kapi init` does
-6. Optionally creates a project on the Bowrain Server and writes the `bowrain:` block to the recipe
+6. Optionally creates a project on the Bowrain Server and writes the `server:` block to the recipe
 
 After initialization, you can run `kapi status`, `kapi up`, `kapi run <flow>`,
 and other commands from anywhere within the project tree.
@@ -82,7 +82,7 @@ and other commands from anywhere within the project tree.
 | `--source`    | Source locale code (BCP 47)                 | `en`                           |
 | `--targets`   | Comma-separated target locale codes         | (none)                         |
 | `--preset`    | Apply a framework preset (for example `nextjs`, `react-intl`, `angular`) | (none) |
-| `--server`    | Bowrain Server URL                          | `BOWRAIN_SERVER_URL` or config |
+| `--server`    | Bowrain Server URL                          | `KAPI_SERVER_URL` or config |
 | `--workspace` | Create the project in this workspace (slug) | your only or first workspace   |
 | `--project`   | Server project ID (connect to existing)     | (none)                         |
 | `--anonymous` | Create anonymous project (prints claim URL) | `false`                        |
@@ -134,7 +134,7 @@ collections:
     format: markdown
 
 # Optional: connect to Bowrain Server (compound URL)
-bowrain:
+server:
   url: https://app.bowrain.cloud/my-team/abc123
   stream: $auto
 ```
@@ -146,12 +146,12 @@ See [Project Model](/cli/project-model) for the full recipe schema.
 The server URL is resolved from (first match wins):
 
 1. `--server` flag
-2. `BOWRAIN_SERVER_URL` environment variable
+2. `KAPI_SERVER_URL` environment variable
 3. `server.url` in the per-machine [bowrain config](/cli/commands/config)
 4. Existing auth state (from `kapi auth login`)
 5. The hosted service (`https://app.bowrain.cloud`), used only when init
    contacts a server (sign-in, `--anonymous`, `--email`, `--project`); a plain
-   init with nothing configured writes a recipe with no `bowrain:` block
+   init with nothing configured writes a recipe with no `server:` block
 
 Set it once globally with:
 
@@ -178,7 +178,7 @@ kapi status  # finds kapi.yaml up the tree
 
 **Do NOT commit** `.kapi/`: it is this checkout's cache (`work/store.db`, the caches, the redaction vault, your personal saved filters), and `kapi init` writes an ignore rule that keeps all of it out.
 
-Auth tokens stay out of the project. They live in the OS keychain (keys `bowrain-auth:<server-url>` and `bowrain-refresh:<server-url>`). Non-secret metadata sits in `auth.json` in the bowrain config directory (`~/.config/bowrain` on Linux, `~/Library/Application Support/bowrain` on macOS).
+Auth tokens stay out of the project. They live in the OS keychain (keys `kapi-server-auth:<server-url>` and `kapi-server-refresh:<server-url>`). Non-secret metadata sits in `auth.json` in the bowrain config directory (`~/.config/kapi-server` on Linux, `~/Library/Application Support/kapi-server` on macOS).
 
 ## Next steps {#next-steps}
 

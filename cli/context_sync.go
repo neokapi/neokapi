@@ -26,9 +26,9 @@ The place is declared in kapi.yaml, where every checkout reads it. A project
 connected to a Bowrain server keeps its context there:
 
   context:
-    backend: bowrain  # local (the default) or bowrain
+    backend: server  # local (the default) or server
 
-kapi share --via bowrain <server-url> connects a project and writes the block.
+kapi share --via server <server-url> connects a project and writes the block.
 
 With --merged it also reads the change a range of commits made on the default
 branch and counts it as a person's signal: a suggestion whose preferred wording
