@@ -47,6 +47,11 @@
       "description": "one queued extraction per file and locale, scanned blocks, skipped count",
       "identity": "f1422378e1021d7d5e99349b8d5f6833",
       "names": ["one queued extraction per file and locale, scanned blocks, skipped count"]
+    },
+    "7": {
+      "description": "item names sort as blocks does",
+      "identity": "4bbbb9eb20e3ea1bc7da9fd982a5c479",
+      "names": ["item names sort as blocks does"]
     }
   },
   "jobs_schema_migrations": {
@@ -99,6 +104,11 @@
       "description": "count a workspace's queued and running translation jobs",
       "identity": "071b82cf3d0a4af15a871227c0276e80",
       "names": ["count a workspace's queued and running translation jobs"]
+    },
+    "20": {
+      "description": "item names sort as blocks does",
+      "identity": "163039741fdcac6da63d2815e2d0cb58",
+      "names": ["item names sort as blocks does"]
     }
   },
   "knowledge_schema_migrations": {
@@ -812,6 +822,11 @@
       "description": "query statistics",
       "identity": "9a3daed120886c2ac028a83142c0b8b6",
       "names": ["query statistics"]
+    },
+    "99": {
+      "description": "block ids and item names sort as blocks does",
+      "identity": "aa1995455cb019e0ed567150c332dac9",
+      "names": ["block ids and item names sort as blocks does"]
     }
   },
   "tb_schema_migrations": {
@@ -938,6 +953,11 @@
       "description": "where a renamed voice profile went",
       "identity": "22232176a307b6f65031f0354ab323a8",
       "names": ["where a renamed voice profile went"]
+    },
+    "12": {
+      "description": "block ids sort as blocks does",
+      "identity": "23774e979797a75a44f7a603f31bbeb4",
+      "names": ["block ids sort as blocks does"]
     },
     "5": {
       "description": "voice baseline (folds 1-4) + shared constraints",

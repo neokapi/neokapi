@@ -2926,4 +2926,39 @@ var Migrations = []storage.Migration{
 			$$;
 		`,
 	},
+	{
+		Version:     99,
+		Description: "block ids and item names sort as blocks does",
+		SQL: `
+			-- A block id or item name compares with blocks.id and
+			-- blocks.item_name, which sort in "C". A comparison across two
+			-- collations can use no index, so a join of this column with
+			-- blocks scanned the table once per row. Changing only the
+			-- collation rewrites no table; the indexes that hold the column
+			-- are rebuilt. lock_timeout lets the migration fail, and the
+			-- next start retry it, rather than queue every query behind
+			-- the lock while a long one runs.
+			SET LOCAL lock_timeout = '10s';
+			ALTER TABLE IF EXISTS translations ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS annotations ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS overlays_ext ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS block_history ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS items ALTER COLUMN name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS unit_decisions ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS change_log ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS change_log_archive ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS review_deck_facts ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS ship_verdicts ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS edition_writers ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS pre_reviews ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS overlay_pending_carries ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS version_blocks ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS assets ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS block_asset_refs ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS proposed_source_changes ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS proposed_source_changes ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS tag_blocks ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS tag_translations ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+		`,
+	},
 }

@@ -263,4 +263,21 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     12,
+		Description: "block ids sort as blocks does",
+		SQL: `
+			-- A block id or item name compares with blocks.id and
+			-- blocks.item_name, which sort in "C". A comparison across two
+			-- collations can use no index, so a join of this column with
+			-- blocks scanned the table once per row. Changing only the
+			-- collation rewrites no table; the indexes that hold the column
+			-- are rebuilt. lock_timeout lets the migration fail, and the
+			-- next start retry it, rather than queue every query behind
+			-- the lock while a long one runs.
+			SET LOCAL lock_timeout = '10s';
+			ALTER TABLE IF EXISTS voice_scores ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+			ALTER TABLE IF EXISTS voice_corrections ALTER COLUMN block_id TYPE TEXT COLLATE "C";
+		`,
+	},
 }
