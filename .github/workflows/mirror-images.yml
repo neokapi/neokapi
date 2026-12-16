@@ -5,9 +5,14 @@ name: Mirror images
 # refuses such pulls from GitHub runners when its limit is reached, which fails
 # the job before any test or build starts (#3130).
 #
-# The schedule refreshes the tags below, which their publishers move with each
-# patch release. A dispatch copies the one image it names: run it for a new tag
-# before a workflow starts to use that tag.
+# The schedule refreshes the PostgreSQL tag, which its publisher moves with each
+# patch release. The image builder is not refreshed: release and deploy jobs run
+# it, so each workflow pins it by version and digest. To raise it, dispatch this
+# workflow for the new moby/buildkit version, compare its platform digests with
+# Docker Hub's, and change every pin in one pull request.
+#
+# A dispatch copies the one image it names. Run it for a new tag before a
+# workflow starts to use that tag.
 
 on:
   schedule:
@@ -53,5 +58,3 @@ jobs:
           fi
           # The PostgreSQL service of the CI test jobs.
           bash scripts/mirror-image.sh library/postgres 16-alpine
-          # The builder docker/setup-buildx-action starts.
-          bash scripts/mirror-image.sh moby/buildkit buildx-stable-1
