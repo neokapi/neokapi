@@ -48,6 +48,8 @@ type outageFake struct {
 	// blanking, when set, empties the translation of every text that
 	// contains it.
 	blanking string
+	// dropping, when set, is left out of every reply.
+	dropping string
 }
 
 var (
@@ -59,7 +61,25 @@ var (
 func (f *outageFake) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.refusing, f.echo, f.calls, f.before, f.blanking = "", false, nil, nil, ""
+	f.refusing, f.echo, f.calls, f.before, f.blanking, f.dropping = "", false, nil, nil, "", ""
+}
+
+// drop makes every reply leave out word, as a model that keeps losing a
+// term would.
+func (f *outageFake) drop(word string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dropping = word
+}
+
+// without returns reply with the dropped word left out.
+func (f *outageFake) without(reply string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.dropping == "" {
+		return reply
+	}
+	return strings.ReplaceAll(reply, f.dropping, "")
 }
 
 // blank makes every translation of a text that contains text come back
@@ -160,7 +180,11 @@ func (p *fakeLLM) Translate(ctx context.Context, req aiprovider.TranslateRequest
 	if p.fake.blanks(text) {
 		return &aiprovider.TranslateResponse{Translation: ""}, nil
 	}
-	return p.LLMProvider.Translate(ctx, req)
+	resp, err := p.LLMProvider.Translate(ctx, req)
+	if resp != nil {
+		resp.Translation = p.fake.without(resp.Translation)
+	}
+	return resp, err
 }
 
 func (p *fakeLLM) Chat(ctx context.Context, messages []aiprovider.Message) (*aiprovider.ChatResponse, error) {
@@ -180,7 +204,11 @@ func (p *fakeLLM) ChatStructured(ctx context.Context, messages []aiprovider.Mess
 		// on its own (Translate), where the blank reply is refused.
 		return &aiprovider.ChatResponse{Content: `{"translations":[]}`}, nil
 	}
-	return p.LLMProvider.ChatStructured(ctx, messages, schema)
+	resp, err := p.LLMProvider.ChatStructured(ctx, messages, schema)
+	if resp != nil {
+		resp.Content = p.fake.without(resp.Content)
+	}
+	return resp, err
 }
 
 // outageHarness is one platform: PostgreSQL stores, a translation worker, a

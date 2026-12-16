@@ -14,6 +14,7 @@ import (
 type DraftWorkStore interface {
 	ReadDraftScope(ctx context.Context, projectID, stream, item, locale string) (bstore.DraftScope, error)
 	RecordDraftAttempt(ctx context.Context, projectID, stream, item, locale string, sourceGeneration int64, stillOwed bool) (string, error)
+	LeaveForPerson(ctx context.Context, projectID, stream, item, locale string, sourceGeneration int64) (bool, error)
 }
 
 // draftAttempt is one draft job's attempt at its item and language. A draft
@@ -63,10 +64,27 @@ func beginDraftAttempt(deps *WorkerDeps, job *TranslationJob, stream string, sco
 
 // finish records the attempt: stillOwed says units the job drafted are owed
 // a draft still, because the model's reply was refused or repeated wording a
-// reviewer had rejected.
-func (a *draftAttempt) finish(ctx context.Context, stillOwed bool) {
+// reviewer had rejected. recheck says what the job's redrafts of targets a
+// recheck found failing did: one that fails the same checks again leaves the
+// item for a person at once, since a model drafting it again against the
+// same source and checks would repeat the attempt.
+func (a *draftAttempt) finish(ctx context.Context, stillOwed bool, recheck *recheckDrafts) {
 	if !a.counted || a.needsPerson {
 		return
+	}
+	if a.scope.CheckFailed && recheck.failedAgain > 0 {
+		moved, err := a.deps.DraftWork.LeaveForPerson(ctx, a.job.ProjectID, a.stream, a.job.ItemName,
+			a.job.TargetLocale, a.scope.SourceGeneration)
+		if err != nil {
+			slog.WarnContext(ctx, "leaving the item for a person failed", "job_id", a.job.ID, "error", err)
+			return
+		}
+		if moved {
+			emitLog(a.deps, a.job.StepID, "warn",
+				fmt.Sprintf("%d translations in this file were drafted again after a recheck and still fail %s, so the file is left for a person to translate in this language. A change to its source, or a translation written by a person, returns it to the loop.", recheck.failedAgain, recheck.failedCheck),
+				map[string]string{"item": a.job.ItemName, "locale": a.job.TargetLocale, "check": recheck.failedCheck})
+			return
+		}
 	}
 	state, err := a.deps.DraftWork.RecordDraftAttempt(ctx, a.job.ProjectID, a.stream, a.job.ItemName,
 		a.job.TargetLocale, a.scope.SourceGeneration, stillOwed)

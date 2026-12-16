@@ -120,6 +120,34 @@ func (vw *viewWork) recheckFailures(failing map[string]map[string]int) []bstore.
 	return out
 }
 
+// addCheckFailedOwed adds to owed, for each pending language the derive did
+// not check, the items whose rows a recheck marked failing there and that
+// still owe work. A language the derive checked answers for itself: a mark
+// whose translations pass there now is owed nothing. A row left to a person
+// is not read as needs_work, so a mark whose redraft failed again is never
+// owed a second draft.
+func (vw *viewWork) addCheckFailedOwed(owed map[string]map[string]bool, pending []string, checked []model.LocaleID) {
+	if vw == nil {
+		return
+	}
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	for _, l := range pending {
+		if slices.Contains(checked, model.LocaleID(l)) {
+			continue
+		}
+		for k, r := range vw.rows {
+			if k.locale != l || k.item == "" || !r.CheckFailed || r.State != bstore.WorkNeedsWork {
+				continue
+			}
+			if owed[l] == nil {
+				owed[l] = map[string]bool{}
+			}
+			owed[l][k.item] = true
+		}
+	}
+}
+
 // checkMarked reports whether a check mark in the view covers the item in the
 // language: a mark of the item or of the whole stream, in the language or in
 // every language. The caller holds vw.mu.

@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // An item and language whose drafts left it owing work MaxDraftAttempts times
@@ -34,9 +36,12 @@ func (n needsPersonSet) skip(item string, loc model.LocaleID) bool {
 
 // needsPerson reads the stream's items that need a person. An item that owes
 // no draft any more, because a person translated it or it left the stream, is
-// resolved: its row goes, and runs treat it as any other item. A store that
-// cannot be read leaves every item to the runs.
-func (o *convergenceOrchestrator) needsPerson(ctx context.Context, projectID, stream string, stats *platstore.TranslationDashboardStats, basis basisRollup) needsPersonSet {
+// resolved: its row goes, and runs treat it as any other item. An item left
+// to a person because its redraft failed a recheck again is fully translated
+// all along, so it is resolved only once its targets pass the checks at their
+// point, as a person's correction makes them. A store that cannot be read
+// leaves every item to the runs.
+func (o *convergenceOrchestrator) needsPerson(ctx context.Context, projectID, stream string, stats *platstore.TranslationDashboardStats, basis basisRollup, checks *derivePointChecks) needsPersonSet {
 	runs := o.server.ConvergenceRunStore
 	if runs == nil {
 		return nil
@@ -47,6 +52,11 @@ func (o *convergenceOrchestrator) needsPerson(ctx context.Context, projectID, st
 		return nil
 	}
 	if len(rows) == 0 {
+		return nil
+	}
+	rechecked, err := runs.NeedsPersonAfterRecheck(ctx, projectID, runStream(stream))
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: reading the rechecked work that needs a person failed", "project", projectID, "error", err)
 		return nil
 	}
 	held := map[string]map[string]platstore.LocaleTranslationStats{}
@@ -64,7 +74,11 @@ func (o *convergenceOrchestrator) needsPerson(ctx context.Context, projectID, st
 	for locale, items := range rows {
 		for item := range items {
 			ls, ok := held[item][locale]
-			if !ok || (ls.TranslatedBlocks >= ls.TotalBlocks && basis.forItem(item, locale).owed() == 0) {
+			answered := !ok || (ls.TranslatedBlocks >= ls.TotalBlocks && basis.forItem(item, locale).owed() == 0)
+			if answered && ok && rechecked[locale][item] {
+				answered = o.passesChecks(ctx, projectID, stream, item, model.LocaleID(locale), checks)
+			}
+			if answered {
 				if err := runs.ResolveNeedsPerson(ctx, projectID, runStream(stream), item, locale); err != nil {
 					slog.WarnContext(ctx, "convergence: resolving work a person answered failed",
 						"project", projectID, "item", item, "locale", locale, "error", err)
@@ -79,6 +93,37 @@ func (o *convergenceOrchestrator) needsPerson(ctx context.Context, projectID, st
 	}
 	return out
 }
+
+// passesChecks reports whether every target of the item in the language
+// passes the checks at its point. Blocks that cannot be read count as
+// failing, so the item stays with the person.
+func (o *convergenceOrchestrator) passesChecks(ctx context.Context, projectID, stream, item string, loc model.LocaleID, checks *derivePointChecks) bool {
+	passes := true
+	err := platstore.EachBlockBatch(ctx, o.server.ContentStore,
+		platstore.BlockQuery{ProjectID: projectID, Stream: runStream(stream), ItemName: item},
+		platstore.DefaultBlockBatch,
+		func(batch []*venue.StoredBlock) error {
+			for _, sb := range batch {
+				if sb == nil || sb.Block == nil || !sb.Block.Translatable {
+					continue
+				}
+				if checks.fails(ctx, item, sb.Block, loc) {
+					passes = false
+					return errStopEach
+				}
+			}
+			return nil
+		})
+	if err != nil && !errors.Is(err, errStopEach) {
+		slog.WarnContext(ctx, "convergence: checking work that needs a person failed",
+			"project", projectID, "item", item, "locale", loc, "error", err)
+		return false
+	}
+	return passes
+}
+
+// errStopEach ends a walk of an item's blocks once its answer is known.
+var errStopEach = errors.New("stop")
 
 // withoutNeedsPerson drops the items that need a person in the language from
 // the items a production pass queues jobs for.

@@ -126,6 +126,9 @@ type WorkRow struct {
 	Kind       string
 	State      string
 	Generation int64
+	// CheckFailed says a recheck found the item's targets in the language
+	// failing the checks at their point (MarkCheckFailed).
+	CheckFailed bool
 }
 
 // ReadWork records that a view is about to derive the project's stream, so
@@ -142,7 +145,7 @@ func (s *ConvergenceRunStore) ReadWork(ctx context.Context, projectID, stream st
 		return nil, false, fmt.Errorf("read work: %w", err)
 	}
 	q, err := s.db.QueryContext(ctx,
-		`SELECT item, locale, kind, state, generation FROM convergence_work
+		`SELECT item, locale, kind, state, generation, check_failed FROM convergence_work
 		 WHERE project_id = $1 AND stream = $2 AND state IN ($3, $4)
 		 ORDER BY item, locale LIMIT $5`,
 		projectID, stream, WorkNeedsWork, WorkNeedsPerson, limit+1)
@@ -152,7 +155,7 @@ func (s *ConvergenceRunStore) ReadWork(ctx context.Context, projectID, stream st
 	defer q.Close()
 	for q.Next() {
 		var r WorkRow
-		if err := q.Scan(&r.Item, &r.Locale, &r.Kind, &r.State, &r.Generation); err != nil {
+		if err := q.Scan(&r.Item, &r.Locale, &r.Kind, &r.State, &r.Generation, &r.CheckFailed); err != nil {
 			return nil, false, fmt.Errorf("read work: %w", err)
 		}
 		rows = append(rows, r)
@@ -351,6 +354,25 @@ func (s *ConvergenceRunStore) RecordDraftAttempt(ctx context.Context, projectID,
 	return state, nil
 }
 
+// LeaveForPerson moves a row a recheck marked to needs_person: its redraft
+// against the source generation the job read failed the same checks again,
+// and a model drafting it again would repeat the attempt. A source change
+// since the job read the row, or a row that no longer owes work, is left as
+// it is. It reports whether the row moved. The row is written as read: the
+// move is no mark, and starts no run.
+func (s *ConvergenceRunStore) LeaveForPerson(ctx context.Context, projectID, stream, item, locale string, sourceGeneration int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE convergence_work SET state = $6, updated_at = $7
+		 WHERE project_id = $1 AND stream = $2 AND item = $3 AND locale = $4
+		   AND source_generation = $5 AND state = $8 AND check_failed`,
+		projectID, RunStream(stream), item, locale, sourceGeneration, WorkNeedsPerson, workStamp(), WorkNeedsWork)
+	if err != nil {
+		return false, fmt.Errorf("leave for person: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
 // NeedsPerson returns the items of the project's stream that need a person,
 // by language.
 func (s *ConvergenceRunStore) NeedsPerson(ctx context.Context, projectID, stream string) (map[string]map[string]bool, error) {
@@ -361,6 +383,33 @@ func (s *ConvergenceRunStore) NeedsPerson(ctx context.Context, projectID, stream
 		projectID, RunStream(stream), WorkNeedsPerson)
 	if err != nil {
 		return nil, fmt.Errorf("work that needs a person: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]map[string]bool{}
+	for rows.Next() {
+		var item, locale string
+		if err := rows.Scan(&item, &locale); err != nil {
+			return nil, err
+		}
+		if out[locale] == nil {
+			out[locale] = map[string]bool{}
+		}
+		out[locale][item] = true
+	}
+	return out, rows.Err()
+}
+
+// NeedsPersonAfterRecheck returns the items of the project's stream that need
+// a person because a redraft after a recheck failed the checks again
+// (LeaveForPerson), by language.
+func (s *ConvergenceRunStore) NeedsPersonAfterRecheck(ctx context.Context, projectID, stream string) (map[string]map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT item, locale FROM convergence_work
+		 WHERE project_id = $1 AND stream = $2 AND state = $3 AND check_failed AND item <> '' AND locale <> ''
+		 ORDER BY locale, item LIMIT 10000`,
+		projectID, RunStream(stream), WorkNeedsPerson)
+	if err != nil {
+		return nil, fmt.Errorf("rechecked work that needs a person: %w", err)
 	}
 	defer rows.Close()
 	out := map[string]map[string]bool{}

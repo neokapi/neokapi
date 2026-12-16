@@ -960,7 +960,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 	// Nothing left for AI (everything recycled or already translated): done.
 	if totalBlocks == 0 {
-		attempt.finish(ctx, false)
+		attempt.finish(ctx, false, recheck)
 		return nil
 	}
 
@@ -1188,7 +1188,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// Update total token usage on the job.
 	job.TokensUsed = totalTokensUsed
 
-	attempt.finish(ctx, len(translateTool.FailedDrafts())+repeats.count()+failingAgain > 0)
+	attempt.finish(ctx, len(translateTool.FailedDrafts())+repeats.count()+failingAgain > 0, recheck)
 	return nil
 }
 

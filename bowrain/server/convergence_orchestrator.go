@@ -876,12 +876,12 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		// The items whose drafts kept leaving them owing work need a person.
 		// Their shortfall still counts, so the language reports what it
 		// lacks, but their targets are a person's to check.
-		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis)
+		checks := o.newDerivePointChecks(ctx, proj, stream)
+		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis, checks)
 
 		// A view of some items derives those items alone. Blocks stored
 		// without an item are seen only by a whole-stream derive.
 		vw := viewWorkFrom(ctx)
-		checks := o.newDerivePointChecks(ctx, proj, stream)
 		if !wholeOrNil(vw) {
 			if stats.TranslatableBlocks > 0 {
 				return o.deriveItems(ctx, projectID, stream, vw, checks, stats, basis, needsPerson, locales, allLocales)
@@ -954,6 +954,11 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		if vw != nil {
 			newlyOwed = o.markRecheckFailures(ctx, vw, failing.byLocaleName())
 			owed, unnamed := owedItems(pending, stats, basis, failing.byItem)
+			// A language short of full coverage was not checked, so its
+			// failing translations are not counted above. The items an
+			// earlier recheck found failing there are still owed: their marks
+			// stand for the checks this derive did not run.
+			vw.addCheckFailedOwed(owed, pending, toCheck)
 			vw.derivedAs(true, localeNames(locales), allLocales, owed, unnamed)
 		}
 		return convergence.PassState{
