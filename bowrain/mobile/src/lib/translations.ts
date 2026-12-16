@@ -121,18 +121,31 @@ function report({ locale, result }: { locale: string; result: AcceptResult }) {
   }
 }
 
+/** The workspace whose members check the pseudo locales in release builds. */
+export const DOGFOOD_WORKSPACE = "bowrain-hq";
+
+/**
+ * Whether the account screen offers a choice of language: in a development
+ * build, and to a member of the dogfood workspace, who checks the pseudo
+ * locales on the released app.
+ */
+export function offersLanguages(dev: boolean, workspaceSlugs: readonly string[]): boolean {
+  return dev || workspaceSlugs.includes(DOGFOOD_WORKSPACE);
+}
+
 /**
  * The languages the account screen offers, or an empty list when it offers
- * none. A development build offers English, every dictionary the build
- * carries and the pseudo locales. A release build offers them only to a
- * person who already chose one, so they can go back to the device's language.
+ * none. Where languages are offered (see offersLanguages), the list is
+ * English, every dictionary the build carries and the pseudo locales. Anyone
+ * else sees the list only after choosing one, so they can go back to the
+ * device's language.
  */
 export function languageChoices(
-  dev: boolean,
+  offered: boolean,
   chosen: string | null,
   bundled: readonly string[] = Object.keys(bundledDictionaries()),
 ): string[] {
-  if (!dev && !chosen) return [];
+  if (!offered && !chosen) return [];
   const out = [SOURCE_LOCALE, ...bundled, ...PSEUDO_LOCALES];
   if (chosen) out.push(chosen);
   return [...new Set(out)];

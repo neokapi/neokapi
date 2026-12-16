@@ -7,6 +7,7 @@ import {
   activateTranslations,
   languageChoices,
   languageName,
+  offersLanguages,
   preferredLocales,
   setLanguage,
   type LanguageStore,
@@ -60,8 +61,8 @@ describe("activateTranslations", () => {
   });
 });
 
-// A development build can set the app's language on the account screen, which
-// is how the pseudo locales are reached. The choice goes ahead of the device's.
+// A development build, or a member of the dogfood workspace, can set the app's
+// language on the account screen, which is how the pseudo locales are reached. The choice goes ahead of the device's.
 describe("the chosen language", () => {
   function languageMemory(initial: string | null = null) {
     const s = {
@@ -81,6 +82,18 @@ describe("the chosen language", () => {
 
   it("is offered in a development build, with the pseudo locales", () => {
     expect(languageChoices(true, null, ["nb"])).toEqual(["en", "nb", "qps", "qpa"]);
+  });
+
+  it("is offered in a release build to a member of the dogfood workspace", () => {
+    expect(offersLanguages(false, ["acme", "bowrain-hq"])).toBe(true);
+    expect(offersLanguages(false, ["acme"])).toBe(false);
+    expect(offersLanguages(true, [])).toBe(true);
+    expect(languageChoices(offersLanguages(false, ["bowrain-hq"]), null, ["nb"])).toEqual([
+      "en",
+      "nb",
+      "qps",
+      "qpa",
+    ]);
   });
 
   it("is offered in a release build only to a person who chose one", () => {
