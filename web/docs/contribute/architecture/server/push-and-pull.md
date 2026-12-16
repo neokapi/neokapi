@@ -166,6 +166,12 @@ the scope. A push without a scope removes nothing, so an older producer only
 adds content. If the recipe stops declaring a collection, the server reports it
 back and does not delete it, because its content still exists.
 
+A pattern in the scope counts only when the push read at least one file under
+it. A pattern with no files can mean that the files were deleted, or that this
+checkout never generated them, so the server removes nothing the pattern
+covers. This holds even when another pattern also covers the item. As a result,
+deleting the last file under a pattern leaves its item on the server.
+
 Block properties follow the same rule. The push declares the property keys its
 readers emit, and the server removes only properties with those keys. A CI
 runner on an older release therefore cannot delete a property its readers do

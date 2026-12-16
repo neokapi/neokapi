@@ -339,6 +339,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		sourceLocale = projectRow.DefaultSourceLanguage
 	}
 
+	// A pattern the push read no file under removes nothing. This reads the
+	// whole declared tree, so it runs before a preview narrows the tree to what
+	// differs from main.
+	manifest.Scope = manifest.Scope.Enumerated(manifest.Tree)
+
 	// 2. Stage every chunk. Nothing is written here: the chunks are
 	// downloaded, verified against the hashes the manifest promised, decoded,
 	// and checked against the state the push started from.

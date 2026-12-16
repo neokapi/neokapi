@@ -233,6 +233,40 @@ func (s Scope) Covers(itemPath string) bool {
 	return included
 }
 
+// Enumerated returns the scope with every pattern that covers no path of
+// declared turned into an exclusion.
+//
+// A pattern that matched no file says nothing about what is missing: the files
+// may be deleted, or never generated in this checkout. An exclusion beats every
+// include, so an item a matched pattern also covers is kept as well. declared
+// is the whole tree the push read, and none of its paths is excluded by this.
+func (s Scope) Enumerated(declared Tree) Scope {
+	if len(s) == 0 {
+		return s
+	}
+	out := make(Scope, 0, len(s))
+	for _, pat := range s {
+		if pat == "" {
+			continue
+		}
+		if !strings.HasPrefix(pat, "!") && !matchesAny(pat, declared) {
+			pat = "!" + pat
+		}
+		out = append(out, pat)
+	}
+	return out
+}
+
+// matchesAny reports whether pattern covers a path of tree.
+func matchesAny(pattern string, tree Tree) bool {
+	for p := range tree {
+		if matchScope(pattern, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // matchScope accepts a glob (path.Match, with `**` meaning any depth) or a
 // directory prefix, so a recipe's globs and a `push <dir>` both say what they
 // mean without the caller translating between them.
