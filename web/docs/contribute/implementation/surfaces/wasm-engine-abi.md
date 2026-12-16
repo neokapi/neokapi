@@ -19,9 +19,12 @@ the typed `KapiRuntime` facade.
 
 ## Contract {#contract}
 
-- **Single registration point.** Every entry point is declared in the
-  `engineExports` table in `kapi/cmd/kapi-wasm-cli/main.go` and installed on
-  `globalThis` from there. Nothing else registers engine globals.
+- **Single registration point.** `registerEngineABI` in
+  `kapi/cmd/kapi-wasm-cli/main.go` installs the functions listed in
+  `engineExports` on `globalThis`. It then installs `kapiEngineABI`
+  separately. The descriptor's `functions` list contains the table's
+  names. See [browser labs](browser-labs.md) for the host that loads
+  the engine on the documentation site.
 - **Feature detection.** `kapiEngineABI()` returns
   `{abi, version, functions}`: the ABI major version, the kapi build version,
   and the list of registered global names. A build without `kapiEngineABI`

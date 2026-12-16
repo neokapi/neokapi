@@ -79,9 +79,31 @@ web/
     └── data/                # generated dashboard datasets
 ```
 
+## Site builds and locales {#channels}
+
+The Git ref selected by `.github/workflows/docs-kapi.yml` determines the
+published site. `docs/stable` builds for the root of GitHub Pages. A
+release advances that branch through `release-docs.yml`. Changes on
+`main` build the development channel under `/next/`. A pull request
+preview has its own base URL. `pages-deploy.yml` uses the artifact name
+to distinguish the stable and development deployments.
+
+A normal pull request builds English. A change to the locale inputs
+selected by the workflow, or the `docs-all-locales` label, requests all
+locales. The release and development channels build all locales.
+
+- The pseudo-locale action generates `qps` before Docusaurus reads it.
+- The bundle action downloads published `nb` and `qpa` translations.
+  If the download is unavailable, it warns and the build uses the files
+  on disk. Missing pages can fall back to English.
+- `web/docusaurus.config.ts` reads `DOCS_LOCALES`. For a local source
+  build run `DOCS_LOCALES=en make docs-build`. This checks built links.
+  See [browser labs](../surfaces/browser-labs.md#verification) for the
+  checks that run commands in the site.
+
 ## The walkthrough pipeline {#walkthrough-pipeline}
 
-Demo assets for the site come from one authored unit compiled into two artifacts:
+To change an interactive walkthrough, check its narrative, scene and page together.
 
 1. **The walkthrough prompt** is the part a person writes. Each prompt is at
    `web/walkthroughs/{id}.md`. Its YAML frontmatter declares an ordered scene
@@ -104,8 +126,8 @@ Demo assets for the site come from one authored unit compiled into two artifacts
    ```
 
    The embeds are committed, so the site builds directly from them. Regenerate
-   them only when a `.scene.yaml` changes. You run the generator by hand. No make
-   target or CI step runs it. The embeds render live in the browser against the
+   them when the scene or generator changes. The snippet harness checks
+   the commands declared in the prompt against the scene fixtures. The embeds render live in the browser against the
    CLI compiled to WebAssembly (`make web-wasm-cli`).
 
 3. **The published page** interleaves the prompt's prose into the MDX under
