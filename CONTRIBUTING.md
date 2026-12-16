@@ -6,16 +6,35 @@ extending the engine.
 
 ## Repository layout
 
-neokapi is a multi-module Go monorepo coordinated by a `go.work` file at the
-root, plus a pnpm workspace for the frontend packages. The framework
-(`core/`, `memory/`, `terms/`, `providers/`) stays platform-agnostic; the
-`bowrain/` platform attaches through the extension and plugin-registry
-mechanisms. Put reusable processing code in the framework. Put project and
-workspace operations shared by the CLI and desktop app in `host/`. A CLI
-command in `cli/` parses flags, calls the host operation and presents its
-result. The desktop app can call the same operation without linking Cobra.
-See the [module map](web/docs/contribute/architecture/foundations/framework-and-modules.md)
-for the dependency direction and the checks that enforce it.
+The Go modules share a [workspace](go.work). Use the module that owns the
+operation. The last column lists other modules in this repository that may
+supply packages, including transitive imports.
+
+| Change | Module | May use |
+| --- | --- | --- |
+| Parse content, resolve context or implement a reusable check | [Framework](go.mod) | No other module in this repository |
+| Apply the check to a project or sync its context | [Host](host/go.mod) | Framework |
+| Parse flags and present a result | [CLI](cli/go.mod) | Framework, host |
+| Assemble the `kapi` command tree | [kapi](kapi/go.mod) | Framework, host, CLI |
+| Show the result in the desktop app | [kapi-desktop](apps/kapi-desktop/go.mod) | Framework, host |
+| Define platform store and event interfaces | [Bowrain Core](bowrain/core/go.mod) | Framework |
+| Add a command to `kapi-bowrain` | [Bowrain plugin](bowrain/plugin/go.mod) | Framework, host, CLI |
+| Authorize a request or run a job on the server | [Bowrain](bowrain/go.mod) | Framework, host, Bowrain Core |
+
+For example, a rule for matching a term belongs in the framework. Both a
+checkout and the server can apply it. The shared operation that checks a file
+belongs in `host/` so desktop callers can use it without Cobra. Permission to
+approve a change in a shared project belongs to the server.
+
+The plugin runs as a separate process. Put shared wire types in
+[`core/venue`](core/venue/) and client operations in
+[`host/venue`](host/venue/). The [server contract](web/docs/contribute/architecture/server/the-server-venue.md)
+distinguishes plugin commands from the context sync client built into kapi.
+
+`make check-module-boundaries` checks the Go imports in the table. It also
+checks the [pnpm workspace](pnpm-workspace.yaml) for imports from Apache
+packages into AGPL code. See [the module decision](web/docs/contribute/architecture/foundations/framework-and-modules.md)
+for the isolation checks and the modules under `plugins/`.
 
 ## Prerequisites
 
@@ -107,8 +126,7 @@ would break if the constraint were removed.
 
 ## Licensing of contributions
 
-The framework, CLI, and shared frontend are licensed under Apache-2.0; the
-`bowrain/` platform is licensed under AGPL-3.0. The separately shipped
-[`bowrain/plugin/` client](bowrain/plugin/LICENSE) is Apache-2.0. By contributing, you agree that
-your contributions are licensed under the license that governs the part of the
-tree you are changing.
+The nearest `LICENSE` file governs a contribution. The framework, CLI and
+shared frontend use [Apache-2.0](LICENSE). The Bowrain platform uses
+[AGPL-3.0](bowrain/LICENSE). Its [CLI plugin](bowrain/plugin/LICENSE) and
+[mobile client](bowrain/mobile/LICENSE) use Apache-2.0.

@@ -31,8 +31,8 @@ worktree uses the same database
 Each checkout's own **state** is stored outside the checkout, in a directory
 under the data root. The derived block store and caches are under `work/`.
 The personal reader filters, a venue's sync state and any redaction vault are
-beside it. kapi reads nothing inside a checkout as state. `.kapi/` in a
-checkout contains only the context files that a project chooses to commit.
+beside it. A checkout can contain files for importing context and generated
+guidance for agents under `.kapi/`.
 
 A `ProjectContext` resolves the recipe into a runtime configuration. A
 `Store` interface gives tools random-access storage beside the streaming
@@ -69,7 +69,8 @@ my-app/
 ├── kapi.yaml                   ← RECIPE (user edits; committed)
 ├── .mcp.json                   ← agent wiring written by kapi init (committed)
 ├── .claude/skills/kapi/SKILL.md
-├── .kapi/                      ← context files a project commits, when it keeps any
+├── .kapi/
+│   ├── rules.md                ← generated guidance for agents
 │   ├── voice.yaml, terms.json  ← read by `kapi store import`
 │   ├── profiles/  memory/  state/
 ├── flows/                      ← file-per-flow definitions named by flows_dir ([Flows and I/O binding](../engine/flows-and-io-binding.md)), when used
@@ -92,7 +93,8 @@ Each area has one owner:
   reads them directly. `kapi store import [dir]` reads a terms bundle, voice
   profiles, content-memory bundles and decision-record shards into operations
   ([Context operations](context-operations.md)). With no path it reads
-  `.kapi/`. kapi writes nothing there. The recipe binds voice profiles and
+  `.kapi/`. The generated `.kapi/rules.md` gives agents guidance derived
+  from the context. The recipe binds voice profiles and
   terms stores by name and contains no context file path. A recipe that
   contains one fails to load, and the error gives the import command that
   reads the file.
@@ -225,9 +227,9 @@ The other recipe key families are described in other ADs:
   gate keys (`ship_gate`, `ship_gates`, `established_gate`, `gates`) control
   convergence ([Convergence](/kapi/convergence),
   [The context store and graph](context-store-and-graph.md#the-workspace-home)).
-- `context:` sets where the project's context is shared: this machine only,
-  or a directory, a git ref, an object-storage bucket or a hosted venue
-  ([the context store and graph](context-store-and-graph.md)).
+- `context.backend` takes `local` or `server`. See
+  [remote venues](#converging-somewhere-else) for the default in a connected
+  project.
 - `defaults.engine` and `defaults.formats` control format detection and
   reader configuration (see below). `defaults.annotations` selects which
   stand-off annotations a writer renders inline.
@@ -322,22 +324,28 @@ hint. kapi does not silently ignore the plugin's block. The scope enum,
 decoders and a worked example are in
 [Note: Plugin model](../../implementation/engine/plugin-model.md).
 
-The framework's venue client registers one collection-scoped key,
-`preview`. It gives the location where a collection's strings can be read in
+The venue schema registers `preview` at collection scope. It gives the location where a collection's strings can be read in
 place. It is stored on the collection's context entry and included in that
 entry's hash.
 
 ### Remote venues {#converging-somewhere-else}
 
-The framework defines the sync wire protocol and a client for it. It
-defines no venue key of its own. A layer that adds a server registers a
-project-scoped extension marked as the venue. The framework then reads exactly
-two fields from it, `url:` and `converge:`. It finds the venue through that
-registration and never by a key name.
-[The server venue](../server/the-server-venue.md) describes what a server
-behind the binding must provide to kapi. The server plugin registers the key
-`server:`, and a recipe that keeps its context there declares
-`context: {backend: server}`.
+The `server:` block identifies a project on a
+[server venue](../server/the-server-venue.md). It affects two decisions.
+
+**Where to share context.** With a `server.url` and no `context:` block,
+the host selects the server. You can declare `context: {backend: server}`
+explicitly. A server connection and `context: {backend: local}` conflict.
+The host refuses that combination because reviewers and checkouts need
+the same project context. Without a connection, context stays local by
+default.
+
+**Where to run convergence.** The framework looks up a project extension
+marked as the venue. It reads `url:` and `converge:` from that block.
+A server run also needs an installed plugin that provides `server-up`.
+See [venue selection](../server/server-convergence.md#where-kapi-up-runs)
+for the local fallback and [the recipe note](../../implementation/context/kapi-project-file.md#extensions-and-the-venue)
+for the separate lookups.
 
 A top-level key the recipe no longer has, a venue key of an earlier release
 among them, fails the load with the key that replaced it. Kept as an unknown

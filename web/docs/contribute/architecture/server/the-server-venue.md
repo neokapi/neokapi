@@ -6,7 +6,7 @@ description: "Architecture decision: the server contract that lets a project con
 keywords: [server venue, venue, core/venue, host/venue, venue plugin, sign-in, device authorization, PKCE, refresh token, claim token, workspace, project, error envelope, architecture decision, neokapi]
 ---
 
-import { PipelineDiagram } from "@neokapi/docs-shared";
+import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
 # The server venue
 
@@ -51,36 +51,39 @@ different results.
 
 ### Plugin and wire contracts {#two-contracts}
 
-<PipelineDiagram
-  channelLabel=""
-  stages={[
-    { label: "kapi", sub: "push · pull · up", role: "io" },
-    { label: "venue plugin", sub: "routes + server-up", note: "host/venue/client", role: "tool" },
-    { label: "server", sub: "HTTP /api/v1", note: "streams · loop · review", role: "translate" },
-    { label: "delivery host", sub: "bundles over HTTPS", role: "io" },
+A **venue plugin** handles project transfers and server runs. The native
+CLI and desktop also include an HTTP client for context sync. The same
+project URL identifies the server in both cases.
+
+<SwimlaneDiagram
+  actors={[
+    { label: "kapi", sub: "checkout", role: "io" },
+    { label: "Venue plugin", sub: "subprocess", role: "tool" },
+    { label: "Server", sub: "workspace project", role: "translate" },
   ]}
-  caption="kapi connects to a server through a venue plugin, which uses the HTTP wire. A build can also read published bundles without the server."
+  messages={[
+    { from: 0, to: 2, label: "Sync context", detail: "Read and write context objects" },
+    { from: 0, to: 1, label: "Push content", detail: "Source connector" },
+    { from: 1, to: 2, label: "Upload changes", detail: "Commit the push" },
+  ]}
+  caption="Two independent requests from a connected checkout. Context sync calls the server directly. A content push goes through the plugin."
 />
 
-kapi links no server client. A **venue plugin** provides the server half
-([the plugin system](../engine/plugin-system.md#the-venue-extension)). It registers a
-recipe extension marked as the venue. It serves the source-connector routes
-(`push`, `pull`, `status`, `ls`) and the hidden `server-up` route that runs
-`kapi up` on the server ([Convergence on the server](server-convergence.md)).
-The plugin communicates with the server over HTTP with JSON bodies, through
-`host/venue/client`.
+- **Share context.** A checkout can exchange recorded operations with a
+  workspace project through the server's context object routes. The client
+  uses a stored sign-in or a token from the environment. It can sync
+  without starting the plugin. See [the remote layout](../../implementation/context/workspace-storage.md#sharing-through-a-remote).
+- **Transfer content.** kapi discovers a plugin from its manifest. The
+  source connector serves `push` and `pull`. The plugin contributes
+  `server-up` for [convergence on the server](server-convergence.md).
+  It also supplies the server information shown by `status` and `ls`.
 
-A server can therefore connect to kapi in two ways:
-
-- **Implement the wire.** A server that implements the routes in
-  [The server venue wire](../../implementation/server/server-wire.md)
-  works with the existing venue client and plugin, both Apache-2.0.
-- **Provide a plugin.** A server with a different wire ships its own plugin
-  that serves the same routes and returns the same results
-  (`core/venue/connector`). kapi behaves identically.
-
-In both cases the semantics in this series apply. They define what a push may
-delete, what a pull may write, and the result of a rejected approval.
+The [HTTP contract](../../implementation/server/server-wire.md) lets another
+server work with these clients. A custom plugin can adapt the
+[plugin routes](../engine/plugin-system.md#the-venue-extension) to another
+protocol. Direct clients still need the HTTP routes they call. In
+particular, replacing a source connector leaves the context sync protocol
+unchanged.
 
 ### Responsibilities of kapi and the server {#the-boundary}
 
@@ -90,7 +93,7 @@ delete, what a pull may write, and the result of a rejected approval.
 | The recipe is authoritative for structure and governance | Stores the governance a push contains and resolves it the same way a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
 | Scans files and declares the items it read | Assigns each item its identity and keeps it across renames |
 | Gates every translation it writes ([Push, pull and the sync tree](push-and-pull.md#the-pull-gate)) | Drafts, recycles and checks on its own keys ([Convergence on the server](server-convergence.md)) |
-| Keeps the project's decision record in git | Is authoritative for the verdicts it accepts ([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)) |
+| Records decisions in the workspace log | Is authoritative for the verdicts it accepts ([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)) |
 | Falls back to the last known translations, then to source | Publishes delivery bundles ([Content delivery](content-delivery.md)) |
 
 Two rules follow from the split:
@@ -103,9 +106,10 @@ Two rules follow from the split:
 
 ### Recipe binding {#the-recipe-binding}
 
-A project connects to a server through the recipe extension the venue plugin
-registers. The framework reads two fields from it and nothing else
-([the project model](../context/project-model.md#converging-somewhere-else)):
+The `server:` block in the recipe connects the checkout to a project.
+[The project model](../context/project-model.md#converging-somewhere-else)
+distinguishes the context backend from the convergence venue. The
+convergence binding has two fields.
 
 - `url:` the project's compound URL. `<server>/<workspace>/<project>`
   identifies a project in a workspace. `<server>/projects/<project>` identifies
@@ -134,10 +138,10 @@ under. A checkout that connects takes the server's key, so the checkout and the
 server continue one log ([the project model](../context/project-model.md#project-identity)).
 
 A project can start without a workspace. Creating such a project needs no
-sign-in. The server returns a **claim token** that authorizes sync for that one
-project. A signed-in person later uses the token to move the project into a
-workspace. Until then, the project cannot use the workspace's shared terms, and
-a push contains no terms.
+sign-in. The server returns a **claim token** that authorizes content sync for
+that one project. A signed-in person can use the token to move the project
+into a workspace. Until then, a push contains no terms. The context object routes
+require a workspace, so direct context sync also waits until the claim.
 
 The server controls read access to a project. The contract fixes two rules. A
 published bundle is public and contains no personal names

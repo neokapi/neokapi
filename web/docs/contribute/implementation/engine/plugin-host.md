@@ -46,17 +46,16 @@ The framework module contains the packages a plugin author needs:
 - `core/plugin/protoconvert`: Part ↔ proto translation.
 - `core/plugin/conformance`: the protocol conformance suite.
 
-You can import these four on their own. An out-of-tree plugin repository
-depends only on a released framework module.
+A plugin can import these packages from the released framework module.
+A command plugin can also build its own command tree with the host and CLI
+modules, as described in [the plugin model](plugin-model.md).
 
 The host-side runtime is in `host/pluginhost/`. It covers discovery, dispatch,
 the daemon pool, the registry client, cosign verification and the Mode-C
 format client.
 
-Native binaries ship for `linux/amd64`, `linux/arm64`, `darwin/arm64` and
-`windows/amd64`. The release matrix excludes `darwin/amd64`, because Apple has
-dropped Intel from new product lines and macos-13 runners on GitHub Actions are
-scarce. Intel users can run the arm64 binary under Rosetta.
+The release matrix in each plugin workflow lists the supported operating
+systems and architectures. The registry lists the available downloads.
 
 ## Release shape {#release-shape}
 
