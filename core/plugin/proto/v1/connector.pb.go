@@ -411,10 +411,10 @@ type PushRequest struct {
 	// older than the field ignores it, and PushResponse.stream then comes back
 	// empty.
 	Stream string `protobuf:"bytes,5,opt,name=stream,proto3" json:"stream,omitempty"`
-	// Push the content only, into an overlay stream over main that the server
-	// drafts nothing in. A daemon older than the field would ignore it and push
-	// normally, so the dispatcher sends it only to a daemon whose
-	// HealthResponse.features names FEATURE_PUSH_PREVIEW_ORIGIN
+	// Push the content only, into an overlay stream over main, which drafts
+	// with AI only once drafting is turned on. A daemon older than the field
+	// would ignore it and push normally, so the dispatcher sends it only to a
+	// daemon whose HealthResponse.features names FEATURE_PUSH_PREVIEW_ORIGIN
 	// ("push.preview.origin"). A preview names its overlay in stream.
 	Preview bool `protobuf:"varint,6,opt,name=preview,proto3" json:"preview,omitempty"`
 	// Where a preview's overlay came from (core/venue.OverlayOrigin): a kind,
