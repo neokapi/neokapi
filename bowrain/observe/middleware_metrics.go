@@ -7,7 +7,13 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// MetricsMiddleware returns Echo middleware that records Prometheus metrics
+// MetricsMiddleware returns Echo middleware that records into the
+// process-wide request metrics (see HTTPMetrics.Middleware).
+func MetricsMiddleware(sizeRoutes ...string) echo.MiddlewareFunc {
+	return httpMetrics.Middleware(sizeRoutes...)
+}
+
+// Middleware returns Echo middleware that records Prometheus metrics into m
 // for every HTTP request: total count, latency histogram, and in-flight gauge.
 //
 // Labels use the registered route pattern (c.Path()), e.g. "/api/v1/projects/:id",
@@ -16,18 +22,18 @@ import (
 // writes for a returned error.
 //
 // sizeRoutes opts specific route patterns into the response-size histogram
-// (HTTPResponseSizeBytes). Only listed routes are observed so the extra
+// (ResponseSizeBytes). Only listed routes are observed so the extra
 // histogram stays cheap; pass the payload-hot endpoints (e.g. the workspace
 // project list and the translation dashboard).
-func MetricsMiddleware(sizeRoutes ...string) echo.MiddlewareFunc {
+func (m *HTTPMetrics) Middleware(sizeRoutes ...string) echo.MiddlewareFunc {
 	sized := make(map[string]bool, len(sizeRoutes))
 	for _, r := range sizeRoutes {
 		sized[r] = true
 	}
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			HTTPRequestsInFlight.Inc()
-			defer HTTPRequestsInFlight.Dec()
+			m.RequestsInFlight.Inc()
+			defer m.RequestsInFlight.Dec()
 
 			start := time.Now()
 			err := next(c)
@@ -52,10 +58,10 @@ func MetricsMiddleware(sizeRoutes ...string) echo.MiddlewareFunc {
 			method := c.Request().Method
 
 			code := strconv.Itoa(status)
-			HTTPRequestsTotal.WithLabelValues(method, route, code).Inc()
-			HTTPRequestDuration.WithLabelValues(method, route, code).Observe(duration)
+			m.RequestsTotal.WithLabelValues(method, route, code).Inc()
+			m.RequestDuration.WithLabelValues(method, route, code).Observe(duration)
 			if sized[route] {
-				HTTPResponseSizeBytes.WithLabelValues(method, route, code).
+				m.ResponseSizeBytes.WithLabelValues(method, route, code).
 					Observe(float64(size))
 			}
 
