@@ -20,6 +20,10 @@ type recheckDrafts struct {
 	checks PointChecks
 	// failing are the blocks the recheck alone owes, by id.
 	failing map[string]bool
+	// failedAgain counts the redrafts of those blocks that fail the checks
+	// again, and failedCheck names the check the first of them fails.
+	failedAgain int
+	failedCheck string
 }
 
 // newRecheckDrafts resolves the checks at the job's point when its scope's
@@ -84,13 +88,20 @@ func (r *recheckDrafts) only(stored []*venue.StoredBlock) []*venue.StoredBlock {
 }
 
 // stillFailing counts the drafts of rechecked targets that fail the checks
-// again: each leaves the item owing work.
+// again, and remembers them: each leaves the item owing work.
 func (r *recheckDrafts) stillFailing(ctx context.Context, drafted []*model.Block) int {
 	n := 0
 	for _, b := range drafted {
-		if b != nil && r.failing[b.ID] && FailsChecks(ctx, b, r.checks) {
+		if b == nil || !r.failing[b.ID] {
+			continue
+		}
+		if c := FailingCheck(ctx, b, r.checks); c != "" {
 			n++
+			if r.failedCheck == "" {
+				r.failedCheck = c
+			}
 		}
 	}
+	r.failedAgain += n
 	return n
 }

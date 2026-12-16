@@ -303,29 +303,39 @@ func VoiceFindings(ctx context.Context, block *model.Block, checks PointChecks) 
 // (BlockTermVerdict). A check that cannot run counts as failing, so a target
 // nothing could vouch for is never read as passing.
 func FailsChecks(ctx context.Context, block *model.Block, checks PointChecks) bool {
+	return FailingCheck(ctx, block, checks) != ""
+}
+
+// FailingCheck names the first check at its point that a block's target for
+// checks.TargetLocale fails, as a person reads it, or returns "" when the
+// target passes them all (FailsChecks).
+func FailingCheck(ctx context.Context, block *model.Block, checks PointChecks) string {
 	if madeWithOlderPrompt(block, checks.TargetLocale, checks.OlderPromptBelow) {
-		return true
+		return "the check for translations made with an older prompt"
 	}
 	if checks.SourceLocale != "" && (checks.Terms != nil || checks.Voice != nil) {
 		verdict, _ := BlockTermVerdict(ctx, block, checks.SourceLocale, checks.TargetLocale, checks.Terms, checks.Voice, nil)
 		if verdict == store.TermComplianceViolation {
-			return true
+			return "the project's term rules"
 		}
 	}
 	standard, err := StandardFindings(ctx, block, checks)
 	if err != nil {
-		return true
+		return "the standard checks, which could not run"
 	}
 	voice, err := VoiceFindings(ctx, block, checks)
 	if err != nil {
-		return true
+		return "the voice checks, which could not run"
 	}
 	for _, f := range append(standard, voice...) {
 		if f.Fails && !f.Suggested {
-			return true
+			if f.Check != "" {
+				return "the " + f.Check + " check"
+			}
+			return "the " + f.Category + " check"
 		}
 	}
-	return false
+	return ""
 }
 
 // VoiceFamily names the family of a voice finding as `kapi check` reports
