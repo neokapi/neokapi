@@ -106,6 +106,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 | [Metadata catalogs: compiler and scope](multilingual/metadata-catalogs.md) | [Metadata in other languages](../architecture/multilingual/metadata-i18n.md) |
 | [Prompts and batching: checks, feedback and the eval record](multilingual/prompts-and-batching.md) | [Prompts and batching](../architecture/multilingual/prompts-and-batching.md) |
 | [Segmentation: registry and the SaT plugin](multilingual/segmentation.md) | [Segmentation](../architecture/multilingual/segmentation.md) |
+| [Package encoding and verification](multilingual/content-packages.md) | [Content packages](../architecture/multilingual/content-packages.md) |
 
 ## Assurance {#assurance}
 

@@ -151,7 +151,7 @@ redirect its slug in `web/docusaurus.config.ts`.
 | [Multimodal content](multilingual/multimodal-content.md) | image, audio and video extraction, confidence-gated escalation, provenance |
 | [Math and equations](multilingual/math-and-equations.md) | the equation converter, formula blocks, translatable prose inside math |
 | [Prompts and batching](multilingual/prompts-and-batching.md) | the prompt library, batching, the placeholder protocol |
-| [Content packages](multilingual/content-packages.md) | the block bundle and the project parcel |
+| [Content packages](multilingual/content-packages.md) | snapshots, translation tasks, context transfers and checkpoints |
 | [Metadata in other languages](multilingual/metadata-i18n.md) | tool, format and plugin metadata, compiled catalogs |
 
 ## Assurance {#assurance}
