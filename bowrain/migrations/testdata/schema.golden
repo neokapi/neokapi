@@ -427,6 +427,7 @@ context_objects.pushed_server boolean NOT NULL DEFAULT false
 context_objects.pushed_token text NOT NULL DEFAULT ''::text
 context_objects.pushed_tool text NOT NULL DEFAULT ''::text
 context_objects.sha256 text NOT NULL
+context_objects.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 context_reach.blocks integer NOT NULL
 context_reach.counted_at timestamp with time zone NOT NULL
 context_reach.item_id text NOT NULL
@@ -2030,6 +2031,7 @@ CREATE INDEX idx_channel_alias_proposals_ws ON public.channel_alias_proposals US
 CREATE INDEX idx_collections_project ON public.collections USING btree (project_id)
 CREATE INDEX idx_connector_configs_ws ON public.connector_configs USING btree (workspace_id)
 CREATE INDEX idx_connector_deliveries_created ON public.connector_deliveries USING btree (created_at)
+CREATE INDEX idx_context_objects_written ON public.context_objects USING btree (project_id, written_xid)
 CREATE INDEX idx_context_scan_jobs_processing_updated ON public.context_scan_jobs USING btree (updated_at) WHERE (status = 'processing'::text)
 CREATE INDEX idx_context_scan_jobs_status ON public.context_scan_jobs USING btree (status)
 CREATE INDEX idx_context_scan_jobs_workspace ON public.context_scan_jobs USING btree (workspace_slug, created_at DESC)

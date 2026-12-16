@@ -717,6 +717,13 @@ nothing. A second create with other bytes returns `ErrObjectExists`.
   passes them to the projector. If every merged operation sorts after the
   applied ones, the projector catches up. If one sorts before, it rebuilds in
   id order.
+- A remote that implements `workspace.RemoteChanges` lists only the names
+  created since the last pull. `workspace.Sync` keeps the position for `log/`
+  and for `judged/` in `workspace_sync_meta`, once it has recorded every name
+  that the position covers. It lists every name again after `RelistEvery`,
+  because a position cannot show that the remote was restored from a backup.
+  It also does so when the workspace has fewer records than the position
+  covers.
 - A **push** writes, as new segments, the operations that the remote may not
   have, with the blobs they refer to. It writes a checkpoint once the remote
   has `CheckpointEvery` new operations since its last checkpoint.

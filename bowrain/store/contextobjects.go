@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,12 +21,42 @@ func (s *PostgresStore) ListContextObjects(ctx context.Context, projectID, dir s
 }
 
 func listContextObjects(ctx context.Context, q Runner, projectID, dir string) ([]string, error) {
+	return queryContextNames(ctx, q, dir,
+		`SELECT name FROM context_objects WHERE project_id = $1 AND starts_with(name, $2)`,
+		projectID, dir)
+}
+
+var _ platstore.ContextObjectChangesReader = (*PostgresStore)(nil)
+
+// ListContextObjectsSince implements platstore.ContextObjectChangesReader.
+// The position is a transaction id, read and compared as
+// ListUnitDecisionsSince reads and compares it. A trigger stamps every row
+// with the transaction that created it (written_xid, version 105). The
+// position returned is the oldest transaction still running when the read
+// began, so an object whose transaction commits later is listed from it.
+func (s *PostgresStore) ListContextObjectsSince(ctx context.Context, projectID, dir string, since int64) ([]string, int64, bool, error) {
+	var position, horizon int64
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint,
+			pg_snapshot_xmax(pg_current_snapshot())::text::bigint`).Scan(&position, &horizon); err != nil {
+		return nil, 0, false, fmt.Errorf("read the context object position: %w", err)
+	}
+	if since <= 0 || since > horizon {
+		names, err := listContextObjects(ctx, s.db, projectID, dir)
+		return names, position, false, err
+	}
+	names, err := queryContextNames(ctx, s.db, dir,
+		`SELECT name FROM context_objects WHERE project_id = $1 AND starts_with(name, $2) AND written_xid >= $3::text::xid8`,
+		projectID, dir, strconv.FormatInt(since, 10))
+	return names, position, true, err
+}
+
+// queryContextNames runs a read that selects the names of objects under dir.
+func queryContextNames(ctx context.Context, q Runner, dir, query string, args ...any) ([]string, error) {
 	if err := storeutil.CheckContextDir(dir); err != nil {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx,
-		`SELECT name FROM context_objects WHERE project_id = $1 AND starts_with(name, $2)`,
-		projectID, dir)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list context objects under %s: %w", dir, err)
 	}

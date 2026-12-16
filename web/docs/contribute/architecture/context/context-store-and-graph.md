@@ -286,9 +286,11 @@ A shared backend is a
 `workspace.Remote` with one layout: append-only operation segments under each
 writer's own name, the blobs they reference, and checkpoints. A remote must
 support three operations (list, read, create-only write), so no lock is
-needed. `kapi context sync` pulls, merges by operation id and pushes. A
-transfer file (`kapi store export`, `kapi store import`) uses the same layout
-in one `.kpz`.
+needed. A remote can also list only the names created since a position it
+returned earlier. Such a listing can repeat a name and never omits a new one,
+so a pull with nothing new stays small as the log grows. `kapi context sync`
+pulls, merges by operation id and pushes. A transfer file
+(`kapi store export`, `kapi store import`) uses the same layout in one `.kpz`.
 
 The authority to approve a change depends on the source of those objects.
 A governing venue decides which writes it admits. When you import a

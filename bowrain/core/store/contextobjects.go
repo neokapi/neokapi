@@ -155,6 +155,22 @@ type ContextObjectStore interface {
 	BindContextKey(ctx context.Context, projectID, key string) (string, error)
 }
 
+// ContextObjectChangesReader is the optional capability of a context object
+// store that lists the names created since a position, so a client that holds
+// the earlier names is not sent them again.
+//
+// A position names a point in the store's own write order, and the store
+// lists every object created at or after it, an object committed late by a
+// slow writer included. A name may therefore be listed twice.
+type ContextObjectChangesReader interface {
+	// ListContextObjectsSince lists dir as ListContextObjects does, less the
+	// names created before since, and returns the position to ask from next
+	// time. changes is false when names holds every name under dir. That is
+	// the answer to since 0 and to a position the store has not reached, as a
+	// store restored from an earlier copy has not.
+	ListContextObjectsSince(ctx context.Context, projectID, dir string, since int64) (names []string, position int64, changes bool, err error)
+}
+
 // ErrNoContextProject reports a context key read or bound for a project the
 // store does not hold.
 var ErrNoContextProject = errors.New("no project by that id")

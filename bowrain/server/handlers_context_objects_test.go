@@ -243,6 +243,51 @@ func TestContextObjectRoutes_RemoteConformance_Postgres(t *testing.T) {
 		assert.Contains(t, err.Error(), "HTTP 403")
 	})
 
+	t.Run("a listing from a position", func(t *testing.T) {
+		ctx := t.Context()
+		pid := createProject(t)
+		base := hs.URL + "/api/v1/test/" + pid + "/context/objects?dir=log/"
+		list := func(query string) (map[string]any, apiclient.ContextObjectList) {
+			t.Helper()
+			status, body := rawRequest(t, http.MethodGet, base+query, token, nil)
+			require.Equal(t, http.StatusOK, status, string(body))
+			var fields map[string]any
+			var out apiclient.ContextObjectList
+			require.NoError(t, json.Unmarshal(body, &fields))
+			require.NoError(t, json.Unmarshal(body, &out))
+			return fields, out
+		}
+		owner := contextRemote(t, hs.URL, "test", pid, token)
+		first := workspace.SegmentName("w2", "000000000000000000000001")
+		require.NoError(t, owner.Put(ctx, workspace.Object{Name: first, Data: workspacetest.Segment("prj", "000000000000000000000001", "one")}))
+
+		fields, plain := list("")
+		assert.Len(t, fields, 1, "a client that sends no since is answered with the names alone")
+		assert.Contains(t, plain.Names, first)
+		_, whole := list("&since=")
+		assert.Equal(t, plain.Names, whole.Names)
+		assert.False(t, whole.Changes)
+		require.NotEmpty(t, whole.Position)
+
+		second := workspace.SegmentName("w1", "000000000000000000000002")
+		require.NoError(t, owner.Put(ctx, workspace.Object{Name: second, Data: workspacetest.Segment("prj", "000000000000000000000002", "two")}))
+		_, since := list("&since=" + whole.Position)
+		assert.True(t, since.Changes)
+		assert.Contains(t, since.Names, second)
+		_, unknown := list("&since=not-a-position")
+		assert.False(t, unknown.Changes, "a position the server cannot read lists every name")
+		assert.Subset(t, unknown.Names, []string{first, second})
+
+		outsider := &platauth.User{ID: "listing-outsider", Email: "outsider@example.com", Name: "Outsider"}
+		require.NoError(t, srv.AuthStore.CreateUser(ctx, outsider))
+		ot, err := platauth.GenerateToken(outsider, srv.Config.JWTSecret, time.Hour)
+		require.NoError(t, err)
+		status, _ := rawRequest(t, http.MethodGet, base+"&since="+whole.Position, ot, nil)
+		assert.Equal(t, http.StatusForbidden, status)
+		status, _ = rawRequest(t, http.MethodGet, base+"&since="+whole.Position, "", nil)
+		assert.Equal(t, http.StatusUnauthorized, status)
+	})
+
 	t.Run("a project in another workspace is not found", func(t *testing.T) {
 		ctx := t.Context()
 		ws := &platauth.Workspace{ID: "other-ws", Name: "Other", Slug: "other", Type: platauth.WorkspaceTypePersonal}

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -135,11 +136,16 @@ func contextObjectsUnavailable(c *echo.Context) error {
 	return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "context objects not configured"})
 }
 
-// HandleListContextObjects answers GET /:ws/:id/context/objects?dir=, the
+// HandleListContextObjects answers GET /:ws/:id/context/objects?dir=&since=, the
 // names under one directory of the context layout (log/, blobs/,
 // checkpoints/, judged/), sorted. judged/ holds the server's admitted
 // markers, which a checkout reads to know which judged operations take
 // effect (workspace.RemoteJudgedDir); no push writes there.
+//
+// A request that carries since, empty or not, is also answered with the
+// position to ask from next time, and with only the names created since the
+// position it carried (apiclient.ContextObjectList). A position the store
+// cannot use is answered with every name, as a request without one is.
 func (s *Server) HandleListContextObjects(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -155,6 +161,19 @@ func (s *Server) HandleListContextObjects(c *echo.Context) error {
 	cos, ok := s.contextObjects()
 	if !ok {
 		return contextObjectsUnavailable(c)
+	}
+	if changes, ok := cos.(platstore.ContextObjectChangesReader); ok && c.QueryParams().Has("since") {
+		since, err := strconv.ParseInt(c.QueryParam("since"), 10, 64)
+		if err != nil {
+			since = 0
+		}
+		names, position, partial, err := changes.ListContextObjectsSince(c.Request().Context(), c.Param("id"), dir, since)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		return c.JSON(http.StatusOK, contextObjectList{
+			Names: names, Position: strconv.FormatInt(position, 10), Changes: partial,
+		})
 	}
 	names, err := cos.ListContextObjects(c.Request().Context(), c.Param("id"), dir)
 	if err != nil {

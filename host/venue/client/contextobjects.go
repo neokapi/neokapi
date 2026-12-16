@@ -57,8 +57,16 @@ const (
 )
 
 // ContextObjectList is the body of GET /:ws/:id/context/objects?dir=.
+//
+// A request that carries since, empty or not, is also answered with the
+// position to ask from next time, and Names then holds only the names created
+// since the position it carried when Changes is set. A server older than
+// since ignores it and answers with every name and no position. A position is
+// opaque.
 type ContextObjectList struct {
-	Names []string `json:"names"`
+	Names    []string `json:"names"`
+	Position string   `json:"position,omitempty"`
+	Changes  bool     `json:"changes,omitempty"`
 }
 
 // ContextObjectBatch is the body of POST /:ws/:id/context/objects. Data
@@ -112,23 +120,36 @@ func (c *Client) ContextObjectsLocation() string {
 // ListContextObjects returns the names under one directory of the context
 // layout, sorted.
 func (c *Client) ListContextObjects(ctx context.Context, dir string) ([]string, error) {
+	out, err := c.listContextObjects(ctx, url.Values{"dir": {dir}})
+	return out.Names, err
+}
+
+// ListContextObjectsSince returns the names created under dir since a
+// position an earlier answer gave, with the position to ask from next time.
+// An empty since lists every name, and so does a server that does not
+// recognise the position or is older than it (ContextObjectList.Changes).
+func (c *Client) ListContextObjectsSince(ctx context.Context, dir, since string) (ContextObjectList, error) {
+	return c.listContextObjects(ctx, url.Values{"dir": {dir}, "since": {since}})
+}
+
+func (c *Client) listContextObjects(ctx context.Context, query url.Values) (ContextObjectList, error) {
 	base, err := c.contextObjectsPath()
 	if err != nil {
-		return nil, err
+		return ContextObjectList{}, err
 	}
-	resp, err := c.contextObjectsDo(ctx, http.MethodGet, base+"?dir="+url.QueryEscape(dir), nil)
+	resp, err := c.contextObjectsDo(ctx, http.MethodGet, base+"?"+query.Encode(), nil)
 	if err != nil {
-		return nil, err
+		return ContextObjectList{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, contextObjectError(resp)
+		return ContextObjectList{}, contextObjectError(resp)
 	}
 	var out ContextObjectList
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, fmt.Errorf("decode the context object list: %w", err)
+		return ContextObjectList{}, fmt.Errorf("decode the context object list: %w", err)
 	}
-	return out.Names, nil
+	return out, nil
 }
 
 // GetContextObject returns one object's bytes, reading at most limit+1 bytes
