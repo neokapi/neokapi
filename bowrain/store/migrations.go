@@ -63,6 +63,7 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	79  a trigram index over each block's text, kept by triggers.
 //	80  the text index filled for the blocks written before it.
 //	103 each decision records the transaction that last wrote it, so a pull reads what changed.
+//	104 the review deck's rows record the transaction that last wrote them, so a deck knows nothing changed.
 
 // Migrations is the complete PostgreSQL content store schema as a single
 // consolidated baseline and subsequent migrations, including hash-partitioned
@@ -3076,6 +3077,64 @@ var Migrations = []storage.Migration{
 
 			CREATE INDEX IF NOT EXISTS idx_unit_decisions_written
 				ON unit_decisions (project_id, stream, written_xid);
+		`,
+	},
+	{
+		Version:     104,
+		Description: "the transaction that last wrote each row a review deck reads",
+		SQL: `
+			-- The id of the transaction that last inserted or updated each
+			-- row a review deck's freshness reads, as unit_decisions records
+			-- it (version 103). A deck whose scan for translations to
+			-- classify found none remembers the position the scan read from,
+			-- and the next request checks, from these indexes, that no row
+			-- was written at or after it before it scans again
+			-- (PostgresStore.UnclassifiedReview). A trigger sets the column
+			-- on every write, so no write path has to remember it. Rows
+			-- written before this version hold 0. Adding a column with a
+			-- constant default rewrites no rows.
+			CREATE OR REPLACE FUNCTION stamp_written_xid() RETURNS trigger
+			LANGUAGE plpgsql AS $fn$
+			BEGIN
+				NEW.written_xid := pg_current_xact_id();
+				RETURN NEW;
+			END
+			$fn$;
+
+			ALTER TABLE translations ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS translations_written_xid ON translations;
+			CREATE TRIGGER translations_written_xid
+				BEFORE INSERT OR UPDATE ON translations
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_translations_written ON translations (project_id, stream, written_xid);
+
+			ALTER TABLE blocks ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS blocks_written_xid ON blocks;
+			CREATE TRIGGER blocks_written_xid
+				BEFORE INSERT OR UPDATE ON blocks
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_blocks_written ON blocks (project_id, stream, written_xid);
+
+			ALTER TABLE items ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS items_written_xid ON items;
+			CREATE TRIGGER items_written_xid
+				BEFORE INSERT OR UPDATE ON items
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_items_written ON items (project_id, stream, written_xid);
+
+			ALTER TABLE pre_reviews ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS pre_reviews_written_xid ON pre_reviews;
+			CREATE TRIGGER pre_reviews_written_xid
+				BEFORE INSERT OR UPDATE ON pre_reviews
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_pre_reviews_written ON pre_reviews (project_id, stream, written_xid);
+
+			ALTER TABLE review_deck_facts ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS review_deck_facts_written_xid ON review_deck_facts;
+			CREATE TRIGGER review_deck_facts_written_xid
+				BEFORE INSERT OR UPDATE ON review_deck_facts
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_review_deck_facts_written ON review_deck_facts (project_id, stream, written_xid);
 		`,
 	},
 }

@@ -481,6 +481,11 @@
       "identity": "e0de3f4eb4adb936f215e1dc09cda6a8",
       "names": ["the transaction that last wrote each decision"]
     },
+    "104": {
+      "description": "the transaction that last wrote each row a review deck reads",
+      "identity": "78e02edfab7d46d5eb27246f44bcfa61",
+      "names": ["the transaction that last wrote each row a review deck reads"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

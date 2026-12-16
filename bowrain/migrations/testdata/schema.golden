@@ -342,6 +342,7 @@ blocks.translatable boolean NOT NULL DEFAULT true
 blocks.type text NOT NULL DEFAULT ''::text
 blocks.updated_at timestamp with time zone NOT NULL DEFAULT now()
 blocks.word_count integer NULL
+blocks.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 change_log.block_id text NOT NULL
 change_log.change_type text NOT NULL
 change_log.content_hash text NULL
@@ -687,6 +688,7 @@ items.project_id text NOT NULL
 items.properties text NOT NULL DEFAULT '{}'::text
 items.stream text NOT NULL DEFAULT 'main'::text
 items.updated_at timestamp with time zone NOT NULL DEFAULT now()
+items.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 jobs_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()
 jobs_schema_migrations.description text NOT NULL
 jobs_schema_migrations.identity text NOT NULL DEFAULT ''::text
@@ -961,6 +963,7 @@ pre_reviews.reviewer text NOT NULL DEFAULT ''::text
 pre_reviews.revision text NOT NULL DEFAULT ''::text
 pre_reviews.score integer NOT NULL
 pre_reviews.stream text NOT NULL DEFAULT 'main'::text
+pre_reviews.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 processed_stripe_events.event_id text NOT NULL
 processed_stripe_events.event_type text NOT NULL
 processed_stripe_events.processed_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1059,6 +1062,7 @@ review_deck_facts.target_updated_at timestamp with time zone NOT NULL
 review_deck_facts.term_compliance text NOT NULL DEFAULT ''::text
 review_deck_facts.voice_bar integer NULL
 review_deck_facts.voice_score integer NULL
+review_deck_facts.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 review_deck_sorter.finished_at timestamp with time zone NULL
 review_deck_sorter.id smallint NOT NULL
 review_deck_sorter.started_at timestamp with time zone NULL
@@ -1370,6 +1374,7 @@ translations.stream text NOT NULL DEFAULT 'main'::text
 translations.target_json jsonb NOT NULL DEFAULT '{}'::jsonb
 translations.text text NOT NULL DEFAULT ''::text
 translations.updated_at timestamp with time zone NOT NULL DEFAULT now()
+translations.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 translations_p0.block_id text NOT NULL
 translations_p0.locale text NOT NULL
 translations_p0.metadata jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -1379,6 +1384,7 @@ translations_p0.stream text NOT NULL DEFAULT 'main'::text
 translations_p0.target_json jsonb NOT NULL DEFAULT '{}'::jsonb
 translations_p0.text text NOT NULL DEFAULT ''::text
 translations_p0.updated_at timestamp with time zone NOT NULL DEFAULT now()
+translations_p0.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 translations_p1.block_id text NOT NULL
 translations_p1.locale text NOT NULL
 translations_p1.metadata jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -1388,6 +1394,7 @@ translations_p1.stream text NOT NULL DEFAULT 'main'::text
 translations_p1.target_json jsonb NOT NULL DEFAULT '{}'::jsonb
 translations_p1.text text NOT NULL DEFAULT ''::text
 translations_p1.updated_at timestamp with time zone NOT NULL DEFAULT now()
+translations_p1.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 translations_p2.block_id text NOT NULL
 translations_p2.locale text NOT NULL
 translations_p2.metadata jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -1397,6 +1404,7 @@ translations_p2.stream text NOT NULL DEFAULT 'main'::text
 translations_p2.target_json jsonb NOT NULL DEFAULT '{}'::jsonb
 translations_p2.text text NOT NULL DEFAULT ''::text
 translations_p2.updated_at timestamp with time zone NOT NULL DEFAULT now()
+translations_p2.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 translations_p3.block_id text NOT NULL
 translations_p3.locale text NOT NULL
 translations_p3.metadata jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -1406,6 +1414,7 @@ translations_p3.stream text NOT NULL DEFAULT 'main'::text
 translations_p3.target_json jsonb NOT NULL DEFAULT '{}'::jsonb
 translations_p3.text text NOT NULL DEFAULT ''::text
 translations_p3.updated_at timestamp with time zone NOT NULL DEFAULT now()
+translations_p3.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 translations_p4.block_id text NOT NULL
 translations_p4.locale text NOT NULL
 translations_p4.metadata jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -1415,6 +1424,7 @@ translations_p4.stream text NOT NULL DEFAULT 'main'::text
 translations_p4.target_json jsonb NOT NULL DEFAULT '{}'::jsonb
 translations_p4.text text NOT NULL DEFAULT ''::text
 translations_p4.updated_at timestamp with time zone NOT NULL DEFAULT now()
+translations_p4.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 translations_p5.block_id text NOT NULL
 translations_p5.locale text NOT NULL
 translations_p5.metadata jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -1424,6 +1434,7 @@ translations_p5.stream text NOT NULL DEFAULT 'main'::text
 translations_p5.target_json jsonb NOT NULL DEFAULT '{}'::jsonb
 translations_p5.text text NOT NULL DEFAULT ''::text
 translations_p5.updated_at timestamp with time zone NOT NULL DEFAULT now()
+translations_p5.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 translations_p6.block_id text NOT NULL
 translations_p6.locale text NOT NULL
 translations_p6.metadata jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -1433,6 +1444,7 @@ translations_p6.stream text NOT NULL DEFAULT 'main'::text
 translations_p6.target_json jsonb NOT NULL DEFAULT '{}'::jsonb
 translations_p6.text text NOT NULL DEFAULT ''::text
 translations_p6.updated_at timestamp with time zone NOT NULL DEFAULT now()
+translations_p6.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 translations_p7.block_id text NOT NULL
 translations_p7.locale text NOT NULL
 translations_p7.metadata jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -1442,6 +1454,7 @@ translations_p7.stream text NOT NULL DEFAULT 'main'::text
 translations_p7.target_json jsonb NOT NULL DEFAULT '{}'::jsonb
 translations_p7.text text NOT NULL DEFAULT ''::text
 translations_p7.updated_at timestamp with time zone NOT NULL DEFAULT now()
+translations_p7.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 unclaimed_projects.claim_token text NOT NULL
 unclaimed_projects.created_at timestamp with time zone NOT NULL DEFAULT now()
 unclaimed_projects.default_source_language text NOT NULL
@@ -2002,6 +2015,7 @@ CREATE INDEX idx_blocks_item ON public.blocks USING btree (project_id, stream, i
 CREATE INDEX idx_blocks_item_id ON public.blocks USING btree (project_id, stream, item_id)
 CREATE INDEX idx_blocks_item_position ON public.blocks USING btree (project_id, stream, item_name, "position")
 CREATE INDEX idx_blocks_project ON public.blocks USING btree (project_id)
+CREATE INDEX idx_blocks_written ON public.blocks USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_bvc_profile_dim ON public.voice_corrections USING btree (profile_id, dimension)
 CREATE INDEX idx_bvc_workspace_profile_dim ON public.voice_corrections USING btree (workspace_id, profile_id, dimension)
 CREATE INDEX idx_bvs_profile_score ON public.voice_scores USING btree (profile_id, score)
@@ -2044,6 +2058,7 @@ CREATE INDEX idx_item_coordinates_axis ON public.item_coordinates USING btree (p
 CREATE INDEX idx_items_collection ON public.items USING btree (project_id, collection_id)
 CREATE INDEX idx_items_project ON public.items USING btree (project_id)
 CREATE INDEX idx_items_project_stream ON public.items USING btree (project_id, stream)
+CREATE INDEX idx_items_written ON public.items USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_jobs_processing_updated ON public.translation_jobs USING btree (updated_at) WHERE (status = 'processing'::text)
 CREATE INDEX idx_jobs_push_id ON public.translation_jobs USING btree (push_id) WHERE (push_id <> ''::text)
 CREATE INDEX idx_jobs_status ON public.translation_jobs USING btree (status)
@@ -2063,6 +2078,7 @@ CREATE INDEX idx_overlay_pending_carries_held ON public.overlay_pending_carries 
 CREATE INDEX idx_overlays_ext_project_block ON ONLY public.overlays_ext USING btree (project_id, stream, block_id)
 CREATE INDEX idx_overlays_ext_project_kind ON ONLY public.overlays_ext USING btree (project_id, stream, kind)
 CREATE INDEX idx_pending_recipe_changes_project ON public.pending_recipe_changes USING btree (project_id, status)
+CREATE INDEX idx_pre_reviews_written ON public.pre_reviews USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_project_members_role ON public.project_members USING btree (workspace_id, role_id)
 CREATE INDEX idx_project_members_user ON public.project_members USING btree (user_id, workspace_id)
 CREATE INDEX idx_projects_workspace ON public.projects USING btree (workspace_id)
@@ -2070,6 +2086,7 @@ CREATE INDEX idx_provider_configs_ws ON public.provider_configs USING btree (wor
 CREATE INDEX idx_provider_configs_ws_slug ON public.provider_configs USING btree (workspace_slug) WHERE (workspace_slug <> ''::text)
 CREATE INDEX idx_refresh_tokens_family ON public.refresh_tokens USING btree (family_id)
 CREATE INDEX idx_refresh_tokens_user ON public.refresh_tokens USING btree (user_id)
+CREATE INDEX idx_review_deck_facts_written ON public.review_deck_facts USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_review_items_assigned ON public.review_items USING btree (project_id, assigned_to)
 CREATE INDEX idx_review_items_confidence ON public.review_items USING btree (project_id, confidence)
 CREATE INDEX idx_review_items_project_status ON public.review_items USING btree (project_id, status)
@@ -2121,6 +2138,7 @@ CREATE INDEX idx_translation_jobs_workspace_active ON public.translation_jobs US
 CREATE INDEX idx_translations_project_block ON ONLY public.translations USING btree (project_id, stream, block_id)
 CREATE INDEX idx_translations_project_locale ON ONLY public.translations USING btree (project_id, stream, locale, updated_at DESC)
 CREATE INDEX idx_translations_waiting ON ONLY public.translations USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
+CREATE INDEX idx_translations_written ON ONLY public.translations USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_unclaimed_expires ON public.unclaimed_projects USING btree (expires_at)
 CREATE INDEX idx_unit_decisions_decider ON public.unit_decisions USING btree (project_id, stream, decided_by, decided_at DESC)
 CREATE INDEX idx_unit_decisions_item ON public.unit_decisions USING btree (project_id, stream, item_id)
@@ -2152,27 +2170,35 @@ CREATE INDEX tb_imports_updated ON public.tb_imports USING btree (workspace_id, 
 CREATE INDEX translations_p0_project_id_stream_block_id_idx ON public.translations_p0 USING btree (project_id, stream, block_id)
 CREATE INDEX translations_p0_project_id_stream_locale_block_id_idx ON public.translations_p0 USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX translations_p0_project_id_stream_locale_updated_at_idx ON public.translations_p0 USING btree (project_id, stream, locale, updated_at DESC)
+CREATE INDEX translations_p0_project_id_stream_written_xid_idx ON public.translations_p0 USING btree (project_id, stream, written_xid)
 CREATE INDEX translations_p1_project_id_stream_block_id_idx ON public.translations_p1 USING btree (project_id, stream, block_id)
 CREATE INDEX translations_p1_project_id_stream_locale_block_id_idx ON public.translations_p1 USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX translations_p1_project_id_stream_locale_updated_at_idx ON public.translations_p1 USING btree (project_id, stream, locale, updated_at DESC)
+CREATE INDEX translations_p1_project_id_stream_written_xid_idx ON public.translations_p1 USING btree (project_id, stream, written_xid)
 CREATE INDEX translations_p2_project_id_stream_block_id_idx ON public.translations_p2 USING btree (project_id, stream, block_id)
 CREATE INDEX translations_p2_project_id_stream_locale_block_id_idx ON public.translations_p2 USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX translations_p2_project_id_stream_locale_updated_at_idx ON public.translations_p2 USING btree (project_id, stream, locale, updated_at DESC)
+CREATE INDEX translations_p2_project_id_stream_written_xid_idx ON public.translations_p2 USING btree (project_id, stream, written_xid)
 CREATE INDEX translations_p3_project_id_stream_block_id_idx ON public.translations_p3 USING btree (project_id, stream, block_id)
 CREATE INDEX translations_p3_project_id_stream_locale_block_id_idx ON public.translations_p3 USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX translations_p3_project_id_stream_locale_updated_at_idx ON public.translations_p3 USING btree (project_id, stream, locale, updated_at DESC)
+CREATE INDEX translations_p3_project_id_stream_written_xid_idx ON public.translations_p3 USING btree (project_id, stream, written_xid)
 CREATE INDEX translations_p4_project_id_stream_block_id_idx ON public.translations_p4 USING btree (project_id, stream, block_id)
 CREATE INDEX translations_p4_project_id_stream_locale_block_id_idx ON public.translations_p4 USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX translations_p4_project_id_stream_locale_updated_at_idx ON public.translations_p4 USING btree (project_id, stream, locale, updated_at DESC)
+CREATE INDEX translations_p4_project_id_stream_written_xid_idx ON public.translations_p4 USING btree (project_id, stream, written_xid)
 CREATE INDEX translations_p5_project_id_stream_block_id_idx ON public.translations_p5 USING btree (project_id, stream, block_id)
 CREATE INDEX translations_p5_project_id_stream_locale_block_id_idx ON public.translations_p5 USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX translations_p5_project_id_stream_locale_updated_at_idx ON public.translations_p5 USING btree (project_id, stream, locale, updated_at DESC)
+CREATE INDEX translations_p5_project_id_stream_written_xid_idx ON public.translations_p5 USING btree (project_id, stream, written_xid)
 CREATE INDEX translations_p6_project_id_stream_block_id_idx ON public.translations_p6 USING btree (project_id, stream, block_id)
 CREATE INDEX translations_p6_project_id_stream_locale_block_id_idx ON public.translations_p6 USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX translations_p6_project_id_stream_locale_updated_at_idx ON public.translations_p6 USING btree (project_id, stream, locale, updated_at DESC)
+CREATE INDEX translations_p6_project_id_stream_written_xid_idx ON public.translations_p6 USING btree (project_id, stream, written_xid)
 CREATE INDEX translations_p7_project_id_stream_block_id_idx ON public.translations_p7 USING btree (project_id, stream, block_id)
 CREATE INDEX translations_p7_project_id_stream_locale_block_id_idx ON public.translations_p7 USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX translations_p7_project_id_stream_locale_updated_at_idx ON public.translations_p7 USING btree (project_id, stream, locale, updated_at DESC)
+CREATE INDEX translations_p7_project_id_stream_written_xid_idx ON public.translations_p7 USING btree (project_id, stream, written_xid)
 CREATE UNIQUE INDEX activities_event_id ON public.activities USING btree (event_id) WHERE (event_id <> ''::text)
 CREATE UNIQUE INDEX activities_pkey ON public.activities USING btree (id)
 CREATE UNIQUE INDEX activity_rollup_events_pkey ON public.activity_rollup_events USING btree (event_id)
