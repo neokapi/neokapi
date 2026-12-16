@@ -45,11 +45,11 @@ func TestVoiceViewRefusesWrites(t *testing.T) {
 	_, _, db := open(t)
 	v := projector.VoiceView(db)
 	ctx := t.Context()
-	assert.ErrorIs(t, v.CreateProfileTag(ctx, &profile.ProfileTag{}), projector.ErrReadOnlyView)
-	assert.ErrorIs(t, v.DeleteProfileTag(ctx, "docs", "live"), projector.ErrReadOnlyView)
-	assert.ErrorIs(t, v.StoreScore(ctx, &profile.StoredScore{}), projector.ErrReadOnlyView)
-	assert.ErrorIs(t, v.StoreCorrection(ctx, &profile.Correction{}), projector.ErrReadOnlyView)
-	assert.ErrorIs(t, v.RecordRuleDecision(ctx, &profile.RuleDecision{}), projector.ErrReadOnlyView)
+	require.ErrorIs(t, v.CreateProfileTag(ctx, &profile.ProfileTag{}), projector.ErrReadOnlyView)
+	require.ErrorIs(t, v.DeleteProfileTag(ctx, "docs", "live"), projector.ErrReadOnlyView)
+	require.ErrorIs(t, v.StoreScore(ctx, &profile.StoredScore{}), projector.ErrReadOnlyView)
+	require.ErrorIs(t, v.StoreCorrection(ctx, &profile.Correction{}), projector.ErrReadOnlyView)
+	require.ErrorIs(t, v.RecordRuleDecision(ctx, &profile.RuleDecision{}), projector.ErrReadOnlyView)
 }
 
 func TestClosingViewsLeavesTheProjectOpen(t *testing.T) {
