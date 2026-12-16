@@ -1,27 +1,9 @@
 import React from "react";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
-/*
-  AxisLadderDiagram — an ascending staircase of rungs for a single maturity axis.
-
-  Each rung is a graded step: a level chip (e.g. G0…G4), a name, and a short
-  gloss. The rungs climb left→right so the ladder reads as deepening capability —
-  the uniform-style way to show one axis of the format-maturity rubric (the
-  Structure & Geometry depth ladder, or any of L / V / E / K / C / S / G).
-
-      <AxisLadderDiagram
-        rungs={[
-          { grade: "G0", name: "opaque", gloss: "bytes only" },
-          { grade: "G1", name: "metadata", gloss: "title, author, page count" },
-          { grade: "G2", name: "linear text", gloss: "reading-order characters" },
-          { grade: "G3", name: "roles", gloss: "headings, tables, reading order" },
-          { grade: "G4", name: "geometry", gloss: "page coords, bounding boxes" },
-        ]}
-        caption="Structure & Geometry — how much document structure we recover."
-      />
-
-  Pure SVG + CSS — light/dark with no JS, SSR-safe.
-*/
+// Each rung shows a grade, name and description. The arrows point toward higher
+// grades on one maturity axis.
 
 export interface AxisRung {
   /** Short level code shown in the chip (e.g. "G0", "L4"). */
@@ -47,6 +29,7 @@ const GRADE_CHAR = 7.4; // px per char, grade chip
 const CHIP_PAD = 10; // inner left/right padding around the grade chip
 
 export function AxisLadderDiagram({ rungs, caption }: AxisLadderDiagramProps): React.ReactElement {
+  const marker = useArrowMarker();
   const n = rungs.length;
   const chipW = Math.max(34, ...rungs.map((r) => Math.round(r.grade.length * GRADE_CHAR) + 14));
   const contentW = Math.max(
@@ -74,18 +57,7 @@ export function AxisLadderDiagram({ rungs, caption }: AxisLadderDiagramProps): R
             role="img"
             aria-label={`Axis ladder: ${rungs.map((r) => `${r.grade} ${r.name}`).join(" then ")}`}
           >
-            <defs>
-              <marker
-                id="kdx-arrow-lad"
-                markerWidth="7"
-                markerHeight="7"
-                refX="5.5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
+            {marker.defs}
 
             {rungs.map((r, i) => {
               const x = boxX(i);
@@ -104,7 +76,7 @@ export function AxisLadderDiagram({ rungs, caption }: AxisLadderDiagramProps): R
                       x2={boxX(i + 1) - 4}
                       y2={centerY(i + 1)}
                       className="kdx-channel"
-                      markerEnd="url(#kdx-arrow-lad)"
+                      markerEnd={marker.url}
                     />
                   )}
 

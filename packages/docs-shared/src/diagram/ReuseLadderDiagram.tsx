@@ -1,5 +1,6 @@
 import React from "react";
 import type { StageRole } from "./PipelineDiagram";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
 /*
@@ -59,6 +60,7 @@ export function ReuseLadderDiagram({
   hitLabel = "yes",
   caption,
 }: ReuseLadderDiagramProps): React.ReactElement {
+  const marker = useArrowMarker();
   const widthOf = (a: string, b?: string) => Math.max(a.length * CHAR, (b ?? "").length * 5.4) + 28;
   const testW = Math.max(
     150,
@@ -82,28 +84,7 @@ export function ReuseLadderDiagram({
             role="img"
             aria-label={`Tests in order: ${rungs.map((r) => `${r.label} gives ${r.outcome}`).join(", then ")}, else ${fallthrough.label}`}
           >
-            <defs>
-              <marker
-                id="kdx-rl-d"
-                markerWidth="8"
-                markerHeight="8"
-                refX="3"
-                refY="5.5"
-                orient="auto"
-              >
-                <path d="M0,0 L6,0 L3,6 Z" className="kdx-arrow" />
-              </marker>
-              <marker
-                id="kdx-rl-r"
-                markerWidth="8"
-                markerHeight="8"
-                refX="5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
+            {marker.defs}
 
             {rungs.map((r, i) => {
               const y = rowY(i);
@@ -118,7 +99,7 @@ export function ReuseLadderDiagram({
                     x2={outX - 2}
                     y2={midY}
                     className="kdx-channel"
-                    markerEnd="url(#kdx-rl-r)"
+                    markerEnd={marker.url}
                   />
                   <text
                     x={LEFT + testW + H_GAP / 2}
@@ -143,7 +124,7 @@ export function ReuseLadderDiagram({
                     x2={cx}
                     y2={next - 2}
                     className="kdx-channel"
-                    markerEnd="url(#kdx-rl-d)"
+                    markerEnd={marker.url}
                   />
                   <text
                     x={cx + 8}

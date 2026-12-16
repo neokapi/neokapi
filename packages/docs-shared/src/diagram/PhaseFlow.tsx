@@ -1,22 +1,10 @@
 import React from "react";
 import type { StageRole } from "./PipelineDiagram";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
-/*
-  PhaseFlow — a vertical node flow whose edges carry a command/transform label,
-  with an optional self-loop on a node. The uniform-style replacement for the
-  neokapi-i18n "extract → translate (loop) → compile → split" diagram, where the
-  i18n/ stage loops while you accumulate locales in place.
-
-      <PhaseFlow nodes={[
-        { label: "Your source code" },
-        { label: "i18n/", sub: "KBF archive", edge: "neokapi-i18n extract",
-          loop: ["kapi translate / pseudo / qa", "accumulate locales in place"] },
-        { label: "public/translations/{locale}.json", edge: "neokapi-i18n compile" },
-      ]} />
-
-  Pure SVG + CSS — light/dark with no JS, SSR-safe.
-*/
+// The main sequence runs downward. A branch on the left skips phases. A loop on the
+// right returns to the same phase.
 
 export interface PhaseNode {
   label: string;
@@ -29,8 +17,8 @@ export interface PhaseNode {
 }
 
 /**
- * A branch edge from one node to a later one — e.g. an ordinary change-set that
- * merges directly, skipping review. Drawn on the LEFT, bypassing the nodes in
+ * A branch edge connects a node to a later one. An ordinary change set that
+ * merges directly can skip review. The path runs on the left past the nodes in
  * between, so the linear spine still reads top-to-bottom.
  */
 export interface PhaseSkip {
@@ -57,6 +45,7 @@ const SKIP_OUT = 26; // how far a left-side skip edge bulges left of the nodes
 const roleBox = (role?: StageRole) => (role && role !== "tool" ? ` kdx-box--${role}` : "");
 
 export function PhaseFlow({ nodes, skips = [], caption }: PhaseFlowProps): React.ReactElement {
+  const marker = useArrowMarker();
   const nodeW = Math.max(
     180,
     ...nodes.map((n) => Math.max(n.label.length, (n.sub ?? "").length) * CHAR + 28),
@@ -87,38 +76,7 @@ export function PhaseFlow({ nodes, skips = [], caption }: PhaseFlowProps): React
             role="img"
             aria-label={`Phases: ${nodes.map((n) => n.label).join(" then ")}`}
           >
-            <defs>
-              <marker
-                id="kdx-arrow-d"
-                markerWidth="8"
-                markerHeight="8"
-                refX="3"
-                refY="5.5"
-                orient="auto"
-              >
-                <path d="M0,0 L6,0 L3,6 Z" className="kdx-arrow" />
-              </marker>
-              <marker
-                id="kdx-arrow-v"
-                markerWidth="8"
-                markerHeight="8"
-                refX="3"
-                refY="5.5"
-                orient="auto"
-              >
-                <path d="M0,0 L6,0 L3,6 Z" className="kdx-arrow" />
-              </marker>
-              <marker
-                id="kdx-arrow-r"
-                markerWidth="8"
-                markerHeight="8"
-                refX="5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
+            {marker.defs}
 
             {/* Left-side skip / branch edges (e.g. an ordinary direct merge). */}
             {skips.map((sk, si) => {
@@ -131,7 +89,7 @@ export function PhaseFlow({ nodes, skips = [], caption }: PhaseFlowProps): React
                     d={`M${nx},${yFrom} H${bulge} V${yTo} H${nx - 2}`}
                     className="kdx-loop"
                     fill="none"
-                    markerEnd="url(#kdx-arrow-r)"
+                    markerEnd={marker.url}
                   />
                   {sk.label && (
                     <text
@@ -164,7 +122,7 @@ export function PhaseFlow({ nodes, skips = [], caption }: PhaseFlowProps): React
                         x2={cx}
                         y2={top - 2}
                         className="kdx-channel"
-                        markerEnd="url(#kdx-arrow-d)"
+                        markerEnd={marker.url}
                       />
                       {n.edge && <EdgeLabel x={cx + 10} y={(prevBottom + top) / 2} text={n.edge} />}
                     </>
@@ -200,7 +158,7 @@ export function PhaseFlow({ nodes, skips = [], caption }: PhaseFlowProps): React
                       <path
                         d={`M${nx + nodeW},${top + 9} h${LOOP_OUT} v${NODE_H - 18} h${-LOOP_OUT}`}
                         className="kdx-loop"
-                        markerEnd="url(#kdx-arrow-back)"
+                        markerEnd={marker.url}
                       />
                       {ll.map((line, li) => (
                         <text
@@ -218,19 +176,6 @@ export function PhaseFlow({ nodes, skips = [], caption }: PhaseFlowProps): React
                 </g>
               );
             })}
-
-            <defs>
-              <marker
-                id="kdx-arrow-back"
-                markerWidth="8"
-                markerHeight="8"
-                refX="2"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M6,0 L0,3 L6,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
           </svg>
         </div>
       </div>

@@ -1,23 +1,10 @@
 import React from "react";
 import type { StageRole } from "./PipelineDiagram";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
-/*
-  LanesDiagram — stacked "lane" cards (a titled box with monospace step lines)
-  joined by a labeled handoff arrow. The uniform-style replacement for the
-  plugin-bridge two-thread model, where a Reader thread hands events to a Writer
-  thread over a queue.
-
-      <LanesDiagram
-        handoff="eventQueue"
-        lanes={[
-          { title: "Reader Thread", sub: "filterPool, bounded", role: "io", steps: [...] },
-          { title: "Writer Thread", sub: "writerPool, unbounded", role: "translate", steps: [...] },
-        ]}
-      />
-
-  Pure SVG + CSS — light/dark with no JS, SSR-safe.
-*/
+// Each card shows the steps in one lane. The arrow between cards identifies the
+// handoff.
 
 export interface LaneThread {
   title: string;
@@ -44,8 +31,11 @@ const roleBox = (role?: StageRole) => (role && role !== "tool" ? ` kdx-box--${ro
 const cardHeight = (l: LaneThread) => HEADER_H + l.steps.length * ROW_H + CARD_PAD_B;
 
 export function LanesDiagram({ lanes, handoff, caption }: LanesDiagramProps): React.ReactElement {
+  const marker = useArrowMarker();
+  const handoffW = handoff ? handoff.length * 6.6 + 14 : 0;
   const cardW = Math.max(
     260,
+    handoffW + 16,
     ...lanes.map((l) =>
       Math.max(
         l.title.length * 7.6 + (l.sub ? l.sub.length * MONO + 24 : 0) + 28,
@@ -55,6 +45,7 @@ export function LanesDiagram({ lanes, handoff, caption }: LanesDiagramProps): Re
   );
   const x = PAD;
   const cx = x + cardW / 2;
+  const labelX = cx + 8 + handoffW > x + cardW ? cx - handoffW / 2 : cx + 8;
 
   // place cards top→bottom
   let y = PAD;
@@ -77,18 +68,7 @@ export function LanesDiagram({ lanes, handoff, caption }: LanesDiagramProps): Re
             role="img"
             aria-label={`Concurrent lanes: ${lanes.map((l) => l.title).join(", ")}`}
           >
-            <defs>
-              <marker
-                id="kdx-arrow-dn"
-                markerWidth="9"
-                markerHeight="9"
-                refX="3"
-                refY="6"
-                orient="auto"
-              >
-                <path d="M0,0 L6,0 L3,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
+            {marker.defs}
 
             {placed.map(({ l, y: cardY, h }, i) => {
               const next = placed[i + 1];
@@ -144,20 +124,20 @@ export function LanesDiagram({ lanes, handoff, caption }: LanesDiagramProps): Re
                         x2={cx}
                         y2={next.y - 2}
                         className="kdx-channel"
-                        markerEnd="url(#kdx-arrow-dn)"
+                        markerEnd={marker.url}
                       />
                       {handoff && (
                         <g>
                           <rect
-                            x={cx + 8}
+                            x={labelX}
                             y={(cardY + h + next.y) / 2 - 9.5}
-                            width={handoff.length * 6.6 + 14}
+                            width={handoffW}
                             height={18}
                             rx={8}
                             className="kdx-pill"
                           />
                           <text
-                            x={cx + 15}
+                            x={labelX + 7}
                             y={(cardY + h + next.y) / 2 + 3}
                             fontSize={10.5}
                             className="kdx-chan"
