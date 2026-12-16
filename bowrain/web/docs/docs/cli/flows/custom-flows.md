@@ -13,9 +13,9 @@ your recipe's `flows_dir:` key:
 flows_dir: flows
 ```
 
-The path is relative to the recipe. Keep the directory committed with the
-recipe; kapi rejects a `flows_dir` under `.kapi/`, which is a cache for one
-checkout. A flow can also be declared inline under `flows:` in `kapi.yaml`.
+The path is relative to the recipe. Commit the directory with the recipe.
+kapi rejects a `flows_dir` under `.kapi/`. You can also declare a flow
+inline under `flows:` in `kapi.yaml`.
 
 ## Flow definition format {#flow-definition-format}
 

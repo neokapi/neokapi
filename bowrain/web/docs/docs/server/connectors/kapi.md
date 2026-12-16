@@ -27,8 +27,8 @@ Use kapi when:
   explicit exit code a pipeline can act on.
 - The work should be runnable on demand: before a commit, against a branch,
   with progress visible in the terminal.
-- You sometimes want a local pass without the server. kapi stores the project's
-  graph in local files, with no server or account.
+- You sometimes want a local pass without the server. You can create a
+  local project and work with its context without an account.
 
 Use the [GitHub / GitLab connector](/server/connectors/github) when the
 repository should stay caught up with no command and no pipeline: a push
@@ -60,15 +60,23 @@ Every command runs as `kapi <command>`; there is no separate `bowrain` binary.
 See [Installation](/installation) for the other platforms and for pinning a
 plugin version.
 
-Connect a repository to a workspace:
+Sign in to the server where your team reviews content. From the root of
+the checkout, create a project for English help articles with a French
+edition. Replace `acme` with the workspace slug. For a self-hosted server,
+use its base address in both commands.
 
 ```bash
-kapi init
+kapi auth login --server https://app.bowrain.cloud
+kapi init --server https://app.bowrain.cloud --workspace acme --source-locale en --target-locale fr
 ```
 
-The wizard signs you in and connects the project, writing a `kapi.yaml` recipe
-at the project root and a sibling `.kapi/` directory. The recipe's
-`server:` block is what makes the project connected.
+If the project already exists in Bowrain, [link it by ID](/cli/commands/init#examples)
+in the second command. If you already have a local recipe, check the
+languages there. Setup keeps your existing collections.
+
+Check `server.url` in `kapi.yaml`. It should name the same workspace and
+project as the browser. Confirm which files the collections include before
+sending the source.
 
 ## Everyday use {#everyday-use}
 
