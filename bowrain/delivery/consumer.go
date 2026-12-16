@@ -104,12 +104,13 @@ func (c *Consumer) Run(ctx context.Context, ev platev.Event) (*Result, error) {
 	defer cancel()
 	res, err := c.Publisher.Publish(ctx, Request{Project: ev.ProjectID, Stream: stream, RunID: ev.Data["run_id"]})
 	if errors.Is(err, ErrNotPublishable) {
-		// Most projects never publish, so this is the common answer to a
-		// converge summary, not a failure. A project that stopped publishing
-		// while a revocation was lost still has bundles on the bucket, so the
-		// refusal also clears its prefix; for a project that never published
-		// that is one empty listing.
-		slog.Debug("content not published", "project", ev.ProjectID, "stream", stream, "event", ev.ID, "reason", err)
+		// A refusal is not a failure, but only a project that asked to be
+		// delivered reaches it, so it is rare and an operator needs to see
+		// why. The reason names the project and never the actor. A project
+		// that stopped publishing while a revocation was lost still has
+		// bundles on the bucket, so the refusal also clears its prefix; for a
+		// project that never published that is one empty listing.
+		slog.Info("content not published", "project", ev.ProjectID, "stream", stream, "event", ev.ID, "reason", err.Error())
 		ws, werr := c.workspaceOf(ctx, ev)
 		if werr != nil || ws == "" {
 			return nil, werr
