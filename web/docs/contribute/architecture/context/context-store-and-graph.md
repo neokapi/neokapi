@@ -274,10 +274,12 @@ ships: `workspace.LocalBackend`, the directory of SQLite files.
 `workspacetest.RunConformance` defines the behaviour every adapter must
 implement.
 
-A recipe's `context.backend` sets where a project's context is shared. The
-default, `local`, keeps it in this machine's workspace. Otherwise, a hosted
-venue that the recipe connects to keeps it. The `context:` block takes only
-that key. The venue's own block identifies the project. A shared backend is a
+A local project keeps context in this machine's workspace. For a connected
+project, the host infers the server backend from `server.url` when the
+`context:` block is absent. The [project model](project-model.md#converging-somewhere-else)
+covers explicit settings and conflicts.
+
+A shared backend is a
 `workspace.Remote` with one layout: append-only operation segments under each
 writer's own name, the blobs they reference, and checkpoints. A remote must
 support three operations (list, read, create-only write), so no lock is

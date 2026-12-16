@@ -8,7 +8,7 @@ Bowrain shares writing guidance, terms, approved wording and review decisions
 across projects. Its context graph connects content to the rules that apply to
 its audience, channel, language and other coordinates. Built on the
 [neokapi framework](../README.md), it provides a server, content connectors,
-web and desktop clients, and a CLI plugin for local projects and CI.
+web, desktop and mobile clients, and a CLI plugin for local projects and CI.
 
 
 ## Install
@@ -22,12 +22,12 @@ brew install --cask neokapi/tap/bowrain   # Desktop app (macOS)
 
 ```
 bowrain/
-├── core/            Shared platform types (auth, store, connector, project, event)
-├── plugin/          Bowrain CLI plugin (`kapi-bowrain`) — commands run as `kapi init/push/pull/up/...`
-├── auth/            OIDC + AuthStore + SQLite/PostgreSQL auth
+├── core/            Platform types for authentication, stores, connectors and events
+├── plugin/          CLI plugin for project transfers and server runs
+├── auth/            OIDC and PostgreSQL authentication store
 ├── server/          REST/gRPC server (Echo v5)
 ├── service/         Auth, project, connector, flow services
-├── store/           Project + content storage (SQLite + PostgreSQL)
+├── store/           Project and content storage (PostgreSQL on the server)
 ├── connector/       Connector implementations (file, git, ...)
 ├── billing/         Stripe + workspace credits
 ├── jobs/            Background worker queue
@@ -43,7 +43,8 @@ bowrain/
 │   ├── ctrl/        Admin control panel
 │   ├── pulse/       Real-time dashboard
 │   └── keycloak-theme/   Custom Keycloak theme
-├── packages/ui/     @neokapi/ui — bowrain-flavored shadcn primitives (AGPL)
+├── mobile/          iOS and Android review client
+├── packages/ui/     @neokapi/ui, shared platform components (AGPL)
 ├── storybook/       Bowrain Storybook (port 6006)
 ├── e2e/             End-to-end tests
 ├── emails/          Email templates
@@ -55,13 +56,15 @@ bowrain/
 
 ## Go modules
 
-| Module          | Path          | Purpose                                                   |
-| --------------- | ------------- | --------------------------------------------------------- |
-| **Bowrain Core**  | `core/`       | Shared types — used by both the plugin and the server   |
-| **Bowrain Plugin**| `plugin/`     | `kapi-bowrain` plugin binary — project sync companion   |
-| **Bowrain**       | `.`           | Server, worker, desktop app, REST/gRPC handlers         |
+The [server and worker](go.mod) use [Bowrain Core](core/go.mod) for platform
+interfaces. The [CLI plugin](plugin/go.mod) runs as `kapi-bowrain`. It
+imports the framework, host and CLI modules and communicates with the server
+over HTTP. The server and plugin share protocol types in
+[`core/venue`](../core/venue/). The plugin has no dependency on Bowrain Core.
 
-Coordinated via the root `go.work`.
+The [module map](../CONTRIBUTING.md#repository-layout) lists the permitted
+dependencies. See the [server contract](../web/docs/contribute/architecture/server/the-server-venue.md)
+for the request paths.
 
 ## Quick start
 
@@ -70,8 +73,8 @@ Coordinated via the root `go.work`.
 make -C .. build-all
 
 # Or piecewise
-cd .. && make build-bowrain-plugin   # bin/kapi-bowrain plugin
-cd .. && make build-server           # bin/bowrain-server
+make -C .. build-bowrain-plugin     # ../bin/kapi-bowrain
+make build-server                  # Bowrain API server
 cd apps/bowrain && wails3 build      # native desktop app
 ```
 
@@ -185,13 +188,7 @@ Most are also reachable from the repo root as `make -C bowrain <target>`.
 
 ## License
 
-AGPL-3.0. See [LICENSE](LICENSE) (top of this subtree). The neokapi framework at the repository root is Apache-2.0; see [`../LICENSE`](../LICENSE).
-
-`bowrain/plugin/` is the exception: **Apache-2.0**, declared by its own
-[LICENSE](plugin/LICENSE). License here attaches by directory containment, so
-the nearest `LICENSE` above a file governs it. The `kapi-bowrain` binary is
-built from that subtree and links nothing else under `bowrain/` — a client of
-this server rather than a part of it — which is what the plugin manifest, the
-plugin registry, and the Homebrew formula have always declared.
-`make check-module-boundaries` asserts the linkage, so the declaration cannot
-quietly stop being true.
+The Bowrain platform uses [AGPL-3.0](LICENSE). The [CLI plugin](plugin/LICENSE)
+and [mobile client](mobile/LICENSE) each carry an Apache-2.0 license.
+`make -C .. check-module-boundaries` checks the Go and frontend imports
+across these boundaries.

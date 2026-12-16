@@ -17,11 +17,13 @@ Each decision describes the **current** state of its subsystem. When a
 subsystem changes, its decision is updated in place. Version control keeps the
 history.
 
-A check verifies that each decision matches its code. The map in
+The `check-architecture-docs` guard flags changes to contract files for
+review. The map in
 `docs/internals/architecture-map.yaml` lists the contract code each decision
 describes: interfaces, wire and stored shapes, protocols and the command
 surface. A pull request that changes that code must also update the decision,
-or explain in its description why the decision is still accurate.
+or explain in its description why the decision is still accurate. Reviewers
+compare the claims and diagrams with the implementation.
 
 ## Decisions and implementation notes {#decisions-and-notes}
 

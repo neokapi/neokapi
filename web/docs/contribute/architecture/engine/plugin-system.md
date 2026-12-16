@@ -288,19 +288,19 @@ error that points to `kapi plugin install`. kapi rejects the bare-list form
 A `schema_extensions` entry can set `"venue": true`. This marks the key as the
 recipe's binding to a remote convergence venue: a server that stores the
 content memory, runs the loop on organization keys, and has a review queue.
-kapi uses the flag to find the binding without knowing the key's name. The
-framework reads exactly two fields from the block, `url:` and `converge:`, to
-decide where `kapi up` runs. Everything else under the key belongs to the
-plugin's own schema. At most one key across all installed plugins should set
+`KapiProject.Venue()` uses the flag to find the binding. It reads `url:`
+and `converge:`. A server run also needs the plugin's `server-up` route.
+Other fields under the key belong to the extension's own schema. At most one key across all installed plugins should set
 the flag.
 
 ```json
 {"name": "myvenue", "scope": "project", "group": "myvenue", "venue": true}
 ```
 
-`kapi` links no platform. So in a binary without the plugin, an unregistered
-key with the same name reports no venue. The requirements on the server behind
-the binding are described in [the server venue](../server/the-server-venue.md).
+An unregistered key supplies no convergence venue. The native CLI can
+still resolve the context backend from `server.url`. See
+[the server venue](../server/the-server-venue.md#two-contracts) for the
+requests that run inside the CLI and those that go through the plugin.
 
 A manifest that declares a top-level key the recipe no longer has, as a plugin
 released before the key was renamed does, has that extension skipped. kapi
