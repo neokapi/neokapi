@@ -516,6 +516,14 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	}
 	defer release()
 	conn, err := entry.serverConnector()
+	if err != nil && req.GetBundle() != "" && entry.streamErr == nil {
+		// A pull from a published bundle reads nothing from the server, so
+		// it needs no credentials: a build of a public project has none.
+		conn, err = source.NewBundleConnectorOnStream(ctx, app, entry.project, entry.formatReg, entry.connector.Stream())
+		if err == nil {
+			defer conn.Close()
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -529,6 +537,7 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		DryRun:    req.GetDryRun(),
 		LastKnown: req.GetLastKnown(),
 		At:        req.GetAt(),
+		Bundle:    req.GetBundle(),
 	})
 	if err != nil {
 		return nil, err

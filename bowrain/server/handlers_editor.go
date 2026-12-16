@@ -117,10 +117,12 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 	}
 	var targets *platev.TargetsChange
 	var settings []platev.SettingChange
+	wasPublic := false
 	proj, _, err := s.ContentStore.EditProject(ctx, pid, func(proj *store.Project) (bool, error) {
 		if wsID != "" && proj.WorkspaceID != wsID {
 			return false, errNoProject
 		}
+		wasPublic = proj.DashboardVisibility == string(platauth.DashboardPublic)
 		for key, value := range req.Properties {
 			if isReviewPlanProperty(key) && value != proj.Properties[key] {
 				return false, errReviewPlanProperty
@@ -164,6 +166,11 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, errReviewPlanProperty.Error())
 	case err != nil:
 		return serverErr(c, err)
+	}
+	if wasPublic && proj.DashboardVisibility != string(platauth.DashboardPublic) {
+		// A bundle on the public delivery bucket is only for a public
+		// project (delivery.go).
+		s.requestContentRevoke(c, proj.WorkspaceID, proj.ID, "no longer public")
 	}
 	if recipe := (platev.RecipeChange{Source: "project", Targets: targets, Settings: settings}); !recipe.Empty() {
 		s.emitAudit(c, auditEvent{
@@ -235,6 +242,10 @@ func (s *Server) HandleDeleteEditorProject(c *echo.Context) error {
 	pid := projectParam(c)
 	if err := s.ContentStore.ArchiveProject(c.Request().Context(), pid); err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+	}
+	if proj, err := s.ContentStore.GetProject(c.Request().Context(), pid); err == nil {
+		// An archived project does not publish (delivery.go).
+		s.requestContentRevoke(c, proj.WorkspaceID, pid, "archived")
 	}
 
 	// Archiving is the delete a person performs; permanent deletion empties the
@@ -332,6 +343,9 @@ func (s *Server) HandlePermanentlyDeleteProject(c *echo.Context) error {
 	if err := s.ContentStore.DeleteProject(ctx, pid); err != nil {
 		return serverErr(c, err)
 	}
+	// Archiving requested a revocation already; this one finds the project
+	// gone, and covers one archived before revocation existed.
+	s.requestContentRevoke(c, proj.WorkspaceID, pid, "deleted")
 
 	return c.NoContent(http.StatusNoContent)
 }

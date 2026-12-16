@@ -14,6 +14,8 @@ func WriteLevel(w io.Writer, level, reason string) {
 	switch level {
 	case LevelPinned:
 		fmt.Fprintf(w, "Wrote the pinned translations: %s\n", reason)
+	case LevelBundle:
+		fmt.Fprintf(w, "Wrote the published translations: %s\n", reason)
 	case LevelLastKnown:
 		fmt.Fprintf(w, "Wrote the last known translations: %s\n", reason)
 	case LevelSource:

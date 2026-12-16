@@ -224,6 +224,17 @@ const (
 	// when an item of main converged since main last went quiet, and main
 	// is quiet now.
 	EventConvergenceActivitySummarized EventType = "convergence.activity.summarized"
+	// EventContentPublishRequested asks the content publisher, which runs in
+	// the worker, to publish a stream's translations bundle now. Data carries
+	// stream; Actor is the member who asked.
+	EventContentPublishRequested EventType = "content.publish_requested"
+	// EventContentRevokeRequested asks the content publisher to take a
+	// project's bundles off the public delivery bucket, because its members
+	// opted it out, it stopped being public, or it was archived or deleted.
+	// WorkspaceID names the workspace the bundles sit under. Data: reason,
+	// and scope "workspace" (with no ProjectID) for every project of a
+	// deleted workspace.
+	EventContentRevokeRequested EventType = "content.revoke_requested"
 	// EventConvergenceStreamChanged: a view of a stream opened or ended, so
 	// the stream's state may have changed. The apps read the stream's state
 	// again (GET …/convergence/streams/:stream). Data carries workspace_id,

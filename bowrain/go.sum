@@ -71,6 +71,8 @@ github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.15 h1:XKIkHY7yRHnTJrixMmcA1qIm3qe
 github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.15/go.mod h1:HqYW3gHCQl0tF6dO7kXgc0wFe1Yng0hgCEI7Xa3rK54=
 github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.64.3 h1:ExLM1L75mASup3WUx7aJwjTys16augsSEnPORCL+faw=
 github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.64.3/go.mod h1:qWZ3OPd5S8DcQWxI3uWDB5MrdFnZRJW+dcpPFlBe12U=
+github.com/aws/aws-sdk-go-v2/service/cloudfront v1.78.3 h1:N/vvsNqYgUNm5380yfxuL5GXmpoAQSgih0coCiWYeOg=
+github.com/aws/aws-sdk-go-v2/service/cloudfront v1.78.3/go.mod h1:f+DlvX9aZcofRqSG96dYydiBzlYlg25PTuJMKnhPuR4=
 github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider v1.80.3 h1:OVYa12yK5wegSgpvMktaE2AhlwtBQy4KTeLJApw0mz4=
 github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider v1.80.3/go.mod h1:ylRZttCBEtMw4f657GtYwxjfcQ5/dlSQ7OcYFpdRPtM=
 github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27 h1:2jIfOe8ZuoStxOkRtVU45zxgvt/qeIRChhm2USOS6g8=

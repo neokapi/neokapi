@@ -136,6 +136,9 @@ type Server struct {
 	// ConnectorDeliveries records client file deliveries through forge
 	// connectors, which run off the request that carried them.
 	ConnectorDeliveries *bstore.ConnectorDeliveryStore
+	// DeliveryBars keeps each project's delivery bars. The bundles themselves
+	// are published by the worker (bowrain/delivery.Consumer).
+	DeliveryBars *bstore.DeliveryBarStore
 	// deliveries runs the deliveries this instance accepted.
 	deliveries deliveryPool
 
@@ -713,6 +716,7 @@ func NewServer(cfg Config) *Server {
 			s.ForgeInstallationStore = bstore.NewForgeInstallationStore(pgSQL)
 			s.PRImpactHeads = bstore.NewPRImpactHeadStore(pgSQL)
 			s.ConnectorDeliveries = bstore.NewConnectorDeliveryStore(pgSQL)
+			s.DeliveryBars = bstore.NewDeliveryBarStore(pgSQL)
 			s.AuditLogger = event.NewAuditLogger(pgSQL, s.EventBus)
 			s.AuditOutboxRelay = event.NewAuditOutboxRelay(s.AuditLogger, 0, 0)
 			s.AuditOutboxRelay.Start()
@@ -2287,6 +2291,10 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// Convergence runs (strategy 2026-07-kapi-up doc 03), project-scoped, not
 	// ref-scoped: /:ws/:id/convergence/runs
 	s.registerConvergenceRoutes(g)
+
+	// Content delivery: the delivery bars and the manual publish,
+	// /:ws/:id/delivery/...
+	s.registerDeliveryRoutes(g)
 }
 
 // registerConvergenceRoutes wires the project-scoped convergence-run endpoints

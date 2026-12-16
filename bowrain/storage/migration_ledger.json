@@ -434,6 +434,11 @@
       "identity": "ce2f0e5c6781e33067f24a1146509805",
       "names": ["connector deliveries"]
     },
+    "68": {
+      "description": "delivery bars",
+      "identity": "390e41b72a5e2bc2f69f6441ee92653f",
+      "names": ["delivery bars"]
+    },
     "7": {
       "description": "source-first convergence: blocked-on-source count on a run",
       "identity": "d591829db0dfbd06f9719a945518418e",
@@ -451,6 +456,11 @@
     }
   },
   "store_schema_migrations": {
+    "100": {
+      "description": "delivery bars",
+      "identity": "390e41b72a5e2bc2f69f6441ee92653f",
+      "names": ["delivery bars"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

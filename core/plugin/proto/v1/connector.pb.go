@@ -755,7 +755,11 @@ type PullRequest struct {
 	LastKnown string `protobuf:"bytes,7,opt,name=last_known,json=lastKnown,proto3" json:"last_known,omitempty"`
 	// The release tag to pull at, as `--at` names it: the translations the tag
 	// holds rather than the live ones. Empty pulls the live stream.
-	At            string `protobuf:"bytes,8,opt,name=at,proto3" json:"at,omitempty"`
+	At string `protobuf:"bytes,8,opt,name=at,proto3" json:"at,omitempty"`
+	// The published bundle to pull from, as `--bundle` names it: the URL or
+	// path of a bundle pointer or manifest. The daemon reads nothing from the
+	// server for it. Empty pulls from the server.
+	Bundle        string `protobuf:"bytes,9,opt,name=bundle,proto3" json:"bundle,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -842,6 +846,13 @@ func (x *PullRequest) GetLastKnown() string {
 func (x *PullRequest) GetAt() string {
 	if x != nil {
 		return x.At
+	}
+	return ""
+}
+
+func (x *PullRequest) GetBundle() string {
+	if x != nil {
+		return x.Bundle
 	}
 	return ""
 }
@@ -1376,7 +1387,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x11terminology_error\x18\x10 \x01(\tR\x10terminologyError\x12\x16\n" +
 	"\x06report\x18\x11 \x01(\tR\x06report\x12)\n" +
 	"\x10automation_error\x18\x12 \x01(\tR\x0fautomationError\x12\x16\n" +
-	"\x06stream\x18\x13 \x01(\tR\x06stream\"\xff\x01\n" +
+	"\x06stream\x18\x13 \x01(\tR\x06stream\"\x97\x02\n" +
 	"\vPullRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x18\n" +
 	"\alocales\x18\x02 \x03(\tR\alocales\x12\x14\n" +
@@ -1386,7 +1397,8 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x06stream\x18\x06 \x01(\tR\x06stream\x12\x1d\n" +
 	"\n" +
 	"last_known\x18\a \x01(\tR\tlastKnown\x12\x0e\n" +
-	"\x02at\x18\b \x01(\tR\x02at\"\xc1\x05\n" +
+	"\x02at\x18\b \x01(\tR\x02at\x12\x16\n" +
+	"\x06bundle\x18\t \x01(\tR\x06bundle\"\xc1\x05\n" +
 	"\fPullResponse\x12#\n" +
 	"\rblocks_pulled\x18\x01 \x01(\x05R\fblocksPulled\x12#\n" +
 	"\rfiles_written\x18\x02 \x01(\x05R\ffilesWritten\x12#\n" +

@@ -530,6 +530,19 @@ credit_ledger.id bigint NOT NULL DEFAULT nextval('credit_ledger_id_seq'::regclas
 credit_ledger.operation text NOT NULL
 credit_ledger.reference_id text NULL
 credit_ledger.workspace_id text NOT NULL
+delivery_bars.locale text NOT NULL
+delivery_bars.min_review text NOT NULL DEFAULT ''::text
+delivery_bars.no_failing_checks boolean NOT NULL DEFAULT true
+delivery_bars.origins text NOT NULL DEFAULT ''::text
+delivery_bars.project_id text NOT NULL
+delivery_bars.reason text NOT NULL DEFAULT ''::text
+delivery_bars.set_at text NOT NULL
+delivery_bars.set_by text NOT NULL DEFAULT ''::text
+delivery_opt_ins.enabled boolean NOT NULL DEFAULT false
+delivery_opt_ins.project_id text NOT NULL
+delivery_opt_ins.reason text NOT NULL DEFAULT ''::text
+delivery_opt_ins.set_at text NOT NULL
+delivery_opt_ins.set_by text NOT NULL DEFAULT ''::text
 deny_rules.created_at timestamp with time zone NOT NULL DEFAULT now()
 deny_rules.denied_perms bigint NOT NULL DEFAULT 0
 deny_rules.id text NOT NULL
@@ -1706,6 +1719,10 @@ convergence_work convergence_work_project_id_fkey FOREIGN KEY (project_id) REFER
 credit_allocations credit_allocations_pkey PRIMARY KEY (id)
 credit_allocations credit_allocations_workspace_id_week_start_source_key UNIQUE (workspace_id, week_start, source)
 credit_ledger credit_ledger_pkey PRIMARY KEY (id)
+delivery_bars delivery_bars_pkey PRIMARY KEY (project_id, locale, set_at)
+delivery_bars delivery_bars_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+delivery_opt_ins delivery_opt_ins_pkey PRIMARY KEY (project_id, set_at)
+delivery_opt_ins delivery_opt_ins_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 deny_rules deny_rules_pkey PRIMARY KEY (id)
 deny_rules deny_rules_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 digest_settings digest_settings_pkey PRIMARY KEY (user_id, workspace_id)
@@ -2207,6 +2224,8 @@ CREATE UNIQUE INDEX credit_allocations_workspace_id_week_start_source_key ON pub
 CREATE UNIQUE INDEX credit_ledger_pkey ON public.credit_ledger USING btree (id)
 CREATE UNIQUE INDEX credit_ledger_purchase_ref ON public.credit_ledger USING btree (workspace_id, reference_id) WHERE ((operation = 'purchase'::text) AND (reference_id <> ''::text))
 CREATE UNIQUE INDEX credit_ledger_usage_ref ON public.credit_ledger USING btree (workspace_id, operation, reference_id, allocation_id) WHERE (reference_id <> ''::text)
+CREATE UNIQUE INDEX delivery_bars_pkey ON public.delivery_bars USING btree (project_id, locale, set_at)
+CREATE UNIQUE INDEX delivery_opt_ins_pkey ON public.delivery_opt_ins USING btree (project_id, set_at)
 CREATE UNIQUE INDEX deny_rules_pkey ON public.deny_rules USING btree (id)
 CREATE UNIQUE INDEX digest_settings_pkey ON public.digest_settings USING btree (user_id, workspace_id)
 CREATE UNIQUE INDEX digest_state_pkey ON public.digest_state USING btree (user_id, workspace_id, frequency)

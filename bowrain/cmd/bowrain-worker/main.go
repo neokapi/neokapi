@@ -29,6 +29,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/crypto"
+	"github.com/neokapi/neokapi/bowrain/delivery"
 	bowevent "github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/functionrunner"
 	"github.com/neokapi/neokapi/bowrain/jobs"
@@ -424,6 +425,30 @@ func runWorker(dbURL string) error {
 		} else {
 			translationDeps.EventBus = bus
 			slog.Info("worker event bus configured", "backend", "redis_streams")
+		}
+	}
+
+	// Content delivery: the worker publishes each project's translations
+	// bundle to the delivery bucket, when main goes quiet after an item
+	// converged and when a member asks through the API. Only the worker's task
+	// role may write there, so the server never publishes.
+	if delivery.Configured() && translationDeps.EventBus != nil {
+		if sink, err := delivery.NewS3SinkFromEnv(ctx); err != nil {
+			slog.Warn("content delivery is not configured", "error", err)
+		} else {
+			consumer := &delivery.Consumer{
+				Publisher: &delivery.Publisher{
+					Content: pgCS, Bars: bstore.NewDeliveryBarStore(pgdb.DB), Sink: sink,
+					ServerVersion: version.Version,
+				},
+				Claims: bstore.NewEventClaimStore(pgdb.DB),
+			}
+			consumer.Publisher.Locks = bstore.NewProjectLocks(pgdb.DB, "content-delivery")
+			if authStore != nil {
+				consumer.Publisher.Workspaces = authStore
+			}
+			consumer.Subscribe(translationDeps.EventBus)
+			slog.Info("content delivery publisher started", "bucket", os.Getenv(delivery.EnvBucket))
 		}
 	}
 
