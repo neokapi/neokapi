@@ -31,7 +31,7 @@ runs:
       id: armed
       shell: bash
       run: |
-        if [ -z "${KAPI_SERVER_TOKEN:-}" ]; then
+        if [ -z "${BOWRAIN_AUTH_TOKEN:-}" ]; then
           echo "::notice title=Committed translations::no Bowrain token in this run, so the build carries the committed translations"
           echo "armed=false" >> "$GITHUB_OUTPUT"
           exit 0
@@ -54,7 +54,7 @@ runs:
       with:
         version: 1.5.0-rc5
         plugins: bowrain@1.5.0-rc5
-        auth-token: ${{ env.KAPI_SERVER_TOKEN }}
+        auth-token: ${{ env.BOWRAIN_AUTH_TOKEN }}
         # setup-kapi saves the parse cache on whatever ref runs it, and only
         # main may save a cache, so the pull parses without one.
         parse-cache: "false"
@@ -109,7 +109,7 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        KAPI_SERVER_URL: https://app.bowrain.cloud
+        BOWRAIN_SERVER_URL: https://app.bowrain.cloud
       run: kapi context sync --no-push
 
     # kapi pull checks each translation against its source before it writes
@@ -124,7 +124,7 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        KAPI_SERVER_URL: https://app.bowrain.cloud
+        BOWRAIN_SERVER_URL: https://app.bowrain.cloud
         # Translations converge on main. Without this a tag or branch build
         # resolves its stream from the ref it runs on and pulls nothing.
         KAPI_STREAM: main
