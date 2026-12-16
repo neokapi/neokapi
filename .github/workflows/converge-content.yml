@@ -46,7 +46,7 @@ jobs:
       contents: read
     env:
       # The context remote reads the CI token only beside the server it names.
-      BOWRAIN_SERVER_URL: https://app.bowrain.cloud
+      KAPI_SERVER_URL: https://app.bowrain.cloud
     steps:
       - uses: actions/checkout@v7
 
@@ -65,7 +65,7 @@ jobs:
           # `/push/init` and `/push/commit` posts to `/push/diff` and gets 404s.
           # The pair must also read the catalogs `make l10n-extract` writes; the
           # step after extraction stops the run when it cannot.
-          version: 1.5.0-rc8
+          version: 1.5.0-rc9
           plugins: bowrain@1.5.0-rc8
           auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
@@ -124,7 +124,7 @@ jobs:
 
       # The context this repository governs its content by lives in the
       # workspace store, and a runner's store starts empty. The recipe keeps it
-      # on the Bowrain project (`context: {backend: bowrain}`), so the run reads
+      # on the Bowrain project (`context: {backend: server}`), so the run reads
       # it from there: the terms, the voice profiles, the wording already
       # approved and the record of who approved it. --no-push shares
       # nothing back, so this step only reads. Every gate and every retrieval
@@ -288,6 +288,7 @@ jobs:
       - name: Deliver what the loop brought home through Bowrain
         if: ${{ !inputs.plan }}
         env:
+          BOWRAIN_SERVER_URL: https://app.bowrain.cloud
           BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
           BOWRAIN_WORKSPACE: bowrain-hq
           BOWRAIN_DELIVERY_CONNECTOR: ${{ vars.BOWRAIN_DELIVERY_CONNECTOR }}

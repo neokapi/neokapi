@@ -47,7 +47,7 @@ jobs:
       - name: Pull translations
         uses: ./.github/actions/pull-translations
         env:
-          BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          KAPI_SERVER_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
       - name: Login to ghcr.io
         uses: docker/login-action@v4

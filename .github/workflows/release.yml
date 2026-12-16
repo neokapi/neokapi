@@ -132,7 +132,7 @@ jobs:
         id: pull
         uses: ./.github/actions/pull-translations
         env:
-          BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
+          KAPI_SERVER_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
       - name: Upload the pulled catalogs
         if: steps.pull.outputs.pulled == 'true'
         uses: actions/upload-artifact@v7
