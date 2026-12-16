@@ -157,6 +157,10 @@ the host adds a note for each shape file it did not read.
 
 ### Records {#records}
 
+The [atlas](https://github.com/neokapi/neokapi/blob/main/host/contextatlas.go)
+uses the [operation wire types](context-operations.md#the-record) for
+actors and evidence.
+
 ```go
 type AtlasRecord struct {
     ID          string               `json:"id"`
@@ -169,8 +173,8 @@ type AtlasRecord struct {
     ValidTo     *time.Time           `json:"valid_to,omitempty"`
     History     []AtlasState         `json:"history"`  // time order
     Short       string               `json:"short,omitempty"`
-    Actor       *contextop.Actor     `json:"actor,omitempty"`
-    Evidence    []contextop.Evidence `json:"evidence,omitempty"`
+    Actor       *optypes.Actor       `json:"actor,omitempty"`
+    Evidence    []optypes.Evidence   `json:"evidence,omitempty"`
     Text        string               `json:"text,omitempty"`
     Scope       string               `json:"scope,omitempty"`
     ContestedBy []string             `json:"contested_by,omitempty"`
@@ -235,7 +239,7 @@ type AtlasEvent struct {
     Effective *time.Time       `json:"effective,omitempty"` // effective clock when it differs
     Kind      string           `json:"kind"`                // an operation kind | term-added | window-opens | window-closes
     Record    string           `json:"record,omitempty"`    // the record it bears on
-    Actor     *contextop.Actor `json:"actor,omitempty"`
+    Actor     *optypes.Actor   `json:"actor,omitempty"`
     Label     string           `json:"label,omitempty"`
 }
 ```

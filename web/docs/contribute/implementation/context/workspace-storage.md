@@ -652,15 +652,14 @@ withheld values, in kept drafts too.
 
 ## Sharing through a remote {#sharing-through-a-remote}
 
-[`ContextBackend.Validate`](https://github.com/neokapi/neokapi/blob/main/core/project/contextbackend.go)
-accepts only `backend` under `context`. The value is `local` (the default)
-or `server`. For `server`, `ReadContextVenue` reads the project URL from
-`server.url` in the same recipe. The stream in that block selects a content
-stream and has no effect on context sharing.
-
-`host.App.SyncProjectContext` pulls, settles a merge when given one, and
-pushes. The remote adapters below implement
-`workspace.Remote`. They all exchange the following objects.
+A recipe's `context.backend` sets where a project's context is shared. `local`,
+the default, keeps it in this machine's workspace. Otherwise a hosted venue
+that the recipe connects to keeps it. The block accepts no other key.
+`project.ContextBackend.Validate` rejects any other kind and lists the valid
+values. `kapi context sync` pulls, settles a merge when `--merged` gives one,
+and pushes (`host.App.SyncProjectContext`). `kapi context sync --status`
+reports the backend and the last known distance without contacting it. Every
+shared backend is a `workspace.Remote` with the same layout:
 
 | Path | Contents |
 | --- | --- |

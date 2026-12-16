@@ -244,19 +244,21 @@ re-drafting what would become stale is estimated in the same way that
 by file, language and basis. Nothing is recorded, and the recipe file is not
 changed.
 
-Impact evaluates three kinds of change:
+Impact can preview a collection move, a voice binding or a new term rule.
+For example, before preferring a different German term, you can see how
+many current approvals would become stale under the new rule. A rule can
+apply to one profile or target language.
 
-| Change | Applied to | Venues |
-| --- | --- | --- |
-| move a collection to another point | the recipe's copy | local |
-| bind another voice where a profile, or `defaults.voice`, binds one | the recipe's copy | local |
-| add a term rule (term, replacement, the profile it applies under, the language) | the term rules in memory, after the ones in force | local and server |
+A checkout evaluates all three changes against its recipe. A hosted
+project can do the same when it holds a governance document and an
+operation log. Without those inputs, the venue can still evaluate a term
+rule against the stores it holds. A move or a voice change then returns
+a reason why it cannot be evaluated.
 
-The server has no recipe. For a move or a voice change it returns "not
-evaluable" with the reason. A constraint change is a fourth kind. It is
-reserved until constraints bind at points (#4054), and every venue returns
-"not evaluable" for it. Impact is one of the navigation queries in
-[Context retrieval](retrieval.md#navigating-the-graph).
+Current constraints contribute to a point's governing fingerprint.
+Previewing a change to a constraint itself is unsupported. An
+[impact result](../../implementation/context/context-graph.md#navigation-over-the-graph)
+distinguishes an unsupported change from one that would affect no approvals.
 
 ### Streams {#streams}
 

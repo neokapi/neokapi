@@ -281,16 +281,16 @@ ships: `workspace.LocalBackend`, the directory of SQLite files.
 `workspacetest.RunConformance` defines the behaviour every adapter must
 implement.
 
-The recipe's `context.backend` selects how to share the project. The default
-`local` keeps it on this machine. With `server`, the top-level `server`
-block identifies the destination. All content streams of that project
-share one context. The local workspace still holds a copy that a checkout
-can read and write offline.
-
-A `workspace.Remote` exchanges immutable objects. Each writer creates
-segments under its own name, so writers can publish without a shared lock.
-A sync pulls segments, merges operations by id and pushes missing writes
-and their blobs. A transfer file uses the same layout.
+A recipe's `context.backend` sets where a project's context is shared. The
+default, `local`, keeps it in this machine's workspace. Otherwise, a hosted
+venue that the recipe connects to keeps it. The `context:` block takes only
+that key. The venue's own block identifies the project. A shared backend is a
+`workspace.Remote` with one layout: append-only operation segments under each
+writer's own name, the blobs they reference, and checkpoints. A remote must
+support three operations (list, read, create-only write), so no lock is
+needed. `kapi context sync` pulls, merges by operation id and pushes. A
+transfer file (`kapi store export`, `kapi store import`) uses the same layout
+in one `.kpz`.
 
 The authority to approve a change depends on the source of those objects.
 A governing venue decides which writes it admits. When you import a

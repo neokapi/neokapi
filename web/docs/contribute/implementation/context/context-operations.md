@@ -16,19 +16,22 @@ counting rules and the flags.
 
 ## Record fields {#the-record}
 
-`contextop.Record` (`core/contextop`) is one recorded change. A log stores the
-record without its folded fields.
+[`core/contextop/optypes`](https://github.com/neokapi/neokapi/blob/main/core/contextop/optypes/optypes.go)
+defines the wire types a client can decode without importing the stores.
+[`core/contextop`](https://github.com/neokapi/neokapi/blob/main/core/contextop/contextop.go)
+owns the record and the ledger. The following fields describe a record
+after a read. The log omits the fields computed during that read.
 
 ```go
 type Record struct {
     ID          string               // the operation id, the same in every log that holds it
     Short       string               // its first ten characters, as a log line shows it
     Project     workspace.ProjectKey // the project whose work produced it; survives widening
-    Actor       Actor                // person | agent | tool, a name, an agent's session
+    Actor       optypes.Actor        // person | agent | tool, a name, an agent's session
     Kind        Kind                 // see the AD's list of kinds
-    Subject     Subject              // a term rule, a content-memory pair, a note
+    Subject     optypes.Subject      // a term rule, a content-memory pair, a note
     Correction  *Correction          // the wording before and the wording after
-    Evidence    []Evidence           // file, unit, quotation: where this was seen
+    Evidence    []optypes.Evidence   // file, unit, quotation: where this was seen
     Basis       Basis                // the governance that applied when it was recorded
     Scope       Scope                // where it applies, and for how long
     Target      string               // the operation this one acts on
@@ -43,8 +46,11 @@ type Record struct {
     Attest      *Attestation         // what a person attested to having read
     Revision    string               // the revision an attestation names
 
-    // Folded from the log on every read, never stored:
-    Status      Status
+    // Read-time fields
+    Seq         int64                // position within this reading of the log
+    RecordedBy  *optypes.Actor       // original pusher when another member reinstated the suggestion
+    Status      optypes.Status
+    Demoted     bool                 // the venue declined to admit the operation
     ContestedBy []string
     Established bool
     Standing    *Standing
