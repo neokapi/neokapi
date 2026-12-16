@@ -781,7 +781,7 @@ a memory index) is a projection computed on demand.
 | `RunsPlaceholderText` | `<x id="1"/>here<x id="/1"/>` | Comparing and matching coded text by the codes' own ids |
 | `RunsModelText` | `<x id="b1"/>here<x id="e1"/>` | AI translation prompts: each code named by a plain id (`p` placeholder, `b`/`e` the ends of a pair, `s` sub-flow) that `ModelCodes.ParseRuns` maps back, so no id a model sees holds a slash or another XML character |
 | `RunsEditText` | `Fish & <x id="1"/>chips<x id="/1"/>` | The edit loop: `kapi inspect`, `kapi apply`, MCP `read_blocks` and `apply_edits` |
-| `RunsSemanticHTML` | `<a href="…">here</a>` | Providers and prompts that expect HTML |
+| `RunsSemanticHTML` | `<a href="…" data-kid="o1">here</a>` | Providers and prompts that expect HTML: each opening tag and placeholder marked with its code (`o` paired, `p` placeholder) so `ParseRunsSemanticHTML` reads each element back as its code wherever the reply moves it, and an unmarked reply by position |
 | `flattenRuns` (TypeScript) | `Click {=m1}here{/=m1}` | ICU runtime and the React i18n re-attach |
 | `runsToCoded` (TypeScript) | private-use-area marker text + span info | The visual editor's styled chips |
 

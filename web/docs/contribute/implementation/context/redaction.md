@@ -297,8 +297,8 @@ the runs.
 
 A machine-translation engine reads a redacted block as semantic HTML. Each
 withheld value is a placeholder element
-(`<span data-type="redaction:person"/>`) that maps back by position, and
-unredact restores it by id. The engine never reads the visible token as text,
+(`<span data-type="redaction:person" data-kid="prdx1"></span>`) that maps back
+by the mark it carries, and unredact restores it by id. The engine never reads the visible token as text,
 because it could translate the token.
 
 ### Not covered {#not-covered}
