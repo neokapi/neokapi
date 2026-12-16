@@ -196,11 +196,14 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
-			list := copyTerms(c.Terms)
-			idx := findTerm(list, p.Locale, p.Text)
-			if idx < 0 {
-				return fmt.Errorf("%s: term %q (%s) not found on concept %q", op.Op, p.Text, p.Locale, p.ConceptID)
+			idx, err := checkedTerm(c, op, p.Locale, p.Text, p.Term.Status)
+			if err != nil {
+				return err
 			}
+			if terms.IsGovernedStatus(p.Term.Status) && termtypes.TermIdentity(c.Terms[idx]) != termtypes.TermIdentity(p.Term) {
+				return fmt.Errorf("%s: rename a %s term with term.remove and term.add", op.Op, p.Term.Status)
+			}
+			list := copyTerms(c.Terms)
 			list[idx] = p.Term
 			c.Terms = list
 			return nil
@@ -212,11 +215,11 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
-			list := copyTerms(c.Terms)
-			idx := findTerm(list, p.Locale, p.Text)
-			if idx < 0 {
-				return fmt.Errorf("%s: term %q (%s) not found on concept %q", op.Op, p.Text, p.Locale, p.ConceptID)
+			idx, err := checkedTerm(c, op, p.Locale, p.Text, p.From)
+			if err != nil {
+				return err
 			}
+			list := copyTerms(c.Terms)
 			c.Terms = slices.Delete(list, idx, idx+1)
 			return nil
 		})
@@ -227,19 +230,11 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
+			idx, err := checkedTerm(c, op, p.Locale, p.Text, p.From)
+			if err != nil {
+				return err
+			}
 			list := copyTerms(c.Terms)
-			idx := findTerm(list, p.Locale, p.Text)
-			if idx < 0 {
-				return fmt.Errorf("%s: term %q (%s) not found on concept %q", op.Op, p.Text, p.Locale, p.ConceptID)
-			}
-			// The review decision depends on both ends of the transition.
-			// Check inside the edit so a concurrent write triggers a fresh check.
-			if status := list[idx].Status; status != p.From {
-				return &staleOpError{OpConflict{
-					Seq: op.Seq, ConceptID: p.ConceptID,
-					Reason: fmt.Sprintf("term %q (%s) has status %q, expected %q", p.Text, p.Locale, status, p.From),
-				}}
-			}
 			list[idx].Status = p.To
 			if p.Validity != nil {
 				list[idx].Validity = p.Validity
@@ -311,6 +306,26 @@ func getConceptForEdit(ctx context.Context, tb terms.Terminology, op OpType, con
 		return termtypes.Concept{}, fmt.Errorf("%s: concept %q not found", op, conceptID)
 	}
 	return c, nil
+}
+
+// checkedTerm checks the status inside the edit callback. A concurrent
+// write triggers a fresh check on the retried concept.
+func checkedTerm(c *termtypes.Concept, op ChangeSetOp, locale model.LocaleID, text string, expected model.TermStatus) (int, error) {
+	idx := findTerm(c.Terms, locale, text)
+	if idx < 0 {
+		return -1, fmt.Errorf("%s: term %q (%s) not found on concept %q", op.Op, text, locale, c.ID)
+	}
+	if status := c.Terms[idx].Status; status != expected {
+		reason := fmt.Sprintf("term %q (%s) has status %q, expected %q", text, locale, status, expected)
+		switch op.Op {
+		case OpTermUpdate:
+			reason += ". Change status with term.status"
+		case OpTermRemove:
+			reason += ". Propose the removal again with the current status in from"
+		}
+		return -1, &staleOpError{OpConflict{Seq: op.Seq, ConceptID: c.ID, Reason: reason}}
+	}
+	return idx, nil
 }
 
 // findTerm returns the index of the term identified by (locale, text) in list,

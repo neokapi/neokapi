@@ -64,6 +64,7 @@ func TestValidateOp(t *testing.T) {
 
 		// term.remove
 		{"term.remove valid", mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "en", Text: "x"}), false},
+		{"term.remove unknown status", mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "en", Text: "x", From: "bogus"}), true},
 		{"term.remove missing text", mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "en"}), true},
 
 		// term.status
@@ -161,7 +162,8 @@ func TestGovernanceForNewTerms(t *testing.T) {
 			create := mustOp(t, 1, OpConceptCreate, ConceptCreatePayload{
 				Concept: concept("c1", term("warning", "en", model.TermApproved), translation),
 			})
-			for _, op := range []ChangeSetOp{add, create} {
+			remove := mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "de", Text: translation.Text, From: tc.status})
+			for _, op := range []ChangeSetOp{add, create, remove} {
 				got, err := IsGovernedOp(op)
 				require.NoError(t, err)
 				assert.Equal(t, tc.governed, got, op.Op)

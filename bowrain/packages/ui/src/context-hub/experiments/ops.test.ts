@@ -63,6 +63,19 @@ describe("isGovernedOp", () => {
     });
     expect(isGovernedOp(add)).toBe(governed);
     expect(isGovernedOp(create)).toBe(governed);
+    const remove = mkOp("term.remove", {
+      concept_id: "c-1",
+      locale: term.locale,
+      text: term.text,
+      from: status,
+    });
+    expect(isGovernedOp(remove)).toBe(governed);
+    expect(opDiffRow(remove).summary).toContain(status);
+  });
+  it("displays a removal without a recorded status", () => {
+    const remove = mkOp("term.remove", { concept_id: "c-1", locale: "de", text: "Warnung" });
+    expect(isGovernedOp(remove)).toBe(false);
+    expect(opDiffRow(remove).summary).toBe("Remove term “Warnung” (de)");
   });
   it("flags a ban (term.status → forbidden)", () => {
     const op = mkOp("term.status", {

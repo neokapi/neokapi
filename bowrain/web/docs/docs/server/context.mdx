@@ -217,9 +217,16 @@ can evaluate a draft in two ways before approval:
 ## Tiered governance {#tiered-governance}
 
 In **Concepts**, ordinary edits such as a definition or a change from
-proposed to approved apply directly. A change to preferred or forbidden,
-removing a ban, changing do-not-translate, adding a replacement relation or
-deleting a concept requires review through **Changes**.
+proposed to approved apply directly. Use **Changes** to make a term
+preferred or forbidden, lift a ban or remove a preferred or forbidden term.
+Changing do-not-translate, adding a replacement relation or deleting a
+concept also needs review.
+
+Suppose you propose removing a German translation. A reviewer bans it
+while your proposal is open. The merge stops because the status has
+changed. Check why the term was banned before proposing its removal
+again. An older proposal with no recorded status can remove only a term
+that still has no status.
 
 In a project's [context deck](/server/terminology#review-a-term), keeping a
 candidate is itself a review. A reviewer with permission to manage terms

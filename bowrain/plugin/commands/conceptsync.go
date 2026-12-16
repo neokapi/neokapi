@@ -98,6 +98,7 @@ type termRemovePayload struct {
 	ConceptID string `json:"concept_id"`
 	Locale    string `json:"locale"`
 	Text      string `json:"text"`
+	From      string `json:"from"`
 }
 
 type relationAddPayload struct {
@@ -597,19 +598,17 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 		ordinary = append(ordinary, lt)
 	}
 
-	// Terms removed locally that carried a FORBIDDEN status: route the removal
-	// through the change-set and keep the term in the ordinary PUT. Only
-	// un-forbidding is governed server-side (governedConceptUpdate); removing a
-	// preferred or any other term applies directly via the PUT below.
+	// Keep the original term in the direct update until removal is approved.
 	for _, bt := range base.Terms {
 		if _, ok := localByID[bt.TermIdentity()]; ok {
 			continue
 		}
-		if model.TermStatus(bt.Status) == model.TermForbidden {
+		if terms.IsGovernedStatus(model.TermStatus(bt.Status)) {
 			govOps = append(govOps, newOp(opTermRemove, termRemovePayload{
 				ConceptID: conceptID,
 				Locale:    bt.Locale,
 				Text:      bt.Text,
+				From:      bt.Status,
 			}))
 			ordinary = append(ordinary, baselineTermToTerm(bt))
 		}
