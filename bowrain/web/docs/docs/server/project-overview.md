@@ -10,7 +10,7 @@ import { SwimlaneDiagram, ThemedImage } from "@neokapi/docs-shared";
 # Overview, Reader and Rules
 
 A project opens on its **Overview**. The project's sidebar lists **Overview** first, then
-**Languages**, **Rules** and the other sections. Kapi Desktop shows the same
+**Languages**, **Rules** and the other sections. Bowrain Desktop shows the same
 screens, read from the server, so your team works from one record of what
 assistants suggested and what people decided.
 
@@ -18,9 +18,9 @@ assistants suggested and what people decided.
 
 The Overview and Rules read the project's context: the suggestions assistants
 recorded and the decisions people made about them. When that context is stored
-on the server, every checkout of the project reads the same decisions. A project
-connected from a checkout stores its context on Bowrain when its recipe sets
-the `bowrain` backend:
+on the server, every checkout of the project reads the same decisions. A workspace
+connection uses the `server` backend by default when the recipe omits
+`context`. You can also name it explicitly.
 
 ```yaml
 context:
@@ -31,7 +31,7 @@ server:
 
 <SwimlaneDiagram
   actors={[
-    { label: "Your checkout", sub: "kapi.yaml and .kapi/", role: "io" },
+    { label: "Your checkout", sub: "recipe and local context", role: "io" },
     { label: "Bowrain", sub: "the project's context", role: "qa" },
     { label: "A teammate", sub: "browser or desktop", role: "annotate" },
   ]}

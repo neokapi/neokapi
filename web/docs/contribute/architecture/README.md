@@ -17,11 +17,13 @@ Each decision describes the **current** state of its subsystem. When a
 subsystem changes, its decision is updated in place. Version control keeps the
 history.
 
-A check verifies that each decision matches its code. The map in
+The `check-architecture-docs` guard flags changes to contract files for
+review. The map in
 `docs/internals/architecture-map.yaml` lists the contract code each decision
 describes: interfaces, wire and stored shapes, protocols and the command
 surface. A pull request that changes that code must also update the decision,
-or explain in its description why the decision is still accurate.
+or explain in its description why the decision is still accurate. Reviewers
+compare the claims and diagrams with the implementation.
 
 ## Decisions and implementation notes {#decisions-and-notes}
 
@@ -40,6 +42,30 @@ A detail that a second implementation could handle differently and still be
 correct belongs in a note. Every decision ends with an **Implementation notes**
 section that lists its notes. Every note links its decision in the front matter
 (`architecture:`) and in its first line.
+
+## Maintain the architecture map {#maintain-the-map}
+
+Run `make check-architecture-docs` after adding a decision or moving a
+contract. The check reads `docs/internals/architecture-map.yaml`.
+
+- Under `entries`, set `ad` to the file relative to
+  `web/docs/contribute/architecture/`. Its `paths` are repository-relative
+  patterns for the contract. Give each contract file one owner. Use `*`
+  and `?` within a path segment and `**` to match zero or more segments.
+  Each pattern must match a tracked file.
+- Put implementation paths under the entry's optional `notes`. Each
+  `note` is relative to `web/docs/contribute/implementation/`. These
+  paths prompt a reminder to review the note. A reminder alone does
+  not fail the check.
+- Use `unmapped` with an `ad` and a `reason` for a decision without a
+  corresponding code contract. For example, a decision can describe
+  a testing process.
+- `note_links` specifies the front matter field and the heading for the
+  reverse links. A note can implement several decisions. List their paths
+  relative to the note and link back from each decision. A note that
+  implements none can declare `architecture: none` and give an
+  `architecture_reason`. The map also accepts `unlinked` note patterns
+  with a reason.
 
 ## Organization {#how-the-decisions-are-organized}
 
@@ -111,6 +137,9 @@ redirect its slug in `web/docusaurus.config.ts`.
 | [Toolbox utilities](surfaces/toolbox.md) | the multi-call binary, block-text projection, exit codes |
 | [The i18n runtime for React](surfaces/i18n-runtime.md) | the runtime, build-time extraction, re-attach, in-context review |
 | [The visual editor data model](surfaces/visual-editor.md) | the render projection, the shared preview kit, the edit round-trip |
+| [The review model](surfaces/context-centric-review.md) | suggestions, decisions and shared review rendering |
+| [In-app help](surfaces/in-app-help.md) | help topics, embedded sections and tours |
+| [Shared project screens](surfaces/shared-project-screens.md) | shared answers, optional actions and navigation for desktop and web clients |
 
 ## Multilingual {#multilingual}
 

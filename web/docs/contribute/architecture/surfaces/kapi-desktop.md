@@ -632,15 +632,14 @@ the recipe check rejects, and the rung shows that message beside it.
 The first rung is the workspace itself
 ([the context store and graph](../context/context-store-and-graph.md)). Every
 clone and worktree of the project on this machine reads the same context
-store. The second rung is the convergence venue that the recipe declares,
-read in the same way as [the runner](#runs-go-through-the-up-venue) reads it.
+store. The second rung is the server project connected by `server.url`.
 Until the recipe declares one, the rung shows the command that connects the
 project, which needs the venue's plugin. The desktop writes no `context:`
 block itself. Once the recipe declares a venue, the rung shows where it
-points. A venue keeps the context unless the recipe sets
-`context: {backend: local}` beside it. While the venue keeps the context, the
-rung also shows the sync: the rule count, the last sync, the counts to push
-and to pull, and **Sync now**.
+points. The host rejects an explicit local backend on a connected project
+([the project model](../context/project-model.md#converging-somewhere-else)).
+For a shared project, the rung also shows the rule count, the last sync,
+the counts to push and to pull, and **Sync now**.
 
 **Sync now** makes one `host.App.SyncProjectContext` call, the same call
 `kapi context sync` makes: pull and merge, push, and rewrite the rules files.

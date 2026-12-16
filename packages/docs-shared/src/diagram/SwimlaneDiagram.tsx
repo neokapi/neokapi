@@ -1,27 +1,10 @@
 import React from "react";
 import type { StageRole } from "./PipelineDiagram";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
-/*
-  SwimlaneDiagram — a sequence/message-passing diagram across a few actor
-  columns, the uniform-style replacement for the ASCII swimlanes that thread a
-  developer, the Bowrain server, and translators with `kapi push` / `kapi pull`
-  messages between them:
-
-      Developer                    Bowrain Server                 Translator
-          |                              |                             |
-          |  kapi push ───────────────► |                             |
-          |                             | translate / checks          |
-          |  kapi pull ◄─────────────── |                             |
-          |                             | ◄──────────── review, approve|
-
-  Each actor is a titled header over a vertical lifeline; each message is an
-  arrow from one lifeline to another (or a self-note on a single lifeline),
-  flowing top-to-bottom in declaration order. Self-messages (`from === to`)
-  render as a muted note beside that lifeline.
-
-  Pure SVG + CSS — light/dark with no JS, SSR-safe.
-*/
+// Messages appear in order down the diagram. An arrow connects two actors. A note
+// beside a lifeline records work by that actor alone.
 
 export interface SwimlaneActor {
   label: string;
@@ -49,7 +32,7 @@ export interface SwimlaneDiagramProps {
 
 const PAD = 16;
 const HEADER_H = 40; // actor header band
-const TOP = HEADER_H + 16; // first message baseline
+const TOP = PAD + HEADER_H + 24; // first message baseline
 const ROW_H = 38; // vertical step per message
 const CHAR = 7.2;
 const MIN_COL = 150;
@@ -59,6 +42,19 @@ const roleSub = (role?: StageRole) => (role && role !== "tool" ? ` kdx-sub--${ro
 
 const actorWidth = (a: SwimlaneActor): number =>
   Math.max(MIN_COL, Math.round(Math.max(a.label.length, (a.sub ?? "").length) * CHAR) + 28);
+
+const LINE_H = 12;
+const detailLines = (detail?: string): string[] => {
+  if (!detail) return [];
+  if (detail.length <= 36) return [detail];
+  const lines: string[] = [];
+  for (const word of detail.split(/\s+/)) {
+    const tail = lines.at(-1);
+    if (tail && tail.length + word.length < 36) lines[lines.length - 1] += ` ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+};
 
 interface PlacedActor extends SwimlaneActor {
   /** Lifeline x (column center). */
@@ -70,19 +66,35 @@ export function SwimlaneDiagram({
   messages,
   caption,
 }: SwimlaneDiagramProps): React.ReactElement {
-  // Lay actors out left-to-right; each owns a column of equal-ish width.
-  let x = PAD;
-  const placed: PlacedActor[] = actors.map((a) => {
-    const w = actorWidth(a);
-    const cx = x + w / 2;
-    x += w;
-    return { ...a, cx };
+  const marker = useArrowMarker();
+  // Reserve space between lifelines for labels. The final actor writes inward.
+  const last = actors.length - 1;
+  const gap = actors.map(() => 0);
+  let baseline = TOP;
+  const rows = messages.map((m) => {
+    const lines = detailLines(m.detail);
+    const y = baseline;
+    baseline += ROW_H + Math.max(0, lines.length - 1) * LINE_H;
+    const inward = m.from === m.to && m.from === last && last > 0;
+    if (Math.abs(m.from - m.to) <= 1) {
+      const i = inward ? last - 1 : Math.min(m.from, m.to);
+      const chars = Math.max(m.label.length, ...lines.map((line) => line.length));
+      gap[i] = Math.max(gap[i], chars * 6 + 24);
+    }
+    return { ...m, lines, y, inward };
   });
-  const totalW = x + PAD;
 
-  const msgY = (i: number) => TOP + i * ROW_H;
-  const lastY = messages.length ? msgY(messages.length - 1) : TOP;
-  const lifelineBottom = lastY + 18;
+  const placed: PlacedActor[] = [];
+  let x = PAD;
+  actors.forEach((a, i) => {
+    const w = actorWidth(a);
+    const cx = Math.max(x + w / 2, i > 0 ? placed[i - 1].cx + gap[i - 1] : 0);
+    placed.push({ ...a, cx });
+    x = cx + w / 2;
+  });
+  const totalW = PAD + (last === 0 ? Math.max(x, placed[0].cx + gap[0]) : x);
+
+  const lifelineBottom = Math.max(TOP, baseline - ROW_H) + 18;
   const totalH = lifelineBottom + (caption ? 6 : 14);
 
   return (
@@ -95,28 +107,7 @@ export function SwimlaneDiagram({
             role="img"
             aria-label={`Sequence across ${actors.map((a) => a.label).join(", ")}`}
           >
-            <defs>
-              <marker
-                id="kdx-sw-r"
-                markerWidth="7"
-                markerHeight="7"
-                refX="5.5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-arrow" />
-              </marker>
-              <marker
-                id="kdx-sw-l"
-                markerWidth="7"
-                markerHeight="7"
-                refX="0.5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M6,0 L0,3 L6,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
+            {marker.defs}
 
             {/* actor headers + lifelines */}
             {placed.map((a, i) => {
@@ -166,50 +157,45 @@ export function SwimlaneDiagram({
             })}
 
             {/* messages */}
-            {messages.map((m, i) => {
-              const y = msgY(i);
-              const a = placed[Math.min(m.from, placed.length - 1)];
-              const b = placed[Math.min(m.to, placed.length - 1)];
-
-              // self-message → muted note beside the lifeline
-              if (m.from === m.to) {
-                return (
-                  <g key={`msg-${i}`}>
-                    <circle cx={a.cx} cy={y} r={2.6} className="kdx-node kdx-node--io" />
-                    <text x={a.cx + 12} y={y - 3} fontSize={9.5} className="kdx-note">
-                      {m.label}
-                    </text>
-                    {m.detail && (
-                      <text x={a.cx + 12} y={y + 9} fontSize={9} className="kdx-chan">
-                        {m.detail}
-                      </text>
-                    )}
-                  </g>
-                );
-              }
-
-              const right = b.cx > a.cx;
-              const x1 = right ? a.cx + 3 : a.cx - 3;
-              const x2 = right ? b.cx - 3 : b.cx + 3;
-              const midX = (a.cx + b.cx) / 2;
+            {rows.map(({ from, to, y, label, lines, inward }, i) => {
+              const a = placed[Math.min(from, last)];
+              const b = placed[Math.min(to, last)];
+              const self = from === to;
+              const offset = b.cx > a.cx ? 3 : -3;
+              const textX = self ? a.cx + (inward ? -12 : 12) : (a.cx + b.cx) / 2;
               return (
-                <g key={`msg-${i}`}>
-                  <line
-                    x1={x1}
-                    y1={y}
-                    x2={x2}
-                    y2={y}
-                    className="kdx-channel"
-                    markerEnd={right ? "url(#kdx-sw-r)" : "url(#kdx-sw-l)"}
-                  />
-                  <text x={midX} y={y - 5} textAnchor="middle" fontSize={9.5} className="kdx-chan">
-                    {m.label}
-                  </text>
-                  {m.detail && (
-                    <text x={midX} y={y + 11} textAnchor="middle" fontSize={9} className="kdx-note">
-                      {m.detail}
-                    </text>
+                <g key={`msg-${i}`} textAnchor={self ? (inward ? "end" : "start") : "middle"}>
+                  {self ? (
+                    <circle cx={a.cx} cy={y} r={2.6} className="kdx-node kdx-node--io" />
+                  ) : (
+                    <line
+                      x1={a.cx + offset}
+                      y1={y}
+                      x2={b.cx - offset}
+                      y2={y}
+                      className="kdx-channel"
+                      markerEnd={marker.url}
+                    />
                   )}
+                  <text
+                    x={textX}
+                    y={y - (self ? 3 : 5)}
+                    fontSize={9.5}
+                    className={self ? "kdx-note" : "kdx-chan"}
+                  >
+                    {label}
+                  </text>
+                  {lines.map((line, j) => (
+                    <text
+                      key={j}
+                      x={textX}
+                      y={y + (self ? 9 : 11) + j * LINE_H}
+                      fontSize={9}
+                      className={self ? "kdx-chan" : "kdx-note"}
+                    >
+                      {line}
+                    </text>
+                  ))}
                 </g>
               );
             })}

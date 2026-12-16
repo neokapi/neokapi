@@ -69,4 +69,4 @@ kapi workspace create --name "Acme Corp" --slug acme
 ## Related Commands {#related-commands}
 
 - [`kapi auth`](/cli/commands/auth): authenticate before listing or creating workspaces
-- [`kapi init`](/cli/commands/init): scaffolds a project and can select or create a workspace interactively
+- [`kapi init`](/cli/commands/init): connects the checkout to the workspace you name with `--workspace` and `--server`

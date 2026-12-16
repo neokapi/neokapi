@@ -57,8 +57,10 @@ team. Once someone confirms a change, it is removed from everyone's plan.
 ### 2. Context {#2-context}
 
 The context deck lists the terms and voice rules that need your review.
-Decide each term in the source language first, then its term in each language
-you review, while you know what the term means.
+[Decide the source meaning first](/server/terminology#review-a-term), then
+choose the term for each language you review. In the web app, the plan
+shows which languages still need terms. On your phone, **Review context**
+opens the cards for those decisions.
 
 Bowrain finds the terms a project uses automatically. When the first content
 is imported, it reads a sample of every collection in the source language and
@@ -84,19 +86,16 @@ AI provider, the context step has nothing for you to decide. The plan then
 shows the following step as your next step, with the reason the context step
 is blocked beside it.
 
-A term you keep applies to every block that uses it. The checks test the
-source against it, translation uses it, and a translation that misses it fails
-a check. A term
-that has no translation in a language yet is counted on the plan, because
-until you decide one, every translation of that term is a guess.
+A source term you keep applies in this project. The plan counts the
+languages where it still needs wording. A name marked do-not-translate
+already has a rule for every language.
 
-When you keep a term, Bowrain proposes its term in each target language and
-shows the proposal to you as the next card, in the languages you review. The
-card shows the source term, the proposed term, the language and how many
-blocks use the term. Keep it, edit the wording and keep yours, or choose
-**Not this term**. A proposal you turn down is not proposed again. Translation
-uses a proposal only after you keep it, so translation never uses an
-unreviewed term.
+Keeping a source term can start a job to propose translations. When a
+proposal is ready, its card shows the source term, the suggested wording,
+the language and the number of blocks that use the term. You can keep
+the suggestion, edit it if your policy allows, or choose **Not this term**.
+A rejected suggestion stays out of future proposals for that concept and
+language. Once you keep a translation, drafts and checks can use it.
 
 Bowrain also proposes terms for the whole project automatically. After
 a read finishes, after you add a target language, and after a push, it

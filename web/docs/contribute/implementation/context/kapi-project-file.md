@@ -42,7 +42,7 @@ type KapiProject struct {
     SourceGate    gate.Gate            `yaml:"source_gate,omitempty"`
 
     Requires    RequiresMap                `yaml:"requires,omitempty"` // plugin name → semver constraint
-    Context     *ContextBackend            `yaml:"context,omitempty"`  // where the context is shared: local, file, git, s3 or a hosted venue
+    Context     *ContextBackend            `yaml:"context,omitempty"`  // where the context is shared: local or server
     Extras      map[string]yaml.Node       `yaml:",inline"`            // unknown keys (extensions)
 }
 
@@ -609,11 +609,18 @@ with `Venue: true` takes that role. A plugin manifest declares it as
   about a missing block can still give the block to add.
 - `IsVenueKey(name)` tests one key.
 
-An unregistered key with the same name, such as in a recipe loaded by a binary
-without the plugin, reports no venue. The venue client (`host/venue/schema`)
-also registers `preview` at collection scope, decoded only when the venue key
-is present. See [the project model](/contribute/architecture/context/project-model)
-for the full extension model.
+The native CLI registers the `server:` venue from a discovered plugin
+manifest. The desktop and the server plugin import `host/venue/schema`,
+which also registers the typed decoder for `preview` at collection scope.
+`pluginhost.RegisterSchemaExtensions` keeps a decoder that the same group
+already registered. Without any registration, `KapiProject.Venue()`
+reports no convergence venue for that key.
+
+Context sync uses a separate lookup. `project.RecipeVenue` reads
+`server.url` and `server.stream` directly from the recipe. The project URL
+identifies the shared context across all streams. This lookup works
+independently of plugin discovery. See
+[backend resolution](workspace-storage.md#sharing-through-a-remote).
 
 ## Validation Rules {#validation-rules}
 

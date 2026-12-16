@@ -1,365 +1,127 @@
 ---
 sidebar_position: 2
 title: Interface Reference
-description: The concrete Go interfaces and types that form neokapi's implementation contract (DataFormatReader, DataFormatWriter, Tool, Executor, LLMProvider, MTProvider), with signatures for writing formats, tools, and plugins.
+description: Choose a Go interface for reading files, checking blocks or running a flow. Includes a complete example that marks a block with a missing translation.
 keywords: [interface reference, DataFormatReader, DataFormatWriter, Tool, Executor, Go interfaces, neokapi]
 ---
 
 # Interface Reference
 
-These are the Go interfaces and types you implement when you write a format, a
-tool or a plugin, with their signatures. For the _concepts_ behind these types (what a Part is, why the
-content model is shaped this way), see the framework section:
-[Content Model](/framework/content-model), [Tools](/framework/tools),
-[Flows](/framework/flows), and [Pipeline](/framework/pipeline).
+Choose the smallest interface that gives your code the access it needs.
+
+| Task | Start with |
+| --- | --- |
+| Read or reconstruct a file | [`DataFormatReader` or `DataFormatWriter`](#data-format-interfaces) |
+| Check a block for a missing translation | [`BaseTool.Annotate`](#mark-a-missing-translation) |
+| Write a translation or propose a source edit | [`BaseTool.Produce` or `BaseTool.Transform`](#tool-interfaces) |
+| Consult earlier results in a project | [`SessionTool`](#sessiontool-random-access-to-project-block-state) |
+| Run tools on a stream or file | [Flow entry points](#flow-interfaces) |
+| Connect a separate process | [Plugin protocols](#plugin-protocols) |
+
+Source links point to `main`. For the exact declarations in your checkout,
+use `go doc` at the repository root. For example, `go doc ./core/format DataFormatReader`
+lists the embedded interfaces. Follow one with `go doc ./core/format PartReader`.
 
 ## Content model {#content-model}
 
 ### Part (the streaming unit) {#part-the-streaming-unit}
 
-```go
-package model
-
-// PartType identifies the kind of Part flowing through a Flow.
-type PartType int
-
-const (
-    // Explicit integer values preserve wire compatibility (JSON plugin DTOs,
-    // protobuf PartMessage.part_type). Do NOT renumber existing constants.
-    PartTypeUnknown PartType = 0  // zero value (uninitialized)
-    PartLayerStart  PartType = 1  // Start of a structural layer
-    PartLayerEnd    PartType = 2  // End of a structural layer
-    PartGroupStart  PartType = 3  // Start of a structural group within a layer
-    PartGroupEnd    PartType = 4  // End of a structural group
-    PartBlock       PartType = 5  // Translatable content
-    PartData        PartType = 6  // Non-translatable document structure
-    PartMedia       PartType = 7  // Binary/media content
-    // 8-11 reserved (formerly batch part types)
-    PartRawDocument PartType = 12 // Unprocessed document
-    PartCustom      PartType = 13 // Custom extension
-)
-
-// Part is the fundamental unit of content flowing through a Flow.
-type Part struct {
-    Type     PartType
-    Resource Resource
-}
-
-// PartResult pairs a Part with an optional error, used in channels.
-type PartResult struct {
-    Part  *Part
-    Error error
-}
-
-// Resource is the interface satisfied by all content payloads.
-type Resource interface {
-    ResourceID() string
-}
-```
+A [`model.Part`](https://github.com/neokapi/neokapi/blob/main/core/model/part.go)
+pairs a `PartType` with a [`Resource`](https://github.com/neokapi/neokapi/blob/main/core/model/resource.go).
+A format reader sends a `PartResult`. The caller checks `Error` before
+passing `Part` to a tool. Pass through the structure around the blocks you
+change so a writer can reconstruct the document.
 
 ### Layer (structural grouping) {#layer-structural-grouping}
 
-```go
-// Layer is a top-level structural grouping: a document, a section,
-// or embedded content. Layers can nest: embedded content becomes
-// a child Layer with its own DataFormat.
-type Layer struct {
-    ID             string
-    Name           string
-    Format         string   // DataFormat ID (e.g., "html", "json")
-    Locale         LocaleID
-    Encoding       string
-    MimeType       string
-    LineBreak      string
-    IsMultilingual bool
-    ParentID       string   // ID of the parent Layer (empty for root)
-    Properties     map[string]string
-}
-
-func (l *Layer) ResourceID() string { return l.ID }
-func (l *Layer) IsRoot() bool { return l.ParentID == "" }
-func (l *Layer) IsEmbedded() bool { return l.ParentID != "" && l.Format != "" }
-```
+A [`Layer`](https://github.com/neokapi/neokapi/blob/main/core/model/layer.go)
+describes a document or a nested unit such as HTML in a JSON string.
+`ParentID` is empty at the root. Start and end parts delimit each layer.
+[`GroupStart` and `GroupEnd`](https://github.com/neokapi/neokapi/blob/main/core/model/group.go)
+delimit structural groups within a layer.
 
 ### Block (a unit of text) {#block-a-unit-of-text}
 
-```go
-// Block is the primary modifiable content (Okapi: TextUnit). Its content is a
-// set of peer editions, each a single flat run sequence under an EditionKey: the
-// edition the document is written in under the zero key, and every
-// translation, tone or channel under its own key. Every interpretation of the
-// runs is stand-off, in two carriers: positional, run-anchored Overlays
-// (segmentation, terms, entities, checks, alignment) and block-scoped, typed
-// Annotations (notes, alt-translations, analysis results). There is no
-// structural Segment type.
-type Block struct {
-    ID                 string
-    Name               string
-    Key                string // durable identity, resolved by reconciliation
-    Type               string
-    MimeType           string
-    Translatable       bool
-    SourceLocale       LocaleID // language of the edition the block was read in (set by reader)
-    Skeleton           *Skeleton
-    Editions           map[EditionKey]*Edition // read and write through the accessors below
-    Native             []EditionKey            // the editions the document's bytes hold
-    Overlays           []Overlay      // positional, run-anchored stand-off layers
-    Annotations        map[string]any // block-scoped typed metadata, keyed by type
-    Properties         map[string]string
-    Identity           *BlockIdentity // content-addressable hash for deduplication
-    ContentRef         *ContentRef    // link to external connector source
-    DisplayHint        *DisplayHint   // UI rendering guidance
-    PreserveWhitespace bool           // whitespace is significant in this block
-    IsReferent         bool           // block is referenced by a skeleton
-}
+A format reader extracts [blocks](https://github.com/neokapi/neokapi/blob/main/core/model/block.go).
+Each block holds [editions](https://github.com/neokapi/neokapi/blob/main/core/model/edition.go).
+At a format boundary, use `b.Edition(model.EditionKey{})` for the original
+and `b.Edition(model.Variant("nb"))` for a Norwegian Bokmål variant. A
+variant can have the same locale as the original. A tool can read through
+a [block view](#tool-interfaces) instead.
 
-func (b *Block) ResourceID() string { return b.ID }
-// Every edition, by key. The zero key and the source language address the edition
-// the block was read in.
-func (b *Block) Edition(k EditionKey) (Edition, bool) { /* the edition, and whether the block holds it */ }
-func (b *Block) SetEdition(k EditionKey, e Edition) { /* store an edition; on the source it is an edit */ }
-func (b *Block) SetEditionStatus(k EditionKey, s Status) bool { /* stamp a status alone */ }
-func (b *Block) RemoveEdition(k EditionKey) bool { /* the source cannot be removed */ }
-func (b *Block) EditionKeys() []EditionKey { /* the source first, then the rest in text order */ }
-func (b *Block) EachEdition(yield func(EditionKey, Edition) bool) { /* every edition once, the source first */ }
-func (b *Block) NativeEditions() []EditionKey { /* the editions the document holds, the source first */ }
-func (b *Block) Authoritative(p AuthorityPolicy) EditionKey { /* the first native edition, or the policy's */ }
-// The edition the block was read in, and the others by locale.
-func (b *Block) SourceText() string { /* plain-text flattening of the source runs */ }
-func (b *Block) SourceRuns() []Run { /* the source run sequence */ }
-func (b *Block) SetSourceRuns(runs []Run) { /* replace source runs */ }
-func (b *Block) SetSourceText(text string) { /* replace source with one TextRun */ }
-func (b *Block) HasTarget(locale LocaleID) bool { /* an edition of the locale exists */ }
-func (b *Block) TargetLocales() []LocaleID { /* the languages of the other editions */ }
-func (b *Block) TargetRuns(locale LocaleID) []Run { /* target inline content */ }
-func (b *Block) TargetText(locale LocaleID) string { /* target plain text */ }
-func (b *Block) SetTargetRuns(locale LocaleID, runs []Run) { /* set target runs */ }
-func (b *Block) SetTargetText(locale LocaleID, text string) { /* set target text */ }
-// Segmentation is one overlay among others; absent it, the block is one segment.
-func (b *Block) SourceSegmentation() *Overlay { /* source segmentation overlay, or nil */ }
-func (b *Block) SourceSegmentCount() int { /* span count, or 1 for a non-empty block */ }
-func (b *Block) SourceSegmentRuns(i int) []Run { /* runs of the i-th segment span */ }
-func (b *Block) SetSegmentation(k EditionKey, spans []Span) { /* replace an edition's overlay */ }
-
-// EditionKey names an edition: a language plus an optional tone and channel.
-// The zero key names the edition the block was read in.
-type EditionKey struct {
-    Locale  LocaleID
-    Tone    string // optional
-    Channel string // optional
-}
-
-func Variant(locale LocaleID) EditionKey { return EditionKey{Locale: NormalizeLocale(locale)} }
-
-// Edition is one edition: a flat run sequence with status, provenance and the
-// edition it was derived from.
-type Edition struct {
-    Runs    []Run
-    Status  Status      // its role's ladder: written/established, or draft/translated/established
-    Origin  Origin      // tool/provider that produced it
-    Score   float64
-    Derived *Derivation // the edition it was made from and that edition's revision
-}
-
-// Overlay is a typed stand-off layer over one edition of a Block, anchoring
-// Spans to run-index ranges.
-type Overlay struct {
-    Type    OverlayType // "segmentation" | "term" | "entity" | "qa" | "alignment"
-    Edition EditionKey  // the zero key for the edition the block was read in
-    Layer   string      // segmentation granularity; LayerPrimary = primary sentence segmentation
-    Spans   []Span
-}
-
-// Span is one entry in an Overlay: a run-anchored range with an optional id and
-// type-specific props.
-type Span struct {
-    ID    string
-    Range Anchor
-    Props map[string]string
-}
-
-// Anchor records where inside a block something is, and every producer records
-// positions with it: overlays, check findings, stand-off annotations. Kind
-// picks what it addresses; Path walks into nested runs (a plural form, a
-// select case) and is empty for the block's own sequence.
-type Anchor struct {
-    Kind  AnchorKind // block | run | range | form
-    Path  RunPath
-    RunID string     // kind run
-    Start RunPos     // kind range, half-open [Start, End)
-    End   RunPos
-    Key   string     // kind form: a plural form or a select case
-}
-
-// RunPos is a character boundary: an index into a run sequence and a rune
-// offset into that run's text, so a boundary survives inline codes and edits
-// to neighbouring runs.
-type RunPos struct {
-    Run, Offset int
-}
-```
+- Read typed metadata through `b.Anno` or `b.Annos`. These
+  [accessors](https://github.com/neokapi/neokapi/blob/main/core/model/annotation_access.go)
+  also cover annotations stored in dedicated fields.
+- A shallow copy shares edition data. Use `b.CopyEditionSet()` to add or
+  remove editions independently. Use `b.CopyEditions(model.CloneRuns)`
+  to edit the copies of their runs. Other fields follow the usual Go rules for a shallow copy.
+  See [copying editions](https://github.com/neokapi/neokapi/blob/main/core/model/edition_copy.go).
 
 ### Run (inline content) {#run-inline-content}
 
-A block's source (and each target) is a flat `[]Run`. Each `Run` is a
-discriminated union with exactly one pointer field set, defined in
-`core/model/run.go`:
-
-```go
-// Run is one element of a flat inline-content sequence.
-type Run struct {
-    Text    *TextRun        // plain text chunk
-    Ph      *PlaceholderRun // self-closing token: variable, <br>, icon, redaction
-    PcOpen  *PcOpenRun      // opening half of a paired code (<b>, <a>, …)
-    PcClose *PcCloseRun     // closing half of a paired code (</b>, </a>, …)
-    Sub     *SubRun         // reference to a nested Block (subfilter output)
-    Plural  *PluralRun      // ICU plural with per-form Runs
-    Select  *SelectRun      // ICU select with per-case Runs
-}
-
-// RunKind names a Run's discriminator (see Run.Kind()).
-type RunKind string
-
-const (
-    RunKindText    RunKind = "text"
-    RunKindPh      RunKind = "ph"
-    RunKindPcOpen  RunKind = "pcOpen"
-    RunKindPcClose RunKind = "pcClose"
-    RunKindSub     RunKind = "sub"
-    RunKindPlural  RunKind = "plural"
-    RunKindSelect  RunKind = "select"
-)
-
-type TextRun struct {
-    Text string
-}
-
-// PlaceholderRun is a self-closing inline code. PcOpenRun is identical in
-// shape; PcCloseRun shares its ID with the matching PcOpen but omits Disp
-// and Constraints (the close inherits the opener's behavior).
-type PlaceholderRun struct {
-    ID          string
-    Type        string          // semantic type (e.g., "fmt:bold", "var")
-    SubType     string
-    Data        string          // original markup verbatim (e.g., "<br/>")
-    Equiv       string          // plain-text equivalent (e.g., "\n")
-    Disp        string          // editor display label (e.g., "[BR]")
-    Constraints *RunConstraints // deletable / cloneable / reorderable
-}
-
-// RunConstraints is the per-run editing policy.
-type RunConstraints struct {
-    Deletable   bool // translator may remove this code
-    Cloneable   bool // translator may duplicate this code
-    Reorderable bool // this code may move relative to others
-}
-```
-
-A `Run` serializes to JSON as an object with exactly one of the keys `text`,
-`ph`, `pcOpen`, `pcClose`, `sub`, `plural`, or `select`. See
-[Implementing a Format](/contribute/formats#inline-code-handling) for a complete
-guide to building and reconstructing inline codes from runs.
+An edition contains [runs](https://github.com/neokapi/neokapi/blob/main/core/model/run.go).
+For example, bold text can have an opening code before it and a closing
+code after it. Concatenating the text loses those codes. A writer can use
+`model.RenderRunsWithData` to include inline data. Segmentation adds an
+[overlay](https://github.com/neokapi/neokapi/blob/main/core/model/overlay.go)
+within a block. See the [content model](/framework/content-model).
 
 ### Data, Media, RawDocument {#data-media-rawdocument}
 
-```go
-// Data holds non-translatable document structure.
-type Data struct {
-    ID         string
-    Name       string
-    Skeleton   *Skeleton
-    Properties map[string]string
-}
+[`Data`](https://github.com/neokapi/neokapi/blob/main/core/model/data.go)
+holds document structure outside editable blocks.
+[`RawDocument`](https://github.com/neokapi/neokapi/blob/main/core/model/rawdocument.go)
+provides the reader's input. `RandomAccess()` reports whether the input
+also supplies an `io.ReaderAt` and size.
 
-// Media holds binary or media content as a *reference*, not inlined bytes, so a
-// large asset never streams through the Part channel / gRPC boundary. Resolution
-// precedence is BlobKey > URI > Data; tools pass the reference and a single helper
-// at the consuming boundary (a provider call, a writer) materializes the bytes.
-type Media struct {
-    ID         string
-    MimeType   string
-    Data       []byte // inline binary: small, pipeline-internal assets only
-    BlobKey    string // content-addressed key in the BlobStore: large assets
-    URI        string // external reference (CDN / signed URL)
-    Filename   string
-    AltText    string
-    Size       int64
-    Properties map[string]string
-}
-
-// RawDocument represents an unprocessed input document.
-type RawDocument struct {
-    URI          string
-    Encoding     string
-    SourceLocale LocaleID
-    TargetLocale LocaleID
-    MimeType     string
-    FormatID     string
-    Reader       io.ReadCloser
-}
-```
+A [`Media`](https://github.com/neokapi/neokapi/blob/main/core/model/media.go)
+resource can refer to bytes in that input. Close the reader returned by
+`Content()`. If you need the asset after the document closes, call
+`Materialize()` while the input is still open and check its error.
 
 ### Skeleton {#skeleton}
 
-```go
-// Skeleton preserves non-translatable document structure for reconstruction.
-type Skeleton struct {
-    Strategy  SkeletonStrategy
-    Parts     []SkeletonPart // Fragment-based strategy
-    SourceURI string         // Re-parse strategy
-}
-
-type SkeletonStrategy int
-
-const (
-    SkeletonFragmentBased SkeletonStrategy = iota
-    SkeletonReparse
-)
-```
+A [`model.Skeleton`](https://github.com/neokapi/neokapi/blob/main/core/model/skeleton.go)
+can hold literal text and references for one resource.
+[`format.SkeletonStore`](https://github.com/neokapi/neokapi/blob/main/core/format/skeleton.go)
+holds reconstruction data for a document. Check the format's reader and
+writer together before changing how they preserve the original layout.
 
 ## Data format interfaces {#data-format-interfaces}
 
-```go
-package format
+[`DataFormatReader`](https://github.com/neokapi/neokapi/blob/main/core/format/reader.go)
+embeds `FormatDescriptor`, `Configurable` and `PartReader`. Detection uses
+the descriptor's `FormatSignature`. A caller that already has the configured
+reader can depend on the smaller stream interface.
 
-// DataFormatReader reads a document and produces a stream of Parts.
-type DataFormatReader interface {
-    Name() string
-    DisplayName() string
-    Signature() FormatSignature
+```go
+type PartReader interface {
     Open(ctx context.Context, doc *model.RawDocument) error
     Read(ctx context.Context) <-chan model.PartResult
     Close() error
-    Config() DataFormatConfig
-    SetConfig(cfg DataFormatConfig) error
-}
-
-// DataFormatWriter reconstructs a document from Parts.
-type DataFormatWriter interface {
-    Name() string
-    SetOutput(path string) error
-    SetOutputWriter(w io.Writer) error
-    SetLocale(locale model.LocaleID)
-    SetEncoding(encoding string)
-    Write(ctx context.Context, parts <-chan *model.Part) error
-    Close() error
-}
-
-// FormatSignature describes how to detect a data format.
-type FormatSignature struct {
-    MIMETypes  []string
-    Extensions []string
-    MagicBytes [][]byte
-    Sniff      func([]byte) bool
 }
 ```
 
-## Tool interfaces {#tool-interfaces}
+[`DataFormatWriter`](https://github.com/neokapi/neokapi/blob/main/core/format/writer.go)
+takes the output path or an `io.Writer` through `OutputSink`. It also
+provides `Name`, `SetLocale` and `SetEncoding`. Once configured, it
+consumes parts and returns any write error directly.
 
 ```go
-package tool
+type PartWriter interface {
+    Write(ctx context.Context, parts <-chan *model.Part) error
+    Close() error
+}
+```
 
-// Tool processes Parts in a Flow.
+See [implementing a format](formats.md) for a reader and writer pair.
+
+## Tool interfaces {#tool-interfaces}
+
+A [`Tool`](https://github.com/neokapi/neokapi/blob/main/core/tool/tool.go)
+has a name, a description, configuration and a stream processor.
+
+```go
 type Tool interface {
     Name() string
     Description() string
@@ -367,199 +129,129 @@ type Tool interface {
     Config() ToolConfig
     SetConfig(cfg ToolConfig) error
 }
-
-// ToolConfig holds configuration for a Tool.
-type ToolConfig interface {
-    ToolName() string
-    Reset()
-    Validate() error
-}
-
-// SchemaProvider is implemented by tools that declare a parameter schema,
-// enabling schema-driven CLI flags, config panels, and validation.
-type SchemaProvider interface {
-    Schema() *schema.ComponentSchema
-}
 ```
 
-### BaseTool (embedding target with part-type dispatch) {#basetool-embedding-target-with-part-type-dispatch}
+If you implement `Process` directly, observe cancellation on both receives
+and sends. Once you send a part, the next tool owns it. Wait for your
+workers before returning. The executor closes the output channel.
+
+### BaseTool (block handlers) {#basetool-embedding-target-with-part-type-dispatch}
+
+[`BaseTool`](https://github.com/neokapi/neokapi/blob/main/core/tool/base.go)
+handles the channel loop. Choose at most one block handler. Treat values
+read from [views](https://github.com/neokapi/neokapi/blob/main/core/tool/view.go)
+as borrowed. Make changes through view methods or the edit plan.
+
+| Handler | What it can do |
+| --- | --- |
+| `Annotate func(BlockView) error` | Read text and write metadata such as findings or properties |
+| `Produce func(VariantView) error` | Also write targets and record their origin and status |
+| `Transform func(BlockView) (EditPlan, error)` | Return proposed source edits for the framework to apply |
+
+### Mark a missing translation {#mark-a-missing-translation}
+
+A reviewer wants to find blocks that lack a Norwegian Bokmål target.
+Here, `HasTarget("nb")` checks for at least one run in that target.
+The tool records a property on each matching block. It leaves the source
+and any existing translations intact.
+
+Save this program as `main.go` in a temporary directory. From the repository
+root, run `go run -tags fts5 /path/to/main.go` with the [build prerequisites](https://github.com/neokapi/neokapi/blob/main/CONTRIBUTING.md)
+installed.
 
 ```go
-// PartHandler handles a single non-block Part, returning the (possibly
-// transformed) Part.
-type PartHandler func(part *model.Part) (*model.Part, error)
+package main
 
-// BaseTool implements Process once and dispatches each Part to the matching
-// handler. Embed it and set only the handlers you need; unset handlers pass the
-// Part through unchanged. For Blocks, set exactly ONE capability-typed handler.
-// The view it receives bounds what the tool may write (immutability, [the tool system](architecture/engine/tool-system.md)):
-//   Annotate(BlockView)   read-only: overlays / annotations / properties
-//   Produce(VariantView)  writes the target; source read-only
-//   Transform(BlockView)  edit producer: returns an EditPlan the framework
-//                         applier applies to the source. The applier is the
-//                         sole mutator: it rewrites, rebases overlays, vaults
-//                         secrets and bounds-checks, atomically.
-type BaseTool struct {
-    ToolName        string
-    ToolDescription string
-    Cfg             ToolConfig
-    SchemaFn        func() *schema.ComponentSchema
+import (
+    "context"
+    "fmt"
+    "log"
 
-    Annotate  func(BlockView) error
-    Produce func(VariantView) error
-    Transform func(BlockView) (EditPlan, error)
+    "github.com/neokapi/neokapi/core/flow"
+    "github.com/neokapi/neokapi/core/model"
+    "github.com/neokapi/neokapi/core/tool"
+)
 
-    // VaultSecrets is the sink the applier hands a plan's Secrets to, set by
-    // recoverable transformers (redaction). A plan with secrets and no sink
-    // is an apply error (fail closed).
-    VaultSecrets func(BlockView, []Secret) error
+func main() {
+    check := &tool.BaseTool{
+        ToolName: "mark-missing",
+        Annotate: func(b tool.BlockView) error {
+            if b.Translatable() && !b.HasTarget("nb") {
+                b.SetProperty("@review", "missing nb")
+            }
+            return nil
+        },
+    }
+    f, err := flow.NewFlow("review").AddTool(check).Build()
+    if err != nil {
+        log.Fatal(err)
+    }
 
-    HandleDataFn       PartHandler
-    HandleMediaFn      PartHandler
-    HandleLayerStartFn PartHandler
-    HandleLayerEndFn   PartHandler
-    HandleGroupStartFn PartHandler
-    HandleGroupEndFn   PartHandler
+    b := &model.Block{Name: "save", SourceLocale: "en", Translatable: true}
+    b.SetSourceText("Save")
+    in, out, wait := flow.NewExecutor().ExecuteWithChannels(context.Background(), f)
+    in <- &model.Part{Type: model.PartBlock, Resource: b}
+    close(in)
+    for part := range out {
+        if block, ok := part.Resource.(*model.Block); ok {
+            if note := block.Properties["@review"]; note != "" {
+                fmt.Println(block.Name, note)
+            }
+        }
+    }
+    if err := wait(); err != nil {
+        log.Fatal(err)
+    }
 }
-
-// BlockView ⊂ VariantView are the read/write surfaces a block handler receives.
-// BlockView reads source/target and writes overlays, annotations and
-// properties; VariantView adds the target writes (SetEdition, SetTargetRuns,
-// SetTargetText, RemoveTarget). No view writes the source: a
-// Transform handler is a read-only producer and the framework applier is the
-// only code that rewrites source. A tool needing batching, 1→N fan-out, or
-// stream control overrides Process instead.
 ```
+
+The output is `save missing nb`. Set `Translatable: false` and run it
+again. The block still passes through and the program prints nothing.
 
 ### SessionTool (random access to project block state) {#sessiontool-random-access-to-project-block-state}
 
-```go
-// SessionTool is an optional interface for tools that need random access to
-// the project's block state alongside the streaming channel contract. The
-// executor opens a blockstore session and passes it to SessionProcess.
-// Tools implementing SessionTool MUST also implement Tool.
-type SessionTool interface {
-    Tool
-    SessionProcess(
-        ctx context.Context,
-        sess blockstore.Session,
-        in <-chan *model.Part,
-        out chan<- *model.Part,
-    ) error
-}
-```
-
-See [Session Tool Authoring](/contribute/implementation/engine/session-tool-authoring)
-for the lifecycle and when to use this contract.
+Implement [`SessionTool`](https://github.com/neokapi/neokapi/blob/main/core/tool/session.go)
+when a tool needs earlier results from the project. Its `SessionProcess`
+method receives a `blockstore.Session` alongside the stream. The default
+executor selects this method when the store reports persistent storage.
+Keep `Process` for one-shot runs. The executor owns commit and rollback.
+See [writing a session tool](implementation/engine/session-tool-authoring.md).
 
 ## Flow interfaces {#flow-interfaces}
 
-```go
-package flow
+The [`flow.Executor`](https://github.com/neokapi/neokapi/blob/main/core/flow/executor.go)
+interface exposes `Execute(ctx context.Context, f *Flow, items []*Item) error`.
+For file input, use `FileRunner.RunFile`. For a stream of parts, call
+`ExecuteWithChannels` on the concrete `DefaultExecutor`.
 
-// ToolFactory creates a fresh Tool instance (parallel execution gives each
-// document its own tool chain).
-type ToolFactory func() (tool.Tool, error)
-
-// Flow is a configured sequence of Tools that Parts stream through.
-// Transformers (tool.CapTransform) are ordinary entries in the ordered list;
-// the framework applier rewrites the source inline, so each transformer
-// finishes its change to the block before later tools read it. The placement pass
-// (core/flow/placement.go) validates transformer positions at build/load.
-type Flow struct {
-    Name string
-
-    Tools         []tool.Tool   // sequential / single-document execution
-    ToolFactories []ToolFactory // parallel: fresh tool chain per document
-}
-
-// Item represents a single document to process in a batch.
-type Item struct {
-    Input          *model.RawDocument
-    OutputPath     string
-    OutputEncoding string
-    TargetLocale   model.LocaleID
-    OutputBlocks   []*model.Block // populated after execution
-}
-
-// Executor orchestrates execution of a Flow across batch items.
-type Executor interface {
-    Execute(ctx context.Context, f *Flow, items []*Item) error
-}
-
-// ExecutorConfig configures the DefaultExecutor.
-type ExecutorConfig struct {
-    MaxConcurrency int             // 0 = runtime.NumCPU(); 1 = sequential
-    ChannelSize    int             // default 64
-    FailFast       bool            // default true
-    Collectors     []Collector
-    Store          blockstore.Store // backs SessionTool dispatch
-}
-```
-
-The `Builder` provides a fluent API for constructing flows:
-
-```go
-f, err := flow.NewFlow("translate").
-    AddTool(tools.NewMemoryLeverageTool(memoryCfg)).
-    AddTool(aitools.NewAITranslateTool(llmProvider, translateCfg)).
-    Build()
-
-executor := flow.NewExecutor(
-    flow.WithMaxConcurrency(0),
-    flow.WithChannelSize(64),
-    flow.WithFailFast(true),
-)
-err = executor.Execute(ctx, f, items)
-```
+The example above sends one part into a buffered channel. For a long
+stream, feed input and consume output concurrently. Close the input when
+finished, drain the output and call `wait()` to get the run's result.
+See [the executor note](implementation/engine/executor.md#entry-points)
+for cancellation, factories and file handling.
 
 ## Registry {#registry}
 
-```go
-package registry
+[`FormatRegistry`](https://github.com/neokapi/neokapi/blob/main/core/registry/format.go)
+registers reader and writer factories separately.
+[`ToolRegistry`](https://github.com/neokapi/neokapi/blob/main/core/registry/tool.go)
+associates a tool name with a factory. `RegisterWithSchema` attaches the
+parameter schema. `NewToolWithConfig` constructs and configures an instance.
 
-// FormatID and ToolID are string-typed identifiers.
-type FormatID string
-type ToolID string
-
-// FormatRegistry manages available DataFormats and their configurations.
-type FormatRegistry struct { /* readers, writers, configs */ }
-
-func (r *FormatRegistry) RegisterReader(name FormatID, factory FormatReaderFactory, sig format.FormatSignature, displayName string)
-func (r *FormatRegistry) RegisterWriter(name FormatID, factory FormatWriterFactory)
-func (r *FormatRegistry) NewReader(name FormatID) (format.DataFormatReader, error)
-func (r *FormatRegistry) Detector() *format.Detector
-
-// ToolRegistry manages available Tools.
-type ToolRegistry struct { /* name → factory */ }
-
-func (r *ToolRegistry) Register(name ToolID, factory ToolFactory)
-func (r *ToolRegistry) RegisterWithSchema(name ToolID, factory ToolFactory, s *schema.ComponentSchema)
-func (r *ToolRegistry) NewTool(name ToolID) (tool.Tool, error)
-```
+To connect a language service, see
+[`LLMProvider`](https://github.com/neokapi/neokapi/blob/main/providers/ai/provider.go)
+for language models and [`MTProvider`](https://github.com/neokapi/neokapi/blob/main/providers/mt/provider.go)
+for machine translation.
 
 ## Plugin protocols {#plugin-protocols}
 
-Out-of-process formats, tools, and source connectors run as Mode-C plugin
-daemons and are called over a single gRPC `BridgeService`. A bidirectional
-`Process` stream carries the whole document lifecycle. The header selects its mode
-(read-only, read-write, or write-only) on the one RPC:
-
-```protobuf
-service BridgeService {
-    // Full document cycle. The ProcessHeader selects read-only,
-    // read-write, or write-only mode.
-    rpc Process(stream ProcessRequest) returns (stream ProcessResponse);
-    // Run a single Okapi pipeline step over a stream of parts.
-    rpc ProcessStep(stream StepRequest) returns (stream StepResponse);
-    // Gracefully stop the daemon.
-    rpc Shutdown(ShutdownRequest) returns (ShutdownResponse);
-}
-```
-
-The `ProcessRequest` / `ProcessResponse` payloads stream `PartMessage`s that map
-onto the in-process `Part` model via `core/plugin/protoconvert`. The full
-service is defined in `core/plugin/proto/v2/neokapi_bridge.proto`.
+A plugin runs in its own process. Its manifest tells the host which
+capabilities it offers. A command can run once, an MCP server can stay
+open over standard input and output, and a gRPC daemon can serve formats
+or connectors. The [source connector service](https://github.com/neokapi/neokapi/blob/main/core/plugin/proto/v1/connector.proto)
+handles status, file listing and transfers. The
+[bridge service](https://github.com/neokapi/neokapi/blob/main/core/plugin/proto/v2/neokapi_bridge.proto)
+defines processing, segmentation and comment lookup.
 
 ## Related {#related}
 

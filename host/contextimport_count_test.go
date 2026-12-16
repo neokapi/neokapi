@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
+	"github.com/neokapi/neokapi/memory"
 )
 
 // An import counts the decisions it records. A shard line an earlier release
@@ -73,4 +74,23 @@ func TestImportProjectContext_StampsTheDecisionRecord(t *testing.T) {
 	third, err := a.ImportProjectContext(ctx, recipe, ContextImportRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, 2, third.Decisions, "a record whose shards moved is read again")
+}
+
+// A bulk import writes the entries before it builds their search index.
+// A reader must find the imported phrase by a single word as soon as it returns.
+func TestImportProjectContext_IndexesImportedEntries(t *testing.T) {
+	a, root, recipe := writePortableProject(t)
+	ctx := t.Context()
+	writeMemoryBundle(t, root, "shop", map[string]string{"Add to cart": "Legg i handlekurven"})
+	result, err := a.ImportProjectContext(ctx, recipe, ContextImportRequest{})
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Entries)
+
+	mem, _, release, err := a.OpenMemoryForRead(newProjectCmd(t, recipe))
+	require.NoError(t, err)
+	defer release()
+	hits, _, err := mem.SearchEntries(ctx, memory.SearchParams{Query: "cart", AnyLocale: "en", Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, hits, 1)
+	assert.Equal(t, "shop:Add to cart", hits[0].ID)
 }

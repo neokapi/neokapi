@@ -1,30 +1,10 @@
 import React from "react";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
-/*
-  RelationGraphDiagram: a small graph of things and the typed relations
-  between them. Each node sits in a grid cell (`col`, `row`; a fractional row
-  centres a node between two others) and names what it is and, on a mono
-  sub-line, where it is held. Each edge is a straight labelled arrow from one
-  node to another. An accent node and a solid edge mark one subset (for
-  example what a derived copy holds); a plain node and a dashed edge mark the
-  rest, and the legend says which is which.
-
-      <RelationGraphDiagram
-        nodes={[
-          { id: "decision", label: "decision", sub: "decision ledger", col: 0, row: 0, accent: true },
-          { id: "block", label: "block", sub: "block cache", col: 1, row: 0, accent: true },
-          { id: "point", label: "point", sub: "recipe", col: 2, row: 0 },
-        ]}
-        edges={[
-          { from: "decision", to: "block", label: "approves" },
-          { from: "block", to: "point", label: "sits at", dashed: true },
-        ]}
-        legend={{ accent: "in the graph copy", dashed: "not in the graph copy" }}
-      />
-
-  Pure SVG + CSS: light and dark with no JS, SSR-safe.
-*/
+// Each arrow names the relation between two nodes. Fractional rows center a node
+// between two others. The legend explains which nodes and edges carry the accent
+// color.
 
 export interface RelationNode {
   id: string;
@@ -93,6 +73,7 @@ export function RelationGraphDiagram({
   legend,
   caption,
 }: RelationGraphDiagramProps): React.ReactElement {
+  const marker = useArrowMarker();
   const cols = Math.max(...nodes.map((n) => n.col)) + 1;
   const colW = Array.from({ length: cols }, (_, c) =>
     Math.max(0, ...nodes.filter((n) => n.col === c).map(widthOf)),
@@ -139,18 +120,7 @@ export function RelationGraphDiagram({
             role="img"
             aria-label={`Relations: ${label}`}
           >
-            <defs>
-              <marker
-                id="kdx-arrow-rel"
-                markerWidth="7"
-                markerHeight="7"
-                refX="5.5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
+            {marker.defs}
 
             {edges.map((e, i) => {
               const a = boxes.get(e.from);
@@ -167,7 +137,7 @@ export function RelationGraphDiagram({
                     d={`M${x1},${y1} L${x2},${y2}`}
                     className="kdx-channel"
                     style={e.dashed ? { strokeDasharray: "4 3" } : undefined}
-                    markerEnd="url(#kdx-arrow-rel)"
+                    markerEnd={marker.url}
                   />
                   {e.label && (
                     <>

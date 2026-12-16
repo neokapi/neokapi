@@ -313,13 +313,9 @@ func (s *projectStores) bindProjector(ctx context.Context, bound boundProject, d
 	return p, nil
 }
 
-// bindWorkspace registers the project rooted at abs and returns the databases
-// its store binds to. The caller holds s.mu.
-func (s *projectStores) bindWorkspace(ctx context.Context, abs string) (projectdb.Stores, boundProject, error) {
-	ws, err := s.workspaceAt(ctx, s.workspaceRoot())
-	if err != nil {
-		return projectdb.Stores{}, boundProject{}, err
-	}
+// checkoutIdentity resolves the same project for a workspace read and for
+// a checkout registration. The caller holds s.mu.
+func (s *projectStores) checkoutIdentity(abs string) (workspace.ProjectKey, string, bool) {
 	identity, name := recipeIdentity(filepath.Join(abs, project.RecipeFileName))
 	key := workspace.ProjectKey(identity)
 	draft, isDraft := s.drafts[abs]
@@ -329,6 +325,17 @@ func (s *projectStores) bindWorkspace(ctx context.Context, abs string) (projectd
 	if key == "" {
 		key = workspace.KeyForCheckout(NormalizeCheckoutPath(abs))
 	}
+	return key, name, isDraft
+}
+
+// bindWorkspace registers the project rooted at abs and returns the databases
+// its store binds to. The caller holds s.mu.
+func (s *projectStores) bindWorkspace(ctx context.Context, abs string) (projectdb.Stores, boundProject, error) {
+	ws, err := s.workspaceAt(ctx, s.workspaceRoot())
+	if err != nil {
+		return projectdb.Stores{}, boundProject{}, err
+	}
+	key, name, isDraft := s.checkoutIdentity(abs)
 	contextDB, err := ws.Context(ctx, key)
 	if err != nil {
 		return projectdb.Stores{}, boundProject{}, fmt.Errorf("open the context store of %s: %w", key, err)
@@ -411,24 +418,54 @@ func (a *App) ProjectorFor(ctx context.Context, key workspace.ProjectKey) (*proj
 	s := a.ensureProjectStores()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	p, _, err := s.projectorFor(ctx, key)
+	return p, err
+}
+
+// existingContext opens the shared context and applies pending operations
+// without creating a checkout cache or registering a checkout. A project
+// with no context store returns two nil handles.
+func (a *App) existingContext(ctx context.Context, root string) (*projector.Projector, *storage.DB, error) {
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, nil, fmt.Errorf("resolve project root %q: %w", root, err)
+	}
+	s := a.ensureProjectStores()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if checkout := s.checkouts[abs]; checkout != nil {
+		return checkout.projector, checkout.db.Raw(), nil
+	}
+	key, _, _ := s.checkoutIdentity(abs)
+	// Opening the workspace itself creates its registry. Probe first so a
+	// lookup in a new project leaves an empty data root untouched.
+	held, err := workspace.Local(s.workspaceRoot()).HasProject(ctx, key)
+	if err != nil || !held {
+		return nil, nil, err
+	}
+	return s.projectorFor(ctx, key)
+}
+
+// projectorFor opens a project by key. The caller holds s.mu.
+func (s *projectStores) projectorFor(ctx context.Context, key workspace.ProjectKey) (*projector.Projector, *storage.DB, error) {
 	// Opening is App lifecycle, not request work: the same reasoning as
 	// ProjectDB's.
 	openCtx := context.WithoutCancel(ctxOrBackground(ctx))
 	ws, err := s.workspaceAt(openCtx, s.workspaceRoot())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	binding := boundProject{ws: ws, key: key}
-	if p := s.keyed[binding]; p != nil {
-		return p, nil
-	}
 	raw, err := ws.Context(openCtx, key)
 	if err != nil {
-		return nil, fmt.Errorf("open the context store of %s: %w", key, err)
+		return nil, nil, fmt.Errorf("open the context store of %s: %w", key, err)
+	}
+	if p := s.keyed[binding]; p != nil {
+		return p, raw, nil
 	}
 	st, err := projector.ContextStores(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var log projector.Log
 	if !ws.Describe().ReadOnly {
@@ -436,13 +473,13 @@ func (a *App) ProjectorFor(ctx context.Context, key workspace.ProjectKey) (*proj
 	}
 	p, err := projector.New(log, key, st)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := p.CatchUp(openCtx); err != nil {
-		return nil, fmt.Errorf("apply the context log to the store of %s: %w", key, err)
+		return nil, nil, fmt.Errorf("apply the context log to the store of %s: %w", key, err)
 	}
 	s.keyed[binding] = p
-	return p, nil
+	return p, raw, nil
 }
 
 // contextStorePath names the file a project's terms, content memory and voice

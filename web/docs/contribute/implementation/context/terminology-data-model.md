@@ -14,7 +14,9 @@ This note describes the Go structs and the `Terminology` interface behind the te
 
 ## Data Model: Concept-Oriented {#data-model-concept-oriented}
 
-The core data model is concept-oriented, following TBX principles. A Concept groups terms across languages, each with context dimensions:
+The storage-independent package `terms/termtypes` defines `Concept`, `Term` and
+`ConceptRelation`. A concept groups the terms for one meaning across languages.
+The fields below omit the JSON tags.
 
 ```go
 type Term struct {
@@ -73,7 +75,24 @@ a JSON array in the `forms` column of `tb_terms` (SQLite migration 4). The
 `.terms.json` bundle stores them as a `forms` array, and TBX as one
 `<termNote type="x-surfaceForm">` per form.
 
-Progressive disclosure: CSV import creates Concepts with a single preferred Term per locale. A user who needs only a word list provides nothing more.
+`terms.ImportCSV` defaults to approved. In a bilingual row the status
+column applies to both terms. To preserve distinct statuses per language,
+use a terms bundle.
+
+### Choosing a translation {#choosing-a-translation}
+
+`Concept.TargetTerms` returns every term in the locale for inspection.
+`Term.UsableForTranslation` accepts preferred, approved, admitted and
+unmarked terms. `Concept.UsableTerms` lists these with preferred terms first.
+`Concept.PreferredTerm` returns the first preferred term, then falls back to
+the first usable term in the concept's order. It returns nil if none qualify.
+
+`terms.RuleForConcept` uses `HeadTerm` on the source side. A concept whose
+source terms are all retired can still be identified by its first source
+term. On the target side, the rule needs a usable rendering unless the
+concept is marked do-not-translate. For example, a proposed translation of
+*alert* stays visible for review. Once approved, it can supply the replacement
+for *alert* even if the reviewer has selected no preferred term.
 
 ### Declaring and checking forms {#declaring-and-checking-forms}
 
@@ -98,19 +117,19 @@ private-use and undetermined locales.
 
 ```go
 type Terminology interface {
-    AddConcept(ctx context.Context, concept Concept) error
-    GetConcept(ctx context.Context, id string) (Concept, bool, error)
+    AddConcept(ctx context.Context, concept termtypes.Concept) error
+    GetConcept(ctx context.Context, id string) (termtypes.Concept, bool, error)
     DeleteConcept(ctx context.Context, id string) error
     Lookup(ctx context.Context, sourceText string, opts LookupOptions) ([]TermMatch, error)
     LookupAll(ctx context.Context, sourceText string, opts LookupOptions) ([]TermMatch, error)
-    Search(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]Concept, int, error)
+    Search(ctx context.Context, query string, sourceLocale, targetLocale model.LocaleID, offset, limit int) ([]termtypes.Concept, int, error)
     Count(ctx context.Context) (int, error)
-    Concepts(ctx context.Context) ([]Concept, error)
+    Concepts(ctx context.Context) ([]termtypes.Concept, error)
 
-    AddRelation(ctx context.Context, rel ConceptRelation) error
+    AddRelation(ctx context.Context, rel termtypes.ConceptRelation) error
     DeleteRelation(ctx context.Context, id string) error
-    RelationsOf(ctx context.Context, conceptID string, scope *graph.Scope) ([]ConceptRelation, error)
-    ListRelations(ctx context.Context, scope *graph.Scope) ([]ConceptRelation, error)
+    RelationsOf(ctx context.Context, conceptID string, scope *graph.Scope) ([]termtypes.ConceptRelation, error)
+    ListRelations(ctx context.Context, scope *graph.Scope) ([]termtypes.ConceptRelation, error)
 
     Close() error
 }
@@ -128,17 +147,19 @@ searched text).
 
 ## Fuzzy Matching and Search {#fuzzy-matching-and-search}
 
-Term lookup uses a tiered matching pipeline: exact, then normalized, then fuzzy. Fuzzy matching uses trigram-based candidate retrieval to avoid full table scans:
+For one term, `terms.LookupTiered` tries exact, normalized and fuzzy
+matches in order. `NormalizeTerm` applies Unicode NFC, lowercases the text
+and joins whitespace-separated words with a single space.
 
-- **SQLite**: a contentless FTS5 `trigram` index (`tb_terms_trigram`) over the `text_lower` column, populated by insert/update/delete triggers. Falls back to length-based pre-filtering if FTS5 is unavailable.
+The fuzzy tier limits candidates by length with `FuzzyLengthWindow`. The
+minimum score determines how far the lengths can differ. Stores select up
+to `FuzzyCandidateLimit` rows, nearest length first, with ties ordered by
+concept id and term text. The shared scorer uses `memory.LevenshteinRatio`.
 
-Character-level Levenshtein scoring (on `[]rune`) is applied to ~200 trigram candidates. This is correct for all scripts including CJK (each character is a morpheme).
-
-UI search uses the same FTS5 `trigram` index for substring matching on term text, ranked.
-
-Text normalization applies Unicode NFC (`golang.org/x/text/unicode/norm`) via `NormalizeTerm()` before comparison, handling Arabic diacritics, Hangul jamo composition, and accented Latin characters.
-
-The `terms/schema` package declares the tables once and emits them in two SQL dialects. The second dialect's equivalent of the FTS index is a `pg_trgm` GIN index on `text_lower` and a `search_tsv` column. The framework ships only the SQLite backend.
+`SQLiteStore.Search` serves the browser. For a nonempty query it uses the
+FTS5 trigram index on term text, with the most recently updated concepts
+first. It uses the SQL fallback for an empty query or if the index query
+returns an error.
 
 ## Locating declared terms {#locating-declared-terms}
 

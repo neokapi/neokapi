@@ -68,11 +68,11 @@ Registering the same `(Scope, Name)` pair twice panics, because competing init f
 
 `DependsOn` gives a sibling key at the same scope that must be present for this key to have any effect. A plugin's dependent keys depend on its own top-level key. A recipe that sets the dependent key without its dependency still parses. The host reports the field as inert and continues loading.
 
-`Venue: true` marks the key as the recipe's binding to a remote convergence venue. The framework reads `url:` and `converge:` from it through `KapiProject.Venue()`. It finds the key by asking the registry for the extension with this flag, and does not look up a key by name. `kapi` links no platform and has no built-in knowledge of the key. `VenueKey()` returns the same key without a recipe, so a message about a missing block can still say which block to add. At most one key across all installed plugins should set the flag.
+`Venue: true` marks the key as the recipe's binding to a remote convergence venue. The framework reads `url:` and `converge:` from it through `KapiProject.Venue()`. It finds the key by asking the registry for the extension with this flag, and does not look up a key by name. The [context backend](../context/kapi-project-file.md#extensions-and-the-venue) reads `server.url` independently of this registry. `VenueKey()` returns the same key without a recipe, so a message about a missing block can still say which block to add. At most one key across all installed plugins should set the flag.
 
 ### Forward compatibility {#forward-compatibility}
 
-A recipe with an unknown extension key (no decoder registered for `(scope, key)`) loads successfully. The value stays in `Extras` and round-trips through `Save`. This is intentional. A kapi binary built without a given plugin can still load a recipe that uses the plugin. It cannot validate the key or act on it. A recipe author who wants loading to fail when the extension is missing adds a `requires:` declaration.
+A recipe with an unknown extension key (no decoder registered for `(scope, key)`) loads successfully. The value stays in `Extras` and round-trips through `Save`. This is intentional. A kapi binary built without a given plugin can still load a recipe that uses the plugin. The loader skips validation by that extension. A recipe author who wants loading to fail when the extension is missing adds a `requires:` declaration.
 
 ## The CLI registries {#the-cli-registries}
 

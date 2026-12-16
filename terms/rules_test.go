@@ -48,3 +48,34 @@ func TestRulesFromConcepts(t *testing.T) {
 	assert.Equal(t, "Liegeplatz", de[1].Replacement)
 	assert.Nil(t, de[1].Accepted)
 }
+
+// A proposal can sort ahead of the approved term when a bundle orders
+// terms by text. The check must still require the approved wording.
+func TestProposedTranslationWaitsForApproval(t *testing.T) {
+	c := termtypes.Concept{ID: "alert", Terms: []termtypes.Term{
+		{Locale: "en", Text: "alert", Status: model.TermPreferred},
+		{Locale: "nb", Text: "alarm", Status: model.TermProposed},
+	}}
+	assert.Len(t, c.TargetTerms("nb"), 1, "the proposal stays visible for review")
+	assert.Nil(t, c.PreferredTerm("nb"))
+	assert.Empty(t, c.UsableTerms("nb"))
+	assert.Empty(t, terms.RulesFromConcepts([]termtypes.Concept{c}, "en", "nb"))
+
+	for _, status := range []model.TermStatus{model.TermApproved, model.TermAdmitted, ""} {
+		t.Run("fallback_"+string(status), func(t *testing.T) {
+			target := termtypes.Term{Locale: "nb", Text: "varsel", Status: status}
+			edited := c
+			edited.Terms = append(edited.Terms, target)
+			assert.Equal(t, []termtypes.Term{target}, edited.UsableTerms("NB"))
+			rule, ok := terms.RuleForConcept(edited, "en", "nb")
+			assert.True(t, ok)
+			assert.Equal(t, "varsel", rule.Replacement)
+			assert.Empty(t, rule.Accepted)
+		})
+	}
+
+	c.Terms[1].Status = model.TermApproved
+	rule, ok := terms.RuleForConcept(c, "en", "nb")
+	assert.True(t, ok)
+	assert.Equal(t, "alarm", rule.Replacement)
+}

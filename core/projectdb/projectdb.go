@@ -393,6 +393,28 @@ func (d *DB) AdoptDocuments(ctx context.Context, current []reconcile.DocUnit) (m
 	return d.work.AdoptDocuments(ctx, current)
 }
 
+// HoldsContext reports whether a workspace database holds any concepts,
+// content memory, voice profiles or decisions. A nil database or a missing
+// subsystem contributes nothing. A project opened by key alone can have
+// context before any checkout creates the decision ledger.
+func HoldsContext(ctx context.Context, db *storage.DB) (bool, error) {
+	if db == nil {
+		return false, nil
+	}
+	for _, table := range []string{termsTable, memoryTable, voiceTable, decisionsTable} {
+		var exists bool
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)`, table).Scan(&exists); err != nil {
+			return false, fmt.Errorf("projectdb: look for %s: %w", table, err)
+		}
+		if exists {
+			if held, err := hasRows(ctx, db, table); err != nil || held {
+				return held, err
+			}
+		}
+	}
+	return false, nil
+}
+
 // HasMemory reports whether the content memory holds any entry.
 func (d *DB) HasMemory(ctx context.Context) (bool, error) {
 	return hasRows(ctx, d.context, memoryTable)

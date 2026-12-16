@@ -11,16 +11,18 @@ import { RoundTripDiagram } from "@neokapi/docs-shared";
 
 # Formats
 
-A **format** in neokapi is a paired reader and writer for a document type. The
-[reader](/framework/content-model) turns a file into a stream of Parts (the
-content [blocks](/framework/content-model) and the surrounding structure), and the
-writer turns that stream back into a file. Every reader produces the same Parts,
-so the same [tools](/framework/tools) and [flows](/framework/flows) operate on
-any format. A tool handles a Block the same way whether it came from JSON, HTML
-or DOCX.
+To inspect a file, you need a reader for its **format**. To write changes back,
+you also need a writer. Check the [format reference](/formats) for the
+operations a format supports.
 
-The diagram shows one round trip: the reader records the skeleton, and the
-writer replays it around the edited blocks.
+The reader extracts [blocks](/framework/content-model) and the surrounding
+structure as a stream of parts. A [tool](/framework/tools) can process a
+message in a JSON catalog and a paragraph in an HTML page through the same
+interface. The writer converts the resulting parts to the output format.
+
+The diagram shows a round trip for a format that uses a **skeleton**. The
+reader records the original structure and where each block belongs. The
+writer uses this information to put the edited content back in place.
 
 <RoundTripDiagram
   ariaLabel="A format round trip: the reader captures the skeleton, the writer replays it"
@@ -42,18 +44,16 @@ writer replays it around the edited blocks.
   backLabel="replays"
 />
 
-:::tip See the skeleton preserved
-Reading a file splits it into content [blocks](/framework/content-model) and
-a non-translatable _skeleton_: every tag, key, attribute, and delimiter the
-writer needs to reproduce the original structure. Run a file through
-`pseudo-translate` below and compare the source with the round-tripped output:
-only the leaf text changes, while the skeleton comes back byte-for-byte. This
-runs the real `kapi` reader and writer in your browser via WebAssembly.
+:::tip Check what the writer preserves
+Run the HTML sample below. Compare the changed text with its surrounding
+tags and attributes. This comparison shows the effect of a particular edit.
+Check the [format evidence](/format-maturity) separately for preservation
+when you make no edits and for changes outside edited text.
 :::
 
 <ContentLab lessonIds={["roundtrip"]} defaultSampleId="page-html" />
 
-neokapi ships built-in readers and writers spanning several families:
+The framework and its plugins support several families of formats.
 
 - **Software i18n catalogs**: JSON (including i18next, ARB, and design
   tokens), YAML, Java properties, Android `strings.xml`, Apple

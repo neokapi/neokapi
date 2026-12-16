@@ -42,11 +42,11 @@ make up the [content model](/framework/content-model).
 
 | Term | Definition | Analogy | Covered in |
 | --- | --- | --- | --- |
-| **Format** (reader / writer) | The paired components that parse a byte stream into Parts and write Parts back out byte-for-byte. | A codec | [Formats](/framework/formats) |
+| **Format** (reader / writer) | A reader extracts parts from the input. Where a writer is available, it turns parts into an output document. | A codec | [Formats](/framework/formats) |
 | **Tool** | A single processing step that reads Parts and writes Parts. Tools compose. | A stage in a shell pipeline | [Tools](/framework/tools) |
 | **Flow** | A named composition of tools. | A saved pipeline definition | [Flows](/framework/flows) |
 | **Pipeline / Executor** | The concurrent engine that runs a flow's tools as goroutines connected by channels. | | [Pipeline](/framework/pipeline) |
-| **Round trip** | Reading a document into the content model and writing it back out so that untouched content is byte-for-byte identical. Format tests check this property for every format. | | [Formats](/framework/formats) |
+| **Round trip** | Reading a document and writing it in the same format. Check [format evidence](/format-maturity) for byte preservation with and without edits. | | [Formats](/framework/formats) |
 
 ## Stores and context {#stores-and-context}
 

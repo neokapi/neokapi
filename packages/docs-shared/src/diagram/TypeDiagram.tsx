@@ -1,33 +1,10 @@
 import React from "react";
 import type { StageRole } from "./PipelineDiagram";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
-/*
-  TypeDiagram — record types as titled cards listing their fields, joined by
-  labelled edges. The uniform-style way to show a small data model: which type
-  holds which field, and what the link between two of them means.
-
-      <TypeDiagram
-        boxes={[
-          { name: "Layer", col: 0, role: "io", self: "nests — embedded content",
-            fields: [{ name: "Format", type: "string" }] },
-          { name: "Block", col: 1, role: "translate",
-            fields: [{ name: "Source", type: "[]Run" }] },
-          { name: "Run", col: 2 },
-        ]}
-        edges={[
-          { from: 0, to: 1, label: "contains" },
-          { from: 1, to: 2, label: "flat sequence" },
-        ]}
-      />
-
-  Boxes sharing a `col` stack top-to-bottom, and each column is centred against
-  the tallest one, so a parent fans out evenly to its children. An edge runs left
-  to right, from a box in a lower column to one in a higher column; `self` draws
-  a labelled arc above a box that holds its own kind.
-
-  Pure SVG + CSS — light/dark with no JS, SSR-safe.
-*/
+// Each card lists the fields of one type. An arrow points to a referenced type. A
+// self-reference loops above its own card.
 
 export interface TypeField {
   name: string;
@@ -86,6 +63,7 @@ const cardWidth = (b: TypeBox) =>
   );
 
 export function TypeDiagram({ boxes, edges = [], caption }: TypeDiagramProps): React.ReactElement {
+  const marker = useArrowMarker();
   const colCount = Math.max(...boxes.map((b) => b.col)) + 1;
   const columns = Array.from({ length: colCount }, (_, c) =>
     boxes.map((b, i) => ({ b, i })).filter((entry) => entry.b.col === c),
@@ -132,28 +110,7 @@ export function TypeDiagram({ boxes, edges = [], caption }: TypeDiagramProps): R
             role="img"
             aria-label={`Types: ${boxes.map((b) => b.name).join(", ")}`}
           >
-            <defs>
-              <marker
-                id="kdx-arrow-type-r"
-                markerWidth="8"
-                markerHeight="8"
-                refX="5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-arrow" />
-              </marker>
-              <marker
-                id="kdx-arrow-type-d"
-                markerWidth="8"
-                markerHeight="8"
-                refX="3"
-                refY="5.5"
-                orient="auto"
-              >
-                <path d="M0,0 L6,0 L3,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
+            {marker.defs}
 
             {edges.map((e, i) => {
               const a = placed[Math.min(e.from, placed.length - 1)];
@@ -171,7 +128,7 @@ export function TypeDiagram({ boxes, edges = [], caption }: TypeDiagramProps): R
                   <path
                     d={`M${x1},${y1} H${mid} V${y2} H${x2 - 3}`}
                     className="kdx-channel"
-                    markerEnd="url(#kdx-arrow-type-r)"
+                    markerEnd={marker.url}
                   />
                   {e.label && (
                     <>
@@ -209,7 +166,7 @@ export function TypeDiagram({ boxes, edges = [], caption }: TypeDiagramProps): R
                       <path
                         d={`M${bx + w * 0.3},${y} V${y - 14} H${bx + w * 0.7} V${y - 3}`}
                         className="kdx-loop"
-                        markerEnd="url(#kdx-arrow-type-d)"
+                        markerEnd={marker.url}
                       />
                       <text
                         x={bx + w / 2}

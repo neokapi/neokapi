@@ -44,6 +44,26 @@ describe("isGovernedTermTransition", () => {
 });
 
 describe("isGovernedOp", () => {
+  // Keep the status cases in sync with TestGovernanceForNewTerms in Go.
+  it.each([
+    ["preferred", true],
+    ["forbidden", true],
+    ["proposed", false],
+    ["approved", false],
+    ["admitted", false],
+    ["deprecated", false],
+  ] as const)("classifies a new %s term on either path", (status, governed) => {
+    const term = { text: "Warnung", locale: "de", status };
+    const add = mkOp("term.add", { concept_id: "c-1", term });
+    const create = mkOp("concept.create", {
+      concept: {
+        id: "c-1",
+        terms: [{ text: "warning", locale: "en", status: "approved" }, term],
+      },
+    });
+    expect(isGovernedOp(add)).toBe(governed);
+    expect(isGovernedOp(create)).toBe(governed);
+  });
   it("flags a ban (term.status → forbidden)", () => {
     const op = mkOp("term.status", {
       concept_id: "c-1",

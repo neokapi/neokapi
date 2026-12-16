@@ -1,23 +1,10 @@
 import React from "react";
 import type { PipelineStage } from "./PipelineDiagram";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
-/*
-  RoundTripDiagram — a two-row round-trip with a shared hub, the uniform-style
-  replacement for the bilingual extract/merge ASCII diagram:
-
-      authored source ─► extract ─► XLIFF/PO ─► translator        (forward, →)
-                            │
-                       project content memory   (hub: pre-fill on extract, absorb on merge)
-                            ▲
-      kapi merge  ◄─ translated XLIFF/PO ◄─ returned by translator (return, ←)
-
-  `forward` renders left→right with right-pointing arrows; `back` renders
-  left→right with left-pointing arrows (the return flow). The hub sits between
-  the rows and links to one stage in each (by index), with labeled dashed edges.
-
-  Pure SVG + CSS — light/dark with no JS, SSR-safe.
-*/
+// Both rows declare stages in display order. The return path runs from right to left
+// through the lower row.
 
 const GAP = 44;
 const CHAR = 7.2;
@@ -69,8 +56,7 @@ export interface RoundTripDiagramProps {
   backLabel?: string;
   /**
    * Accessible name for the SVG. Override when the diagram depicts something
-   * other than the default extract/merge round trip — the built-in label would
-   * otherwise mis-describe the figure to a screen reader.
+   * other than the default extract and merge round trip.
    */
   ariaLabel?: string;
   caption?: string;
@@ -91,10 +77,12 @@ function EdgeLabel({ x, y, text }: { x: number; y: number; text: string }): Reac
 }
 
 function Row({ placed, arrow }: { placed: Placed[]; arrow: "right" | "left" }): React.ReactElement {
+  const marker = useArrowMarker();
   const y = placed.length ? (arrow === "right" ? FWD_Y : BACK_Y) : 0;
   const cy = y + ROW_H / 2;
   return (
     <>
+      {marker.defs}
       {placed.map((s, i) => {
         const cx = s.x + s.w / 2;
         const next = placed[i + 1];
@@ -128,26 +116,16 @@ function Row({ placed, arrow }: { placed: Placed[]; arrow: "right" | "left" }): 
                 {s.sub}
               </text>
             )}
-            {next &&
-              (arrow === "right" ? (
-                <line
-                  x1={s.x + s.w}
-                  y1={cy}
-                  x2={next.x - 4}
-                  y2={cy}
-                  className="kdx-channel"
-                  markerEnd="url(#kdx-arr-r)"
-                />
-              ) : (
-                <line
-                  x1={s.x + s.w - 4}
-                  y1={cy}
-                  x2={next.x}
-                  y2={cy}
-                  className="kdx-channel"
-                  markerStart="url(#kdx-arr-l)"
-                />
-              ))}
+            {next && (
+              <line
+                x1={arrow === "right" ? s.x + s.w : next.x}
+                y1={cy}
+                x2={arrow === "right" ? next.x - 4 : s.x + s.w + 4}
+                y2={cy}
+                className="kdx-channel"
+                markerEnd={marker.url}
+              />
+            )}
           </g>
         );
       })}
@@ -189,29 +167,6 @@ export function RoundTripDiagram({
             role="img"
             aria-label={ariaLabel}
           >
-            <defs>
-              <marker
-                id="kdx-arr-r"
-                markerWidth="7"
-                markerHeight="7"
-                refX="5.5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-arrow" />
-              </marker>
-              <marker
-                id="kdx-arr-l"
-                markerWidth="7"
-                markerHeight="7"
-                refX="0.5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M6,0 L0,3 L6,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
-
             {/* hub links */}
             <path
               d={`M${fCx},${FWD_Y + ROW_H} L${hubCx},${HUB_Y}`}
