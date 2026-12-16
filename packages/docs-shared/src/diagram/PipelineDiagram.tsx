@@ -1,30 +1,9 @@
 import React from "react";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
-/*
-  PipelineDiagram — the reusable primitive behind the uniform diagram style.
-
-  Declare a flow as a list of stages and it lays out role-colored boxes joined by
-  `chan Part` connectors, in exactly the visual language of the Architecture hero.
-
-      <PipelineDiagram
-        stages={[
-          { label: "Reader", sub: "DataFormat", role: "io" },
-          { label: "segmentation", role: "annotate" },
-          { label: "translate", role: "translate" },
-          { label: "qa", role: "qa" },
-          { label: "Writer", sub: "DataFormat", role: "io" },
-        ]}
-      />
-
-  A stage may instead fan out into parallel `lanes` (workers / branches), which
-  render as a stacked group with fan-out/fan-in lines and an optional label:
-
-      { lanes: [{ label: "Worker 1" }, { label: "Worker 2" }], parallelLabel: "fan-out" }
-
-  Static by default (calm on a page full of them); pass `animated` for flowing
-  Parts. Pure SVG + CSS — themes for light/dark with no JS, SSR-safe.
-*/
+// The arrows follow the flow of parts from stage to stage. A parallel stage shows
+// its workers in separate lanes.
 
 export type StageRole = "io" | "annotate" | "translate" | "qa" | "tool";
 
@@ -105,6 +84,7 @@ export function PipelineDiagram({
   caption,
   channelLabel = "chan",
 }: PipelineDiagramProps): React.ReactElement {
+  const marker = useArrowMarker();
   // Lay stages out left-to-right, accumulating x.
   let x = PAD;
   const placed: Placed[] = stages.map((s) => {
@@ -139,18 +119,7 @@ export function PipelineDiagram({
               .map((s) => s.label ?? (s.lanes ? s.lanes.map((l) => l.label).join(" / ") : "stage"))
               .join(" then ")}`}
           >
-            <defs>
-              <marker
-                id="kdx-arrow"
-                markerWidth="7"
-                markerHeight="7"
-                refX="5.5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
+            {marker.defs}
 
             {placed.map((s, i) => {
               const next = placed[i + 1];
@@ -162,7 +131,7 @@ export function PipelineDiagram({
                     x2={next.x - 4}
                     y2={cy}
                     className="kdx-channel"
-                    markerEnd="url(#kdx-arrow)"
+                    markerEnd={marker.url}
                   />
                   {(s.channel !== undefined ? s.channel : channelLabel) && (
                     <text

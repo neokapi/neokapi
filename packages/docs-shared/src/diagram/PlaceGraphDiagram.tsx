@@ -1,30 +1,10 @@
 import React from "react";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
-/*
-  PlaceGraphDiagram: how places contain one another. A chain of places runs
-  from the widest at the top to the narrowest at the bottom, each sitting
-  within the one above it. Places drawn beside a chain place sit within the
-  same parent, and one bus joins the row to that parent. A place made of
-  places is a dashed outline around its members, named to the right of the
-  row. A place the recipe declares has an accent outline.
-
-      <PlaceGraphDiagram
-        chain={[
-          { id: "world", name: "World", type: "world" },
-          { id: "europe", name: "Europe", type: "region" },
-          { id: "no", name: "Norway", type: "country" },
-          { id: "oslo", name: "Oslo", type: "locality", declared: true },
-        ]}
-        siblings={{ no: [{ id: "se", name: "Sweden", type: "country" }] }}
-        madeOf={[{ id: "nordics", name: "Nordics", type: "territory", of: ["no", "se"] }]}
-      />
-
-  The members of a place made of places are drawn in one row, side by side:
-  a chain place and the places beside it.
-
-  Pure SVG + CSS: light and dark with no JS, SSR-safe.
-*/
+// A chain runs from the widest place to the narrowest. Places on the same row share
+// a parent. A dashed outline groups the members of a composite place. A solid accent
+// marks a place declared in the recipe.
 
 export interface PlaceGraphNode {
   /** The place id, as a geo axis takes it ("no-03"). */
@@ -79,6 +59,7 @@ export function PlaceGraphDiagram({
   madeOf = [],
   caption,
 }: PlaceGraphDiagramProps): React.ReactElement {
+  const marker = useArrowMarker();
   const rowTop = (row: number) => PAD + row * (BOX_H + ROW_GAP);
   const chainW = Math.max(...chain.map(widthOf));
 
@@ -139,18 +120,7 @@ export function PlaceGraphDiagram({
             role="img"
             aria-label={`Place graph: ${label}`}
           >
-            <defs>
-              <marker
-                id="kdx-arrow-place"
-                markerWidth="7"
-                markerHeight="7"
-                refX="5.5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-arrow" />
-              </marker>
-            </defs>
+            {marker.defs}
 
             {/* Each row hangs from its parent: one bus, a drop to every place. */}
             {rows.map((row, r) => {
@@ -167,7 +137,7 @@ export function PlaceGraphDiagram({
                     x2={px}
                     y2={rowTop(r - 1) + BOX_H + 4}
                     className="kdx-channel"
-                    markerEnd="url(#kdx-arrow-place)"
+                    markerEnd={marker.url}
                   />
                   {xs.length > 1 && (
                     <line

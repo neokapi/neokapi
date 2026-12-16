@@ -1,39 +1,9 @@
 import React from "react";
+import { useArrowMarker } from "./useArrowMarker";
 import "./diagram.css";
 
-/*
-  GatedLoopDiagram — the source-first convergence loop with visual ship-gates.
-
-  The loop has one shape: settle the SOURCE, hold at a green ship-gate until the
-  source is ready, then translate the approved source per locale, hold at a
-  second ship-gate until each locale clears its bar — converged. A gate that is
-  not met does not ship: it HOLDS the work and routes it to a person (a source
-  review, or the target review queue), drawn as an amber dashed branch.
-
-      <GatedLoopDiagram
-        phases={[
-          {
-            kind: "phase", role: "source", label: "settle source",
-            steps: ["term-check + protect", "voice-check", "source checks"],
-          },
-          {
-            kind: "gate", label: "source hold", sub: "translate_after",
-            hold: "hold — settle your source first",
-          },
-          {
-            kind: "phase", role: "translate", label: "translate approved source",
-            steps: ["recycle (content memory-first)", "AI remainder", "target checks"],
-          },
-          {
-            kind: "gate", label: "target ship-gate", sub: "ship_gate",
-            hold: "wait for review",
-          },
-          { kind: "done", label: "converged" },
-        ]}
-      />
-
-  Pure SVG + CSS — light/dark with no JS, SSR-safe.
-*/
+// Phases and gates share a horizontal path. A gate can hold the work for review. Its
+// dashed branch uses a separate marker so the arrow matches the branch color.
 
 export type LoopRole = "source" | "translate";
 
@@ -96,6 +66,7 @@ interface Placed {
 }
 
 export function GatedLoopDiagram({ nodes, caption }: GatedLoopDiagramProps): React.ReactElement {
+  const marker = useArrowMarker();
   let x = PAD;
   const placed: Placed[] = nodes.map((n) => {
     const w = nodeWidth(n);
@@ -125,28 +96,7 @@ export function GatedLoopDiagram({ nodes, caption }: GatedLoopDiagramProps): Rea
             role="img"
             aria-label={`Source-first loop: ${nodes.map((n) => n.label).join(" then ")}`}
           >
-            <defs>
-              <marker
-                id="kdx-gl-arrow"
-                markerWidth="7"
-                markerHeight="7"
-                refX="5.5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-arrow" />
-              </marker>
-              <marker
-                id="kdx-gl-hold"
-                markerWidth="8"
-                markerHeight="8"
-                refX="5"
-                refY="3"
-                orient="auto"
-              >
-                <path d="M0,0 L6,3 L0,6 Z" className="kdx-hold-t" />
-              </marker>
-            </defs>
+            {marker.defs}
 
             {placed.map((p, i) => {
               const next = placed[i + 1];
@@ -157,7 +107,7 @@ export function GatedLoopDiagram({ nodes, caption }: GatedLoopDiagramProps): Rea
                   x2={next.x - 4}
                   y2={cy}
                   className="kdx-channel"
-                  markerEnd="url(#kdx-gl-arrow)"
+                  markerEnd={marker.url}
                 />
               );
               return (
@@ -234,8 +184,9 @@ function Gate({
   cy: number;
   top: number;
 }): React.ReactElement {
+  const holdMarker = useArrowMarker("kdx-hold-t");
   const bottom = top + SPINE_H;
-  // A shield outline: rounded top, pointed-ish bottom — reads as a gate/seal.
+  // Round the top corners and join the sides at the tip of the shield.
   const r = 10;
   const shield = [
     `M${x + r},${top}`,
@@ -271,10 +222,11 @@ function Gate({
       {/* the "held" branch: not met → drop to a review node (amber, dashed) */}
       {n.hold && (
         <>
+          {holdMarker.defs}
           <path
             d={`M${cx},${bottom} V${bottom + HOLD_DROP}`}
             className="kdx-hold"
-            markerEnd="url(#kdx-gl-hold)"
+            markerEnd={holdMarker.url}
           />
           <text
             x={cx}
