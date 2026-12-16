@@ -11,6 +11,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"golang.org/x/sync/errgroup"
 )
 
 // deckCollection is the review deck of one language narrowed to one
@@ -90,30 +91,50 @@ func (s *Server) HandleGetReviewDeckCollections(c *echo.Context) error {
 	if _, err := s.classifyDeck(ctx, wsID, decks, proj, q, policy, deckClassifyBudget); err != nil {
 		return serverErr(c, err)
 	}
-	counts, err := decks.CountReviewDeckByCollection(ctx, q)
-	if err != nil {
-		return serverErr(c, err)
-	}
-
+	// The counts by collection, the hold and the language's counts read
+	// independently, so they run side by side.
+	//
 	// The language counts a set of copies once, as the deck and the inbox
-	// do, though each collection holding a copy counts it.
-	held, err := s.translationsHeld(ctx, wsID, proj, pi)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	out := reviewDeckCollectionsResponse{Locale: loc, Stream: stream, Collections: []deckCollection{}}
-	// The hold reaches the collections not under every, so the language is
-	// counted in two parts when the project has both.
+	// do, though each collection holding a copy counts it. The hold reaches
+	// the collections not under every, so the language is counted in two
+	// parts when the project has both.
 	rest, open := pi.split(q)
-	for _, part := range []*store.ReviewDeckQuery{rest, open} {
+	parts := []*store.ReviewDeckQuery{rest, open}
+	partCounts := make([]store.ReviewDeckCollectionCounts, len(parts))
+	var (
+		counts map[string]store.ReviewDeckCollectionCounts
+		held   bool
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		var err error
+		counts, err = decks.CountReviewDeckByCollection(gctx, q)
+		return err
+	})
+	g.Go(func() error {
+		var err error
+		held, err = s.translationsHeld(gctx, wsID, proj, pi)
+		return err
+	})
+	for i, part := range parts {
 		if part == nil {
 			continue
 		}
-		n, err := decks.CountReviewDeckLanguage(ctx, *part)
-		if err != nil {
-			return serverErr(c, err)
+		g.Go(func() error {
+			var err error
+			partCounts[i], err = decks.CountReviewDeckLanguage(gctx, *part)
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return serverErr(c, err)
+	}
+	out := reviewDeckCollectionsResponse{Locale: loc, Stream: stream, Collections: []deckCollection{}}
+	for i, part := range parts {
+		if part == nil {
+			continue
 		}
-		out.All = out.All.plus(deckCollectionOf("", "", n, held && part == rest))
+		out.All = out.All.plus(deckCollectionOf("", "", partCounts[i], held && part == rest))
 	}
 	var waiting, done []deckCollection
 	add := func(coll *store.Collection) {
