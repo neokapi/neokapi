@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -545,4 +547,30 @@ func TestSQLClose(t *testing.T) {
 	require.NoError(t, store.Close())
 	_, err := store.GetNode(t.Context(), "whatever")
 	require.ErrorIs(t, err, coreg.ErrNodeNotFound)
+}
+
+// TestSQLEnsureGraphDoesNotWaitOnWriters holds a write lock on graph_edges in
+// an open transaction, as a running replica's graph sync does, and requires
+// EnsureGraph on an existing schema to return without waiting for it.
+func TestSQLEnsureGraphDoesNotWaitOnWriters(t *testing.T) {
+	store := newSQLTestStore(t)
+	ctx := t.Context()
+
+	writer, err := store.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = writer.Rollback(ctx) }()
+	_, err = writer.Exec(ctx, `DELETE FROM graph_edges WHERE false`)
+	require.NoError(t, err)
+	_, err = writer.Exec(ctx, `DELETE FROM graph_nodes WHERE false`)
+	require.NoError(t, err)
+
+	// A second pool over the same database whose statements fail rather
+	// than wait when a lock is held.
+	cfg := store.pool.Config()
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "100ms"
+	strict, err := pgxpool.NewWithConfig(ctx, cfg)
+	require.NoError(t, err)
+	defer strict.Close()
+
+	require.NoError(t, NewSQLGraphStore(strict).EnsureGraph(ctx))
 }
