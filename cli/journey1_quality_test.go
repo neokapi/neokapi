@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/host/progresstest"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,11 +21,12 @@ import (
 	_ "github.com/neokapi/neokapi/core/formats" // register markdown
 )
 
-// Journey 1, continued — the quality of what the front door says. The verbs run
-// (see monolingual_test.go); these hold what they report: the gate matches whole
-// words and prefers the longest term the project declared, a decision handed to
-// `kapi apply` reaches the finding it answers, the vocabulary in force is
-// resolved where the file sits, and a location reads the same in every mode.
+// Journey 1, continued: the quality of what the front door says. The verbs run
+// (see monolingual_test.go), and these tests hold what they report. The gate
+// matches whole words and prefers the longest term the project declared. A
+// decision handed to `kapi apply` reaches the finding it answers. The
+// vocabulary in force is resolved where the file sits, and a location reads
+// the same in every mode.
 
 // governedProject writes a project with two points and a vocabulary decision at
 // each: the default profile retires "mooring" in favour of "berth" and declares
@@ -154,7 +156,7 @@ func upThenCheck(t *testing.T, recipe string, checkArgs ...string) string {
 }
 
 // TestCheck_LongerDeclaredTermWins is #1914: the terms half of the gate matched
-// substrings, so `mooring_id` — a concept the project separately declares — was
+// substrings, so `mooring_id`, a concept the project separately declares, was
 // reported as the retired `mooring` inside it, twice per paragraph, while the
 // voice-profile half of the same gate matched whole words.
 func TestCheck_LongerDeclaredTermWins(t *testing.T) {
@@ -170,8 +172,8 @@ func TestCheck_LongerDeclaredTermWins(t *testing.T) {
 
 // TestCheck_VocabularyIsResolvedWhereTheFileSits: the voice half of the gate is
 // resolved per file, at the point that file sits at. The terms half consulted a
-// single project-wide store, so a profile that bound its own vocabulary — the
-// declarable, recipe-level way to say "these files keep the old name" — loaded
+// single project-wide store. So a profile that bound its own vocabulary, the
+// declarable, recipe-level way to say "these files keep the old name", loaded
 // cleanly and changed not one finding.
 func TestCheck_VocabularyIsResolvedWhereTheFileSits(t *testing.T) {
 	recipe, root := governedProject(t)
@@ -219,7 +221,7 @@ func TestApplyThenCheck_ReplacementReachesTheFinding(t *testing.T) {
 // TestCheckShip_LocationsAreProjectRelative is #1906 item 5: the ship gate
 // printed absolute paths and no block where `kapi check` printed a
 // project-relative path with one. Besides the inconsistency, an absolute path
-// names a machine rather than a repository — unusable in a CI log or a
+// names a machine rather than a repository. It is unusable in a CI log or a
 // recording, and it leaks the directory layout.
 func TestCheckShip_LocationsAreProjectRelative(t *testing.T) {
 	recipe, root := governedProject(t)
@@ -263,6 +265,9 @@ func TestCheckShip_GateSelection(t *testing.T) {
 // given a directory failed on "read project file: … is a directory".
 func TestCheck_ProjectFlagTakesADirectory(t *testing.T) {
 	recipe, root := governedProject(t)
+	// A run longer than host.ProgressDelay draws a progress line on stderr,
+	// so two runs would differ by how long each took.
+	progresstest.Hide(t)
 
 	a := processOnlyApp(t)
 	byDir, err := runCLI(t, NewCheckCmd(a), "--project", root, "--no-fail")

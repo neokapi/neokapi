@@ -11,31 +11,28 @@ import (
 	"time"
 
 	"github.com/mattn/go-isatty"
+
+	"github.com/neokapi/neokapi/host/internal/progressswitch"
 )
 
 // Step-progress reporting convention.
 //
 // Anything that can run longer than a moment says what it is doing, on stderr,
-// so stdout stays exactly the machine-readable result: `kapi inspect --stats --json
-// 'src/**' > out.json` still writes only JSON, and `2>/dev/null` still yields a
-// clean stream. (Byte-progress for model/asset downloads is the separate
-// downloadProgress abstraction in progress.go; the convergence loop has its own
-// richer per-locale renderer in upprogress.go. This is the plain "N of M items"
-// reporter every other long loop uses.)
+// so stdout stays exactly the machine-readable result: `kapi inspect --stats
+// --json 'src/**' > out.json` still writes only JSON. Progress is the plain "N
+// of M items" reporter every long loop uses. Downloads report bytes through
+// downloadProgress (progress.go), and the convergence loop has its own
+// per-locale renderer (upprogress.go).
+
+// Four properties make the reporter safe to attach to any command:
 //
-// Four properties make it safe to attach to any command:
-//
-//   - Silent when it does not matter. Nothing is drawn on a terminal until
-//     [ProgressTTYDelay], or on a pipe until [ProgressDelay], so a fast run
-//     prints nothing at all and scripted output does not change for small
-//     inputs.
-//   - Alive while it waits. On a terminal the line is repainted on a timer with
-//     a spinner and the elapsed time, so a phase made of one long operation (a
-//     tree walk, a store query) still shows that the command is working.
-//   - Quiet-aware. --quiet suppresses it entirely.
-//   - Degrades on a pipe. On a TTY it repaints one line in place; on a pipe or
-//     CI log it emits plain, append-only lines, one when a phase starts and
-//     one every [ProgressLogInterval], and never writes an escape sequence.
+//   - Silent when it does not matter: nothing is drawn on a terminal until
+//     [ProgressTTYDelay], or on a pipe until [ProgressDelay].
+//   - Alive while it waits: a terminal line is repainted on a timer with a
+//     spinner and the elapsed time.
+//   - Quiet-aware: --quiet suppresses it entirely.
+//   - Plain on a pipe: append-only lines, one when a phase starts and one
+//     every [ProgressLogInterval], with no escape sequence.
 
 // ProgressDelay is how long an operation must run before progress appears on
 // a pipe or a log, where every line is permanent.
@@ -85,7 +82,8 @@ type Progress struct {
 // names the operation ("checking", "reading"); total is the number of steps, or
 // 0 when unknown (the reporter then shows a bare count, or only the label and
 // the elapsed time when nothing is counted). It returns nil, a working no-op,
-// when the app is quiet or stderr is missing.
+// when the app is quiet, stderr is missing, or a test hid progress lines
+// (progresstest.Hide).
 //
 // The caller must call Done before it writes the command's own output, so the
 // terminal line is cleared first.
@@ -99,7 +97,7 @@ func (a *App) NewProgress(cmd Command, label string, total int) *Progress {
 // NewProgressIn is NewProgress for a caller that holds the command's context
 // as ctx: a progress line carried on ctx takes this loop as a phase.
 func (a *App) NewProgressIn(ctx context.Context, cmd Command, label string, total int) *Progress {
-	if a != nil && a.Quiet {
+	if a != nil && a.Quiet || progressswitch.Hidden() {
 		return nil
 	}
 	if cmd == nil {
