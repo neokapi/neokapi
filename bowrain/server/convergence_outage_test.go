@@ -225,6 +225,25 @@ type outageHarness struct {
 	failures atomic.Int32
 	alerts   atomic.Int32
 	alerted  atomic.Int32 // held runs the last alert reported
+	// quota is the AI usage the worker records, in the harness's database.
+	quota *jobs.QuotaStoreDB
+	// saved is the provider config every workspace has saved for its own
+	// key; nil, the default, is none, and work runs on the platform provider.
+	saved atomic.Pointer[bstore.ProviderConfig]
+}
+
+// savedProvider answers the server's lookup of a workspace's latest provider
+// config from the harness's saved config.
+func (h *outageHarness) savedProvider(context.Context, string) (bstore.ProviderConfig, error) {
+	if c := h.saved.Load(); c != nil {
+		return *c, nil
+	}
+	return bstore.ProviderConfig{}, bstore.ErrProviderConfigNotFound
+}
+
+// Resolve answers the worker's resolution of a saved provider config.
+func (h *outageHarness) Resolve(ctx context.Context, workspaceID, _ string) (bstore.ProviderConfig, error) {
+	return h.savedProvider(ctx, workspaceID)
 }
 
 func newOutageHarness(t *testing.T) *outageHarness {
@@ -242,11 +261,13 @@ func newOutageHarness(t *testing.T) *outageHarness {
 	require.NoError(t, err)
 	js, err := jobs.NewJobStore(db)
 	require.NoError(t, err)
+	qs, err := jobs.NewQuotaStore(db)
+	require.NoError(t, err)
 
 	bus := event.NewChannelEventBus()
 	t.Cleanup(bus.Close)
 	h := &outageHarness{
-		t: t, cs: cs, jobs: js, db: db,
+		t: t, cs: cs, jobs: js, db: db, quota: qs,
 		runs:   bstore.NewConvergenceRunStore(db.DB),
 		outage: jobs.NewAIOutageStore(db),
 	}
@@ -261,14 +282,16 @@ func newOutageHarness(t *testing.T) *outageHarness {
 	go func() {
 		defer close(done)
 		_ = jobs.RunWorkerWithDeps(ctx, &jobs.WorkerDeps{
-			QueueName:    "translation",
-			JobStore:     js,
-			ContentStore: cs,
-			Queue:        queue,
-			Platform:     &jobs.PlatformProviderConfig{Provider: string(outageFakeProvider)},
-			Outage:       h.outage,
-			EventBus:     bus,
-			DraftWork:    h.runs,
+			QueueName:     "translation",
+			JobStore:      js,
+			ContentStore:  cs,
+			Queue:         queue,
+			Platform:      &jobs.PlatformProviderConfig{Provider: string(outageFakeProvider)},
+			QuotaStore:    qs,
+			ProviderStore: h,
+			Outage:        h.outage,
+			EventBus:      bus,
+			DraftWork:     h.runs,
 		})
 	}()
 	t.Cleanup(func() { cancel(); <-done })
@@ -303,6 +326,7 @@ func (h *outageHarness) server(queue jobs.Queue, bus platev.EventBus) *Server {
 	s := &Server{
 		ContentStore: h.cs, JobStore: h.jobs, JobQueue: queue,
 		ConvergenceRunStore: h.runs, AIOutage: h.outage, EventBus: bus,
+		latestProviderConfig: h.savedProvider,
 	}
 	s.convergence = newConvergenceOrchestrator(s)
 	s.convergence.reconcileEvery = 25 * time.Millisecond

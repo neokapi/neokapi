@@ -163,7 +163,7 @@ func (o *convergenceOrchestrator) budgetGateOpen(ctx context.Context, projectID,
 		providerConfigID, _ := s.translationJobProvider(ctx, proj)
 		return !s.insufficientPlatformCredits(ctx, proj.WorkspaceID, providerConfigID)
 	case StallQuotaExceeded:
-		return !s.overAIQuota(ctx, o.workspaceSlug(ctx, proj))
+		return !s.projectAIMetered(ctx, proj) || !s.overAIQuota(ctx, o.workspaceSlug(ctx, proj))
 	}
 	return false
 }

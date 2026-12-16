@@ -550,8 +550,9 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// Check the monthly token quota before starting. This is the internal abuse
 	// cap (see jobs.QuotaStore), a hard ceiling to bound runaway usage, not the
 	// user-facing credit ledger (bowrain/billing). It applies to platform and BYO
-	// jobs alike; credit deduction (below, per chunk) is platform-only.
-	if deps.QuotaStore != nil {
+	// jobs alike; credit deduction (below, per chunk) is platform-only. A job on
+	// a provider that costs nothing is not refused.
+	if deps.QuotaStore != nil && jobProviderMetered(ctx, deps, job) {
 		remaining, err := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceSlug)
 		if err != nil {
 			slog.WarnContext(ctx, "quota check failed", "workspace", job.WorkspaceSlug, "error", err)
@@ -1044,10 +1045,14 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 		// Set the chunk's tokens aside against the workspace's ceiling before
 		// they are spent, so the jobs running at once cannot each spend the
-		// same remainder. Given back once the chunk's usage is recorded.
-		reservation, err := reserveChunkQuota(ctx, deps, job, chunk)
-		if err != nil {
-			return err
+		// same remainder. Given back once the chunk's usage is recorded. A
+		// provider that costs nothing spends nothing to set aside.
+		var reservation *chunkReservation
+		if resolved.Metered() {
+			reservation, err = reserveChunkQuota(ctx, deps, job, chunk)
+			if err != nil {
+				return err
+			}
 		}
 
 		parts := storedBlocksToParts(chunk)
@@ -1092,7 +1097,11 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// translation. Fail-open is not fail-silent, though: the discarded
 		// record is the only trace this spend ever leaves, so it is logged and
 		// counted rather than dropped.
-		if deps.QuotaStore != nil {
+		//
+		// A provider that costs nothing is not recorded: its tokens are
+		// simulated or local, and counting them would spend the workspace's
+		// quota on work that cost nobody anything.
+		if deps.QuotaStore != nil && resolved.Metered() {
 			if err := deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
 				WorkspaceSlug: job.WorkspaceSlug,
 				WorkspaceID:   job.WorkspaceID,
@@ -1122,7 +1131,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// chunk>". A retried attempt covers whatever the job still owes, so
 		// the same offset names other blocks the second time. Keyed on the
 		// block, a chunk that is redone dedupes and a new one bills.
-		if deps.BillingHooks != nil && job.WorkspaceID != "" && resolved.Source == ProviderSourcePlatform {
+		if deps.BillingHooks != nil && job.WorkspaceID != "" && resolved.Source == ProviderSourcePlatform && resolved.Metered() {
 			deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, chunkTokens, "ai_translation",
 				chunkBillingRef(job.ID, chunk, i))
 		}
@@ -1280,6 +1289,25 @@ func startLeaseHeartbeat(ctx context.Context, store leaseRenewer, jobID string, 
 	}
 }
 
+// jobProviderMetered reports, before the provider is built, whether a
+// translation job runs on a provider whose calls count against the quota
+// (aiprovider.IsMetered). Whatever cannot be read answers yes, so a lookup
+// that fails leaves the quota check in place.
+func jobProviderMetered(ctx context.Context, deps *WorkerDeps, job *TranslationJob) bool {
+	if job.IsPlatformProvider() {
+		platform := activePlatform(ctx, job.WorkspaceID, deps.Platform, deps.PlatformResolver)
+		return platform == nil || aiprovider.IsMetered(aiprovider.ProviderID(platform.Provider))
+	}
+	if deps.ProviderStore == nil {
+		return true
+	}
+	cfg, err := deps.ProviderStore.Resolve(ctx, job.WorkspaceID, job.ProviderConfigID)
+	if err != nil {
+		return true
+	}
+	return aiprovider.IsMetered(aiprovider.ProviderID(cfg.Type))
+}
+
 // resolveProvider selects the job's LLM provider and billing source. An empty or
 // platform ProviderConfigID uses the configured platform provider and consumes
 // credits. A saved config is resolved within the job's workspace and uses its
@@ -1313,8 +1341,9 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 			return nil, err
 		}
 		return &ResolvedProvider{
-			LLM:    prov,
-			Source: ProviderSourcePlatform,
+			LLM:      prov,
+			Source:   ProviderSourcePlatform,
+			Provider: aiprovider.ProviderID(platform.Provider),
 		}, nil
 	}
 
@@ -1349,8 +1378,9 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 		return nil, fmt.Errorf("build provider %q: %w", cfg.Type, err)
 	}
 	return &ResolvedProvider{
-		LLM:    prov,
-		Source: ProviderSourceBYO,
+		LLM:      prov,
+		Source:   ProviderSourceBYO,
+		Provider: aiprovider.ProviderID(cfg.Type),
 	}, nil
 }
 

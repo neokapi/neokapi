@@ -31,6 +31,16 @@ const (
 type ResolvedProvider struct {
 	LLM    aiprovider.LLMProvider
 	Source ProviderSource
+	// Provider is the provider type the LLM was built from. It decides
+	// whether the job's calls are metered (Metered).
+	Provider aiprovider.ProviderID
+}
+
+// Metered reports whether the job's calls count against the workspace's AI
+// quota and its credits. A provider that costs nothing (aiprovider.IsMetered)
+// is neither counted nor refused.
+func (r ResolvedProvider) Metered() bool {
+	return aiprovider.IsMetered(r.Provider)
 }
 
 // ProviderConfigResolver resolves a saved per-workspace provider config by id,

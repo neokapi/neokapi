@@ -166,9 +166,11 @@ func (r *AIRun) Admit(ctx context.Context, source SpendSource) error {
 }
 
 // Meter wraps a provider so every call it serves lands in this run's
-// accumulator under the operation the tool performs and the key that paid.
+// accumulator under the operation the tool performs and the key that paid. A
+// provider that costs nothing (aiprovider.IsMetered) is returned as it is: its
+// calls are neither recorded against the quota nor deducted.
 func (r *AIRun) Meter(inner aiprovider.LLMProvider, operation string, source SpendSource) aiprovider.LLMProvider {
-	if r == nil || r.accountant == nil || inner == nil {
+	if r == nil || r.accountant == nil || inner == nil || !aiprovider.IsMetered(inner.Name()) {
 		return inner
 	}
 	return meteredProvider(inner, r, operation, source)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/meteredai"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
@@ -69,7 +70,7 @@ func TestExecuteTranslation_LeaseLostStopsBilling(t *testing.T) {
 	deps := newTestWorkerDeps(t) // real Pg JobStore + ContentStore (+ blob)
 	ctx := context.Background()
 
-	deps.Platform = &PlatformProviderConfig{Provider: "demo"} // offline, no network
+	deps.Platform = &PlatformProviderConfig{Provider: string(meteredai.Provider)} // offline, no network, metered
 	quota := &resurrectingQuota{store: deps.JobStore}
 	deps.QuotaStore = quota
 

@@ -144,6 +144,13 @@ registers, so plugin-registered providers declare themselves local the same way
 the built-ins do, and the transformer placement pass
 ([the tool system](tool-system.md)) can refine remote-egress away for them.
 
+Cost is a registration property too. A provider whose calls bill no one
+(`pseudo-ai`, `demo`, Ollama) registers as free, and `aiprovider.IsMetered`
+answers false for it. A host that counts AI spend against a usage cap or a
+credit balance reads that property in both places: it neither records a free
+provider's tokens nor refuses its calls when the cap is spent. A provider that
+declares nothing, or an id nobody registered, is metered.
+
 Plugins register further providers at runtime, so the live provider set is
 whatever `aiprovider.Providers()` returns, not a fixed list; it surfaces as the
 `provider` option in the [`translate` reference](/reference/tools/translate).
