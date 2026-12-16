@@ -10,7 +10,7 @@ Architecture: [System architecture](/developer/architecture).
 Bowrain provides both REST and gRPC APIs for programmatic access to the platform.
 
 The routes kapi uses implement the server venue contracts in the kapi
-architecture docs, starting at [The server venue](https://neokapi.github.io/contribute/architecture/server/the-server-venue).
+architecture docs, starting at [The server venue](https://neokapi.github.io/next/contribute/architecture/server/the-server-venue).
 
 ## REST API {#rest-api}
 

@@ -9,7 +9,7 @@ Architecture: [Convergence](/developer/architecture/convergence).
 
 The run and stream states
 and hold reasons a client reads are the kapi contract in
-[Convergence on the server](https://neokapi.github.io/contribute/architecture/server/server-convergence)
+[Convergence on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence)
 and are not repeated here. Streams and overlays in the store are under
 [Streams](/developer/content-store#streams).
 

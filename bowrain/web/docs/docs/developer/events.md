@@ -14,7 +14,7 @@ worker; the in-process `ChannelEventBus` below backs single-process
 development and tests.
 
 The convergence run events and stream states a client reads follow the server
-venue contract in [Convergence on the server](https://neokapi.github.io/contribute/architecture/server/server-convergence).
+venue contract in [Convergence on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence).
 
 ## EventBus {#eventbus}
 

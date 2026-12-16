@@ -10,7 +10,7 @@ Architecture: [Content delivery](/developer/architecture/delivery).
 
 The bundle format itself
 (paths, pointer, manifest, records, bars, reader rules) is the kapi
-[delivery bundle note](https://neokapi.github.io/contribute/implementation/server/delivery-bundle)
+[delivery bundle note](https://neokapi.github.io/next/contribute/implementation/server/delivery-bundle)
 and is not repeated here.
 
 The code sits in three places:
