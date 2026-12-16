@@ -206,6 +206,13 @@ What each question reads:
 | explain | the catalog row for a block's key, then the recipe's ladder for its file | one row and the recipe |
 | decision context | one ledger row; the project's `terms.write` and `voice.write` operations, replayed up to the decision's instant; one archived voice revision; the context operations since the decision | the project's terms and voice writes, a page of operations |
 
+[Neighbours](https://github.com/neokapi/neokapi/blob/main/core/contextnav/neighbours.go)
+returns the collection's point on the `sits_at` shelf.
+[Explain](https://github.com/neokapi/neokapi/blob/main/core/contextnav/explain.go)
+looks up the block's document and traces governance for that path. Its
+`resolves_through` field reads `file`. A caller checking a particular label
+needs the [block placements](block-placement.md) in addition to this trace.
+
 A block's page contains `content`: the source and each translation of the
 block, as plain text. Each text is cut at `contextnav.ContentRunes` (2,000
 characters) and marked `truncated` when cut. List items keep the 120-character
