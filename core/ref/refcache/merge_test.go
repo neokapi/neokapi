@@ -96,3 +96,48 @@ func TestClone_SharesNothing(t *testing.T) {
 	assert.Equal(t, int64(9), copied.Ref("main").Content)
 	assert.Nil(t, (*refcache.Cache)(nil).Clone())
 }
+
+func TestMerge_ALedgerPositionFollowsItsRule(t *testing.T) {
+	tests := []struct {
+		name             string
+		read, held, file int64
+		want             int64
+	}{
+		{name: "not changed by the holder: the file's", read: 10, held: 10, file: 42, want: 42},
+		{name: "moved by the holder", read: 10, held: 50, file: 42, want: 50},
+		{name: "first recorded by the holder", read: 0, held: 50, file: 0, want: 50},
+		{name: "dropped by the holder", read: 42, held: 0, file: 42, want: 0},
+		{name: "dropped by another holder while this one moved it", read: 42, held: 50, file: 0, want: 0},
+		{name: "nobody has one", read: 0, held: 0, file: 0, want: 0},
+	}
+	positions := func(p int64) map[string]int64 {
+		if p == 0 {
+			return nil
+		}
+		return map[string]int64{"main": p}
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			read, held, file := cacheOf("", time.Time{}, nil), cacheOf("", time.Time{}, nil), cacheOf("", time.Time{}, nil)
+			read.DecisionPositions, held.DecisionPositions, file.DecisionPositions = positions(tt.read), positions(tt.held), positions(tt.file)
+			assert.Equal(t, tt.want, refcache.Merge(read, held, file).DecisionPosition("main"))
+		})
+	}
+}
+
+func TestCache_ALedgerPositionGoesWithTheContentPosition(t *testing.T) {
+	c := cacheOf("store-a", time.Time{}, map[string]ref.Ref{"main": {Content: 10}})
+	c.ConsumeDecisions("main", 100)
+	c.ConsumeDecisions("other", 200)
+
+	c.Reset("main")
+	assert.Zero(t, c.DecisionPosition("main"), "a forced pull reads the whole ledger again")
+	assert.Equal(t, int64(200), c.DecisionPosition("other"))
+
+	c.BindStore("store-b")
+	assert.Zero(t, c.DecisionPosition("other"), "a new store reads the whole ledger again")
+
+	c.ConsumeDecisions("main", 300)
+	c.ConsumeDecisions("main", 0)
+	assert.Zero(t, c.DecisionPosition("main"), "a position of 0 drops the record")
+}

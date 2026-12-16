@@ -62,6 +62,7 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	76  block ids and item names compare byte by byte.
 //	79  a trigram index over each block's text, kept by triggers.
 //	80  the text index filled for the blocks written before it.
+//	103 each decision records the transaction that last wrote it, so a pull reads what changed.
 
 // Migrations is the complete PostgreSQL content store schema as a single
 // consolidated baseline and subsequent migrations, including hash-partitioned
@@ -3043,6 +3044,38 @@ var Migrations = []storage.Migration{
 			CREATE INDEX IF NOT EXISTS idx_unit_decisions_rejected
 				ON unit_decisions(project_id, stream, variant)
 				WHERE review_state = 'rejected';
+		`,
+	},
+	{
+		Version:     103,
+		Description: "the transaction that last wrote each decision",
+		SQL: `
+			-- The id of the transaction that last inserted or updated each
+			-- ledger row. A pull asks for the rows written at or after a
+			-- position (PostgresStore.ListUnitDecisionsSince), so a client
+			-- that holds the ledger is sent what changed rather than the
+			-- whole of it on every page. A trigger sets it on every write,
+			-- so no write path has to remember it. Rows written before this
+			-- version hold 0, which only a read of the whole ledger returns,
+			-- and every client reads the whole ledger before it holds a
+			-- position. Adding a column with a constant default rewrites no
+			-- rows.
+			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+
+			CREATE OR REPLACE FUNCTION unit_decisions_written_xid() RETURNS trigger
+			LANGUAGE plpgsql AS $fn$
+			BEGIN
+				NEW.written_xid := pg_current_xact_id();
+				RETURN NEW;
+			END
+			$fn$;
+			DROP TRIGGER IF EXISTS unit_decisions_written_xid ON unit_decisions;
+			CREATE TRIGGER unit_decisions_written_xid
+				BEFORE INSERT OR UPDATE ON unit_decisions
+				FOR EACH ROW EXECUTE FUNCTION unit_decisions_written_xid();
+
+			CREATE INDEX IF NOT EXISTS idx_unit_decisions_written
+				ON unit_decisions (project_id, stream, written_xid);
 		`,
 	},
 }

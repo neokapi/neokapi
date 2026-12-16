@@ -50,6 +50,13 @@ type Cache struct {
 
 	// Streams holds one ref per stream name.
 	Streams map[string]ref.Ref `json:"streams,omitempty"`
+
+	// DecisionPositions holds, per stream name, the position in the venue's
+	// decision ledger this project has read through: a pull sends it and is
+	// sent only the decisions written since. Like a content position it
+	// describes what one project store holds, so it is dropped with the
+	// content position. It is opaque here and only the venue compares it.
+	DecisionPositions map[string]int64 `json:"decision_positions,omitempty"`
 }
 
 // PathFor returns the cache's on-disk path for a project layout.
@@ -248,6 +255,7 @@ func (c *Cache) BindStore(storeID string) {
 			r.Content = 0
 			c.Streams[name] = r
 		}
+		c.DecisionPositions = nil
 	}
 	c.StoreID = storeID
 }
@@ -260,6 +268,39 @@ func (c *Cache) Reset(stream string) {
 		current.Content = 0
 		return current
 	})
+	if c != nil {
+		delete(c.DecisionPositions, normalizeStream(stream))
+	}
+}
+
+// DecisionPosition returns the position in the venue's decision ledger a
+// stream has read through, or 0 when it has read none, which asks the venue
+// for the whole ledger.
+func (c *Cache) DecisionPosition(stream string) int64 {
+	if c == nil {
+		return 0
+	}
+	return c.DecisionPositions[normalizeStream(stream)]
+}
+
+// ConsumeDecisions records the position in the venue's decision ledger a
+// stream has read through. Unlike Consume it is not monotonic: the venue
+// answers a position it has not reached with its whole ledger and a lower
+// position, and that lower position is the one to ask from next. A position
+// of 0 drops the record, so the next pull asks for the whole ledger.
+func (c *Cache) ConsumeDecisions(stream string, position int64) {
+	if c == nil {
+		return
+	}
+	name := normalizeStream(stream)
+	if position <= 0 {
+		delete(c.DecisionPositions, name)
+		return
+	}
+	if c.DecisionPositions == nil {
+		c.DecisionPositions = map[string]int64{}
+	}
+	c.DecisionPositions[name] = position
 }
 
 // Touch stamps the moment the destination was reached.

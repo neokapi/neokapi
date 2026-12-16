@@ -1474,6 +1474,7 @@ unit_decisions.unit text NOT NULL
 unit_decisions.updated text NOT NULL DEFAULT ''::text
 unit_decisions.updated_at timestamp with time zone NOT NULL DEFAULT now()
 unit_decisions.variant text NOT NULL
+unit_decisions.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 user_forge_accounts.account_id bigint NOT NULL
 user_forge_accounts.forge text NOT NULL
 user_forge_accounts.linked_at timestamp with time zone NOT NULL DEFAULT now()
@@ -2125,6 +2126,7 @@ CREATE INDEX idx_unit_decisions_decider ON public.unit_decisions USING btree (pr
 CREATE INDEX idx_unit_decisions_item ON public.unit_decisions USING btree (project_id, stream, item_id)
 CREATE INDEX idx_unit_decisions_project ON public.unit_decisions USING btree (project_id, stream)
 CREATE INDEX idx_unit_decisions_rejected ON public.unit_decisions USING btree (project_id, stream, variant) WHERE (review_state = 'rejected'::text)
+CREATE INDEX idx_unit_decisions_written ON public.unit_decisions USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_users_oidc_sub ON public.users USING btree (oidc_sub)
 CREATE INDEX idx_versions_project ON public.versions USING btree (project_id)
 CREATE INDEX idx_voice_profiles_workspace ON public.voice_profiles USING btree (workspace_id)

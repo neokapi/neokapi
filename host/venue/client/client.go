@@ -267,7 +267,20 @@ type BlockContent struct {
 // Returns a RichPullResponse with structured SyncBlock records. The response is
 // automatically decompressed when the server returns zstd-compressed data.
 func (c *Client) Pull(ctx context.Context, cursor int64, locales []string, limit int) (*RichPullResponse, error) {
-	return c.pull(ctx, "", cursor, locales, limit)
+	return c.pull(ctx, "", cursor, -1, locales, limit)
+}
+
+// PullSince fetches a page as Pull does, and asks for the decisions written
+// since decisionsSince rather than the whole ledger: 0 asks for the whole
+// ledger, and a position the previous page returned
+// (RichPullResponse.DecisionsPosition) asks for what was written after it. A
+// server that serves no part of the ledger answers with the whole of it and
+// no position, as it answers Pull.
+func (c *Client) PullSince(ctx context.Context, cursor, decisionsSince int64, locales []string, limit int) (*RichPullResponse, error) {
+	if decisionsSince < 0 {
+		decisionsSince = 0
+	}
+	return c.pull(ctx, "", cursor, decisionsSince, locales, limit)
 }
 
 // PullAt fetches a page of the translations the release tag at holds: the
@@ -281,7 +294,7 @@ func (c *Client) PullAt(ctx context.Context, at string, cursor int64, locales []
 	if at == "" {
 		return nil, errors.New("pull at a tag: no tag named")
 	}
-	resp, err := c.pull(ctx, at, cursor, locales, limit)
+	resp, err := c.pull(ctx, at, cursor, -1, locales, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +304,9 @@ func (c *Client) PullAt(ctx context.Context, at string, cursor int64, locales []
 	return resp, nil
 }
 
-func (c *Client) pull(ctx context.Context, at string, cursor int64, locales []string, limit int) (*RichPullResponse, error) {
+// pull fetches one page. decisionsSince below 0 leaves the ledger position
+// unsent, and the server answers with the whole ledger.
+func (c *Client) pull(ctx context.Context, at string, cursor, decisionsSince int64, locales []string, limit int) (*RichPullResponse, error) {
 	u, err := url.Parse(c.streamPrefix() + "/pull")
 	if err != nil {
 		return nil, fmt.Errorf("parse URL: %w", err)
@@ -299,6 +314,9 @@ func (c *Client) pull(ctx context.Context, at string, cursor int64, locales []st
 
 	q := u.Query()
 	q.Set("cursor", strconv.FormatInt(cursor, 10))
+	if decisionsSince >= 0 {
+		q.Set("decisions_since", strconv.FormatInt(decisionsSince, 10))
+	}
 	if at != "" {
 		q.Set("at", at)
 	}

@@ -224,9 +224,18 @@ the ref. Each page contains:
   ledger in the user's workspace, last writer wins.
 - **The ref**, so the checkout receives governance changes it did not write.
 
-Contexts and decisions are small and are sent in full on every page. Blocks
-are paged. The pull skips a translation for an item the checkout no longer has
-and moves the cursor on, so a renamed or deleted file never blocks the stream.
+Contexts are small and are sent in full on every page. Blocks are paged.
+Decisions are read from a **ledger position**. A checkout sends the position
+its last pull reached (`decisions_since`) and receives the records written
+since then, with the position to send next. Position 0 asks for the whole
+ledger. So does a position the server has not reached, as after a restore from
+an earlier copy. A checkout that sends no position receives the whole ledger on
+every page. A pull only adds and updates records, so a record removed on the
+server is not reported in either case. The position is a transaction id: the
+oldest transaction still running when the read began, so a read from it finds
+a write that commits late. The pull skips a translation for an item the
+checkout no longer has and moves the cursor on, so a renamed or deleted file
+never blocks the stream.
 
 A pull also applies recipe changes a reviewer approved on the server. Each
 change sets one recipe field through the same setter as a local fix. If the

@@ -733,6 +733,17 @@ func (s *EventEmittingStore) ListRejectedDecisions(ctx context.Context, projectI
 	return rr.ListRejectedDecisions(ctx, projectID, stream, variant)
 }
 
+// ListUnitDecisionsSince forwards the optional DecisionChangesReader
+// capability. A store without it answers with its whole ledger and position
+// 0, which a client reads as "ask for the whole ledger next time too".
+func (s *EventEmittingStore) ListUnitDecisionsSince(ctx context.Context, projectID, stream string, since int64) ([]venue.UnitDecision, int64, error) {
+	if dc, ok := s.inner.(store.DecisionChangesReader); ok {
+		return dc.ListUnitDecisionsSince(ctx, projectID, stream, since)
+	}
+	decisions, err := s.ListUnitDecisions(ctx, projectID, stream)
+	return decisions, 0, err
+}
+
 // GetUnitDecision forwards the optional UnitDecisionReader capability. A store
 // without it holds no ledger to read, which reads as "no decision yet": the
 // same answer a unit awaiting its first decision gives.

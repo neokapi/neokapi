@@ -45,3 +45,24 @@ func DecisionIndex(s any) (DecisionIndexReader, bool) {
 	}
 	return nil, false
 }
+
+// DecisionChangesReader is the optional capability of a decision store that
+// reads the part of a stream's ledger written since a position, so a client
+// that already holds the ledger is sent what changed rather than all of it.
+//
+// A position is opaque to the client. It names a point in the store's own
+// write order, and the store answers for every record written at or after it,
+// a record committed late by a slow writer included. A record may therefore
+// arrive twice, which a reader that reconciles last-writer-wins absorbs. A
+// removed record is not reported: a pulled ledger only ever adds to and
+// updates what a client holds.
+type DecisionChangesReader interface {
+	// ListUnitDecisionsSince returns the latest decision per (item, unit,
+	// variant) written at or after since, ordered as ListUnitDecisions orders
+	// them, and the position to ask from next time. since 0 reads the whole
+	// ledger, and so does a position the store has not reached, as a store
+	// restored from an earlier copy has not: the client's position is then
+	// from a different history. A store that cannot read part of its ledger
+	// returns the whole of it and position 0.
+	ListUnitDecisionsSince(ctx context.Context, projectID, stream string, since int64) ([]venue.UnitDecision, int64, error)
+}

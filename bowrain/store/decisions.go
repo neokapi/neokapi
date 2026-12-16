@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -318,11 +319,52 @@ func (s *PostgresStore) ListUnitDecisions(ctx context.Context, projectID, stream
 // through, so the assertion is a compare-and-swap rather than a look and a hope.
 func listUnitDecisionsTx(ctx context.Context, tx Querier, projectID, stream string) ([]venue.UnitDecision, error) {
 	stream = storeutil.DefaultStream(stream)
-	rows, err := tx.QueryContext(ctx,
+	return queryUnitDecisions(ctx, tx, projectID, stream,
 		`SELECT `+unitDecisionColumns+`
 		 FROM unit_decisions WHERE project_id=$1 AND stream=$2
 		 ORDER BY item_name, unit, variant`,
 		projectID, stream)
+}
+
+var _ platstore.DecisionChangesReader = (*PostgresStore)(nil)
+
+// ListUnitDecisionsSince implements platstore.DecisionChangesReader.
+//
+// The position is a transaction id. A trigger stamps every row a write
+// inserts or updates with the id of the transaction that wrote it
+// (written_xid, version 103), and the position returned is the oldest
+// transaction still running when the read began (the snapshot's xmin). A
+// transaction the read cannot see either was running then, and so has an id
+// at or above that xmin, or started later with a larger id, so the next read
+// from the position finds its rows whenever it commits. A transaction id is
+// the database's own counter, so the comparison has one clock.
+//
+// A position above the snapshot's xmax is one this database has not issued:
+// the client read a different history, as it does after a restore from a
+// snapshot taken before its last pull. It is answered with the whole ledger.
+func (s *PostgresStore) ListUnitDecisionsSince(ctx context.Context, projectID, stream string, since int64) ([]venue.UnitDecision, int64, error) {
+	stream = storeutil.DefaultStream(stream)
+	var position, horizon int64
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint,
+			pg_snapshot_xmax(pg_current_snapshot())::text::bigint`).Scan(&position, &horizon); err != nil {
+		return nil, 0, fmt.Errorf("read the decision ledger position: %w", err)
+	}
+	if since <= 0 || since > horizon {
+		out, err := listUnitDecisionsTx(ctx, s.db, projectID, stream)
+		return out, position, err
+	}
+	out, err := queryUnitDecisions(ctx, s.db, projectID, stream,
+		`SELECT `+unitDecisionColumns+`
+		 FROM unit_decisions WHERE project_id=$1 AND stream=$2 AND written_xid >= $3::text::xid8
+		 ORDER BY item_name, unit, variant`,
+		projectID, stream, strconv.FormatInt(since, 10))
+	return out, position, err
+}
+
+// queryUnitDecisions runs a ledger read that selects unitDecisionColumns.
+func queryUnitDecisions(ctx context.Context, tx Querier, projectID, stream, query string, args ...any) ([]venue.UnitDecision, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list decisions: %w", err)
 	}

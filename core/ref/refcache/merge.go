@@ -15,6 +15,7 @@ func (c *Cache) Clone() *Cache {
 	}
 	out := *c
 	out.Streams = maps.Clone(c.Streams)
+	out.DecisionPositions = maps.Clone(c.DecisionPositions)
 	return &out
 }
 
@@ -61,6 +62,33 @@ func Merge(read, held, file *Cache) *Cache {
 	}
 	for name := range held.Streams {
 		out.Streams[name] = mergeRef(read.Streams[name], held.Streams[name], file.Streams[name])
+	}
+	// A ledger position the holder changed is the holder's, a dropped one
+	// included: it is what the holder's own pull read through. Any other is
+	// the file's. A position another holder dropped stays dropped, as a
+	// content position another holder started again does: it was dropped
+	// because the store it described is gone, and the cost of keeping it
+	// dropped is one read of the whole ledger.
+	positions := maps.Clone(file.DecisionPositions)
+	for _, names := range []map[string]int64{read.DecisionPositions, held.DecisionPositions} {
+		for name := range names {
+			r := read.DecisionPositions[name]
+			if r != 0 && file.DecisionPositions[name] == 0 {
+				continue
+			}
+			if h := held.DecisionPositions[name]; h != r {
+				if positions == nil {
+					positions = map[string]int64{}
+				}
+				positions[name] = h
+				if h == 0 {
+					delete(positions, name)
+				}
+			}
+		}
+	}
+	if len(positions) > 0 {
+		out.DecisionPositions = positions
 	}
 	return out
 }
