@@ -5,8 +5,10 @@ import (
 	"compress/gzip"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -457,10 +459,29 @@ func TestPublisher_RevokesWhenAProjectStopsPublishing(t *testing.T) {
 		proj := newPublished(t, sink, "acme")
 		require.NoError(t, bars.SetOptIn(ctx, proj.ID, false, "u1", ""))
 		c := &Consumer{Publisher: publisher(sink)}
-		res, err := c.Run(ctx, platev.Event{Type: platev.EventContentPublishRequested, ProjectID: proj.ID, Data: map[string]string{"stream": "main"}})
+		var logs bytes.Buffer
+		prev := slog.Default()
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo})))
+		t.Cleanup(func() { slog.SetDefault(prev) })
+		res, err := c.Run(ctx, platev.Event{Type: platev.EventContentPublishRequested, ProjectID: proj.ID, Actor: "member-7", Data: map[string]string{"stream": "main"}})
 		require.NoError(t, err)
 		assert.Nil(t, res)
 		assert.Empty(t, under(sink, bundle.ProjectPrefix("acme", proj.ID)))
+
+		// An operator sees the refusal at the level prod logs, with why.
+		var line map[string]any
+		for l := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
+			var m map[string]any
+			require.NoError(t, json.Unmarshal([]byte(l), &m))
+			if m["msg"] == "content not published" {
+				line = m
+			}
+		}
+		require.NotNil(t, line, "no refusal at INFO in %s", logs.String())
+		assert.Equal(t, "INFO", line["level"])
+		assert.Equal(t, proj.ID, line["project"])
+		assert.Contains(t, line["reason"], "publishing is not turned on for project "+proj.ID)
+		assert.NotContains(t, logs.String(), "member-7")
 	})
 }
 
