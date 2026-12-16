@@ -2,7 +2,7 @@
 id: identity
 sidebar_position: 3
 title: "Identity"
-description: "Entity IDs are 8-character base62 strings from crypto/rand. A block's identity is the graded result of matching a new read against the previous one, on a content hash and a document-scoped context hash. An edition revision identifies one edition's content. The store key namespaces a block by source file."
+description: "How the framework follows blocks across moves and edits, checks the revision behind a decision and finds stored overlays."
 keywords: [entity ID, base62, crypto/rand, block identity, block key, edition revision, content hash, context hash, reconcile, store key, architecture decision, neokapi]
 ---
 
@@ -13,68 +13,47 @@ keywords: [entity ID, base62, crypto/rand, block identity, block key, edition re
 The framework has four identity primitives. Each one serves a different purpose.
 
 - **Entity IDs** (`core/id`) are 8-character base62 strings from `crypto/rand`.
-  They are short, URL-safe and need no dependency. They are used wherever
-  something needs an allocated, opaque handle.
-- **Block identity** (`core/model.BlockIdentity`) is a pair of
-  content-addressable hashes. They show whether two blocks have the same content.
-- **Reconciled identity** (`core/reconcile`) shows whether a block is the same
-  *block* as in the last read. This is harder. The package grades the two hashes
-  against the previous read; it does not use a naming scheme. It stores the
-  result as the block's `Key`.
-- An **edition revision** (`model.EditionRevision`) identifies the content of one
-  edition of a block. A change or a decision records the revision it was made
-  against.
+  Use them for short, opaque handles.
+- **Block identity** (`core/model.BlockIdentity`) pairs a content hash of the
+  source text with a context hash of the name, type and identifying properties.
+- **Reconciled identity** (`core/reconcile`) connects a block to its history.
+  The reconciler compares those hashes with a previous read and assigns `Block.Key`.
+- An **edition revision** (`model.EditionRevision`) identifies one edition's
+  key and runs. A change or decision can record the revision it saw.
 
-The block-addressed store (`core/blockstore`) uses a derived key that
-namespaces the block by its source file, so blocks from different files never
-collide.
+The block store (`core/blockstore`) uses a separate key to find overlays under
+the source file that produced them.
 
 ## Context {#context}
 
-IDs appear everywhere: command output, log lines, API responses, internal
-references. UUID v4 is globally unique and collision-proof. But its canonical
-form has 36 characters, which is too long for paths and terminal output. Its
-hyphens also make it hard to read back.
+Suppose two files both start with a unit called `tu1` that says “Save”. A
+reader can preserve `tu1` as `Block.ID` in each file. A memory lookup can reuse
+the text across files. A reviewer still needs to know which button a decision
+belongs to and whether its text or inline codes have changed.
 
-A second problem is specific to content. The framework processes the same content
-from many sources. An identifier derived from the content itself, in place of an
-allocated number, lets identical blocks deduplicate. It also lets the framework
-detect edits by comparing hashes. But format readers also assign their own IDs
-from the source format (XLIFF `tu1`, `tu2`, and so on). Those IDs are unique only
-within one file.
+| Change to the source | What changes | What can stay the same |
+| --- | --- | --- |
+| Rename the button, keeping “Save” | Context hash | Content hash and source revision |
+| Change “Save” to “Save draft” in place | Content hash and source revision | Context hash and reconciled key |
+| Change only a link destination in an inline code | Source revision and record hash | Both block hashes and reconciled key |
+| Move the file without changing its contents | File namespace in the store | Document and block keys after a rename match |
 
-A third problem appears only in an iterative project. A decision, a translation,
-and a content-memory entry are all recorded against a block. The source file is
-read again after every edit. Something must match each block in the new read to
-a block from the old one. Neither hash can do that alone.
+This separates the question of which block to follow from the question of
+whether a decision about its previous wording still applies.
 
 ## Decision {#decision}
 
 ### Short base62 IDs {#short-base62-ids}
 
-All entity IDs come from `core/id.New()`
-([the implementation](../../implementation/foundations/identity-in-code.md#generating-an-id)).
-
-Properties:
-
-- **8 characters**, base62 alphabet, about 47.6 bits of entropy per ID. That is
-  enough for millions of entities per scope before collisions matter.
-- **`crypto/rand`** for cryptographic randomness, with **rejection sampling** in
-  place of a bare modulo. So every symbol is equally likely. A modulo over 256
-  would favour the first eight characters of the alphabet.
-- **Zero external dependencies.** The implementation is too small to justify a
-  UUID or nanoid library.
-- **URL-safe.** No special characters, no percent-encoding.
-
-If reading `crypto/rand` fails, the function panics. A read failure means an
-OS-level problem. Continuing with weak randomness would silently produce
-predictable IDs, which is worse than crashing. The standard library follows the
-same convention.
+`core/id.New()` draws eight URL-safe characters from a base62 alphabet.
+That gives `62⁸` possible IDs, about 47.6 bits of entropy. The generator uses
+`crypto/rand` and [rejection sampling](../../implementation/foundations/identity-in-code.md#generating-an-id)
+to give each symbol equal probability. It requires no external dependency
+and keeps no registry of previous values.
 
 ### Content-addressable block identity {#content-addressable-block-identity}
 
-At the framework level, blocks have no allocated entity ID. `BlockIdentity`
-derives identity from the block itself:
+`ComputeIdentity` derives two signals from a block independently of its reader ID.
 
 ```go
 type BlockIdentity struct {
@@ -86,11 +65,11 @@ func ComputeIdentity(b *Block) *BlockIdentity
 ```
 
 `ComputeContentHash` normalizes only by trimming leading and trailing
-whitespace. Case and interior spacing are part of the content. So identical
-strings have one identity and deduplicate across sources. This normalization is
-part of a wire contract. Changing it (for example, adding case folding or
-Unicode normalization) would change every hash written. A golden-hash test
-therefore pins the exact output for a known input.
+whitespace. Case and interior spacing are part of the content. Equal trimmed
+strings share a content hash across sources, even if their contexts differ. This
+normalization is part of the wire contract. Adding case folding or Unicode
+normalization could change stored hashes. A golden test pins the exact output
+for a known input.
 
 `ComputeContextHash` includes the block's name, type, and properties, sorted
 deterministically. A structural change therefore changes the context hash, even
@@ -110,27 +89,15 @@ has the current state of a block. A revision covers the key it is computed
 under, so both sides of a transfer compute it under the project's source
 language (`venue.RecordHash`).
 
-Neither hash is enough on its own. The content hash must change only when the
-text changes. Decisions, memory entries and store keys are all filed under it.
-But a stored block contains more than its text: its name, its type, and the
-properties a reader recorded about it. Suppose a reader starts to record a new
-property. The text stays the same. A comparison on the content hash would report
-the block as unchanged, and the new field would never be sent. That would hold
-for the next transfer and every later one, because the text does not change.
+For example, if a reader starts recording a new identifying property, the
+context hash changes even when the text stays the same. If the destination
+of an inline link changes, the source revision captures that change even
+when both block hashes stay the same. Either change makes the record eligible
+for transfer. A shift in a derived locator alone leaves the record hash intact.
 
-Including the context hash makes an ordinary transfer send the new field, per
-block. Nothing has to be declared and no version has to change. Without the
-advisory prefix this would be too costly: a shifted locator would resend the
-whole rest of a file. The advisory prefix keeps derived locators out of the
-context hash, so that cost does not arise. The source revision does the same for
-inline codes. If a link target changes, the text and the content hash stay the
-same. Without the source revision, the other side would never receive the new
-link and would keep grading decisions against the old one.
-
-This has a consequence for readers. A field outside this hash is never copied to
-content already stored elsewhere. Anything stored with a block belongs in one
-hash or the other. Anything computed, as opposed to read, belongs behind the
-advisory prefix.
+A field outside all three inputs cannot trigger a transfer on its own.
+Readers should reserve the advisory prefix for metadata that can tolerate
+that behavior.
 
 ### Edition revisions {#edition-revisions}
 
@@ -155,8 +122,8 @@ What the revision covers is chosen for its uses:
   source edition's revision changes, the derivation is marked stale
   (`Block.DerivationStanding`).
 
-The revision depends only on content. So one revision is valid wherever the
-content is stored: a file, a server row or a store. A change set puts the
+The same edition key and runs give the same revision in a file, on a server
+or in a store. A change set puts the
 revision it read in each operation's `if_match`. The operation applies only
 while the edition still has that revision
 ([the change contract](../engine/the-change-contract.md#addressing-and-revisions)).
@@ -222,23 +189,20 @@ It is the **result of matching** a read against the previous one, the way
 rename detection works on files. `core/reconcile` keeps both signals and grades
 the pair.
 
-| content | context | meaning | carries over |
+| Content | Context in this document | Match | Key |
 | --- | --- | --- | --- |
-| match | match | untouched | everything |
-| match | differ | moved, or the same text reused elsewhere | identity and history |
-| differ | match | edited in place | identity and history; the target is stale |
-| differ | differ | new | nothing |
+| Same | Same | Unchanged | Reuse prior key |
+| Same | Different | Moved or reused | Reuse prior key |
+| Different | Same | Edited in place | Reuse prior key |
+| Different | Different | New | Assign new key |
 
-No single key can express the third row. That row is why the package exists. The
-fourth row carries nothing over. When both signals change, nothing links the
-block to an earlier one. A guess would attach a real decision to the wrong words.
+These grades describe the two signals. Even an unchanged match can have a
+new source revision. Whether the target is stale depends on its recorded basis.
 
-Reconciliation grades a read in passes. Each pass removes the earlier blocks
-(priors) it matches, so each prior is matched at most once. Two blocks can never
-get the same key, so approving one block can never approve another. A caller can
-pass the whole project's priors while reconciling one document at a time. This
-lets content moved between files keep its identity. It also lets a removed block
-return to its own history later
+Each call to `reconcile.Blocks` claims each prior key at most once. A caller
+can supply the project's priors to let a block moved between files keep its
+history. Separate calls start with independent pools. A repeated phrase can
+therefore match the same prior in different documents
 ([the passes](../../implementation/foundations/identity-in-code.md#the-reconciliation-passes)).
 
 **The block's own document is searched before the rest of the project.** Short
@@ -255,15 +219,15 @@ a paragraph is deleted and the one below moves into its place. Its words match
 the old lower block, and its position matches the deleted one. Grading content
 first treats this as a move, which is correct. Grading context first would treat
 it as a rewrite, and the neighbour's history would go to the next block that
-arrived. An edit in place loses nothing with this order. Its words have changed,
-so it has no content match, and the context pass still matches it.
+arrived. An edit in place reaches the context pass if the new words have no available
+content match.
 
 Blocks that match nothing get a new key, built from both hashes and the
 document's path. So a project with no history reconciles to the same keys on a
 second run. Identical blocks in one document get an ordinal. A new key never
 repeats a key that another block of the same read already has.
 
-**A new key is built from the path; matching uses the scope.** The path part of
+**Matching uses the scope and new keys use the path.** The path part of
 a new key is `reconcile.DocumentKeyFor(path)`, the key a producer gives a
 document it reads for the first time. Matching runs in the document's resolved
 scope (see below). On a venue, the scope is the item's own id. Two streams can
@@ -278,35 +242,27 @@ that is new in the moved file gets a key built from the new path.
 
 #### Scope and document identity {#scope-and-why-documents-have-identity-too}
 
-A block's name is unique only inside its own file: every Markdown document has a
-`para1`. Matching on context alone across a project would let a paragraph in one
-file take the history of an unrelated paragraph in another. In a project of a
-few hundred documents, that would be the usual case. So the context *match* is
-scoped to the document. `reconcile.Identify(scope, block)` stores the scope
-beside the block's two hashes, which are unchanged from `model.ComputeIdentity`.
-The pool looks up context by the pair (scope, context hash). The hashes stay the
-ones that the sync wire sends and a venue stores, so a venue's stored hashes work
-as a prior set. Content is matched in the block's own document first and then
-across the project, so a sentence moved between files keeps its translation.
+Different files can give a paragraph the same name. Matching on context
+alone across the project could attach one paragraph's history to the other.
+`reconcile.Identify(scope, block)` stores the document scope alongside the
+two hashes from `model.ComputeIdentity`. Context matches require the same
+scope. The content pass can still find a sentence moved to another file.
 
-The scope is the document's **key, not its path**. If it were the path, renaming
-a file would change the context of every block in it at once. A file that was
-only renamed would then report every block as moved. So documents are matched by
-the same grading one level up (`reconcile.Documents`). Blocks reconcile within
-the document's resolved key.
+The scope is the document's resolved key. Resolving documents before blocks
+lets a file keep its scope when it moves.
 
-At the document level the pass order is **inverted**:
+`reconcile.Documents` prioritizes path matches.
 
-1. same path, same contents;
-2. same path, changed contents;
-3. new path, recognisable contents.
+1. Same path, same contents.
+2. Same path, changed contents.
+3. New path, recognisable contents.
 
 Path is graded first because a path does identify a document, and `para1` does
 not. Two files never share a path. A file that stays in place while its contents
-change is much more common than a rename. A rename is detected by content
-similarity to the prior document, at a `RenameThreshold` of half. That is enough
-for a file that was moved and partly rewritten to keep its identity. It is
-strict enough that unrelated files with shared boilerplate do not merge.
+change is much more common than a rename. For a new path, the best unclaimed
+prior needs a similarity of at least one half (`RenameThreshold`). The score
+counts shared blocks relative to the larger file. A partial rewrite can
+qualify. Files that share enough boilerplate can also look like a rename.
 
 None of this affects readers. Their positional names stay as they are, and
 reconciliation uses them as the context signal. Reconciliation runs beside the
@@ -323,8 +279,7 @@ it, and falls back to the name when it is empty. The priors come from the
 venue's own tree (`venue.Tree.Priors()`), fetched before a push declares its
 contents. They do not come from a local store, so a fresh clone resolves the same
 way as an existing checkout. A block that matches a prior takes that prior's key.
-Resolving against keys a venue already has returns them unchanged. Only new
-content gets a new key, and no block is ever re-keyed.
+When neither signal finds an available candidate, reconciliation assigns a new key.
 
 #### Identity across languages {#identity-across-languages}
 
@@ -347,7 +302,7 @@ formats whose names include ancestor text build one. A key path, an element path
 or a catalog id is already invariant, so those formats build none.
 
 The address is used only to pair blocks across languages. Everything keyed by
-the name stays on the name: the context hash, the store key and the XLIFF `name`
+the name stays on the name: the context hash and the XLIFF `name`
 attribute. The file-scan pairing (`host.OverlayTargets`) therefore matches on the
 name first, then on the address. As a last resort, for formats with no address,
 it falls back to document position, guarded by a check that both files have the
@@ -359,12 +314,12 @@ Reconciled identity determines which block is which. The block-addressed store
 (`core/blockstore`) also needs one string that keys a block and its overlays
 within a project. That string must stay stable across re-reads.
 
-The key is neither the bare content hash nor the reader's block ID. Readers
-assign file-local IDs that restart in every source file. Keying on the raw ID
-would let blocks and target overlays from different files collide, and the last
-write would win. `blockstore.StoreKey` namespaces the key by the source file's
-project-relative path. Every `(file, block)` pair stays distinct and stable
-across re-reads, and merge finds the overlays that a run wrote
+`blockstore.StoreKey` combines the source path with the reader's `Block.ID`.
+The two `tu1` units in the example have different store keys because they come
+from different files. If a reader supplies no ID, the source text takes its
+place. Two such blocks with identical text in one file share a store key even
+if reconciliation gave them distinct keys. Editing the text can change that
+fallback key
 ([how the key is seeded](../../implementation/foundations/identity-in-code.md#seeding-the-store-key)).
 
 Both ends of a split run must spell the path the same way. `blockstore.ProjectRel`
@@ -376,10 +331,8 @@ disagree, there is no error. Merge finds no translation for any block, treats
 that as pending work, and writes source text into every target file with a zero
 exit code.
 
-A `Store` is opened once per process and opens `Session` transactions. Blocks
-are written content-addressed and are immutable once written. Tools do not
-rewrite blocks. They append `Overlay` layers (targets, annotations, skeletons),
-keyed by `(kind, blockHash)`. Flows run against this store; see
+A `Store` opens `Session` transactions. Tools can write `Overlay` layers
+for targets, annotations and skeletons keyed by `(kind, blockHash)`. See
 [the project model](../context/project-model.md) and
 [the context store and graph](../context/context-store-and-graph.md).
 
@@ -406,18 +359,13 @@ by the SHA-256 of their bytes.
   36-character canonical UUID).
 - ID generation needs no external dependency (`crypto/rand` is the only
   requirement), and rejection sampling keeps the distribution uniform.
-- At about 47.6 bits, the collision probability is negligible for the number of
-  entities in one scope. Random IDs also avoid the enumeration leaks of
-  sequential IDs.
-- Content-addressable `BlockIdentity` deduplicates identical content across
-  sources and detects edits by hash comparison. The model has no allocated block
-  ID.
-- Identity is the *result* of matching, not a naming scheme. So a reader can keep
-  writing the positional names its format supports, and a paragraph edited in
-  place keeps the decisions recorded against it.
-- The store key namespaces by source file. So a project can read twenty files
-  that each call their first block `tu1`, and no three-part composite key is
-  needed anywhere else in the stack.
+- Callers that require uniqueness must account for possible random collisions.
+- Repeated text can share a content hash across sources. Matching also considers
+  the block's context and the set of priors available.
+- A paragraph edited in place can keep its history. A change in revision still
+  matters to a decision made against the earlier wording.
+- The store separates file-local IDs by path. Readers need distinct IDs to
+  address repeated identical text separately within a file.
 
 ## See also {#see-also}
 

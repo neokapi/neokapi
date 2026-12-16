@@ -2,7 +2,7 @@
 id: wire-schema
 sidebar_position: 4
 title: "The content-model wire schema"
-description: "core/proto/content/v1 is the single canonical serialization of the content model. Every other serialized shape either imports that schema or is a labeled projection. A guard test enforces the boundary."
+description: "The shared content messages used by plugins and sync, the metadata a venue adds and the limits of schema and fixture checks."
 keywords: [wire schema, protobuf, protojson, content model, canonical serialization, protoconvert, projection, compatibility policy, architecture decision, neokapi]
 ---
 
@@ -13,54 +13,41 @@ keywords: [wire schema, protobuf, protojson, content model, canonical serializat
 The content model has one canonical wire representation. It is the set of
 protobuf messages in `core/proto/content/v1/content.proto` (proto package
 `neokapi.content.v1`). `core/plugin/protoconvert` converts these messages to and
-from `core/model`. Every surface that serializes Parts, Blocks, or Runs either
-imports this schema or is a labeled **projection**. A projection is a lossy shape
-built for one purpose, and it is never a model contract. A guard test rejects new
-Block, Run, or Segment message definitions outside the canonical package.
+from `core/model`. The plugin bridge uses these messages directly. Venue sync reuses
+run, segment and overlay messages in its own envelope. A consumer that needs a
+smaller view can define a labeled **projection** for its purpose.
 
 ## Context {#context}
 
-The content model crosses process boundaries: plugin subprocesses, generated
-frontend types, and JSON on disk. At each crossing it is easy to write a second
-definition of the model. Two definitions drift apart, and nothing reports it.
-Each side still compiles, and the fields they disagree about are lost. The
-remedy is a single definition and a test that fails when a second one appears.
+A translator changes “Save” to “Lagre”. A plugin needs the runs and inline
+codes. A reviewer also needs the source revision on which the translation
+was based. Reusing the same run messages keeps those words and codes portable.
+The review workflow needs a way to carry its additional state.
 
 ## Decision {#decision}
 
 ### The canonical schema {#the-canonical-schema}
 
-`core/proto/content/v1/content.proto` defines the complete, symmetric message set
-for the model: `PartMessage`, `BlockMessage`, the `RunMessage` discriminated union
-(`TextRunMessage`, `PlaceholderRunMessage`, `PcOpenRunMessage`,
-`PcCloseRunMessage`, `SubRunMessage`, `PluralRunMessage`, `SelectRunMessage`),
-`OverlayMessage` with `SpanMessage` / `AnchorMessage` / `VariantMessage`,
-`SegmentMessage` and `TargetEntry`, `SkeletonMessage` and `SkeletonPartMessage`,
-`DisplayHintMessage`, `LayerMessage`, `DataMessage`, `GroupStartMessage` and
-`GroupEndMessage`, `MediaMessage`, `AnnotationEntry`, the lightweight
-`ContentBlock`, and `ContentRef`.
+`core/proto/content/v1/content.proto` owns the common shapes. A `PartMessage`
+can carry a `BlockMessage`. Its segments contain `RunMessage` values with a
+choice of text, placeholder, paired code, subflow, plural or select.
+`OverlayMessage` carries annotations anchored to the content. The package also
+defines the document structure, skeletons and display hints.
 
-The Java bridge plugin uses these messages across languages in production. They
-sit in a dedicated package instead of inside a plugin proto, so the model schema
-is a separate artifact and not a plugin detail. The bridge service proto
-(`core/plugin/proto/v2/neokapi_bridge.proto`) imports the canonical package. It
-keeps only the `BridgeService` definition and its request and response envelopes.
-The generated Go package re-exports the content types as aliases, so plugin
-hosts compile unchanged.
+The bridge service (`core/plugin/proto/v2/neokapi_bridge.proto`) imports these
+types and adds service-specific requests, responses and batches. Its Go
+package exposes aliases for the shared types. `core/plugin/protoconvert`
+converts the plugin payloads between protobuf and `core/model`.
 
-`core/plugin/protoconvert` is the canonical converter. Every message kind has a
-symmetric `XToProto` / `ProtoToX` pair. Its test suite is the reference for
-compatibility, in particular the compat corpus in
-`core/plugin/protoconvert/compat_test.go`. A conversion from model to proto and
-back to model returns the same value for every Run kind, for overlays, for
-multi-locale targets, segmentation, skeleton refs, display hints, and registered
-annotations.
-
-Some data stays outside this schema: per-edition status, origin, score and
-derivation (`Edition.Derived`), the block's durable `Key`
-([Identity](identity.md)), and the list of editions past the first that the
-document's bytes contain (`Block.Native`). A protocol that needs them puts them
-in its own envelope and leaves the canonical messages unchanged.
+**A plugin block and a sync block have different contracts.** A plugin
+`BlockMessage` carries the reader ID, name, source and target content. It
+omits the durable `Key` ([Identity](identity.md)), `SourceLocale`, the
+connector reference and target status, origin, score and derivation. A
+standalone conversion through this message cannot recover them. A host that
+needs these values must retain them or choose an envelope that carries them.
+Venue sync adds these fields. The list of editions native to a file
+(`Block.Native`) comes from the reader. See the
+[comparison by field](../../implementation/foundations/content-parity.md#the-invariant).
 
 The source segments contain the block's first native edition. Each
 `TargetEntry` contains one of the other editions, under the text form of its key:
@@ -87,9 +74,8 @@ It uses the fixed options in `core/proto/content/v1/json.go` (`MarshalJSON`,
   accepts proto-name spellings, but marshal never writes them.
 - Unpopulated fields are omitted. Bytes are base64 strings. `int32` values are
   JSON numbers.
-- Output is deterministic. protojson randomizes its whitespace, so both
-  marshal helpers re-serialize through `encoding/json`. That keeps protojson's
-  stable field order.
+- The helpers normalize whitespace with `json.Compact` and `json.Indent`.
+  Both preserve the order of the tokens emitted by protojson.
 - Unmarshal ignores unknown fields, so an older consumer can read output from a
   newer producer.
 
@@ -133,13 +119,12 @@ as a projection where it is defined. It is never the model contract.
 - **`core/structrec.Record`**: the flat anchor record used for structural
   conversion to JSON and YAML (`kapi convert --to json|yaml`).
 
-The framework defines one envelope of its own: the sync wire,
-`core/proto/sync/v1/sync.proto`. Its `SyncBlock` and `SyncSegmentList` messages
-are on the guard's allowlist by message name. The envelope adds item scoping,
-hashes, the block's durable `unit` key and `*_json` escapes around canonical
-payloads. `core/venue` (`BlockToProto` / `ProtoToBlock`) passes every run and
-segment conversion to `protoconvert`. An envelope adds context around canonical
-payloads and does not redefine them.
+The sync envelope in `core/proto/sync/v1/sync.proto` adds item scoping,
+hashes, the durable `unit` key and metadata. Its `SyncBlock` and
+`SyncSegmentList` wrap canonical segments. `core/venue` builds one segment
+per populated edition and uses `protoconvert` for runs and overlays. The
+segmentation overlay therefore travels explicitly. A target's derivation
+travels alongside its segments in `SyncSegmentList.derived`.
 
 ### Compatibility policy {#compatibility-policy}
 
@@ -151,31 +136,26 @@ payloads and does not redefine them.
 - Moving a proto *package* does not change the wire. The encoding depends only on
   field numbers and types. Fully qualified message names matter only for
   `google.protobuf.Any` packing and descriptor-based reflection. These messages
-  use neither. The guard test keeps the definitions in one place, which keeps
-  this true.
+  use neither.
 
 ### Enforcement {#enforcement}
 
-A guard test fails on any `.proto` message, anywhere in the repository, that
-defines Block, Run, or Segment content outside the canonical file. An explicit
-allowlist lists the envelope messages a file may define around canonical
-payloads. A second check fails when an allowlisted message *disappears*. As a
-result, the allowlist shrinks when the code does, and stale exemptions do not
-build up ([how the guard matches](../../implementation/foundations/content-parity.md#the-schema-guard)).
+The [schema guard](../../implementation/foundations/content-parity.md#the-schema-guard)
+checks protobuf message names for common Block, Run and Segment definitions
+outside the canonical file. It allows the two sync envelopes by path and
+name, and checks that both still exist. A differently named message can
+describe the same data without triggering the guard. Reviewers must still
+check what a new type represents.
 
 ## Consequences {#consequences}
 
-- The content model's serialization is changed in one place. One test fails
-  when someone adds a second.
-- Frontend types and JSON Schema cannot drift from Go. Both are generated, and
-  CI fails on drift.
-- A break in wire compatibility shows up as a golden-file failure when the change
-  is made. It does not wait to appear as a decode error in another process weeks
-  later.
-- Adding a field is cheap and safe: append a number and regenerate. Renaming or
-  renumbering a field is a deliberate, visible break.
-- A consumer that needs a shape outside the canonical schema writes a labeled
-  projection. The contract is not widened, so it stays small.
+- Regenerating the TypeScript types and JSON Schema exposes drift between
+  those artifacts and their inputs.
+- Golden files detect changes to the JSON examples they cover. A new field
+  needs its own conversion and compatibility coverage.
+- Each projection or envelope must state which fields it preserves. A passing
+  plugin test alone says nothing about whether a venue stores the revision a
+  reviewer needs.
 
 ## See also {#see-also}
 

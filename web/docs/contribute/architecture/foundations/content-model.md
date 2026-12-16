@@ -277,13 +277,15 @@ type BlockIdentity struct {
 }
 ```
 
-The same content always produces the same identity. So only blocks whose
-identity changed need reprocessing, and identical blocks across documents share a
-content hash. `Key` is the durable key produced by grading the pair against the
-previous read. Decisions, translations and history entries are stored under it,
-and a venue stores it as the block's source id. A reader leaves it empty.
-Reconciliation fills it, and `Name` is used until then. [Identity](identity.md)
-describes how the pair is graded and how the store key is derived.
+Two buttons labelled “Save” share a content hash. Different names give them
+different context hashes. Changing an inline link can leave both hashes intact
+and still change the source edition's revision.
+
+A reader can supply a file-local `ID`. Reconciliation assigns `Key` by matching
+the two hashes against the previous read. `convergence.BlockKey` falls back to
+`Name` until the key is set. [Identity](identity.md) explains how to follow a
+block across edits, check a decision against a revision and locate a stored
+overlay.
 
 #### Properties {#properties}
 
