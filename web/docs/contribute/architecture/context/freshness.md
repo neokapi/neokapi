@@ -165,9 +165,13 @@ whatever path it came by. The governance identities are kept, because they
 identify the project's record and what the venue published. They do not
 depend on the projection.
 
-The decision ledger is sent beside the position and is not part of it. A
-venue sends its full ledger with every page of changes. A pull therefore
-records the venue's decisions whatever the position is.
+The decision ledger is sent beside the position and is not part of it. The cache
+keeps a second, opaque position per stream, how far into the venue's ledger
+this project has read, and a pull receives the decisions written since it. That
+position goes with the content position: a forced pull, a new store and a pull
+that reads the change feed from its start each read the whole ledger again. A
+venue that answers with no ledger position sends its whole ledger with every
+page, and the pull records what the venue holds whatever the position is.
 
 There are two separate readers. Every component that **writes** uses the
 destination-keyed reader. `LoadObserved` reads the cache for **reporting**,

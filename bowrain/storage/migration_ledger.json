@@ -476,6 +476,11 @@
       "identity": "b69f5872ab7ad12505ab3df6951e1267",
       "names": ["an index of the rejected review decisions"]
     },
+    "103": {
+      "description": "the transaction that last wrote each decision",
+      "identity": "e0de3f4eb4adb936f215e1dc09cda6a8",
+      "names": ["the transaction that last wrote each decision"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

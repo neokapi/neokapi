@@ -1509,6 +1509,18 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	var decisions []venue.UnitDecision
 	var served *ref.Ref
 
+	// The decision ledger is read from the position the last pull reached,
+	// so a checkout that holds it is sent what was written since. A pull that
+	// reads the feed from its start reads the whole ledger with it.
+	decisionsSince := c.refs.DecisionPosition(c.stream)
+	if cursor == 0 {
+		decisionsSince = 0
+	}
+	// decisionsReached is the position to record once the pull lands: set
+	// while every page answered with one, and 0 once a page did not, so the
+	// next pull asks for the whole ledger again.
+	decisionsReached := int64(-1)
+
 	// The assets each item holds, as the venue already listed them.
 	//
 	// A pull response carries these, because the server lists them per affected
@@ -1541,7 +1553,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		if pinned {
 			resp, err = c.client.PullAt(ctx, opts.At, cursor, locales, 1000)
 		} else {
-			resp, err = c.client.Pull(ctx, cursor, locales, 1000)
+			resp, err = c.client.PullSince(ctx, cursor, decisionsSince, locales, 1000)
 		}
 		if err != nil {
 			if opts.DryRun || !unreachable(err) {
@@ -1554,13 +1566,27 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		totalPulled += len(resp.Blocks)
 		allBlocks = append(allBlocks, resp.Blocks...)
 		// The declared context is not cursor-driven. Every page carries the
-		// current one, so the last page's is the one to keep. The decision
-		// ledger and the freshness ref travel the same way.
+		// current one, so the last page's is the one to keep. The freshness
+		// ref travels the same way.
 		if len(resp.Contexts) > 0 {
 			contexts = resp.Contexts
 		}
-		if len(resp.Decisions) > 0 {
-			decisions = resp.Decisions
+		// A page that answers with a ledger position carries the decisions
+		// written since the position the page asked from, so the pages add
+		// up, and the next page asks from the position this one reached. A
+		// page with no position carries the whole ledger, and the last such
+		// page's is the one to keep.
+		if resp.DecisionsPosition > 0 {
+			decisions = append(decisions, resp.Decisions...)
+			decisionsSince = resp.DecisionsPosition
+			if decisionsReached != 0 {
+				decisionsReached = resp.DecisionsPosition
+			}
+		} else {
+			decisionsReached = 0
+			if len(resp.Decisions) > 0 {
+				decisions = resp.Decisions
+			}
 		}
 		if resp.Ref != nil {
 			served = resp.Ref
@@ -1902,6 +1928,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// past a change that is neither written nor kept is a change nobody ever
 	// sees again.
 	c.refs.Consume(c.stream, cursor)
+	if !pinned && !bundled && decisionsReached >= 0 {
+		c.refs.ConsumeDecisions(c.stream, decisionsReached)
+	}
 	if served != nil {
 		// The venue answered about this project's own rows, so an empty context
 		// or decisions component in that answer is the venue holding nothing,

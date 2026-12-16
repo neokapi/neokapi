@@ -688,14 +688,12 @@ func (s *Server) HandleSyncPull(c *echo.Context) error {
 		}
 	}
 
-	// The decision ledger travels like the declared context: small, always
-	// current, on every page rather than cursor-driven. A store without the
-	// ledger capability sends none.
-	if ds, ok := s.ContentStore.(store.DecisionStore); ok {
-		if decisions, derr := ds.ListUnitDecisions(ctx, projectID, stream); derr == nil {
-			resp.Decisions = decisions
-		}
-	}
+	// The decision ledger rides on every page. A client that sends
+	// decisions_since holds the ledger up to that position and is sent only
+	// what was written since, with the position to ask from next; a client
+	// that does not send it is sent the whole ledger on every page, and keeps
+	// the last page's. A store without the ledger capability sends none.
+	s.pullDecisions(c, projectID, stream, &resp)
 
 	if len(cs.Changes) > 0 {
 		// Collect unique block IDs from the change log.
@@ -775,6 +773,36 @@ func (s *Server) HandleSyncPull(c *echo.Context) error {
 	}
 
 	return writePullResponse(c, resp)
+}
+
+// pullDecisions fills a pull page's decision ledger: the part written since
+// the position the client sent (decisions_since), or the whole of it for a
+// client that sent none. Best-effort, like the context: a ledger that cannot
+// be read costs the page its decisions rather than its content.
+func (s *Server) pullDecisions(c *echo.Context, projectID, stream string, resp *apiclient.RichPullResponse) {
+	ctx := c.Request().Context()
+	if raw := c.QueryParam("decisions_since"); raw != "" {
+		since, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || since < 0 {
+			since = 0
+		}
+		if dc, ok := s.ContentStore.(store.DecisionChangesReader); ok {
+			decisions, position, derr := dc.ListUnitDecisionsSince(ctx, projectID, stream, since)
+			if derr != nil {
+				slog.WarnContext(ctx, "sync pull: the decision ledger could not be read",
+					"project_id", projectID, "stream", stream, "error", derr)
+				return
+			}
+			resp.Decisions = decisions
+			resp.DecisionsPosition = position
+			return
+		}
+	}
+	if ds, ok := s.ContentStore.(store.DecisionStore); ok {
+		if decisions, derr := ds.ListUnitDecisions(ctx, projectID, stream); derr == nil {
+			resp.Decisions = decisions
+		}
+	}
 }
 
 // pullContextEntries renders the project's collections as the pull's context
