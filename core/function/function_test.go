@@ -432,3 +432,55 @@ func logOf(inv *Invocation) string {
 	}
 	return inv.Log
 }
+
+func TestCompilationCacheInADirectory(t *testing.T) {
+	buildModules(t)
+	ctx := context.Background()
+	wasm, err := os.ReadFile(filepath.Join(buildDir, exampleModule+".wasm"))
+	require.NoError(t, err)
+	dir := t.TempDir()
+
+	compileAndRun := func() {
+		t.Helper()
+		cache, err := NewCompilationCache(dir)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, cache.Close(ctx)) }()
+		rt, err := NewRuntime(ctx, Limits{}, WithCompilationCache(cache))
+		require.NoError(t, err)
+		defer func() { _ = rt.Close(ctx) }()
+		mod, err := rt.Compile(ctx, wasm)
+		require.NoError(t, err)
+		findings, inv, err := mod.Check(ctx, CheckCall{
+			Function:     "names",
+			Config:       map[string]string{"names": "neokapi"},
+			SourceLocale: "en",
+			Blocks:       parts(textBlock("b1", "", model.Run{Text: &model.TextRun{Text: "Install NeoKapi."}})),
+		})
+		require.NoError(t, err, "log:\n%s", logOf(inv))
+		require.Len(t, findings, 1, "a module compiled through the cache runs")
+	}
+	// files maps each cached file to its modification time.
+	files := func() map[string]time.Time {
+		t.Helper()
+		out := map[string]time.Time{}
+		require.NoError(t, filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			info, err := d.Info()
+			if err == nil {
+				out[path] = info.ModTime()
+			}
+			return err
+		}))
+		return out
+	}
+
+	compileAndRun()
+	first := files()
+	require.NotEmpty(t, first, "the compiled code is kept in the directory")
+	// A second cache over the same directory, as after a restart, reads the
+	// compiled code back rather than writing it again.
+	compileAndRun()
+	assert.Equal(t, first, files())
+}

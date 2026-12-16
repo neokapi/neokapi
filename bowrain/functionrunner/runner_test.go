@@ -253,6 +253,7 @@ type fakeS3 struct {
 	objects map[string][]byte
 	types   map[string]string
 	ranges  int
+	gets    int // GETs of a whole object
 	srv     *httptest.Server
 }
 
@@ -297,6 +298,7 @@ func (f *fakeS3) serve(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write(data[start : end+1])
 			return
 		}
+		f.gets++
 		_, _ = w.Write(data)
 	case http.MethodPut:
 		body, _ := io.ReadAll(r.Body)

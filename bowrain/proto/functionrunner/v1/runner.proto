@@ -18,6 +18,13 @@
 //
 // Every invoke carries the shared bearer token (Authorization: Bearer).
 //
+// Transport on AWS Lambda: the caller invokes the runner function
+// synchronously. The Lambda payload is JSON, so each message travels
+// base64-encoded in a small JSON envelope (functionrunner.LambdaEvent and
+// LambdaResult). Lambda authorizes the call (lambda:InvokeFunction) and no
+// token is sent. A synchronous payload is at most 6 MB each way, so the
+// module travels by Module.get_url and a large response by response_slot.
+//
 // Blobs move by presigned URL. The caller mints a GET for each input and a
 // PUT for each output slot, each valid for one object for minutes. The runner
 // host makes those requests; the function sees only opaque handles, never a
@@ -65,6 +72,11 @@ message InvokeRequest {
   // emit order. A function that emits more blobs than there are slots ends
   // with STATUS_BLOB_TRANSFER.
   repeated OutputSlot outputs = 7;
+  // Response_slot is where the runner writes the encoded InvokeResponse when
+  // it is larger than the runner's inline response limit. The answer then
+  // carries status, error and stats, and names this slot in spilled_to.
+  // Without a slot, an oversized response ends with STATUS_LIMIT.
+  OutputSlot response_slot = 8;
 
   oneof kind {
     CheckRequest check = 10;
@@ -81,6 +93,11 @@ message Module {
   // STATUS_MODULE_NOT_CACHED and the caller sends the bytes. The runner
   // refuses bytes whose digest differs.
   bytes wasm = 2;
+  // Get_url is a presigned GET for the module bytes. When wasm is empty and
+  // the runner holds no module under digest, it fetches the bytes from here
+  // instead of answering STATUS_MODULE_NOT_CACHED. The runner checks the URL
+  // as it checks blob URLs, and refuses bytes whose digest differs.
+  string get_url = 3;
 }
 
 // Limits are the per-invocation limits of core/function.Limits.
@@ -165,6 +182,10 @@ message InvokeResponse {
   string log = 5;
   bool log_truncated = 6;
   Stats stats = 7;
+  // Spilled_to is the id of InvokeRequest.response_slot when the full
+  // response was written there. Findings, outputs and the log are then in
+  // that object only.
+  string spilled_to = 8;
 }
 
 // OutputBlob is an emitted blob and the slot it was uploaded to.

@@ -6,7 +6,15 @@
 //	GET  /healthz    200 while it accepts invocations
 //	POST /v1/invoke  one invocation
 //
-// Its only outbound requests are the presigned blob URLs a request carries.
+// Its only outbound requests are the presigned blob and module URLs a
+// request carries.
+//
+// On AWS Lambda (AWS_LAMBDA_RUNTIME_API is set) it serves Lambda events
+// instead of HTTP: functionrunner.LambdaEvent in, LambdaResult out. Lambda
+// authorizes every invocation, so no token is required; modules and compiled
+// code are kept under /tmp for the life of the execution environment; a
+// response over functionrunner.LambdaMaxPayload goes to the request's
+// response slot. The port, concurrency and queue settings do not apply.
 //
 // Environment:
 //
@@ -38,6 +46,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aws/aws-lambda-go/lambda"
+
 	"github.com/neokapi/neokapi/bowrain/functionrunner"
 	"github.com/neokapi/neokapi/core/version"
 )
@@ -59,6 +69,9 @@ func run() error {
 	opts, port, err := optionsFromEnv()
 	if err != nil {
 		return err
+	}
+	if os.Getenv("AWS_LAMBDA_RUNTIME_API") != "" {
+		return runLambda(opts)
 	}
 	runner := functionrunner.New(opts)
 	opts = runner.Options()
@@ -109,6 +122,35 @@ func run() error {
 	}
 	runner.Close(shutdownCtx)
 	slog.Info("function runner stopped")
+	return nil
+}
+
+// lambdaModuleDir is where the runner keeps modules on Lambda. /tmp is the
+// only writable path there, and lasts as long as the execution environment.
+const lambdaModuleDir = "/tmp/function-runner"
+
+// runLambda serves Lambda events until the environment is shut down.
+func runLambda(opts functionrunner.Options) error {
+	// The execution role's credentials are in the environment. The runner
+	// makes no AWS call and needs none, so it removes them before it loads
+	// any module.
+	for _, name := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"} {
+		_ = os.Unsetenv(name)
+	}
+	opts.InvokeAuthorized = true
+	opts.Concurrency = 1
+	opts.ModuleDir = lambdaModuleDir
+	opts.MaxInlineResponse = functionrunner.LambdaMaxPayload
+	runner := functionrunner.New(opts)
+	opts = runner.Options()
+	slog.Info("function runner serving Lambda events",
+		"version", version.Version, "commit", version.Commit,
+		"module_cache", opts.ModuleCache, "module_dir", opts.ModuleDir,
+		"blob_hosts", strings.Join(opts.URLs.Hosts, ","))
+	if reason := runner.Refusal(); reason != "" {
+		slog.Error("function runner refuses every invoke", "reason", reason)
+	}
+	lambda.Start(runner.HandleLambda)
 	return nil
 }
 

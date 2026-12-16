@@ -18,6 +18,13 @@
 //
 // Every invoke carries the shared bearer token (Authorization: Bearer).
 //
+// Transport on AWS Lambda: the caller invokes the runner function
+// synchronously. The Lambda payload is JSON, so each message travels
+// base64-encoded in a small JSON envelope (functionrunner.LambdaEvent and
+// LambdaResult). Lambda authorizes the call (lambda:InvokeFunction) and no
+// token is sent. A synchronous payload is at most 6 MB each way, so the
+// module travels by Module.get_url and a large response by response_slot.
+//
 // Blobs move by presigned URL. The caller mints a GET for each input and a
 // PUT for each output slot, each valid for one object for minutes. The runner
 // host makes those requests; the function sees only opaque handles, never a
@@ -207,6 +214,11 @@ type InvokeRequest struct {
 	// emit order. A function that emits more blobs than there are slots ends
 	// with STATUS_BLOB_TRANSFER.
 	Outputs []*OutputSlot `protobuf:"bytes,7,rep,name=outputs,proto3" json:"outputs,omitempty"`
+	// Response_slot is where the runner writes the encoded InvokeResponse when
+	// it is larger than the runner's inline response limit. The answer then
+	// carries status, error and stats, and names this slot in spilled_to.
+	// Without a slot, an oversized response ends with STATUS_LIMIT.
+	ResponseSlot *OutputSlot `protobuf:"bytes,8,opt,name=response_slot,json=responseSlot,proto3" json:"response_slot,omitempty"`
 	// Types that are valid to be assigned to Kind:
 	//
 	//	*InvokeRequest_Check
@@ -294,6 +306,13 @@ func (x *InvokeRequest) GetOutputs() []*OutputSlot {
 	return nil
 }
 
+func (x *InvokeRequest) GetResponseSlot() *OutputSlot {
+	if x != nil {
+		return x.ResponseSlot
+	}
+	return nil
+}
+
 func (x *InvokeRequest) GetKind() isInvokeRequest_Kind {
 	if x != nil {
 		return x.Kind
@@ -330,7 +349,12 @@ type Module struct {
 	// holds under digest; when it holds none, it answers
 	// STATUS_MODULE_NOT_CACHED and the caller sends the bytes. The runner
 	// refuses bytes whose digest differs.
-	Wasm          []byte `protobuf:"bytes,2,opt,name=wasm,proto3" json:"wasm,omitempty"`
+	Wasm []byte `protobuf:"bytes,2,opt,name=wasm,proto3" json:"wasm,omitempty"`
+	// Get_url is a presigned GET for the module bytes. When wasm is empty and
+	// the runner holds no module under digest, it fetches the bytes from here
+	// instead of answering STATUS_MODULE_NOT_CACHED. The runner checks the URL
+	// as it checks blob URLs, and refuses bytes whose digest differs.
+	GetUrl        string `protobuf:"bytes,3,opt,name=get_url,json=getUrl,proto3" json:"get_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -377,6 +401,13 @@ func (x *Module) GetWasm() []byte {
 		return x.Wasm
 	}
 	return nil
+}
+
+func (x *Module) GetGetUrl() string {
+	if x != nil {
+		return x.GetUrl
+	}
+	return ""
 }
 
 // Limits are the per-invocation limits of core/function.Limits.
@@ -662,9 +693,13 @@ type InvokeResponse struct {
 	Outputs map[string]*OutputBlob `protobuf:"bytes,4,rep,name=outputs,proto3" json:"outputs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Log holds the function's log lines and what it wrote to standard output
 	// and standard error, up to the log limit.
-	Log           string `protobuf:"bytes,5,opt,name=log,proto3" json:"log,omitempty"`
-	LogTruncated  bool   `protobuf:"varint,6,opt,name=log_truncated,json=logTruncated,proto3" json:"log_truncated,omitempty"`
-	Stats         *Stats `protobuf:"bytes,7,opt,name=stats,proto3" json:"stats,omitempty"`
+	Log          string `protobuf:"bytes,5,opt,name=log,proto3" json:"log,omitempty"`
+	LogTruncated bool   `protobuf:"varint,6,opt,name=log_truncated,json=logTruncated,proto3" json:"log_truncated,omitempty"`
+	Stats        *Stats `protobuf:"bytes,7,opt,name=stats,proto3" json:"stats,omitempty"`
+	// Spilled_to is the id of InvokeRequest.response_slot when the full
+	// response was written there. Findings, outputs and the log are then in
+	// that object only.
+	SpilledTo     string `protobuf:"bytes,8,opt,name=spilled_to,json=spilledTo,proto3" json:"spilled_to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -746,6 +781,13 @@ func (x *InvokeResponse) GetStats() *Stats {
 		return x.Stats
 	}
 	return nil
+}
+
+func (x *InvokeResponse) GetSpilledTo() string {
+	if x != nil {
+		return x.SpilledTo
+	}
+	return ""
 }
 
 // OutputBlob is an emitted blob and the slot it was uploaded to.
@@ -891,7 +933,7 @@ var File_proto_functionrunner_v1_runner_proto protoreflect.FileDescriptor
 
 const file_proto_functionrunner_v1_runner_proto_rawDesc = "" +
 	"\n" +
-	"$proto/functionrunner/v1/runner.proto\x12\x19bowrain.functionrunner.v1\x1a#core/proto/content/v1/content.proto\x1a%core/proto/function/v1/function.proto\"\xba\x05\n" +
+	"$proto/functionrunner/v1/runner.proto\x12\x19bowrain.functionrunner.v1\x1a#core/proto/content/v1/content.proto\x1a%core/proto/function/v1/function.proto\"\x86\x06\n" +
 	"\rInvokeRequest\x12U\n" +
 	"\x10protocol_version\x18\x01 \x01(\x0e2*.bowrain.functionrunner.v1.ProtocolVersionR\x0fprotocolVersion\x129\n" +
 	"\x06module\x18\x02 \x01(\v2!.bowrain.functionrunner.v1.ModuleR\x06module\x129\n" +
@@ -899,7 +941,8 @@ const file_proto_functionrunner_v1_runner_proto_rawDesc = "" +
 	"\bfunction\x18\x04 \x01(\tR\bfunction\x12L\n" +
 	"\x06config\x18\x05 \x03(\v24.bowrain.functionrunner.v1.InvokeRequest.ConfigEntryR\x06config\x12L\n" +
 	"\x06inputs\x18\x06 \x03(\v24.bowrain.functionrunner.v1.InvokeRequest.InputsEntryR\x06inputs\x12?\n" +
-	"\aoutputs\x18\a \x03(\v2%.bowrain.functionrunner.v1.OutputSlotR\aoutputs\x12?\n" +
+	"\aoutputs\x18\a \x03(\v2%.bowrain.functionrunner.v1.OutputSlotR\aoutputs\x12J\n" +
+	"\rresponse_slot\x18\b \x01(\v2%.bowrain.functionrunner.v1.OutputSlotR\fresponseSlot\x12?\n" +
 	"\x05check\x18\n" +
 	" \x01(\v2'.bowrain.functionrunner.v1.CheckRequestH\x00R\x05check\x1a9\n" +
 	"\vConfigEntry\x12\x10\n" +
@@ -908,10 +951,11 @@ const file_proto_functionrunner_v1_runner_proto_rawDesc = "" +
 	"\vInputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12:\n" +
 	"\x05value\x18\x02 \x01(\v2$.bowrain.functionrunner.v1.InputBlobR\x05value:\x028\x01B\x06\n" +
-	"\x04kind\"4\n" +
+	"\x04kind\"M\n" +
 	"\x06Module\x12\x16\n" +
 	"\x06digest\x18\x01 \x01(\tR\x06digest\x12\x12\n" +
-	"\x04wasm\x18\x02 \x01(\fR\x04wasm\"\xdd\x01\n" +
+	"\x04wasm\x18\x02 \x01(\fR\x04wasm\x12\x17\n" +
+	"\aget_url\x18\x03 \x01(\tR\x06getUrl\"\xdd\x01\n" +
 	"\x06Limits\x12!\n" +
 	"\fmemory_pages\x18\x01 \x01(\rR\vmemoryPages\x12\x1d\n" +
 	"\n" +
@@ -932,7 +976,7 @@ const file_proto_functionrunner_v1_runner_proto_rawDesc = "" +
 	"\n" +
 	"OutputSlot\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
-	"\aput_url\x18\x02 \x01(\tR\x06putUrl\"\xbf\x03\n" +
+	"\aput_url\x18\x02 \x01(\tR\x06putUrl\"\xde\x03\n" +
 	"\x0eInvokeResponse\x129\n" +
 	"\x06status\x18\x01 \x01(\x0e2!.bowrain.functionrunner.v1.StatusR\x06status\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x128\n" +
@@ -940,7 +984,9 @@ const file_proto_functionrunner_v1_runner_proto_rawDesc = "" +
 	"\aoutputs\x18\x04 \x03(\v26.bowrain.functionrunner.v1.InvokeResponse.OutputsEntryR\aoutputs\x12\x10\n" +
 	"\x03log\x18\x05 \x01(\tR\x03log\x12#\n" +
 	"\rlog_truncated\x18\x06 \x01(\bR\flogTruncated\x126\n" +
-	"\x05stats\x18\a \x01(\v2 .bowrain.functionrunner.v1.StatsR\x05stats\x1aa\n" +
+	"\x05stats\x18\a \x01(\v2 .bowrain.functionrunner.v1.StatsR\x05stats\x12\x1d\n" +
+	"\n" +
+	"spilled_to\x18\b \x01(\tR\tspilledTo\x1aa\n" +
 	"\fOutputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12;\n" +
 	"\x05value\x18\x02 \x01(\v2%.bowrain.functionrunner.v1.OutputBlobR\x05value:\x028\x01\"X\n" +
@@ -1013,19 +1059,20 @@ var file_proto_functionrunner_v1_runner_proto_depIdxs = []int32{
 	11, // 3: bowrain.functionrunner.v1.InvokeRequest.config:type_name -> bowrain.functionrunner.v1.InvokeRequest.ConfigEntry
 	12, // 4: bowrain.functionrunner.v1.InvokeRequest.inputs:type_name -> bowrain.functionrunner.v1.InvokeRequest.InputsEntry
 	7,  // 5: bowrain.functionrunner.v1.InvokeRequest.outputs:type_name -> bowrain.functionrunner.v1.OutputSlot
-	5,  // 6: bowrain.functionrunner.v1.InvokeRequest.check:type_name -> bowrain.functionrunner.v1.CheckRequest
-	14, // 7: bowrain.functionrunner.v1.CheckRequest.blocks:type_name -> neokapi.content.v1.ContentBlock
-	1,  // 8: bowrain.functionrunner.v1.InvokeResponse.status:type_name -> bowrain.functionrunner.v1.Status
-	15, // 9: bowrain.functionrunner.v1.InvokeResponse.findings:type_name -> neokapi.function.v1.Finding
-	13, // 10: bowrain.functionrunner.v1.InvokeResponse.outputs:type_name -> bowrain.functionrunner.v1.InvokeResponse.OutputsEntry
-	10, // 11: bowrain.functionrunner.v1.InvokeResponse.stats:type_name -> bowrain.functionrunner.v1.Stats
-	6,  // 12: bowrain.functionrunner.v1.InvokeRequest.InputsEntry.value:type_name -> bowrain.functionrunner.v1.InputBlob
-	9,  // 13: bowrain.functionrunner.v1.InvokeResponse.OutputsEntry.value:type_name -> bowrain.functionrunner.v1.OutputBlob
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	7,  // 6: bowrain.functionrunner.v1.InvokeRequest.response_slot:type_name -> bowrain.functionrunner.v1.OutputSlot
+	5,  // 7: bowrain.functionrunner.v1.InvokeRequest.check:type_name -> bowrain.functionrunner.v1.CheckRequest
+	14, // 8: bowrain.functionrunner.v1.CheckRequest.blocks:type_name -> neokapi.content.v1.ContentBlock
+	1,  // 9: bowrain.functionrunner.v1.InvokeResponse.status:type_name -> bowrain.functionrunner.v1.Status
+	15, // 10: bowrain.functionrunner.v1.InvokeResponse.findings:type_name -> neokapi.function.v1.Finding
+	13, // 11: bowrain.functionrunner.v1.InvokeResponse.outputs:type_name -> bowrain.functionrunner.v1.InvokeResponse.OutputsEntry
+	10, // 12: bowrain.functionrunner.v1.InvokeResponse.stats:type_name -> bowrain.functionrunner.v1.Stats
+	6,  // 13: bowrain.functionrunner.v1.InvokeRequest.InputsEntry.value:type_name -> bowrain.functionrunner.v1.InputBlob
+	9,  // 14: bowrain.functionrunner.v1.InvokeResponse.OutputsEntry.value:type_name -> bowrain.functionrunner.v1.OutputBlob
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_proto_functionrunner_v1_runner_proto_init() }

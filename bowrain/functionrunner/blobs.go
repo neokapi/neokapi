@@ -267,15 +267,20 @@ func (s *presignedBlobs) upload(ctx context.Context, handle, putURL string) erro
 	if !ok {
 		return fmt.Errorf("%w: %q", protocol.ErrNoBlob, handle)
 	}
+	return putBytes(ctx, s.http, putURL, body, mediaType)
+}
+
+// putBytes PUTs body to a presigned URL.
+func putBytes(ctx context.Context, client *http.Client, putURL string, body []byte, mediaType string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, putURL, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("%w: %w", errBlobTransfer, err)
+		return fmt.Errorf("%w: %w", errBlobTransfer, redact(err))
 	}
 	req.ContentLength = int64(len(body))
 	if mediaType != "" {
 		req.Header.Set("Content-Type", mediaType)
 	}
-	resp, err := s.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("%w: PUT output: %w", errBlobTransfer, redact(err))
 	}
@@ -285,6 +290,31 @@ func (s *presignedBlobs) upload(ctx context.Context, handle, putURL string) erro
 		return fmt.Errorf("%w: PUT output answered %s", errBlobTransfer, resp.Status)
 	}
 	return nil
+}
+
+// fetchModule GETs module bytes from a presigned URL, refusing more than
+// maxBytes.
+func fetchModule(ctx context.Context, client *http.Client, getURL string, maxBytes int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, getURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("%w: module: %w", errBlobTransfer, redact(err))
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: GET module: %w", errBlobTransfer, redact(err))
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%w: GET module answered %s", errBlobTransfer, resp.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("%w: read module: %w", errBlobTransfer, redact(err))
+	}
+	if int64(len(body)) > maxBytes {
+		return nil, fmt.Errorf("%w: the module is over %d bytes", errBlobTransfer, maxBytes)
+	}
+	return body, nil
 }
 
 // redact strips the URL from a transport error. A presigned URL is a bearer
