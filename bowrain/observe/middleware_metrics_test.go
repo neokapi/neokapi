@@ -12,11 +12,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// newTestHTTPMetrics returns request metrics on a registry of the test's
+// own, so each run of a test counts from zero.
+func newTestHTTPMetrics() *HTTPMetrics {
+	return NewHTTPMetrics(prometheus.NewRegistry())
+}
+
 // histogramFor reads the current dto snapshot of one labeled series of the
 // response-size histogram.
-func histogramFor(t *testing.T, method, route, status string) *dto.Histogram {
+func histogramFor(t *testing.T, m *HTTPMetrics, method, route, status string) *dto.Histogram {
 	t.Helper()
-	metric, ok := HTTPResponseSizeBytes.WithLabelValues(method, route, status).(prometheus.Metric)
+	metric, ok := m.ResponseSizeBytes.WithLabelValues(method, route, status).(prometheus.Metric)
 	require.True(t, ok)
 	pb := &dto.Metric{}
 	require.NoError(t, metric.Write(pb))
@@ -27,8 +33,9 @@ func histogramFor(t *testing.T, method, route, status string) *dto.Histogram {
 // is recorded only for routes explicitly opted in via MetricsMiddleware's
 // sizeRoutes, and that it observes the actual body size.
 func TestMetricsMiddlewareResponseSizeOptIn(t *testing.T) {
+	m := newTestHTTPMetrics()
 	e := echo.New()
-	e.Use(MetricsMiddleware("/hot-metrics-test"))
+	e.Use(m.Middleware("/hot-metrics-test"))
 	e.GET("/hot-metrics-test", func(c *echo.Context) error {
 		return c.String(http.StatusOK, "0123456789") // 10 bytes
 	})
@@ -43,15 +50,14 @@ func TestMetricsMiddlewareResponseSizeOptIn(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 	}
 
-	before := histogramFor(t, "GET", "/hot-metrics-test", "200").GetSampleCount()
 	serve("/hot-metrics-test")
 	serve("/cold-metrics-test")
 
-	hot := histogramFor(t, "GET", "/hot-metrics-test", "200")
-	assert.Equal(t, before+1, hot.GetSampleCount(), "opted-in route records one size sample")
+	hot := histogramFor(t, m, "GET", "/hot-metrics-test", "200")
+	assert.Equal(t, uint64(1), hot.GetSampleCount(), "opted-in route records one size sample")
 	assert.Equal(t, float64(10), hot.GetSampleSum(), "observed value is the response body size")
 
-	cold := histogramFor(t, "GET", "/cold-metrics-test", "200")
+	cold := histogramFor(t, m, "GET", "/cold-metrics-test", "200")
 	assert.Zero(t, cold.GetSampleCount(), "non-listed routes record no size samples")
 }
 
@@ -59,8 +65,9 @@ func TestMetricsMiddlewareResponseSizeOptIn(t *testing.T) {
 // duration/count series still record for every route regardless of the
 // size opt-in list.
 func TestMetricsMiddlewareDurationAlwaysRecorded(t *testing.T) {
+	m := newTestHTTPMetrics()
 	e := echo.New()
-	e.Use(MetricsMiddleware())
+	e.Use(m.Middleware())
 	e.GET("/any-metrics-test", func(c *echo.Context) error {
 		return c.NoContent(http.StatusNoContent)
 	})
@@ -70,7 +77,7 @@ func TestMetricsMiddlewareDurationAlwaysRecorded(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusNoContent, rec.Code)
 
-	counter, ok := HTTPRequestsTotal.WithLabelValues("GET", "/any-metrics-test", "204").(prometheus.Metric)
+	counter, ok := m.RequestsTotal.WithLabelValues("GET", "/any-metrics-test", "204").(prometheus.Metric)
 	require.True(t, ok)
 	pb := &dto.Metric{}
 	require.NoError(t, counter.Write(pb))
