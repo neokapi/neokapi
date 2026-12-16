@@ -663,7 +663,7 @@ func DecodeSingleTranslation(content string) (string, error) {
 // TranslatesStructured reports whether a provider's Translate holds the reply
 // to SingleTranslationSchema (StructuredTranslate). These are the hosted
 // providers, whose structured mode is constrained decoding on the server.
-// Local and command-line providers keep the free-text reply: M-05 records that
+// Local and command-line providers keep the free-text reply: the prompts and batching AD records that
 // an on-device model translates better without a JSON envelope.
 func TranslatesStructured(id ProviderID) bool {
 	switch id {

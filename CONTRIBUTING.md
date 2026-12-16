@@ -14,7 +14,7 @@ mechanisms. Put reusable processing code in the framework. Put project and
 workspace operations shared by the CLI and desktop app in `host/`. A CLI
 command in `cli/` parses flags, calls the host operation and presents its
 result. The desktop app can call the same operation without linking Cobra.
-See the [module map](web/docs/contribute/architecture/foundations/f-01-framework-and-modules.md)
+See the [module map](web/docs/contribute/architecture/foundations/framework-and-modules.md)
 for the dependency direction and the checks that enforce it.
 
 ## Prerequisites

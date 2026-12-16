@@ -24,7 +24,7 @@ overview: |
   repositoryet som behandles. Den samme klassifiseringen gjør at verktøyet ikke
   er tilgjengelig via agentgrensesnittet, motor-API-et eller oppskrifter som
   kommer i en `.kpz`. Se
-  [E-06](/contribute/architecture/engine/e-06-execution-trust).
+  [Execution trust](/contribute/architecture/engine/execution-trust).
 
   **En sladdingspolicy gjelder.** Programmet kan sende det leser, hvor som helst.
   I et prosjekt som angir en [sladdingspolicy](/framework/redaction), leser

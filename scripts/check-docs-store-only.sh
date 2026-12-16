@@ -78,13 +78,13 @@ ALLOWLIST=(
   "web/docs/reference/serialization/choosing.mdx"
   # The ADs state where each artifact sits in the layout and which command
   # writes or reads it.
-  "web/docs/contribute/architecture/context/c-01-project-model.md"
-  "web/docs/contribute/architecture/context/c-02-coordinates-and-governance.md"
-  "web/docs/contribute/architecture/context/c-04-block-state-and-decisions.md"
-  "web/docs/contribute/architecture/context/c-08-terms.md"
-  "web/docs/contribute/architecture/context/c-09-content-memory.md"
-  "web/docs/contribute/architecture/context/c-11-context-operations.md"
-  "web/docs/contribute/architecture/multilingual/m-06-content-packages.md"
+  "web/docs/contribute/architecture/context/project-model.md"
+  "web/docs/contribute/architecture/context/coordinates-and-governance.md"
+  "web/docs/contribute/architecture/context/block-state-and-decisions.md"
+  "web/docs/contribute/architecture/context/terms.md"
+  "web/docs/contribute/architecture/context/content-memory.md"
+  "web/docs/contribute/architecture/context/context-operations.md"
+  "web/docs/contribute/architecture/multilingual/content-packages.md"
   "web/docs/contribute/implementation/context/kapi-project-file.md"
   # The CI pages name the one import step a runner needs before a gate.
   "web/docs/kapi/recipes/ship-gates-and-ci.mdx"

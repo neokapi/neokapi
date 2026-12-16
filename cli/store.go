@@ -9,7 +9,7 @@ import (
 	"github.com/neokapi/neokapi/host/output"
 )
 
-// `kapi store` maintains the store a project's context lives in (AD C-03):
+// `kapi store` maintains the store a project's context lives in (the context store and graph AD):
 // carrying it in one file, reading context files into it, rebuilding it from
 // its log, and reporting how its rows are filed. None of it is part of writing
 // or deciding, so it sits apart from `kapi context`.

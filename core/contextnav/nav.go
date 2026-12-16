@@ -1,5 +1,5 @@
 // Package contextnav answers the navigation questions over a project's context
-// graph (C-06): what a node links to, what is like a block, and how a
+// graph (the context retrieval AD): what a node links to, what is like a block, and how a
 // project's content sits on its points.
 //
 // Each question is written once here, against narrow read interfaces that the

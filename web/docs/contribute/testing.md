@@ -196,7 +196,7 @@ it needs.
 The head-to-head comparison of the Go ports against the Okapi Framework is a
 separate suite in the [okapi-bridge repository](https://github.com/neokapi/okapi-bridge)
 (`parity/`). It compiles against a released neokapi module and runs on a
-schedule there; see [A-02](/contribute/architecture/assurance/a-02-parity).
+schedule there; see [Parity with the Okapi Framework](/contribute/architecture/assurance/parity).
 
 ## Gate Conformance Suite {#gate-conformance-suite}
 
@@ -286,7 +286,7 @@ GitHub Actions runs the tests on every push and pull request
 
 ## Related {#related}
 
-- [A-01: Testing and documentation](/contribute/architecture/assurance/a-01-testing-and-documentation): the test layers and what each protects.
-- [A-02: Parity](/contribute/architecture/assurance/a-02-parity): the comparison against the Okapi Framework.
+- [Testing and documentation](/contribute/architecture/assurance/testing-and-documentation): the test layers and what each protects.
+- [Parity](/contribute/architecture/assurance/parity): the comparison against the Okapi Framework.
 - [Implementing a Format](/contribute/formats): extraction and roundtrip tests for a new format.
 - [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): building the tools these tests drive.

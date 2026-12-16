@@ -112,4 +112,4 @@ initKapiReview({ endpoint: "https://staging.example.com/review" });
 
 - [Translating with kapi](./translating-with-kapi): where the terminology and check findings come from.
 - [Configuration](./configuration#review--reviewkbfdir): the `review` and `reviewKbfDir` options.
-- [S-05](/contribute/architecture/surfaces/s-05-i18n-runtime): the architecture of the i18n runtime and the review overlay.
+- [The i18n runtime for React](/contribute/architecture/surfaces/i18n-runtime): the architecture of the i18n runtime and the review overlay.

@@ -1,14 +1,16 @@
 ---
 sidebar_position: 9
 title: "Voice profiles"
-description: Implementation note for C-07. The voice profile schema, the term-rule fields and case handling, shared-constraint validation and storage, profile sources, the kapi voice command tree, editing, binding and the MCP tools.
+description: The voice profile schema, the term-rule fields and case handling, shared-constraint validation and storage, profile sources, the kapi voice command tree, editing, binding and the MCP tools.
+architecture: ../../architecture/context/voice-profiles.md
 keywords: [voice profile, term rule, constraints, kapi voice, starter packs, implementation note, neokapi]
 ---
 
 # Voice profiles
 
-The schema and the command surface of the voice profile subsystem. Parent AD:
-[C-07](/contribute/architecture/context/c-07-voice-profiles).
+Implements [Voice profiles](../../architecture/context/voice-profiles.md).
+
+The schema and the command surface of the voice profile subsystem.
 
 ## The schema {#the-schema}
 
@@ -194,9 +196,16 @@ rules its file carries) and `voice_rewrite` (substitution with a `skipped`
 report) on the `kapi mcp` server. They are hand-authored because each wraps a
 resource rather than a single processing tool.
 
+## Scoring {#scoring}
+
+Scoring rolls findings up per dimension with the verification core's weights: a
+failing finding weighs 25, a reported one 1, a suggested
+one 0. Each dimension starts at 100; the overall score is 100 minus the total
+penalty, clamped at 0.
+
 ## Code map {#code-map}
 
-Where the parts of [C-07](/contribute/architecture/context/c-07-voice-profiles)
+Where the parts of [Voice profiles](/contribute/architecture/context/voice-profiles)
 are in the code. The profile package is `core/profile`.
 
 | Concept | Code |

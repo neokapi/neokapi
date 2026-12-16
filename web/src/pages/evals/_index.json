@@ -42,7 +42,7 @@
       "series": "F",
       "title": "Foundations",
       "scope": "The content model every format is read into, how a piece of content is identified, and the wire schema that carries it.",
-      "ad": "/contribute/architecture/foundations/f-01-framework-and-modules",
+      "ad": "/contribute/architecture/foundations/framework-and-modules",
       "evals": [
         "kbf-conformance"
       ]
@@ -54,7 +54,7 @@
       "title": "Engine",
       "scope": "Reading a format, running tools over the content, binding flows, and writing the document back unchanged where nothing was edited.",
       "rests": "the content model being able to hold what the format carried",
-      "ad": "/contribute/architecture/engine/e-01-processing-engine",
+      "ad": "/contribute/architecture/engine/processing-engine",
       "evals": [
         "parity",
         "format-maturity",
@@ -70,7 +70,7 @@
       "title": "Context",
       "scope": "What governs content at the point it sits: the coordinates, the voice profile, the terms, and the content memory holding what was already approved.",
       "rests": "the engine putting the right content in front of the governance",
-      "ad": "/contribute/architecture/context/c-01-project-model",
+      "ad": "/contribute/architecture/context/project-model",
       "evals": [
         "reuse-rules",
         "reuse-effect",
@@ -86,7 +86,7 @@
       "title": "Multilingual",
       "scope": "The call itself: what goes into a prompt, how many blocks travel together, and how the text was split before any of that.",
       "rests": "the context layer having resolved what applies before a prompt is built",
-      "ad": "/contribute/architecture/multilingual/m-01-bilingual-interop",
+      "ad": "/contribute/architecture/multilingual/bilingual-interop",
       "evals": [
         "prompt-contents",
         "batching-cost"
@@ -99,7 +99,7 @@
       "title": "Assurance",
       "scope": "The checks that read finished content and report what breaks the rules, and whether they are right about it.",
       "rests": "every layer below, since a check reports on what they produced",
-      "ad": "/contribute/architecture/assurance/a-01-testing-and-documentation",
+      "ad": "/contribute/architecture/assurance/testing-and-documentation",
       "evals": [
         "check-accuracy",
         "authoring-checks"
@@ -112,7 +112,7 @@
       "title": "Surfaces",
       "scope": "How kapi is reached: the CLI, the desktop app, the shipped Agent Skill, and the MCP tools an assistant calls.",
       "rests": "every layer below, since a surface is how a person or an agent gets at them",
-      "ad": "/contribute/architecture/surfaces/s-01-kapi-cli",
+      "ad": "/contribute/architecture/surfaces/kapi-cli",
       "evals": [
         "skill-triggering",
         "skill-completion",
@@ -129,7 +129,7 @@
       "spends": false,
       "corpus": "The KBF conformance suite, run against the Go engine compiled to WebAssembly and the TypeScript mirror.",
       "covers": "That two independent implementations of the bundle format agree, operation by operation, in your browser.",
-      "misses": "Runs only when someone opens the page. Nothing in CI executes it, so it reports rather than gates. The structural and envelope checks run on the Go engine alone, and identity (F-03) is not measured at all.",
+      "misses": "Runs only when someone opens the page. Nothing in CI executes it, so it reports rather than gates. The structural and envelope checks run on the Go engine alone, and identity (the identity AD) is not measured at all.",
       "reproduce": "open /kbf-tests",
       "page": "/kbf-tests"
     },
@@ -356,7 +356,7 @@
       "spends": true,
       "corpus": "600 blocks swept across four batch sizes on two models, plus the earlier sweeps kept in the same history.",
       "covers": "Throughput and structural integrity as blocks per call rises, priced per model. Both models hold every block to 128 per call and neither can answer at 600.",
-      "misses": "Throughput comparisons require matching concurrency settings, which are recorded in the dataset. Segmentation (M-02) is not measured by this evaluation.",
+      "misses": "Throughput comparisons require matching concurrency settings, which are recorded in the dataset. Segmentation (the segmentation AD) is not measured by this evaluation.",
       "reproduce": "make batch-eval",
       "settings": "The current harness sets temperature to 0. The committed runs record concurrency but omit temperature. No seed is available from the APIs.",
       "data": "web/src/pages/batch-eval/_batcheval.json",

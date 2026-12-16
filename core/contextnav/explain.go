@@ -13,7 +13,7 @@ import (
 
 // Explain answers how governance was resolved for a block or a file: for each
 // aspect the resolution covers, the layers it checked, the binding that won and
-// that binding's validity window (C-02). It extends what `--explain` reports
+// that binding's validity window (the coordinates and governance AD). It extends what `--explain` reports
 // for `kapi context <path>` (the point and the binding) into a trace per
 // aspect, read off the one resolution every run takes
 // (project.KapiProject.TraceGovernance).

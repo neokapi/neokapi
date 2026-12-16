@@ -11,7 +11,7 @@ For matched tasks across ordinary file tools, skill/CLI and MCP, use the
 subscription-only `paired-eval-preflight` and `paired-eval-smoke` targets. The
 paired runner defaults to six started attempts and pauses for review; it does
 not establish that every trigger scenario below passes. See the
-[paired evaluation note](../../web/docs/contribute/implementation/repo/paired-agent-evaluation.md).
+[paired evaluation note](../../web/docs/contribute/implementation/assurance/paired-agent-evaluation.md).
 
 For a manual trigger check, start a fresh session with the skill installed
 (Claude Code is the reference client):

@@ -1310,7 +1310,7 @@ async function flowsWalk(c: WalkCtx): Promise<void> {
 }
 
 /**
- * The Review queue, one translation in its place, and the decision (S-07).
+ * The Review queue, one translation in its place, and the decision (the review model AD).
  *
  * KapiMart opens with a queue rather than an empty page: its message catalogue
  * (`src/en/error-messages.properties`) ships translated into all five targets

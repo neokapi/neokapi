@@ -1,0 +1,276 @@
+---
+id: framework-and-modules
+sidebar_position: 1
+title: "The framework and its modules"
+description: "neokapi is an Apache-2.0 Go content and language intelligence framework shipped as independent modules (the framework, the cobra-free host runtime, the Cobra shell, the kapi CLI, the desktop app, and the out-of-process plugins), with each module's dependency footprint declared in its own go.mod and enforced by GOWORK=off builds."
+keywords: [neokapi, architecture decision, Go modules, go.work, multi-module, module boundary, Apache-2.0]
+---
+
+import { PipelineDiagram } from "@neokapi/docs-shared";
+
+# The framework and its modules
+
+## Summary {#summary}
+
+neokapi is an open content engine and Go framework,
+distributed under Apache-2.0. It ships as independent Go modules: the framework
+itself, the cobra-free host runtime, the thin Cobra shell, the `kapi` binary, the
+desktop app, and one module per out-of-process plugin. The first five are
+coordinated by a `go.work` file, together with the build-support modules under
+`scripts/` and the separately-licensed modules that build on the framework; the
+plugin modules sit outside it. Every module declares its own dependency
+footprint, and a `GOWORK=off` build of each module proves the declaration is
+real.
+
+## Context {#context}
+
+One codebase has to serve several deployment targets: a standalone
+file-processing CLI for engineers, a visual desktop app for content and language
+specialists, and a library that larger systems embed. Each target has a different
+dependency profile (Wails for the desktop app, keychain access for credentials,
+SQLite for local stores, ONNX runtimes for ML plugins), and forcing every binary
+to link every dependency produces slow builds and bloated artifacts.
+
+The framework is also the Apache-2.0 base of a broader ecosystem.
+Separately-licensed layers built on top of it must consume framework interfaces
+without pushing their dependencies down into the framework. That boundary is
+enforced by the build rather than by convention.
+
+## Decision {#decision}
+
+### Identity {#identity}
+
+neokapi provides format-aware document parsing into one content model, a
+channel-based concurrent processing engine, faithful write-back, and composable
+tools that edit, check, and translate the content inside. Everything is a library
+and a toolkit: it runs no server and holds no accounts. The framework is the
+vehicle for open extension in format support, processing tools, and AI
+integration.
+
+The engine is the reusable processing layer. kapi is the project tool that binds
+existing files to applicable terms, writing guidance and configured checks.
+Context resolution supplies that guidance and its provenance; it is one part of
+the content workflow. A graph representation supports relationships and scoped
+retrieval without requiring consumers to adopt a graph database as their primary
+interface.
+
+Format fidelity is a property of a reader/writer and operation, not a universal
+claim about the engine. No-op byte preservation, preservation outside edited
+content and semantic round-trip equivalence have separate tests. Check results
+likewise distinguish completed analysis from unrequested or unsupported analysis.
+A successful configured gate is not a verdict on every property of a document.
+
+Five design principles shape the module layout:
+
+1. **Streaming concurrency.** Documents flow through a pipeline of channels; each
+   tool runs in its own goroutine. See
+   [the processing engine](../engine/processing-engine.md).
+2. **Content-addressable blocks.** Units are identified by hashes of their
+   normalized content and their context, enabling deduplication across sources
+   and incremental processing. See [the content model](content-model.md)
+   and [Identity](identity.md).
+3. **Progressive complexity.** A single command on day one, a YAML flow on day
+   two, an integrated project on day ten. The same content model and tool chain
+   work at every scale.
+4. **AI as ordinary pipeline tools.** Translation, verification, term extraction,
+   and review by model are tools that participate in the same flow execution
+   model as format-aware tools.
+5. **Single-binary distribution.** Go compiles to static binaries. The shared
+   codebase produces the `kapi` CLI and the desktop app with no JVM, no Node.js
+   runtime, and no container required for basic usage.
+
+### The modules {#the-modules}
+
+| Module | Import path | Directory | Role |
+| --- | --- | --- | --- |
+| Framework | `github.com/neokapi/neokapi` | `.` | Content model, formats, tools, flows, the plugin manifest and protocol, content memory, terms, model providers |
+| Host | `github.com/neokapi/neokapi/host` | `host/` | Cobra-free application runtime and services: app config, credentials, the plugin host (discovery, install, dispatch, daemon pool), flow / convergence / check services |
+| CLI | `github.com/neokapi/neokapi/cli` | `cli/` | Thin Cobra shell over host: command factories, flag registration, dispatch |
+| Kapi | `github.com/neokapi/neokapi/kapi` | `kapi/` | The `kapi` binary |
+| Kapi Desktop | `github.com/neokapi/neokapi/kapi-desktop` | `apps/kapi-desktop/` | Wails v3 desktop app |
+| Plugins | `github.com/neokapi/neokapi/plugins/<name>` | `plugins/<name>/` | One module per out-of-process plugin binary |
+
+The dependency graph is strictly hierarchical, and the desktop's position in it
+is the reason the runtime and the command shell are separate modules at all:
+
+<PipelineDiagram
+  channelLabel=""
+  caption="kapi builds on framework + host + cli; the desktop app builds on framework + host and links no Cobra. CI enforces both boundaries."
+  stages={[
+    { label: "framework", sub: "core/ · library only" },
+    { label: "host", sub: "runtime + services · no cobra" },
+    {
+      lanes: [
+        { label: "kapi", sub: "framework + host + cli" },
+        { label: "kapi-desktop", sub: "framework + host · no cli, no cobra" },
+      ],
+      parallelLabel: "build on framework + host",
+    },
+  ]}
+/>
+
+### Dependency rules {#dependency-rules}
+
+- **Framework** is library code: no UI toolkit, no HTTP server, no command
+  framework, no identity protocol. Nothing here imports Wails, an HTTP server
+  framework, Cobra, Viper, or OIDC. It *does* link SQLite and the OS keychain,
+  because the local stores and credential storage are framework concerns rather
+  than application ones.
+- **Host** depends only on the framework, and **must not import Cobra**. Command
+  threading is the `host.Command` interface (a context, a `*pflag.FlagSet`, and
+  the three IO streams), which `*cobra.Command` satisfies natively. Embedded runs
+  (the desktop, MCP tools, internal orchestrators) pass a `host.EnvCommand`
+  instead.
+- **CLI** depends on framework + host. Cobra is used here and nowhere below.
+- **Kapi** depends on framework + host + CLI.
+- **Kapi Desktop** depends on framework + host, and on neither the cli module
+  nor Cobra. Recipe vocabulary for an extension is passed to it through host: a
+  package there registers the extension's recipe keys with the framework's
+  project registry, which is how the desktop reads a recipe's declared run venue
+  without depending on the extension's implementation. The desktop is a separate
+  module so that Wails v3 stays out of the CLI build.
+- **Plugin modules** depend on the framework only. Each builds a standalone
+  binary that kapi discovers at runtime and dispatches as a subprocess, so no
+  plugin's dependencies (ONNX runtimes, cgo raster libraries, media codecs)
+  reach the portable `kapi` binary. See
+  [the plugin system](../engine/plugin-system.md).
+
+### How the rules are enforced {#how-the-rules-are-enforced}
+
+Each application module declares the dependencies it can build against on its
+own. `make audit-modules` builds its packages with `GOWORK=off` and checks
+whether `go mod tidy -diff` proposes changes to its manifest or checksums.
+
+`make check-module-boundaries` inspects the modules that supply each
+application's transitive package imports. The framework and host must stay
+independent of the command shell. The desktop can import host services and the
+framework. Its entry point and backend follow the same rules. An unresolved
+package or a forbidden dependency fails the check.
+
+The same target checks frontend imports against the nearest ancestor
+`LICENSE` and compares direct dependency versions between workspace and
+isolated builds. CI also runs `make ci-tidy` for application modules and the
+plugins under `plugins/`. To apply a reported diff, run `GOWORK=off go mod tidy`
+in the affected module.
+
+### License posture {#license-posture}
+
+The framework and every binary built from it (framework, host, cli, kapi,
+kapi-desktop, and the plugin modules under `plugins/`) are Apache-2.0 end to end
+and import no code licensed otherwise.
+Separately-licensed layers attach through the extension mechanism and the plugin
+registries: they consume framework interfaces (content model, tools, flows,
+formats) and are discovered at runtime as subprocesses, never linked in. The
+gradient is one-directional, and because it is expressed as import topology, an
+accidental upward edge is a build failure rather than a review finding.
+
+A source file carries no license header: its license is a function of the
+nearest `LICENSE` file above it in the tree, and of nothing else. Two things
+follow. Moving a file between subtrees *is* relicensing it, with no metadata to
+keep in step. No file states the license it is under, so the import
+assertions above are the only thing standing between that property and an
+accident.
+
+### Framework package layout {#framework-package-layout}
+
+Within the framework module, packages group by responsibility: `core/` holds
+the content model, the format and tool interfaces and their built-in
+implementations, flows, the registries, the plugin manifest and protocol, the
+canonical protobuf schemas, and the project, check and convergence models;
+`memory/`, `terms/` and `kpz/` hold the content memory, the terms store and the
+`.kpz` package; `providers/` holds the model and translation providers.
+[The package layout](../../implementation/foundations/module-layout.md#the-package-layout) lists the primary groups; the
+source tree is the authoritative set.
+
+### Workspace and versioning {#workspace-and-versioning}
+
+The root `go.work` file coordinates local development across the framework, host,
+cli, kapi, and desktop modules, plus build-support modules under `scripts/`. With
+the workspace active, a change to framework code is visible to its consumers
+without publishing. `go mod tidy` does not respect `go.work`, so each child
+module's `go.mod` carries a `replace` directive pointing at the parent modules it
+depends on.
+
+The framework module is tagged with flat semver tags (`vX.Y.Z`). Host, cli,
+kapi and the desktop are never tagged separately: the workspace relies on
+`go.work` plus `replace` directives rather than published per-module versions.
+Each plugin module releases on its own prefixed tag (`<plugin>-vX.Y.Z`), which
+drives that plugin's release workflow ([the plugin system](../engine/plugin-system.md)).
+All modules target Go 1.27 or later.
+
+`make help` is the authoritative catalog of build, test, vet, and lint targets;
+it is self-documenting and current.
+
+### Configuration {#configuration}
+
+Layered application configuration is in `host/config`, built on
+[Viper](https://github.com/spf13/viper). Precedence, highest first:
+
+1. **Command flags**: one-off overrides.
+2. **Environment variables** (`KAPI_` prefix, dots replaced by underscores, so
+   `plugins.directory` reads from `KAPI_PLUGINS_DIRECTORY`).
+3. **The global config file**, pinned to one path rather than resolved through a
+   search path. `kapi config path` prints the resolved location.
+4. **Legacy config locations** (`$HOME/.config/kapi/kapi.yaml`,
+   `/etc/kapi/kapi.yaml`), merged underneath so an existing installation keeps
+   working. Precedence between these layers is per top-level block, not per leaf.
+5. **Code defaults**: zero-config behavior.
+
+A project recipe is **not** an application-config layer. `kapi.yaml` in a working
+directory is a recipe describing what to converge, resolved by an upward walk
+from the current directory, and it is absent from the config search
+path: the two share a filename and nothing else. See
+[the project model](../context/project-model.md).
+
+### Locale handling {#locale-handling}
+
+`model.LocaleID` is a `string` typedef holding BCP-47 tags in canonical form
+(`en`, `fr`, `pt-BR`). `core/locale` provides validation, normalization, and
+display-name resolution ([its functions](../../implementation/foundations/module-layout.md#locale-functions)).
+
+`Canonical` is the one normalization every locale crosses on its way in. It
+accepts what people and file formats write (POSIX separators such as `nb_NO`, a
+codeset or modifier suffix such as `en_US.UTF-8`, any case) and returns the
+canonical BCP-47 form; it rejects a tag whose primary subtag names no language,
+and keeps a well-formed tag whose other subtags CLDR does not know (`qps-Ploc`)
+whole rather than truncating it. `Parse` is stricter about CLDR membership and
+serves code that already holds a canonical tag. Both delegate to
+`golang.org/x/text/language` for subtag parsing, script inference, and
+canonicalization. Format readers, content-memory entries, terms, recipe fields
+and command flags all call `Canonical` at their boundaries, so an invalid code
+never propagates silently and the rest of the system compares locales as plain
+strings.
+
+## Consequences {#consequences}
+
+- The `kapi` binary links no UI toolkit, no HTTP server, and no ML runtime; it
+  stays small and fast to build, and the heavy dependencies are in plugin
+  binaries that are only spawned when used.
+- The CLI module evolves independently of its consumers: a command-shell change
+  does not force unrelated rebuilds in kapi or the desktop app.
+- A `go.mod` per module is more bookkeeping than one would be, but `go.work`
+  resolves cross-module imports during daily development and the release workflow
+  handles multi-module builds.
+- The license gradient is enforced by import topology rather than by convention,
+  so a violation is a build failure.
+- The shared host runtime lets the CLI and the desktop expose the same
+  operations without duplicating command logic.
+- The same content model and tool chain serve a solo developer running one
+  command on local files and a team driving a full project through the desktop
+  app.
+
+## See also {#see-also}
+
+- [The content model](content-model.md): the Part/Block/Run types every module shares
+- [Identity](identity.md): hashes, reconciliation, and the store key
+- [The content-model wire schema](wire-schema.md): the one canonical serialization
+- [The processing engine](../engine/processing-engine.md): the streaming pipeline
+- [The format system](../engine/format-system.md): readers, writers, and detection
+- [The tool system](../engine/tool-system.md): the tool interface and IO contracts
+- [The plugin system](../engine/plugin-system.md): how out-of-process modules attach
+- [The kapi CLI](../surfaces/kapi-cli.md): the command surface over host
+- [Kapi Desktop](../surfaces/kapi-desktop.md): the Wails app over host
+
+## Implementation notes {#implementation-notes}
+
+- [The framework package layout and locale functions](../../implementation/foundations/module-layout.md): the package layout and the locale functions

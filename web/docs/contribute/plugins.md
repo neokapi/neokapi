@@ -14,7 +14,7 @@ dependencies and its licence stay in its own binary. Everything beyond the
 core (cloud sync, the Okapi filter bridge, third-party formats) ships that
 way.
 
-[E-05: Plugin System](/contribute/architecture/engine/e-05-plugin-system)
+[Plugin System](/contribute/architecture/engine/plugin-system)
 contains the design rationale; the [Plugin model note](/contribute/implementation/engine/plugin-model)
 covers the in-process side: how the Go code _inside_ a plugin
 binary wires its features into the shared `cli.App`.
@@ -179,13 +179,13 @@ the declaration. Typing one of that plugin's verbs without it installed gets the
 same offer rather than an unknown-command error: a prompt on a terminal, an
 install under `--yes`, then the verb runs; in CI or under `--quiet` it exits
 with code 2. A mistyped verb is left alone, keeping cobra's suggestions. See
-[E-05](/contribute/architecture/engine/e-05-plugin-system#missing-plugin-verbs).
+[The plugin system](/contribute/architecture/engine/plugin-system#missing-plugin-verbs).
 
 A `schema_extensions` entry may also set `"venue": true`, marking its key as the
 recipe's binding to a remote convergence venue. kapi reads `url:` and
 `converge:` out of that block to determine where `kapi up` runs, and finds the
 block by the flag rather than by the key's name. See
-[E-05](/contribute/architecture/engine/e-05-plugin-system#the-venue-extension).
+[The plugin system](/contribute/architecture/engine/plugin-system#the-venue-extension).
 
 ## Lifecycle commands {#lifecycle-commands}
 
@@ -269,6 +269,6 @@ downloaded model caches and configuration alone.
 
 ## Related {#related}
 
-- [E-05: Plugin System](/contribute/architecture/engine/e-05-plugin-system): full design rationale and the registry/signing model
+- [Plugin System](/contribute/architecture/engine/plugin-system): full design rationale and the registry/signing model
 - [Plugin model note](/contribute/implementation/engine/plugin-model): the in-process registry contract a plugin binary uses to wire features into `cli.App`
 - [Plugin protocol v1](/contribute/implementation/engine/plugin-protocol-v1): the language-neutral specification an out-of-tree plugin repository builds and verifies against

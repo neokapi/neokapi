@@ -1,11 +1,14 @@
 ---
 sidebar_position: 6
 title: SessionTool Authoring Guide
-description: "Implementation note: how to implement a SessionTool that needs random access to the project's block state (lookups by hash, overlay reads and writes) on top of the standard streaming Tool contract."
+description: "How to implement a SessionTool that needs random access to the project's block state (lookups by hash, overlay reads and writes) on top of the standard streaming Tool contract."
 keywords: [SessionTool, block state, overlay, hash lookup, authoring, implementation note, neokapi]
+architecture: ../../architecture/engine/tool-system.md
 ---
 
 # SessionTool authoring guide
+
+Implements [the tool system](../../architecture/engine/tool-system.md).
 
 A `tool.SessionTool` is any tool that needs random access to the
 project's block state: block lookups by hash, overlay reads for
@@ -14,7 +17,7 @@ project's block state: block lookups by hash, overlay reads for
 as it is.
 
 This note walks through when to implement it and what the wire
-conventions are. See [C-01](/contribute/architecture/context/c-01-project-model) for
+conventions are. See [the project model](/contribute/architecture/context/project-model) for
 the design rationale.
 
 ## When to implement {#when-to-implement}
@@ -85,7 +88,7 @@ The per-block helper checks capabilities, consults the overlay,
 runs the core work, writes the overlay back. A stored target goes back on the
 block through `tool.WriteAs`, so it is an operation `change.ApplyBlock` applies
 as the tool, like any other write
-([E-03](/contribute/architecture/engine/e-03-tool-system)); a model setter
+([the tool system](/contribute/architecture/engine/tool-system)); a model setter
 called on the block directly would bypass that:
 
 ```go

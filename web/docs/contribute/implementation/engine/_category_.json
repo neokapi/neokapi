@@ -1,6 +1,12 @@
 {
+  "key": "implementation-engine",
   "label": "Engine",
   "position": 2,
   "collapsible": true,
-  "collapsed": true
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/contribute/implementation/engine",
+    "description": "How documents are read, processed by tools and flows, and written back."
+  }
 }

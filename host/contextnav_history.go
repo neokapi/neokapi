@@ -20,7 +20,7 @@ import (
 )
 
 // navHistory reconstructs the local project's governing context at an
-// instant, for the decision context (C-04). It reproduces the inputs a decision
+// instant, for the decision context (the block state and the decision record AD). It reproduces the inputs a decision
 // records its fingerprint from (governingFingerprintFor): the point the file
 // resolves to, the voice profile bound there and the term rules in force for
 // the locale. For the past, each input is read as the log left it at the

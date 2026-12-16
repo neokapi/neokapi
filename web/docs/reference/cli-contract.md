@@ -17,7 +17,7 @@ Three exceptions have been made. In 1.3 the content-memory counts in the `kapi m
 
 Every machine-readable document kapi writes uses snake_case field names: `--json` results, NDJSON event streams, the result of every MCP tool, and the inputs those tools take. The recipe uses snake_case keys too, the tool and format config keys under `config:` included ([Tool registration invariants](#tool-registration-invariants)). A word that is two words in English is two words in the key: `failing_checks`, `pending_push`, `via_ai`.
 
-One family is exempt. The content model on the wire (the blocks, runs and properties inside a `.kbf` bundle) follows the canonical protobuf JSON mapping, which writes lowerCamelCase (`sourceLocale`, `pcOpen`). [F-04](../contribute/architecture/foundations/f-04-wire-schema.md) fixes those names. A document from an external standard keeps that standard's names.
+One family is exempt. The content model on the wire (the blocks, runs and properties inside a `.kbf` bundle) follows the canonical protobuf JSON mapping, which writes lowerCamelCase (`sourceLocale`, `pcOpen`). [The content-model wire schema](../contribute/architecture/foundations/wire-schema.md) fixes those names. A document from an external standard keeps that standard's names.
 
 `scripts/check-json-tags.sh` enforces the rule over the Go types behind these documents and over the tool and format config keys, in `make lint`, `make pre-push` and the *Repo guards* CI job.
 
@@ -267,7 +267,7 @@ Every flow command writes a file only while its content is unchanged since the r
 
 ## Driving kapi from an application {#driving-kapi-from-an-application}
 
-An application reads and changes content through one of four channels. Each implements the change contract ([E-09](/contribute/architecture/engine/e-09-the-change-contract)): a read gives every block its `ref` and `rev`, and a write is a `kapi.change/v1` change set, checked against the same rules whichever channel sends it.
+An application reads and changes content through one of four channels. Each implements the change contract ([the change contract](/contribute/architecture/engine/the-change-contract)): a read gives every block its `ref` and `rev`, and a write is a `kapi.change/v1` change set, checked against the same rules whichever channel sends it.
 
 | Channel | For | How |
 | --- | --- | --- |
@@ -345,7 +345,7 @@ return them in the same report, and the `check_report_warnings` golden in
 for the codes.
 
 The edit tools carry the change contract
-([E-09](/contribute/architecture/engine/e-09-the-change-contract)). `read_blocks` reads
+([the change contract](/contribute/architecture/engine/the-change-contract)). `read_blocks` reads
 a document's blocks with the `ref` and `rev` each operation names, and
 `review_block` reads one block's review picture with the `ref` and `rev` of the
 edition under review, and the block itself under `block`. `apply_edits` takes a `kapi.change/v1` change set: its input
@@ -478,7 +478,7 @@ code 1 (`error`) and assumes no consent;
 `KAPI_TRUST_EXEC=1` is the opt-in for automation, and the general `--yes` flag
 does not grant it. The MCP tool surface rejects
 these tools outright. See
-[E-06](/contribute/architecture/engine/e-06-execution-trust).
+[Execution trust](/contribute/architecture/engine/execution-trust).
 
 `kapi formats explain --json <file>...` returns `{files[]}`, one entry per
 path: `{path, format?, engine?, rule?, content?, order?[], candidates?[],

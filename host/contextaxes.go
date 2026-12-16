@@ -12,7 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// The fold of the context log compares the points two rules hold at (C-11):
+// The fold of the context log compares the points two rules hold at (the context operations AD):
 // whether they can disagree, and whether a correction backs a suggestion. A
 // project's recipe types its axes, so the fold reads a rule for the Nordics and
 // a rule for Norway as meeting only when it knows the recipe. Every reader of a

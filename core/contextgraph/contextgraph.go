@@ -7,7 +7,7 @@
 // checkout's state directory and on the server into Postgres. Locally the
 // dimensions are pinned to the one project; the server carries real
 // workspace, project and stream identities. One query runs against both
-// ([C-03]).
+// ([the context store and graph AD]).
 //
 // # Two kinds of node
 //
@@ -34,12 +34,12 @@
 // every pass anyway. On the server it is the workspace-issued project id, and
 // the display name rides as a node property.
 //
-// Within a scope a block is its content key ([F-03]), not a reader's
+// Within a scope a block is its content key ([the identity AD]), not a reader's
 // positional id, so a re-parse that renumbers a document rewrites the same
 // rows.
 //
-// [F-03]: https://neokapi.org/docs/contribute/architecture/foundations/f-03-identity
-// [C-03]: https://neokapi.org/docs/contribute/architecture/context/c-03-context-store-and-graph
+// [the identity AD]: https://neokapi.org/docs/contribute/architecture/foundations/identity
+// [the context store and graph AD]: https://neokapi.org/docs/contribute/architecture/context/context-store-and-graph
 package contextgraph
 
 import "strings"

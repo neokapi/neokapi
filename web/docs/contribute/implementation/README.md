@@ -2,79 +2,124 @@
 sidebar_position: 0
 title: Implementation Notes Overview
 slug: index
-description: Index of Implementation Notes for the neokapi framework, covering SQL schemas, wire protocols, algorithm pseudocode, Go interface signatures, and other tactical reference material, grouped by the architecture series each note details.
+description: Index of Implementation Notes for the neokapi framework, grouped by area, each naming the architecture decision it implements.
 keywords: [implementation notes, neokapi, reference, SQL schema, wire protocol, algorithms, Go interfaces]
 ---
 
 # Implementation Notes: neokapi Framework
 
-Implementation notes contain tactical details for the neokapi framework
-(Apache-2.0): SQL schemas, wire protocols, algorithm pseudocode, Go interface
-signatures, and other reference material. They exist alongside the
-[Architecture Decisions](/contribute/architecture/index), which describe the
-design choices; notes describe the implementation.
+An implementation note says how one implementation meets a contract: schemas,
+routes and payloads, file layouts, algorithms, limits and tuning, and the
+trade-offs made in code. It changes with the code.
 
-The notes are grouped into the same series as the decisions (**F** foundations,
-**E** engine, **C** context, **S** surfaces, **M** multilingual), so a note sits
-under the heading of the AD it details. A final group holds the
-notes on this repository's own infrastructure.
+An [architecture decision](/contribute/architecture/index) says what a part is
+for, its boundaries, the contracts between parts and why. It stays true across a
+rewrite. If a second implementation could do something differently and still be
+correct, it belongs in a note.
 
-## F: Foundations {#f-foundations}
+Every note names the decision it implements, in front matter
+(`architecture:`) and in its first line, and every decision lists its notes in
+a closing **Implementation notes** section.
 
-| Note                                                                        | Parent AD                                                                                                                                 | Content                                                                                                                                        |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Content-Model Parity Across Wire Projections](foundations/content-parity.md) | [F-04](/contribute/architecture/foundations/f-04-wire-schema) · [F-02](/contribute/architecture/foundations/f-02-content-model)              | The lossless model↔proto↔store round-trip invariant, what must round-trip, and the extend-without-breaking checklist gated by a conformance test |
+The notes are grouped by the same areas as the decisions, one directory each.
 
-## E: Engine {#e-engine}
+## Foundations {#foundations}
 
-| Note                                                              | Parent AD                                                                                                                  | Content                                                                                                                                          |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Implementing Formats](engine/implementing-formats.md)             | [E-02](/contribute/architecture/engine/e-02-format-system)                                                                    | Step-by-step guide for new format readers and writers                                                                                              |
-| [Skeleton store and streaming](engine/skeleton-store.md) | [E-02](/contribute/architecture/engine/e-02-format-system)                                                                    | The skeleton store, its backings and writer fallbacks, and how the whole-document readers stream through it |
-| [Docx paragraph replay](engine/docx-paragraph-replay.md) | [E-02](/contribute/architecture/engine/e-02-format-system) | How a WordprocessingML round trip puts an unchanged paragraph back as its original bytes, and what the corpus and the parity slice measure |
-| [Content-Fidelity Surfacing](engine/content-fidelity.md)           | [E-02](/contribute/architecture/engine/e-02-format-system)                                                                    | Surfacing non-translatable context: the inverted toggle, channels, parity force-off                                                                |
-| [Scaling the processing primitive](engine/scaling-processing.md) | [E-01](/contribute/architecture/engine/e-01-processing-engine) | The same processing primitive in-process, as a queue-backed worker and as a gRPC daemon, and the seams that let it scale as a service |
-| [Flow Steps Format](engine/flow-steps-format.md)                   | [E-04](/contribute/architecture/engine/e-04-flows-and-io-binding) · [E-03](/contribute/architecture/engine/e-03-tool-system)  | YAML step list, compilation to the graph, script steps                                                                                             |
-| [Session-Scoped Tool Authoring](engine/session-tool-authoring.md)  | [E-03](/contribute/architecture/engine/e-03-tool-system)                                                                      | Guide for writing tools against BlockStore                                                                                                         |
-| [The change applier](engine/change-applier.md) | [E-09](/contribute/architecture/engine/e-09-the-change-contract) · [E-03](/contribute/architecture/engine/e-03-tool-system) | The change-set types, strict decoding and schema, ApplyBlock and its rules, status consequences, Diff, and how tools write through it |
-| [The file home](engine/file-home.md) | [E-09](/contribute/architecture/engine/e-09-the-change-contract) | How the change service's file home stages an edit, commits under an advisory lock, applies it again when the file moved, and writes editions kept in files of their own |
-| [Plugin Model](engine/plugin-model.md)                             | [E-05](/contribute/architecture/engine/e-05-plugin-system)                                                                    | In-process registry contract for plugin binaries                                                                                                   |
-| [Plugin protocol v1](engine/plugin-protocol-v1.md)                 | [E-05](/contribute/architecture/engine/e-05-plugin-system)                                                                    | The versioned plugin contract: manifest rules, the three transports, the Mode-C gRPC surface and wire format, and the conformance suite             |
+| Note | Implements |
+| --- | --- |
+| [Content-Model Parity Across Wire Projections](foundations/content-parity.md) | [The content-model wire schema](../architecture/foundations/wire-schema.md), [The content model](../architecture/foundations/content-model.md) |
+| [Note: The content model in core/model](foundations/content-model-in-go.md) | [The content model](../architecture/foundations/content-model.md) |
+| [Note: The framework package layout and locale functions](foundations/module-layout.md) | [The framework and its modules](../architecture/foundations/framework-and-modules.md) |
+| [Note: Identity in code (core/id, core/reconcile, core/blockstore)](foundations/identity-in-code.md) | [Identity](../architecture/foundations/identity.md) |
 
-## C: Context {#c-context}
+## Engine {#engine}
 
-| Note                                                                     | Parent AD                                                        | Content                                                                                        |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| [kapi.yaml Project File](context/kapi-project-file.md)                    | [C-01](/contribute/architecture/context/c-01-project-model)        | `kapi.yaml` recipe schema and examples                                                           |
-| [Workspace storage](context/workspace-storage.md) | [C-03](/contribute/architecture/context/c-03-context-store-and-graph) | The files a workspace keeps, the tables in each pool, cross-file queries, pool settings and read-only opening |
-| [Context atlas](context/context-atlas.md) | [C-11](/contribute/architecture/context/c-11-context-operations) · [C-12](/contribute/architecture/context/c-12-places) | The `kapi context atlas --json` document the desktop's Explore view draws, field by field |
-| [Terminology Data Model](context/terminology-data-model.md)               | [C-08](/contribute/architecture/context/c-08-terms)                | Go structs, Terminology interface                                                                |
-| [Content Memory Matching Algorithm](context/memory-matching-algorithm.md) | [C-09](/contribute/architecture/context/c-09-content-memory)       | Tiered matching, version chains, TMX mapping                                                     |
+| Note | Implements |
+| --- | --- |
+| [Implementing Formats](engine/implementing-formats.md) | [The format system](../architecture/engine/format-system.md) |
+| [Skeleton store and streaming](engine/skeleton-store.md) | [The format system](../architecture/engine/format-system.md) |
+| [Docx paragraph replay](engine/docx-paragraph-replay.md) | [The format system](../architecture/engine/format-system.md) |
+| [Content-Fidelity Surfacing](engine/content-fidelity.md) | [The format system](../architecture/engine/format-system.md) |
+| [Flow Steps Format](engine/flow-steps-format.md) | [The processing engine](../architecture/engine/processing-engine.md), [The tool system](../architecture/engine/tool-system.md) |
+| [SessionTool Authoring Guide](engine/session-tool-authoring.md) | [The tool system](../architecture/engine/tool-system.md) |
+| [Note: The change applier (core/change)](engine/change-applier.md) | [The change contract](../architecture/engine/the-change-contract.md), [The tool system](../architecture/engine/tool-system.md) |
+| [Note: Plugin model (the in-process registry contract)](engine/plugin-model.md) | [The plugin system](../architecture/engine/plugin-system.md) |
+| [Plugin protocol v1](engine/plugin-protocol-v1.md) | [The plugin system](../architecture/engine/plugin-system.md) |
+| [Note: Scaling the processing primitive](engine/scaling-processing.md) | [The processing engine](../architecture/engine/processing-engine.md), [The tool system](../architecture/engine/tool-system.md) |
+| [Note: The file home (core/change/filehome)](engine/file-home.md) | [The change contract](../architecture/engine/the-change-contract.md), [The processing engine](../architecture/engine/processing-engine.md) |
+| [Note: The executor and its parallel stages (core/flow, core/tool)](engine/executor.md) | [The processing engine](../architecture/engine/processing-engine.md) |
+| [Note: Tool metadata, schemas and registration (core/schema, core/registry)](engine/tool-registration.md) | [The tool system](../architecture/engine/tool-system.md) |
+| [Note: Archive fan-out and repack (core/container)](engine/archive-bindings.md) | [Flows and I/O binding](../architecture/engine/flows-and-io-binding.md) |
+| [Note: The format registry, output chain and KBF editions](engine/format-registry.md) | [The format system](../architecture/engine/format-system.md) |
+| [Note: Edit capabilities of the built-in writers](engine/writer-edit-capabilities.md) | [The format system](../architecture/engine/format-system.md), [The change contract](../architecture/engine/the-change-contract.md) |
+| [Note: The comment layer (core/comment)](engine/comment-layer.md) | [The format system](../architecture/engine/format-system.md), [Execution trust](../architecture/engine/execution-trust.md) |
+| [Note: Model provider internals (providers/ai, providers/mt)](engine/model-provider-internals.md) | [Model and translation providers](../architecture/engine/model-providers.md) |
+| [Note: The plugin host and plugin distribution (host/pluginhost)](engine/plugin-host.md) | [The plugin system](../architecture/engine/plugin-system.md) |
+| [Note: How the execution-trust digest finds and hashes files](engine/exec-trust-record.md) | [Execution trust](../architecture/engine/execution-trust.md) |
+| [Note: The PDF reader (kapi-pdfium and the browser bridge)](engine/pdf-reader.md) | [Document structure tiers](../architecture/engine/document-structure-tiers.md) |
 
-## S: Surfaces {#s-surfaces}
+## Context {#context}
 
-| Note                                                    | Parent AD                                                            | Content                                                                                            |
-| --------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| [CLI Conventions](surfaces/cli-conventions.md)           | [S-01](/contribute/architecture/surfaces/s-01-kapi-cli)                | Input/output/exit-code/project contracts, per-command surface table                                  |
-| [MCP Tools Reference](surfaces/mcp-tools-reference.md)   | [S-03](/contribute/architecture/surfaces/s-03-agent-surfaces)          | Where the MCP tool handlers are, how a tool is registered with the server, and what shape its result takes     |
-| [WASM Engine ABI](surfaces/wasm-engine-abi.md)           | [S-01](/contribute/architecture/surfaces/s-01-kapi-cli)                | The JS contract the browser build of the CLI exposes to `@neokapi/engine`, the change contract's entry points, and its reverse bridges   |
+| Note | Implements |
+| --- | --- |
+| [kapi.yaml Project File Format](context/kapi-project-file.md) | [The project model](../architecture/context/project-model.md), [Coordinates and governance](../architecture/context/coordinates-and-governance.md) |
+| [Terminology Data Model](context/terminology-data-model.md) | [Terms](../architecture/context/terms.md) |
+| [Content Memory Matching Algorithm](context/memory-matching-algorithm.md) | [Content memory](../architecture/context/content-memory.md) |
+| [Workspace storage](context/workspace-storage.md) | [The context store and graph](../architecture/context/context-store-and-graph.md) |
+| [Context atlas](context/context-atlas.md) | [Context retrieval](../architecture/context/retrieval.md), [Context operations](../architecture/context/context-operations.md), [Places](../architecture/context/places.md) |
+| [Checkout state](context/checkout-state.md) | [The project model](../architecture/context/project-model.md), [Freshness and the composite ref](../architecture/context/freshness.md) |
+| [Context graph](context/context-graph.md) | [The context store and graph](../architecture/context/context-store-and-graph.md), [Context retrieval](../architecture/context/retrieval.md) |
+| [Decision ledger](context/decision-ledger.md) | [Block state and the decision record](../architecture/context/block-state-and-decisions.md) |
+| [Places and the gazetteer](context/places-gazetteer.md) | [Places](../architecture/context/places.md) |
+| [Context retrieval](context/context-retrieval.md) | [Context retrieval](../architecture/context/retrieval.md) |
+| [Voice profiles](context/voice-profiles.md) | [Voice profiles](../architecture/context/voice-profiles.md) |
+| [Redaction](context/redaction.md) | [Redaction and clearance](../architecture/context/redaction.md) |
+| [Context operations](context/context-operations.md) | [Context operations](../architecture/context/context-operations.md) |
+| [Surface profiles](context/surface-profiles.md) | [Surface profiles](../architecture/context/surface-profiles.md) |
 
-## M: Multilingual {#m-multilingual}
+## Surfaces {#surfaces}
 
-| Note                                                        | Parent AD                                                                     | Content                                                                                    |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [Multimodal Content](multilingual/multimodal-content.md)     | [M-03](/contribute/architecture/multilingual/m-03-multimodal-content)           | The two axes of adaptation, and the timing/geometry/recognition annotations that record them  |
-| [OMML Math Conversion](multilingual/omml-math.md)            | [M-04](/contribute/architecture/multilingual/m-04-math-and-equations)           | core/math Exp AST, OMML reader, nor-splice algorithm, coverage ledger                        |
+| Note | Implements |
+| --- | --- |
+| ['Note: CLI conventions'](surfaces/cli-conventions.md) | [The kapi CLI](../architecture/surfaces/kapi-cli.md) |
+| [MCP Tools Reference](surfaces/mcp-tools-reference.md) | [Agent surfaces: MCP and skills](../architecture/surfaces/agent-surfaces.md) |
+| [WASM Engine ABI](surfaces/wasm-engine-abi.md) | [The kapi CLI](../architecture/surfaces/kapi-cli.md), [The change contract](../architecture/engine/the-change-contract.md) |
+| [Agent skill: layout and distribution](surfaces/agent-skill.md) | [Agent surfaces: MCP and skills](../architecture/surfaces/agent-surfaces.md) |
+| [Review model: shared rendering](surfaces/review-model.md) | [The review model](../architecture/surfaces/context-centric-review.md) |
+| [i18n runtime: review middleware](surfaces/i18n-runtime.md) | [The i18n runtime for React](../architecture/surfaces/i18n-runtime.md) |
+| [In-app help: topics and guards](surfaces/in-app-help.md) | [In-app help](../architecture/surfaces/in-app-help.md) |
+| [Kapi Desktop: implementation](surfaces/kapi-desktop.md) | [Kapi Desktop](../architecture/surfaces/kapi-desktop.md) |
+| [Toolbox utilities: dispatch and batch output](surfaces/toolbox.md) | [Toolbox utilities](../architecture/surfaces/toolbox.md) |
+| [Visual editor: render path and overlay marks](surfaces/visual-editor.md) | [The visual editor data model](../architecture/surfaces/visual-editor.md) |
 
-## Repo infrastructure {#repo-infrastructure}
+## Multilingual {#multilingual}
 
-These notes describe how this repository is built, measured and presented.
-No architecture decision covers them.
+| Note | Implements |
+| --- | --- |
+| [Multimodal content: implementation map](multilingual/multimodal-content.md) | [Multimodal content](../architecture/multilingual/multimodal-content.md) |
+| [OMML Math Conversion](multilingual/omml-math.md) | [Math and equations](../architecture/multilingual/math-and-equations.md) |
+| [Bilingual interop: the extraction manifest](multilingual/bilingual-interop.md) | [Bilingual format interop](../architecture/multilingual/bilingual-interop.md) |
+| [Metadata catalogs: compiler and scope](multilingual/metadata-catalogs.md) | [Metadata in other languages](../architecture/multilingual/metadata-i18n.md) |
+| [Prompts and batching: checks, feedback and the eval record](multilingual/prompts-and-batching.md) | [Prompts and batching](../architecture/multilingual/prompts-and-batching.md) |
+| [Segmentation: registry and the SaT plugin](multilingual/segmentation.md) | [Segmentation](../architecture/multilingual/segmentation.md) |
 
-| Note                                        | Content                                                                                        |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| [CDN asset offloading](repo/cdn-assets.md)   | Why the large immutable docs assets are served from S3 + CloudFront, and how they are published  |
-| [Brand tokens and the documentation palette](repo/docs-palette.md) | Where the brand colours are defined, how the docs sites and the diagram kit are painted from them, and what the drift gate asserts |
-| [Agent evaluation](repo/agent-evaluation.md) | Whether coding agents apply a project's rules, measured on a generated repository against an answer key |
-| [Paired agent evaluation](repo/paired-agent-evaluation.md) | The same content tasks through file tools, the kapi CLI skill, MCP and the edit commands, compared |
-| [Markdown in the UI](repo/markdown-in-ui.md) | Which metadata fields carry markdown, and the shared `Markdown` typeset primitive that renders them |
+## Assurance {#assurance}
+
+| Note | Implements |
+| --- | --- |
+| [Parity suite: hygiene, report rows and new cases](assurance/parity-suite.md) | [Parity with the Okapi Framework](../architecture/assurance/parity.md) |
+| [Testing and documentation: suites, evals and the docs pipeline](assurance/testing-and-docs-pipeline.md) | [Testing and documentation](../architecture/assurance/testing-and-documentation.md) |
+| [Paired agent evaluation](assurance/paired-agent-evaluation.md) | [Testing and documentation](../architecture/assurance/testing-and-documentation.md), [Agent surfaces: MCP and skills](../architecture/surfaces/agent-surfaces.md) |
+| [Agent evaluation](assurance/agent-evaluation.md) | [Testing and documentation](../architecture/assurance/testing-and-documentation.md) |
+
+## Repository infrastructure {#repo}
+
+These notes describe how this repository is built and presented. Each names
+the decision it serves; they sit apart because they describe this repository
+rather than the framework.
+
+| Note | Implements |
+| --- | --- |
+| [CDN asset offloading (S3 + CloudFront)](repo/cdn-assets.md) | [Testing and documentation](../architecture/assurance/testing-and-documentation.md) |
+| [Markdown in the UI](repo/markdown-in-ui.md) | [Kapi Desktop](../architecture/surfaces/kapi-desktop.md) |
+| [Brand tokens and the documentation palette](repo/docs-palette.md) | [Kapi Desktop](../architecture/surfaces/kapi-desktop.md), [Testing and documentation](../architecture/assurance/testing-and-documentation.md) |

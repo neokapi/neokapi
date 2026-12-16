@@ -22,7 +22,7 @@
 //
 // The content memory is a separate store, keyed by content rather than by unit,
 // and the document cache is derived and rebuildable. See the architecture note
-// C-04 (web/docs/contribute/architecture/context).
+// The block state and the decision record AD (web/docs/contribute/architecture/context).
 package state
 
 import (

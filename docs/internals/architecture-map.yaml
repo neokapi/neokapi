@@ -32,15 +32,15 @@
 # fails the check until the map is updated.
 
 entries:
-  # ── F: Foundations ─────────────────────────────────────────────────────────
-  - ad: foundations/f-01-framework-and-modules.md
+  # ── Foundations ─────────────────────────────────────────────────────────
+  - ad: foundations/framework-and-modules.md
     paths:
       # the module set of the workspace
       - go.work
       # a LICENSE file draws the license boundary by containment
       - "**/LICENSE"
 
-  - ad: foundations/f-02-content-model.md
+  - ad: foundations/content-model.md
     paths:
       # Part, Block, Run, Layer and Overlay
       - core/model/part.go
@@ -49,7 +49,7 @@ entries:
       - core/model/layer.go
       - core/model/overlay.go
 
-  - ad: foundations/f-03-identity.md
+  - ad: foundations/identity.md
     paths:
       # short base62 ids
       - core/id/id.go
@@ -60,7 +60,7 @@ entries:
       # the block store key
       - core/blockstore/key.go
 
-  - ad: foundations/f-04-wire-schema.md
+  - ad: foundations/wire-schema.md
     paths:
       # the canonical content-model proto, its JSON schema and canonical JSON
       - core/proto/content/v1/content.proto
@@ -69,8 +69,8 @@ entries:
       # the sync envelope proto
       - core/proto/sync/v1/sync.proto
 
-  # ── E: Engine ──────────────────────────────────────────────────────────────
-  - ad: engine/e-01-processing-engine.md
+  # ── Engine ──────────────────────────────────────────────────────────────
+  - ad: engine/processing-engine.md
     paths:
       # the Executor interface and the Flow type
       - core/flow/executor.go
@@ -82,7 +82,7 @@ entries:
       # the observation seam
       - core/observe/observe.go
 
-  - ad: engine/e-02-format-system.md
+  - ad: engine/format-system.md
     paths:
       # DataFormatReader and DataFormatWriter
       - core/format/reader.go
@@ -94,7 +94,7 @@ entries:
       # the format registry
       - core/registry/format.go
 
-  - ad: engine/e-03-tool-system.md
+  - ad: engine/tool-system.md
     paths:
       # Tool, SessionTool and BlockView
       - core/tool/tool.go
@@ -105,7 +105,7 @@ entries:
       # the tool registry and tool groups
       - core/registry/tool.go
 
-  - ad: engine/e-04-flows-and-io-binding.md
+  - ad: engine/flows-and-io-binding.md
     paths:
       # the binding kinds
       - core/flow/binding.go
@@ -118,7 +118,7 @@ entries:
       # flow files under .kapi/flows/
       - core/project/flowsdir.go
 
-  - ad: engine/e-05-plugin-system.md
+  - ad: engine/plugin-system.md
     paths:
       # the plugin manifest type and its JSON schema
       - core/plugin/manifest/manifest.go
@@ -130,7 +130,7 @@ entries:
       # the protocol version
       - core/plugin/conformance/conformance.go
 
-  - ad: engine/e-06-execution-trust.md
+  - ad: engine/execution-trust.md
     paths:
       # the exec-class tool classification
       - core/project/execsurface.go
@@ -139,7 +139,7 @@ entries:
       - host/output/trust.go
       - cli/testdata/contract/trust_*.golden.json
 
-  - ad: engine/e-07-model-providers.md
+  - ad: engine/model-providers.md
     paths:
       # the LLM and machine-translation provider interfaces
       - providers/ai/provider.go
@@ -147,7 +147,7 @@ entries:
       # default provider resolution
       - host/config/aidefault.go
 
-  - ad: engine/e-08-document-structure-tiers.md
+  - ad: engine/document-structure-tiers.md
     paths:
       # structure and geometry annotations and the coordinate model
       - core/model/structure.go
@@ -156,7 +156,7 @@ entries:
       # the pdf configuration schema (geometry, glyphs, tier 3)
       - plugins/pdfium/formats/pdf/schema.json
 
-  - ad: engine/e-09-the-change-contract.md
+  - ad: engine/the-change-contract.md
     paths:
       # kapi.change/v1 sets and operations, kapi.change-result/v1
       - core/change/set.go
@@ -168,8 +168,8 @@ entries:
       # the frozen change JSON schemas
       - core/change/testdata/schema*.json
 
-  # ── C: Context ─────────────────────────────────────────────────────────────
-  - ad: context/c-01-project-model.md
+  # ── Context ─────────────────────────────────────────────────────────────
+  - ad: context/project-model.md
     paths:
       # the kapi.yaml recipe schema
       - core/project/project.go
@@ -182,7 +182,7 @@ entries:
       # the block store and session interface
       - core/blockstore/blockstore.go
 
-  - ad: context/c-02-coordinates-and-governance.md
+  - ad: context/coordinates-and-governance.md
     paths:
       # governance points and the resolver
       - core/project/profiles.go
@@ -194,7 +194,7 @@ entries:
       # point constraints
       - core/constraint/constraint.go
 
-  - ad: context/c-03-context-store-and-graph.md
+  - ad: context/context-store-and-graph.md
     paths:
       # the workspace backend and remote interfaces
       - core/workspace/backend.go
@@ -205,7 +205,7 @@ entries:
       # the backend conformance contract
       - core/workspace/workspacetest/conformance.go
 
-  - ad: context/c-04-block-state-and-decisions.md
+  - ad: context/block-state-and-decisions.md
     paths:
       # the decision ledger and block state shapes
       - core/state/ledger.go
@@ -215,28 +215,28 @@ entries:
       # the journal
       - core/state/journal.go
 
-  - ad: context/c-05-freshness.md
+  - ad: context/freshness.md
     paths:
       # the composite ref
       - core/ref/ref.go
       # the persisted refs cache
       - core/ref/refcache/refcache.go
 
-  - ad: context/c-06-retrieval.md
+  - ad: context/retrieval.md
     paths:
       # navigation answer shapes and sources
       - core/contextnav/nav.go
       # rules-file names and the import line
       - core/agentrules/block.go
 
-  - ad: context/c-07-voice-profiles.md
+  - ad: context/voice-profiles.md
     paths:
       # the voice profile model, its store and resolution
       - core/profile/profile.go
       - core/profile/store.go
       - core/profile/resolve.go
 
-  - ad: context/c-08-terms.md
+  - ad: context/terms.md
     paths:
       # the terms store and terminology interfaces
       - terms/store.go
@@ -246,7 +246,7 @@ entries:
       # the terms bundle format
       - terms/ktb/ktb.go
 
-  - ad: context/c-09-content-memory.md
+  - ad: context/content-memory.md
     paths:
       # the producer interface
       - core/memory/provider.go
@@ -258,7 +258,7 @@ entries:
       # the memory bundle format
       - memory/kmb/schema.go
 
-  - ad: context/c-10-redaction.md
+  - ad: context/redaction.md
     paths:
       # placeholders, detectors and the vault
       - core/redaction/redaction.go
@@ -268,7 +268,7 @@ entries:
       # per-file policy resolution
       - core/project/redaction.go
 
-  - ad: context/c-11-context-operations.md
+  - ad: context/context-operations.md
     paths:
       # the kind registry and the policy for who decides
       - core/contextop/registry.go
@@ -279,7 +279,7 @@ entries:
       # the operation id format
       - core/workspace/opid.go
 
-  - ad: context/c-12-places.md
+  - ad: context/places.md
     paths:
       # places, their types and declarations
       - core/place/place.go
@@ -288,7 +288,7 @@ entries:
       - core/place/testdata/containment.json
       - packages/context-atlas/src/model/places.ts
 
-  - ad: context/c-13-surface-profiles.md
+  - ad: context/surface-profiles.md
     paths:
       # surface profiles, slots and measurers
       - core/surface/surface.go
@@ -297,8 +297,8 @@ entries:
       # display hints that surfaces read
       - core/model/displayhint.go
 
-  # ── S: Surfaces ────────────────────────────────────────────────────────────
-  - ad: surfaces/s-01-kapi-cli.md
+  # ── Surfaces ────────────────────────────────────────────────────────────
+  - ad: surfaces/kapi-cli.md
     paths:
       # exit codes and the --json error envelope
       - host/exitcode.go
@@ -309,12 +309,12 @@ entries:
       - cli/kapicmds.go
       - cli/browsercmds.go
 
-  - ad: surfaces/s-02-kapi-desktop.md
+  - ad: surfaces/kapi-desktop.md
     paths:
       # the change-set bindings
       - apps/kapi-desktop/backend/changes.go
 
-  - ad: surfaces/s-03-agent-surfaces.md
+  - ad: surfaces/agent-surfaces.md
     paths:
       # the MCP tool sets and initialize instructions
       - host/mcp_sets.go
@@ -327,13 +327,13 @@ entries:
       - host/hook.go
       - packages/kapi-claude-plugin/plugins/kapi/hooks/hooks.json
 
-  - ad: surfaces/s-04-toolbox.md
+  - ad: surfaces/toolbox.md
     paths:
       # multi-call dispatch and the exit-code mapping
       - cli/toolbox.go
       - host/toolbox.go
 
-  - ad: surfaces/s-05-i18n-runtime.md
+  - ad: surfaces/i18n-runtime.md
     paths:
       # the exported types
       - packages/i18n-react/src/types.ts
@@ -341,7 +341,7 @@ entries:
       - packages/i18n-react/src/plugin/hash.ts
       - packages/i18n-react/src/runtime/hash.ts
 
-  - ad: surfaces/s-06-visual-editor.md
+  - ad: surfaces/visual-editor.md
     paths:
       # the content tree the engine hands the preview
       - core/editor/anatomy.go
@@ -353,7 +353,7 @@ entries:
       # the vocabulary packs
       - core/model/vocabularies/*.json
 
-  - ad: surfaces/s-07-context-centric-review.md
+  - ad: surfaces/context-centric-review.md
     paths:
       # the review model
       - core/review/review.go
@@ -361,15 +361,15 @@ entries:
       - core/model/codedisplay.go
       - packages/kapi-format/src/code-display.ts
 
-  - ad: surfaces/s-08-in-app-help.md
+  - ad: surfaces/in-app-help.md
     paths:
       # help topics and the docs-to-topic contract
       - packages/ui/src/components/guide/types.ts
       - packages/ui/src/components/guide/docs-topics.ts
       - packages/ui/src/components/guide/index.ts
 
-  # ── M: Multilingual ────────────────────────────────────────────────────────
-  - ad: multilingual/m-01-bilingual-interop.md
+  # ── Multilingual ────────────────────────────────────────────────────────
+  - ad: multilingual/bilingual-interop.md
     paths:
       # the extraction manifest
       - core/project/extraction.go
@@ -377,7 +377,7 @@ entries:
       - cli/extract.go
       - cli/merge.go
 
-  - ad: multilingual/m-02-segmentation.md
+  - ad: multilingual/segmentation.md
     paths:
       # engine descriptors, the registry and the base breaker
       - core/segment/segment.go
@@ -386,7 +386,7 @@ entries:
       - plugins/sat/satproto/satproto.go
       - plugins/sat/segment/sat/schema.json
 
-  - ad: multilingual/m-03-multimodal-content.md
+  - ad: multilingual/multimodal-content.md
     paths:
       # OCR, layout and transcription engine interfaces
       - core/vision/vision.go
@@ -396,12 +396,12 @@ entries:
       - plugins/vision/visionproto/visionproto.go
       - plugins/asr/asrproto/asrproto.go
 
-  - ad: multilingual/m-04-math-and-equations.md
+  - ad: multilingual/math-and-equations.md
     paths:
       # the expression model and its converters
       - core/math/math.go
 
-  - ad: multilingual/m-05-prompts-and-batching.md
+  - ad: multilingual/prompts-and-batching.md
     paths:
       # prompt sections and turns
       - core/ai/prompt/section.go
@@ -409,7 +409,7 @@ entries:
       # the frozen translate prompt contract
       - core/ai/prompt/testdata/translate_contract.golden
 
-  - ad: multilingual/m-06-content-packages.md
+  - ad: multilingual/content-packages.md
     paths:
       # the project parcel and the workspace transfer package
       - kpz/kpz.go
@@ -417,19 +417,19 @@ entries:
       # the block bundle schema
       - core/kbf/schema.go
 
-  - ad: multilingual/m-07-metadata-i18n.md
+  - ad: multilingual/metadata-i18n.md
     paths:
       # the catalog translator, scopes and locale resolution
       - core/i18n/catalog.go
       - core/i18n/resolve.go
       - host/i18n/resolve.go
 
-  # ── A: Assurance ───────────────────────────────────────────────────────────
-  - ad: assurance/a-02-parity.md
+  # ── Assurance ───────────────────────────────────────────────────────────
+  - ad: assurance/parity.md
     paths:
       # the format spec schema the parity suite reads
       - core/format/spec/spec.go
 
 unmapped:
-  - ad: assurance/a-01-testing-and-documentation.md
+  - ad: assurance/testing-and-documentation.md
     reason: describes how the framework is tested and documented, a process rather than a code contract

@@ -12,7 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 )
 
-// Reviewing a project's context (AD C-11): the decisions a person makes about
+// Reviewing a project's context (the context operations AD): the decisions a person makes about
 // what was suggested. `kapi context review` walks the digest and asks about
 // each item, or takes the decisions as flags; both end here, so a decision
 // made at a prompt and one made by a script record the same operations.

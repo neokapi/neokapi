@@ -1,15 +1,17 @@
 ---
 sidebar_position: 4
 title: "Workspace storage"
-description: Implementation note for C-03. The files a workspace keeps, the tables each pool holds, the backend, the projector and the operation format, the block history and the workspace home, sharing through a remote, the three settings every pool is opened with, what the contention harness measured, the browser build and where the workspace is stored.
+description: The files a workspace keeps, the tables each pool holds, the backend, the projector and the operation format, the block history and the workspace home, sharing through a remote, the three settings every pool is opened with, what the contention harness measured, the browser build and where the workspace is stored.
+architecture: ../../architecture/context/context-store-and-graph.md
 keywords: [workspace, context store, projection, SQLite, ATTACH, WAL, advisory lock, write gate, contention, read-only, implementation note, neokapi]
 ---
 
 # Workspace storage
 
+Implements [the context store and graph](../../architecture/context/context-store-and-graph.md).
+
 The files a workspace keeps, the tables in each pool, and how kapi opens and
-queries them. Parent AD:
-[C-03](/contribute/architecture/context/c-03-context-store-and-graph).
+queries them.
 
 ## The files {#the-files}
 
@@ -123,7 +125,7 @@ sit in the context store.
 `voice_profile_versions`, `unit_decision`, `document_adoption`,
 `block_history`, `block_history_op`, `edition_head`, `edition_subject_head`,
 `document_head` and `workspace_rules`
-([C-03](../../architecture/context/c-03-context-store-and-graph.md#the-stores-are-projections-of-the-log)).
+([the context store and graph](../../architecture/context/context-store-and-graph.md#the-stores-are-projections-of-the-log)).
 A write is two transactions under one in-process mutex per context store: the
 operation into `workspace_ops` (and its steps into `workspace_blobs` when they
 pass 32 KiB), then the store calls, then the cursor. The mutex is keyed by the
@@ -902,8 +904,8 @@ isolation contract.
 
 ## Related {#related}
 
-- [C-03: The context store and graph](/contribute/architecture/context/c-03-context-store-and-graph):
+- [The context store and graph](/contribute/architecture/context/context-store-and-graph):
   the decision this note implements.
-- [C-04: Block state and the decision record](/contribute/architecture/context/c-04-block-state-and-decisions):
+- [Block state and the decision record](/contribute/architecture/context/block-state-and-decisions):
   the ledger in the context pool.
 - [Note: Context graph](context-graph.md): the graph copy in `workspace.db`.

@@ -11,7 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/state"
 )
 
-// Impact over the local project (C-05, "Impact: freshness before a change").
+// Impact over the local project (the freshness and the composite ref AD, "Impact: freshness before a change").
 // The question is answered by core/contextnav.Impact; this file supplies its
 // two local sources: the governing context resolved before and after a
 // proposed change, through the resolution the staleness gate compares

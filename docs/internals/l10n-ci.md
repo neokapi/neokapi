@@ -48,7 +48,7 @@ The recipe declares each multilingual surface as a content collection with a
 the collapse guard (`l10n-collapse-check`) after them.
 
 Extraction and compilation run outside the recipe because
-[E-06](../../web/docs/contribute/architecture/engine/e-06-execution-trust.md)
+[Execution trust](../../web/docs/contribute/architecture/engine/execution-trust.md)
 requires explicit approval before a recipe can execute subprocesses. This
 build runs the React extractors and catalog compilers through Make.
 
@@ -481,7 +481,7 @@ reversibly.
 
 | Piece | One-line justification |
 | --- | --- |
-| `l10n-extract` (and the extractors under it) | E-06: a recipe may not name a subprocess |
+| `l10n-extract` (and the extractors under it) | The execution trust AD: a recipe may not name a subprocess |
 | `l10n-context-import` | the store answers every retrieval and every gate, and one command opens a checkout's `.kapi/` layout into it |
 | `l10n-compile` | same; no runtime loads a catalog directly: the SPAs load compiled dictionaries, the emails rendered HTML, the Go binaries embedded MO |
 | `l10n-converge` | the loop itself, one `kapi up` over the whole recipe |

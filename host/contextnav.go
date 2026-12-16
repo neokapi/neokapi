@@ -15,7 +15,7 @@ import (
 	"github.com/neokapi/neokapi/memory"
 )
 
-// Navigation over the local project's context graph (C-06). The questions are
+// Navigation over the local project's context graph (the context retrieval AD). The questions are
 // answered by core/contextnav; this file assembles the sources a local project
 // offers them, once, for the CLI verbs, the MCP tools and the desktop alike.
 // The server assembles its own sources over its stores and asks the same

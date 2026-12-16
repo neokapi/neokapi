@@ -21,7 +21,7 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// Growing a project's context out of ordinary work (C-11), agent half.
+// Growing a project's context out of ordinary work (the context operations AD), agent half.
 //
 // These tools let an agent record a project's conventions, one small call
 // each.
