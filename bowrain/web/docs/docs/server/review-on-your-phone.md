@@ -127,7 +127,8 @@ entry, **Open the review deck** takes you to the deck for that language.
 ## Account {#account}
 
 The **Account** tab shows the server you use, the appearance setting and the
-app version. **Manage account** opens your account settings in
+app version. The app shows its text in your device's language when it has a
+translation for it, and in English otherwise. **Manage account** opens your account settings in
 the browser. **Sign out** is at the bottom.
 
 ## Related {#related}

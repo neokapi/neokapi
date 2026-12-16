@@ -1,0 +1,140 @@
+---
+title: Pull request previews
+sidebar_label: Pull request previews
+description: See what a pull request means for a project's content before it merges. Bowrain reports the impact as a check, can preview the change in a stream of its own, drafts it only when you ask, and carries review onto main at merge.
+keywords: [pull request, preview, stream, github, check, bowrain:draft, drafting, merge, kapi push --preview]
+---
+
+# Pull request previews
+
+A pull request that changes content changes the work owed in every target
+language. Bowrain shows that work on the pull request itself, so a reviewer
+sees it before the change merges rather than after.
+
+Two reports appear on a pull request:
+
+- **The impact report**, the `Bowrain` check. It lists the blocks the pull
+  request adds, changes and removes, and per target language how many need
+  translating and how many content memory already covers. It needs nothing but
+  the GitHub App.
+- **The preview**, the `Bowrain preview` check. Your CI pushes the pull
+  request's content into a stream of its own, and Bowrain translates what
+  content memory holds and checks the result there, without touching main.
+
+Neither check ever fails. Pending translations never block a pull request.
+
+## Before you start {#before-you-start}
+
+The repository must be connected through the
+[Bowrain GitHub App](/cli/ci/github-app), with its installation in your
+workspace, and bound to the project. The reports cover pull requests into the
+branch the connection tracks.
+
+## The impact report {#the-impact-report}
+
+When a pull request into the tracked branch opens or receives a push, Bowrain
+reads the files it changes at the head commit and compares their blocks with
+what the project's stream holds. Nothing is drafted and no run starts, so the
+report costs no credits. A pull request from a fork gets the same report.
+
+The check's title states the result, such as *No content changes* or
+*12 blocks to translate*. Its summary lists the changes per collection and per
+language.
+
+The report can also be posted as a comment. Choose when on the project's
+**Connectors** page, under **Pull request comment**:
+
+| Setting | Behaviour |
+| --- | --- |
+| **When the check has something to report** (default) | Comments while the pull request has content work, and edits the comment to a one-line note once it has none |
+| **On every pull request** | Always comments |
+| **Never** | Reports in the check only |
+
+Bowrain keeps one comment per pull request and edits it on each push.
+
+## The preview {#the-preview}
+
+A preview shows the pull request's content as it would land: translated from
+content memory and checked against the project's terms and voice profile. Add a
+preview push to the CI job that runs on pull requests:
+
+```bash
+kapi push --preview
+```
+
+Inside a GitHub Actions or GitLab CI job for a pull or merge request, kapi
+names the preview after the request, such as `pr/142`. Elsewhere, name it with
+`--pr 142` (or `--pr owner/repo#142`), or give any name with `--stream`. A
+preview push carries the content only. Terms edits, recorded decisions and
+recipe settings travel with an ordinary push, never with a preview.
+
+Bowrain keeps the preview as a **stream** over main. The stream holds only the
+files the pull request changes. Reading it shows main as it is now, with the
+pull request's changes in place.
+
+The `Bowrain preview` check shows the preview's standing:
+
+- The title says what is left, such as *Translated from content memory, checks
+  pass*, *8 blocks left for main* or *2 blocks fail a check*.
+- The summary has a row per language: blocks translated, blocks left, and
+  blocks that fail a check.
+- **Open the preview** links to the stream in the project.
+
+A preview named with `--stream` and no pull request is shown on its page in
+the project only.
+
+## Drafting is off until you ask {#drafting}
+
+By default a preview drafts nothing with AI. Content memory fills what it
+holds, and every other block is left for main: it is translated once the
+change merges. A pull request that is abandoned, or rewritten ten times, costs
+no credits.
+
+To draft a preview, turn drafting on:
+
+- **With a label.** Add the `bowrain:draft` label to the pull request.
+  Removing the label turns drafting off. Anyone GitHub lets label the pull
+  request can do this, which means triage access or more.
+- **With the API.** A member with the **manage streams** permission sends
+  `PUT /api/v1/<workspace>/<project>/streams/<stream>/drafting` with
+  `{"on": true}` or `{"on": false}`. An API token used by a tool cannot turn
+  drafting on: a person decides.
+
+With drafting on, the preview drafts like main does. The workspace's credits,
+AI usage limit and rate limits apply to it, and the check names who turned
+drafting on.
+
+A pull request from a fork drafts only the head commit that was labelled. A
+later push to the fork suspends drafting, and the check says so. Remove the
+label and add it again to draft the new commit.
+
+## When the pull request closes {#when-the-pull-request-closes}
+
+When a pull request is merged or closed, Bowrain deletes its preview stream.
+A preview that receives no push for **14 days** is also deleted. That covers
+named previews nobody closes, and pull requests whose close Bowrain never
+heard about.
+
+## Review carries onto main {#review-carries-onto-main}
+
+Reviewers can approve or reject translations in a preview. When the pull
+request merges into the tracked branch, those decisions carry onto main, so
+nobody reviews the same translation twice:
+
+- Only decisions on translations recycled from content memory carry over.
+  Translations the preview drafted are drafted again on main.
+- A decision carries when main holds the same source and translation, the
+  reviewer is still in the workspace and may review that language on main,
+  and main has no newer decision on it.
+- The carried decision is recorded under the reviewer's name.
+
+Main receives the content itself with its next push. A decision on a block
+that push has not brought yet waits, and is applied once the block arrives.
+Decisions that find no match within 14 days are dropped.
+
+## Related {#related}
+
+- [The Bowrain GitHub App](/cli/ci/github-app): installing the app and connecting a repository
+- [`kapi push`](/cli/commands/push): the preview options
+- [Run states](/server/runs): what *held* and *left for main* mean for a stream
+- [Review](/server/review): reviewing translations, in a preview or on main

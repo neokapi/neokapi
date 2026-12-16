@@ -67,6 +67,8 @@ const sidebars: SidebarsConfig = {
       items: [
         "server/review",
         "server/review-on-your-phone",
+        "server/runs",
+        "server/pull-request-previews",
       ],
     },
     {
@@ -238,6 +240,7 @@ const sidebars: SidebarsConfig = {
         "developer/app-shells",
         "developer/connectors",
         "developer/content-store",
+        "developer/convergence",
         "developer/events",
         "developer/local-development",
         "developer/release",
