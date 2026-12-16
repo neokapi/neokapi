@@ -10,13 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/projector"
 )
 
-// Two checkouts of one project share one context store, and the store is the
-// only thing either of them reads context from. These tests hold the three
-// consequences that used to fail (#2917, #2918, #2919): a file in one checkout
-// reaches nothing until someone reads it in, a read in either checkout is in
-// force in both, and the gate and the retrieval surfaces answer alike.
+// A file in either checkout affects the project only after an import.
+// The gate and retrieval then read the same rules from the shared store.
 
 // twoCheckoutProject builds two checkouts of one project on one workspace, the
 // way two git worktrees sit on one machine. The recipe is identical in both,
@@ -67,8 +65,7 @@ func newTwoCheckoutProject(t *testing.T) *twoCheckoutProject {
 	return c
 }
 
-// conceptTexts is the source-language text of every concept the gate would
-// enforce in a checkout — the resolution `kapi check` runs.
+// conceptTexts lists the source terms that kapi check enforces.
 func conceptTexts(t *testing.T, app *App, recipe string) []string {
 	t.Helper()
 	cmd := newProjectCmd(t, recipe)
@@ -95,10 +92,8 @@ func newProjectCmd(t *testing.T, recipe string) Command {
 	return cmd
 }
 
-// TestTwoCheckouts_ATermsFileEnforcesNothingUntilItIsRead is #2917: a checkout
-// carrying a terms bundle used to compile it into the shared store on the next
-// run, and the other checkout's gate then enforced terms its branch never
-// declared. Nothing reads a bundle now, so neither checkout enforces anything.
+// A bundle on one branch must leave the shared store alone until a person
+// imports it (#2917).
 func TestTwoCheckouts_ATermsFileEnforcesNothingUntilItIsRead(t *testing.T) {
 	c := newTwoCheckoutProject(t)
 	writeTermsSource(t, c.aRoot, map[string]string{"widget": "dings"})
@@ -121,16 +116,12 @@ func TestTwoCheckouts_ATermsFileEnforcesNothingUntilItIsRead(t *testing.T) {
 		"one store, one answer, whichever checkout asks")
 }
 
-// TestTwoCheckouts_RetrievalAnswersWhatTheGateEnforces is #2919: the gate read
-// the committed bundle while `kapi terms lookup` and `kapi context search` read
-// the store, so a person and an agent asking one project one question got two
-// answers. Both read the store.
+// The gate and context search must agree even when the checkout carries
+// an unread bundle (#2919).
 func TestTwoCheckouts_RetrievalAnswersWhatTheGateEnforces(t *testing.T) {
 	c := newTwoCheckoutProject(t)
 	ctx := context.Background()
 
-	// A bundle sitting in B's tree that nobody has read in, and a concept the
-	// project has: the two cases that used to disagree.
 	writeTermsSource(t, c.bRoot, map[string]string{"sidebar": "sidefelt"})
 	writeTermsSource(t, c.aRoot, map[string]string{"widget": "dings"})
 	_, err := c.a.ImportProjectContext(ctx, c.aRecipe, ContextImportRequest{})
@@ -163,10 +154,7 @@ func TestTwoCheckouts_RetrievalAnswersWhatTheGateEnforces(t *testing.T) {
 	}
 }
 
-// TestTwoCheckouts_BothSeeTheProfileTheStoreHolds is the read half of #2918:
-// the profile a recipe binds by path used to be loaded from whichever copy the
-// checkout's branch carried, so two checkouts governed by one profile could be
-// held to two different voices. Both read the one the store holds.
+// Every checkout reads the voice profile the project imported (#2918).
 func TestTwoCheckouts_BothSeeTheProfileTheStoreHolds(t *testing.T) {
 	c := newTwoCheckoutProject(t)
 	ctx := context.Background()
@@ -244,4 +232,48 @@ func writeVoiceProfile(t *testing.T, root, yaml string) {
 	path := filepath.Join(root, project.RelStatePath(VoiceConventionalName))
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, []byte(yaml), 0o644))
+}
+
+func TestTwoCheckouts_StoreReadsBeforeOpeningTheCheckout(t *testing.T) {
+	c := newTwoCheckoutProject(t)
+	ctx := t.Context()
+	writeTermsSource(t, c.aRoot, map[string]string{"widget": "dings"})
+	writeMemoryBundle(t, c.aRoot, "docs", map[string]string{"Open": "Åpne"})
+	writeTermsSource(t, c.bRoot, map[string]string{"sidebar": "sidefelt"})
+	_, err := c.a.ImportProjectContext(ctx, c.aRecipe, ContextImportRequest{})
+	require.NoError(t, err)
+	db, err := c.a.ProjectDB(ctx, c.aRoot)
+	require.NoError(t, err)
+
+	checkout := c.b.ProjectStorePath(c.bRoot)
+	require.NoFileExists(t, checkout)
+	_, unread := c.b.ContextFilesUnread(ctx, c.bRecipe)
+	assert.False(t, unread, "the workspace already holds context for this project")
+	cmd := newProjectCmd(t, c.bRecipe)
+	tb, termsPath, releaseTerms, err := c.b.OpenTermsForRead(cmd)
+	require.NoError(t, err)
+	defer releaseTerms()
+	assert.Equal(t, db.ContextPath(), termsPath)
+	concepts, err := tb.Concepts(ctx)
+	require.NoError(t, err)
+	require.Len(t, concepts, 1)
+	assert.Equal(t, "term:widget", concepts[0].ID)
+	assert.ErrorIs(t, tb.DeleteConcept(ctx, concepts[0].ID), projector.ErrReadOnlyView)
+
+	mem, memoryPath, releaseMemory, err := c.b.OpenMemoryForRead(cmd)
+	require.NoError(t, err)
+	defer releaseMemory()
+	assert.Equal(t, db.ContextPath(), memoryPath)
+	_, found, err := mem.GetEntry(ctx, "docs:Open")
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.ErrorIs(t, mem.Delete(ctx, "docs:Open"), projector.ErrReadOnlyView)
+	assert.NoFileExists(t, checkout)
+
+	ws, err := c.b.Workspace(ctx)
+	require.NoError(t, err)
+	projects, err := ws.Projects(ctx)
+	require.NoError(t, err)
+	require.Len(t, projects, 1)
+	assert.Equal(t, []string{NormalizeCheckoutPath(c.aRoot)}, projects[0].Checkouts)
 }

@@ -51,10 +51,16 @@ func (a *App) OpenMemoryForRead(cmd Command) (memory.Store, string, func(), erro
 		return nil, "", func() {}, err
 	}
 	if sel.InProject() {
-		if path := a.ProjectStorePath(sel.Root); !storeExists(path) {
-			return memory.NewInMemoryStore(), path, func() {}, nil
+		p, raw, err := a.existingContext(CmdContext(cmd), sel.Root)
+		if err != nil {
+			return nil, "", func() {}, err
 		}
-	} else if err := missingStore(sel.Path, "content memory", "kapi memory import"); err != nil {
+		if p == nil {
+			return memory.NewInMemoryStore(), a.ProjectStorePath(sel.Root), func() {}, nil
+		}
+		return p.MemoryView(), raw.Path(), func() {}, nil
+	}
+	if err := missingStore(sel.Path, "content memory", "kapi memory import"); err != nil {
 		return nil, sel.Path, func() {}, err
 	}
 	return a.OpenMemorySQLite(cmd)
@@ -71,9 +77,14 @@ func (a *App) OpenTermsForRead(cmd Command) (terms.Terminology, string, func(), 
 	}
 	switch {
 	case sel.InProject():
-		if path := a.ProjectStorePath(sel.Root); !storeExists(path) {
-			return terms.NewInMemoryStore(), path, func() {}, nil
+		p, raw, err := a.existingContext(CmdContext(cmd), sel.Root)
+		if err != nil {
+			return nil, "", func() {}, err
 		}
+		if p == nil {
+			return terms.NewInMemoryStore(), a.ProjectStorePath(sel.Root), func() {}, nil
+		}
+		return p.TermsView(), raw.Path(), func() {}, nil
 	case sel.Path != "":
 		if err := missingStore(sel.Path, "terms store", "kapi terms import"); err != nil {
 			return nil, sel.Path, func() {}, err

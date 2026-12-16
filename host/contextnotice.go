@@ -48,18 +48,9 @@ func (n ContextFilesNotice) list() string {
 	return strings.Join(n.Files[:shown], ", ") + " and " + pluralUnit(len(n.Files)-shown, "other", "others")
 }
 
-// ContextFilesUnread reports a checkout holding context files whose project
-// store has never held context: what a clone of a project looks like before
-// anyone has read its layout in.
-//
-// It stats the layout and asks the store what it holds. No context file is
-// opened, so a checkout carrying one cannot reach an answer through the notice
-// either. projectPath is the recipe or the project root; both resolve the way
-// `-p` does.
-//
-// A store that has held anything at all — a concept, a content-memory entry, a
-// voice profile, a decision — is a store someone has already read this project
-// into, and gets no notice.
+// ContextFilesUnread reports the context files in a checkout when the
+// project's shared store holds no context. It lists the paths without reading
+// the contents of the files. projectPath may name the recipe or its directory.
 func (a *App) ContextFilesUnread(ctx context.Context, projectPath string) (ContextFilesNotice, bool) {
 	layout, err := project.LayoutFor(projectPath)
 	if err != nil {
@@ -69,16 +60,11 @@ func (a *App) ContextFilesUnread(ctx context.Context, projectPath string) (Conte
 	if len(files) == 0 {
 		return ContextFilesNotice{}, false
 	}
-	if !projectStoreExists(layout.RecipePath) {
-		// A store nobody has opened holds nothing, and asking by opening one
-		// would put a database in the checkout of a command that only reads.
-		return ContextFilesNotice{Files: files, Command: ContextImportCommand}, true
-	}
-	db, err := a.ProjectDB(ctx, layout.Root)
+	_, raw, err := a.existingContext(ctx, layout.Root)
 	if err != nil {
 		return ContextFilesNotice{}, false
 	}
-	held, err := storeHoldsContext(ctx, db)
+	held, err := projectdb.HoldsContext(ctx, raw)
 	if err != nil || held {
 		return ContextFilesNotice{}, false
 	}
@@ -102,25 +88,4 @@ func contextFilesIn(layout project.Layout) []string {
 	}
 	sort.Strings(files)
 	return files
-}
-
-// storeHoldsContext reports whether a project's store has ever held context.
-//
-// Every subsystem's tables exist from the store's first open, so the question
-// is a row question: a concept, a content-memory entry, a voice profile or a
-// recorded decision. A build with no store for a subsystem answers for the
-// ones it has.
-func storeHoldsContext(ctx context.Context, db *projectdb.DB) (bool, error) {
-	for _, has := range []func(context.Context) (bool, error){
-		db.HasTerms, db.HasMemory, db.HasVoice, db.HasDecisions,
-	} {
-		held, err := has(ctx)
-		if err != nil {
-			return false, err
-		}
-		if held {
-			return true, nil
-		}
-	}
-	return false, nil
 }
