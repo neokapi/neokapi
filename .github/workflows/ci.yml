@@ -881,7 +881,7 @@ jobs:
       # Test (bowrain) flake). pgtest prefers BOWRAIN_TEST_POSTGRES_URL and just
       # creates an isolated schema per test in it, so this is immune to that.
       postgres:
-        image: postgres:16-alpine
+        image: ghcr.io/neokapi/postgres:16-alpine
         env:
           POSTGRES_USER: bowrain
           POSTGRES_PASSWORD: bowrain
@@ -1046,7 +1046,7 @@ jobs:
       # Same GitHub-managed Postgres as Test (bowrain), for the same reason: a
       # per-binary testcontainer can be reaped mid-run by Ryuk under -race.
       postgres:
-        image: postgres:16-alpine
+        image: ghcr.io/neokapi/postgres:16-alpine
         env:
           POSTGRES_USER: bowrain
           POSTGRES_PASSWORD: bowrain
@@ -1092,7 +1092,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16-alpine
+        image: ghcr.io/neokapi/postgres:16-alpine
         env:
           POSTGRES_USER: bowrain
           POSTGRES_PASSWORD: bowrain
