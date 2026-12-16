@@ -431,24 +431,14 @@ func recipeServer(recipe string) string {
 	if err != nil {
 		return ""
 	}
-	if venue, ok := proj.Venue(); ok {
-		return venue.URL
-	}
-	hint, ok := PluginHintFor(venuePlugin)
+	binding, ok := serverBinding(proj)
 	if !ok {
 		return ""
 	}
-	node, ok := proj.Extras[hint.RecipeKey]
-	if !ok {
-		return ""
-	}
-	var block struct {
-		URL string `yaml:"url"`
-	}
-	if err := node.Decode(&block); err != nil || block.URL == "" {
+	if binding.URL == "" {
 		return "a Bowrain server"
 	}
-	return block.URL
+	return binding.URL
 }
 
 // venuePlugin is the installed bowrain plugin, nil when it is not.

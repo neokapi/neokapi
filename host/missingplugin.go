@@ -43,6 +43,11 @@ type PluginHint struct {
 	// ever surface as an unknown command.
 	Verbs []string
 
+	// ServerVerbs are the Verbs that work with the project's server, and so
+	// need a plugin that reads the recipe's RecipeKey block. The others
+	// (signing in, workspaces, the app) need no project.
+	ServerVerbs []string
+
 	// Formula is the Homebrew formula that installs the plugin, offered
 	// alongside `kapi plugin install` for users who manage kapi with brew.
 	Formula string
@@ -51,10 +56,11 @@ type PluginHint struct {
 // pluginHints is the whole table. One entry today; the shape is per-plugin so
 // a second manifest-driven plugin with its own recipe key needs no new code.
 var pluginHints = []PluginHint{{
-	Plugin:    "bowrain",
-	RecipeKey: "server",
-	Verbs:     []string{"push", "pull", "diff", "auth", "stream", "workspace", "ui"},
-	Formula:   "neokapi/tap/bowrain-cli",
+	Plugin:      "bowrain",
+	RecipeKey:   "server",
+	Verbs:       []string{"push", "pull", "diff", "auth", "stream", "workspace", "ui"},
+	ServerVerbs: []string{"push", "pull", "diff", "stream"},
+	Formula:     "neokapi/tap/bowrain-cli",
 }}
 
 // PluginHintForVerb returns the hint for the plugin that provides verb, and
@@ -147,7 +153,7 @@ func (a *App) ResolveMissingPluginCommand(cmd Command, verb string, args []strin
 	if a.PluginHost != nil && a.PluginHost.CommandRoute(verb) != nil {
 		return false, nil
 	}
-	if !a.recipeDeclares(cmd, hint.RecipeKey, opts.RecipeExtras) {
+	if !a.recipeDeclares(cmd, hint.RecipeKey, args, opts.RecipeExtras) {
 		return false, nil
 	}
 
@@ -261,13 +267,17 @@ func recoverConfirmFlags(argv []string, assumeYes, quiet bool) (bool, bool) {
 
 // recipeDeclares reports whether the project recipe in scope carries the
 // given top-level key. A plugin-owned key survives in Extras precisely
-// because the plugin that would decode it is not installed.
-func (a *App) recipeDeclares(cmd Command, key string, override map[string]any) bool {
+// because the plugin that would decode it is not installed. Cobra parsed no
+// flag of an unknown verb, so -p is read from args, the arguments after it.
+func (a *App) recipeDeclares(cmd Command, key string, args []string, override map[string]any) bool {
 	if override != nil {
 		_, ok := override[key]
 		return ok
 	}
 	path, err := ResolveProjectPath(cmd)
+	if flag, _ := scanProjectFlag(args); flag != "" {
+		path, err = project.ResolveRecipePath(flag)
+	}
 	if err != nil || path == "" {
 		return false
 	}
@@ -323,6 +333,6 @@ func missingPluginOffer(hint PluginHint, verb string) string {
 // envelope) instead of being printed behind the caller's back.
 func missingPluginError(hint PluginHint, verb string) error {
 	return fmt.Errorf("`kapi %s` comes from the %s plugin, which is not installed "+
-		"(this project's recipe declares a `%s:` block); install it with `kapi plugin install %s` or `brew install %s`",
-		verb, hint.Plugin, hint.RecipeKey, hint.Plugin, hint.Formula)
+		"(this project's recipe declares a `%s:` block). %s",
+		verb, hint.Plugin, hint.RecipeKey, pluginInstallAdvice(hint))
 }

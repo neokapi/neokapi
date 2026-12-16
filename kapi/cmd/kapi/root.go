@@ -142,6 +142,9 @@ func init() {
 			}
 		},
 		DaemonPool: app.DaemonPool(),
+		// A verb that works with the project's server needs a plugin that
+		// reads the recipe's server block.
+		Check: app.CheckServerPlugin,
 	})
 
 	// Plugin contributions augment built-in commands (e.g. bowrain extends

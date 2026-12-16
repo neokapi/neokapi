@@ -555,9 +555,8 @@ func TestStatus_NeverFails(t *testing.T) {
 	assert.NoError(t, err, "status must never return a non-nil error for drift")
 }
 
-// A recipe with a venue block reports the effective convergence venue —
-// degraded to local (with a note) when no plugin provides the server-up
-// plumbing. A plain local recipe reports no venue at all: nothing ambiguous.
+// A recipe with a venue block reports the convergence venue, with a note when
+// no installed plugin serves it, where `kapi up` fails. A plain local recipe reports no venue at all: nothing ambiguous.
 func TestStatus_VenueLine(t *testing.T) {
 	registerVenue(t)
 
@@ -581,9 +580,10 @@ func TestStatus_VenueLine(t *testing.T) {
 	var got StatusOutput
 	require.NoError(t, json.Unmarshal([]byte(out), &got))
 	require.NotNil(t, got.Venue, "a venue-bound recipe must report its venue")
-	assert.Equal(t, "local", got.Venue.Venue, "without the server-up plumbing the venue degrades to local")
+	assert.Equal(t, "server", got.Venue.Venue)
 	assert.Equal(t, "on-push", got.Venue.ConvergePolicy)
-	assert.Contains(t, got.Venue.Note, "plugin not installed")
+	assert.Contains(t, got.Venue.Note, "kapi up cannot run there")
+	assert.Contains(t, got.Venue.Note, "is not installed")
 }
 
 func TestStatus_NoVenueWithoutServer(t *testing.T) {

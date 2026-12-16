@@ -27,6 +27,11 @@ On a **server-connected** project (the recipe declares a `server:` block),
 
 `kapi up --local` runs the loop on this machine and pushes the results instead.
 
+`kapi up` needs the bowrain plugin released with your `kapi`. If the plugin is
+missing, or is too old to read the `server:` block, `kapi up`, `kapi push` and
+`kapi pull` fail and name the version to install. `kapi up --local` then still
+runs the loop on this machine, and pushes nothing.
+
 The push phase reports the verdicts the server did not accept, per language, in
 the lines [`kapi push`](/cli/commands/push) prints. With `--json` they are
 written as one `governance` record in the stream.

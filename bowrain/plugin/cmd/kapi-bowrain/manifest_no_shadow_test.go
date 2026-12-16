@@ -98,6 +98,7 @@ func TestPluginHintMatchesManifestVerbs(t *testing.T) {
 	require.True(t, ok, "kapi must carry a plugin hint for bowrain")
 	assert.ElementsMatch(t, want, hint.Verbs,
 		"host.pluginHints for bowrain has drifted from manifest.json; update the table in host/missingplugin.go")
+	assert.Subset(t, hint.Verbs, hint.ServerVerbs, "a server verb is one of the plugin's verbs")
 	assert.Equal(t, schema.VenueKey, hint.RecipeKey,
 		"the hint's recipe key must be the top-level block this plugin's schema extension owns")
 

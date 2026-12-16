@@ -141,6 +141,9 @@ jobs:
         uses: neokapi/kapi-action@v1
         with:
           command: up
+          # A run on the runner would translate from its own empty stores and
+          # exit 0. --server refuses to run anywhere but the server.
+          args: --server
           plan: ${{ inputs.plan || 'false' }}
 
       # `kapi up` writes every translation it can and exits 0. The ones the
