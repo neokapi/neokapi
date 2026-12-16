@@ -182,3 +182,29 @@ func TestPushDeletesNothingUnderACommentsOnlyPattern(t *testing.T) {
 	assert.Equal(t, []string{"locales/en/gone.json"}, srv.removals,
 		"the push removes the file its collection no longer has, and nothing under the comments-only pattern")
 }
+
+// A collection none of whose files are in the checkout, such as generated
+// catalogs nobody generated, removes nothing. The tree fetch still asks for its
+// pattern, so a file moved out of it keeps its identity.
+func TestPushRemovesNothingUnderAPatternWithNoFiles(t *testing.T) {
+	srv := newScopeServer(t, "proj1", []venue.TreeItem{
+		{Path: "locales/en/app.json", ID: "item-app", Keys: []string{"greeting"}, Content: []string{"sha-app-old"}},
+		{Path: "locales/en/gone.json", ID: "item-gone", Keys: []string{"farewell"}, Content: []string{"sha-gone"}},
+		{Path: "i18n/one.json", ID: "item-one", Keys: []string{"k"}, Content: []string{"sha-one"}},
+	})
+	conn := scopeConnector(t, srv.Server, "proj1")
+	conn.project.Recipe.Collections = append(conn.project.Recipe.Collections, coreproj.Collection{
+		Name:    "catalogs",
+		Content: []coreproj.ContentItem{{Path: "i18n/*.json", Format: &coreproj.FormatSpec{Name: "json"}}},
+	})
+
+	_, err := conn.Push(context.Background(), venueconn.PushOptions{})
+	require.NoError(t, err)
+
+	require.NotEmpty(t, srv.treeScopes)
+	assert.Contains(t, srv.treeScopes[0], "i18n/*.json")
+	require.Len(t, srv.commits, 1)
+	assert.NotContains(t, []string(srv.commits[0].Scope), "i18n/*.json")
+	assert.Equal(t, []string{"locales/en/gone.json"}, srv.removals,
+		"only the file deleted under a pattern that still has files is removed")
+}

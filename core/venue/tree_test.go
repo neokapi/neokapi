@@ -120,3 +120,30 @@ func TestTreeUnitsSeparateEditsFromArrivals(t *testing.T) {
 	assert.Equal(t, reconcile.New, byPath["b.json"].Kind)
 	assert.NotEqual(t, "item-a", byPath["b.json"].Key, "a new file must not inherit another's identity")
 }
+
+// A pattern counts towards removal only when the push read a file under it.
+func TestScopeEnumerated(t *testing.T) {
+	declared := Tree{"app/a.json": {Path: "app/a.json"}}
+	cases := []struct {
+		name  string
+		scope Scope
+		path  string
+		want  bool
+	}{
+		{"a pattern with a file covers its other paths", Scope{"app/*.json"}, "app/gone.json", true},
+		{"a pattern with no file covers nothing", Scope{"app/*.json", "i18n/*.json"}, "i18n/en.json", false},
+		{"a directory with no file covers nothing", Scope{"app", "i18n"}, "i18n/en.json", false},
+		{"an empty pattern wins over a broad one that matched", Scope{"**/*.json", "i18n/*.json"}, "i18n/en.json", false},
+		{"and in either order", Scope{"i18n/*.json", "**/*.json"}, "i18n/en.json", false},
+		{"the broad pattern still covers the rest", Scope{"**/*.json", "i18n/*.json"}, "app/gone.json", true},
+		{"an exclusion stays an exclusion", Scope{"app/*.json", "!app/b.json"}, "app/b.json", false},
+		{"an empty scope covers nothing", nil, "app/gone.json", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.scope.Enumerated(declared)
+			assert.Equal(t, tc.want, got.Covers(tc.path))
+			assert.Equal(t, got, got.Enumerated(declared), "applying it twice changes nothing")
+		})
+	}
+}

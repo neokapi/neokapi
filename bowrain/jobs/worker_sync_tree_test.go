@@ -283,3 +283,48 @@ func TestAMoveOntoAnEmptiedPathFoldsTheEmptyItem(t *testing.T) {
 	assert.Equal(t, "rejected", origin)
 	assert.Contains(t, reason, "screens/Rule.json")
 }
+
+// A collection whose files are not in the checkout, such as generated catalogs
+// nobody generated, keeps its items and their translations. Its pattern is
+// declared with the others, and no file was read under it. A file deleted under
+// a pattern that still has other files is removed by the same push.
+func TestAPatternWithNoFilesRemovesNothing(t *testing.T) {
+	cases := map[string][]string{
+		"separate patterns":                         {"app/*.json", "i18n/*.json"},
+		"a pattern with files also covers the item": {"**/*.json", "i18n/*.json"},
+	}
+	for name, scope := range cases {
+		t.Run(name, func(t *testing.T) {
+			deps := newTestWorkerDeps(t)
+			ctx := t.Context()
+			projectID := "empty-pattern-project"
+			require.NoError(t, deps.ContentStore.CreateProject(ctx, &store.Project{ID: projectID, Name: "Empty pattern"}))
+
+			kept := []*pb.SyncBlock{{Id: "a1", ItemName: "app/a.json", SourceText: "Keep", Translatable: true}}
+			gone := []*pb.SyncBlock{{Id: "g1", ItemName: "app/gone.json", SourceText: "Drop", Translatable: true}}
+			catalog := []*pb.SyncBlock{{Id: "c1", ItemName: "i18n/en.json", SourceText: "Save", Translatable: true}}
+			first := uploadPush(t, deps, "job-empty-1", projectID,
+				append(append(append([]*pb.SyncBlock{}, kept...), gone...), catalog...),
+				declaring(scope, treeOf(map[string][]*pb.SyncBlock{
+					"app/a.json": kept, "app/gone.json": gone, "i18n/en.json": catalog})))
+			require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, first.ID))
+
+			query := store.BlockQuery{ProjectID: projectID, Stream: "main", ItemName: "i18n/en.json", Limit: 10}
+			rows, err := deps.ContentStore.GetBlocks(ctx, query)
+			require.NoError(t, err)
+			require.Len(t, rows, 1)
+			rows[0].Block.SetTargetText("nb", "Lagre")
+			require.NoError(t, deps.ContentStore.StoreBlocksForItem(ctx, projectID, "main", "i18n/en.json", []*model.Block{rows[0].Block}))
+
+			second := uploadPush(t, deps, "job-empty-2", projectID, nil,
+				declaring(scope, treeOf(map[string][]*pb.SyncBlock{"app/a.json": kept})))
+			require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, second.ID))
+
+			assert.ElementsMatch(t, []string{"app/a.json", "i18n/en.json"}, itemNames(t, deps, projectID))
+			rows, err = deps.ContentStore.GetBlocks(ctx, query)
+			require.NoError(t, err)
+			require.Len(t, rows, 1)
+			assert.Equal(t, "Lagre", rows[0].Block.TargetText("nb"))
+		})
+	}
+}

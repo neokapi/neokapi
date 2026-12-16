@@ -853,6 +853,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// deletion sends no block, so a payload of changes cannot express one.
 	localTree := venue.TreeFromBlocks(blockMap)
 
+	// A pattern this scan read no file under claims nothing about what is gone.
+	// The tree fetch above asked for the whole scope, so a file moved out from
+	// under such a pattern is still matched to the item it was.
+	scope = scope.Enumerated(localTree)
+
 	var changed []itemBlock
 	var held map[string]struct{}
 	if serverTree != nil && !opts.Force {
@@ -1762,7 +1767,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 					// every later translation behind a file that is never
 					// coming back. Skip it loudly and move on.
 					itemsRetired++
-					fmt.Fprintf(os.Stderr, "pull: skipping %s (%s): its source file is gone from this checkout, retired locally and still on the server\n", termtext.Path(itemName), termtext.Plain(loc, 0))
+					fmt.Fprintf(os.Stderr, "pull: skipping %s (%s): its source file is not in this checkout, and the server still holds the item\n", termtext.Path(itemName), termtext.Plain(loc, 0))
 					continue
 				}
 				formatName := c.detectFormat(absSource)
