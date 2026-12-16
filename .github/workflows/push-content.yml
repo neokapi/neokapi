@@ -46,7 +46,7 @@ jobs:
         uses: neokapi/setup-kapi@v1
         with:
           version: 1.5.0-rc9
-          plugins: bowrain@1.5.0-rc5
+          plugins: bowrain@1.5.0-rc9
           auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
       - uses: ./.github/actions/setup-node-ui

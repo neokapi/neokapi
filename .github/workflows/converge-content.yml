@@ -66,7 +66,7 @@ jobs:
           # The pair must also read the catalogs `make l10n-extract` writes; the
           # step after extraction stops the run when it cannot.
           version: 1.5.0-rc9
-          plugins: bowrain@1.5.0-rc8
+          plugins: bowrain@1.5.0-rc9
           auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
       # The one thing kapi cannot do for itself. Five collections declare
