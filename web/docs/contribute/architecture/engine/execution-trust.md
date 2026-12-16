@@ -287,7 +287,7 @@ records a decision.
 
 - [The tool system](tool-system.md): `external-command` and `script` as ordinary tools
 - [The format system](format-system.md): the `exec` format that reads by running a shell command, and the project formatter that a comment edit runs under execution trust
-- [The project model](../context/project-model.md): recipe discovery by upward walk, and the `.kapi/` state directory
+- [The project model](../context/project-model.md): recipe discovery, project context and checkout state
 - [Content packages](../multilingual/content-packages.md): `.kpz` ingest sanitisation
 - [Agent surfaces](../surfaces/agent-surfaces.md): why the MCP surface rejects exec-class tools, and why `--all-tools` does not change that
 

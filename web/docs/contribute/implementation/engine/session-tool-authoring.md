@@ -42,108 +42,70 @@ Do **not** implement it when your tool:
 - Writes output only to the in-flight `model.Block` and keeps no
   persistent state.
 
-## Minimal implementation {#minimal-implementation}
+## Reuse a target inside a session {#minimal-implementation}
+
+Implement `Process` for the stream and `SessionProcess` for the same
+stream with a `blockstore.Session`. The default executor dispatches to
+`SessionProcess` only for a persistent store. In either path, observe cancellation
+while reading and sending. Leave channel closure and session commit or
+rollback to the executor.
+
+Consider a producer that wants to reuse target runs before calling a
+provider. The helper below reads one block's overlay. It returns `false`
+on a miss, so the producer can do the work. A storage or decoding failure
+returns an error. Pass the producer configured for the requested locale.
 
 ```go
+package reuse
+
 import (
-    "github.com/neokapi/neokapi/core/blockstore"
-    "github.com/neokapi/neokapi/core/tool"
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/tool"
 )
 
-// Compile-time assertion catches accidental drift.
-var _ tool.SessionTool = (*MyTool)(nil)
+func restore(ctx context.Context, sess blockstore.Session, b *model.Block,
+	locale model.LocaleID, producer tool.StoredTargetReuser) (bool, error) {
+	if !sess.Capabilities().RandomAccess || !b.Translatable || b.ID == "" {
+		return false, nil
+	}
+	key := blockstore.OverlayKey(ctx, b.ID, blockstore.AsReadSourceText(b))
+	entry, err := sess.GetOverlay(blockstore.TargetOverlayKind(locale), key)
+	if errors.Is(err, blockstore.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
 
-func (t *MyTool) SessionProcess(
-    ctx context.Context,
-    sess blockstore.Session,
-    in <-chan *model.Part,
-    out chan<- *model.Part,
-) error {
-    overlayKind := blockstore.TargetOverlayKind(t.targetLocale) // "targets/<locale>", canonical
-    caps := sess.Capabilities()
-
-    for {
-        select {
-        case <-ctx.Done():
-            return ctx.Err()
-        case part, ok := <-in:
-            if !ok {
-                return nil
-            }
-            // Skip logic, expensive work, overlay write...
-            if err := t.handle(ctx, sess, caps.RandomAccess, overlayKind, part); err != nil {
-                return err
-            }
-            select {
-            case out <- part:
-            case <-ctx.Done():
-                return ctx.Err()
-            }
-        }
-    }
+	var stored blockstore.TargetOverlay
+	if err := json.Unmarshal(entry.Payload, &stored); err != nil {
+		return false, err
+	}
+	if len(stored.Runs) == 0 || !producer.ReusesStoredTarget(ctx, b, stored) {
+		return false, nil
+	}
+	err = tool.WriteAs(ctx, b, "restore", func(v tool.VariantView) error {
+		v.SetTargetRuns(locale, stored.Runs)
+		return nil
+	})
+	return err == nil, err
 }
 ```
 
-The per-block helper checks capabilities, reads the overlay, runs
-the core work and writes the overlay back. A stored target is written back to
-the block through `tool.WriteAs`. `change.ApplyBlock` then applies it as an
-operation by the tool, like any other write
-([the tool system](/contribute/architecture/engine/tool-system)). Calling a
-model setter on the block directly would skip that step:
+`tool.StoredTargetReuser` puts the decision on the producer that knows
+the model, settings and context for this block. A plan can ask the same
+question without calling the provider. This example restores only runs.
+A producer that owns target provenance should restore that as well.
 
-```go
-func (t *MyTool) handle(ctx context.Context, sess blockstore.Session, ra bool, kind string, part *model.Part) error {
-    block, ok := part.Resource.(*model.Block)
-    if !ok || !block.Translatable || block.ID == "" {
-        _, err := t.doTheWork(part)
-        return err
-    }
-
-    // The overlay key: unique per source file inside a project, the block id
-    // in a single-document run.
-    key := blockstore.OverlayKey(ctx, block.ID, block.SourceText())
-
-    // Hydrate from cache when the stored target answers this source.
-    if ra {
-        if sc, err := sess.GetOverlay(kind, key); err == nil && len(sc.Payload) > 0 {
-            var cached blockstore.TargetOverlay
-            if json.Unmarshal(sc.Payload, &cached) == nil &&
-                cached.Source == blockstore.SourceStamp(block.SourceText()) && len(cached.Runs) > 0 {
-                return tool.WriteAs(ctx, block, t.ToolName, func(v tool.VariantView) error {
-                    v.SetTargetRuns(t.targetLocale, cached.Runs)
-                    return nil
-                })
-            }
-        }
-    }
-
-    // Do the expensive work.
-    if _, err := t.doTheWork(part); err != nil {
-        return err
-    }
-
-    // Cache the result for next time.
-    if runs := block.TargetRuns(t.targetLocale); len(runs) > 0 {
-        payload, _ := json.Marshal(blockstore.TargetOverlay{
-            Runs:   runs,
-            Source: blockstore.SourceStamp(block.SourceText()),
-        })
-        if err := sess.PutOverlay(blockstore.Overlay{
-            Kind:      kind,
-            BlockHash: key,
-            Payload:   payload,
-        }); err != nil && !errors.Is(err, blockstore.ErrReadOnly) {
-            return fmt.Errorf("my-tool: write overlay: %w", err)
-        }
-    }
-    return nil
-}
-```
-
-Before a real producer reuses a stored target, it also compares the stored
-configuration with the configuration it would send now
-(`TargetOverlay.Config`, `TargetOverlay.ReusableFor`).
-`core/ai/tools/translate.go` does this.
+On a miss, write a successful result with `Session.PutOverlay`, using
+the same kind and key. Include the source stamp, producer configuration
+and origin. Return errors from encoding or writing the record. For
+optional caching on a read-only store, see [read-only stores](#read-only-stores).
 
 ## Overlay conventions {#overlay-conventions}
 
@@ -161,7 +123,8 @@ The stores canonicalize a `targets/` kind on every read and write
 (`blockstore.CanonicalOverlayKind`).
 
 `source` is the content hash of the source that the translation was made from
-(`blockstore.SourceStamp`). The overlay key identifies a block by file and id
+(`blockstore.BlockSourceStamp`). The stamp covers the source as read, even
+if a step rewrote it before translation. The overlay key identifies a block by file and id
 and contains nothing about its wording. An overlay without a source stamp is
 therefore never reused. A merge treats it as stale and writes none of it.
 

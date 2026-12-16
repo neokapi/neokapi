@@ -2,7 +2,7 @@
 id: flows-and-io-binding
 sidebar_position: 4
 title: "Flows and I/O binding"
-description: "A flow is a pure transformation over a stream of Blocks backed by a block-store session. The source binding (where content enters) and the sink binding (where results go) are resolved from the invocation context and are not part of the flow graph."
+description: "How a host chooses inputs and destinations for a flow, from a document or archive to a project store."
 keywords: [neokapi, architecture decision, flow, source, sink, binding, block store, kpz, process-only, container, locator]
 ---
 
@@ -10,22 +10,14 @@ keywords: [neokapi, architecture decision, flow, source, sink, binding, block st
 
 ## Summary {#summary}
 
-Three concepts divide the work. A **tool** is the unit of work. A **flow** is a
-named, reusable *composition* of tools. A **binding** is an endpoint: where
-content enters and where it leaves. A flow is a **pure transformation over a
-stream of Blocks**, backed by a block-store session. It does no I/O, and a
-single tool is not a flow. The **source binding** (where content enters) and
-the **sink binding** (where results go) are resolved from the invocation
-context. They are not encoded in the flow graph. The same flow definition runs
-whether its content comes from a file, a `.kpz` workspace, the project block
-store, or an imported interchange file. It also runs the same whether its
-results go to a file, to the store as overlays, or to both.
+A **tool** processes Parts. A **flow** composes tools in a named order.
+A **binding** supplies the input or delivers the result. The tool chain
+can therefore operate on a document from a file or a store without
+choosing where to read or write that document.
 
-A sink is **optional**. A *process-only* run stores its work as overlays in the
-project or `.kpz` and writes no file. Materialization is a separate sink
-operation that runs later (`merge` / `export` / `pack`). This gives the `.kpz`
-lifecycle three clear stages: `extract` (source → store), `run` / transform
-(store → store), and `merge` (store → file).
+A process-only run stores results as overlays. Merge can write the
+translated files later. The host also supports a file sink for direct
+output.
 
 A source can also **fan out**. An archive path expands to one `file` run per
 inner entry, so a packaged format nested inside an archive round-trips
@@ -39,12 +31,9 @@ There are two kinds of **transformers** ([the tool system](tool-system.md)).
 persist to the store. *Paired brackets* (redact … unredact) are part of a
 **run's** source and sink wiring.
 
-The CLI, the flow document and the existing resource URIs use one scheme
-vocabulary for bindings. kapi resolves a concrete binding in this order: an
-explicit flag, then the project or `.kpz` context, then the flow's intent, then
-auto-detection. `kapi run --explain` always shows the resolved
-`source → sink`. A flow declares only its *intrinsic intent*, such as
-`sink: none` for an analysis flow, and never a path.
+A binding identifies how the host reads input or delivers a result.
+A tool resource identifies a store or rules file the tool needs during that
+work. `kapi run --explain` shows the source and sink chosen for an invocation.
 
 ## Context {#context}
 
@@ -106,17 +95,14 @@ a flow. `kapi flows` lists these compositions. A flow provides:
   declares `translate`, kapi runs the project's version, and `kapi flows` lists
   it in place of the built-in. The porcelain verbs (`kapi translate`,
   `kapi pseudo-translate`) belong to kapi, so they always run the built-in flow
-  with the same name. The directory is never under `.kapi/`, which is a
-  disposable cache for one checkout
-  ([the project model](../context/project-model.md)). The loader rejects such a
-  `flows_dir:`, reads nothing in `.kapi/flows/`, and warns once when it finds
-  flow files there. The project runner treats both forms as one steps spec
-  (`core/project.LoadDirFlow`). A flow file's steps contain no paths. The run
-  takes its files from the recipe's collections or from `--input`. A flow is
-  portable, declarative intent and does no I/O. So it is packed into the
-  project's portable copy, the `.kpz` package
-  ([Content packages](../multilingual/content-packages.md)), like any other
-  recipe field.
+  with the same name. Keep `flows_dir` relative to the recipe and outside
+  `.kapi/`, which is reserved for project context. kapi rejects a directory
+  under `.kapi/` and warns about unused files under `.kapi/flows/`.
+  The loader returns a steps specification for either an inline flow or
+  a file. A snapshot can embed the recipe, subject to the
+  [package policy](../multilingual/content-packages.md). Keep separate
+  flow files with the project in version control.
+
 - **Transformer roles**: ingest-time settlers and the round-trip brackets (§4)
   are separate transformer roles. The placement pass validates them
   ([the tool system](tool-system.md)). A flow is more than a flat run of tools.
@@ -127,7 +113,7 @@ the binding's job, and running one tool needs no flow.
 
 ### 1. Source and sink bindings {#1-the-flow-is-the-middle-source-and-sink-are-bindings}
 
-A flow works only on a stream of Parts backed by a session. The endpoints use a
+A flow processes Parts. Its tools can also use a block-store session. The endpoints use a
 small, separate **binding** vocabulary (`core/flow.BindingKind`), resolved from
 the invocation context:
 
@@ -164,8 +150,7 @@ set by a top-level `source:` / `sink:` spec, and is not a node in the tool
 graph. The `file` binding is the default, so an unqualified
 `kapi run <flow> -i file.json -o out.json` means `source: file`, `sink: file`.
 A `.kpz` workspace is `source: store`. `merge` is `source: store` with
-`sink: file`. One binder interface backs all of them, so the engine has no
-special case for any origin.
+`sink: file`. The host resolves the endpoints before starting the tool chain.
 
 ```yaml
 apiVersion: v1
@@ -183,23 +168,15 @@ spec:
 
 ### 3. Optional sink and process-only runs {#3-sink-is-optional--process-only-runs}
 
-A run whose `sink` is `store`, or not set, commits its overlays to the project
-or `.kpz` block store and **writes no file**. Materialization is a separate
-sink operation: `merge` (store → file via skeleton), `export` (store →
-interchange), or `pack` (store → `.kpz`). This separates *doing the work* from
-*delivering it*, and gives the workspace lifecycle these stages:
+A `store` sink commits overlays. A later merge writes translated
+documents from those results. A `file` sink delivers files during the run
+itself. A `none` sink discards the document output.
 
-| Command | Source | Sink | |
-| --- | --- | --- | --- |
-| `extract` | file | store | ingest sources into the store |
-| `run` / transform | store | store | **process-only**: commit overlays, emit nothing |
-| `merge` | store | file | materialize via the skeleton |
-
-The block store is append-only and content-addressed, so a process-only run is
-**idempotent and resumable**. A second run skips work whose overlay already
-exists, anchored to the current block hashes
-([Content packages](../multilingual/content-packages.md)). The store *is* the
-workspace.
+A stored target can be reused only when it still answers the current
+request. Its producer checks the source as read, the settings that affected
+the answer and the governing context. The overlay key locates a candidate.
+It cannot establish freshness on its own. See the
+[session example](../../implementation/engine/session-tool-authoring.md#minimal-implementation).
 
 ### 4. Transformers: settlers and brackets {#4-transformers-settlers-and-brackets}
 
@@ -228,89 +205,33 @@ the run.
 
 ### 5. Binding resolution across the CLI and flows {#5-resolving-a-binding-across-the-cli-and-flow-surfaces}
 
-Every surface uses the same small scheme vocabulary (§1) for bindings: the CLI,
-the flow document, and the resource URIs that the tool resolver accepts. These
-include the content memory (`memory:`), the terms store (`terms:`), and
-segmentation rules (`srx:`). `core/flow/resolve.go` resolves all of them. This
-follows two conventions that users already know: *detect by extension, with an
-explicit override* (as in format-converting tools), and *scheme-prefixed
-endpoints* (as in file-sync tools).
+`flow.ParseLocator` recognizes the endpoint vocabulary of the flow
+definition. It preserves unrecognized prefixes as paths. Separately,
+`flow.ResolveToolConfig` resolves resources such as `memory:`, `terms:`
+and `srx:` for fields declared in a tool schema.
 
-**Precedence.** kapi takes the binding from the first of these that specifies
-one: an explicit CLI flag, the project or `.kpz` context, the flow's declared
-intent, then auto-detection. `kapi run --explain` prints the resolved
-`source → sink` and runs nothing, so you can always see the chosen binding.
+The host chooses how to interpret the invocation before building the
+tool chain. The built-in runner accepts named files and ad hoc package
+inputs. The project runner reads the project's collections or selected
+files. A project flow that requires files rejects a package as input.
 
-**Locators on the CLI.** kapi detects the binding for a bare path. A scheme
-sets it explicitly. `-i` / `-o` accept either a plain path or a `scheme:`
-locator. For a plain path, the extension or kind selects the binding (`.kpz` →
-the workspace store, `.xliff` / `.po` → interchange, a plain document →
-`file`). A `scheme:` locator forces the binding and removes any ambiguity:
-`-o store:` is the block store, while `-o locales/` is a directory of files.
-`file:` forces a path that would otherwise look like a scheme. kapi treats any
-unrecognised `prefix:` as part of a path, so a Windows drive letter is never
-parsed as a scheme. Each example below shows the resolved `source → sink`:
+For example, given an English help page and an ad hoc workspace, the
+following invocations inspect a built-in flow without running a provider.
 
-```bash
-kapi run translate -i a.json -o b.json          # file(a.json)    → file(b.json)
-kapi run translate -i a.json                    # file(a.json)    → store  (in a project: process-only)
-kapi run translate -i work.kpz                  # store(work.kpz) → store  (.kpz transformed in place)
-kapi run translate -i work.kpz --pack           # store(work.kpz) → store, then ejected to the .kpz
-kapi run translate -i store: -o xliff:hand.xlf  # store           → interchange(hand.xlf)
-kapi run qa -i a.json -o none                   # file(a.json)    → none   (analysis; report only)
-kapi extract src/*.json -o work.kpz             # file(glob)      → store(work.kpz)
-kapi merge -o locales/{lang}/{name}.{ext}       # store           → file(template)
-```
+| Invocation | Source | Sink |
+| --- | --- | --- |
+| `kapi run translate -i help/account.md -o i18n/fr/account.md --explain` | English file | French file |
+| `kapi run translate -i help/account.md -o none --explain` | English file | No document |
+| `kapi run translate -i work.kpz --explain` | Workspace store | Workspace store |
 
-`extract`, `merge` and `pack` are named presets for the bindings their names
-suggest. `run` is the general form. All of them use the same precedence and
-print the same `--explain` line.
+An explicit file input to the built-in runner can select a file sink even
+inside a project. In the ad hoc workspace, `--pack` saves the changed
+cache back to the package. See [content packages](../multilingual/content-packages.md).
 
-**Flows declare intent and no location.** A flow document includes a binding
-only when it is *intrinsic to what the flow is*. Even then it sets only the
-*kind*, and never a path or a concrete store. A translation flow produces
-files, so it leaves its sink unset and the invocation places the result. An
-analysis or check flow produces no document, so it declares `sink: none`. A
-flow that only works over an existing workspace can declare `source: store`.
-
-```yaml
-# A translate flow: binding-agnostic. The ends come from where it is run.
-spec:
-  steps:
-    - tool: recycle
-    - tool: translate
-    - tool: qa
-```
-
-```yaml
-# A check flow: intrinsically process-only. It never emits a document, anywhere.
-spec:
-  sink: none
-  steps:
-    - tool: qa
-```
-
-A flow's only binding is its intrinsic intent, so no flow has its own output
-path that could surprise a reader. The same flow document runs over a loose
-file, a `.kpz` workspace or a project, and `--explain` shows where a given
-run's content goes.
-
-**In a project, a run writes to the store.** When a `kapi.yaml` recipe is in
-scope, a run with no explicit sink commits its work as overlays to the project
-block store and writes no document. Writing the per-locale files is a
-separate, explicit step (`kapi merge`). The store is the working copy. A second
-run reuses the overlays that are already there and recomputes only what changed
-([Content packages](../multilingual/content-packages.md)). A translation
-overlay's source stamp comes from the block's source as its reader produced it,
-before any step such as `redact` or `script` rewrote it. A merge applies the
-overlay only while that stamp matches the source the merge reads. If the stamp
-refers to another source, the merge counts the overlay as stale. The translate
-tools, `commit-targets`, `pseudo-translate` and the content-memory prefill of a
-`.kpz` extract stamp what they write. So an overlay without a stamp was written
-by an earlier kapi, or imported by block hash without its source text. The
-merge counts it as stale too and reports its file and locale. A merge from a
-skeleton also leaves it out, and `kapi up` treats the block as work: the next
-translating pass drafts it again.
+On merge, compare a stored target's source stamp with the text the reader
+produced, before any step rewrote it. A changed source makes the target
+stale. A skeleton without source text cannot support that comparison.
+Even there, a missing stamp rules out reuse.
 
 ### 6. Archives: fan-out source and repack sink {#6-archives-a-source-that-fans-out-a-sink-that-repacks}
 
@@ -429,15 +350,11 @@ and a remote provider uses its own API write-back in its place.
 
 ## Consequences {#consequences}
 
-- A flow definition is portable across origins. The same flow runs in the file
-  CLI, in a `.kpz` workspace and in a project, because it only ever receives a
-  session of Blocks.
-- A `.kpz` workspace, `extract` and `merge` are ordinary `source` / `sink`
-  bindings with no special handling.
-- Process-only runs make incremental, resumable workflows the default. kapi
-  writes a file only when a sink requests it.
-- `kapi run <flow> -i file.json -o out.json` uses the `file` binding on both
-  ends. It is the common case and needs no extra setup.
+- A tool chain can run over several kinds of input. Each host remains
+  responsible for selecting the inputs it supports and delivering the
+  requested output.
+- A process-only run can leave the result in the store for a later merge.
+
 - Settling at ingest avoids computing segmentation and normalization again in
   each run, and keeps the canonical model stable for the life of a project.
 - The flow editor shows source and sink as **endpoint pickers** (file · store
@@ -459,12 +376,8 @@ and a remote provider uses its own API write-back in its place.
 - A flow means a *composition*. With I/O at the edges, a flow contains
   configuration, order, identity and phase structure. A single tool stays a
   tool.
-- One scheme vocabulary covers the CLI locator, the flow document and the tool
-  resolver, so a binding reads the same wherever it appears. Bare paths keep
-  the common case short. `scheme:` removes any ambiguity when needed.
-- The documented precedence and `--explain` keep the resolved binding visible.
-  Layered defaults (flow intent under project context under an explicit flag)
-  are never hidden configuration.
+- `kapi run --explain` lets an operator check where a run would read and
+  write before processing the documents.
 
 ## Related {#related}
 

@@ -50,7 +50,7 @@ func TestListFlows_SaysWhenTheRecipeDoesNotLoad(t *testing.T) {
 	for _, f := range flows {
 		assert.NotEqual(t, "guard", f.Name)
 	}
-	assert.Contains(t, stderr, "disposable cache")
+	assert.Contains(t, stderr, "reserved for project context")
 	assert.Contains(t, stderr, "its flows are not listed")
 }
 
