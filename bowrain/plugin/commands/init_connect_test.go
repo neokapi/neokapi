@@ -58,7 +58,9 @@ func anonymousVenue(t *testing.T) (*httptest.Server, func() []map[string]any) {
 			id = "minted01"
 		}
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(map[string]string{"project_id": id, "claim_token": "clm_test"})
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"project_id": id, "claim_token": "clm_test", "context_key": body["context_key"],
+		})
 	}))
 	t.Cleanup(srv.Close)
 	return srv, func() []map[string]any {
@@ -121,6 +123,12 @@ func TestInitConnectSendsTheRecipeID(t *testing.T) {
 	assert.True(t, strings.HasSuffix(connected.Recipe.Server.URL, "/"+recipe.ID),
 		"the recipe points at the project under its own id: %s", connected.Recipe.Server.URL)
 	assert.Equal(t, recipe.ID, connected.Recipe.ID, "connecting leaves the id as it was")
+	assert.Equal(t, "clm_test", project.LoadSyncCache(connected.Layout).ClaimToken)
+
+	t.Setenv("KAPI_SERVER_URL", srv.URL)
+	t.Setenv("KAPI_SERVER_TOKEN", "signed-in")
+	require.NoError(t, runInitConnectCommand(t, root, "--server", srv.URL))
+	assert.Len(t, requests(), 1, "signing in does not claim the project")
 }
 
 func TestInitConnectSendsTheNameWhenTheRecipeHasNoID(t *testing.T) {

@@ -20,21 +20,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// init-connect is the bowrain contribution to the built-in `kapi init` command
-// (manifest capabilities.command_contributions). `kapi init` scaffolds the
-// recipe + state dir; when --server is given it then dispatches this handler to
-// connect the project to a Bowrain server. It is idempotent: a project that
-// already declares a server: block keeps it, so re-running `kapi init` on a
-// connected project only adopts the project's identity when the recipe does
-// not answer to it yet.
-//
-// Connecting adopts the project's identity. The venue records a project's
-// context under a key it holds from the moment the project exists, so the
-// checkout writes that key into the recipe as its `id:` and pulls the
-// project's log, rather than keeping an id of its own beside it.
-//
-// It is hidden from the user-facing command surface: users run `kapi init`,
-// not `kapi init-connect`.
+// The plugin contributes init-connect to `kapi init --server`. kapi writes
+// the local recipe first. This handler keeps an existing connection and
+// adopts the project's context key as its identity. A workspace project also
+// shares its log. An anonymous project can share it once claimed.
 
 var (
 	connectServer    string
@@ -99,6 +88,9 @@ func runInitConnect(cmd *cobra.Command, _ []string) error {
 	// answer to the project's identity adopts it.
 	if recipe.HasServer() {
 		fmt.Fprintf(out, "Already connected to %s\n", recipe.Server.ServerURL())
+		if recipe.Server.Workspace() == "" {
+			return nil
+		}
 		auth, err := config.LoadAuth()
 		if err != nil || auth == nil || auth.AccessToken == "" || recipe.Server.ProjectID() == "" {
 			return nil
@@ -107,7 +99,7 @@ func runInitConnect(cmd *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("read the identity of project %s: %w", recipe.Server.ProjectID(), err)
 		}
-		return adoptIdentity(ctx, out, proj.RecipePath(), proj.Root, id.ContextKey)
+		return adoptIdentity(ctx, out, proj, id.ContextKey)
 	}
 
 	serverURL := clivenue.ResolveServerURLOrDefault(connectServer)
@@ -187,20 +179,20 @@ func runInitConnect(cmd *cobra.Command, _ []string) error {
 	if err := recipe.Save(proj.RecipePath()); err != nil {
 		return fmt.Errorf("save recipe: %w", err)
 	}
-	return adoptIdentity(ctx, out, proj.RecipePath(), proj.Root, key)
+	return adoptIdentity(ctx, out, proj, key)
 }
 
 // adoptIdentity writes the context key of the project the checkout connected
-// to into the recipe (host.AdoptProjectID) and pulls the project's log. A
+// to into the recipe (host.AdoptProjectID) and pulls the workspace project's log. A
 // venue that holds no key for the project yet changes nothing: the checkout's
 // first push binds its own.
-func adoptIdentity(ctx context.Context, out io.Writer, recipePath, root, key string) error {
+func adoptIdentity(ctx context.Context, out io.Writer, proj *project.Project, key string) error {
 	if key == "" {
 		return nil
 	}
 	a := &host.App{}
 	defer a.Shutdown()
-	adopted, err := a.AdoptProjectID(ctx, recipePath, key)
+	adopted, err := a.AdoptProjectID(ctx, proj.RecipePath(), key)
 	if err != nil {
 		return err
 	}
@@ -210,7 +202,10 @@ func adoptIdentity(ctx context.Context, out io.Writer, recipePath, root, key str
 	if adopted.Stranded != "" {
 		fmt.Fprintf(out, "  The context recorded here under %s stays on this machine; the project continues from its own log.\n", adopted.Stranded)
 	}
-	pulled, err := a.PullProjectContext(ctx, root)
+	if proj.Recipe.Server.Workspace() == "" {
+		return nil
+	}
+	pulled, err := a.PullProjectContext(ctx, proj.Root)
 	if err != nil {
 		return fmt.Errorf("pull the project's context: %w", err)
 	}

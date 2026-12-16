@@ -131,8 +131,9 @@ they share. It has a stable id and a slug. Routes use the slug. Anything that
 must stay valid after a rename, such as a delivery prefix, uses the id.
 
 If the recipe has an `id:`, the server uses it as the **project** id. The
-project then has the same name locally and on the server. When a second
-checkout connects with the same id, the server returns the existing project.
+project then has the same id locally and on the server. A signed-in checkout
+can reconnect to an existing project it can access in the workspace.
+Anonymous creation with an id already in use fails.
 The project also has a **context key**, the key its context log is recorded
 under. A checkout that connects takes the server's key, so the checkout and the
 server continue one log ([the project model](../context/project-model.md#project-identity)).
