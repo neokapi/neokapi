@@ -7,6 +7,6 @@ require (
 	github.com/yalue/onnxruntime_go v1.38.0
 )
 
-require golang.org/x/text v0.44.0 // indirect
+require golang.org/x/text v0.45.0 // indirect
 
 replace github.com/neokapi/neokapi => ../..
