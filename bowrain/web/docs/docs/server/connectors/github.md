@@ -76,10 +76,10 @@ deliveries never start another run.
 
 ## GitHub App mode (no tokens, no per-repo webhooks) {#github-app-mode-no-tokens-no-per-repo-webhooks}
 
-With a GitHub App registered for your server, connectors on GitHub need neither
-a token nor a webhook secret. GitHub routes every installed repository's pushes
-to one app endpoint, and the server mints short-lived per-installation tokens
-for each delivery:
+On Bowrain Cloud the GitHub App is already registered, so connectors on GitHub
+need neither a token nor a webhook secret. GitHub routes every installed
+repository's pushes to the app, and the server uses short-lived tokens for the
+installation. A connector in app mode sets `auth` to `app`:
 
 ```json
 {
@@ -95,23 +95,15 @@ for each delivery:
 }
 ```
 
-Register the app once (GitHub → Settings → Developer settings → GitHub Apps →
-New) with **webhook URL** `$SERVER/api/webhooks/github-app`, a webhook secret,
-the **push** event, and repository permissions **Contents: read & write**,
-**Pull requests: read & write**, **Metadata: read**. Download the private key
-and configure the server:
+A self-hosted server registers its own app once. The events, permissions and
+server settings it needs are listed under
+[Self-hosting: register the app](/cli/ci/github-app#self-hosting-register-the-app).
 
-```bash
-GITHUB_APP_ID=<app id>
-GITHUB_APP_PRIVATE_KEY_FILE=/etc/bowrain/github-app.pem   # or GITHUB_APP_PRIVATE_KEY (PEM text)
-GITHUB_APP_WEBHOOK_SECRET=<webhook secret>
-GITHUB_API_URL=https://<host>/api/v3   # GitHub Enterprise Server only; omit for github.com
-```
-
-The only per-repository step is then to install the app on the repository.
-GitHub redirects to the server's setup page (set the app's **Setup URL** to
-`$SERVER/github/setup`). The page lists the installation's repositories, and
-one selection binds each to a project, with no curl and no tokens.
+The only per-repository step is to install the app on the repository. GitHub
+then returns you to Bowrain's setup page. An installation joins your workspace
+when an owner of the GitHub account it sits on signs in with GitHub there. The
+page lists the installation's repositories, and one selection binds each to a
+project, with no curl and no tokens.
 
 A visitor who arrives at the setup page without a Bowrain account signs in or
 creates one, and the installation is kept through login. They get a workspace
