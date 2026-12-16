@@ -251,15 +251,17 @@ pairing by revision only. The details are in
 
 ### Shards and the log {#the-shards-are-a-view-the-log-is-the-record}
 
-A recorded decision is durable immediately, with no publish step. The shards
-under `.kapi/state/` contain one line per block and one shard per document.
-An approval is therefore a one-line diff, and unrelated documents never
-conflict. The shards store one checkout's view. kapi writes them when an
-import, a pull or a content-memory bundle records decisions into that view.
-`kapi store import` reads them into the ledger. `kapi store export` writes the
-log, so its output contains every decision from every checkout. Exchange
-formats (`kapi merge`, XLIFF `state`, the `.kpz` bilingual profile) move the
-record out of kapi's layout.
+The project records a decision in its ledger as soon as someone makes it.
+Checkouts in the same local workspace share that ledger. Each checkout
+has its own view of the source and translation pairs in use.
+
+A team can keep a snapshot of one view under `.kapi/state/`, with one file
+per document and one line per block. Opening a checkout leaves those files
+alone. Use `kapi store import` to bring a snapshot into the ledger. To move
+the project's history between machines, use a context backend or a
+`.kpz` file from `kapi store export`. See the
+[decision ledger note](../../implementation/context/decision-ledger.md#the-shards)
+for the read and write paths.
 
 ### Reasons for a project-local record {#why-a-project-keeps-its-own-record-whatever-else-exists}
 
@@ -268,11 +270,12 @@ reviewers, assignment and queues. The project's own record has properties
 that a live service cannot provide:
 
 - **kapi runs on its own.** A plain kapi project converges with no service.
-- **The state change is part of the change that caused it.** Source drift
-  happens in a pull request, and the state change belongs in that diff. There,
-  a reviewer sees that an edit invalidated twelve approvals.
-- **A checkout at a past commit converges identically**, because state is
-  versioned beside the source.
+- **A reviewer can see which approvals still apply.** Changing the source
+  can make an approval stale. Switching back to a matching pair lets the
+  checkout use that approval again.
+- **History survives a branch switch.** Checking out an old commit restores
+  the files at that commit. The ledger still includes later decisions, even
+  for a source and translation that appear in the old files.
 - **Redaction stays intact.** Content withheld from a destination
   ([Redaction and clearance](redaction.md)) never passes through that
   destination for block state.

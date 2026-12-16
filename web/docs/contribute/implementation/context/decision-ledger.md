@@ -539,34 +539,36 @@ account for a file that it does not have.
 
 ## Shards {#the-shards}
 
-`kapi store import` reads the shards into the ledger. A person runs this
-command ([Context operations](/contribute/architecture/context/context-operations)).
-A line that the ledger already contains costs nothing. kapi skips a line that
-is older than the current entry for its pairing, by the `Updated` stamp that
-both ends write. A venue pull follows the same last-writer-wins rule. A fresh
-clone gets the project's decisions this way when its store has never had them.
-kapi records the lines in an order that leaves this checkout's view unchanged:
-the lines for pairings already in the view go last. So a record with several
-branches' entries for one block cannot repoint the block.
-`state.CommittedDigest` is computed over each shard's name and bytes and
-stamped per checkout in `state_meta`. It is the fast path for an import that
-would find nothing new.
+A checkout can carry a [snapshot](/reference/serialization/project-state)
+in `project.ExportLayout.UnitStateDir`. Each document has its own file.
+A change to one block affects one line. The ledger can hold decisions for
+several source and translation pairs for that block.
 
-**One line per block, sharded by document**, in place of one JSON array. With a
-single indented document, one approval rewrites every byte of the file. The
-diff for a one-word change is the whole project. Two branches that change
-unrelated documents conflict at once. A run that approves many blocks moves
-orders of magnitude more bytes than it changes. With one line per block, an
-approval is a one-line diff. With one shard per document, a documentation edit
-leaves the shard with the interface strings unchanged.
+**Opening a checkout.** `checkoutID` uses the absolute path of the snapshot
+directory, even when that directory does not exist. `WorkStore.start`
+registers the checkout. Opening the store leaves the files
+unread. A branch switch can replace them while the store stays open.
 
-A checkout's decision shards are under `state/` in its `.kapi/` directory
-(`project.ExportLayout.UnitStateDir`). `kapi store import <dir>` reads the same
-layout under the given directory. The recipe has no separate binding for this
-directory. When an import, a pull or a content-memory bundle records decisions
-into a checkout, the store writes the checkout's view back to its shards
-(`WorkStore.Commit`), with one shard per document. It removes each shard whose
-document is not in the view.
+**Bringing in a snapshot.** `kapi store import` reads the project's
+`.kapi/` directory by default. Give it a directory containing `state/`
+to read another snapshot. In `host/contextimport.go`,
+`importDecisionRecord` reads the supplied shards, imports the checkout's
+own shards, then records the incoming decisions. It skips rows that decide
+nothing and records existing pairs last to preserve the checkout's view.
+A repeated entry has the same content address. An older entry for the same
+pair cannot displace a newer decision.
+
+**Writing the view.** The import calls `PersistRecords` to write the
+checkout's view. Both `WorkStore.Commit` and `RecordDiff` call
+`WorkStore.Import` before they write or compare shards. That call compares
+`state.CommittedDigest`, a digest of the file names and bytes, with the
+checkout's stamp in `state_meta`. A match skips the reload. A write leaves
+unchanged files alone and removes shards for documents outside the view.
+A ledger handle with no checkout reads and writes no shards.
+
+**Moving the history.** `kapi store export` writes a `.kpz` file with
+operations and a checkpoint. Importing that file merges the history.
+See [Context operations](/contribute/architecture/context/context-operations).
 
 To get the record *out* of kapi's own layout, use exchange: `kapi merge`, XLIFF
 `<target state=…>`, or the `.kpz` bilingual profile. Exchange converts the

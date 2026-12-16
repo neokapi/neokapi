@@ -88,8 +88,8 @@ $ kapi init
 Initialized kapi project "acme-docs"
   recipe: /path/to/acme-docs/kapi.yaml
   collections (proposed from the files here; edit the recipe to change them):
-    README.md     markdown, 1 file
-    docs/**/*.md  markdown, 5 files
+    README.md  markdown, 1 file
+    docs/*.md  markdown, 5 files
   mcp:    .mcp.json (created: kapi mcp --project kapi.yaml)
   skill:  .claude/skills/kapi (created: 1 file)
   rules:  .kapi/rules.md (created)
@@ -106,7 +106,8 @@ don't cover yet. For a known app setup, `kapi init --preset react-i18next`
 (or `nextjs`, `vue-i18n`, …) sets up the catalog files before they exist. Run
 `kapi init --list-presets` to see them all.
 
-The last four lines set up Claude Code. Step 6 explains them.
+The last five lines show which files kapi wrote for your coding assistants.
+Step 6 explains how to check the setup.
 
 `kapi.yaml` is plain YAML:
 
@@ -126,16 +127,18 @@ collections:
   - path: README.md
     format: markdown
   # docs/: 5 Markdown files
-  - path: "docs/**/*.md"
+  - path: "docs/*.md"
     format: markdown
 ```
 
-Keep the `id:` line. It ties every clone and worktree of the repository to the
-same rules. Commit `kapi.yaml` and the assistant files. `kapi init` keeps the
-`.kapi/` folder out of git. It holds caches and your personal settings, plus
-any text you chose to hide from AI models. If you delete it, that hidden text
-is lost. See [The project store](/kapi/project-store) and the
-[project file reference](/reference/project-file).
+Commit `kapi.yaml` and the assistant files, including `.kapi/rules.md`.
+Keep the `id:` line. It lets your local checkouts share one
+[project store](/kapi/project-store). Each checkout keeps its own working
+state outside the repository. Run `kapi state path` to see where.
+
+A teammate who clones the repository gets the recipe and assistant rules.
+To share the decisions behind those rules, follow step 7. See the
+[project file reference](/reference/project-file) for the recipe fields.
 
 Like git, kapi finds the project from any folder inside it.
 
