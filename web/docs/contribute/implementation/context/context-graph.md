@@ -188,7 +188,7 @@ over a `contextnav.Sources`, which each venue assembles from its own stores:
 | resolution trace | the recipe (`project.KapiProject.TraceGovernance`) | the governance document of the newest accepted governance write |
 | limits at a block's place | the recipe with the context store's surface profiles and allowance attached (`contextnav.RecipeConstraints`) | the governance document with the surface profiles and allowance built from the operation log (`projector.SurfacesAsOf`, `platstore.ProjectContextAssets`) |
 | blocks over a limit per file | the check cache's `over_limit` column, from the latest project check of each file (`host.checkOverLimits`) | the project-wide check's tallies (`item_check_tallies.over_limit`) |
-| context history | the workspace log, replayed up to an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | none: the server keeps no operation log of its voice profiles and terms |
+| context history | the workspace log, replayed up to an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | the venue's project log when it also holds a governance document (`ProjectContext.History`). The recipe reflects the last push, even when the query asks about an earlier decision. |
 
 What each question reads:
 
@@ -271,10 +271,14 @@ The limit is the same one `kapi check` applies to the block: the point's
 constraint, the slot kind read from the block's key, and the language's
 allowance for a translation.
 
-Impact keys each resolution on the inputs of the governing context: the
-governing profile, channel, voice binding and terms store, the coordinates of
-the point, the language, and whether the change's term rule applies there. A
-project's files therefore resolve once per distinct governance, and not once
+[`Impact`](https://github.com/neokapi/neokapi/blob/main/core/contextnav/impact.go)
+returns `Evaluated=false` and a reason in `Unsupported` for a proposed
+constraint change. Callers must check this flag before reading the counts.
+The [recipe resolver](https://github.com/neokapi/neokapi/blob/main/core/contextnav/recipeimpact.go)
+includes the current constraint fingerprint in the key for each resolution.
+The other inputs are the governing profile, channel, voice binding and terms
+store, the point's coordinates, the language and whether the proposed term
+rule applies there. A project's files therefore resolve once per distinct governance, and not once
 per file. A file whose item declares its own channel is graded at its own
 point. The re-draft rate is the mean `tool.EstimateTokens` over the source of
 the blocks read. When a collection contains 100 or fewer translatable blocks,

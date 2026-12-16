@@ -213,29 +213,34 @@ The full rules are in
 
 ### The pull {#the-pull}
 
-A pull reads the stream in pages from a **cursor**, the content position of
-the ref. Each page contains:
+A live pull follows two positions. A reviewer can approve a translation
+without changing its text. The checkout must therefore ask for new
+decisions even when no block has changed.
 
-- **Blocks** with their translations as full runs, for the requested languages.
-- **Contexts**: the project's collections and the owner of each. A collection
-  the recipe declares belongs to the recipe. If the server governs it
-  differently, the pull reports the difference and never applies it ([the project model](../context/project-model.md)).
-- **Decisions**: the server's ledger, reconciled into the project's decision
-  ledger in the user's workspace, last writer wins.
-- **The ref**, so the checkout receives governance changes it did not write.
+- The **content cursor** pages through changed blocks. A page carries their
+  current translations as full runs for the requested languages. If an
+  item no longer exists in the checkout, the pull skips that translation
+  and moves on. A rename or deletion cannot block the stream.
+- The **ledger position** asks for decisions written since the previous
+  read. The checkout passes the position the server returned to the next
+  request. The position is opaque. A read may repeat records so a write
+  that commits late still reaches the checkout. The latest record wins
+  for each item, unit and variant. Removing a row from the server's ledger
+  sends no deletion.
 
-Contexts are small and are sent in full on every page. Blocks are paged.
-Decisions are read from a **ledger position**. A checkout sends the position
-its last pull reached (`decisions_since`) and receives the records written
-since then, with the position to send next. Position 0 asks for the whole
-ledger. So does a position the server has not reached, as after a restore from
-an earlier copy. A checkout that sends no position receives the whole ledger on
-every page. A pull only adds and updates records, so a record removed on the
-server is not reported in either case. The position is a transaction id: the
-oldest transaction still running when the read began, so a read from it finds
-a write that commits late. The pull skips a translation for an item the
-checkout no longer has and moves the cursor on, so a renamed or deleted file
-never blocks the stream.
+A position of zero asks for the whole ledger. A position beyond the
+server's history does too, as after a restore. Without support for ledger
+positions, the two sides can exchange the whole ledger on each page.
+[Checkout state](../../implementation/context/checkout-state.md#resuming-a-live-pull)
+shows how the checkout saves progress and recovers a missed page.
+
+Every live page includes the available collections and their owners.
+A collection declared in the recipe belongs to the recipe. The pull
+reports a difference in governance and leaves the recipe's choice intact
+([the project model](../context/project-model.md)). The last live page
+also carries the stream's ref when available. The ref identifies the
+governance the server published, independently of how much the checkout
+consumed. See [the wire format](../../implementation/server/server-wire.md#pull).
 
 A pull also applies recipe changes a reviewer approved on the server. Each
 change sets one recipe field through the same setter as a local fix. If the

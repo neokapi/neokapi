@@ -126,13 +126,18 @@ The **projection** stays with the checkout because a long extraction rewrites
 large parts of it. A second checkout of the same project keeps its own
 projection. Deleting it costs a re-extraction and nothing else.
 
-The **context store** is in the workspace, at
-`<DataDir>/workspaces/default/projects/<key>.db`, beside `workspace.db`. Every
-machine account has one implicit default workspace, and a recipe contains no
-binding to it. A project is keyed by `KapiProject.Identity()`: the recipe's
-`id:`, or its `name:` when it has no `id:`. Two checkouts of a project with an
-`id:` (a second clone, a git worktree) therefore open one context store. Each
-keeps its own view of the decision ledger. `kapi init` creates an `id:`.
+The **context store** belongs to the project in the user account's default
+workspace. Two checkouts with the same recipe `id` share terms, content
+memory and decisions. Each checkout keeps its own view of the decision
+ledger. This lets you review a translation on one branch without assuming
+that another branch has the same source text.
+
+The recipe's `name` serves as the project key when there is no `id`. Two
+unrelated projects with the same name would then share a store. Give each
+a distinct `id`, as `kapi init` does. When both fields are absent, the host
+uses the normalized checkout path, so the context stays specific to that
+checkout. The project's key in this workspace is independent of where you
+[share it](#sharing-through-a-backend-and-a-remote).
 
 A database per project has these effects:
 
@@ -190,9 +195,11 @@ valid checkpoint. A checkpoint becomes invalid when a merge adds an operation
 that sorts before the checkpoint's last operation. A rebuild skips retired
 operation kinds and reports how many it skipped.
 
-Callers reach the stores through the projector, which returns writable stores
-and read-only views. `make check-projection-writes` fails on a store write
-anywhere outside the projector.
+Callers borrow read views from the projector. The project owns the stores
+for the lifetime of those views. A caller that authors context needs the
+projector's writer so that replay can reproduce its change. Rebuilding a
+search index needs write access too, but changes no authored data and
+creates no operation.
 
 A hosted venue keeps its terms store as a projection of its projects' logs. A
 write is recorded as the same operation and is appended only through
@@ -286,6 +293,12 @@ support three operations (list, read, create-only write), so no lock is
 needed. `kapi context sync` pulls, merges by operation id and pushes. A
 transfer file (`kapi store export`, `kapi store import`) uses the same layout
 in one `.kpz`.
+
+The authority to approve a change depends on the source of those objects.
+A governing venue decides which writes it admits. When you import a
+transfer file, the receiving workspace judges the operations by their
+recorded actors under its own policy. It must replay those operations
+because installing the sender's projection would bypass that judgement.
 
 The remote layout, the adapters and the sync bookkeeping are in
 [Note: Workspace storage](../../implementation/context/workspace-storage.md#sharing-through-a-remote).
@@ -421,13 +434,14 @@ order is in
   projects that use a concept need no store to reference another.
 - **One transaction covers a decision and the wording the content memory
   learns from it**, because both are in the context pool.
-- **Store paths are not a user surface.** The recipe binds context by name and
-  contains no database or workspace path. Standalone stores keep their own
-  selectors (`--termstore`, `--memory`).
+- **Recipes are portable.** You can move a checkout without rewriting a
+  workspace or database path. A stable project id keeps it bound to the same
+  context in that workspace.
 - **A machine's context is one directory.** Backing up
   `<DataDir>/workspaces/default/` backs up every project's authored context.
-- **The graph copy is as fresh as the last extraction.** Every surface that
-  reads a count from it states this.
+- **Freshness depends on the input.** The copy reflects the last extraction
+  of the files. A term change refreshes term links on the next graph read
+  without re-extracting the files.
 
 ## See also {#see-also}
 

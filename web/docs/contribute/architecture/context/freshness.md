@@ -137,41 +137,32 @@ protocol that sends refs between two sides enforces the assertion.
 
 ### Storage of the observed ref {#the-observed-ref-lives-on-disk-not-on-the-wire}
 
-A ref cache stores a project's refs at `sync/refs.json` in the checkout's
-state directory. For each stream it stores the position that this project has
-consumed, and the governance identities from its last contact.
+The checkout remembers the server URL and project it contacted. For each
+stream it keeps three kinds of information.
 
-The file is **keyed by destination and disposable**. Everything in it applies
-to one destination only. If the cache belongs to a different destination,
-kapi discards it and does not try to reconcile it. A position is a place in
-one change feed, and a governance identity is the state of one scope. Keeping
-either after the project points at a new destination would apply a fact
-about the old destination to the new one. If kapi cannot read the file, it
-fetches the data again. The file is not versioned or repaired. It is stored
-outside the checkout's `work/`, so deleting the derived cache keeps the
-position that the checkout consumed.
+- The **content cursor** records how far the checkout consumed the change
+  feed.
+- The **ledger position** records how far it read the venue's decisions.
+  Only the venue interprets this position. After a restore, the venue can
+  return a lower value.
+- The **governance identities** describe what the venue published. The
+  decisions identity answers whether decisions changed. It cannot tell
+  the venue which rows to send next.
 
-The position is bound to the project store that consumed it. The two files
-are in the same disposable directory and can be deleted independently. What
-a pull consumes is written to the store: target files on disk, and the
-decisions from the venue's ledger, recorded in the project's own ledger
-([Block state and the decision record](block-state-and-decisions.md)). If a
-position outlived the store it was consumed into, it would claim content that
-the project does not have. The cache therefore records the store's instance
-identity beside the positions. When that identity changes, the cache drops
-every position. The replay costs one pass over the change feed. It rewrites
-the same target files. A decision that the ledger already has is stored once,
-whatever path it came by. The governance identities are kept, because they
-identify the project's record and what the venue published. They do not
-depend on the projection.
+A [live pull](../server/push-and-pull.md#the-pull) saves progress after it
+writes the translations and records the decisions, or keeps the work for
+the next pull. Restarting from the beginning of the content feed also
+requests the whole ledger. If a page supplies no ledger position, the next
+pull reads the whole ledger again. Repeated delivery leaves a decision the
+checkout already holds in place.
 
-The decision ledger is sent beside the position and is not part of it. The cache
-keeps a second, opaque position per stream, how far into the venue's ledger
-this project has read, and a pull receives the decisions written since it. That
-position goes with the content position: a forced pull, a new store and a pull
-that reads the change feed from its start each read the whole ledger again. A
-venue that answers with no ledger position sends its whole ledger with every
-page, and the pull records what the venue holds whatever the position is.
+The [cache](../../implementation/context/checkout-state.md#resuming-a-live-pull)
+is disposable. A different destination invalidates all its observations.
+Replacing the checkout's project store invalidates the two consumed
+positions for every stream. A new store could otherwise skip decisions
+that only the previous store had seen. Governance identities survive a
+store replacement because they describe the same destination. A forced
+pull resets the two positions for the selected stream alone.
 
 There are two separate readers. Every component that **writes** uses the
 destination-keyed reader. `LoadObserved` reads the cache for **reporting**,
@@ -253,19 +244,21 @@ re-drafting what would become stale is estimated in the same way that
 by file, language and basis. Nothing is recorded, and the recipe file is not
 changed.
 
-Impact evaluates three kinds of change:
+Impact can preview a collection move, a voice binding or a new term rule.
+For example, before preferring a different German term, you can see how
+many current approvals would become stale under the new rule. A rule can
+apply to one profile or target language.
 
-| Change | Applied to | Venues |
-| --- | --- | --- |
-| move a collection to another point | the recipe's copy | local |
-| bind another voice where a profile, or `defaults.voice`, binds one | the recipe's copy | local |
-| add a term rule (term, replacement, the profile it applies under, the language) | the term rules in memory, after the ones in force | local and server |
+A checkout evaluates all three changes against its recipe. A hosted
+project can do the same when it holds a governance document and an
+operation log. Without those inputs, the venue can still evaluate a term
+rule against the stores it holds. A move or a voice change then returns
+a reason why it cannot be evaluated.
 
-The server has no recipe. For a move or a voice change it returns "not
-evaluable" with the reason. A constraint change is a fourth kind. It is
-reserved until constraints bind at points (#4054), and every venue returns
-"not evaluable" for it. Impact is one of the navigation queries in
-[Context retrieval](retrieval.md#navigating-the-graph).
+Current constraints contribute to a point's governing fingerprint.
+Previewing a change to a constraint itself is unsupported. An
+[impact result](../../implementation/context/context-graph.md#navigation-over-the-graph)
+distinguishes an unsupported change from one that would affect no approvals.
 
 ### Streams {#streams}
 

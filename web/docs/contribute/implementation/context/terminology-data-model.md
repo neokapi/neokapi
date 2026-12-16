@@ -373,14 +373,40 @@ time plus tags); a term or edge is returned only when its validity matches the
 scope (a nil validity always matches; a nil scope filters nothing). Tags are
 open-ended: a caller picks a vocabulary, such as a `market` key.
 
+## Concept scope {#concept-scope}
+
+[`Concept.ScopeToPoint`](https://github.com/neokapi/neokapi/blob/main/terms/termtypes/concept.go)
+replaces the concept's profile and coordinates. It stores them as
+properties, sorting the coordinates by axis. `Unscope` removes those two
+properties. The text scope is independent. Read it through `TextScope` and
+clear it with `SetTextScope("")`. A concept can therefore apply across a
+project while still restricting where in a text its rules apply.
+
 ## Status transitions {#status-transitions}
 
-`ValidateTransition(from, to model.TermStatus) error` accepts any transition
-between known statuses. It rejects only unknown statuses.
-`IsGovernedTransition(from, to) bool` reports whether a transition is
-consequential: any transition to `forbidden` or `preferred`, or from
-`forbidden`. The framework classifies transitions and imposes no review
-workflow.
+The [transition helpers](https://github.com/neokapi/neokapi/blob/main/terms/transitions.go)
+separate validation from the review decision. `ValidateTransition` requires
+two known statuses, even if they are equal. An empty status fails this
+check. A [direct concept write](https://github.com/neokapi/neokapi/blob/main/terms/terms.go)
+can leave a status unset when it imports existing state.
+
+| Question | Helper | Governed when |
+| --- | --- | --- |
+| What status does a new term carry? | `IsGovernedStatus` | The term starts as `preferred` or `forbidden`. |
+| Does a new concept include a governed choice? | `GovernedCreate` | At least one term starts with either status. |
+| Does an existing term change status? | `IsGovernedTransition` | The statuses differ and the term moves to `preferred` or `forbidden`, or leaves `forbidden`. |
+| What changes across a replacement? | `GovernedUpdate` | At least one addition, transition or removal needs review under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server). |
+
+`GovernedUpdate` matches terms by `termtypes.TermIdentity`, the locale and
+lowercased text. Renaming a forbidden term to a different spelling
+removes the old identity and therefore requires review. Forms belong to
+the same term and have no separate status.
+
+A caller classifying a replacement needs the previous terms as well as
+the proposed terms. If a reviewer bans a term while a proposal is pending,
+the caller must consider the ban before applying the proposal. The
+helpers classify the supplied values and do not read the store or record
+an approval.
 
 ## Content model extensions {#content-model-extensions}
 

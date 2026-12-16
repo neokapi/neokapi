@@ -40,8 +40,11 @@ A recipe with neither an `id:` nor a `name:` gets the key
 first ten bytes of `SHA-256` over the slash-separated normalized checkout
 path, in lowercase unpadded base32.
 
-The projection stays in the checkout at the checkout's `work/store.db`
-(`project.Layout.StorePath()`).
+[`project.Layout.StorePath`](https://github.com/neokapi/neokapi/blob/main/core/project/layout.go)
+locates the projection at `<DataDir>/checkouts/<checkout key>/work/store.db`,
+outside the checkout. The [checkout key](checkout-state.md#the-key) identifies
+one checkout. The project key above identifies the context it shares with
+other checkouts.
 
 ## Tables in each pool {#the-tables-each-pool-holds}
 
@@ -103,11 +106,15 @@ returns.
 
 ## Project registration on first use {#projects-register-on-first-use}
 
-Opening a project records it in `workspace.db`. The record contains the key,
-the display name from the recipe, the checkout paths where the project was
-seen on this machine, and the last-active time. Opening it again replaces the
-display name, adds the checkout to the list, and updates the last-active time.
-An unchanged registration writes nothing, so the log's revision stays the same
+The host [binds the workspace](https://github.com/neokapi/neokapi/blob/main/host/projectstore.go)
+using the recipe's `id`, then its `name`, then the
+[checkout fallback](https://github.com/neokapi/neokapi/blob/main/core/workspace/local.go).
+Opening a project in a writable workspace registers its key, display name,
+checkout path and last-active time in `workspace.db`. A draft waits until
+its recipe is on disk. A read-only workspace skips registration.
+
+Opening another checkout adds its path to the same registration. An
+unchanged registration writes nothing, so the log's revision stays the same
 for unchanged context.
 
 Checkout paths are hints. They are local to the machine and normalized through
@@ -442,10 +449,20 @@ file as a blob, and records a `checkpoint.write` operation that refers to the
 blob and to the last operation it includes. If a checkpoint cannot be loaded,
 the rebuild replays the whole log and reports the failure.
 
-`App.Projector` in host provides `projector.Terms`, `projector.Memory` and
-`projector.Voice`. They read from the projection and record every write. Code
-that only reads uses a view (`projector.TermsView`, `MemoryView`, `VoiceView`)
-that rejects writes. `make check-projection-writes` type-checks the Apache
+The host's `App.Projector` provides the
+[writers](https://github.com/neokapi/neokapi/blob/main/core/projector/facades.go)
+for terms, content memory and voice profiles. Code that only reads borrows
+[`TermsView`, `MemoryView` or `VoiceView`](https://github.com/neokapi/neokapi/blob/main/core/projector/views.go).
+Keep the project open throughout the read. The project owns the underlying
+database handles.
+
+A [bulk import](https://github.com/neokapi/neokapi/blob/main/host/memory.go)
+can defer search indexing while it records entries. Call
+`RebuildMemorySearchIndexes` with the writer's `Memory()` when the batch
+is complete. This maintenance needs write access and adds no `memory.write`
+to the log.
+
+`make check-projection-writes` type-checks the Apache
 modules. It fails on a store write outside the projector, or on a store passed
 to an interface that can write it. This covers `history.Store.Put` and the
 workspace home's `workhome.Store.Apply` and `Replace`. A write method reached
@@ -705,13 +722,33 @@ nothing. A second create with other bytes returns `ErrObjectExists`.
   has `CheckpointEvery` new operations since its last checkpoint.
 
 An operation lists its blobs in its payload's top-level `blob` field and
-`blobs` list (`workspace.BlobRefs`). A first pull into a log with nothing of the
-project starts from the newest checkpoint whose segment list covers every
-operation up to it. It still merges every segment. The kinds in
-`projector.LocalKinds` never leave the machine: `project.register`,
-`project.forget` and checkpoints. A rule that a person widened to the whole
-workspace is a `rules.write` operation recorded under the project where it was
-set, and it syncs with that project.
+`blobs` list (`workspace.BlobRefs`). The
+[projector's sync adapter](https://github.com/neokapi/neokapi/blob/main/core/projector/sync.go)
+runs `RebaseWorkspace` after catching up or rebuilding. This carries forward
+divergent edits in the workspace home.
+
+On the [first pull](https://github.com/neokapi/neokapi/blob/main/core/workspace/sync.go)
+into an empty project log, a governing remote can supply a checkpoint.
+The receiver checks that the checkpoint covers the segments through its
+last operation. It still merges the segments and can replay the log if
+there is no usable checkpoint. From a peer or transfer file it always
+replays the operations. [`JudgePulled`](https://github.com/neokapi/neokapi/blob/main/core/projector/judge.go)
+applies the receiving workspace's policy to the recorded actors. An agent's governed change remains a suggestion.
+A peer
+cannot supply an authoritative verdict or checkpoint.
+
+`projector.LocalKinds` excludes the following operations from outgoing
+segments.
+
+| Kind | Why it stays local |
+| --- | --- |
+| `project.register`, `project.forget` | The registry describes this machine's checkouts. |
+| `checkpoint.write` | The sync adapter publishes remote checkpoints separately. |
+| `context.check` | A check records a session, paths and quotations. |
+| `gate.verdict` | A checkout's admission decision applies only in that workspace. |
+
+A rule widened to the whole workspace still [travels with the project](https://github.com/neokapi/neokapi/blob/main/core/projector/sync_rules_test.go)
+where its `rules.write` was recorded. A checkpoint includes those rules too.
 
 The workspace stores its records about a remote in `workspace.db`, keyed by
 the project and the remote. The records contain the operation ids on the

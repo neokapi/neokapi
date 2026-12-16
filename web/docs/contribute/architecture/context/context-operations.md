@@ -58,8 +58,13 @@ append-only ledger, and one policy function for every writer.
 ### Operations {#an-operation-is-the-unit}
 
 `contextop.Record` is one recorded change
-([fields](../../implementation/context/context-operations.md#the-record)). The
-kinds are persisted as `context.<kind>`. They fall into three groups:
+([fields](../../implementation/context/context-operations.md#the-record)).
+A reader can display the actor, subject, evidence and status without
+opening a workspace or linking a database driver. The ledger owns
+admission and derives status by replaying operations. A client cannot
+establish a rule by supplying a status on a record.
+
+The kinds persist as `context.<kind>` and fall into three groups.
 
 - **Kinds with a subject.** `observe` records something noticed: a note in
   prose, or a term rule stated as the form to use and the forms to avoid.
