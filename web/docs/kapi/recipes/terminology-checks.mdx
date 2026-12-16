@@ -23,7 +23,7 @@ Resolve the name once, then check every message that refers to the same
 page. You can [try a check in your browser](#try-it) or follow the example
 below with your own files.
 
-## Agree on the meaning
+## Agree on the meaning {#agree-on-the-meaning}
 
 1. **Find the page.** In this product the dashboard shows account activity.
    Check the menu and the help page to confirm they point to the same place.
@@ -37,7 +37,7 @@ below with your own files.
 The word “panneau” may be correct elsewhere. You can require the approved
 translation of “dashboard” without banning “panneau” throughout the project.
 
-## Record the approved terms
+## Record the approved terms {#record-the-approved-terms}
 
 For this exercise, work in an empty directory outside a project. Use a new
 named store, `dashboard-demo`, so the exercise leaves project terms alone.
@@ -57,7 +57,7 @@ kapi terms import terms.csv --name dashboard-demo --format csv --header -s en -t
 kapi terms lookup dashboard --name dashboard-demo -s en -t fr
 ```
 
-## Check and correct one message
+## Check and correct one message {#check-and-correct-one-message}
 
 Save the English source as `messages.json`.
 
@@ -97,7 +97,7 @@ should stop a build. For a report, [`kapi exec term-check`](/reference/commands/
 accepts the same file pair and store. It exits 0 even when it reports
 a missing translation.
 
-## Keep a project consistent
+## Keep a project consistent {#keep-a-project-consistent}
 
 - **Before changing a name**, inspect the concept and its
   [occurrences](/reference/commands/terms-occurrences) in extracted content.
