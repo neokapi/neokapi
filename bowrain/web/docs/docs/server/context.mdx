@@ -84,9 +84,9 @@ coordinate resolution unchanged.
 
 The hub works with **concepts**. A concept is the language-neutral notion
 behind [terms](/server/terminology). It groups terms across locales, each with
-a lifecycle status, plus a domain and a definition. A forbidden term is a
-concept whose term has the `forbidden` status. Voice vocabulary rules reference
-the same concepts, so terms and voice profiles stay consistent.
+a lifecycle status, plus a domain and a definition. A status applies to one term.
+You can forbid an old name and keep the new name on the same concept.
+See [Review a term in each language](/server/terminology#review-a-term).
 
 The **Concepts** section is a list of concepts beside a detail pane. Each row
 shows the term a concept is headed by, that term's status, and how many
@@ -216,20 +216,16 @@ can evaluate a draft in two ways before approval:
 
 ## Tiered governance {#tiered-governance}
 
-Edits are classified as **ordinary** or **governed**. Only governed edits require
-approval by another person.
+In **Concepts**, ordinary edits such as a definition or a change from
+proposed to approved apply directly. A change to preferred or forbidden,
+removing a ban, changing do-not-translate, adding a replacement relation or
+deleting a concept requires review through **Changes**.
 
-**Ordinary edits**, such as definitions, notes, observations, comments, proposed
-terms and non-status term metadata, apply directly, produce a revision, and land
-in the audit trail.
-
-**Governed edits**, such as setting a term's status to `forbidden` or
-`preferred`, removing such a status, succession (`replaced_by`) relations,
-concept-backed voice rule changes, and merging any change-set, go through a
-change-set and require at least one approval from **someone other than the
-author** (separation of duties). Term-status transitions are additionally
-checked against the framework's status-transition policy, so a forbidden term
-returns to preferred only through a governed transition.
+In a project's [context deck](/server/terminology#review-a-term), keeping a
+candidate is itself a review. A reviewer with permission to manage terms
+can keep a source term for the project or choose a preferred translation.
+The workspace's policy can prevent you from approving wording you wrote
+yourself.
 
 <SwimlaneDiagram
   actors={[
@@ -249,8 +245,7 @@ returns to preferred only through a governed transition.
 
 A change-set with only ordinary operations merges directly from `draft` by its
 author. A change-set containing any governed operation must be submitted, approved
-by a second person, and only then merged. The lifecycle is the same in either
-case:
+by a second person, and only then merged. The diagram shows the reviewed path.
 
 <PhaseFlow
   nodes={[

@@ -9,7 +9,7 @@ import { PhaseFlow, SwimlaneDiagram } from "@neokapi/docs-shared";
 
 # Context scan
 
-A **context scan** reads material your team has already written and proposes
+A **workspace context scan** reads material your team has already written and proposes
 the **axes** the content varies along, a
 [voice profile](/server/context-voice) draft and candidate **terms**. You
 review and correct a first draft instead of writing one. A proposal takes
@@ -30,11 +30,11 @@ extracted term candidates. Each proposal is approved on its own.
     { label: "Sources", sub: "paste, URL, upload, git repo" },
     { label: "Corpus", sub: "assembled + source-tagged", edge: "read sources" },
     { label: "Axes", sub: "the dimensions content varies along", edge: "propose" },
-    { label: "Voice profile draft", sub: "tone, style, vocabulary, examples", edge: "infer" },
+    { label: "Voice profile draft", sub: "tone, style, examples", edge: "infer" },
     { label: "Term candidates", sub: "term + definition + domain", edge: "extract terms" },
-    { label: "Review", sub: "approve each, then it applies", edge: "return proposals" },
+    { label: "Review", sub: "review each proposal", edge: "return proposals" },
   ]}
-  caption="A scan reads sources into one corpus and proposes axes, a voice profile and term candidates. No proposal applies until a person approves it."
+  caption="A scan proposes the scope and voice for the content. Selected terms enter review as concepts."
 />
 
 A scan runs on the server, so you can leave the page while it works. The scan
@@ -88,8 +88,8 @@ recipe creates a coordinate.
 The scan drafts a [voice profile](/server/context-voice) with the same shape a
 hand-authored one has: tone (personality, formality, emotion, humour), style
 rules (active voice, sentence length, point of view, contractions, prohibited
-patterns), vocabulary (preferred, forbidden, and competitor terms), and
-before/after examples. The draft's name marks it as needing review.
+patterns) and examples. Review the proposed wording separately in the
+terms store. The draft's name marks it as needing review.
 
 Each inferred section includes **evidence**: a confidence score and a short note
 citing what in the corpus supports it. A reviewer can weigh each section on its
@@ -100,9 +100,10 @@ the ordinary profile format.
 
 Alongside the voice profile, the scan extracts **term candidates**: terms
 found in the corpus, each with an optional definition and domain, deduplicated
-and merged with the profile's preferred terms. They are candidates for the
-[terms explorer](/server/terminology). You adopt them as concepts in a separate
-step.
+for review alongside the profile. A new ordinary term that you select
+enters [Concepts](/server/terminology) as **Proposed**. A name marked
+do-not-translate needs a reviewed change-set. An existing term in the
+same language keeps its concept.
 
 ## Review, then approve {#review-then-approve}
 
@@ -134,7 +135,11 @@ credits, so you can adjust the draft and see the effect before you adopt it.
 
 When the draft is ready, save the edited profile as a
 [voice profile](/server/context-voice) bound at the point where it applies, and
-promote the term candidates in the [terms explorer](/server/terminology).
+review the selected terms in [Concepts](/server/terminology).
+The [project review plan](/reviewing-a-large-project#2-context) also finds
+terms as source files arrive. Keeping one of those candidates establishes it
+for that project. You can then [review its wording in each
+language](/server/terminology#review-a-term).
 
 ## Credits and quota {#credits-and-quota}
 
