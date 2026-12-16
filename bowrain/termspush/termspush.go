@@ -7,11 +7,10 @@
 // worker applies them (Apply) on the transaction that stores the content, so
 // a push lands whole or not at all.
 //
-// The rules are the ones the concept and change-set routes enforce: a direct
-// edit may not make a governed transition (a term set to forbidden or
-// preferred, a forbidden term removed, the do-not-translate flag changed, a
-// REPLACED_BY relation), and a change-set from an origin supersedes the open
-// one of that origin unless it holds the same operations.
+// Direct edits follow the concept routes' review policy. Setting a term to
+// forbidden or preferred, removing either term, changing do-not-translate
+// and adding a REPLACED_BY relation all need review. A change-set supersedes
+// the open one from its origin unless both hold the same operations.
 package termspush
 
 import (

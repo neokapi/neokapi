@@ -60,12 +60,24 @@ func TestApplyOpsToTerms(t *testing.T) {
 		assert.Equal(t, model.TermAdmitted, bc.Terms[0].Status, "base must not be mutated")
 	})
 
+	t.Run("a legacy removal matches an unmarked term", func(t *testing.T) {
+		base := terms.NewInMemoryStore()
+		require.NoError(t, base.AddConcept(ctx, concept("c1", term("widget", "en", ""))))
+		op := mustOp(t, 0, OpTermRemove, map[string]string{"concept_id": "c1", "locale": "en", "text": "widget"})
+		after, err := ApplyOpsToTerms(ctx, base, []ChangeSetOp{op})
+		require.NoError(t, err)
+		c, found, err := after.GetConcept(ctx, "c1")
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Empty(t, c.Terms)
+	})
+
 	t.Run("concept.create / term.add / term.remove", func(t *testing.T) {
 		base := newBase(t)
 		ops := []ChangeSetOp{
 			mustOp(t, 0, OpConceptCreate, ConceptCreatePayload{Concept: concept("c2", term("widget", "en-US", model.TermPreferred))}),
 			mustOp(t, 0, OpTermAdd, TermAddPayload{ConceptID: "c1", Term: term("foo-bar", "en-GB", model.TermAdmitted)}),
-			mustOp(t, 0, OpTermRemove, TermRemovePayload{ConceptID: "c2", Locale: "en-US", Text: "widget"}),
+			mustOp(t, 0, OpTermRemove, TermRemovePayload{ConceptID: "c2", Locale: "en-US", Text: "widget", From: model.TermPreferred}),
 		}
 		after, err := ApplyOpsToTerms(ctx, base, ops)
 		require.NoError(t, err)

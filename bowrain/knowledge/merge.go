@@ -216,13 +216,13 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 }
 
 // checkTermStatuses replays edits on a private copy of each concept with a
-// proposed status change. An earlier op in the draft may have created the
+// status-dependent edit. An earlier op in the draft may have created the
 // term or changed its status. The live write repeats the check on every retry.
 func (e *Engine) checkTermStatuses(ctx context.Context, ops []ChangeSetOp) error {
 	var draft *terms.InMemoryStore
 	seeded := make(map[string]bool)
 	for _, op := range ops {
-		if op.Op != OpTermStatus {
+		if op.Op != OpTermStatus && op.Op != OpTermUpdate && op.Op != OpTermRemove {
 			continue
 		}
 		if draft == nil {

@@ -108,15 +108,20 @@ against a baseline recorded at the last pull:
   local work.
 - **Push** reconciles local edits against the baseline. Ordinary edits
   (definitions, notes, proposed terms, ungoverned relations) apply directly.
-  Governed edits are sent together as one change set on the reviewed path. A
-  governed edit is one of: a term made forbidden or preferred, a forbidden
-  status removed, a change to do-not-translate, a `replaced-by` relation or
+  Governed edits are sent together as one change set on the reviewed path.
+  They include a change to do-not-translate, a `replaced-by` relation or
   a deleted concept.
 
-The framework classifies a change to *forbidden* or *preferred*, or away
-from *forbidden*, as governed. The application records the review. A status
-alone gives no evidence of who approved it. An import can supply the status
-directly.
+Setting a term to *forbidden* or *preferred*, lifting a ban and removing
+a forbidden or preferred term require review. A change from preferred to
+approved keeps the term and is an ordinary transition. A term edit must
+preserve its status. A status change names both ends of the transition,
+and a removal names the status the author saw. The application checks
+that starting status again before applying the operation. A mismatch
+requires a fresh proposal.
+
+The application records the review. A status alone gives no evidence of
+who approved it. An import can supply the status directly.
 
 ### Lookup and matching {#tiered-lookup-and-the-one-matcher}
 

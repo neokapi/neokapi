@@ -95,7 +95,7 @@ type TermAddPayload struct {
 }
 
 // TermUpdatePayload is the payload for OpTermUpdate: locale+text identify the
-// existing term; Term carries its new field values.
+// existing term. Term carries its new fields with the same status.
 type TermUpdatePayload struct {
 	ConceptID string         `json:"concept_id"`
 	Locale    model.LocaleID `json:"locale"`
@@ -104,11 +104,13 @@ type TermUpdatePayload struct {
 }
 
 // TermRemovePayload is the payload for OpTermRemove: locale+text identify the
-// term to remove.
+// term to remove. From records the status the author saw. An empty or
+// missing value matches only a term with no status.
 type TermRemovePayload struct {
-	ConceptID string         `json:"concept_id"`
-	Locale    model.LocaleID `json:"locale"`
-	Text      string         `json:"text"`
+	ConceptID string           `json:"concept_id"`
+	Locale    model.LocaleID   `json:"locale"`
+	Text      string           `json:"text"`
+	From      model.TermStatus `json:"from"`
 }
 
 // TermStatusPayload is the payload for OpTermStatus: a term status transition,
@@ -227,6 +229,12 @@ func ValidateOp(op ChangeSetOp) error {
 		if p.Text == "" {
 			return requireField(op.Op, "text")
 		}
+		if p.Term.Text == "" {
+			return requireField(op.Op, "term.text")
+		}
+		if p.Term.Locale == "" {
+			return requireField(op.Op, "term.locale")
+		}
 		if p.Term.Status != "" && !terms.KnownTermStatus(p.Term.Status) {
 			return fmt.Errorf("%s: unknown term status %q", op.Op, p.Term.Status)
 		}
@@ -245,6 +253,9 @@ func ValidateOp(op ChangeSetOp) error {
 		}
 		if p.Text == "" {
 			return requireField(op.Op, "text")
+		}
+		if p.From != "" && !terms.KnownTermStatus(p.From) {
+			return fmt.Errorf("%s: unknown term status %q", op.Op, p.From)
 		}
 		return nil
 
@@ -326,6 +337,13 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 		}
 		return terms.IsGovernedStatus(p.Term.Status), nil
 
+	case OpTermRemove:
+		var p TermRemovePayload
+		if err := decodePayload(op, &p); err != nil {
+			return false, err
+		}
+		return terms.IsGovernedStatus(p.From), nil
+
 	case OpTermStatus:
 		var p TermStatusPayload
 		if err := decodePayload(op, &p); err != nil {
@@ -360,7 +378,7 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 	case OpConceptDelete:
 		return true, nil
 
-	case OpTermUpdate, OpTermRemove, OpRelationRemove:
+	case OpTermUpdate, OpRelationRemove:
 		return false, nil
 
 	default:

@@ -625,3 +625,70 @@ func TestPostgresSubmissionRollsBackPilotRetirement(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, exists)
 }
+
+func TestPostgresTermRemovalReview(t *testing.T) {
+	ctx := t.Context()
+	kg := newTestStore(t)
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+	require.NoError(t, err)
+	engine := NewEngine(nil, tb, kg)
+	for _, status := range []model.TermStatus{model.TermPreferred, model.TermForbidden, model.TermApproved} {
+		t.Run(string(status), func(t *testing.T) {
+			id := "concept-" + string(status)
+			_, err := tb.CreateConcept(ctx, concept(id, term("warning", "en", model.TermApproved), term("Warnung", "de", status)), "")
+			require.NoError(t, err)
+			cs := ChangeSet{WorkspaceID: testWS, Name: "Remove translation", CreatedBy: "alice"}
+			require.NoError(t, kg.CreateChangeSet(ctx, &cs))
+			appendOp(t, kg, testWS, cs.ID, 0, OpTermRemove, TermRemovePayload{ConceptID: id, Locale: "de", Text: "Warnung", From: status})
+			if status != model.TermApproved {
+				_, err = engine.MergeChangeSet(ctx, testWS, kg, cs)
+				require.ErrorContains(t, err, "must be approved before merge")
+				driveToApproved(t, kg, testWS, cs.ID)
+				require.NoError(t, kg.AddReview(ctx, &ChangeSetReview{WorkspaceID: testWS, ChangesetID: cs.ID, Reviewer: "bob", Verdict: VerdictApprove}))
+				approved, err := kg.GetChangeSet(ctx, testWS, cs.ID)
+				require.NoError(t, err)
+				cs = *approved
+			}
+			_, err = engine.MergeChangeSet(ctx, testWS, kg, cs)
+			require.NoError(t, err)
+			c, held, err := tb.GetConcept(ctx, id)
+			require.NoError(t, err)
+			require.True(t, held)
+			require.Len(t, c.Terms, 1)
+			assert.Equal(t, "warning", c.Terms[0].Text)
+		})
+	}
+}
+
+func TestPostgresRefusesTermEditsBeforeWriting(t *testing.T) {
+	ctx := t.Context()
+	kg := newTestStore(t)
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+	require.NoError(t, err)
+	_, err = tb.CreateConcept(ctx, concept("c1", term("warning", "en", model.TermForbidden)), "")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name    string
+		kind    OpType
+		payload any
+	}{
+		{"status in update", OpTermUpdate, TermUpdatePayload{ConceptID: "c1", Locale: "en", Text: "warning", Term: term("warning", "en", model.TermApproved)}},
+		{"stale removal", OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "en", Text: "warning", From: model.TermApproved}},
+		{"legacy removal", OpTermRemove, map[string]string{"concept_id": "c1", "locale": "en", "text": "warning"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs := ChangeSet{WorkspaceID: testWS, Name: tc.name, CreatedBy: "alice"}
+			require.NoError(t, kg.CreateChangeSet(ctx, &cs))
+			appendOp(t, kg, testWS, cs.ID, 0, OpConceptCreate, ConceptCreatePayload{Concept: concept("c2", term("note", "en", model.TermApproved))})
+			appendOp(t, kg, testWS, cs.ID, 0, tc.kind, tc.payload)
+			res, err := NewEngine(nil, tb, kg).MergeChangeSet(ctx, testWS, kg, cs)
+			require.ErrorIs(t, err, ErrMergeConflict)
+			require.Len(t, res.Conflicts, 1)
+			assert.Contains(t, res.Conflicts[0].Reason, "forbidden")
+			assert.Empty(t, res.AppliedOps)
+			_, held, err := tb.GetConcept(ctx, "c2")
+			require.NoError(t, err)
+			assert.False(t, held)
+		})
+	}
+}

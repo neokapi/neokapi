@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,6 +29,14 @@ func TestPushProposesNewGovernedTerms(t *testing.T) {
 			assert.Empty(t, add.updates)
 			require.Len(t, add.governed, 1)
 			assert.Equal(t, opTermAdd, add.governed[0].Op)
+
+			remove := buildPushPlan(pulled, nil, buildBaseline(local, nil))
+			assert.Empty(t, remove.updates)
+			require.Len(t, remove.governed, 1)
+			assert.Equal(t, opTermRemove, remove.governed[0].Op)
+			var payload termRemovePayload
+			require.NoError(t, json.Unmarshal(remove.governed[0].Payload, &payload))
+			assert.Equal(t, string(status), payload.From)
 		})
 	}
 }

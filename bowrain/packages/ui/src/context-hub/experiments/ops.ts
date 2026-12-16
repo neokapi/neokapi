@@ -39,6 +39,10 @@ export function isGovernedOp(op: ChangeSetOp): boolean {
       const p = op.payload as TermAddPayload;
       return isGovernedStatus(p.term.status);
     }
+    case "term.remove": {
+      const p = op.payload as TermRemovePayload;
+      return !!p.from && isGovernedStatus(p.from);
+    }
     case "term.status": {
       const p = op.payload as TermStatusPayload;
       return isGovernedTermTransition(p.from, p.to);
@@ -186,7 +190,7 @@ export function opDiffRow(op: ChangeSetOp): OpDiffRow {
       return {
         ...base,
         verb: "Remove term",
-        summary: `Remove term ${q(p.text)} (${p.locale})`,
+        summary: `Remove term ${q(p.text)} (${p.locale}${p.from ? `, ${p.from}` : ""})`,
         tone: "destructive",
       };
     }
