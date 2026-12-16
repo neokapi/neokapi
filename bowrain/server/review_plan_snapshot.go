@@ -176,9 +176,10 @@ func (s *Server) computePlanSnapshot(ctx context.Context, now func() time.Time, 
 }
 
 // countPlanLanguages counts, for each language, the deck's groups split by
-// involvement, the rules behind its desk group and its pages. Each read is one
-// query over every language; the deck's counts take a second when some
-// collections are under every and others are not.
+// involvement, the rules behind its desk group and its pages. A store that
+// counts a plan in one read (platstore.ReviewPlanCounter) is asked once.
+// Otherwise each read is one query over every language, and the deck's counts
+// take a second when some collections are under every and others are not.
 func (s *Server) countPlanLanguages(ctx context.Context, proj *platstore.Project, stream string, locales []string, scope deckScope, pi projectInvolvement) (map[string]planSnapshotLanguage, error) {
 	out := map[string]planSnapshotLanguage{}
 	decks, ok := platstore.ReviewDeckStores(s.ContentStore)
@@ -193,6 +194,27 @@ func (s *Server) countPlanLanguages(ctx context.Context, proj *platstore.Project
 		top     map[string][]platstore.RuleTally
 		pagesOf map[string][]platstore.ReviewDeckPage
 	)
+	if counter, ok := decks.(platstore.ReviewPlanCounter); ok && q.CollectionID == nil {
+		// One read of the deck answers all three.
+		rest, open := pi.split(q)
+		split := platstore.ReviewPlanSplit{Rest: rest != nil, Open: open != nil}
+		if rest != nil && open != nil {
+			split.Every = open.OnlyCollections
+		}
+		byLocale, err := counter.CountReviewPlanByLocale(ctx, q, locales, split, desk, planRuleLimit, reviewPagesCountLimit+1)
+		if err != nil {
+			return nil, err
+		}
+		counts = make(map[string]deckSplit, len(byLocale))
+		top = make(map[string][]platstore.RuleTally, len(byLocale))
+		pagesOf = make(map[string][]platstore.ReviewDeckPage, len(byLocale))
+		for loc, l := range byLocale {
+			counts[loc] = deckSplit{rest: l.Rest, open: l.Open}
+			top[loc] = l.Rules
+			pagesOf[loc] = l.Pages
+		}
+		return snapshotLanguages(locales, counts, top, pagesOf, pi), nil
+	}
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() (err error) {
 		counts, err = countDeckSplitByLocale(gctx, decks, q, locales, pi)
@@ -209,6 +231,13 @@ func (s *Server) countPlanLanguages(ctx context.Context, proj *platstore.Project
 	if err := g.Wait(); err != nil {
 		return nil, err
 	}
+	return snapshotLanguages(locales, counts, top, pagesOf, pi), nil
+}
+
+// snapshotLanguages assembles each language's counts from the deck's counts,
+// rules and pages.
+func snapshotLanguages(locales []string, counts map[string]deckSplit, top map[string][]platstore.RuleTally, pagesOf map[string][]platstore.ReviewDeckPage, pi projectInvolvement) map[string]planSnapshotLanguage {
+	out := map[string]planSnapshotLanguage{}
 	for _, loc := range locales {
 		n := counts[loc]
 		lang := planSnapshotLanguage{Rest: n.rest, Open: n.open, Rules: top[loc]}
@@ -225,7 +254,7 @@ func (s *Server) countPlanLanguages(ctx context.Context, proj *platstore.Project
 		lang.Pages = len(interfacePages(pages, pi))
 		out[loc] = lang
 	}
-	return out, nil
+	return out
 }
 
 // planBasis is what a plan is built from: the stream's collections, the deck
