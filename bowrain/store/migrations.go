@@ -3137,4 +3137,27 @@ var Migrations = []storage.Migration{
 			CREATE INDEX IF NOT EXISTS idx_review_deck_facts_written ON review_deck_facts (project_id, stream, written_xid);
 		`,
 	},
+	{
+		Version:     105,
+		Description: "the transaction that created each context object",
+		SQL: `
+			-- The id of the transaction that created each context object, as
+			-- unit_decisions records it (version 103). A context pull asks
+			-- for the names created at or after a position
+			-- (PostgresStore.ListContextObjectsSince), so a client with
+			-- nothing to read is not sent every name the project holds. A
+			-- trigger sets it on every insert, so a server of an earlier
+			-- release that still writes during a deploy stamps its rows too.
+			-- Rows written before this version hold 0, which only a read of
+			-- every name returns, and every client reads those before it
+			-- holds a position. Adding a column with a constant default
+			-- rewrites no rows.
+			ALTER TABLE context_objects ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS context_objects_written_xid ON context_objects;
+			CREATE TRIGGER context_objects_written_xid
+				BEFORE INSERT OR UPDATE ON context_objects
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_context_objects_written ON context_objects (project_id, written_xid);
+		`,
+	},
 }

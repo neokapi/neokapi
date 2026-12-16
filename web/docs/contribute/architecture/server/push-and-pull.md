@@ -237,6 +237,9 @@ decisions even when no block has changed.
 A position of zero asks for the whole ledger. A position beyond the
 server's history does too, as after a restore. Without support for ledger
 positions, the two sides can exchange the whole ledger on each page.
+The context log is read outside the pull, through the context object
+routes, and follows the same rules with a position of its own. A server
+without one lists every object name on each read.
 [Checkout state](../../implementation/context/checkout-state.md#resuming-a-live-pull)
 shows how the checkout saves progress and recovers a missed page.
 

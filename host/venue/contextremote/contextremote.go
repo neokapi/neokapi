@@ -166,32 +166,51 @@ func (r *Remote) Describe() workspace.RemoteDescriptor {
 
 // List reads the names under one directory of the layout.
 func (r *Remote) List(ctx context.Context, dir string) ([]string, error) {
+	listing, err := r.list(dir, func(c *apiclient.Client) (apiclient.ContextObjectList, error) {
+		names, err := c.ListContextObjects(ctx, dir)
+		return apiclient.ContextObjectList{Names: names}, err
+	})
+	return listing.Names, err
+}
+
+// ListSince implements workspace.RemoteChanges. A server older than listing
+// from a position answers with every name and no position.
+func (r *Remote) ListSince(ctx context.Context, dir, since string) (workspace.Listing, error) {
+	return r.list(dir, func(c *apiclient.Client) (apiclient.ContextObjectList, error) {
+		return c.ListContextObjectsSince(ctx, dir, since)
+	})
+}
+
+var _ workspace.RemoteChanges = (*Remote)(nil)
+
+// list checks dir, makes the request and keeps the names of the layout.
+func (r *Remote) list(dir string, request func(*apiclient.Client) (apiclient.ContextObjectList, error)) (workspace.Listing, error) {
 	switch dir {
 	case workspace.RemoteLogDir, workspace.RemoteBlobDir, workspace.RemoteCheckpointsDir, workspace.RemoteJudgedDir:
 	default:
-		return nil, fmt.Errorf("bowrain: %q is not a directory of the context layout", dir)
+		return workspace.Listing{}, fmt.Errorf("bowrain: %q is not a directory of the context layout", dir)
 	}
 	c, err := r.api()
 	if err != nil {
-		return nil, err
+		return workspace.Listing{}, err
 	}
-	names, err := c.ListContextObjects(ctx, dir)
+	answer, err := request(c)
 	var refused *apiclient.ContextObjectError
 	if dir == workspace.RemoteJudgedDir && errors.As(err, &refused) &&
 		refused.StatusCode == http.StatusBadRequest && refused.Code == apiclient.ContextObjectInvalidCode {
 		// A server older than the admitted markers refuses the directory.
-		return nil, workspace.ErrNoJudgements
+		return workspace.Listing{}, workspace.ErrNoJudgements
 	}
 	if err != nil {
-		return nil, r.refusal("list", dir, err)
+		return workspace.Listing{}, r.refusal("list", dir, err)
 	}
-	out := names[:0]
-	for _, name := range names {
+	out := answer.Names[:0]
+	for _, name := range answer.Names {
 		if (workspace.ValidObjectName(name) || workspace.ValidJudgementName(name)) && strings.HasPrefix(name, dir) {
 			out = append(out, name)
 		}
 	}
-	return out, nil
+	return workspace.Listing{Names: out, Position: answer.Position, Changes: answer.Changes}, nil
 }
 
 // Get reads one object, refusing one larger than a blob may be.

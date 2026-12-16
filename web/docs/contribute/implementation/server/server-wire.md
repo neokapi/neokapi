@@ -283,9 +283,18 @@ stores the context layout's objects at `/api/v1/<ws>/<project>/context/objects`:
 | Route | Method | Body and response |
 | --- | --- | --- |
 | `…/context/objects?dir=<dir>` | GET | `{names: [...]}`, sorted |
+| `…/context/objects?dir=<dir>&since=<position>` | GET | `{names: [...], position, changes}` |
 | `…/context/objects/<name>` | GET | the object's bytes |
 | `…/context/objects/read?names=<a,b,…>` | GET | framed objects, `Content-Type: application/vnd.kapi.context-objects` |
 | `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch |
+
+A list with `since`, empty or not, returns the `position` to send next time.
+With `changes: true`, `names` contains only the objects created since the
+position in the request. Without it, `names` is the whole directory: `since`
+was empty, or the server does not recognise the position. A position is opaque
+to the client. The PostgreSQL store uses a transaction id
+(`context_objects.written_xid`), as it does for the decision ledger, so a write
+that commits late is still listed. An object can be listed twice.
 
 A read requests at most 200 names and about 6 KiB of query. The response is a
 sequence of frames in name order: a 4-byte big-endian name length, the name, an
@@ -340,6 +349,7 @@ mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 | fails the upload grant | uploads through the proxy route |
 | returns no `parts` at init | rejects a push that contains terms or context objects |
 | returns 404 or 405 to `…/context/objects/read` | reads objects one at a time |
+| returns no `position` for a list with `since` | compares the whole list on every pull |
 | returns 404 to `…/recipe-changes` | treats it as nothing pending |
 | returns 404 to `…/convergence/streams/<s>` | reads the run list instead |
 | omits `ref` | treats the ref as not reported, and never as empty |

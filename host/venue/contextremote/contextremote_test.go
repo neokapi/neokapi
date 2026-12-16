@@ -178,3 +178,34 @@ func TestAServerWithoutMarkersServesNoJudgements(t *testing.T) {
 	_, err = answer(http.StatusBadRequest, `{"error":"dir must be one of log/, blobs/, checkpoints/","code":"invalid_name"}`).List(t.Context(), workspace.RemoteLogDir)
 	require.NotErrorIs(t, err, workspace.ErrNoJudgements)
 }
+
+// A server older than listing from a position ignores since and answers with
+// every name. The remote reports no position, so a pull lists every name the
+// next time too. A newer server's position and its part of the names pass
+// through.
+func TestListSinceAgainstOlderAndNewerServers(t *testing.T) {
+	seg := workspace.SegmentName("w1", "000000000000000000000001")
+	for _, tt := range []struct {
+		name, body string
+		want       workspace.Listing
+	}{
+		{"older", `{"names":["` + seg + `"]}`, workspace.Listing{Names: []string{seg}}},
+		{"newer", `{"names":["` + seg + `"],"position":"42","changes":true}`, workspace.Listing{Names: []string{seg}, Position: "42", Changes: true}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var asked []string
+			hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked = append(asked, r.URL.RawQuery)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			t.Cleanup(hs.Close)
+			r, err := New(Options{URL: hs.URL + "/ws/prj", Token: "t"})
+			require.NoError(t, err)
+			got, err := r.ListSince(t.Context(), workspace.RemoteLogDir, "41")
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, []string{"dir=log%2F&since=41"}, asked)
+		})
+	}
+}
