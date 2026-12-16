@@ -13,9 +13,29 @@
 #     - ad: <file under web/docs/contribute/architecture/>
 #       paths:
 #         - <glob over repository paths>
+#       notes:                      # optional, advisory
+#         - note: <file under web/docs/contribute/implementation/>
+#           paths:
+#             - <glob over implementation code the note describes>
 #   unmapped:
 #     - ad: <file under web/docs/contribute/architecture/>
 #       reason: <why no code path is mapped to it>
+#   note_links:
+#     field: <front-matter key on a note naming the AD it implements, as a
+#             path relative to the note or a list of them; `none` with
+#             <field>_reason: <sentence> for a note that implements none>
+#     section: <heading of the section in an AD that lists its notes>
+#     unlinked:                     # optional
+#       - note: <glob under web/docs/contribute/implementation/>
+#         reason: <why these notes name no AD>
+#
+# An entry's `notes` only remind: a change to their paths without a change to
+# the note prints a reminder and never fails, because implementation code
+# changes with every bug fix.
+#
+# `note_links` keeps decisions and notes linked both ways: every note names
+# an existing AD in its front matter, unless it is listed under `unlinked`,
+# and the section of every AD lists exactly the notes that name it.
 #
 # In a glob, `*` and `?` match within one path segment and a `**` segment
 # matches any number of segments, none included. A glob without `**` names
@@ -433,3 +453,7 @@ entries:
 unmapped:
   - ad: assurance/testing-and-documentation.md
     reason: describes how the framework is tested and documented, a process rather than a code contract
+
+note_links:
+  field: architecture
+  section: Implementation notes
