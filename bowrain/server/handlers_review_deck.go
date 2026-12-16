@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 	"github.com/neokapi/neokapi/terms"
+	"golang.org/x/sync/errgroup"
 )
 
 // The review deck: the translations waiting for review in one language,
@@ -281,30 +282,48 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	default:
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", co)})
 	}
-	counts, err := countDeckSplit(ctx, decks, q, pi)
-	if err != nil {
-		return serverErr(c, err)
-	}
+	// The counts, the counts by co-authorship and the page each read the
+	// language's whole queue and none reads another's answer, so they run
+	// side by side: the request waits for the slowest rather than the sum.
 	directedBy, _ := c.Get("user_id").(string)
-	co, err := deckCoAuthoredCounts(ctx, decks, q, pi, directedBy)
-	if err != nil {
+	var (
+		counts deckSplit
+		co     deckCoAuthoredSplits
+		held   bool
+		rows   []store.ReviewDeckRow
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		var err error
+		counts, err = countDeckSplit(gctx, decks, q, pi)
+		return err
+	})
+	g.Go(func() error {
+		var err error
+		// The request's own co-authorship is the counts above, so only the
+		// other values are counted here.
+		co, err = deckCoAuthoredCounts(gctx, decks, q, pi, directedBy, q.CoAuthored)
+		return err
+	})
+	g.Go(func() error {
+		// While the plan holds translations back, the deck deals the desk
+		// group alone, outside the collections under every: a request for
+		// another group gets their cards only.
+		var err error
+		if held, err = s.translationsHeld(gctx, wsID, proj, pi); err != nil {
+			return err
+		}
+		pq := q
+		if held {
+			pq.Hold = pi.storeHold()
+		}
+		rows, err = decks.ListReviewDeck(gctx, pq, rank, after, limit+1)
+		return err
+	})
+	if err := g.Wait(); err != nil {
 		return serverErr(c, err)
 	}
-	// While the plan holds translations back, the deck deals the desk group
-	// alone, outside the collections under every: a request for another
-	// group gets their cards only.
-	held, err := s.translationsHeld(ctx, wsID, proj, pi)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	if held {
-		q.Hold = pi.storeHold()
-	}
-	rows, err := decks.ListReviewDeck(ctx, q, rank, after, limit+1)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	q.Hold = nil
+	co[q.CoAuthored] = counts
 
 	out := reviewDeckResponse{Locale: loc, Cards: []deckCard{}, Policy: policy, Pinned: pin}
 	out.Counts.deckWaiting = counts.waiting(held)
@@ -692,19 +711,33 @@ func coAuthorOf(o model.Origin) (string, bool) {
 type deckCoAuthoredSplits map[string]deckSplit
 
 // deckCoAuthoredCounts counts the deck under each co-authorship value, with
-// q's other filters. Mine is left out without a caller.
-func deckCoAuthoredCounts(ctx context.Context, decks store.ReviewDeckStore, q store.ReviewDeckQuery, pi projectInvolvement, caller string) (deckCoAuthoredSplits, error) {
-	out := deckCoAuthoredSplits{}
-	for _, v := range []string{"", store.CoAuthoredAgent, store.CoAuthoredMine} {
-		if v == store.CoAuthoredMine && caller == "" {
+// q's other filters, the values at once. Mine is left out without a caller,
+// and the values in skip are left out for the caller to fill in.
+func deckCoAuthoredCounts(ctx context.Context, decks store.ReviewDeckStore, q store.ReviewDeckQuery, pi projectInvolvement, caller string, skip ...string) (deckCoAuthoredSplits, error) {
+	values := []string{"", store.CoAuthoredAgent, store.CoAuthoredMine}
+	splits := make([]deckSplit, len(values))
+	g, gctx := errgroup.WithContext(ctx)
+	for i, v := range values {
+		if (v == store.CoAuthoredMine && caller == "") || slices.Contains(skip, v) {
 			continue
 		}
-		q.CoAuthored, q.DirectedBy = v, caller
-		split, err := countDeckSplit(ctx, decks, q, pi)
-		if err != nil {
-			return nil, err
+		vq := q
+		vq.CoAuthored, vq.DirectedBy = v, caller
+		g.Go(func() error {
+			var err error
+			splits[i], err = countDeckSplit(gctx, decks, vq, pi)
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	out := deckCoAuthoredSplits{}
+	for i, v := range values {
+		if (v == store.CoAuthoredMine && caller == "") || slices.Contains(skip, v) {
+			continue
 		}
-		out[v] = split
+		out[v] = splits[i]
 	}
 	return out, nil
 }
