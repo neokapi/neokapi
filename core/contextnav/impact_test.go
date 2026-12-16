@@ -91,5 +91,5 @@ func TestImpactOfAConstraintIsNotEvaluated(t *testing.T) {
 	ans, err := Impact(t.Context(), Sources{}, Change{Kind: ChangeConstraint, Constraint: &ConstraintChange{Point: "a/b", Constraint: "max_length"}})
 	require.NoError(t, err)
 	assert.False(t, ans.Evaluated)
-	assert.Contains(t, ans.Unsupported, "#4054")
+	assert.Equal(t, "impact cannot preview a constraint change. Existing constraints still apply when comparing governance", ans.Unsupported)
 }

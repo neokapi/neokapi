@@ -15,7 +15,7 @@ import { PipelineDiagram, RelationGraphDiagram } from "@neokapi/docs-shared";
 neokapi is the context graph for content. The **logical model** is a graph of
 things and their relations:
 
-- a block sits in a collection and at a point;
+- a block belongs to a collection and can appear at several points;
 - a governance binding applies at a point;
 - a block uses a term;
 - a decision approves a block's translation;
@@ -76,9 +76,9 @@ two lifetimes independent storage and independent write locks.
     { from: "decision", to: "block", label: "approves" },
     { from: "prior", to: "block", label: "earlier translation", dashed: true },
     { from: "memory", to: "block", label: "recycles into", dashed: true },
-    { from: "term", to: "block", label: "used in" },
+    { from: "block", to: "term", label: "uses" },
     { from: "block", to: "collection", label: "in" },
-    { from: "block", to: "point", label: "sits at", dashed: true },
+    { from: "block", to: "point", label: "placed at", dashed: true },
     { from: "collection", to: "point", label: "sits at" },
     { from: "binding", to: "point", label: "binds at", dashed: true },
   ]}
@@ -98,10 +98,11 @@ two lifetimes independent storage and independent write locks.
 | prior version | content memory's version chain | [Content memory](content-memory.md) | none |
 | operation | operation log | [Context operations](context-operations.md) | none |
 
-A block reaches its point through its collection. The graph copy's
-`governed_by` edge runs from a collection to a coordinate. A run resolves
-governance per file and groups the files by the result
-([Coordinates and governance](coordinates-and-governance.md)).
+The graph copy connects a block to a collection and the collection to a
+coordinate. A traversal can therefore report the collection's point. A
+selector can place the block at additional or different points. Drafting
+and review resolve those placements from the recipe and the block itself
+([Coordinates and governance](coordinates-and-governance.md#resolution-layers-down-to-the-block)).
 
 Each typed store has the schema its subsystem needs: the content memory's
 match indexes, the terms store's concept model, and the ledger's
@@ -109,11 +110,6 @@ content-addressed entries. Together, those stores implement the graph model.
 Every surface that returns information about context
 ([Context retrieval](retrieval.md)) expresses its result in the graph's terms:
 things, relations, and the points where they sit.
-
-:::note[Decided, not yet built]
-A block sits at its own points, one or several, resolved down to the block
-from format signals and recipe selectors. Tracked in #4053.
-:::
 
 Span facts (a quotation's language, a legal passage, a product name) are
 overlays on a block's runs ([the content model](../foundations/content-model.md)).
