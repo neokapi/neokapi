@@ -2,7 +2,7 @@
 id: surface-profiles
 sidebar_position: 13
 title: "Surface profiles"
-description: "Architecture decision: a surface profile describes a rendering environment (a form factor, a modality, and per slot kind the typical length a slot holds). It lives in the project's context store with the allowance per language, written through the operation log. A channel names a surface and carries no numbers. Surface guidance reports unless a person marks a slot to fail; hard limits come from the slot."
+description: "Architecture decision: a surface profile describes a rendering environment: a form factor, a modality, and the typical text length for each slot kind. Profiles and the allowance per language are stored in the project's context store and written through the operation log. A channel refers to a surface and contains no numbers. Surface guidance only reports, unless a person marks a slot to fail. Hard limits come from the slot."
 keywords: [surface profile, surface, form factor, modality, slot kind, guidance, hard limit, allowance, context store, length check, architecture decision, neokapi]
 ---
 
@@ -12,35 +12,36 @@ import { TypeDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-A **surface profile** describes one environment text is rendered in: a phone
-screen, a watch face, a notification, a voice assistant. It states the
-**form factor**, the **modality** (screen, notification or speech), and for
+A **surface profile** describes one environment where text is rendered: a
+phone screen, a watch face, a notification, a voice assistant. It records the
+**form factor** and the **modality** (screen, notification or speech). For
 each **slot kind** (button, tab, label, heading, title, toast,
-notification-title, body, or another slug) how much text such a slot
-typically holds. On a screen that is characters and lines; on a speech
-surface it is words or seconds.
+notification-title, body, or another slug) it records how much text such a
+slot typically fits. On a screen the unit is characters and lines. On a speech
+surface the unit is words or seconds.
 
 Surface profiles and the **allowance per language** are context assets. They
-live in the project's context store beside the voice profiles and terms, and
-every change is a `surface.write` operation in the project's log, applied by
-the projector (`core/projector`). `kapi context surface` creates, edits,
+are stored in the project's context store beside the voice profiles and terms.
+Every change is a `surface.write` operation in the project's log, and the
+projector (`core/projector`) applies it. `kapi context surface` creates, edits,
 lists and shows them.
 
-The recipe holds coordinates only. A channel names a surface with `surface:`
-beside `modality:`, and neither carries a number
-([Coordinates and governance](coordinates-and-governance.md#what-governance-binds)). kapi
-ships no surface profile, and no slot has a default number.
+The recipe contains coordinates only. A channel refers to a surface with
+`surface:` beside `modality:`, and neither key contains a number
+([Coordinates and governance](coordinates-and-governance.md#what-governance-binds)).
+kapi ships no surface profile, and no slot has a default number.
 
 ## Context {#context}
 
-A character limit on a whole channel describes no real slot. A mobile app has
-buttons, headings and body text, and each has its own room. The typical room
-belongs to the pairing of a surface and a slot kind, which a design system
-states once for every project that renders there. The exact room, where one
-exists, belongs to the slot itself, and the format is where a slot says it.
+A character limit on a whole channel does not match any real slot. A mobile
+app has buttons, headings and body text, and each has a different amount of
+space. The typical space depends on the pair of a surface and a slot kind. A
+design system defines it once for every project that renders on that surface.
+The exact space, where one exists, belongs to the slot itself, and the format
+is where it is recorded.
 
 <TypeDiagram
-  caption="A channel names a surface. The context store holds its profile, with guidance per slot kind, and the allowance. The block's kind selects the guidance; hard limits come from the slot."
+  caption="A channel refers to a surface. The context store holds the surface profile, with guidance for each slot kind, and the allowance. The block's kind selects the guidance. Hard limits come from the slot."
   boxes={[
     {
       name: "Channel (recipe)",
@@ -71,90 +72,103 @@ exists, belongs to the slot itself, and the format is where a slot says it.
     },
   ]}
   edges={[
-    { from: 0, to: 1, label: "names" },
+    { from: 0, to: 1, label: "refers to" },
     { from: 2, to: 1, label: "kind selects" },
   ]}
 />
 
 ## Decision {#decision}
 
-### The asset {#the-asset}
+### The profile {#the-asset}
 
-A surface profile names a form factor and a modality and gives, per slot kind,
-the typical length a slot holds in characters, lines, words or seconds, each
-with its strength markings. It may record a measure: the line width and the
-font the surface renders with. A speech surface states a speaking rate, which
-turns a word count into seconds. The fields are in
+A surface profile records a form factor and a modality. For each slot kind it
+gives the typical length of a slot in characters, lines, words or seconds,
+each with its strength markings. It may also record a measure: the line width
+and the font of the surface. A speech surface records a speaking rate, which
+converts a word count into seconds. The fields are listed in
 [Note: Surface profiles](../../implementation/context/surface-profiles.md#the-profile).
 
 ### Rendered fit {#rendered-fit}
 
-When a profile states a `measure` with a width and a font size, a slot's
-`max_lines` is held to the lines the text wraps to at that width, not to its
-line breaks. The measurement is an extension point. kapi does not have the
-surface's font, so it measures with reference glyph widths, and the count is
-an estimate of the rendered fit. A finding measured this way names the width
-and font (`3 lines at 320px in Inter 16px`) and carries `rendered: true`. The
-hard `max_lines` a format records is still counted in line breaks. The measure
-is part of the profile's digest, so changing it moves the fingerprint of every
-point on the surface. The wrapping rules and the reference faces are in
+When a profile has a `measure` with a width and a font size, a slot's
+`max_lines` applies to the number of lines the text wraps to at that width.
+Line breaks in the text are not what is counted. The measurement is an
+extension point. kapi does not have the surface's font, so it measures with
+reference glyph widths, and the result is an estimate of the rendered fit. A
+finding measured this way states the width and font (`3 lines at 320px in
+Inter 16px`) and has `rendered: true`. A hard `max_lines` from a format is
+still counted in line breaks. The measure is part of the profile's digest, so
+a change to it changes the fingerprint of every point on the surface. The
+wrapping rules and the reference fonts are in
 [Note: Surface profiles](../../implementation/context/surface-profiles.md#measuring-rendered-fit).
 
-A design system that states its typography and component sizes in a W3C
-Design Tokens (DTCG) file can seed a profile from it. `kapi context surface
-tokens` reads the file and writes a proposed profile YAML in which each number
-names the token it came from. Nothing is stored until a person reviews the file
-and imports it, as one `surface.write`, and resolution never reads a tokens
+A design system can define its typography and component sizes in a W3C Design
+Tokens (DTCG) file. Such a file can seed a profile. `kapi context surface
+tokens` reads the file and writes a proposed profile YAML. Each number in it
+records the token it came from. kapi stores nothing until a person reviews the
+file and imports it as one `surface.write`. Resolution never reads a tokens
 file. The mapping is in
 [Note: Surface profiles](../../implementation/context/surface-profiles.md#seeding-from-design-tokens).
 
-The store keeps the profiles and the allowance, written only through the
-operation log, so a rebuild replays them from the log. The host attaches them
-to a loaded recipe before it resolves a point. A surface id the store holds no
-profile for is still a coordinate: the prompt and the answers name it, and no
-guidance applies. Where they are stored is in
+The store keeps the profiles and the allowance. They are written only through
+the operation log, so a rebuild replays them from the log. The host attaches
+them to a loaded recipe before it resolves a point. A surface id with no
+stored profile is still a coordinate: the prompt and the query results include
+it, and no guidance applies. Storage details are in
 [Note: Surface profiles](../../implementation/context/surface-profiles.md#storage).
 
 ### Strength {#strength}
 
-- **Guidance** from a surface profile reports. It fails only when a person
-  marks the slot `fails: true`, and `advisory: true` beside it still wins: the
-  strength rule of a tone rule ([Voice profiles](voice-profiles.md)).
-- **Hard limits** fail. They come from the slot: a format's facts (`maxwidth`
-  in characters, `DisplayHint.MaxLength`), and, for a format that cannot carry
-  a limit, an exact `max_chars` or `max_lines` on a content item. The
-  strictest wins, and guidance never becomes a hard limit.
-- The **allowance** widens every character limit for its language, hard and
-  guidance alike.
+- **Guidance** from a surface profile only reports. It fails only when a
+  person marks the slot `fails: true`, and `advisory: true` beside it takes
+  precedence. This is the same strength rule as for a tone rule
+  ([Voice profiles](voice-profiles.md)).
+- **Hard limits** fail. They come from the slot: from a format's facts
+  (`maxwidth` in characters, `DisplayHint.MaxLength`), and, for a format that
+  cannot store a limit, from an exact `max_chars` or `max_lines` on a content
+  item. The strictest limit applies. Guidance never becomes a hard limit.
+- The **allowance** widens every character limit for its language, both hard
+  limits and guidance.
 
 ### The slot kind {#the-slot-kind}
 
-The block's kind selects the guidance. It comes from, in order: the content
-item's hint (`constraints: {kind: button}`), the format's fact
-(`DisplayHint.ContentType`), and the block's key when its first segment names
-a kind the surface declares (`button.save`, `buttons/save`). A connector that
-reports where a string renders is a later source.
+The block's kind selects the guidance. kapi takes the kind from these sources,
+in order:
 
-### Where it is read {#where-it-is-read}
+1. The content item's hint (`constraints: {kind: button}`).
+2. The format's fact (`DisplayHint.ContentType`).
+3. The block's key, when its first segment is a kind the surface declares
+   (`button.save`, `buttons/save`).
 
-`constraint.Constraint` carries the resolved surface, its profile and the
-allowance, so every consumer of the point's constraint reads them with no
-second lookup: the length check, the translate prompt (the surface, the kind,
-the hard limit as a rule and the guidance as a target), the review model, the
-by-location answer and the rules files, and the governing fingerprint, which
-folds in the whole guidance table and the language's allowance.
+A connector that reports where a string renders can be added as a later source.
+
+### Consumers {#where-it-is-read}
+
+`constraint.Constraint` contains the resolved surface, its profile and the
+allowance. Every consumer of the point's constraint reads them from there,
+with no second lookup. The consumers are:
+
+- the length check;
+- the translate prompt, which includes the surface, the kind, the hard limit
+  as a rule and the guidance as a target;
+- the review model;
+- the by-location query and the rules files;
+- the governing fingerprint, which includes the whole guidance table and the
+  language's allowance.
 
 ## Consequences {#consequences}
 
-- A project states each number once, where it is true: the design's typical
-  lengths in the context store, a slot's exact limit in the format.
-- A guidance overrun is a report a person weighs; a slot overrun is a failure.
-  Marking a slot `fails: true` is a recorded change to the context store.
-- The server receives surface profiles with the context store, as it receives
-  voice profiles.
-- A rendered-fit count is an estimate from reference glyph widths. A slot
-  whose fit must be exact belongs in a hard limit, measured in characters or
-  line breaks.
+- A project records each number once, in the place where it applies: the
+  design's typical lengths in the context store, and a slot's exact limit in
+  the format.
+- A guidance overrun is a report for a person to assess. A slot overrun is a
+  failure. Marking a slot `fails: true` is a recorded change to the context
+  store.
+- The server receives surface profiles with the context store, in the same way
+  as voice profiles.
+- A rendered-fit count is an estimate from reference glyph widths. If a slot's
+  fit must be exact, give it a hard limit, measured in characters or line
+  breaks.
 
 ## Implementation notes {#implementation-notes}
 

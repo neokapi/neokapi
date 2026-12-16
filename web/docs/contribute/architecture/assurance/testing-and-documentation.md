@@ -2,7 +2,7 @@
 id: testing-and-documentation
 sidebar_position: 1
 title: "Testing and documentation"
-description: "A three-tier test pyramid (table-driven unit tests, format round-trips and flow integration, and a build-tagged CLI end-to-end suite), evals in three bands by what they have under test, and a single Docusaurus site, built end to end in its pseudo-locale, whose demo assets are generated from real runs rather than authored by hand."
+description: "A three-tier test pyramid: table-driven unit tests, format round-trips and flow integration, and a build-tagged CLI end-to-end suite. Evals in three bands, grouped by what they test. A single Docusaurus site, built end to end in its pseudo-locale, with demo assets generated from real runs and not written by hand."
 keywords: [testing, documentation, testify, roundtrip, end-to-end, evals, Docusaurus, walkthrough, harness, architecture decision, neokapi]
 ---
 
@@ -12,42 +12,47 @@ import { LanesDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-Testing is a three-tier pyramid: table-driven unit tests with testify, integration
-tests covering format round-trips and whole flows, and a build-tagged end-to-end
-suite that drives the real `kapi` binary against real files. Above the pyramid
-sit the evals, split into three bands by what they have under test: kapi's own
-code, a model's output, and an agent's behaviour. Documentation is a
-Docusaurus 3 site serving user docs, architecture decisions, and implementation
-notes from one deployment, translated through the dogfood loop and offered in a
-pseudo locale on every page. Demo assets come from two complementary pipelines:
-an authored walkthrough compiled into an in-browser embed that runs the real CLI
-as WebAssembly, and a narrated explainer rendered by the harness. Both run
-against real systems.
+Testing is a three-tier pyramid:
+
+1. table-driven unit tests with testify;
+2. integration tests for format round-trips and whole flows;
+3. a build-tagged end-to-end suite that runs the real `kapi` binary on real
+   files.
+
+Above the pyramid are the evals. They are split into three bands by what they
+test: kapi's own code, a model's output, and an agent's behaviour.
+
+Documentation is a Docusaurus 3 site. One deployment serves user docs,
+architecture decisions, and implementation notes. The site is translated through
+the dogfood loop, and every page is available in a pseudo locale. Demo assets
+come from two pipelines. One compiles an authored walkthrough into an in-browser
+embed that runs the real CLI as WebAssembly. The other is the harness, which
+renders a narrated explainer. Both run against real systems.
 
 ## Context {#context}
 
-A framework with a library surface, a CLI, and a desktop app covers a wide testing
-surface. Fast unit tests protect refactors; round-trip tests protect format
-fidelity; end-to-end tests protect user workflows. Documentation has to stay
-synchronized with actual behavior: a recording that shows a removed command
-defeats its own purpose.
+The framework has a library surface, a CLI, and a desktop app, so there is a lot
+to test. Fast unit tests protect refactors. Round-trip tests protect format
+fidelity. End-to-end tests protect user workflows. Documentation must match
+actual behaviour. A recording that shows a removed command is useless.
 
-Because demo assets exercise real commands, testing and documentation are tightly
-coupled: a recording is both a regression signal and user-facing content. Demos
-run against real infrastructure to document the behaviour users will encounter.
+Demo assets run real commands, so testing and documentation are closely linked.
+A recording is both a regression signal and user-facing content. Demos run
+against real infrastructure, so they show the behaviour users will see.
 
-The documentation consumer splits in two. **End users** (translators, content and
-language engineers) need quickstarts, command references, and workflow tutorials.
-**Contributors** implementing formats, tools, plugins, and connectors need
-architecture documentation, interface specifications, and testing guides. A single
-site with per-audience navigation covers both while keeping deployment simple.
+The documentation has two audiences. **End users** (translators, content and
+language engineers) need quickstarts, command references, and workflow
+tutorials. **Contributors** who implement formats, tools, plugins, and
+connectors need architecture documentation, interface specifications, and
+testing guides. One site with navigation per audience serves both and keeps
+deployment simple.
 
 ## Decision {#decision}
 
 ### The test pyramid {#the-test-pyramid}
 
 <LanesDiagram
-  caption="Three tiers, each a different unit of confidence. Costs rise and counts fall going down the list."
+  caption="Three tiers, each testing a different scope. Further down the list, each test costs more and there are fewer of them."
   handoff="widens scope"
   lanes={[
     {
@@ -76,7 +81,7 @@ site with per-audience navigation covers both while keeping deployment simple.
       role: "qa",
       steps: [
         "builds the kapi binary",
-        "drives complete user stories",
+        "runs complete user stories",
         "isolated from the developer's environment",
       ],
     },
@@ -84,48 +89,49 @@ site with per-audience navigation covers both while keeping deployment simple.
 />
 
 **Unit tests** use `github.com/stretchr/testify` (`assert` and `require`).
-Table-driven tests are the standard pattern, test files colocate with the
-implementation as `*_test.go`, and each test starts from fresh state, with no
-shared mutable fixtures. The pattern is shown in [the testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#table-driven-pattern).
+Table-driven tests are the standard pattern. Test files sit next to the
+implementation as `*_test.go`. Each test starts from fresh state, with no shared
+mutable fixtures. [The testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#table-driven-pattern)
+shows the pattern.
 
-**Integration tests** validate format round-trips (read, write, compare), whole
+**Integration tests** check format round-trips (read, write, compare), whole
 flows with real tools, and store operations. They run as part of `make test`
 without the `-short` flag.
 
 **End-to-end tests** are in `kapi/e2e`, behind the `e2e` build tag. `TestMain`
-builds the `kapi` binary from the current source tree and each test exercises a
-complete user story against real files, asserting on the input and output of the
-commands themselves.
+builds the `kapi` binary from the current source tree. Each test runs a complete
+user story against real files and checks the input and output of the commands.
 
-Every in-repo invocation of `kapi` that is not the dogfood workflow must isolate
-itself, and the end-to-end suite does: `TestMain` pins a throwaway config, data,
-and cache home, disables project discovery, and restricts plugin discovery. Without
-that, a suite run from inside the tree binds to, and acts on, the repository's
-own recipe, discovered by an upward walk from any working directory.
+Every in-repo run of `kapi` that is not the dogfood workflow must isolate itself.
+The end-to-end suite does this. `TestMain` sets a throwaway config, data, and
+cache home, turns off project discovery, and restricts plugin discovery. Without
+this, a suite run from inside the tree would find the repository's own recipe by
+walking up from the working directory, and would act on it.
 
 **Frontend tests** run under the workspace runner from a single root install.
-Desktop frontend packages carry their own unit suites; the desktop's Go backend is
-covered by ordinary colocated Go tests.
+Desktop frontend packages have their own unit suites. Ordinary colocated Go
+tests cover the desktop's Go backend.
 
-**Face parity** holds the CLI, the MCP server and the desktop to one committed
-record of answers. `host/facetest` writes one fixture from one description and
-embeds one set of expected replies; each face's own suite builds the fixture,
-calls its own entry point (the cobra verb, the MCP tool or resource through a
-real server session, the desktop backend method), and compares. `make face-parity`
-runs the three; a known gap between two faces is pinned by a test that asserts
-it, so closing it fails the test that describes it.
+**Face parity** checks the CLI, the MCP server and the desktop against one
+committed set of expected results. `host/facetest` writes one fixture from one
+description and embeds one set of expected replies. Each face's own suite builds
+the fixture, calls its own entry point, and compares. The entry points are the
+cobra verb, the MCP tool or resource through a real server session, and the
+desktop backend method. `make face-parity` runs all three. A known gap between
+two faces is pinned by a test that asserts the gap. When the gap is closed, that
+test fails.
 
-The catalog of test targets is `make help`; it is self-documenting and current.
-Run a single test directly when iterating: `go test ./core/flow/ -run
-TestExecutorCancellation -v`.
+`make help` is the catalog of test targets. It is generated from the Makefile,
+so it stays current. When iterating, run a single test directly: `go test
+./core/flow/ -run TestExecutorCancellation -v`.
 
-### Evals: three bands {#evals-three-bands}
+### Eval bands {#evals-three-bands}
 
-An eval measures something a unit test cannot assert: how well a model
-translates under kapi's context, whether an agent uses kapi at all,
-whether a converter keeps the text. What its numbers can mean depends on what it
-has under test, so the evals are split into three bands by subject, and within
-each band an eval sits beside the AD series describing what it measures:
+An eval measures something a unit test cannot assert. Examples: how well a model
+translates with kapi's context, whether an agent uses kapi at all, and whether a
+converter keeps the text. What its numbers mean depends on what it tests. So the
+evals are split into three bands by subject. Within each band, an eval sits next
+to the AD series that describes what it measures.
 
 | Band | Subject | What the numbers can do |
 | --- | --- | --- |
@@ -133,234 +139,264 @@ each band an eval sits beside the AD series describing what it measures:
 | **Model** | a model's output, sampled | be tracked over time |
 | **Agent** | an agent's behaviour, scored per scenario | be read with its transcript, on a maintainer's machine |
 
-Each eval is a small program under `scripts/` with a make target, a
-`-publish` variant where a run costs calls, and a committed dataset the site
-renders. The list of evals, their targets and the cover page are in
-[the testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#eval-programs).
+Each eval is a small program under `scripts/`. It has a make target, a
+`-publish` variant where a run costs calls, and a committed dataset that the site
+renders. [The testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#eval-programs)
+lists the evals, their targets and the cover page.
 
 Published measurements follow these rules:
 
-- **A sampled eval is reproducible.** The spending evals pin the temperature at
-  0 and record it in the dataset, and a test asserts that every provider
-  actually sends the temperature it was asked for. A judged score is published
-  only after the judge has been validated against human labels
+- **A sampled eval is reproducible.** The evals that spend model calls set the
+  temperature to 0 and record it in the dataset. A test checks that every
+  provider sends the temperature it was given. A judged score is published only
+  after the judge has been validated against human labels
   (`make judge-label`, `make context-eval-validate`).
 - **The whole transcript is published, per pass.** An agent eval records every
   message, tool call and tool result of every pass under
-  `web/static/skill-eval/transcripts/`, fetched when a reader opens a row. The
-  recorder scrubs workspace and home paths, and `make check-eval-publishable`
-  rejects a transcript that contains a credential shape.
+  `web/static/skill-eval/transcripts/`. The site fetches the transcript when a
+  reader opens a row. The recorder removes workspace and home paths.
+  `make check-eval-publishable` rejects a transcript that contains something
+  shaped like a credential.
 - **An agent is confined.** Each scenario runs in a throwaway workspace with
-  the project's own settings only, so a maintainer's installed skills and
-  servers cannot leak into the measurement, and the subject checkout is
-  extracted fresh per run because an agent mutates the tree it reads.
+  only the project's own settings. A maintainer's installed skills and servers
+  therefore cannot affect the measurement. The subject checkout is extracted
+  fresh for each run, because an agent changes the tree it reads.
 
-None of the agent or model evals runs in CI: they drive real models and real
-agents and need local credentials, so a build reads only the committed dataset. The dashboards are published under the site's **Tests & Evals** navigation.
+No agent or model eval runs in CI. They run real models and real agents and need
+local credentials. A build reads only the committed dataset. The dashboards are
+published under the site's **Tests & Evals** navigation.
 
 ### Check coverage and workflow evidence {#check-coverage-and-workflow-evidence}
 
-A recorded check result retains the input, effective guidance, source and binary
-identity, analyzer coverage and raw findings. A score is a roll-up over emitted
-findings. Analysis that did not execute is not inferred from a zero-finding
-result. Malformed model output and governing-context failures remain operational
-errors rather than successful empty reports.
+A recorded check result contains:
 
-Source-only content is checked as authored content, including within projects
-that also have translated targets. Naming a source file and selecting it through
-the project use the same applicable content checks. Translation checks apply to
-declared or explicitly requested target content, and to each translation a
-bilingual file holds beside its source. Release-gate evidence records
-what was measured, including empty scopes. Per-input context evidence identifies
-the effective voice selection and project channel, explicit overrides, and
-whether terms were supplied. This evidence comes from the resolution used by
-the checker; it is not reconstructed from a successful verdict.
+- the input;
+- the effective guidance;
+- the source and binary identity;
+- analyzer coverage;
+- the raw findings.
+
+A score is a roll-up of the findings written. A result with zero findings does
+not show that an analysis ran. Malformed model output and failures in the
+governing context are reported as operational errors. They are never reported as
+successful empty reports.
+
+Source-only content is checked as authored content. This also applies in
+projects that have translated targets. A source file passed by name and a source
+file selected through the project get the same content checks. Translation
+checks apply to target content that is declared or explicitly requested. They
+also apply to each translation stored in a bilingual file beside its source.
+
+Release-gate evidence records what was measured, including empty scopes.
+Per-input context evidence records:
+
+- the effective voice selection and project channel;
+- explicit overrides;
+- whether terms were supplied.
+
+This evidence comes from the resolution the checker used. It is not
+reconstructed from a passing result.
 
 A rule demonstration is development evidence for that rule. Quality evaluation
-uses separate document families and clean counterexamples, with independent
-labels for semantic and reader-facing judgments. The product's own checker is
-not the sole judge of an experiment intended to establish its value.
+uses separate document families and clean counterexamples. Semantic and
+reader-facing judgments have independent labels. An experiment meant to show the
+checker's value does not use the product's own checker as its only judge.
 
-Agent comparisons hold the task, model, relevant guidance and resource limits
-constant. They counterbalance order and retain failed and capped runs. Fewer
-edits or tool calls do not establish better quality. Reports distinguish
-consequential errors, human acceptance, actual review time, latency and cost,
-with uncertainty and explicit unmeasured outcomes.
+Agent comparisons keep the task, model, relevant guidance and resource limits
+the same. They counterbalance order and keep failed and capped runs. Fewer edits
+or tool calls do not show better quality. Reports separate consequential errors,
+human acceptance, actual review time, latency and cost. They state uncertainty
+and list outcomes that were not measured.
 
-Paired agent studies compare ordinary file tools, the shipped skill with CLI
-access, MCP access without the skill, and the edit commands alone with no
-project. Each agent host runs the same content tasks in all conditions. Model identity and effort
-are fixed within a comparison; results from different models remain separate.
-The source guidance is equally available, and independent validators inspect
-the output artifacts. Semantic acceptance and reviewer time require human
-evidence and remain unmeasured until that review occurs.
+Paired agent studies compare four conditions:
 
-The paired runner prepares workspaces without model calls, and reads each
-cell's surface through the agent host before any inference: a cell that shows
-another condition's integration, or the developer's own skills, plugins or MCP
-servers, is not run. Live execution uses
-an explicit session allowance, with started and failed attempts retained across
-resumes. Subscription usage is reported separately from API-equivalent cost.
-Raw study records remain local pending review for publication. Pilot documents
-support harness development; scored evaluations use separate document families.
+- ordinary file tools;
+- the shipped skill with CLI access;
+- MCP access without the skill;
+- the edit commands alone, with no project.
 
-MCP preparation records server capabilities through protocol discovery. Server
-readiness, host exposure and observed agent use are separate evidence: a ready
-server alone establishes neither of the latter two.
+Each agent host runs the same content tasks in all conditions. Model identity
+and effort are fixed within a comparison. Results from different models are kept
+separate. The source guidance is equally available in every condition.
+Independent validators inspect the output artifacts. Semantic acceptance and
+reviewer time need human evidence. They stay unmeasured until that review
+happens.
 
-Assigned conditions retain attempts that never use the integration. Observed
-use and resolved check scope are reported alongside artifact validity, so
-completion alone cannot stand for successful context retrieval or checking.
+The paired runner prepares workspaces without model calls. Before any
+inference, it reads each cell's surface through the agent host. A cell is not run
+if it exposes another condition's integration, or the developer's own skills,
+plugins or MCP servers. Live runs use an explicit session allowance. Started and
+failed attempts are kept across resumes. Subscription usage is reported
+separately from API-equivalent cost. Raw study records stay local until they are
+reviewed for publication. Pilot documents are used to develop the harness.
+Scored evaluations use separate document families.
+
+MCP preparation records server capabilities through protocol discovery. Three
+kinds of evidence are kept separate: the server is ready, the host exposes it,
+and an agent was seen using it. A ready server alone shows neither of the other
+two.
+
+Assigned conditions keep attempts that never use the integration. Observed use
+and resolved check scope are reported next to artifact validity. So a completed
+task alone does not count as successful context retrieval or checking.
 
 Explicitly instructed diagnostics test host exposure and execution separately
 from natural discovery. They share the persistent session allowance with
-ordinary tasks and retain their own phase in saved reports.
+ordinary tasks and have their own phase in saved reports.
 
 See [Paired agent evaluation](../../implementation/assurance/paired-agent-evaluation.md)
 for the manifest, execution stages and evidence records.
 
-The agent evaluation holds the integration fixed and measures what agents do
-with a project's context: whether they follow the rules a person holds, and
-whether what they record matches conventions the project keeps. It runs on a
-generated repository whose conventions, and one habit the project is
-inconsistent about, are written down as an answer key, and generation rejects
-pages that contradict the key. Scoring is deterministic and stated in code, a
-person's review of what agents recorded is collected as answers rather than
-inferred, and the parts that name product vocabulary sit in one place each. See
+The agent evaluation keeps the integration fixed. It measures what agents do
+with a project's context: whether they follow the rules a person set, and whether
+what they record matches the project's conventions. It runs on a generated
+repository. The repository's conventions are written down as an answer key,
+together with one habit the project is inconsistent about. Generation rejects
+pages that contradict the key. Scoring is deterministic and defined in code. A
+person's review of what agents recorded is collected as answers; it is never
+inferred. Each part that refers to product vocabulary is in one place. See
 [Agent evaluation](../../implementation/assurance/agent-evaluation.md).
 
-Performance measurements distinguish fresh-process CLI work from persistent
-sessions and cold initialization from warm operation. Raw samples state their
-hardware, corpus, cache conditions and phase boundaries. Host timings exclude
-process startup and encoding unless explicitly measured. A fresh process does
-not imply a cold operating-system page cache.
+Performance measurements separate CLI work in a fresh process from persistent
+sessions. They also separate cold initialization from warm operation. Raw
+samples state their hardware, corpus, cache conditions and phase boundaries.
+Host timings exclude process startup and encoding unless these are measured
+explicitly. A fresh process does not mean a cold operating-system page cache.
 
 Illustrations and recorded playback are labeled where the reader sees them.
-Prepared repairs are disclosed in demo scripts and narration. A script is an
-instruction for a future capture; it is not evidence that the capture exists.
+Demo scripts and narration disclose prepared repairs. A script is an instruction
+for a future capture. It does not show that the capture exists.
 
 ### The documentation site {#the-documentation-site}
 
-The site at `web/` uses [Docusaurus](https://docusaurus.io/) 3 with React 19. Its layout is in [the testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#site-layout).
+The site at `web/` uses [Docusaurus](https://docusaurus.io/) 3 with React 19.
+[The testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#site-layout)
+describes its layout.
 
 A single content-docs instance serves everything from `web/docs/` with
-`routeBasePath: "/"`. Audience separation is by top-level section rather than by
-separate plugin instances: user-facing docs under `kapi/`, `framework/`, `react/`,
-`toolbox/`, and `reference/`; contributor docs under `contribute/architecture/` and
-`contribute/implementation/`.
+`routeBasePath: "/"`. Audiences are separated by top-level section. There are
+no separate plugin instances. User-facing docs are under `kapi/`, `framework/`,
+`react/`, `toolbox/`, and `reference/`. Contributor docs are under
+`contribute/architecture/` and `contribute/implementation/`.
 
 The site is itself a kapi project. The dogfood recipe reads `web/docs/` as a
-collection and writes each target locale under `web/i18n/<locale>/`, which is
-gitignored and regenerated by the loop, never edited by hand. Every page,
-the sidebar labels, the React pages and the site chrome are offered in the
-pseudo locale (`qps`), so a string that escaped extraction is visible as plain
-English on a page where everything else is marked. A language switcher offers
-the locales the site builds. The source locale builds strictly (a broken link
-fails the build); a target locale warns, because a translation that has not
-caught up is pending work rather than a defect.
+collection. It writes each target locale under `web/i18n/<locale>/`. That
+directory is gitignored and regenerated by the loop, and is never edited by
+hand. Every page, the sidebar labels, the React pages and the site chrome are
+available in the pseudo locale (`qps`). A string that was missed by extraction
+therefore appears as plain English on a page where everything else is marked. A
+language switcher lists the locales the site builds. The source locale builds
+strictly: a broken link fails the build. A target locale only warns, because a
+translation that is behind is pending work and not a defect.
 
-Architecture decisions are organized by concern and **updated in place** as
-subsystems evolve, rather than appended chronologically. Each one describes the
-current state of its subsystem; the history is in version control.
-Implementation notes hold tactical detail (schemas, algorithms, routes) that
-would otherwise bloat a decision document.
+Architecture decisions are grouped by concern. When a subsystem changes, its
+decision is **updated in place**; new decisions are not appended by date. Each
+one describes the current state of its subsystem. The history is in version
+control. Implementation notes contain tactical detail (schemas, algorithms,
+routes) that would make a decision document too long.
 
-Production is hosted on GitHub Pages, deployed on push to the main branch. Large
-assets (videos, screenshots, ML models, the WebAssembly engine) are served from
-a CDN rather than committed, so `static/video/` and `static/wasm/` are build
-outputs and are not in version control. That is a delivery detail deliberately
-left out of this decision; see
-[CDN assets](/contribute/implementation/repo/cdn-assets).
+Production is hosted on GitHub Pages and deployed on push to the main branch.
+Large assets (videos, screenshots, ML models, the WebAssembly engine) are served
+from a CDN and are not committed. So `static/video/` and `static/wasm/` are
+build outputs and are not in version control. This decision does not cover that
+delivery detail; see [CDN assets](/contribute/implementation/repo/cdn-assets).
 
 ### The walkthrough pipeline {#the-walkthrough-pipeline}
 
-Demo assets for the site come from one authored unit compiled into two artifacts:
+Demo assets for the site come from one authored unit, compiled into two
+artifacts:
 
-1. **The walkthrough prompt** is what a human writes, with an ordered scene
-   list whose `smoke_contract` names the commands to re-run for regression.
-   Its prose is the source of truth for everything on the published page.
-2. **The interactive embed** is generated deterministically from the
-   companion scene file, committed, and rendered live in the browser against
-   the CLI compiled to WebAssembly.
-3. **The published page** interleaves the prompt's prose with the embed and,
-   where a narrated explainer exists, a themed video.
+1. **The walkthrough prompt** is written by a person. It has an ordered scene
+   list whose `smoke_contract` lists the commands to re-run for regression. Its
+   prose is the source of truth for everything on the published page.
+2. **The interactive embed** is generated deterministically from the companion
+   scene file and committed. The browser renders it live against the CLI
+   compiled to WebAssembly.
+3. **The published page** combines the prompt's prose with the embed. Where a
+   narrated explainer exists, the page also includes a themed video.
 
-The file locations, the generator and its commands, and the page markup are in
-[the testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#walkthrough-pipeline).
+[The testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#walkthrough-pipeline)
+lists the file locations, the generator and its commands, and the page markup.
 
-The site generates no screenshots of its own: `web/static/img/` carries logos and
-favicons plus whatever image set is staged from the assets bundle.
+The site generates no screenshots of its own. `web/static/img/` contains logos
+and favicons, plus any image set staged from the assets bundle.
 
 ### Real systems {#real-systems}
 
-Demo assets run against real infrastructure. The embeds execute the real CLI
-compiled to WebAssembly against fixtures under the scene directory; no command is
-mocked. Harness recordings drive real binaries, a real identity provider, and a
-real database appropriate to the surface: SQLite for local stores and PostgreSQL
-for server-backed workflows. Third-party services outside this project (translation
-providers, external model APIs) may be mocked for isolation, and nothing else may.
+Demo assets run against real infrastructure. The embeds run the real CLI,
+compiled to WebAssembly, against fixtures under the scene directory. No command
+is mocked. Harness recordings run real binaries, a real identity provider, and a
+real database suited to the surface: SQLite for local stores and PostgreSQL for
+server-backed workflows. Third-party services outside this project (translation
+providers, external model APIs) may be mocked for isolation. Nothing else may be
+mocked.
 
-The `smoke_contract` in each prompt is re-run by `make docs-verify-snippets`,
-driving the WebAssembly CLI, to prove the documented commands still pass. A
-behavior change that breaks a documented command fails the contract.
+`make docs-verify-snippets` re-runs the `smoke_contract` of each prompt with the
+WebAssembly CLI. This confirms that the documented commands still pass. A
+behaviour change that breaks a documented command fails the contract.
 
 ### Asset generation and staging {#asset-generation-and-staging}
 
-Videos, screenshots, and ML models are produced on a developer machine, not in CI,
-and published to the CDN; the site references them by URL. The make targets are in [the testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#asset-generation-targets).
+Videos, screenshots, and ML models are produced on a developer machine and
+published to the CDN. CI does not produce them. The site refers to them by URL.
+[The testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#asset-generation-targets)
+lists the make targets.
 
-CI does **not** record, render, or stage. The site builds with the CDN URL set and
-references the assets there; the WebAssembly playground is built in CI and
-published to the CDN by commit. Someone editing only documentation text relies on
-the live CDN assets, and can stage assets same-origin on demand to preview without
-the CDN.
+CI does **not** record, render, or stage assets. The site builds with the CDN URL
+set and refers to the assets there. CI builds the WebAssembly playground and
+publishes it to the CDN by commit. A person who edits only documentation text
+uses the live CDN assets. To preview without the CDN, they can stage assets on
+the same origin on demand.
 
 ### Verification checklist for surface changes {#verification-checklist-for-surface-changes}
 
-Before committing a change that affects documented behavior:
+Before committing a change that affects documented behaviour:
 
 1. Lint, format, and typecheck pass across the frontend.
 2. Frontend unit tests pass.
 3. Production builds succeed.
 4. The Go build succeeds.
 5. Affected `smoke_contract`s still pass under `make docs-verify-snippets`.
-6. Affected embeds are regenerated, and where a demo video changed, it is
+6. Affected embeds are regenerated. Where a demo video changed, it is
    re-rendered and republished.
 7. The prose passes `make check-docs-prose`, which runs `kapi check` over the
    documentation under the project's own voice profile.
-8. Every sidebar id resolves to a page (`scripts/check-sidebar-ids.sh`), and the
-   desktop's generated bindings are fresh when a bound Go type changed
+8. Every sidebar id resolves to a page (`scripts/check-sidebar-ids.sh`). The
+   desktop's generated bindings are current when a bound Go type changed
    (`scripts/check-wails-bindings.mjs`).
-9. The three faces still agree (`make face-parity`), and the desktop names no
-   interchange format (`scripts/check-desktop-interchange.sh`).
-10. The JSX translatability table and its Go mirror agree
+9. The three faces still give the same results (`make face-parity`), and the
+   desktop mentions no interchange format (`scripts/check-desktop-interchange.sh`).
+10. The JSX translatability table and its Go copy match
     (`make check-translatability`).
 
 ## Consequences {#consequences}
 
-- Documentation is stored alongside code, so it changes with the feature.
-- Two-audience separation gives clear navigation without a second site.
-- Architecture decisions and implementation notes are readable both in-repo and on
-  the published site.
-- Demo assets are generated from actual commands and interfaces, so they cannot
-  quietly describe a version that is gone.
-- One authored walkthrough prompt drives both the generated embed and the published
-  page, so a documented command and its in-browser playground stay in lock-step.
-- Recording against real systems means a breaking change in identity or an API
-  surfaces as a recording failure, a useful canary for integration regressions.
-- The pyramid buys coverage at every level with the appropriate speed and cost
-  trade-off, and the build-tagged end-to-end suite stays out of the ordinary test
-  run.
-- An eval's band states what its number can be used for, and a published number
-  carries the temperature it ran at and the transcript behind it.
-- The site translates itself through the same loop it documents, so a gap in
-  extraction shows on the page before a user reports it.
-- One documentation stack shared across the library, CLI, and desktop keeps the
-  documentation single-sourced and avoids duplicated infrastructure.
+- Documentation is stored with the code, so it changes with the feature.
+- Separate sections for the two audiences give clear navigation without a second
+  site.
+- Architecture decisions and implementation notes can be read both in the
+  repository and on the published site.
+- Demo assets are generated from actual commands and interfaces. They cannot
+  describe a removed version without anyone noticing.
+- One authored walkthrough prompt produces both the generated embed and the
+  published page. So a documented command and its in-browser playground always
+  match.
+- Recordings run against real systems. A breaking change in identity or an API
+  therefore shows up as a recording failure, which is an early warning of
+  integration regressions.
+- The pyramid gives coverage at every level, each with a suitable trade-off of
+  speed and cost. The build-tagged end-to-end suite stays out of the ordinary
+  test run.
+- An eval's band states what its number can be used for. A published number
+  includes the temperature it ran at and the transcript behind it.
+- The site is translated through the same loop it documents. A gap in extraction
+  shows on the page before a user reports it.
+- The library, CLI, and desktop share one documentation stack. The documentation
+  has a single source, and no infrastructure is duplicated.
 
 ## See also {#see-also}
 
-- [The framework and its modules](../foundations/framework-and-modules.md): the module layout the isolated builds assert
+- [The framework and its modules](../foundations/framework-and-modules.md): the module layout the isolated builds check
 - [Parity with the Okapi Framework](parity.md): the fidelity harness above the pyramid
 - [Prompts and batching](../multilingual/prompts-and-batching.md): the batch eval and its kept record
 - [The kapi CLI](../surfaces/kapi-cli.md): the surface the embeds run
@@ -375,4 +411,4 @@ Before committing a change that affects documented behavior:
 - [Agent evaluation](../../implementation/assurance/agent-evaluation.md): the context-use evaluation on a generated repository
 - [Paired agent evaluation](../../implementation/assurance/paired-agent-evaluation.md): the integration comparison runner
 - [CDN asset offloading](../../implementation/repo/cdn-assets.md): where large documentation assets are served from
-- [Brand tokens and the documentation palette](../../implementation/repo/docs-palette.md): the palette the documentation site is painted from
+- [Brand tokens and the documentation palette](../../implementation/repo/docs-palette.md): the palette the documentation site uses

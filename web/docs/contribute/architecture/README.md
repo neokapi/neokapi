@@ -9,55 +9,56 @@ keywords: [architecture decisions, neokapi, framework design, content model, con
 # Architecture Decisions: neokapi
 
 These are the Architecture Decisions for the **neokapi framework**, the open
-content engine. Everything here is Apache-2.0 and describes the
+content engine. All code described here is Apache-2.0. The decisions cover the
 framework modules: the repository root, the cobra-free host runtime, the shared
 CLI base, the `kapi` binary, Kapi Desktop, and the in-repo plugins.
 
-Each decision describes the **current** state of its subsystem. When a subsystem
-evolves, its decision is updated in place, and the history is kept in version
-control.
+Each decision describes the **current** state of its subsystem. When a
+subsystem changes, its decision is updated in place. Version control keeps the
+history.
 
-A check keeps each decision in step with its code. A map in
-`docs/internals/architecture-map.yaml` names the contract code each decision
+A check verifies that each decision matches its code. The map in
+`docs/internals/architecture-map.yaml` lists the contract code each decision
 describes: interfaces, wire and stored shapes, protocols and the command
-surface. A pull request that changes that code must update the decision too,
-or state in its description why the decision still holds.
+surface. A pull request that changes that code must also update the decision,
+or explain in its description why the decision is still accurate.
 
 ## Decisions and implementation notes {#decisions-and-notes}
 
-An architecture decision says what a part is for, where its boundaries are, the
-contracts between parts (what each side promises, its states, its invariants,
-how it fails) and why. It names contract types and commands, not internals, and
-stays true across a rewrite.
+An architecture decision describes the purpose of a part and its boundaries.
+It also describes the contracts between parts and the reasons for them. A
+contract covers the guarantees on each side, the states, the invariants and
+the failure behaviour. A decision refers to contract types and commands and
+leaves out internals, so it stays accurate after a rewrite.
 
-An [implementation note](/contribute/implementation/index) says how one
-implementation meets a contract: schemas, routes and payloads, file layouts,
-algorithms, limits and tuning, and the trade-offs made in code. It changes with
-the code.
+An [implementation note](/contribute/implementation/index) describes how one
+implementation meets a contract. It covers schemas, routes and payloads, file
+layouts, algorithms, limits and tuning, and the trade-offs made in code. A note
+changes with the code.
 
-If a second implementation could do something differently and still be
-correct, it belongs in a note. Every decision ends with an **Implementation
-notes** section listing its notes, and every note names its decision in front
-matter (`architecture:`) and in its first line.
+A detail that a second implementation could handle differently and still be
+correct belongs in a note. Every decision ends with an **Implementation notes**
+section that lists its notes. Every note links its decision in the front matter
+(`architecture:`) and in its first line.
 
-## How the decisions are organized {#how-the-decisions-are-organized}
+## Organization {#how-the-decisions-are-organized}
 
-Decisions are grouped by area, one directory each, and are cited by area and
-title:
+Decisions are grouped by area, with one directory for each area. A citation
+gives the area and the title:
 
 | Area | Concern |
 | --- | --- |
-| [Foundations](#foundations) | what the framework is, what a unit of content is, and how it is identified and serialized |
+| [Foundations](#foundations) | the framework itself, the unit of content, and how content is identified and serialized |
 | [Engine](#engine) | how content is read, processed, written, and extended |
-| [Context](#context) | the context graph: a project's rules and decisions, where they are kept, and the points where they apply |
+| [Context](#context) | the context graph: a project's rules and decisions, where they are stored, and the points where they apply |
 | [Surfaces](#surfaces) | the CLI, the desktop app, agent surfaces, and the runtime libraries |
-| [Multilingual](#multilingual) | what it takes for content to exist in more than one language |
+| [Multilingual](#multilingual) | the requirements for content in more than one language |
 | [Assurance](#assurance) | how the framework is tested and verified |
-| [Server](#server) | the contract a server meets so kapi can push, pull, converge and deliver through it |
+| [Server](#server) | the server contract that kapi uses to push, pull, converge and deliver |
 
-Within an area, decisions sort by `sidebar_position`. The sidebar is generated
-from the directories, so adding a decision means adding a file, and retiring
-one means redirecting its slug in `web/docusaurus.config.ts`.
+Within an area, decisions are sorted by `sidebar_position`. The sidebar is
+generated from the directories. To add a decision, add a file. To retire one,
+redirect its slug in `web/docusaurus.config.ts`.
 
 ## Foundations {#foundations}
 
@@ -88,7 +89,7 @@ one means redirecting its slug in `web/docusaurus.config.ts`.
 | --- | --- |
 | [The project model](context/project-model.md) | the `kapi.yaml` recipe and its single save, project identity, checkout state under the data root, the store interface, `ProjectContext` |
 | [Coordinates and governance](context/coordinates-and-governance.md) | the product × channel space and the declared axes, resolution layers down to the block, governance (voice, terms, surface, constraints), span facts versus points, validity windows |
-| [The context store and graph](context/context-store-and-graph.md) | the checkout's projection at the checkout's `work/store.db`, the workspace holding each project's context store, the property graph and its query shapes |
+| [The context store and graph](context/context-store-and-graph.md) | the checkout's projection at the checkout's `work/store.db`, the workspace that stores each project's context store, the property graph and its query shapes |
 | [Block state and the decision record](context/block-state-and-decisions.md) | the decision ledger, document identity, the shards a checkout writes, basis and target-hash staleness |
 | [Freshness and the composite ref](context/freshness.md) | one ref per stream, compare-and-swap per component, the staleness gate |
 | [Context retrieval](context/retrieval.md) | by location and by content, on the CLI and over MCP |
@@ -135,7 +136,7 @@ one means redirecting its slug in `web/docusaurus.config.ts`.
 | Decision | Scope |
 | --- | --- |
 | [The server venue](server/the-server-venue.md) | the boundary between kapi and a server, the plugin and the wire, workspaces and projects, sign-in, capability discovery, errors |
-| [Push, pull and the sync tree](server/push-and-pull.md) | the tree, the push and what it carries, scope and deletion, guards, verdicts, the pull, the pull gate and pull levels |
+| [Push, pull and the sync tree](server/push-and-pull.md) | the tree, the push and its contents, scope and deletion, guards, verdicts, the pull, the pull gate and pull levels |
 | [Streams and previews](server/streams-and-previews.md) | choosing a stream, parents and branch points, release tags, overlays from preview pushes, drafting, forge integration |
 | [Convergence on the server](server/server-convergence.md) | `kapi up` on the server, runs and their events, stream state, the gates that hold work, rechecks, prompt contract changes |
 | [Content delivery](server/content-delivery.md) | the bundle layout, delivery bars, publication and revocation, the reader's rules and fallback |

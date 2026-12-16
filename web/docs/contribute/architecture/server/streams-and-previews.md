@@ -2,7 +2,7 @@
 id: streams-and-previews
 sidebar_position: 3
 title: "Streams and previews"
-description: "Architecture decision: a server holds a project's content per stream. Main is the default; a stream has a parent and a branch point; a preview push writes a preview stream that holds a proposed change over main, drafts nothing with AI unless a member turns drafting on, and ends with the pull request or merge request it came from."
+description: "Architecture decision: a server stores a project's content per stream. Main is the default stream. Every other stream has a parent and a branch point. A preview push writes a preview stream that stores a proposed change on top of main. The server drafts nothing with AI in a preview stream unless a member turns drafting on, and removes the stream when its pull request or merge request ends."
 keywords: [stream, main, branch point, base cursor, release tag, preview stream, preview push, pull request, merge request, drafting, forge, server venue, architecture decision, neokapi]
 ---
 
@@ -12,33 +12,33 @@ import { StreamDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-A server holds a project's content per **stream**. `main` is the stream a
-team's finished work lives on. Every other stream has a **parent** and a
-**branch point** on it. A checkout picks its stream from a flag, the
+A server stores a project's content per **stream**. `main` is the stream for
+a team's finished work. Every other stream has a **parent** and a **branch
+point** on that parent. A checkout selects its stream from a flag, the
 environment, the recipe or its git branch.
 
-A **preview push** writes a **preview stream**: a stream over main that holds
-what a proposed change alters, and nothing else. A read of a preview stream is
-its own items over main's, minus the items the change removes. The server recycles from
-content memory and checks in a preview stream, and drafts nothing with AI until
-a member turns drafting on. A preview stream ends when the pull request or merge
-request it came from ends.
+A **preview push** writes a **preview stream**. A preview stream sits on top of
+main and stores only the items a proposed change alters. A read of a preview
+stream returns its own items on top of main's, minus the items the change
+removes. In a preview stream, the server recycles from content memory and runs
+checks. It drafts nothing with AI until a member turns drafting on. The server
+removes a preview stream when its pull request or merge request ends.
 
 ## Context {#context}
 
-Content changes on branches before it reaches main. A team wants to see what a
-branch does to every language before it merges: which strings are new, which
-recycle, which checks fail. It does not want to pay for AI drafts of strings
-that may never merge, or to let a branch's half-finished source leak into
-main's translations.
+Content changes on branches before it reaches main. Before a branch merges, a
+team needs to see its effect on every language: the new strings, the strings
+that recycle, and the checks that fail. The team should not pay for AI drafts
+of strings that may never merge. A branch's unfinished source must also stay
+out of main's translations.
 
 A stream gives a branch its own content on the server. A preview stream is the
-smallest such stream: it costs what the change costs, and reads as main
-wherever the change is silent.
+smallest kind of stream. Its cost is proportional to the change, and it returns
+main's content for everything the change does not touch.
 
 ## Decision {#decision}
 
-### Choosing a stream {#choosing-a-stream}
+### Stream selection {#choosing-a-stream}
 
 A checkout resolves its stream once per command, in this order:
 
@@ -48,49 +48,50 @@ A checkout resolves its stream once per command, in this order:
 4. the CI environment or the git branch of the checkout;
 5. `main`.
 
-A branch named `master` maps to `main`, and ref prefixes are trimmed. A detached HEAD
-is refused when the chain reaches git: a bisect, a tag checkout or a
-single-commit CI fetch names no branch, and reading that as `main` would send
-the work of an arbitrary commit to the team's stream.
+A branch named `master` maps to `main`, and ref prefixes are trimmed. If the
+order reaches git and HEAD is detached, kapi rejects the command. A bisect, a
+tag checkout or a single-commit CI fetch has no branch. Treating it as `main`
+would send the work of an arbitrary commit to the team's stream.
 
-Every route that reads or writes content names the stream as a path segment,
-so one client can serve requests for several streams.
+Every route that reads or writes content includes the stream as a path segment,
+so one client can send requests for several streams.
 
-### Streams have a parent and a branch point {#parent-and-branch-point}
+### Parent and branch point {#parent-and-branch-point}
 
-Every stream except main names its **parent** and the parent's content
-position when it was made, its **base cursor**. A server that holds a stream
-keeps both for as long as the stream exists.
+Every stream except main records its **parent** and its **base cursor**. The
+base cursor is the parent's content position when the stream was created. The
+server keeps both for as long as the stream exists.
 
-A stream made with `kapi stream create` starts as a copy of its parent's
+A stream created with `kapi stream create` starts as a copy of its parent's
 content, translations and approvals. It can be compared with its parent,
-merged into it and archived; an archived stream keeps its history. The freshness
-ref and the pull cursor are per stream
+merged into it and archived. An archived stream keeps its history. Each stream
+has its own freshness ref and pull cursor
 ([Freshness and the composite ref](../context/freshness.md#streams)).
 
-A **release tag** names a stream's state at one moment. The server keeps a copy
-of the stream's translations with the tag, and `kapi pull --at <tag>` reads that
-copy ([Push, pull and the sync tree](push-and-pull.md#the-pull)). A server that made a tag without
-the copy has made a tag no pull can read, and kapi reports it.
+A **release tag** marks a stream's state at one moment. The server stores a
+copy of the stream's translations with the tag, and `kapi pull --at <tag>` reads
+that copy ([Push, pull and the sync tree](push-and-pull.md#the-pull)). If a
+server created a tag without the copy, no pull can read the tag, and kapi
+reports the problem.
 
-### Preview streams hold a proposed change {#preview-streams}
+### Preview streams {#preview-streams}
 
 <StreamDiagram
   title="read of preview stream pr/142"
   ariaLabel="How a read of a preview stream is assembled"
   items={[
-    { kind: "preview items", detail: "what the change wrote", role: "block" },
+    { kind: "preview items", detail: "items the change wrote", role: "block" },
     { kind: "removed paths", detail: "main's items the change deletes", role: "meta", note: "hidden from the read" },
     { kind: "main", detail: "every other item, live", role: "layer" },
   ]}
-  caption="A preview stream holds only what its change alters. Everything else reads from main as main stands now."
+  caption="A preview stream stores only the items its change alters. All other items are read from main's current state."
 />
 
-A preview stream is made by the first **preview push** to it (`kapi push
---preview`). The server records its stream kind as `overlay`.
-A preview push carries content only: no declared context, governance, decisions,
-edition writes, terms or context operations. It names the preview stream, an
-**origin**, and the **head** commit its content was built from.
+The first **preview push** to a preview stream creates it (`kapi push
+--preview`). The server records its stream kind as `overlay`. A preview push
+contains content only. It contains no declared context, governance, decisions,
+edition writes, terms or context operations. It specifies the preview stream,
+an **origin**, and the **head** commit its content was built from.
 
 | Origin kind | Reference | Stream name kapi gives it |
 | --- | --- | --- |
@@ -98,79 +99,85 @@ edition writes, terms or context operations. It names the preview stream, an
 | `github_pull_request` | `owner/repo#<number>` | `pr/<number>` |
 | `gitlab_merge_request` | `group/project!<iid>` | `mr/<iid>` |
 
-In a CI job for a pull request or a merge request, kapi finds the origin and
-the head from the job's environment. The server records the origin when the
-preview stream is made and never changes it.
+In a CI job for a pull request or a merge request, kapi reads the origin and
+the head from the job's environment. The server records the origin when it
+creates the preview stream and never changes it.
 
-The server refuses, before any upload:
+The server rejects the following before any upload:
 
 - a preview push to main, or to a stream that is not a preview stream;
 - an ordinary push to a preview stream;
 - a preview push whose origin is invalid or differs from the stream's;
-- a preview push that carries anything but content.
+- a preview push that contains anything other than content.
 
-A preview stream holds only the items that differ from main. A preview push
-diffs against the **preview tree**: main's tree with the stream's items over it,
-and main's tree alone for a stream no preview has made yet. An item equal to
-main is not stored in the stream; an item the stream takes for the first time
-starts as main's copy, so the blocks the change leaves alone keep main's
-translations. Main's items the preview no longer declares are kept as the
-stream's **removal list**. A read of the preview stream is its own items over main's items as main stands now, minus the
-removal list.
+A preview stream stores only the items that differ from main. A preview push
+compares against the **preview tree**. The preview tree is main's tree with the
+stream's items on top. For a stream that no preview push has created yet, it is
+main's tree alone. The server does not store an item that equals main's. When
+the stream receives an item for the first time, the item starts as main's copy.
+The blocks the change does not touch therefore keep main's translations. The
+server records main's items that the preview no longer declares in the
+stream's **removal list**. A read of the preview stream returns its own items
+on top of main's current items, minus the removal list.
 
 ### Drafting in a preview stream {#drafting-in-a-preview-stream}
 
-The server works a preview stream like any stream, with one difference: it drafts
-nothing with AI by default. Content memory recycles what it holds and the
-checks run. Work only a draft could answer is held with the reason
-`drafting_off` ([Convergence on the server](server-convergence.md#stream-state)). Held work of
-that kind costs no attempt and never becomes work for a person.
+The server processes a preview stream like any other stream, except that it
+drafts nothing with AI by default. Content memory recycles matching
+translations, and the checks run. Work that needs a draft is held with the
+reason `drafting_off`
+([Convergence on the server](server-convergence.md#stream-state)). This held
+work uses no attempts and never becomes work for a person.
 
-A member who may manage the project's streams turns drafting on for a preview stream,
-and the server then starts a run. A tool token cannot. For a pull request from
-a fork, drafting runs only while the stream's head is the head a member
-approved; a new head from the fork suspends it.
+A member with permission to manage the project's streams can turn drafting on
+for a preview stream. The server then starts a run. A tool token cannot turn
+drafting on. For a pull request from a fork, drafting runs only while the
+stream's head is the head a member approved. A new head from the fork suspends
+drafting.
 
-### When a preview stream ends {#when-a-preview-stream-ends}
+### End of a preview stream {#when-a-preview-stream-ends}
 
-Nothing in a preview stream is merged. When its pull request merges, the push of the
-merged source to main marks main's work, and the decisions reviewers made in the
-preview stream are carried onto main. When the pull request closes, merged or
-not, the preview stream is removed. A preview stream that receives no preview push for a period the
-server sets is removed too.
+The server never merges a preview stream. When its pull request merges, the
+push of the merged source to main marks the work on main. The server copies the
+decisions reviewers made in the preview stream to main. When the pull request
+closes, merged or not, the server removes the preview stream. The server also
+removes a preview stream that receives no preview push for a period the server
+configures.
 
 ### Forge integration {#forge-integration}
 
-The contract between kapi and a server ends at the preview push: the origin,
-the head and the refusals above. What a server tells a forge is its own. A
-server may, for example, post a check on the pull request's head that reports
-each language of the preview stream, and accept a label as the member's request to
-turn drafting on. kapi neither sends nor reads any of it.
+The contract between kapi and a server covers only the preview push: the
+origin, the head and the rejections above. Any communication between a server
+and a forge is outside the contract. For example, a server can post a check on
+the pull request's head that reports each language of the preview stream. It
+can also treat a label as a member's request to turn drafting on. kapi does not
+send or read any of this.
 
-### One kind of stream {#one-kind-of-stream}
+### Unified stream kind {#one-kind-of-stream}
 
-Streams made by `kapi stream create` and preview streams are two kinds today. A
-decision records that they become one: a push to a new stream other than main
-makes a stream that holds a delta over a live parent, with drafting off unless
-turned on, and full-copy streams and `kapi stream merge` retire (#4487, stage 8).
+Streams created by `kapi stream create` and preview streams are two separate
+kinds. A recorded decision merges them into one kind. A push to a new stream
+other than main will create a stream that stores a delta over a live parent,
+with drafting off unless turned on. Full-copy streams and `kapi stream merge`
+will be retired (#4487, stage 8).
 
-A long-lived maintenance line, whose parent reads as it stood at the branch
-point while main moves on, is not built. The contract keeps it possible: every
-stream keeps its base cursor, reads of a parent go through one resolver, and
-what differs between streams is a property set when the stream is made rather
-than a kind.
+A long-lived maintenance line is not built. In such a line, reads of the parent
+would return the parent's state at the branch point while main changes. The
+contract keeps this option open. Every stream keeps its base cursor, and all
+reads of a parent go through one resolver. Differences between streams are
+properties set when a stream is created, and are not separate kinds.
 
 ## Consequences {#consequences}
 
 - A pull request shows its effect on every language for the cost of content
-  memory and checks. AI spend starts when a member asks for it or when the
+  memory and checks. AI spending starts when a member requests it or when the
   change reaches main.
-- A preview stream stays small: its storage and its reads scale with the change, and
-  main's later changes show through it.
-- A checkout cannot send a branch's work to main by accident: a detached HEAD
-  names no stream, and a preview stream refuses an ordinary push.
-- A server is free to integrate with any forge; kapi depends only on the origin
-  kinds and their reference forms.
+- A preview stream stays small. Its storage and its reads scale with the
+  change, and main's later changes are visible through it.
+- A checkout cannot send a branch's work to main by accident. A detached HEAD
+  resolves to no stream, and a preview stream rejects an ordinary push.
+- A server can integrate with any forge. kapi depends only on the origin kinds
+  and their reference forms.
 
 ## Related {#related}
 
