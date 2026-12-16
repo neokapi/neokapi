@@ -65,7 +65,8 @@ func workspaceExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps
 		return ResolvedProvider{}, false, fmt.Errorf("build provider %q: %w", cfg.Type, err)
 	}
 	return ResolvedProvider{
-		LLM:    prov,
-		Source: ProviderSourceBYO,
+		LLM:      prov,
+		Source:   ProviderSourceBYO,
+		Provider: aiprovider.ProviderID(cfg.Type),
 	}, true, nil
 }

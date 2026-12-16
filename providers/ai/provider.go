@@ -339,6 +339,15 @@ func IsLocalProvider(id ProviderID) bool {
 	return false
 }
 
+// IsMetered reports whether a provider's calls count as AI spend: against a
+// usage cap, a credit balance or a bill. Only a registered provider that
+// declares ProviderInfo.Free is unmetered. An unregistered or empty id is
+// metered, so an unknown provider is never let past a spending gate.
+func IsMetered(id ProviderID) bool {
+	info, ok := ProviderInfoFor(id)
+	return !ok || !info.Free
+}
+
 // ProviderFactory creates an LLMProvider from a Config.
 type ProviderFactory func(cfg Config) LLMProvider
 
@@ -361,6 +370,11 @@ type ProviderInfo struct {
 	// user already pays for (no per-token cost), drives the "runs on your
 	// subscription" wording in plans instead of a $ estimate.
 	Subscription bool
+	// Free reports that a call costs nothing: no account is billed for its
+	// tokens (pseudo-ai, demo, a model on the machine). A host that meters AI
+	// spend or caps it skips a free provider's calls in both. The zero value
+	// is metered, so a provider that declares nothing is counted.
+	Free bool
 	// DefaultModel is the model a fresh provider uses when the caller names none.
 	// It is the same value each provider applies as its Config.Model fallback,
 	// surfaced here so `kapi models` can list a provider's default without
@@ -424,11 +438,11 @@ func init() {
 	// too generic to infer from. Choose it explicitly (or via kapi models setup).
 	RegisterProvider(ProviderInfo{Name: ClaudeCode, Label: "Claude Code", Keyless: true, Subscription: true, DefaultModel: DefaultClaudeCodeModel},
 		func(cfg Config) LLMProvider { return NewClaudeCodeProvider(cfg) })
-	RegisterProvider(ProviderInfo{Name: Ollama, Label: "Ollama", Local: true, DefaultModel: DefaultOllamaModel},
+	RegisterProvider(ProviderInfo{Name: Ollama, Label: "Ollama", Local: true, Free: true, DefaultModel: DefaultOllamaModel},
 		func(cfg Config) LLMProvider { return NewOllamaProvider(cfg) })
-	RegisterProvider(ProviderInfo{Name: Demo, Label: "Demo (illustrative)", Local: true},
+	RegisterProvider(ProviderInfo{Name: Demo, Label: "Demo (illustrative)", Local: true, Free: true},
 		func(cfg Config) LLMProvider { return NewDemoProvider(cfg) })
-	RegisterProvider(ProviderInfo{Name: PseudoAI, Label: "Pseudo AI (simulated)", Local: true, DefaultModel: PseudoAIModelName},
+	RegisterProvider(ProviderInfo{Name: PseudoAI, Label: "Pseudo AI (simulated)", Local: true, Free: true, DefaultModel: PseudoAIModelName},
 		func(cfg Config) LLMProvider { return NewPseudoAIProvider(cfg) })
 }
 

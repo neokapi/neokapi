@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
 // KnownTermsLoader loads known terms for a project and locale.
@@ -378,10 +379,13 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 
 	// The balance is checked here, before the first model call: deduction is
 	// post-hoc, so a workspace with nothing to spend must fail before a token
-	// is burned rather than after the whole item has been extracted.
+	// is burned rather than after the whole item has been extracted. A
+	// provider that costs nothing spends nothing, so it is not asked.
 	source := spendSourceOf(resolved.Source)
-	if err := aiRun.Admit(ctx, source); err != nil {
-		return err
+	if resolved.Metered() {
+		if err := aiRun.Admit(ctx, source); err != nil {
+			return err
+		}
 	}
 	prov := aiRun.Meter(resolved.LLM, usageOpEntityExtract, source)
 
@@ -643,8 +647,9 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 			return ResolvedProvider{}, err
 		}
 		return ResolvedProvider{
-			LLM:    prov,
-			Source: ProviderSourcePlatform,
+			LLM:      prov,
+			Source:   ProviderSourcePlatform,
+			Provider: aiprovider.ProviderID(platform.Provider),
 		}, nil
 	}
 
@@ -653,8 +658,9 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 		return ResolvedProvider{}, err
 	}
 	return ResolvedProvider{
-		LLM:    prov,
-		Source: ProviderSourceBYO,
+		LLM:      prov,
+		Source:   ProviderSourceBYO,
+		Provider: prov.Name(),
 	}, nil
 }
 

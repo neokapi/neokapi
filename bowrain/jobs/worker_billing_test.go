@@ -7,6 +7,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/meteredai"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
@@ -14,7 +15,8 @@ import (
 )
 
 // billingWorkerFixture wires a translation worker against real Postgres content,
-// job, quota and billing stores (testcontainers) plus the offline demo provider.
+// job, quota and billing stores (testcontainers) plus an offline provider whose
+// calls are metered (meteredai: the demo provider itself costs nothing).
 type billingWorkerFixture struct {
 	deps      *WorkerDeps
 	billing   *billing.PgBillingStore
@@ -55,8 +57,8 @@ func newBillingWorkerFixture(t *testing.T) *billingWorkerFixture {
 			ContentStore:  cs,
 			QuotaStore:    qs,
 			BillingHooks:  &billing.UsageHooks{Store: bs}, // no Stripe/Notifier in tests
-			Platform:      &PlatformProviderConfig{Provider: "demo"},
-			ProviderStore: &fakeProviderResolver{cfg: bstore.ProviderConfig{Type: "demo"}},
+			Platform:      &PlatformProviderConfig{Provider: string(meteredai.Provider)},
+			ProviderStore: &fakeProviderResolver{cfg: bstore.ProviderConfig{Type: string(meteredai.Provider)}},
 		},
 		billing:   bs,
 		quota:     qs,

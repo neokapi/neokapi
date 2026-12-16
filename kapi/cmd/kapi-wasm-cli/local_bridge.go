@@ -46,7 +46,7 @@ const localProviderID aiprovider.ProviderID = "local"
 
 func init() {
 	aiprovider.RegisterProvider(
-		aiprovider.ProviderInfo{Name: localProviderID, Label: "Local (in-browser)", Local: true, DefaultModel: defaultLocalModel},
+		aiprovider.ProviderInfo{Name: localProviderID, Label: "Local (in-browser)", Local: true, Free: true, DefaultModel: defaultLocalModel},
 		func(cfg aiprovider.Config) aiprovider.LLMProvider { return newLocalBrowserProvider(cfg) },
 	)
 }

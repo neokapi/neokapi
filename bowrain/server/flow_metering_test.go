@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/testutil/meteredai"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
@@ -274,7 +275,7 @@ func TestFlowAIAccountantAdmitsAnUnresolvableWorkspace(t *testing.T) {
 // deducts the tokens it burned.
 func TestWiredFlowRunReachesBothLedgers(t *testing.T) {
 	cfg := DefaultConfig()
-	cfg.PlatformProvider = string(aiprovider.Demo)
+	cfg.PlatformProvider = string(meteredai.Provider) // offline, and its calls are counted
 	srv := shutdownOnCleanup(t, NewServer(cfg))
 
 	quota := &meterQuotaStore{remaining: 1_000_000}
@@ -324,7 +325,7 @@ func TestWiredFlowRunReachesBothLedgers(t *testing.T) {
 // it closes with "out of AI credits" rather than a provider error.
 func TestWiredFlowRunFailsAnExhaustedWorkspace(t *testing.T) {
 	cfg := DefaultConfig()
-	cfg.PlatformProvider = string(aiprovider.Demo)
+	cfg.PlatformProvider = string(meteredai.Provider) // offline, and its calls are counted
 	srv := shutdownOnCleanup(t, NewServer(cfg))
 
 	quota := &meterQuotaStore{remaining: 1_000_000}

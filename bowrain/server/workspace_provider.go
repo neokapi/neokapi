@@ -62,6 +62,22 @@ func (s *Server) translationJobProvider(ctx context.Context, proj *store.Project
 	return "platform", model
 }
 
+// projectAIMetered reports whether the AI jobs a project starts (drafting and
+// extraction) run on a provider whose calls count against the workspace's AI
+// quota (aiprovider.IsMetered): the workspace's own provider config when it
+// has one, and the platform provider otherwise. A provider that costs nothing
+// is neither counted nor refused, so the quota gates ask this first. Whatever
+// cannot be read answers yes.
+func (s *Server) projectAIMetered(ctx context.Context, proj *store.Project) bool {
+	if cfg, ok := s.workspaceProviderConfig(ctx, proj.WorkspaceID); ok {
+		return aiprovider.IsMetered(aiprovider.ProviderID(cfg.Type))
+	}
+	if s.PlatformConfig == nil {
+		return true
+	}
+	return aiprovider.IsMetered(aiprovider.ProviderID(s.platformProviderConfigForWorkspace(ctx, proj.WorkspaceID).Provider))
+}
+
 // draftedByMessage names the provider and model that draft a project's
 // translation jobs, for the run's log: the workspace's own provider config
 // when it has one, and the platform provider otherwise. A run on pseudo-ai

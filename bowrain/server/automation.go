@@ -477,8 +477,8 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 	// over its monthly limit (jobs.QuotaStore), so jobs spawned now would each
 	// fail on arrival and each be announced as a failure. Refuse once here
 	// instead. A check that errors lets the jobs through; the worker checks
-	// again.
-	if !overlay && s.overAIQuota(ctx, wsSlug) {
+	// again. A provider that costs nothing is not refused.
+	if !overlay && s.projectAIMetered(ctx, proj) && s.overAIQuota(ctx, wsSlug) {
 		slog.Warn("translation jobs: skipped, workspace over its AI usage limit",
 			"workspace", wsSlug, "project", proj.ID)
 		return nil, errStallQuotaExceeded
@@ -637,7 +637,11 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 	}
 	holder, _ := s.ExtractionJobStore.(jobs.HeldExtractionStore)
 
-	if s.extractionOverUsageLimit(ctx, wsSlug) {
+	// Extraction runs on the project's provider only when the project names
+	// none of its own; one it names is counted.
+	ownProvider := proj.Properties["extraction_provider"]
+	extractionMetered := (ownProvider != "" && ownProvider != "platform") || s.projectAIMetered(ctx, proj)
+	if extractionMetered && s.extractionOverUsageLimit(ctx, wsSlug) {
 		held := 0
 		for _, itemName := range itemNames {
 			if holder == nil {
