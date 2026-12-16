@@ -300,6 +300,27 @@ func TestInvokeWithinLowersLimits(t *testing.T) {
 	_, err = mod.InvokeWithin(context.Background(), call("echo"), Limits{Session: protocol.Limits{MaxFindings: 1}})
 	require.ErrorIs(t, err, ErrFindingLimit)
 
+	// GetInput needs a second call to collect its oversized reply.
+	// EmitFindings and SetOutput bring the total to four calls.
+	for _, limit := range []int{1, 2, 3, 4} {
+		cfg := call("echo")
+		cfg.Blocks = parts(textBlock("b", "named", model.Run{Text: &model.TextRun{Text: strings.Repeat("a", 200<<10)}}))
+		var emitted bool
+		cfg.OnFindings = func([]*functionv1.Finding) error {
+			emitted = true
+			return nil
+		}
+		inv, err := mod.InvokeWithin(context.Background(), cfg, Limits{Session: protocol.Limits{MaxHostCalls: limit}})
+		assert.Equal(t, limit >= 3, emitted, "limit %d", limit)
+		if limit < 4 {
+			require.ErrorIs(t, err, ErrHostCallLimit, "limit %d", limit)
+			assert.Nil(t, inv.Session.Output)
+			continue
+		}
+		require.NoError(t, err)
+		assert.Equal(t, limit, inv.Session.Calls+inv.Collects)
+	}
+
 	got := lowerLimits(mod.r.limits, Limits{Timeout: time.Hour, MaxLogBytes: 10, Session: protocol.Limits{MaxHostCalls: 1 << 30}})
 	assert.Equal(t, 30*time.Second, got.Timeout, "a higher timeout is not granted")
 	assert.Equal(t, 10, got.MaxLogBytes)
