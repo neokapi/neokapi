@@ -401,12 +401,15 @@ func hostCall(ctx context.Context, mod api.Module, stack []uint64) {
 	reqPtr, reqLen := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
 	respPtr, respCap := api.DecodeU32(stack[2]), api.DecodeU32(stack[3])
 
+	// Requests and collections share the budget. Check it before either
+	// path can advance the session or deliver a held reply.
+	if lim := st.session.Limits().MaxHostCalls; st.session.Calls+st.collects >= lim {
+		st.fail(fmt.Errorf("%w: more than %d calls", ErrHostCallLimit, lim))
+	}
+
 	var reply []byte
 	if reqLen == 0 {
 		st.collects++
-		if lim := st.session.Limits().MaxHostCalls; st.session.Calls+st.collects > lim {
-			st.fail(fmt.Errorf("%w: more than %d calls", ErrHostCallLimit, lim))
-		}
 		if st.pending == nil {
 			st.fail(fmt.Errorf("%w: collected a reply when none was held", ErrABI))
 		}
