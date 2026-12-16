@@ -7,7 +7,7 @@
     scripts/check-architecture-docs.py --self-test     # prove the checks on fixtures
 
 docs/internals/architecture-map.yaml names, for each architecture decision (AD)
-under web/docs/contribute/architecture/, the contract code it describes. For
+in the framework or Bowrain, the contract code it describes. For
 every entry whose paths the change touches, the change must touch the AD too,
 unless the pull request description has a line
 
@@ -62,6 +62,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAP_FILE = "docs/internals/architecture-map.yaml"
 AD_DIR = "web/docs/contribute/architecture"
 NOTE_DIR = "web/docs/contribute/implementation"
+PLATFORM_DIR = "bowrain/web/docs/docs/developer"
 INDEX_NAMES = ("readme.md", "index.md", "index.mdx")
 ESCAPE_RE = re.compile(r"^[ \t>*_-]*Architecture:\s*unchanged\s*\((.*)\)\s*$", re.MULTILINE | re.IGNORECASE)
 ESCAPE_HINT = "Architecture: unchanged (<why the AD still describes the code>)"
@@ -118,6 +119,12 @@ def load_map(root: str) -> dict:
     return data
 
 
+def decision_file(ad: str) -> str:
+    if ad.startswith("bowrain/"):
+        return f"{PLATFORM_DIR}/{ad[len('bowrain/'):]}"
+    return f"{AD_DIR}/{ad}"
+
+
 def validate_map(root: str, data: dict, tracked: list[str]) -> tuple[list[dict], list[str]]:
     """Return the entries as {ad, paths, regexes} and the problems found."""
     problems: list[str] = []
@@ -141,8 +148,8 @@ def validate_map(root: str, data: dict, tracked: list[str]) -> tuple[list[dict],
             problems.append(f"{MAP_FILE}: {ad} is listed twice (under `{seen[ad]}` and `{where}`)")
             return False
         seen[ad] = where
-        if not os.path.isfile(os.path.join(root, AD_DIR, ad)):
-            problems.append(f"{MAP_FILE}: {ad}: no such AD under {AD_DIR}/")
+        if not os.path.isfile(os.path.join(root, decision_file(ad))):
+            problems.append(f"{MAP_FILE}: {ad}: no such AD at {decision_file(ad)}")
         return True
 
     for item in entries_raw:
@@ -206,6 +213,7 @@ def validate_map(root: str, data: dict, tracked: list[str]) -> tuple[list[dict],
                 "describes, or under `unmapped` with a reason"
             )
     problems += validate_note_links(root, data.get("note_links"), tracked)
+    problems += validate_platform_links(root, tracked, set(seen))
     return entries, problems
 
 
@@ -238,20 +246,88 @@ def resolve_link(from_file: str, target: str) -> str | None:
     return os.path.normpath(os.path.join(os.path.dirname(from_file), target))
 
 
-def section_links(text: str, from_file: str, heading: str) -> list[str] | None:
-    """The links in the `## <heading>` section, or None when there is none."""
+def section_body(text: str, heading: str) -> str | None:
     m = re.search(r"^##\s+" + re.escape(heading) + r"\s*(?:\{#[^}]*\})?\s*$", text, re.MULTILINE)
     if not m:
         return None
     rest = text[m.end():]
     nxt = re.search(r"^#{1,2}\s", rest, re.MULTILINE)
-    body = rest[: nxt.start()] if nxt else rest
+    return rest[: nxt.start()] if nxt else rest
+
+
+def section_links(text: str, from_file: str, heading: str) -> list[str] | None:
+    """The links in the `## <heading>` section, or None when there is none."""
+    body = section_body(text, heading)
+    if body is None:
+        return None
     out = []
     for target in re.findall(r"\]\(([^)\s]+)", body):
         path = resolve_link(from_file, target)
         if path and path.startswith(NOTE_DIR + "/"):
             out.append(path)
     return out
+
+
+def validate_platform_links(root: str, tracked: list[str], mapped: set[str]) -> list[str]:
+    """Bowrain links decisions and notes in the published text, using site routes."""
+    problems = []
+    decisions = {}
+    notes = {}
+    prefix = PLATFORM_DIR + "/"
+    for path in tracked:
+        if not path.startswith(prefix) or not path.endswith((".md", ".mdx")):
+            continue
+        rel = path[len(prefix):]
+        if rel in {"local-development.md", "release.md"} or os.path.basename(rel).lower() in INDEX_NAMES:
+            continue
+        if not os.path.isfile(os.path.join(root, path)):
+            continue
+        with open(os.path.join(root, path), encoding="utf-8") as f:
+            text = f.read()
+        route = front_matter(text).get("slug", "/developer/" + os.path.splitext(rel)[0])
+        if not isinstance(route, str) or not route.startswith("/developer/") or route in decisions or route in notes:
+            problems.append(f"{path}: invalid or duplicate developer route {route!r}")
+            continue
+        if rel.startswith("architecture/") or rel == "app-shells.md":
+            if "bowrain/" + rel not in mapped:
+                problems.append(f"{MAP_FILE}: bowrain/{rel} is not in the map")
+            decisions[route] = (path, text)
+        else:
+            notes[route] = (path, text)
+
+    decision_paths = {p for p, _ in decisions.values()}
+    for name in sorted(mapped):
+        if name.startswith("bowrain/") and decision_file(name) not in decision_paths:
+            problems.append(f"{MAP_FILE}: {name} is not a tracked Bowrain decision")
+
+    def routes(text: str) -> set[str]:
+        return set(re.findall(r"\]\((/developer/[^)#?\s]+)", text))
+
+    expected = {route: set() for route in decisions}
+    for note, (path, text) in notes.items():
+        line = re.search(r"^Architecture: (.*)$", text, re.MULTILINE)
+        parents = routes(line.group(1)) if line else set()
+        if not parents:
+            problems.append(f"{path}: name the decision in an Architecture: link")
+        for parent in sorted(parents):
+            if parent not in decisions:
+                problems.append(f"{path}: {parent} names no Bowrain decision")
+            else:
+                expected[parent].add(note)
+
+    for route, (path, text) in decisions.items():
+        body = section_body(text, "Implementation pages")
+        targets = routes(body or "") - {"/developer/local-development", "/developer/release"}
+        for unknown in sorted(targets - notes.keys()):
+            problems.append(f"{path}: {unknown} names no implementation note")
+        listed = targets & notes.keys()
+        if not listed:
+            problems.append(f"{path}: list an implementation note under ## Implementation pages")
+        for missing in sorted(expected[route] - listed):
+            problems.append(f"{path}: missing implementation note {missing}")
+        for extra in sorted(listed - expected[route]):
+            problems.append(f"{path}: {extra} does not link back to this decision")
+    return problems
 
 
 def validate_note_links(root: str, cfg, tracked: list[str]) -> list[str]:
@@ -365,7 +441,7 @@ def check_change(entries: list[dict], changed: list[str], body: str | None, quie
         hits = [p for p in changed if any(rx.match(p) for rx in e["regexes"])]
         if not hits:
             continue
-        if f"{AD_DIR}/{e['ad']}" in changed_set:
+        if decision_file(e["ad"]) in changed_set:
             continue
         owing.append((e["ad"], hits))
     if not owing:
@@ -378,7 +454,7 @@ def check_change(entries: list[dict], changed: list[str], body: str | None, quie
         return []
     out = ["This change touches architecture contracts without updating the AD that describes them:"]
     for ad, hits in owing:
-        out.append(f"  {AD_DIR}/{ad}")
+        out.append(f"  {decision_file(ad)}")
         for h in hits:
             out.append(f"      {h}")
     out.append("")
@@ -720,6 +796,34 @@ def self_test() -> int:
         expect("notes: no reminder when touched",
                note_reminders(entries, ["core/format/impl.go", note]) == [])
         expect("notes: reminder never fails", check_change(entries, ["core/format/impl.go"], None) == [])
+
+        platform_ad = f"{PLATFORM_DIR}/architecture/system.mdx"
+        platform_note = f"{PLATFORM_DIR}/server.md"
+        platform_map = good_map + "  - ad: bowrain/architecture/system.mdx\n    paths: [platform/wire.go]\n"
+        write("platform/wire.go")
+        write(MAP_FILE, platform_map + links)
+        page = ("---\nslug: /developer/architecture\n---\n## Implementation pages {#implementation-pages}\n"
+                "[API](/developer/server#routes)\n")
+        write(platform_ad, page)
+        write(platform_note, "Architecture: [System](/developer/architecture).\n")
+        git(tmp, "add", "-A")
+        entries, probs = validate()
+        expect("platform: slug and section link", probs == [])
+        expect("platform: contract requires its decision", bool(check_change(entries, ["platform/wire.go"], None)))
+        expect("platform: changed decision", not check_change(entries, ["platform/wire.go", platform_ad], None))
+        write(platform_note, "Architecture: [Unknown](/developer/missing).\n")
+        _, probs = validate()
+        expect("platform: missing parent", any("names no Bowrain decision" in p for p in probs))
+        expect("platform: one-way link", any("does not link back" in p for p in probs))
+        write(platform_note, "Architecture: [System](/developer/architecture).\n")
+        write(platform_ad, page.replace("/developer/server", "/developer/other"))
+        _, probs = validate()
+        expect("platform: invalid note route", any("names no implementation note" in p for p in probs))
+        expect("platform: missing note", any("missing implementation note" in p for p in probs))
+        write(MAP_FILE, good_map + links)
+        _, probs = validate()
+        expect("platform: unmapped decision", any("bowrain/architecture/system.mdx is not in the map" in p
+                                                    for p in probs))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

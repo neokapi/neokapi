@@ -22,9 +22,11 @@ Content reaches Bowrain from two kinds of system:
 - **Systems that push to Bowrain**, such as kapi in a checkout or CI. They
   push source and pull results, and Bowrain never calls them.
 
-Each kind has its own interface over a shared base for identity,
-configuration and status. A connector implements the one that matches where
-the initiative lies.
+The shared base and the source interface belong to the framework.
+The checkout can therefore push and pull without importing server code.
+Bowrain defines the integration interface for systems that it contacts
+itself. The server registry creates those integrations. A checkout
+initiates its own connection and never registers there.
 
 ## Where connectors run {#where-connectors-run}
 

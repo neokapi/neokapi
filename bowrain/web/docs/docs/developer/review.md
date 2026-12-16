@@ -1,0 +1,61 @@
+---
+title: Review plans, decks and decisions
+description: How Bowrain counts pending work, checks who can decide a card and records the result.
+---
+
+# Review plans, decks and decisions
+
+Architecture: [Shared context and review](/developer/architecture/context-and-review).
+
+## Read the plan {#read}
+
+Under `/api/v1/:ws/:id`, `GET /review/plan` returns the plan for a stream.
+`server/handlers_review_plan.go` assembles the detail.
+`server/review_plan_summary.go` reduces it to the steps the inbox also
+uses. A project with no source term, no pending context card and no
+completed scan can still be waiting to start.
+
+`server/review_plan_snapshot.go` stores the counts for the main stream.
+Project events mark them stale. After a quiet period or a maximum wait,
+one server claims a lease to recompute them. A change during the computation
+leaves another refresh due. A missing snapshot or changed inputs force a
+count on the request. Branches count on the request. The server adds the
+caller's followed languages and eligible decisions separately.
+
+## Decide a term {#terms}
+
+`GET /context/deck` returns the cards. `POST /context/deck/decide`
+applies an action to a card. Follow both in `server/handlers_context_deck.go`.
+
+1. `termcandidate` draws candidates from a sample, counts their reach over
+   the project and records proposed source terms. Keeping a candidate makes
+   its source term preferred. Rejecting a candidate records the exclusion.
+2. `termcandidate/translate.go` stores translation proposals as properties
+   of the concept. A proposed translation can therefore be waiting even
+   when no target term exists in the list of terms.
+3. `server/context_deck_translation.go` identifies a proposal by concept
+   and language. A digest of the proposed text identifies the revision.
+   A replacement produces a different card. Refresh the deck if the proposal
+   changed or disappeared.
+4. The server checks the reviewer, language scope and separation of duties.
+   Keeping the proposal or the reviewer's edit writes a term. Rejecting it
+   records that wording as rejected for this language.
+
+The acceptance cases in `server/context_deck_translation_test.go` cover
+the source and target pair, rejection, language limits and self-review.
+
+## Decide a use in content {#content}
+
+The translation deck groups pending blocks for one stream and language.
+`core/store/reviewdeck.go` defines the facts and query. SQL orders and
+counts the groups before the server loads full blocks for a page.
+`server/handlers_review_context.go` assembles the context of a single
+block and locale, including neighbours in document order, term matches,
+earlier wording and checks. Missing material can appear as a note.
+
+`POST /review/plan/settle` is distinct from reading the plan. Under the
+applicable policy, `server/review_plan_autosettle.go` can run the same pass
+after drafting. It checks the authority of the person who set involvement
+or, as a fallback, confirmed the coordinates. If nobody qualifies, the
+plan explains the hold. `server/review_loop.go` connects completion to
+the next checks and [convergence](/developer/architecture/convergence).
