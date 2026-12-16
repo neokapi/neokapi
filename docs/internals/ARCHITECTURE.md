@@ -60,7 +60,7 @@ graph TB
 
 Documents flow through a channel-based concurrent pipeline. Each tool runs in
 its own goroutine. Buffered channels provide backpressure. See
-[E-01: Processing engine](../../web/docs/contribute/architecture/engine/e-01-processing-engine.md).
+[Processing engine](../../web/docs/contribute/architecture/engine/processing-engine.md).
 
 ## Package Layout
 
@@ -241,7 +241,7 @@ classDiagram
 
 Embedded content (HTML inside JSON, CDATA in XML) is modeled as nested
 Layers, each with its own DataFormat. See
-[F-02: Content model](../../web/docs/contribute/architecture/foundations/f-02-content-model.md).
+[Content model](../../web/docs/contribute/architecture/foundations/content-model.md).
 
 ### Inline Content as Runs
 

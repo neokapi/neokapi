@@ -2,13 +2,18 @@
 sidebar_position: 11
 id: file-home
 title: "Note: The file home (core/change/filehome)"
-description: Implementation note on the change service's file home, which keeps each document as a file, stages an edit beside it, and commits by renaming under an advisory lock, applying the edit again when the file moved.
+description: "The change service's file home, which keeps each document as a file, stages an edit beside it, and commits by renaming under an advisory lock, applying the edit again when the file moved."
 keywords: [core/change/filehome, file home, advisory lock, staged write, rename, change service, edition file, implementation note]
+architecture:
+  - ../../architecture/engine/the-change-contract.md
+  - ../../architecture/engine/processing-engine.md
 ---
 
 # The file home: `core/change/filehome`
 
-The file home is the home of the change service ([E-09](../../architecture/engine/e-09-the-change-contract.md)) for documents kept as files in a working tree. This note covers how it locates a document, how a stage reads and writes it, how it adds and removes blocks, how it treats a bilingual file, how a commit settles against other writers, how editions in files of their own, and editions the workspace home keeps until their file exists, are joined and written, how it commits a document a run produced whole, and the tests that hold it to the contract.
+Implements [the change contract](../../architecture/engine/the-change-contract.md) and [the processing engine](../../architecture/engine/processing-engine.md).
+
+The file home is the home of the change service ([the change contract](../../architecture/engine/the-change-contract.md)) for documents kept as files in a working tree. This note covers how it locates a document, how a stage reads and writes it, how it adds and removes blocks, how it treats a bilingual file, how a commit settles against other writers, how editions in files of their own, and editions the workspace home keeps until their file exists, are joined and written, how it commits a document a run produced whole, and the tests that hold it to the contract.
 
 ## Locating a document {#locating-a-document}
 
@@ -99,6 +104,13 @@ A change's record (`change.EditionChange.Block`) is a copy of the block as the c
 ## Preview {#preview}
 
 A preview stages each document and settles none: the service releases every stage after the commit check, so the temporary files are removed and the documents keep their bytes. `Staged.Diff` renders a unified diff of each file it would write, from the staged bytes against the file, when both are text of at most 1 MiB; an archive member is diffed as the member.
+
+## What the home reports {#what-the-home-reports}
+
+The home reports what the document's writer declares: an in-process writer's
+declaration, with the writer spelling a changed attribute or a new code itself
+(`change.WriterCapabilities`), or a plugin format's manifest declaration, whose
+writer spells them when it writes (`change.DeclaredCapabilities`).
 
 ## Tests {#tests}
 

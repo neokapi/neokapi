@@ -1,14 +1,15 @@
 ---
 sidebar_position: 2
 title: OMML Math Conversion
-description: Implementation note for M-04. The cgo-free core/math converter from Office Math Markup Language (OMML) to portable LaTeX/MathML via a texmath-shaped Exp AST, the namespace-wrapping token-stream reader, the operator dictionary that separates math typography from m:nor prose, the byte-offset nor-splice algorithm the OpenXML sub-skeleton consumes, the public API surface, and a coverage-gap ledger of the documented OMML approximations.
+description: "The cgo-free core/math converter from Office Math Markup Language (OMML) to portable LaTeX and MathML via a texmath-shaped Exp AST, the namespace-wrapping token-stream reader, the operator dictionary that separates math typography from m:nor prose, the byte-offset nor-splice algorithm the OpenXML sub-skeleton consumes, the public API surface, and a ledger of the documented OMML approximations."
 keywords: [OMML, Office Math, MathML, LaTeX, equation translation, m:nor, texmath, Exp AST, byte-exact splice, sub-skeleton, core/math, implementation note, neokapi]
+architecture: ../../architecture/multilingual/math-and-equations.md
 ---
 
 # OMML Math Conversion
 
-Implementation details for the math-conversion subsystem decided in
-[M-04: Math and Equations](../../architecture/multilingual/m-04-math-and-equations.md).
+Implements [Math and equations](../../architecture/multilingual/math-and-equations.md).
+
 The package `core/math` (Go import `github.com/neokapi/neokapi/core/math`,
 package name `math`) is a **cgo-free, WASM-safe** converter between ECMA-376
 Part 1 §22.1 Office Math Markup Language (OMML) and two portable notations,
@@ -221,6 +222,36 @@ project's general skeleton machinery rather than a bespoke rewrite.
 
 ## Public API surface {#public-api-surface}
 
+The converter's types and entry points:
+
+```go
+type Exp interface{ isExp() }
+
+type Math struct {
+    Body  Exp
+    Block bool // display vs inline
+}
+
+func FromOMML(raw []byte) (*Math, error) // tolerant: unmodeled → Raw/Row; error only on malformed XML
+
+func (m *Math) ToMathML() string         // Presentation MathML
+func (m *Math) ToLaTeX() string          // LaTeX, no delimiters
+func (m *Math) TranslatableText() string // the normal-text prose, in reading order
+```
+
+The byte-oriented prose engine:
+
+```go
+type NorSpan struct {
+    Text       string
+    Start, End int // byte offsets of the text CharData within the raw OMML
+}
+
+func NorTexts(raw []byte) []string
+func NorSpans(raw []byte) []NorSpan
+func SpliceNorText(raw []byte, translations []string) []byte // byte-exact in-place splice
+```
+
 | Symbol | Signature | Role | Wired into |
 |---|---|---|---|
 | `FromOMML` | `func([]byte) (*Math, error)` | Parse `<m:oMath>`/`<m:oMathPara>` into the AST; error only on malformed XML | `openxml` `ommlToMathEquiv` |
@@ -263,7 +294,7 @@ the verbatim OMML round-trip (which the host keeps independently).
 
 ## Related {#related}
 
-- [M-04 Math and Equations](../../architecture/multilingual/m-04-math-and-equations.md): the decision this note implements
-- [F-02 Content Model](../../architecture/foundations/f-02-content-model.md): `Block`, `Run`, `Ph` (placeholder `Equiv`/`Disp`), and `SemanticRole`
-- [A-02 Parity testing against Okapi](../../architecture/assurance/a-02-parity.md): why `Ph.Equiv`/`Ph.Disp` and `SemanticRole` are parity-safe carriers
+- [Math and Equations](../../architecture/multilingual/math-and-equations.md): the decision this note implements
+- [Content Model](../../architecture/foundations/content-model.md): `Block`, `Run`, `Ph` (placeholder `Equiv`/`Disp`), and `SemanticRole`
+- [Parity testing against Okapi](../../architecture/assurance/parity.md): why `Ph.Equiv`/`Ph.Disp` and `SemanticRole` are parity-safe carriers
 - [Skeleton Store and Streaming HTML](/contribute/implementation/engine/skeleton-store): the skeleton mechanism the OMML sub-skeleton rides on

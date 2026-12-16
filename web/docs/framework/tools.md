@@ -104,7 +104,7 @@ A concrete tool embeds `BaseTool` and sets only the handlers it needs.
 matching handler. **Any handler left unset is a pass-through**, so the Part
 flows to the output channel unchanged. For Blocks, a tool sets one of three
 capability-typed handlers, and the view it receives limits what it may write
-(the immutability model; see [the tool-system AD](/contribute/architecture/engine/e-03-tool-system)):
+(the immutability model; see [the tool-system AD](/contribute/architecture/engine/tool-system)):
 `Annotate` reads source and target but writes only overlays, annotations, and
 properties; `Produce` writes the target; `Transform` is a read-only edit
 producer that returns an edit plan, and a framework-owned applier performs the
@@ -123,7 +123,7 @@ func NewCaseTransformTool(cfg *CaseTransformConfig) *tool.BaseTool {
         Cfg:             cfg,
     }
     // Transform producer: returns the case rewrite as an edit plan; the
-    // framework applier rewrites the block (E-03).
+    // framework applier rewrites the block ([the tool system](../contribute/architecture/engine/tool-system.md)).
     t.Transform = func(v tool.BlockView) (tool.EditPlan, error) {
         if !v.Translatable() {
             return tool.EditPlan{}, nil // pass through

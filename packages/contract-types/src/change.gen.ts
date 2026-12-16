@@ -2,7 +2,7 @@
 // Regenerate with `make generate-contract-types`; the drift gate is
 // `make check-contract-types` (mirrors check-reference-docs).
 //
-// The change contract (E-09): what a client of the change service sends and
+// The change contract AD: what a client of the change service sends and
 // what the service answers. The change set (kapi.change/v1) is rendered from
 // the JSON Schema core/change/changeschema generates from the Go types, so
 // these types refuse the structural mistakes the decoder refuses; a pattern,

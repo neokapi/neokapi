@@ -23,7 +23,7 @@ overview: |
   fremfor at repositoriet som behandles, gjør det. Den samme klassifiseringen
   gjør at verktøyet ikke er tilgjengelig via agentgrensesnittet eller motorens
   API, og heller ikke for oppskrifter som kommer i en `.kpz`-fil. Se
-  [E-06](/contribute/architecture/engine/e-06-execution-trust).
+  [Execution trust](/contribute/architecture/engine/execution-trust).
 parameters:
   source:
     description: Hvor skriptet kommer fra.

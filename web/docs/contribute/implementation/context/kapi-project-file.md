@@ -1,13 +1,18 @@
 ---
 sidebar_position: 1
 title: kapi.yaml Project File Format
-description: Implementation note for C-01. The KapiProject YAML schema, the Collection, ContentItem, Profile and Defaults struct layouts, how extension extras are decoded, and how the kapi.yaml recipe is loaded, validated, and saved.
+description: The KapiProject YAML schema, the Collection, ContentItem, Profile and Defaults struct layouts, how extension extras are decoded, and how the kapi.yaml recipe is loaded, validated, and saved.
+architecture:
+  - ../../architecture/context/project-model.md
+  - ../../architecture/context/coordinates-and-governance.md
 keywords: [kapi project file, kapi.yaml, KapiProject, YAML schema, Collection, ContentItem, Defaults, Profile, coordinates, project model, implementation note]
 ---
 
 # kapi.yaml Project File Format
 
-Implementation notes for the `kapi.yaml` project file format. See [C-01](/contribute/architecture/context/c-01-project-model) for the architectural decision and the [project file reference](/reference/project-file) for every key with its type.
+Implements [the project model](../../architecture/context/project-model.md) and [Coordinates and governance](../../architecture/context/coordinates-and-governance.md).
+
+How kapi parses, validates and saves the `kapi.yaml` project file. The [project file reference](/reference/project-file) lists every key with its type.
 
 ## Schema {#schema}
 
@@ -218,7 +223,7 @@ point.
 
 After a profile is selected, the collection's channel selects the override
 *inside* that profile's voice (`profile.VoiceProfile.Channels`,
-[C-07](/contribute/architecture/context/c-07-voice-profiles)), so a landing-page register
+[Voice profiles](/contribute/architecture/context/voice-profiles)), so a landing-page register
 is authored once beside the voice it varies rather than duplicated into a voice
 file per product-and-channel pair. A channel the profile declares no override
 for is not an error: the base voice applies, which is the right answer for a
@@ -226,9 +231,9 @@ voice that reads the same everywhere.
 
 A voice profile's own `constraints:` list (statements about wording, with
 scopes and exceptions) belongs to the voice, not to the recipe; see
-[C-07](/contribute/architecture/context/c-07-voice-profiles). The surface
-profiles and slot limits C-02 binds at points are a separate kind of
-governance ([C-13](/contribute/architecture/context/c-13-surface-profiles)).
+[Voice profiles](/contribute/architecture/context/voice-profiles). The surface
+profiles and slot limits [Coordinates and governance](../../architecture/context/coordinates-and-governance.md) binds at points are a separate kind of
+governance ([Surface profiles](/contribute/architecture/context/surface-profiles)).
 
 The remaining axes are **declared**. `defaults.coordinates` sets the project's
 values on these axes. A collection's own `coordinates:` overlays the defaults
@@ -243,7 +248,7 @@ layer wins, and an empty value leaves the broader layer's value in place. `produ
 `channel:`. `project.BrandAxis` (`brand`) and `project.ModeAxis` (`mode`, with
 the Diátaxis values `tutorial`, `how-to`, `reference`, `explanation` as
 conventions) are the two declared axes the framework spells; any other name is
-valid ([C-02](/contribute/architecture/context/c-02-coordinates-and-governance)).
+valid ([Coordinates and governance](/contribute/architecture/context/coordinates-and-governance)).
 
 A declared axis is an open category unless the top-level `axes:` block types
 it. `KapiProject.Axes` maps an axis name to an `axis.Spec` (`core/axis`):
@@ -263,7 +268,7 @@ misspelt key therefore cannot leave an axis untyped.
 
 A geo axis holds place ids. `KapiProject.Places` declares the project's own
 places beside the built-in ones (`core/place`,
-[C-12](/contribute/architecture/context/c-12-places)):
+[Places](/contribute/architecture/context/places)):
 
 ```go
 type Place struct {
@@ -308,7 +313,7 @@ answer.
 That is the recipe half, and it is an **authoring** half: the voice it names is
 loaded by the host and then handed to `profile.ResolveProfileFromContext` as
 `CollectionProfile`, the collection tier of the framework's single precedence
-chain ([C-07](/contribute/architecture/context/c-07-voice-profiles)), so an
+chain ([Voice profiles](/contribute/architecture/context/voice-profiles)), so an
 explicit per-call profile still outranks the recipe and a project governed from
 a venue ranks its bindings identically. The point's channel goes in beside it as
 `CollectionConfig[PropertyChannel]`, and `ResolveProfile` applies the override.
@@ -452,7 +457,7 @@ can override. Beyond locales and the parallelism/encoding knobs shown above:
   returned unit whose translation changed in the project since the extraction,
   which the change service refuses stale naming `if_match` (`translator-wins`
   default, `existing-wins`, `newest-wins`). See
-  [M-01](/contribute/architecture/multilingual/m-01-bilingual-interop).
+  [Bilingual format interop](/contribute/architecture/multilingual/bilingual-interop).
 - `memory` (`MemoryDefaults`) takes no keys. `kapi extract` pre-fills a target
   from an exact match or a cosmetic edit of an approved source, as every
   automatic fill does. The retired `fuzzy_threshold` refuses to load.
@@ -494,13 +499,13 @@ the content memory, the voice profiles and the decision ledger, and nothing
 reproduces a row in it. The property graph sits in the workspace database
 beside the project registry, the operation log, the widened rules and the agent
 sessions. See
-[C-03](/contribute/architecture/context/c-03-context-store-and-graph) for the stores'
+[the context store and graph](/contribute/architecture/context/context-store-and-graph) for the stores'
 shape and their rebuild guarantees, and
 [Workspace storage](./workspace-storage.md) for the files and tables.
 
 ## Runtime: ProjectContext and the store {#runtime-projectcontext-and-the-store}
 
-The interfaces [C-01](/contribute/architecture/context/c-01-project-model#the-store-interface)
+The interfaces [the project model](/contribute/architecture/context/project-model#the-store-interface)
 describes.
 
 ```go
@@ -590,7 +595,7 @@ block can still name the block to add), and `IsVenueKey(name)` tests one key. An
 unregistered key of the same name (a recipe loaded by a binary without the
 plugin) reports no venue and no opinion. The venue client (`host/venue/schema`)
 also registers `preview` at collection scope, decoded only when the venue key
-is present. See [C-01](/contribute/architecture/context/c-01-project-model) for
+is present. See [the project model](/contribute/architecture/context/project-model) for
 the full extension model.
 
 ## Validation Rules {#validation-rules}
@@ -722,7 +727,7 @@ The `kapi.yaml` recipe references AI providers by type (e.g., `provider: anthrop
 3. The `--provider` and `--model` CLI flags override the recipe's tool
    presets and the configured default for every step that does not name its
    own value; a step's own `config:` wins over a flag. See
-   [E-07](../../architecture/engine/e-07-model-providers.md#default-provider-resolution)
+   [Model and translation providers](../../architecture/engine/model-providers.md#default-provider-resolution)
    for the full order.
 
 ## CLI Integration {#cli-integration}
@@ -777,7 +782,7 @@ Where the concepts the context-series decisions describe live in the code.
 
 ### The project model {#the-project-model}
 
-For [C-01](../../architecture/context/c-01-project-model.md):
+For [the project model](../../architecture/context/project-model.md):
 
 | Concept | Code |
 | --- | --- |
@@ -801,7 +806,7 @@ For [C-01](../../architecture/context/c-01-project-model.md):
 
 ### Coordinates and governance {#coordinates-and-governance}
 
-For [C-02](../../architecture/context/c-02-coordinates-and-governance.md):
+For [Coordinates and governance](../../architecture/context/coordinates-and-governance.md):
 
 | Concept | Code |
 | --- | --- |

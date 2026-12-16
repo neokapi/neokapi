@@ -392,7 +392,7 @@ type PartHandler func(part *model.Part) (*model.Part, error)
 // BaseTool implements Process once and dispatches each Part to the matching
 // handler. Embed it and set only the handlers you need; unset handlers pass the
 // Part through unchanged. For Blocks, set exactly ONE capability-typed handler.
-// The view it receives bounds what the tool may write (immutability, E-03):
+// The view it receives bounds what the tool may write (immutability, [the tool system](architecture/engine/tool-system.md)):
 //   Annotate(BlockView)   read-only: overlays / annotations / properties
 //   Produce(VariantView)  writes the target; source read-only
 //   Transform(BlockView)  edit producer: returns an EditPlan the framework

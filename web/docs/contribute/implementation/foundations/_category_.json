@@ -2,5 +2,10 @@
   "label": "Foundations",
   "position": 1,
   "collapsible": true,
-  "collapsed": true
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/contribute/implementation/foundations",
+    "description": "The framework and its modules, the content model, identity and the wire schema."
+  }
 }

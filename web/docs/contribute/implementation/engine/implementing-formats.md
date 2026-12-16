@@ -1,15 +1,17 @@
 ---
 sidebar_position: 1
 title: Implementing Formats
-description: "Implementation note for E-02: step-by-step instructions for writing new neokapi format readers and writers, or migrating Okapi Java filters, including terminology mapping from Okapi to neokapi concepts."
+description: "Step-by-step instructions for writing new neokapi format readers and writers, or migrating Okapi Java filters, including terminology mapping from Okapi to neokapi concepts."
 keywords: [implementing formats, format reader, format writer, Okapi migration, DataFormatReader, neokapi]
+architecture: ../../architecture/engine/format-system.md
 ---
 
 # Implementing Formats
 
+Implements [the format system](../../architecture/engine/format-system.md).
+
 The steps for implementing a neokapi format reader and writer, or for porting an
-Okapi filter. Parent AD:
-[E-02](/contribute/architecture/engine/e-02-format-system).
+Okapi filter.
 
 :::note Canonical tutorial
 For the end-to-end "add a format" walkthrough, follow
@@ -235,7 +237,7 @@ The writer writes the edition the block was read in, and, for the locale its
 `block.TargetEdition(locale)`. Reach editions only through these accessors in
 `core/model`; a format never indexes `Block.Editions` itself. The file home
 picks which edition a pass writes by the locale it sets on the writer
-([E-02](/contribute/architecture/engine/e-02-format-system)).
+([the format system](/contribute/architecture/engine/format-system)).
 
 ### Subfilter Support {#subfilter-support}
 
@@ -501,14 +503,14 @@ produces ~101 entries instead of ~10,000.
 | Embedded/subfiltered content                      | Ref (`layer:<path>`) | Child layer                                   |
 
 The last two rows are the **content-fidelity surfacing** convention
-([E-02](/contribute/architecture/engine/e-02-format-system), default-ON
+([the format system](/contribute/architecture/engine/format-system), default-ON
 per-format opt-out `extractNonTranslatableContent`): contextual non-translatable
 content is surfaced for LLM/RAG ingestion instead of being buried in skeleton.
 The body still rides a skeleton **Ref** so the round-trip stays byte-exact and
 the writer re-emits it from the (non-translatable) block; MT skips it because
 `Translatable` is false. With the flag off, these rows collapse back to plain
 skeleton `Text`, which the configuration parity pins
-([A-02](/contribute/architecture/assurance/a-02-parity)). See
+([Parity with the Okapi Framework](/contribute/architecture/assurance/parity)). See
 [Content-Fidelity Surfacing](/contribute/implementation/engine/content-fidelity) for the
 implementation recipe. Translatable prose embedded *inside* an opaque payload
 (e.g. `<m:nor/>` text in a Word equation) uses the **sub-skeleton** pattern
@@ -772,3 +774,28 @@ Before submitting a new format:
 - [ ] Config option tests
 - [ ] `go test ./core/formats/<name>/...` passes
 - [ ] `make lint` passes
+
+## Steps at a glance {#steps-at-a-glance}
+
+1. Create `core/formats/<name>/` with `reader.go`, `writer.go`, and `config.go`.
+2. Implement `DataFormatReader` by embedding `BaseFormatReader` and providing the
+   format-specific parse logic.
+3. Implement `DataFormatWriter` by embedding `BaseFormatWriter` and providing the
+   format-specific serialize logic.
+4. Populate every field on each inline-code run for any inline markup: `ID`,
+   `Type`/`SubType`, `Data`, `Disp`, `Equiv`, `Constraints`
+   ([the content model](../../architecture/foundations/content-model.md)).
+5. Emit and consume the skeleton store (`SkeletonStoreEmitter` /
+   `SkeletonStoreConsumer`), assign ids through `model.IDBuilder`, and declare
+   the streaming markers if the reader and writer can both honour them.
+6. Register the reader and writer factories in `formats.RegisterAll`
+   (`core/formats/register.go`).
+7. If the format can host embedded content, implement `SubfilterAware` and accept
+   `Subfilters []SubfilterMapping` in the config.
+8. If the writer can write a changed attribute or a new inline code, implement
+   `AttrWriter` or `CodeSynthesizer` and add the cells that prove each
+   declaration to the operations matrix.
+9. If a block's shell is small enough to write on its own, as a catalog's key
+   and value are, implement `StructureEditor` and add the format's cells to the
+   structural operations matrix (`core/formats/opsmatrix_structural_test.go`),
+   which fails while a declaration has no passing cell.

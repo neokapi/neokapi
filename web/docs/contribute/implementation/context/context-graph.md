@@ -1,17 +1,22 @@
 ---
 sidebar_position: 6
 title: "Context graph"
-description: Implementation note for C-03 and C-06. The generic graph copy's node and edge labels, the scope tuple and id scheme, how a pass materializes a project's subgraph, the term-occurrence index, the query shapes both backing stores answer, and how the decided navigation questions map onto the graph.
+description: The generic graph copy's node and edge labels, the scope tuple and id scheme, how a pass materializes a project's subgraph, the term-occurrence index, the query shapes both backing stores answer, and how the decided navigation questions map onto the graph.
+architecture:
+  - ../../architecture/context/context-store-and-graph.md
+  - ../../architecture/context/retrieval.md
 keywords: [context graph, graph_nodes, graph_edges, contextgraph, scope tuple, node identity, uses_term, governed_by, blesses, occurrence index, navigation, implementation note, neokapi]
 ---
 
 # Context graph
 
+Implements [the context store and graph](../../architecture/context/context-store-and-graph.md) and [Context retrieval](../../architecture/context/retrieval.md).
+
 The context graph is the logical model of
-[C-03](/contribute/architecture/context/c-03-context-store-and-graph#the-context-graph-is-the-logical-model).
+[the context store and graph](/contribute/architecture/context/context-store-and-graph#the-context-graph-is-the-logical-model).
 This note covers the generic copy of it in `graph_nodes` and `graph_edges`, and
 how the navigation questions of
-[C-06](/contribute/architecture/context/c-06-retrieval#navigating-the-graph)
+[Context retrieval](/contribute/architecture/context/retrieval#navigating-the-graph)
 map onto it.
 
 ## Labels {#labels}
@@ -30,7 +35,7 @@ scheme, and the node and edge constructors every writer calls.
 The coordinate node is the structural pair only. A collection's declared axes
 (brand, mode, and whatever else a recipe names under `coordinates:`) are sent on
 its context entry and folded into that entry's hash
-([C-02](/contribute/architecture/context/c-02-coordinates-and-governance)); the
+([Coordinates and governance](/contribute/architecture/context/coordinates-and-governance)); the
 graph's coordinate queries take the profile and the channel.
 
 | Edge label | Relates | Carries |
@@ -72,6 +77,15 @@ keeps its node and loses its edge. A unit state names its document by the
 durable key the ledger's view records; the writer turns that key back into the
 path the block cache files blocks under before joining.
 
+## Keeping the copy current {#keeping-the-copy-current}
+
+The server rebuilds a project's subgraph after each push that changes its
+content, and rebuilds every project of a workspace after the workspace's terms
+change. Locally, each pass stamps the terms store's fingerprint in
+`store_meta`. A navigation read or a context search compares the store against
+the stamp first, and rebuilds the subgraph when they differ
+(`host.App.RefreshContextGraph`).
+
 ## Node identity {#node-identity}
 
 An id is `<label>:<workspace>/<project>/<stream>:<local>`, with the separators
@@ -93,10 +107,10 @@ carry. Projects relate through the vocabulary they share and through no
 project-to-project edge.
 
 Within a scope, identity is durable: a block is its content key
-([F-03](/contribute/architecture/foundations/f-03-identity)), and a unit state
+([Identity](/contribute/architecture/foundations/identity)), and a unit state
 is its document, block and edition. The document is part of a unit state's
 identity because a block id is unique inside its document and nowhere wider
-([C-04](/contribute/architecture/context/c-04-block-state-and-decisions)).
+([Block state and the decision record](/contribute/architecture/context/block-state-and-decisions)).
 Changing a scope value changes the id, so a rename is a deterministic re-key,
 safe because a writer clears the scope it writes in the same pass. Where the
 project dimension is the recipe's `id:`, a rename of the display name leaves it
@@ -148,7 +162,7 @@ surface and a rollup across projects.
 
 ## Navigation over the graph {#navigation-over-the-graph}
 
-The navigation questions ([C-06](/contribute/architecture/context/c-06-retrieval#navigating-the-graph))
+The navigation questions ([Context retrieval](/contribute/architecture/context/retrieval#navigating-the-graph))
 are answered by `core/contextnav` over a `contextnav.Sources`, which each venue
 assembles from its own stores:
 

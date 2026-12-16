@@ -2,11 +2,16 @@
 sidebar_position: 7
 id: change-applier
 title: "Note: The change applier (core/change)"
-description: Implementation note on core/change, the package that holds the kapi.change/v1 contract types, strict decoding, the generated schema and TypeScript types, ApplyBlock, the capabilities a format declares, the status consequences of an edit, and Diff, and on how tools write content through it.
+description: "The core/change package: the kapi.change/v1 contract types, strict decoding, the generated schema and TypeScript types, ApplyBlock, the capabilities a format declares, the status consequences of an edit, Diff, and how tools write content through it."
 keywords: [core/change, ApplyBlock, change set, edition revision, if_match, Diff, "@neokapi/contract-types", implementation note]
+architecture:
+  - ../../architecture/engine/the-change-contract.md
+  - ../../architecture/engine/tool-system.md
 ---
 
 # The change applier: `core/change`
+
+Implements [the change contract](../../architecture/engine/the-change-contract.md) and [the tool system](../../architecture/engine/tool-system.md).
 
 Every change to a block's content goes through one function, `change.ApplyBlock`. This note covers the package that holds it: the change-set contract, the rules an operation obeys, what a format declares it can write, and how tools in a flow reach it. The package imports `core/model`, `core/format` and `core/safeio` and nothing from the host, the CLI or any surface, so every surface can build on it.
 
@@ -38,7 +43,7 @@ An operation names the revision of the edition its sender read. `model.EditionRe
 
 ## ApplyBlock {#applyblock}
 
-`ApplyBlock(block, ops, env)` applies `set_content`, `replace_text`, `remove_edition`, `annotate`, `unannotate` and the in-process provenance operation to one block in memory, and returns one result per operation. It checks every precondition against the block as it stood when it was called, applies the operations in order, and writes nothing unless all of them apply. A refusal names the first refused operation in every other result's `blocked_by`, and a `stale` refusal carries the edition as it stands. `set_attribute`, `mark` and a new code in a runs payload apply where the block's format declares them (see [What a format can write](#what-a-format-can-write)); `native` is refused as `unsupported`. `insert_block` and `delete_block` change which blocks a document holds rather than one block's content, so `ApplyBlock` refuses them too: the change service applies them through the document's home and the format's writer ([E-09](../../architecture/engine/e-09-the-change-contract.md)). The service builds a new block's editions with `ApplyBlock` on an empty block, so their content obeys the rules below.
+`ApplyBlock(block, ops, env)` applies `set_content`, `replace_text`, `remove_edition`, `annotate`, `unannotate` and the in-process provenance operation to one block in memory, and returns one result per operation. It checks every precondition against the block as it stood when it was called, applies the operations in order, and writes nothing unless all of them apply. A refusal names the first refused operation in every other result's `blocked_by`, and a `stale` refusal carries the edition as it stands. `set_attribute`, `mark` and a new code in a runs payload apply where the block's format declares them (see [What a format can write](#what-a-format-can-write)); `native` is refused as `unsupported`. `insert_block` and `delete_block` change which blocks a document holds rather than one block's content, so `ApplyBlock` refuses them too: the change service applies them through the document's home and the format's writer ([the change contract](../../architecture/engine/the-change-contract.md)). The service builds a new block's editions with `ApplyBlock` on an empty block, so their content obeys the rules below.
 
 The rules each content operation obeys:
 
@@ -64,7 +69,7 @@ A position (`start` and `end`, a `range`, and the run index of a `path`) names t
 
 ## What a format can write {#what-a-format-can-write}
 
-`BlockEnv.Format` (`change.Capabilities`) is what the writer of the block's format declares it can write beyond what its reader read: the attributes of a code `set_attribute` may change and the vocabulary types `mark` may create ([E-02](/contribute/architecture/engine/e-02-format-system#edits-a-writer-can-write)). `change.WriterCapabilities(name, writer)` probes an in-process writer and keeps it as the speller; `change.DeclaredCapabilities(name, declared)` holds a plugin format's manifest declaration, whose writer spells what it receives when it writes. The zero value declares nothing, and tools apply with it.
+`BlockEnv.Format` (`change.Capabilities`) is what the writer of the block's format declares it can write beyond what its reader read: the attributes of a code `set_attribute` may change and the vocabulary types `mark` may create ([the format system](/contribute/architecture/engine/format-system#edits-a-writer-can-write)). `change.WriterCapabilities(name, writer)` probes an in-process writer and keeps it as the speller; `change.DeclaredCapabilities(name, declared)` holds a plugin format's manifest declaration, whose writer spells what it receives when it writes. The zero value declares nothing, and tools apply with it.
 
 - **`set_attribute`** finds every occurrence of the code in the edition, branches included, and refuses an attribute the format does not write for the code's type with a message naming what it does write. The writer's `WriteAttr` spells the value into the code's native data and updates its attributes; an error from it is the refusal's reason, and a sequence it returns with a different number of runs is refused too, since the later occurrences are found by their index. A value the code already holds is `unchanged`. The text is untouched, so overlays keep their offsets, and the edit takes the same status consequences as any other.
 - **`mark`** resolves its range as `replace_text` resolves an edit and wraps the text in a new paired code. Where a boundary falls between codes, the new code goes as far inside as it can while every code it encloses stays whole, so it nests inside a link it fills and around a code it covers, and a range that crosses a code's boundary is refused as `guard`/`bad_position`. The new code takes an id no edition of the block uses, one above the highest numeric id, so it never collides with a code a translation holds. Its attributes must be ones the format writes for its type.
@@ -87,7 +92,7 @@ A tool's view (`core/tool/view.go`) applies each target write, provenance stamp 
 
 ## The service and its homes {#the-service-and-its-homes}
 
-`ApplyBlock` changes one block in memory. The change service in the same package (`change.NewService`) applies a whole change set to documents: it reads each document through the home that holds it, runs `ApplyBlock` on the blocks the operations address, checks the result, and commits every document or none. `decide` and the asset operations reach the host's stores through the service's `Assets` hook, after the content they refer to. [E-09](../../architecture/engine/e-09-the-change-contract.md) describes the service, and [The file home](file-home.md) the home that keeps documents as files.
+`ApplyBlock` changes one block in memory. The change service in the same package (`change.NewService`) applies a whole change set to documents: it reads each document through the home that holds it, runs `ApplyBlock` on the blocks the operations address, checks the result, and commits every document or none. `decide` and the asset operations reach the host's stores through the service's `Assets` hook, after the content they refer to. [The change contract](../../architecture/engine/the-change-contract.md) describes the service, and [the file home](file-home.md) the home that keeps documents as files.
 
 ## The edit guard {#the-edit-guard}
 

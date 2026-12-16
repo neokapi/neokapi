@@ -7,7 +7,7 @@ import (
 	"github.com/neokapi/neokapi/host/output"
 )
 
-// The sharing half of the context surface (AD C-11). A recipe declares where
+// The sharing half of the context surface (the context operations AD). A recipe declares where
 // the project's context is shared (`context.backend`); sync merges what other
 // machines shared and then shares what this one recorded.
 

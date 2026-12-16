@@ -155,7 +155,7 @@ func TestMarkOpeningInsideAPairedCodeIsDrawn(t *testing.T) {
 }
 
 // Marking must not disturb the content it marks. This is the origin split in
-// F-02 made testable: a conclusion about the runs never becomes one.
+// The content model AD made testable: a conclusion about the runs never becomes one.
 func TestMarkingLeavesTheContentAlone(t *testing.T) {
 	t.Parallel()
 	source := `<?xml version="1.0"?>

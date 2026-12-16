@@ -2,17 +2,22 @@
 sidebar_position: 1
 id: content-parity
 title: "Content-Model Parity Across Wire Projections"
-description: "The lossless round-trip invariant for a Block across the canonical content schema and every projection of it, what must round-trip, and the extend-without-breaking checklist gated by conformance tests."
+description: "The lossless round-trip invariant for a Block across the canonical content schema and every projection of it, what must round-trip, the extend-without-breaking checklist gated by conformance tests, the generated contract artifacts, and the schema guard."
 keywords: [content parity, wire schema, projection, round-trip, overlays, protoconvert, kitchen sink, conformance test, drift guard, neokapi]
+architecture:
+  - ../../architecture/foundations/wire-schema.md
+  - ../../architecture/foundations/content-model.md
 ---
 
 # Content-Model Parity Across Wire Projections
 
+Implements [the content-model wire schema](../../architecture/foundations/wire-schema.md) and [the content model](../../architecture/foundations/content-model.md).
+
 The parity contract keeps a `model.Block` intact wherever it is serialized.
 It is the operational companion to
-[F-04: The content-model wire schema](/contribute/architecture/foundations/f-04-wire-schema)
+[the content-model wire schema](/contribute/architecture/foundations/wire-schema)
 (the canonical schema and the projection rule) and
-[F-02: Content Model](/contribute/architecture/foundations/f-02-content-model)
+[Content Model](/contribute/architecture/foundations/content-model)
 (the model itself).
 
 ## The invariant {#the-invariant}
@@ -23,12 +28,12 @@ It is the operational companion to
 > including the full **model → wire → store → read-back → model** chain of a
 > projection that persists.
 
-F-04 admits exactly one canonical serialization: the `neokapi.content.v1`
+[The content-model wire schema](../../architecture/foundations/wire-schema.md) admits exactly one canonical serialization: the `neokapi.content.v1`
 protobuf in `core/proto/content/v1`, converted by `core/plugin/protoconvert`.
 Every other serialized shape (a transport envelope, a REST payload, a set of
 store columns) is an explicitly-labeled **projection**. A projection may carry
 *fewer* fields than the canonical schema, and it may add envelope properties of
-its own for what F-04 keeps out of the canonical messages (per-edition status,
+its own for what [the content-model wire schema](../../architecture/foundations/wire-schema.md) keeps out of the canonical messages (per-edition status,
 origin and score, and the block's durable `Key`). What it may not do is
 change the meaning of a field it does carry: for those, the round-trip must be
 exact.
@@ -214,3 +219,33 @@ recorded here because a projection is required to say what it does not carry.
   `protoconvert`), whereas the JSON pull / store codecs reconstruct it exactly.
   No data is lost either way; registered (built-in) overlay kinds round-trip
   exactly on all paths.
+
+## Generated artifacts {#generated-artifacts}
+
+`scripts/gen-contract-types`, drift-gated by `make check-contract-types` in the
+reference-data-drift workflow, derives two artifacts from the canonical schema:
+
+- **TypeScript types**: `packages/contract-types/src/content.gen.ts`: the wire
+  shapes as they appear in canonical protojson, rendered from the proto
+  descriptors, with `RunMessage` and `ContentRef` as discriminated unions; plus
+  the `model.Run` JSON and the content-tree projection shapes, reflected from the
+  Go structs. Frontend packages import these rather than hand-mirroring the model.
+- **JSON Schema**: `core/proto/content/v1/content.schema.json` (draft 2020-12),
+  generated from the proto descriptors for non-proto consumers. The protojson
+  golden files are the binding contract; the schema is a generated convenience.
+
+## The schema guard {#the-schema-guard}
+
+`core/proto/content/guard_test.go` walks every `.proto` in the repository and
+fails on any message whose name defines Block, Run, or Segment content outside the
+canonical file. The match is on message *names* (anything ending in `Run`,
+`Block`, or `Segment`, bare or with an `s`, `List`, or `Message` suffix), so a
+request/response envelope named `SegmentRequest` does not trip it while a
+`BlockMessage` in the wrong file does. Agent worktrees under `.claude` are skipped,
+since a whole checkout of this repository is the same file rather than a second
+definition of it.
+
+An explicit allowlist maps a proto file to the specific message names it may
+define, each entry an envelope around canonical payloads. A second check fails when
+an allowlisted message *disappears*, so the allowlist shrinks in step with the
+code rather than accumulating stale exemptions.

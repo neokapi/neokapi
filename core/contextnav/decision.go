@@ -13,7 +13,7 @@ import (
 )
 
 // DecisionContext answers what governed a decision when it was recorded, and
-// what differs now (C-04, "Decision context"). The venue reconstructs the
+// what differs now (the block state and the decision record AD, "Decision context"). The venue reconstructs the
 // governing context at the decision's instant from its operation log: the
 // point its file resolved to then, the voice profile at the revision it held
 // then, and the terms the log had written by then. This package folds each

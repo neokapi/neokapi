@@ -2,7 +2,7 @@
 
 Working note, 2026-11-18. How kapi and Bowrain show the context a decision
 needs, on every surface, and the plan to close the gaps. The architecture is
-[S-07: The review model](../../web/docs/contribute/architecture/surfaces/s-07-context-centric-review.md)
+[The review model](../../web/docs/contribute/architecture/surfaces/context-centric-review.md)
 (the container and the code-display rule); this note is the evaluation and the
 roadmap behind it.
 
@@ -67,7 +67,7 @@ pretending a string is enough.
 ## The context ladder
 
 A surface shows the richest rung it can reach and falls back a rung when it
-cannot (S-07):
+cannot (the review model AD):
 
 1. **Live**: the component in its own runtime with the translation in place
    (Storybook story with the pending catalog; the running app through the

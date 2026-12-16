@@ -6,7 +6,7 @@ format claims, where that decision is made, and where a person steers it.
 This is a working note for contributors. The user-facing description is the
 [Format engines](../../web/docs/reference/project-file.mdx) section of the
 recipe reference, and the architecture is in
-[E-02](../../web/docs/contribute/architecture/engine/e-02-format-system.md).
+[The format system](../../web/docs/contribute/architecture/engine/format-system.md).
 
 ## Engines
 

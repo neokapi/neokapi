@@ -26,7 +26,7 @@ func basis(id string) state.UnitState {
 }
 
 // The ledger holds decisions only. What a producer made, and from which
-// source, is the block history's (C-03); every kind of decision records, and
+// source, is the block history's (the context store and graph AD); every kind of decision records, and
 // a record that decides nothing is refused.
 func TestTheLedgerHoldsDecisionsOnly(t *testing.T) {
 	tests := []struct {

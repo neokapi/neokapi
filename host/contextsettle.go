@@ -17,7 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/rulesview"
 )
 
-// Settling a project's context by evidence (AD C-11).
+// Settling a project's context by evidence (the context operations AD).
 //
 // A suggestion becomes an established rule when a person's signal backs it and
 // nothing open contradicts it. core/contextop reads that from the log; this

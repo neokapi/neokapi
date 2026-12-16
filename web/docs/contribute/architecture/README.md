@@ -2,7 +2,7 @@
 sidebar_position: 0
 title: Architecture Decisions Overview
 slug: index
-description: "Index of Architecture Decisions for the neokapi framework: foundations, the engine, context, surfaces, multilingual content, and assurance."
+description: "Index of Architecture Decisions for the neokapi framework, by area: foundations, the engine, context, surfaces, multilingual content and assurance."
 keywords: [architecture decisions, neokapi, framework design, content model, context, plugin system, framework architecture]
 ---
 
@@ -23,95 +23,108 @@ describes: interfaces, wire and stored shapes, protocols and the command
 surface. A pull request that changes that code must update the decision too,
 or state in its description why the decision still holds.
 
-Tactical detail (SQL schemas, wire formats, algorithm pseudocode) is separated
-into [Implementation Notes](/contribute/implementation/index).
+## Decisions and implementation notes {#decisions-and-notes}
 
-## How the corpus is organized {#how-the-corpus-is-organized}
+An architecture decision says what a part is for, where its boundaries are, the
+contracts between parts (what each side promises, its states, its invariants,
+how it fails) and why. It names contract types and commands, not internals, and
+stays true across a rewrite.
 
-Six series, by concern. A decision's identifier is its series letter and its
-position within the series, and it does not change when a neighbour is added or
-retired:
+An [implementation note](/contribute/implementation/index) says how one
+implementation meets a contract: schemas, routes and payloads, file layouts,
+algorithms, limits and tuning, and the trade-offs made in code. It changes with
+the code.
 
-| Series | Concern |
+If a second implementation could do something differently and still be
+correct, it belongs in a note. Every decision ends with an **Implementation
+notes** section listing its notes, and every note names its decision in front
+matter (`architecture:`) and in its first line.
+
+## How the decisions are organized {#how-the-decisions-are-organized}
+
+Decisions are grouped by area, one directory each, and are cited by area and
+title:
+
+| Area | Concern |
 | --- | --- |
-| **F: Foundations** | what the framework is, what a unit of content is, and how it is identified and serialized |
-| **E: Engine** | how content is read, processed, written, and extended |
-| **C: Context** | the context graph: a project's rules and decisions, where they are kept, and the points where they apply |
-| **S: Surfaces** | the CLI, the desktop app, agent surfaces, and the runtime libraries |
-| **M: Multilingual** | what it takes for content to exist in more than one language |
-| **A: Assurance** | how the framework is tested and verified |
+| [Foundations](#foundations) | what the framework is, what a unit of content is, and how it is identified and serialized |
+| [Engine](#engine) | how content is read, processed, written, and extended |
+| [Context](#context) | the context graph: a project's rules and decisions, where they are kept, and the points where they apply |
+| [Surfaces](#surfaces) | the CLI, the desktop app, agent surfaces, and the runtime libraries |
+| [Multilingual](#multilingual) | what it takes for content to exist in more than one language |
+| [Assurance](#assurance) | how the framework is tested and verified |
 
-Each series is a directory, and its decisions sort by `sidebar_position` within
-it. The sidebar is generated from the directory, so adding a decision means adding a
-file.
+Within an area, decisions sort by `sidebar_position`. The sidebar is generated
+from the directories, so adding a decision means adding a file, and retiring
+one means redirecting its slug in `web/docusaurus.config.ts`.
 
-## F: Foundations {#f-foundations}
+## Foundations {#foundations}
 
-| AD | Title | Scope |
-| --- | --- | --- |
-| [F-01](foundations/f-01-framework-and-modules.md) | The framework and its modules | the Go modules, `go.work`, the enforced dependency direction |
-| [F-02](foundations/f-02-content-model.md) | The content model | Part and Resource, Block, Run, Overlay and span facts, the semantic vocabulary, Layers |
-| [F-03](foundations/f-03-identity.md) | Identity | short ids, the durable content key, occurrences |
-| [F-04](foundations/f-04-wire-schema.md) | The content-model wire schema | the canonical proto, `protoconvert`, frozen field numbers, the drift guard |
+| Decision | Scope |
+| --- | --- |
+| [The framework and its modules](foundations/framework-and-modules.md) | the Go modules, `go.work`, the enforced dependency direction |
+| [The content model](foundations/content-model.md) | Part and Resource, Block, Run, Overlay and span facts, the semantic vocabulary, Layers |
+| [Identity](foundations/identity.md) | short ids, the durable content key, occurrences |
+| [The content-model wire schema](foundations/wire-schema.md) | the canonical proto, `protoconvert`, frozen field numbers, the drift guard |
 
-## E: Engine {#e-engine}
+## Engine {#engine}
 
-| AD | Title | Scope |
-| --- | --- | --- |
-| [E-01](engine/e-01-processing-engine.md) | The processing engine | channel-based streaming, the Executor, parallel block tools, collectors |
-| [E-02](engine/e-02-format-system.md) | The format system | readers and writers, detection, registries, skeletons, non-translatable context |
-| [E-03](engine/e-03-tool-system.md) | The tool system | the Tool interface, locale cardinality, annotations, side effects, schemas |
-| [E-04](engine/e-04-flows-and-io-binding.md) | Flows and I/O binding | source and sink bindings, process-only runs, ingest versus run transforms |
-| [E-05](engine/e-05-plugin-system.md) | The plugin system | manifest-driven out-of-process plugins, the transport modes, presets |
-| [E-06](engine/e-06-execution-trust.md) | Execution trust | the exec class, per-project consent keyed to the approved argv |
-| [E-07](engine/e-07-model-providers.md) | Model and translation providers | the model provider interface, machine-translation backends, credentials |
-| [E-08](engine/e-08-document-structure-tiers.md) | Document structure tiers | tagged structure versus geometric reconstruction, the native and browser readers |
-| [E-09](engine/e-09-the-change-contract.md) | The change contract | the change set, revisions and preconditions, the change service, homes and the file home, the commit hooks |
+| Decision | Scope |
+| --- | --- |
+| [The processing engine](engine/processing-engine.md) | channel-based streaming, the Executor, parallel block tools, collectors |
+| [The format system](engine/format-system.md) | readers and writers, detection, registries, skeletons, non-translatable context |
+| [The tool system](engine/tool-system.md) | the Tool interface, locale cardinality, annotations, side effects, schemas |
+| [Flows and I/O binding](engine/flows-and-io-binding.md) | source and sink bindings, process-only runs, ingest versus run transforms |
+| [The plugin system](engine/plugin-system.md) | manifest-driven out-of-process plugins, the transport modes, presets |
+| [Execution trust](engine/execution-trust.md) | the exec class, per-project consent keyed to the approved argv |
+| [Model and translation providers](engine/model-providers.md) | the model provider interface, machine-translation backends, credentials |
+| [Document structure tiers](engine/document-structure-tiers.md) | tagged structure versus geometric reconstruction, the native and browser readers |
+| [The change contract](engine/the-change-contract.md) | the change set, revisions and preconditions, the change service, homes and the file home, the commit hooks |
 
-## C: Context {#c-context}
+## Context {#context}
 
-| AD | Title | Scope |
-| --- | --- | --- |
-| [C-01](context/c-01-project-model.md) | The project model | the `kapi.yaml` recipe and its single save, project identity, checkout state under the data root, the store interface, `ProjectContext` |
-| [C-02](context/c-02-coordinates-and-governance.md) | Coordinates and governance | the product × channel space and the declared axes, resolution layers down to the block, governance (voice, terms, surface, constraints), span facts versus points, validity windows |
-| [C-03](context/c-03-context-store-and-graph.md) | The context store and graph | the checkout's projection at the checkout's `work/store.db`, the workspace holding each project's context store, the property graph and its query shapes |
-| [C-04](context/c-04-block-state-and-decisions.md) | Block state and the decision record | the decision ledger, document identity, the shards a checkout writes, basis and target-hash staleness |
-| [C-05](context/c-05-freshness.md) | Freshness and the composite ref | one ref per stream, compare-and-swap per component, the staleness gate |
-| [C-06](context/c-06-retrieval.md) | Context retrieval | by location and by content, on the CLI and over MCP |
-| [C-07](context/c-07-voice-profiles.md) | Voice profiles | the profile model, starter packs, the word-rule and voice checks, scoring |
-| [C-08](context/c-08-terms.md) | Terms | the concept model, the terms store, tiered lookup, validity |
-| [C-09](context/c-09-content-memory.md) | Content memory | tiered matching, entity generalization, version chains and governed reuse, the two-stage rebuild |
-| [C-10](context/c-10-redaction.md) | Redaction and clearance | the placeholder model, the local vault, the three policy readers |
-| [C-11](context/c-11-context-operations.md) | Context operations | the append-only operation log, candidates that checks report, the policy for who decides |
-| [C-12](context/c-12-places.md) | Places | the gazetteer a geo axis reads, declared places, containment and overlap, the map's outlines |
-| [C-13](context/c-13-surface-profiles.md) | Surface profiles | rendering environments and their guidance per slot kind, the strength of guidance against hard slot limits, the allowance |
+| Decision | Scope |
+| --- | --- |
+| [The project model](context/project-model.md) | the `kapi.yaml` recipe and its single save, project identity, checkout state under the data root, the store interface, `ProjectContext` |
+| [Coordinates and governance](context/coordinates-and-governance.md) | the product × channel space and the declared axes, resolution layers down to the block, governance (voice, terms, surface, constraints), span facts versus points, validity windows |
+| [The context store and graph](context/context-store-and-graph.md) | the checkout's projection at the checkout's `work/store.db`, the workspace holding each project's context store, the property graph and its query shapes |
+| [Block state and the decision record](context/block-state-and-decisions.md) | the decision ledger, document identity, the shards a checkout writes, basis and target-hash staleness |
+| [Freshness and the composite ref](context/freshness.md) | one ref per stream, compare-and-swap per component, the staleness gate |
+| [Context retrieval](context/retrieval.md) | by location and by content, on the CLI and over MCP |
+| [Voice profiles](context/voice-profiles.md) | the profile model, starter packs, the word-rule and voice checks, scoring |
+| [Terms](context/terms.md) | the concept model, the terms store, tiered lookup, validity |
+| [Content memory](context/content-memory.md) | tiered matching, entity generalization, version chains and governed reuse, the two-stage rebuild |
+| [Redaction and clearance](context/redaction.md) | the placeholder model, the local vault, the three policy readers |
+| [Context operations](context/context-operations.md) | the append-only operation log, candidates that checks report, the policy for who decides |
+| [Places](context/places.md) | the gazetteer a geo axis reads, declared places, containment and overlap, the map's outlines |
+| [Surface profiles](context/surface-profiles.md) | rendering environments and their guidance per slot kind, the strength of guidance against hard slot limits, the allowance |
 
-## S: Surfaces {#s-surfaces}
+## Surfaces {#surfaces}
 
-| AD | Title | Scope |
-| --- | --- | --- |
-| [S-01](surfaces/s-01-kapi-cli.md) | The kapi CLI | the command tree, output formats, the credential store, exit codes |
-| [S-02](surfaces/s-02-kapi-desktop.md) | Kapi Desktop | the desktop app, the project home and point map, the Context hub, governance editing, runs through the up venue |
-| [S-03](surfaces/s-03-agent-surfaces.md) | Agent surfaces: MCP and skills | the embedded skill and its four habits, the curated MCP surface, the context write tools, the edit tools over the change contract and the review tools |
-| [S-04](surfaces/s-04-toolbox.md) | Toolbox utilities | the multi-call binary, block-text projection, exit codes |
-| [S-05](surfaces/s-05-i18n-runtime.md) | The i18n runtime for React | the runtime, build-time extraction, re-attach, in-context review |
-| [S-06](surfaces/s-06-visual-editor.md) | The visual editor data model | the render projection, the shared preview kit, the edit round-trip |
+| Decision | Scope |
+| --- | --- |
+| [The kapi CLI](surfaces/kapi-cli.md) | the command tree, output formats, the credential store, exit codes |
+| [Kapi Desktop](surfaces/kapi-desktop.md) | the desktop app, the project home and point map, the Context hub, governance editing, runs through the up venue |
+| [Agent surfaces: MCP and skills](surfaces/agent-surfaces.md) | the embedded skill and its four habits, the curated MCP surface, the context write tools, the edit tools over the change contract and the review tools |
+| [Toolbox utilities](surfaces/toolbox.md) | the multi-call binary, block-text projection, exit codes |
+| [The i18n runtime for React](surfaces/i18n-runtime.md) | the runtime, build-time extraction, re-attach, in-context review |
+| [The visual editor data model](surfaces/visual-editor.md) | the render projection, the shared preview kit, the edit round-trip |
 
-## M: Multilingual {#m-multilingual}
+## Multilingual {#multilingual}
 
-| AD | Title | Scope |
-| --- | --- | --- |
-| [M-01](multilingual/m-01-bilingual-interop.md) | Bilingual format interop | the extract and merge round trip, target alignment, exchange carriers |
-| [M-02](multilingual/m-02-segmentation.md) | Segmentation | the stand-off overlay, the engine registry, per-project selection |
-| [M-03](multilingual/m-03-multimodal-content.md) | Multimodal content | image, audio and video extraction, confidence-gated escalation, provenance |
-| [M-04](multilingual/m-04-math-and-equations.md) | Math and equations | the equation converter, formula blocks, translatable prose inside math |
-| [M-05](multilingual/m-05-prompts-and-batching.md) | Prompts and batching | the prompt library, batching, the placeholder protocol |
-| [M-06](multilingual/m-06-content-packages.md) | Content packages | the block bundle and the project parcel |
-| [M-07](multilingual/m-07-metadata-i18n.md) | Metadata in other languages | tool, format and plugin metadata, compiled catalogs |
+| Decision | Scope |
+| --- | --- |
+| [Bilingual format interop](multilingual/bilingual-interop.md) | the extract and merge round trip, target alignment, exchange carriers |
+| [Segmentation](multilingual/segmentation.md) | the stand-off overlay, the engine registry, per-project selection |
+| [Multimodal content](multilingual/multimodal-content.md) | image, audio and video extraction, confidence-gated escalation, provenance |
+| [Math and equations](multilingual/math-and-equations.md) | the equation converter, formula blocks, translatable prose inside math |
+| [Prompts and batching](multilingual/prompts-and-batching.md) | the prompt library, batching, the placeholder protocol |
+| [Content packages](multilingual/content-packages.md) | the block bundle and the project parcel |
+| [Metadata in other languages](multilingual/metadata-i18n.md) | tool, format and plugin metadata, compiled catalogs |
 
-## A: Assurance {#a-assurance}
+## Assurance {#assurance}
 
-| AD | Title | Scope |
-| --- | --- | --- |
-| [A-01](assurance/a-01-testing-and-documentation.md) | Testing and documentation | the test pyramid, the eval bands, the docs site and its pseudo-locale, recordings |
-| [A-02](assurance/a-02-parity.md) | Parity with the Okapi Framework | the parity suite in the bridge repository, its scheduled report, faithful output |
+| Decision | Scope |
+| --- | --- |
+| [Testing and documentation](assurance/testing-and-documentation.md) | the test pyramid, the eval bands, the docs site and its pseudo-locale, recordings |
+| [Parity with the Okapi Framework](assurance/parity.md) | the parity suite in the bridge repository, its scheduled report, faithful output |

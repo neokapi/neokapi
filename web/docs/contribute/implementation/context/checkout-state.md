@@ -1,14 +1,38 @@
 ---
 sidebar_position: 6
 title: "Checkout state"
-description: Implementation note for C-01 and C-05. How kapi keys a checkout's state directory, follows a renamed checkout, records one-time notices, imports and relinks state, shares the parse cache with CI, and keeps the freshness ref cache.
+description: How kapi keys a checkout's state directory, follows a renamed checkout, records one-time notices, imports and relinks state, shares the parse cache with CI, and keeps the freshness ref cache.
+architecture:
+  - ../../architecture/context/project-model.md
+  - ../../architecture/context/freshness.md
 keywords: [checkout state, data root, checkout.json, state relink, state import, parse cache, KAPI_PARSE_CACHE_DIR, implementation note, neokapi]
 ---
 
 # Checkout state
 
-How kapi keeps a checkout's own state under the data root. Parent AD:
-[C-01](/contribute/architecture/context/c-01-project-model#a-checkouts-own-state).
+Implements [the project model](../../architecture/context/project-model.md) and [Freshness and the composite ref](../../architecture/context/freshness.md).
+
+How kapi keeps a checkout's own state under the data root
+([a checkout's own state](../../architecture/context/project-model.md#a-checkouts-own-state)).
+
+## The layout {#the-layout}
+
+```
+<data root>/checkouts/<key>/    ← THIS CHECKOUT'S STATE (never in the checkout)
+├── checkout.json               ← the checkout's location, folder identity and project
+├── filters.local.json          ← personal saved filters
+├── vault/                      ← withheld originals, owner-only
+├── sync/                       ← a venue's refs and sync cache
+└── work/                       ← free to delete, always
+    ├── store.db                ← this checkout's projection
+    └── cache/                  ← parse cache, extraction batches, collection overlays
+```
+
+The vault holds what [Redaction and clearance](../../architecture/context/redaction.md)
+withholds, `sync/` the refs of
+[Freshness and the composite ref](../../architecture/context/freshness.md), and
+`work/store.db` the projection of
+[the context store and graph](../../architecture/context/context-store-and-graph.md).
 
 ## The key {#the-key}
 
@@ -149,7 +173,7 @@ discarded and parsed again.
 
 `work/cache/extractions/<batch-id>/manifest.yaml` in the state directory
 records each `kapi extract` run
-([M-01](/contribute/architecture/multilingual/m-01-bilingual-interop)): the
+([Bilingual format interop](/contribute/architecture/multilingual/bilingual-interop)): the
 emitted source and output pairs, per-file source SHA-256, leverage counts, the
 bilingual format version and the skeleton filenames. The batch id is stamped in
 each emitted bilingual file so `kapi merge` resolves a returning file back to
@@ -157,8 +181,19 @@ the right extraction without guessing from its name.
 
 ## The freshness ref and its cache {#the-freshness-ref-and-its-cache}
 
-The ref [C-05](/contribute/architecture/context/c-05-freshness) describes is
-`core/ref.Ref`. Where each part of it lives:
+The ref [Freshness and the composite ref](/contribute/architecture/context/freshness) describes is
+`core/ref.Ref`:
+
+```go
+type Ref struct {
+    Content   int64  `json:"content"`
+    Context   string `json:"context,omitempty"`
+    Terms     string `json:"terms,omitempty"`
+    Decisions string `json:"decisions,omitempty"`
+}
+```
+
+Where each part of it lives:
 
 | Concept | Code |
 | --- | --- |

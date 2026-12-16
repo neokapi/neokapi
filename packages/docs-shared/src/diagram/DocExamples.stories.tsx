@@ -101,9 +101,9 @@ export const ReactRoundTrip: Story = {
   ),
 };
 
-// contribute/architecture/foundations/f-01-framework-and-modules.md
+// contribute/architecture/foundations/framework-and-modules.md
 export const ModuleDependencies: Story = {
-  name: "Module dependency layering — F-01",
+  name: "Module dependency layering — framework and modules",
   render: () => (
     <PipelineDiagram
       channelLabel=""
@@ -120,9 +120,9 @@ export const ModuleDependencies: Story = {
   ),
 };
 
-// contribute/architecture/context/c-12-places.md and kapi/places.mdx
+// contribute/architecture/context/places.md and kapi/places.mdx
 export const Places: Story = {
-  name: "Place graph — c-12-places, kapi/places",
+  name: "Place graph — places, kapi/places",
   render: () => (
     <PlaceGraphDiagram
       chain={[

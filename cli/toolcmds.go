@@ -110,7 +110,7 @@ func newToolCommand(a *App, entry registry.CLIToolEntry) *cobra.Command {
 	ToolSchema := entry.Schema
 	var formatMaps []string
 
-	// --target-lang follows the tool's locale contract (E-03): a tool that
+	// --target-lang follows the tool's locale contract (the tool system AD): a tool that
 	// never works on a target offers none. --source-lang is an input flag,
 	// because the format reader takes the source language on every run.
 	takesTarget := ToolSchema.ToolMeta.TakesTargetLanguage()

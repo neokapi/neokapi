@@ -2,14 +2,15 @@
 id: context-operations
 sidebar_position: 11
 title: "Context operations"
-description: "Implementation note for C-11: the operation record, how avoided forms are derived, how settling counts evidence, the review request, widening and narrowing, the as-of fold, operation ids, and the command and agent surfaces."
+description: "The operation record, how avoided forms are derived, how settling counts evidence, the review request, widening and narrowing, the as-of fold, operation ids, and the command and agent surfaces."
+architecture: ../../architecture/context/context-operations.md
 keywords: [context operations, operation log, settling, review, widen, narrow, reset, operation id, contextop, implementation note, neokapi]
 ---
 
 # Context operations
 
-This note holds the detail behind
-[C-11: Context operations](/contribute/architecture/context/c-11-context-operations).
+Implements [Context operations](../../architecture/context/context-operations.md).
+
 The AD states the model; this note names the fields, the counting rules and the
 flags.
 
@@ -262,7 +263,7 @@ current status and the result is marked incomplete.
 
 An import writes each file as one projector batch: one store operation per store
 it writes, with large payloads in a blob. Which files are read, and when, is in
-[C-11](/contribute/architecture/context/c-11-context-operations).
+[Context operations](/contribute/architecture/context/context-operations).
 
 ## Operation ids {#operation-ids}
 
@@ -284,6 +285,89 @@ The ledger selects `context.*` operations alone (`Backend.Select` with a kind
 prefix, from an index on the kind), and contest detection compares only rules
 that share a form. With 13,000 other operations and 500 to 800 context
 operations, sixteen concurrent agents record an observation with a p99 of 32 ms.
+
+## Admission at a venue {#admission-at-a-venue}
+
+The detail behind [Admission](../../architecture/context/context-operations.md#admission),
+[Governance writes](../../architecture/context/context-operations.md#governance-writes),
+[System writes](../../architecture/context/context-operations.md#system-writes) and [Surfaces](../../architecture/context/context-operations.md#surfaces).
+
+### The log transaction {#the-log-transaction}
+
+A venue runs it on a log transaction (`contextop.LogTx`: `Select` and `Put`).
+On the server, `admission.Admit` writes the segment, a verdict for each
+suggestion and a judgement for each admitted governed operation in one
+transaction, on PostgreSQL and SQLite alike. A push, the push worker, the
+server's context ledger, and the terms and voice writers append through it,
+judged by the request's principal; the push worker reads the principal the
+commit recorded. Every append takes the workspace's lock first, before a
+store's own lock and before any project's, so two appends never wait on each
+other in opposite orders.
+
+Admission is the venue's only writer of a project's log. A test
+(`TestOnlyAdmissionWritesTheContextLog`) walks the server's source and fails
+on a store put of context objects, a verdict or a first segment made outside
+the package allowed to make it, so a new write path that goes around
+admission fails it.
+
+### Governance write ids {#governance-write-ids}
+
+A governance write's id must sort after its base, and may name an instant at
+most ten minutes past the venue's clock. Admission refuses a later one with
+`contextop.RefusedOrder`.
+
+### Co-authorship filters {#co-authorship-filters}
+
+The deck and a review session
+narrow to co-authored work with `?coauthored=agent`, and to the part of it
+the reader directed with `?coauthored=mine`. The server applies the filter,
+and the deck counts both.
+
+### Opening a project's log {#opening-a-projects-log}
+
+A project has a log from the moment the venue creates it. The venue mints the
+project's context key, or keeps the identity a checkout creating it names, and
+opens the log with a segment of its own, under the server's mark, holding one
+`workspace.OpCreateProject` operation, in the transaction that creates the
+project. A project created
+before then gets its key and that segment once, when the venue starts, and its
+workspace's rows are then brought to the logs (below). Running the pass again
+writes nothing. A terms or voice write that reaches no project with a log,
+in a workspace with no project or limited to projects that hold no key, is
+refused (`termslog.ErrNoProject`, `voicewrite.ErrNoProject`, 409). It would
+take no effect, and the store writes no row of its own. Approving a hosted
+context scan is the one write that creates the log it needs: in a workspace
+with no project, the approval first creates the workspace's first project,
+named for the workspace, when the caller may create projects, and records the
+profile and the terms there.
+
+### Unaccounted rows {#unaccounted-rows}
+
+The rows are what the admitted, judged operations of the logs fold to, and
+nothing more. A row no admitted operation accounts for, such as one written
+before every write was recorded or while a project of the workspace had no
+log, is dropped when the rows are brought to the logs, for terms and voice
+alike. The venue records nothing on its own account to keep it; a person
+brings it back with a write that admission judges, such as a manager's push.
+At start the venue rebuilds the rows of each workspace whose logs hold an
+object under the server's writer name that no reader admits
+(`UntrustedServerWorkspaces`): one stored with no mark before the server
+marked its own, or an operation under the mark outside the system writes.
+
+### Judgement objects on a remote {#judgement-objects-on-a-remote}
+
+A checkout reads the same records. A remote that reports itself `Governed`
+lists its judgement objects under `judged/` beside the log
+(`workspace.RemoteJudgedDir`), and a pull reads the ones it has not read. A
+governed operation from such a remote takes effect only when a marker names
+it (`workspace.Sync`). For one no marker names, the checkout keeps a verdict
+of its own beside the segment, which every reader of its log applies. That
+verdict never travels: the checkout notes it as one the remote holds, so no
+push sends it. Its id sorts just after the operation it names, so a verdict
+the venue records later, reinstating the operation, sorts after it and
+applies. A pull from a governing remote through a projector that cannot say
+which kinds the remote judges is refused. No push may write under
+`judged/`.
 
 ## Command and agent surfaces {#command-and-agent-surfaces}
 

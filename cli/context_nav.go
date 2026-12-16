@@ -10,7 +10,7 @@ import (
 	"github.com/neokapi/neokapi/host/output"
 )
 
-// The navigation verbs (C-06). Each wraps the host function its MCP tool of
+// The navigation verbs (the context retrieval AD). Each wraps the host function its MCP tool of
 // the same name calls, so --json here is the tool's structured result and the
 // server endpoint's body.
 

@@ -14,7 +14,7 @@ import (
 )
 
 // ConstraintResolver resolves the length and modality constraint that binds at
-// a file's point, in its collection, at an instant (C-02): the surface and its
+// a file's point, in its collection, at an instant (the coordinates and governance AD): the surface and its
 // guidance, the allowance per language and any hard limit.
 type ConstraintResolver interface {
 	ConstraintAt(collection, document string, at time.Time) (constraint.Constraint, error)

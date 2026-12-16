@@ -4,18 +4,23 @@ id: scaling-processing
 title: "Note: Scaling the processing primitive"
 description: How the same processing primitive runs in-process, as a queue-backed worker, and as a gRPC daemon, the seams that let it become an independently scalable service, and the direction for the first such services.
 keywords: [scale-out, processing primitive, RunOnParts, tool service, gRPC daemon, queue worker, context graph, autoscaling, implementation note]
+architecture:
+  - ../../architecture/engine/processing-engine.md
+  - ../../architecture/engine/tool-system.md
 ---
 
 # Scaling the processing primitive
 
+Implements [the processing engine](../../architecture/engine/processing-engine.md) and [the tool system](../../architecture/engine/tool-system.md).
+
 This implementation note describes how the one processing primitive runs at
 several scales, the seams that let it become an independently scalable
 service, and the direction the first such services take. It builds on the
-engine architecture: the tool contract ([E-03](../../architecture/engine/e-03-tool-system)),
-the streaming executor ([E-01](../../architecture/engine/e-01-processing-engine)),
-flows and I/O binding ([E-04](../../architecture/engine/e-04-flows-and-io-binding)),
-the plugin transports ([E-05](../../architecture/engine/e-05-plugin-system)), and
-the context store and graph ([C-03](../../architecture/context/c-03-context-store-and-graph)).
+engine architecture: the tool contract ([the tool system](../../architecture/engine/tool-system)),
+the streaming executor ([the processing engine](../../architecture/engine/processing-engine)),
+flows and I/O binding ([Flows and I/O binding](../../architecture/engine/flows-and-io-binding)),
+the plugin transports ([the plugin system](../../architecture/engine/plugin-system)), and
+the context store and graph ([the context store and graph](../../architecture/context/context-store-and-graph)).
 
 The phased delivery is tracked in the scale-out epic
 ([#2392](https://github.com/neokapi/neokapi/issues/2392)) and its per-phase

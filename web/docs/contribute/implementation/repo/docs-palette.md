@@ -2,9 +2,14 @@
 sidebar_position: 3
 title: Brand tokens and the documentation palette
 description: Where the brand colours are defined, how the documentation sites and the diagram kit are painted from them, and what the drift gate asserts.
+architecture:
+  - ../../architecture/surfaces/kapi-desktop.md
+  - ../../architecture/assurance/testing-and-documentation.md
 ---
 
 # Brand tokens and the documentation palette
+
+Implements [Kapi Desktop](../../architecture/surfaces/kapi-desktop.md) and [Testing and documentation](../../architecture/assurance/testing-and-documentation.md).
 
 Two brands ship from this repo, and each one is in exactly one file under
 `packages/ui/src/styles/`:

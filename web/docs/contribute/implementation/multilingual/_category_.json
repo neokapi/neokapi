@@ -2,5 +2,10 @@
   "label": "Multilingual",
   "position": 5,
   "collapsible": true,
-  "collapsed": true
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/contribute/implementation/multilingual",
+    "description": "Bilingual formats, segmentation, multimodal content, prompts and content packages."
+  }
 }

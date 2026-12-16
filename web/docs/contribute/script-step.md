@@ -273,4 +273,4 @@ mode is inferred from whichever of `code`/`script_file` is set.
 
 - [YAML Flow Authoring](/contribute/flow-authoring): placing the step in a flow.
 - [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): writing the same logic as a Go tool.
-- [E-06: Execution trust](/contribute/architecture/engine/e-06-execution-trust): how kapi gates a script before it runs.
+- [Execution trust](/contribute/architecture/engine/execution-trust): how kapi gates a script before it runs.

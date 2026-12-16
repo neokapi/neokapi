@@ -10,10 +10,10 @@
 //   - ./content.gen — content-model types generated from the canonical
 //     neokapi.content.v1 proto descriptors and the Go projection structs
 //     (AD-034). DO NOT EDIT; regenerate with `make generate-contract-types`.
-//   - ./review.gen — the review model (S-07) generated from core/review and
+//   - ./review.gen — the review model AD generated from core/review and
 //     the structs it carries, read by every review client and by the shared
 //     review cards. DO NOT EDIT; regenerate with `make generate-contract-types`.
-//   - ./change.gen — the change contract (E-09): the change set
+//   - ./change.gen — the change contract AD: the change set
 //     (kapi.change/v1) from the schema core/change generates, and the result
 //     (kapi.change-result/v1), read page and format description reflected from
 //     core/change. DO NOT EDIT; regenerate with `make generate-contract-types`.

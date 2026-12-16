@@ -6,7 +6,7 @@
 # results, NDJSON event streams, MCP tool inputs and outputs, and the recipe,
 # including the tool and format config keys a recipe writes under `config:`.
 # The one family that keeps lowerCamelCase is the content model on the wire,
-# which follows the canonical protobuf JSON mapping (F-04). See "Field names"
+# which follows the canonical protobuf JSON mapping (the content-model wire schema AD). See "Field names"
 # in web/docs/reference/cli-contract.md.
 #
 # What fails:

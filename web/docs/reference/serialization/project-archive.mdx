@@ -92,7 +92,7 @@ against a single `.kapi/terms.json`, and an import reads every one of them.
 
 A `.kpz` is a deterministic zip bundling a project's **authoritative** content,
 one member per content type: the same content-type set the
-[sync protocol](/contribute/architecture/multilingual/m-06-content-packages) moves over the wire:
+[sync protocol](/contribute/architecture/multilingual/content-packages) moves over the wire:
 
 ```
 project.kpz
@@ -103,7 +103,7 @@ project.kpz
 ├── terms.json             terminology
 ├── media/<name>           opaque blobs
 │
-│   ── working-state members (M-06 §5) ──
+│   ── working-state members ([Content packages](../../contribute/architecture/multilingual/content-packages.md) §5) ──
 ├── source/<name>          ingested source document(s)
 ├── overlays.json          in-progress overlays  (targets, annotations, …)
 └── history.jsonl          advisory provenance log (opt-in; excluded from rootHash)
@@ -129,7 +129,7 @@ The same container serves **two profiles**, set by the manifest `kind`:
   `extract` and ingested by `merge` (see [KBF vs XLIFF](/reference/serialization/choosing)).
 
 Both are *parcels*; day-to-day work happens in the ambient `.kapi`
-project ([M-06](/contribute/architecture/multilingual/m-06-content-packages) §7).
+project ([Content packages](/contribute/architecture/multilingual/content-packages) §7).
 
 Because every member is a native lossless format, the whole package is lossless:
 unpacking can seed a fresh [project store](/kapi/project-store) (content
@@ -243,7 +243,7 @@ a TMS) and the lossy, standards-based subset is what the other side requires.
 
 ## See also {#see-also}
 
-- [M-06: KBF Family and the .kpz Package](/contribute/architecture/multilingual/m-06-content-packages): the decision and rationale.
+- [KBF Family and the .kpz Package](/contribute/architecture/multilingual/content-packages): the decision and rationale.
 - [Specification](/reference/serialization/content-bundle): the KBF block format the family is built around.
 - [KBF vs XLIFF](/reference/serialization/choosing): the native-vs-interchange split for blocks.
 - Reference implementations: [`memory/kmb`](https://github.com/neokapi/neokapi/tree/main/memory/kmb) (the content-memory bundle), [`terms/ktb`](https://github.com/neokapi/neokapi/tree/main/terms/ktb) (the terms bundle), [`kpz`](https://github.com/neokapi/neokapi/tree/main/kpz) (the package container).

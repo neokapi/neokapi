@@ -2,5 +2,10 @@
   "label": "Repo infrastructure",
   "position": 7,
   "collapsible": true,
-  "collapsed": true
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/contribute/implementation/repo",
+    "description": "Repository infrastructure: assets, the docs palette and agent evaluation."
+  }
 }

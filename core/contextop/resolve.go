@@ -137,7 +137,7 @@ type ResolveRequest struct {
 	Space axis.Space
 	// At is the instant the resolution answers for: a rule whose lifetime
 	// window excludes it does not answer, as a profile outside its window does
-	// not govern (C-02). The zero instant is the as-declared view.
+	// not govern (the coordinates and governance AD). The zero instant is the as-declared view.
 	At time.Time
 }
 

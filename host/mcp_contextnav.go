@@ -16,7 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// The navigation questions over MCP (C-06). Each tool wraps the host function
+// The navigation questions over MCP (the context retrieval AD). Each tool wraps the host function
 // the `kapi context` verb of the same name calls, and returns the answer
 // structured, so the CLI's --json, the tool and the server endpoint carry one
 // document.

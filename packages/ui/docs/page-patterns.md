@@ -117,7 +117,7 @@ time. Explanation belongs in one of these, in this order of preference:
    topic is a section of the docs, read from its source when the app is
    built, so write the explanation there, not in the component. A tour lights
    each control of one task in turn and starts only when the person asks for
-   one. See S-08, *In-app help*, in the architecture docs.
+   one. See the in-app help AD, *In-app help*, in the architecture docs.
 5. **The docs.** The last line of a help topic opens the same section on the
    website, in the page around it.
 

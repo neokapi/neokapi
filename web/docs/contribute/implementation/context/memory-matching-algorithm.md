@@ -1,15 +1,17 @@
 ---
 sidebar_position: 3
 title: "Content Memory Matching Algorithm"
-description: Implementation note for C-09. The entry, the derived matching keys (plain, structural, generalized, cosmetic), the exact tiers and the point rules, automatic reuse, fuzzy search, the version chain, absorption and TMX mapping in the memory package.
+description: The entry, the derived matching keys (plain, structural, generalized, cosmetic), the exact tiers and the point rules, automatic reuse, fuzzy search, the version chain, absorption and TMX mapping in the memory package.
+architecture: ../../architecture/context/content-memory.md
 keywords: [content memory matching, cosmetic key, fuzzy match, memory, plain key, structural key, generalized key, version chain, implementation note, neokapi]
 ---
 
 # Content Memory Matching Algorithm
 
+Implements [Content memory](../../architecture/context/content-memory.md).
+
 The content memory derives matching keys from each entry, matches in tiers, and
-keeps a version chain per block. Parent AD:
-[C-09](/contribute/architecture/context/c-09-content-memory).
+keeps a version chain per block.
 
 ## The entry {#the-entry}
 
@@ -60,7 +62,7 @@ finds them again.
 
 ## Derived matching keys {#derived-matching-keys}
 
-Each variant stores its runs (F-02). Matching representations are derived from
+Each variant stores its runs ([the content model](../../architecture/foundations/content-model.md)). Matching representations are derived from
 those runs at storage time and indexed. The `memory` package computes them with
 the projection helpers in `core/model`:
 
@@ -337,7 +339,7 @@ Entity metadata is carried as `<prop>` elements on the TMX `<tu>`. A TMX file ca
 
 ## Code map {#code-map}
 
-Where the parts of [C-09](/contribute/architecture/context/c-09-content-memory)
+Where the parts of [Content memory](/contribute/architecture/context/content-memory)
 are in the code. The store is the `memory/` package.
 
 | Concept | Code |

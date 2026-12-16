@@ -16,7 +16,7 @@ import (
 	"github.com/neokapi/neokapi/memory"
 )
 
-// The navigation questions over a project's context graph (C-06), on the
+// The navigation questions over a project's context graph (the context retrieval AD), on the
 // server. Each route asks the function `kapi context <verb>` and its MCP tool
 // ask locally (core/contextnav), over the sources the server holds
 // (platgraph.NavSources), so a body here is the document `--json` prints

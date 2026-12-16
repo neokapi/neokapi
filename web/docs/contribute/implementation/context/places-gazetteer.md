@@ -1,14 +1,16 @@
 ---
 sidebar_position: 7
 title: "Places and the gazetteer"
-description: Implementation note for C-12. The Place record, how the built-in subdivisions are generated from CLDR, the validation rules for declared places, path and search rules, the Go and TypeScript conformance fixture, and how the map's outlines are built.
+description: The Place record, how the built-in subdivisions are generated from CLDR, the validation rules for declared places, path and search rules, the Go and TypeScript conformance fixture, and how the map's outlines are built.
+architecture: ../../architecture/context/places.md
 keywords: [places, gazetteer, CLDR, ISO 3166-2, Natural Earth, place.New, containment fixture, context atlas, implementation note, neokapi]
 ---
 
 # Places and the gazetteer
 
-The data and rules behind a geo axis. Parent AD:
-[C-12](/contribute/architecture/context/c-12-places).
+Implements [Places](../../architecture/context/places.md).
+
+The data and rules behind a geo axis.
 
 ## The Place record {#the-place-record}
 
@@ -153,7 +155,7 @@ centroid falls outside the outline of the place it sits within.
 
 ## Code map {#code-map}
 
-Where the parts of [C-12](/contribute/architecture/context/c-12-places) are in
+Where the parts of [Places](/contribute/architecture/context/places) are in
 the code. The package is `core/place`.
 
 | Concept | Code |

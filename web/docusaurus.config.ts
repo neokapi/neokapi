@@ -333,7 +333,7 @@ const config: Config = {
           { from: "/klf-tests", to: "/kbf-tests" },
           {
             from: "/contribute/architecture/025-klf-package",
-            to: "/contribute/architecture/multilingual/m-06-content-packages",
+            to: "/contribute/architecture/multilingual/content-packages",
           },
           // The Okapi-parity dashboard was retired with the bridge's product
           // surface (#1073). /format-maturity carries the quality story now, so
@@ -380,185 +380,366 @@ const config: Config = {
             from: "/kapi/recipes/terminology-qa",
             to: "/kapi/recipes/terminology-checks",
           },
-          // The architecture corpus is organized by concern in six series, each
-          // a directory. Every retired numeric slug keeps a redirect, and the
-          // pre-existing renames below point straight at the final route rather
-          // than chaining through one that no longer exists.
+          // The architecture decisions are organized by area, one directory each,
+          // and named for their subject. Every retired slug keeps a redirect
+          // that points straight at the final route rather than chaining
+          // through one that no longer exists: the series-numbered slugs
+          // first, then the older numeric ones.
+          {
+            from: "/contribute/architecture/assurance/a-01-testing-and-documentation",
+            to: "/contribute/architecture/assurance/testing-and-documentation",
+          },
+          {
+            from: "/contribute/architecture/assurance/a-02-parity",
+            to: "/contribute/architecture/assurance/parity",
+          },
+          {
+            from: "/contribute/architecture/context/c-01-project-model",
+            to: "/contribute/architecture/context/project-model",
+          },
+          {
+            from: "/contribute/architecture/context/c-02-coordinates-and-governance",
+            to: "/contribute/architecture/context/coordinates-and-governance",
+          },
+          {
+            from: "/contribute/architecture/context/c-03-context-store-and-graph",
+            to: "/contribute/architecture/context/context-store-and-graph",
+          },
+          {
+            from: "/contribute/architecture/context/c-04-block-state-and-decisions",
+            to: "/contribute/architecture/context/block-state-and-decisions",
+          },
+          {
+            from: "/contribute/architecture/context/c-05-freshness",
+            to: "/contribute/architecture/context/freshness",
+          },
+          {
+            from: "/contribute/architecture/context/c-06-retrieval",
+            to: "/contribute/architecture/context/retrieval",
+          },
+          {
+            from: "/contribute/architecture/context/c-07-voice-profiles",
+            to: "/contribute/architecture/context/voice-profiles",
+          },
+          {
+            from: "/contribute/architecture/context/c-08-terms",
+            to: "/contribute/architecture/context/terms",
+          },
+          {
+            from: "/contribute/architecture/context/c-09-content-memory",
+            to: "/contribute/architecture/context/content-memory",
+          },
+          {
+            from: "/contribute/architecture/context/c-10-redaction",
+            to: "/contribute/architecture/context/redaction",
+          },
+          {
+            from: "/contribute/architecture/context/c-11-context-operations",
+            to: "/contribute/architecture/context/context-operations",
+          },
+          {
+            from: "/contribute/architecture/context/c-12-places",
+            to: "/contribute/architecture/context/places",
+          },
+          {
+            from: "/contribute/architecture/context/c-13-surface-profiles",
+            to: "/contribute/architecture/context/surface-profiles",
+          },
+          {
+            from: "/contribute/architecture/engine/e-01-processing-engine",
+            to: "/contribute/architecture/engine/processing-engine",
+          },
+          {
+            from: "/contribute/architecture/engine/e-02-format-system",
+            to: "/contribute/architecture/engine/format-system",
+          },
+          {
+            from: "/contribute/architecture/engine/e-03-tool-system",
+            to: "/contribute/architecture/engine/tool-system",
+          },
+          {
+            from: "/contribute/architecture/engine/e-04-flows-and-io-binding",
+            to: "/contribute/architecture/engine/flows-and-io-binding",
+          },
+          {
+            from: "/contribute/architecture/engine/e-05-plugin-system",
+            to: "/contribute/architecture/engine/plugin-system",
+          },
+          {
+            from: "/contribute/architecture/engine/e-06-execution-trust",
+            to: "/contribute/architecture/engine/execution-trust",
+          },
+          {
+            from: "/contribute/architecture/engine/e-07-model-providers",
+            to: "/contribute/architecture/engine/model-providers",
+          },
+          {
+            from: "/contribute/architecture/engine/e-08-document-structure-tiers",
+            to: "/contribute/architecture/engine/document-structure-tiers",
+          },
+          {
+            from: "/contribute/architecture/engine/e-09-the-change-contract",
+            to: "/contribute/architecture/engine/the-change-contract",
+          },
+          {
+            from: "/contribute/architecture/foundations/f-01-framework-and-modules",
+            to: "/contribute/architecture/foundations/framework-and-modules",
+          },
+          {
+            from: "/contribute/architecture/foundations/f-02-content-model",
+            to: "/contribute/architecture/foundations/content-model",
+          },
+          {
+            from: "/contribute/architecture/foundations/f-03-identity",
+            to: "/contribute/architecture/foundations/identity",
+          },
+          {
+            from: "/contribute/architecture/foundations/f-04-wire-schema",
+            to: "/contribute/architecture/foundations/wire-schema",
+          },
+          {
+            from: "/contribute/architecture/multilingual/m-01-bilingual-interop",
+            to: "/contribute/architecture/multilingual/bilingual-interop",
+          },
+          {
+            from: "/contribute/architecture/multilingual/m-02-segmentation",
+            to: "/contribute/architecture/multilingual/segmentation",
+          },
+          {
+            from: "/contribute/architecture/multilingual/m-03-multimodal-content",
+            to: "/contribute/architecture/multilingual/multimodal-content",
+          },
+          {
+            from: "/contribute/architecture/multilingual/m-04-math-and-equations",
+            to: "/contribute/architecture/multilingual/math-and-equations",
+          },
+          {
+            from: "/contribute/architecture/multilingual/m-05-prompts-and-batching",
+            to: "/contribute/architecture/multilingual/prompts-and-batching",
+          },
+          {
+            from: "/contribute/architecture/multilingual/m-06-content-packages",
+            to: "/contribute/architecture/multilingual/content-packages",
+          },
+          {
+            from: "/contribute/architecture/multilingual/m-07-metadata-i18n",
+            to: "/contribute/architecture/multilingual/metadata-i18n",
+          },
+          {
+            from: "/contribute/architecture/surfaces/s-01-kapi-cli",
+            to: "/contribute/architecture/surfaces/kapi-cli",
+          },
+          {
+            from: "/contribute/architecture/surfaces/s-02-kapi-desktop",
+            to: "/contribute/architecture/surfaces/kapi-desktop",
+          },
+          {
+            from: "/contribute/architecture/surfaces/s-03-agent-surfaces",
+            to: "/contribute/architecture/surfaces/agent-surfaces",
+          },
+          {
+            from: "/contribute/architecture/surfaces/s-04-toolbox",
+            to: "/contribute/architecture/surfaces/toolbox",
+          },
+          {
+            from: "/contribute/architecture/surfaces/s-05-i18n-runtime",
+            to: "/contribute/architecture/surfaces/i18n-runtime",
+          },
+          {
+            from: "/contribute/architecture/surfaces/s-06-visual-editor",
+            to: "/contribute/architecture/surfaces/visual-editor",
+          },
+          {
+            from: "/contribute/architecture/surfaces/s-07-context-centric-review",
+            to: "/contribute/architecture/surfaces/context-centric-review",
+          },
+          {
+            from: "/contribute/architecture/surfaces/s-08-in-app-help",
+            to: "/contribute/architecture/surfaces/in-app-help",
+          },
+          {
+            from: "/contribute/implementation/repo/agent-evaluation",
+            to: "/contribute/implementation/assurance/agent-evaluation",
+          },
+          {
+            from: "/contribute/implementation/repo/paired-agent-evaluation",
+            to: "/contribute/implementation/assurance/paired-agent-evaluation",
+          },
           {
             from: "/contribute/architecture/009-translation-memory",
-            to: "/contribute/architecture/context/c-09-content-memory",
+            to: "/contribute/architecture/context/content-memory",
           },
           {
             from: "/contribute/architecture/008-project-model",
-            to: "/contribute/architecture/context/c-01-project-model",
+            to: "/contribute/architecture/context/project-model",
           },
           {
             from: "/contribute/architecture/009-content-memory",
-            to: "/contribute/architecture/context/c-09-content-memory",
+            to: "/contribute/architecture/context/content-memory",
           },
           {
             from: "/contribute/architecture/010-terminology",
-            to: "/contribute/architecture/context/c-08-terms",
+            to: "/contribute/architecture/context/terms",
           },
           {
             from: "/contribute/architecture/020-redaction",
-            to: "/contribute/architecture/context/c-10-redaction",
+            to: "/contribute/architecture/context/redaction",
           },
           {
             from: "/contribute/architecture/022-voice-profile",
-            to: "/contribute/architecture/context/c-07-voice-profiles",
+            to: "/contribute/architecture/context/voice-profiles",
           },
           {
             from: "/contribute/architecture/033-project-state-model",
-            to: "/contribute/architecture/context/c-04-block-state-and-decisions",
+            to: "/contribute/architecture/context/block-state-and-decisions",
           },
           {
             from: "/contribute/architecture/context/c-04-unit-state-and-decisions",
-            to: "/contribute/architecture/context/c-04-block-state-and-decisions",
+            to: "/contribute/architecture/context/block-state-and-decisions",
           },
           {
             from: "/contribute/architecture/037-context-retrieval-surface",
-            to: "/contribute/architecture/context/c-06-retrieval",
+            to: "/contribute/architecture/context/retrieval",
           },
           {
             from: "/contribute/architecture/039-local-context-graph-store",
-            to: "/contribute/architecture/context/c-03-context-store-and-graph",
+            to: "/contribute/architecture/context/context-store-and-graph",
           },
           {
             from: "/contribute/architecture/001-vision-and-modules",
-            to: "/contribute/architecture/foundations/f-01-framework-and-modules",
+            to: "/contribute/architecture/foundations/framework-and-modules",
           },
           {
             from: "/contribute/architecture/002-content-model",
-            to: "/contribute/architecture/foundations/f-02-content-model",
+            to: "/contribute/architecture/foundations/content-model",
           },
           {
             from: "/contribute/architecture/003-identity",
-            to: "/contribute/architecture/foundations/f-03-identity",
+            to: "/contribute/architecture/foundations/identity",
           },
           {
             from: "/contribute/architecture/034-content-model-wire-schema",
-            to: "/contribute/architecture/foundations/f-04-wire-schema",
+            to: "/contribute/architecture/foundations/wire-schema",
           },
           {
             from: "/contribute/architecture/004-processing-engine",
-            to: "/contribute/architecture/engine/e-01-processing-engine",
+            to: "/contribute/architecture/engine/processing-engine",
           },
           {
             from: "/contribute/architecture/005-format-system",
-            to: "/contribute/architecture/engine/e-02-format-system",
+            to: "/contribute/architecture/engine/format-system",
           },
           // Content-fidelity surfacing is a reader behaviour, so it is a section
           // of the format system rather than a decision of its own.
           {
             from: "/contribute/architecture/031-content-fidelity-surfacing",
-            to: "/contribute/architecture/engine/e-02-format-system",
+            to: "/contribute/architecture/engine/format-system",
           },
           {
             from: "/contribute/architecture/006-tool-system",
-            to: "/contribute/architecture/engine/e-03-tool-system",
+            to: "/contribute/architecture/engine/tool-system",
           },
           {
             from: "/contribute/architecture/026-flow-io-binding",
-            to: "/contribute/architecture/engine/e-04-flows-and-io-binding",
+            to: "/contribute/architecture/engine/flows-and-io-binding",
           },
           {
             from: "/contribute/architecture/007-plugin-system",
-            to: "/contribute/architecture/engine/e-05-plugin-system",
+            to: "/contribute/architecture/engine/plugin-system",
           },
           {
             from: "/contribute/architecture/038-execution-trust",
-            to: "/contribute/architecture/engine/e-06-execution-trust",
+            to: "/contribute/architecture/engine/execution-trust",
           },
           // The model and machine-translation provider decisions are one
           // decision: two interfaces reached the same way.
           {
             from: "/contribute/architecture/011-ai-providers",
-            to: "/contribute/architecture/engine/e-07-model-providers",
+            to: "/contribute/architecture/engine/model-providers",
           },
           {
             from: "/contribute/architecture/012-mt-providers",
-            to: "/contribute/architecture/engine/e-07-model-providers",
+            to: "/contribute/architecture/engine/model-providers",
           },
           {
             from: "/contribute/architecture/028-pdf-reader-plugin",
-            to: "/contribute/architecture/engine/e-08-document-structure-tiers",
+            to: "/contribute/architecture/engine/document-structure-tiers",
           },
           {
             from: "/contribute/architecture/013-kapi-cli",
-            to: "/contribute/architecture/surfaces/s-01-kapi-cli",
+            to: "/contribute/architecture/surfaces/kapi-cli",
           },
           {
             from: "/contribute/architecture/014-kapi-desktop",
-            to: "/contribute/architecture/surfaces/s-02-kapi-desktop",
+            to: "/contribute/architecture/surfaces/kapi-desktop",
           },
           {
             from: "/contribute/architecture/024-agent-skills",
-            to: "/contribute/architecture/surfaces/s-03-agent-surfaces",
+            to: "/contribute/architecture/surfaces/agent-surfaces",
           },
           {
             from: "/contribute/architecture/023-toolbox-utilities",
-            to: "/contribute/architecture/surfaces/s-04-toolbox",
+            to: "/contribute/architecture/surfaces/toolbox",
           },
           {
             from: "/contribute/architecture/019-i18n-react",
-            to: "/contribute/architecture/surfaces/s-05-i18n-runtime",
+            to: "/contribute/architecture/surfaces/i18n-runtime",
           },
           // In-context review is what the runtime does in a dev server, so it
           // is a section of the runtime decision.
           {
             from: "/contribute/architecture/035-in-context-review",
-            to: "/contribute/architecture/surfaces/s-05-i18n-runtime",
+            to: "/contribute/architecture/surfaces/i18n-runtime",
           },
           {
             from: "/contribute/architecture/027-visual-editor-data-model",
-            to: "/contribute/architecture/surfaces/s-06-visual-editor",
+            to: "/contribute/architecture/surfaces/visual-editor",
           },
           {
             from: "/contribute/architecture/017-bilingual-format-interop",
-            to: "/contribute/architecture/multilingual/m-01-bilingual-interop",
+            to: "/contribute/architecture/multilingual/bilingual-interop",
           },
           // The segmenter plugin is one engine tier of segmentation, which now
           // has a decision covering the whole concern.
           {
             from: "/contribute/architecture/021-sat-segmenter-plugin",
-            to: "/contribute/architecture/multilingual/m-02-segmentation",
+            to: "/contribute/architecture/multilingual/segmentation",
           },
           {
             from: "/contribute/architecture/029-vision-and-image-adaptation",
-            to: "/contribute/architecture/multilingual/m-03-multimodal-content",
+            to: "/contribute/architecture/multilingual/multimodal-content",
           },
           {
             from: "/contribute/architecture/030-multimodal-extraction-and-llm-refinement",
-            to: "/contribute/architecture/multilingual/m-03-multimodal-content",
+            to: "/contribute/architecture/multilingual/multimodal-content",
           },
           {
             from: "/contribute/architecture/032-math-and-equations",
-            to: "/contribute/architecture/multilingual/m-04-math-and-equations",
+            to: "/contribute/architecture/multilingual/math-and-equations",
           },
           {
             from: "/contribute/architecture/036-llm-prompts-and-batching",
-            to: "/contribute/architecture/multilingual/m-05-prompts-and-batching",
+            to: "/contribute/architecture/multilingual/prompts-and-batching",
           },
           {
             from: "/contribute/architecture/025-kbf-package",
-            to: "/contribute/architecture/multilingual/m-06-content-packages",
+            to: "/contribute/architecture/multilingual/content-packages",
           },
           {
             from: "/contribute/architecture/016-metadata-i18n",
-            to: "/contribute/architecture/multilingual/m-07-metadata-i18n",
+            to: "/contribute/architecture/multilingual/metadata-i18n",
           },
           {
             from: "/contribute/architecture/015-testing-and-documentation",
-            to: "/contribute/architecture/assurance/a-01-testing-and-documentation",
+            to: "/contribute/architecture/assurance/testing-and-documentation",
           },
           {
             from: "/contribute/architecture/018-parity-testing",
-            to: "/contribute/architecture/assurance/a-02-parity",
+            to: "/contribute/architecture/assurance/parity",
           },
           {
             from: "/contribute/architecture/029-vision-and-image-localization",
-            to: "/contribute/architecture/multilingual/m-03-multimodal-content",
+            to: "/contribute/architecture/multilingual/multimodal-content",
           },
           {
             from: "/contribute/notes-internal/multimodal-localization",
@@ -636,7 +817,7 @@ const config: Config = {
           // The agent evaluation replaced the cold-start drill.
           {
             from: "/contribute/implementation/repo/cold-start-drill",
-            to: "/contribute/implementation/repo/agent-evaluation",
+            to: "/contribute/implementation/assurance/agent-evaluation",
           },
           {
             from: "/contribute/implementation/content-parity",
@@ -672,11 +853,11 @@ const config: Config = {
           },
           {
             from: "/contribute/implementation/tool-data-model-redesign",
-            to: "/contribute/architecture/engine/e-03-tool-system",
+            to: "/contribute/architecture/engine/tool-system",
           },
           {
             from: "/contribute/implementation/engine/tool-data-model-redesign",
-            to: "/contribute/architecture/engine/e-03-tool-system",
+            to: "/contribute/architecture/engine/tool-system",
           },
           {
             from: "/contribute/implementation/plugin-model",
@@ -810,7 +991,7 @@ const config: Config = {
           },
           {
             from: "/contribute/notes-internal/tool-data-model-redesign",
-            to: "/contribute/architecture/engine/e-03-tool-system",
+            to: "/contribute/architecture/engine/tool-system",
           },
           {
             from: "/contribute/notes-internal/wasm-engine-abi",
@@ -1244,10 +1425,18 @@ const config: Config = {
         {
           // The engine internals — demoted behind the product sections: readers
           // arrive for Kapi; contributors and embedders find the framework here.
-          type: "docSidebar",
-          sidebarId: "frameworkSidebar",
+          // The label opens the framework overview; the menu reaches the
+          // architecture decisions and the implementation notes directly.
+          type: "dropdown",
           label: "Framework",
+          to: "/framework/architecture",
           position: "left",
+          items: [
+            { label: "Overview", to: "/framework/architecture" },
+            { label: "Extending the framework", to: "/contribute/tool-authoring" },
+            { label: "Architecture decisions", to: "/contribute/architecture/index" },
+            { label: "Implementation notes", to: "/contribute/implementation/index" },
+          ],
         },
         ...(showEvalDashboards
           ? [

@@ -487,13 +487,13 @@ and flow name against the code before publishing.
 
 ## Where things are documented
 
-- **Architecture decisions** — `web/docs/contribute/architecture/`, in six
-  series by concern, one directory each: **F** foundations (`foundations/`),
-  **E** engine (`engine/`), **C** context (`context/`), **S** surfaces
-  (`surfaces/`), **M** multilingual (`multilingual/`), **A** assurance
-  (`assurance/`). An AD is named for its series and position — `C-03`,
-  `e-01-processing-engine.md` — and the sidebar autogenerates from the tree, so
-  adding one means adding a file with a `sidebar_position`.
+- **Architecture decisions** — `web/docs/contribute/architecture/`, one
+  directory per area: `foundations/`, `engine/`, `context/`, `surfaces/`,
+  `multilingual/`, `assurance/`. An AD is cited by area and title ("the
+  context store and graph decision", or a link), never by a number, and its
+  file is named for its subject (`context/block-state-and-decisions.md`). The
+  sidebar autogenerates from the tree, so adding one means adding a file with
+  a `sidebar_position`.
 
   Each AD describes the *current* state of its subsystem and carries no
   decision history — that lives in git. When a subsystem evolves, **update the
@@ -503,8 +503,18 @@ and flow name against the code before publishing.
 
   The corpus names no platform: `scripts/check-docs-bowrain-clean.sh` sweeps it
   alongside the user-facing docs trees.
-- **Implementation notes** — `web/docs/contribute/implementation/`. Tactical
-  detail (SQL schemas, API routes, pseudocode) kept out of the ADs.
+- **Implementation notes** — `web/docs/contribute/implementation/<area>/`,
+  mirroring the AD areas (plus `repo/` for this repository's own build notes).
+
+  The split: an AD says what a part is for, its boundaries, the contracts
+  between parts (what each side promises, states, invariants, failure
+  behaviour) and why; it names contract types and commands, not internals. A
+  note says how one implementation meets the contract: schemas, routes and
+  payloads, file layouts, algorithms, limits and tuning. If a second
+  implementation could do it differently and still be correct, it belongs in a
+  note. Every note declares its AD in front matter (`architecture: ../../architecture/<area>/<file>.md`,
+  a list when it serves several) and links it in its first line; every AD ends
+  with an `## Implementation notes` section listing its notes, or "None."
 - **Contributor guides** — `web/docs/contribute/`: `formats.md`,
   `tool-authoring.md`, `flow-authoring.md`, `plugins.md`, `testing.md`,
   `interfaces.md`. These are published: they document how to extend neokapi.

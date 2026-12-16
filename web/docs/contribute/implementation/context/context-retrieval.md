@@ -1,15 +1,17 @@
 ---
 sidebar_position: 8
 title: "Context retrieval"
-description: Implementation note for C-06. What the by-location writing brief holds and when it carries notes, how the rules files are resolved, rendered, capped and refreshed, how coverage, suggestions and provenance are computed, and which tools each MCP tool set serves.
+description: What the by-location writing brief holds and when it carries notes, how the rules files are resolved, rendered, capped and refreshed, how coverage, suggestions and provenance are computed, and which tools each MCP tool set serves.
+architecture: ../../architecture/context/retrieval.md
 keywords: [context retrieval, writing brief, rules files, AGENTS.md, CLAUDE.md, coverage, suggestions, provenance, MCP tool sets, implementation note, neokapi]
 ---
 
 # Context retrieval
 
-The tactical detail behind [C-06](/contribute/architecture/context/c-06-retrieval). The AD states the
-primitives, their parity and their scope; this note states what each answer
-holds.
+Implements [Context retrieval](../../architecture/context/retrieval.md).
+
+The AD states the primitives, their parity and their scope; this note states
+what each answer holds.
 
 ## The writing brief {#the-writing-brief}
 
@@ -40,7 +42,7 @@ The Markdown response provides a writing brief:
 - **Established notes**: the notes in prose a person kept that hold at the
   point, with the same scope and window matching as a suggested note. A note
   states no rule, so no store holds it. The answer takes it from the operation
-  log ([C-11](/contribute/architecture/context/c-11-context-operations#keeping-writes-through-the-existing-appliers)),
+  log ([Context operations](/contribute/architecture/context/context-operations#keeping-writes-through-the-existing-appliers)),
   and the rules files list it ([below](#rules-files));
 - the suggestions under **Suggested, not yet established**, less any the list
   already states;
@@ -198,7 +200,7 @@ By-location queries resolve suggestions through `App.ContextRulesAt`, the same
 function used by checks. By-content queries match the query against term forms,
 replacements and note text. Agents can use earlier observations as context,
 and only a person's signal establishes them as rules
-([C-11](/contribute/architecture/context/c-11-context-operations)).
+([Context operations](/contribute/architecture/context/context-operations)).
 
 Thin and empty by-location responses explain the available coverage and invite
 observations about project names, spelling and writing style. If suggestions
@@ -220,18 +222,18 @@ walk. A stale projection means term usage counts may describe an earlier
 version of the content files.
 
 Provenance describes the current read. The separate freshness notice
-([C-05](/contribute/architecture/context/c-05-freshness)) reports changes since the previous read by that
+([Freshness and the composite ref](/contribute/architecture/context/freshness)) reports changes since the previous read by that
 process. Neither check updates the underlying content.
 
 Before the first extraction, the projection is reported as stale and term usage
 
 ## Tool sets {#tool-sets}
 
-MCP serves **tool sets** ([S-03](/contribute/architecture/surfaces/s-03-agent-surfaces)), and the
+MCP serves **tool sets** ([Agent surfaces: MCP and skills](/contribute/architecture/surfaces/agent-surfaces)), and the
 writing set is the default: the two retrieval primitives with `context_read`,
 the tool form of the by-location resource, then the context write tools and the
 session read (`context_note`, `context_session_summary`,
-[C-11](/contribute/architecture/context/c-11-context-operations)), `check_file`, and the edit contract
+[Context operations](/contribute/architecture/context/context-operations)), `check_file`, and the edit contract
 (`read_blocks`, `apply_edits`, `describe_format`). The content, translation
 and review sets carry the rest of the porcelain, with three registry tools that
 have no porcelain equivalent (`translate`, `term-check`, `redact`). `kapi mcp
@@ -240,14 +242,14 @@ have no porcelain equivalent (`translate`, `term-check`, `redact`). `kapi mcp
 **The tools that execute arbitrary commands and scripts are not part of that
 flag.** *Show me every tool* and *let a caller run anything* are different classes
 of decision, and bundling them means enabling the first silently grants the
-second ([E-06](/contribute/architecture/engine/e-06-execution-trust)). They are not exposed over
+second ([Execution trust](/contribute/architecture/engine/execution-trust)). They are not exposed over
 MCP at all; `kapi exec` still runs them.
 
 Cutting MCP exposure removes nothing from the CLI: `kapi exec <tool>` runs every
 
 ## Code map {#code-map}
 
-Where the parts of [C-06](/contribute/architecture/context/c-06-retrieval) are
+Where the parts of [Context retrieval](/contribute/architecture/context/retrieval) are
 in the code:
 
 | Concept | Code |
