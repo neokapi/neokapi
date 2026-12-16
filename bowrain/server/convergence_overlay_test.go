@@ -140,6 +140,14 @@ func TestOverlay_ActivityEventsNameTheOverlay(t *testing.T) {
 		}
 		return false
 	}, 10*time.Second, 20*time.Millisecond, "the overlay's view records its activity")
+	// The record is written before the harness's server gives up the
+	// stream's lease, and a stream whose lease is held is not quiet. Stopping
+	// that server waits for it to give the lease up.
+	h.s.convergence.Close(ctx)
+	now := time.Now()
+	due, err := h.s.ConvergenceRunStore.ActivityToSummarize(ctx, now, now.Add(-time.Hour), now, 100)
+	require.NoError(t, err)
+	require.Contains(t, due, bstore.ActivityCandidate{ProjectID: p, Stream: "pr/3", Quiet: true}, "the overlay's stream is quiet")
 
 	o := h.server(h.s.JobQueue, h.s.EventBus).convergence
 	o.activityQuiet = 0
