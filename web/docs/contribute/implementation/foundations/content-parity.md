@@ -2,7 +2,7 @@
 sidebar_position: 1
 id: content-parity
 title: "Content-Model Parity Across Wire Projections"
-description: "The lossless round-trip invariant for a Block across the canonical content schema and every projection of it, what must round-trip, the extend-without-breaking checklist gated by conformance tests, the generated contract artifacts, and the schema guard."
+description: "What a plugin block and a sync block carry, how to check target derivations and overlays, and which tests to extend when a field changes."
 keywords: [content parity, wire schema, projection, round-trip, overlays, protoconvert, kitchen sink, conformance test, drift guard, neokapi]
 architecture:
   - ../../architecture/foundations/wire-schema.md
@@ -13,44 +13,33 @@ architecture:
 
 Implements [the content-model wire schema](../../architecture/foundations/wire-schema.md) and [the content model](../../architecture/foundations/content-model.md).
 
-The parity contract keeps a `model.Block` intact wherever it is serialized.
-It is the operational companion to
-[the content-model wire schema](/contribute/architecture/foundations/wire-schema)
-(the canonical schema and the projection rule) and
-[Content Model](/contribute/architecture/foundations/content-model)
-(the model itself).
-
 ## The invariant {#the-invariant}
 
-> A `model.Block` round-trips losslessly through the canonical schema
-> (**model → proto → model** and **model → canonical JSON → model**) and
-> through every projection of it for the fields that projection includes,
-> including the full **model → wire → store → read-back → model** chain of a
-> projection that persists.
+A converter must preserve the meaning of each field it carries. When a
+translation returns without its source revision, first identify the message
+that carried it. Saving the words alone cannot establish whether a translation
+is current.
 
-[The content-model wire schema](../../architecture/foundations/wire-schema.md) allows exactly one canonical serialization: the `neokapi.content.v1`
-protobuf in `core/proto/content/v1`, converted by `core/plugin/protoconvert`.
-Every other serialized shape (a transport envelope, a REST payload, a set of
-store columns) is an explicitly labeled **projection**. A projection may include
-*fewer* fields than the canonical schema. It may also add envelope properties of
-its own for data that [the content-model wire schema](../../architecture/foundations/wire-schema.md) keeps out of the canonical messages (per-edition status,
-origin and score, and the block's durable `Key`). A projection must not change
-the meaning of a field it includes. For those fields, the round-trip must be
-exact.
+| Model data | Plugin `BlockMessage` | Sync protobuf and JSON converters |
+| --- | --- | --- |
+| Reader `ID`, name, source and target runs | Included | Included |
+| Segmentation | Rebuilt from segments | Explicit overlay |
+| Durable `Key` | Omitted | `unit` |
+| `SourceLocale` and connector `ContentRef` | Omitted | Included |
+| Target status, origin and score | Omitted | Segment properties |
+| Target `Derived` | Omitted | Protobuf derivation or JSON segment properties |
+| `Identity` and `Native` | Omitted | No full fields, content hash travels separately |
 
-This distinction makes parity testable. The framework proves the canonical leg
-once, with `core/plugin/protoconvert`'s compat corpus and the canonical-JSON
-golden files. Each projection then proves only its own legs, in the same way:
-a fully populated fixture must be deep-equal after the round trip, and
-reflection-based guards fail when a new model field is left unpopulated.
+This compares in-memory converters. A database must separately preserve the
+fields a later pull needs. The standalone protobuf `ContentRef` in
+`core/proto/content/v1/content.proto` locates bytes by value, path or URI.
+The `ContentRef` field on `model.Block` records connector metadata such as an external ID.
+`BlockMessage` has no field for that connector metadata.
 
 ## A worked projection: the sync wire {#a-worked-projection-the-sync-wire}
 
-The venue sync wire exercises more of the contract than any other projection
-(two block shapes with a content store between them), so this note uses it as
-the worked example. A connector, an archive format, or any other projection has
-the same three requirements: declare which fields it includes, convert them in
-both directions, and test both directions with a populated fixture.
+Consider a translated block with a term annotation and a recorded source
+revision. The push, storage and pull paths each have to preserve both.
 
 | Path | Direction | Where | Overlay encoding |
 | --- | --- | --- | --- |
@@ -69,15 +58,12 @@ source/target boundaries. It therefore **excludes** segmentation from its
 `overlays` field. A `SyncBlock` sends source/target as a **single wire
 segment**, so segmentation cannot be rebuilt from segment boundaries. The
 segmentation overlay is sent explicitly in the `SyncBlock.overlays` list,
-beside term/entity/qa/… This is the only intentional difference from the
-`BlockMessage` overlay rule.
+alongside term, entity and check overlays.
 
 ## What must round-trip {#what-must-round-trip}
 
-The list below is the model's parity surface. A projection's fixture must
-populate all of it for the round-trip test to be meaningful. The sync wire's
-fixture is `core/venue/venuetest.KitchenSinkBlock`. A new projection writes its
-own fixture against the same list.
+The sync converter fixture, `core/venue/venuetest.KitchenSinkBlock`, covers
+the following fields. Other projections need fixtures for their own contracts.
 
 - **Scalars**: `ID`, `Name`, `Key`, `Type`, `MimeType`, `Translatable`,
   `PreserveWhitespace`, `IsReferent`, `SourceLocale`, and the status of the
@@ -86,11 +72,11 @@ own fixture against the same list.
   (Text, Ph, PcOpen, PcClose, Sub, Plural, Select), including `Run.Attrs`
   (href/src/alt/title) on Ph/PcOpen.
 - **The other editions**: multiple `EditionKey`s (locale-only, locale+tone, and
-  a same-language channel edition, `en;channel=short`), each with
-  `Status`, `Score`, and a full `Origin`, both halves of it: how the target was
-  made (kind, engine, tool, reference, timestamp, **confidence**) and the
-  context applied to it (**profile**, **profile version**, **context
-  fingerprint**). The French translation also records its derivation
+  a same-language channel edition, `en;channel=short`). The French translation
+  exercises `Status`, `Score` and the full `Origin`. This includes how the
+  target was made (kind, engine, tool, reference, timestamp and confidence)
+  and the context applied (profile, profile version, context fingerprint and
+  prompt contract). The French translation also records its derivation
   (`Edition.Derived`): the edition it was made from and that edition's
   revision. After a pull, its staleness is graded against that basis.
   Tone/channel travel in the text form of the target map key. Status, origin
@@ -119,110 +105,62 @@ in its own envelope, as the sync wire does in `SyncBlock.content_hash`.
 
 ## The conformance gate {#the-conformance-gate}
 
-The parity contract is enforced by tests.
+Check the path that actually handles the field.
 
-The framework tests the canonical leg once, for every projection:
+| Check | What it exercises |
+| --- | --- |
+| `core/plugin/protoconvert/compat_test.go` | The plugin corpus of run, block and part conversions |
+| `TestCanonicalJSONGolden` in `core/proto/content/v1/json_test.go` | Encoding and decoding the checked-in protobuf JSON examples |
+| `TestKitchenSinkRoundTrip` in `core/venue/conformance_test.go` | Model to sync protobuf and back, comparing the populated fixture with `Identity` cleared |
+| `TestSyncBlockJSONKitchenSinkRoundTrip` in `host/venue/client/sync_conformance_test.go` | The equivalent check for the JSON sync converters |
+| `TestSyncOverlayFullChainRoundTrip` in the venue store | A database round trip for selected fields, including overlays, source runs, properties, edition text, status and derivation. The test also checks the French derivation through the JSON pull converter. |
 
-- **Schema uniqueness** (`core/proto/content/guard_test.go`,
-  `TestCanonicalContentSchemaIsUnique`): rejects a second Block, Run, or Segment
-  message defined outside `neokapi.content.v1`. This prevents a projection from
-  becoming a second model definition without notice.
-- **Compat corpus** (`core/plugin/protoconvert/compat_test.go`): model → proto →
-  model is identity across the Run kinds, overlays, multi-locale targets,
-  segmentation, skeleton refs, display hints, and registered annotations.
-- **Canonical JSON goldens** (`core/proto/content/v1/json_test.go`,
-  `TestCanonicalJSONGolden`): the checked-in bytes must reproduce, and must keep
-  decoding to the same messages.
+`core/venue/conformance_test.go` uses reflection to check fixture coverage.
+`TestBlockFixtureIsComplete` checks exported block fields with the exclusions
+above. `TestOriginFixtureIsComplete` and `TestEditionFixtureIsComplete` check
+nested fields that a nonempty editions map can hide.
 
-Each projection then tests its own legs. For the sync wire:
-
-- **Kitchen-sink round-trip** (`core/venue/conformance_test.go`,
-  `TestKitchenSinkRoundTrip`): model → proto → model is deep-equal for the fully
-  populated fixture. The JSON pull equivalent is in
-  `host/venue/client/sync_conformance_test.go`.
-- **Full chain**: a venue implementation's store tests its own leg the same
-  way, model → proto → `StoreBlocks` → `GetBlock` → proto → model against a
-  real database. This proves that the whole wire→store→pull chain preserves
-  overlays and core content.
-- **Reflect completeness guard** (`TestBlockFixtureIsComplete`): walks
-  `model.Block`'s exported fields and fails if any is left zero in the fixture.
-  A **new Block field** fails the test until it is populated (or allow-listed
-  as derived).
-- **Provenance completeness guard** (`TestOriginFixtureIsComplete`): the same
-  walk one level down, over `model.Origin`. The Block-level guard only covers
-  Block's own fields. A new `Origin` field would be zero inside a non-zero
-  `Editions` map, and that guard would miss it. The round-trip would then pass
-  while silently dropping the field. Provenance is the only record that cannot
-  be reconstructed later, so it has its own guard.
-- **Edition completeness guard** (`TestEditionFixtureIsComplete`): every
-  exported field of `model.Edition` is set on at least one kitchen-sink
-  translation. A new edition field fails until it is populated and converted.
-- **Kind tables** (`venuetest.AllRunKinds`, `venuetest.AllOverlayKinds`): the
-  round-trip tests iterate over them. A **new Run/Overlay kind** fails them
-  until it is added to the table, the fixture, and the converter.
+`TestKitchenSinkCoversEveryRunKind` and `TestKitchenSinkCoversEveryOverlayKind`
+check the fixture against `venuetest.AllRunKinds` and `venuetest.AllOverlayKinds`.
+Those tables are maintained by hand. A new constant alone cannot update them.
 
 ## Extend-without-breaking checklist {#extend-without-breaking-checklist}
 
-Adding a Block/Run/Overlay field, or a new Run/Overlay kind:
-
-1. **Canonical schema**: add the field to the `content.proto` message and run
-   `make proto` (never hand-edit the generated `*.pb.go`), then wire it into
-   `core/plugin/protoconvert` in both directions and extend the compat corpus.
-   Everything downstream reads the model through this schema, so it comes first.
-2. **Each projection's converters, both directions**: a projection that must
-   include the field converts it on the way out and on the way back. On the sync
-   wire that is `core/venue` (`BlockToProto`/`ProtoToBlock`) **and** the
-   JSON pull path (`host/venue/client/sync_convert.go`); a projection with its
-   own envelope message adds the field there too.
-3. **Persistence**: if a projection stores the field, add the column and its
-   (de)serialization. On the sync wire that is the venue implementation's store,
-   and `core/blockstore/sqlitestore` locally.
-4. **Fixtures**: populate the new field or kind in every projection's fixture,
-   and add a new kind to the kind tables the round-trip tests iterate
-   (`venuetest.AllRunKinds` / `venuetest.AllOverlayKinds` for the sync wire).
-5. **Run the conformance tests**: they are the gate. When they pass, parity
-   holds.
+1. Identify which consumers need the field. Shared content belongs in
+   `core/proto/content/v1/content.proto`. Sync-specific metadata belongs
+   in the sync envelope. Append a new field number and regenerate protobuf
+   code with `make proto` for a schema change.
+2. Update both conversion directions. For shared messages check
+   `core/plugin/protoconvert`. Sync uses `core/venue/convert.go` and
+   `host/venue/client/sync_convert.go`.
+3. For persisted data, test a write and read through the actual store.
+   Include an older record without the field.
+4. Populate the corresponding fixtures. For a new kind, update the kind
+   tables and any fixed counts in the coverage tests.
+5. Run the affected converter, golden, schema and store tests. Compare what
+   each asserts with the field's contract.
 
 ## Known limitations of the sync-wire projection {#known-limitations-of-the-sync-wire-projection}
 
-These limitations belong to that one projection and not to the contract. They
-are recorded here because each projection must document what it excludes.
-
-- The **store persists a subset** of block fields (id/name/type/mime/
-  translatable, source runs, properties, overlays, plus targets/annotations in
-  side tables). Skeleton, DisplayHint, ContentRef, SourceLocale, SourceStatus,
-  IsReferent, and PreserveWhitespace are **not** store columns, so they are
-  lost on the store leg. They *do* survive the model↔proto and model↔JSON legs.
-  The full-chain test therefore asserts overlays + core content, and does not
-  require full deep-equality.
-- **`Block.Skeleton` is not stored. Delivery rebuilds it.** The skeleton is a
-  format's non-translatable document frame: comments, attribute order,
-  non-translatable entries, element ordering. It is *typed scaffolding of one
-  format*, and storing it would couple the format-agnostic content store to
-  per-format structure. A venue's delivery connector rebuilds it **at the
-  edge** instead. Its write path re-reads the co-located **source** document,
-  captures the skeleton with the format reader, and splices the reviewed
-  targets back in. This is the same round trip as the local `kapi merge`,
-  which writes each edition into a re-read of the source through the change
-  service's file home (`host/merge_changes.go` `materializeEdition`). This
-  always works when the same checkout pushes and delivers, because the source
-  is then on disk next to the delivery target. Pure-structure formats
-  (json/yaml/arb/po/…), whose block set fully determines the file, deliver
-  byte-identical output either way. The re-parse path makes no difference for
-  them.
-  - When a venue has **no** co-located source at delivery time, it falls back
-    to the from-blocks reconstruction. Skeleton storage is not added to the
-    venue for this case.
-- An edition's **derivation** (`Edition.Derived`: the edition it was made from
-  and that edition's revision) does not cross the sync wire in either direction.
-  `TestOriginFixtureIsComplete` walks `model.Origin` and no guard walks
-  `model.Edition`, so the round-trip test passes without it. KBF includes it
-  (`core/kbf/edition.go`). A pulled block has no recorded basis.
-- On the **proto push** path an *unregistered* overlay payload degrades to a
-  `GenericAnnotation` whose `Fields` nests the payload's whole JSON (via
-  `protoconvert`). The JSON pull / store codecs reconstruct it exactly. No data
-  is lost either way. Registered (built-in) overlay kinds round-trip exactly on
-  all paths.
+- **Derivation depends on the payload.** The protobuf decoder returns no
+  derivation for a missing `SyncSegmentList.derived` or an invalid `from`
+  key. On JSON pull, the presence of `__derived_rev` signals a recorded
+  basis. `__derived_from` can be empty when it refers to the edition the
+  block was read in. An older payload without the revision property yields
+  no basis. A valid recorded basis lets the client check for stale text.
+- **Storage has a narrower contract.** A converter can carry a skeleton or
+  source locale even when a store read returns neither. The database test
+  above uses the item-less store path and compares the source under the
+  zero key. Check item-scoped paths separately.
+- **File structure depends on the source.** Delivery can recover comments,
+  attribute order and other structure by rereading the original file and
+  applying reviewed editions. See `materializeEdition` in
+  `host/merge_changes.go` for local merge. A writer reconstructing from
+  blocks alone can only restore structure represented by those blocks.
+  Test the output for the specific format.
+- **Unregistered overlay payloads** use `GenericAnnotation`. The protobuf
+  path can nest the payload JSON inside `Fields`. Test the resulting
+  representation separately from registered typed annotations.
 
 ## Generated artifacts {#generated-artifacts}
 
@@ -240,16 +178,13 @@ reference-data-drift workflow, derives two artifacts from the canonical schema:
 
 ## The schema guard {#the-schema-guard}
 
-`core/proto/content/guard_test.go` walks every `.proto` in the repository and
-fails on any message whose name defines Block, Run, or Segment content outside the
-canonical file. The match is on message *names* (anything ending in `Run`,
+`TestCanonicalContentSchemaIsUnique` in `core/proto/content/guard_test.go`
+scans protobuf definitions outside the canonical file. The match is on message *names* (anything ending in `Run`,
 `Block`, or `Segment`, bare or with an `s`, `List`, or `Message` suffix). A
 request/response envelope named `SegmentRequest` therefore passes, and a
-`BlockMessage` in the wrong file fails. Agent worktrees under `.claude` are
-skipped, because a whole checkout of this repository contains the same file
-and is not a second definition.
+`BlockMessage` in the wrong file fails. The scan skips directories such
+as `.git`, `.claude`, `node_modules` and `build`. It does not compare fields.
 
-An explicit allowlist maps a proto file to the specific message names it may
-define. Each entry is an envelope around canonical payloads. A second check
-fails when an allowlisted message *disappears*. The allowlist therefore shrinks
-with the code, and stale exemptions do not build up.
+The explicit allowlist permits `SyncBlock` and `SyncSegmentList` in
+`core/proto/sync/v1/sync.proto`. `TestProjectionAllowlistIsCurrent` fails
+when an allowed message disappears from that file.
