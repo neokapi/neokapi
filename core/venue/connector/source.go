@@ -28,6 +28,11 @@ type PullOptions struct {
 	// reads the tag from its start and neither reads nor moves the checkout's
 	// position in the stream.
 	At string
+	// Bundle names a published bundle to pull from rather than the server:
+	// the URL or path of a bundle pointer or manifest (host/venue/bundle). A
+	// pull from a bundle reads nothing from the server, and neither reads
+	// nor moves the checkout's position in the stream.
+	Bundle string
 }
 
 // Levels a pull reports in PullResult.Level, in the order a build uses them.
@@ -37,6 +42,9 @@ const (
 	// LevelPinned is the translations a release tag holds (PullOptions.At),
 	// read on this pull.
 	LevelPinned = "pinned"
+	// LevelBundle is the translations a published bundle holds
+	// (PullOptions.Bundle), read on this pull.
+	LevelBundle = "bundle"
 	// LevelLastKnown is the translations of the last pull that reached the
 	// server: this pull could not reach it.
 	LevelLastKnown = "last-known"
@@ -168,8 +176,9 @@ type PullResult struct {
 	// list also names each other translation it holds.
 	Unwritten []UnwrittenEdition
 
-	// Level says which translations the pull wrote: LevelLive, LevelLastKnown
-	// or LevelSource. LevelReason says why it fell back, for the two others.
+	// Level says which translations the pull wrote: LevelLive, LevelPinned,
+	// LevelBundle, LevelLastKnown or LevelSource. LevelReason says where a
+	// pinned or bundled pull read from, and why a pull fell back.
 	Level       string
 	LevelReason string
 

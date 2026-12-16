@@ -34,6 +34,7 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
+	"github.com/neokapi/neokapi/host/venue/bundle"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
@@ -273,6 +274,51 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 		cacheRead: cacheRead,
 		refs:      refs,
 		stream:    stream,
+		maxBatch:  1000,
+		refsRead:  refs.Clone(),
+	}, nil
+}
+
+// NewBundleConnectorOnStream creates a Connector that pulls from published
+// bundles only (PullOptions.Bundle). It has no server client and needs no
+// credentials: a bundle of a public project is read anonymously, and the
+// pull reads nothing from the server. The recipe still names the server and
+// project, because a bundle is published under the project's workspace and
+// id, and the connector keeps the checkout's sync state as any other does.
+func NewBundleConnectorOnStream(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry, stream string) (*Connector, error) {
+	recipe := project.Recipe
+	if !recipe.HasServer() {
+		return nil, fmt.Errorf("no server configuration in the kapi recipe (add a `%s:` block)", schema.VenueKey)
+	}
+	serverURL := config.NormalizeServerURL(recipe.Server.ServerURL())
+	projectID := recipe.Server.ProjectID()
+	if serverURL == "" || projectID == "" {
+		return nil, fmt.Errorf("the recipe's `%s:` block names no server and project", schema.VenueKey)
+	}
+	cache := LoadSyncCache(project.Layout)
+	cacheRead := cache.Clone()
+	if cache.ServerURL != "" &&
+		(config.NormalizeServerURL(cache.ServerURL) != serverURL || cache.ProjectID != projectID) {
+		cache = bproject.NewEmptySyncCache()
+		cache.ServerURL = serverURL
+		cache.ProjectID = projectID
+	}
+	refs := refcache.Load(project.Layout, serverURL, projectID)
+	if stream == "" {
+		resolved, err := ResolveStream(project.Root, "", StreamOf(recipe))
+		if err != nil {
+			return nil, err
+		}
+		stream = resolved
+	}
+	return &Connector{
+		app:       app,
+		project:   project,
+		formatReg: formatReg,
+		cache:     cache,
+		cacheRead: cacheRead,
+		refs:      refs,
+		stream:    schema.NormalizeStreamName(stream),
 		maxBatch:  1000,
 		refsRead:  refs.Clone(),
 	}, nil
@@ -1346,20 +1392,28 @@ func uploadToSASURL(ctx context.Context, sasURL string, data []byte, contentType
 
 // Pull retrieves translated content from Bowrain.
 func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venueconn.PullResult, error) {
+	// A pull from a published bundle reads the bundle and nothing from the
+	// server: not its metadata, not its recipe changes, not its feed.
+	bundled := opts.Bundle != ""
+
 	// Refresh server metadata so we have up-to-date target locales.
-	c.fetchAndCacheMetadata(ctx)
+	if !bundled {
+		c.fetchAndCacheMetadata(ctx)
+	}
 
 	// A pull at a release tag writes the translations the tag holds and
 	// nothing else: it takes no recipe change, reads the tag from its start,
 	// and leaves the checkout's position, its held translations and its
-	// decisions as they were.
+	// decisions as they were. A pull from a bundle does the same with the
+	// translations the bundle holds.
 	pinned := opts.At != ""
+	fixed := pinned || bundled
 
 	// Recipe first, content second. A coordinate is minted by the recipe, so
 	// content arriving at a point the recipe cannot yet account for is the same
 	// divergence the venue refuses on the other side.
 	var recipeChanges []RecipeChangeOutcome
-	if !pinned {
+	if !fixed {
 		recipeChanges = c.applyPendingRecipeChanges(ctx)
 	}
 	for _, r := range recipeChanges {
@@ -1379,6 +1433,21 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	pullLocales := opts.Locales
 	if len(pullLocales) == 0 {
 		pullLocales = c.project.Recipe.Defaults.TargetLanguages
+	}
+	// A bundle is opened before the locales settle, so a pull from one with
+	// no locale named anywhere writes the locales it holds.
+	var bun *bundle.Bundle
+	var bundleErr error
+	if bundled {
+		bun, bundleErr = c.openBundle(ctx, opts.Bundle)
+		if bundleErr != nil && (opts.DryRun || !bundle.Unreachable(bundleErr)) {
+			return nil, fmt.Errorf("pull --bundle: %w", bundleErr)
+		}
+		if len(pullLocales) == 0 && bun != nil {
+			for _, l := range bun.Locales() {
+				pullLocales = append(pullLocales, model.LocaleID(l))
+			}
+		}
 	}
 	if len(pullLocales) == 0 {
 		pullLocales = c.ServerTargetLocales()
@@ -1405,7 +1474,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	c.bindRefsToStore(ctx)
 
 	cursor := c.refs.Ref(c.stream).Content
-	if pinned {
+	if fixed {
 		cursor = 0
 	} else if opts.Force {
 		// A forced pull restarts the stream, and the recorded position must
@@ -1425,7 +1494,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		// A pull at a release tag wrote the target files from the tag. The
 		// live translations are written again only from a read of the whole
 		// feed. The position stands: the feed is read to where it already is.
-		fmt.Fprintf(os.Stderr, "pull: the target files hold the translations of release tag %s; reading every translation again to write the live ones\n", termtext.Plain(at, 0))
+		fmt.Fprintf(os.Stderr, "pull: the target files hold the translations of %s; reading every translation again to write the live ones\n", pinnedWhat(at))
 		cursor = 0
 	}
 	from := cursor
@@ -1451,7 +1520,22 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 
 	// offline is why the server could not be reached, when it could not.
 	var offline error
-	for {
+	if bundled {
+		// The bundle's translations, verified against their digests. A
+		// bundle that cannot be fetched falls back as a server that cannot
+		// be reached does.
+		if bundleErr != nil {
+			offline = bundleErr
+		} else if blocks, err := bundleBlocks(ctx, bun, locales); err != nil {
+			if opts.DryRun || !bundle.Unreachable(err) {
+				return nil, fmt.Errorf("pull --bundle: %w", err)
+			}
+			offline = err
+		} else {
+			allBlocks, totalPulled = blocks, len(blocks)
+		}
+	}
+	for !bundled {
 		var resp *apiclient.RichPullResponse
 		var err error
 		if pinned {
@@ -1496,6 +1580,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		if pinned {
 			level = venueconn.LevelPinned
 		}
+		if bundled {
+			level = venueconn.LevelBundle
+		}
 		return &venueconn.PullResult{
 			BlocksPulled: totalPulled,
 			LocalesCount: len(locales),
@@ -1506,10 +1593,16 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// A server that could not be reached leaves the last known translations.
 	// What a page brought before the failure is set aside with the rest of
 	// the answer: the pull writes one consistent set.
-	lastKnown := c.lastKnownPath(opts.LastKnown, opts.At)
+	// The last known translations of a bundle are those of the last bundle
+	// this stream pulled, whichever publication it was.
+	lastKnownAt := opts.At
+	if bundled {
+		lastKnownAt = bundleLastKnown
+	}
+	lastKnown := c.lastKnownPath(opts.LastKnown, lastKnownAt)
 	var lastKnownSaved time.Time
 	if offline != nil {
-		lk, err := readLastKnown(lastKnown, c.lastKnownOwnerOf(opts.At))
+		lk, err := readLastKnown(lastKnown, c.lastKnownOwnerOf(lastKnownAt))
 		if err != nil {
 			slog.WarnContext(ctx, "the last known translations could not be read; the files keep what they hold", "path", lastKnown, "error", err)
 		}
@@ -1517,7 +1610,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			return &venueconn.PullResult{
 				LocalesCount: len(locales),
 				Level:        venueconn.LevelSource,
-				LevelReason:  fmt.Sprintf("the server could not be reached (%v), and no pull has recorded last known translations at %s", offline, lastKnown),
+				LevelReason:  fmt.Sprintf("the %s could not be reached (%v), and no pull has recorded last known translations at %s", unreachedWhat(bundled), offline, lastKnown),
 			}, nil
 		}
 		allBlocks, contexts, decisions, served, totalPulled = lk.Blocks, nil, nil, nil, 0
@@ -1748,18 +1841,22 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// the translations kept for the next pull. What it read is the last known
 	// translations of the tag, for a rebuild of it that cannot reach the
 	// server.
-	if pinned && offline == nil {
+	if fixed && offline == nil {
+		pinnedAt, level, reason := opts.At, venueconn.LevelPinned, "the translations release tag "+opts.At+" holds"
+		if bundled {
+			pinnedAt, level, reason = bundleLastKnown+bun.Digest, venueconn.LevelBundle, "the translations bundle "+bun.Digest+" holds"
+		}
 		if filesWritten > 0 {
 			if c.cache.PinnedAt == nil {
 				c.cache.PinnedAt = map[string]string{}
 			}
-			c.cache.PinnedAt[heldStream(c.stream)] = opts.At
+			c.cache.PinnedAt[heldStream(c.stream)] = pinnedAt
 			if err := c.cache.Save(c.project.Layout); err != nil {
 				return nil, fmt.Errorf("save sync cache: %w", err)
 			}
 			c.noteCache()
 		}
-		if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(opts.At), allBlocks, time.Now()); err != nil {
+		if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(lastKnownAt), allBlocks, time.Now()); err != nil {
 			slog.WarnContext(ctx, "the last known translations could not be recorded", "path", lastKnown, "error", err)
 		}
 		return &venueconn.PullResult{
@@ -1769,8 +1866,8 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			ItemsRetired: itemsRetired,
 			Unwritten:    held.unwritten(),
 			Held:         held.gated(),
-			Level:        venueconn.LevelPinned,
-			LevelReason:  withNote("the translations release tag "+opts.At+" holds", services.uncheckedNote()),
+			Level:        level,
+			LevelReason:  withNote(reason, services.uncheckedNote()),
 		}, nil
 	}
 
@@ -1785,8 +1882,8 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			Unwritten:    held.unwritten(),
 			Held:         held.gated(),
 			Level:        venueconn.LevelLastKnown,
-			LevelReason: withNote(fmt.Sprintf("the server could not be reached (%v); wrote the translations of the last pull that reached it, at %s",
-				offline, lastKnownSaved.Format(time.RFC3339)), services.uncheckedNote()),
+			LevelReason: withNote(fmt.Sprintf("the %s could not be reached (%v); wrote the translations of the last pull that reached it, at %s",
+				unreachedWhat(bundled), offline, lastKnownSaved.Format(time.RFC3339)), services.uncheckedNote()),
 		}, nil
 	}
 

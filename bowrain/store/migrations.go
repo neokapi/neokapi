@@ -2961,4 +2961,57 @@ var Migrations = []storage.Migration{
 			ALTER TABLE IF EXISTS tag_translations ALTER COLUMN block_id TYPE TEXT COLLATE "C";
 		`,
 	},
+	{
+		Version:     100,
+		Description: "delivery bars",
+		SQL: `
+			-- One row per delivery bar a member set for a language of a
+			-- project: the origins it admits (comma-separated, empty for every
+			-- origin), the lowest review state it admits, and whether a failing
+			-- check holds a translation back. Rows are never updated, so a
+			-- language's rows are its history and the newest is in force. A
+			-- language with no row has the default bar (store.DefaultDeliveryBar).
+			CREATE TABLE IF NOT EXISTS delivery_bars (
+				project_id        TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				locale            TEXT NOT NULL,
+				origins           TEXT NOT NULL DEFAULT '',
+				min_review        TEXT NOT NULL DEFAULT '',
+				no_failing_checks BOOLEAN NOT NULL DEFAULT TRUE,
+				set_by            TEXT NOT NULL DEFAULT '',
+				reason            TEXT NOT NULL DEFAULT '',
+				set_at            TEXT NOT NULL,
+				PRIMARY KEY (project_id, locale, set_at)
+			);
+			-- One row per time a member turned publishing on or off for a
+			-- project. Rows are never updated; the newest is in force. A
+			-- project with no row publishes nothing: the delivery bucket is
+			-- public, so a project's translations reach it only when a member
+			-- asked for that.
+			CREATE TABLE IF NOT EXISTS delivery_opt_ins (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				enabled    BOOLEAN NOT NULL DEFAULT FALSE,
+				set_by     TEXT NOT NULL DEFAULT '',
+				reason     TEXT NOT NULL DEFAULT '',
+				set_at     TEXT NOT NULL,
+				PRIMARY KEY (project_id, set_at)
+			);
+			-- This repository's own project opts in, the first to publish its
+			-- docs from a bundle. Its bars: qpa delivers every origin and review state
+			-- with no failing check; nb delivers what the recipe, which declares
+			-- no gates, treats as shippable: translated or above, with no failing
+			-- check. Nothing is written where the project does not exist.
+			INSERT INTO delivery_opt_ins (project_id, enabled, set_by, reason, set_at)
+			SELECT 'uek630Q5', TRUE, 'seed', 'the docs and landing builds of this repository read their translations from a bundle', '2026-12-15T00:00:00.000000000Z'
+			WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'uek630Q5')
+			ON CONFLICT DO NOTHING;
+			INSERT INTO delivery_bars (project_id, locale, origins, min_review, no_failing_checks, set_by, reason, set_at)
+			SELECT 'uek630Q5', 'qpa', '', '', TRUE, 'seed', 'the docs and landing builds read qpa from a bundle', '2026-12-15T00:00:00.000000000Z'
+			WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'uek630Q5')
+			ON CONFLICT DO NOTHING;
+			INSERT INTO delivery_bars (project_id, locale, origins, min_review, no_failing_checks, set_by, reason, set_at)
+			SELECT 'uek630Q5', 'nb', '', 'translated', TRUE, 'seed', 'what the recipe treats as shippable', '2026-12-15T00:00:00.000000000Z'
+			WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'uek630Q5')
+			ON CONFLICT DO NOTHING;
+		`,
+	},
 }

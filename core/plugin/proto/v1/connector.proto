@@ -228,6 +228,11 @@ message PullRequest {
   // The release tag to pull at, as `--at` names it: the translations the tag
   // holds rather than the live ones. Empty pulls the live stream.
   string at = 8;
+
+  // The published bundle to pull from, as `--bundle` names it: the URL or
+  // path of a bundle pointer or manifest. The daemon reads nothing from the
+  // server for it. Empty pulls from the server.
+  string bundle = 9;
 }
 
 message PullResponse {

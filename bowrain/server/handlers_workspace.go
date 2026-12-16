@@ -216,6 +216,7 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	if req.Name != "" {
 		w.Name = req.Name
 	}
+	wasPublic := platauth.WorkspaceVisibility(w) == platauth.DashboardPublic
 	oldSlug := w.Slug
 	slugChanged := req.Slug != "" && req.Slug != oldSlug
 	if slugChanged {
@@ -281,6 +282,11 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	if err := s.AuthStore.UpdateWorkspace(c.Request().Context(), w); err != nil {
 		return serverErr(c, fmt.Errorf("update workspace: %w", err))
 	}
+	// A project publishes to the public delivery bucket only in a public
+	// workspace (delivery.go).
+	if wasPublic && platauth.WorkspaceVisibility(w) != platauth.DashboardPublic {
+		s.requestWorkspaceRevoke(c, w.ID, "workspace no longer public")
+	}
 	// The workspace's default voice governs every point that binds none of
 	// its own, so every stream of its on-push projects is rechecked.
 	if defaultVoiceChanged && s.convergence != nil && s.ContentStore != nil && s.ConvergenceRunStore != nil {
@@ -324,6 +330,9 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 	if err := s.AuthStore.DeleteWorkspace(c.Request().Context(), w.ID); err != nil {
 		return serverErr(c, err)
 	}
+	// The workspace's projects stay in the store, so their bundles would
+	// stay on the public delivery bucket too (delivery.go).
+	s.requestWorkspaceRevoke(c, w.ID, "workspace deleted")
 	return c.NoContent(http.StatusNoContent)
 }
 

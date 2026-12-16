@@ -114,6 +114,18 @@ var ValidDashboardVisibility = map[DashboardVisibility]bool{
 	DashboardPublic:   true,
 }
 
+// WorkspaceVisibility is the visibility a workspace's dashboard has in
+// force: its own setting for a team workspace, and private for a personal
+// one or a workspace with none set. The Pulse dashboard and content delivery
+// both read it, so a workspace is public to one exactly when it is to the
+// other.
+func WorkspaceVisibility(ws *Workspace) DashboardVisibility {
+	if ws == nil || ws.Type != WorkspaceTypeTeam || ws.DashboardVisibility == "" {
+		return DashboardPrivate
+	}
+	return ws.DashboardVisibility
+}
+
 // PulseTermSources controls which terminology sources are exposed on the Pulse dashboard.
 type PulseTermSources struct {
 	Terminology     bool `json:"terminology"`      // standard terminology
