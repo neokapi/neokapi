@@ -1223,9 +1223,51 @@ func sameRuns(a, b []model.Run) bool {
 // Each code's native form, its labels and the do-not-translate marks on text
 // do not count, since a writer takes them from the file or does not write
 // them. How the text between two codes is split into runs does not count
-// either: no file records it.
+// either: no file records it. Where a do-not-translate span starts and ends
+// does count; sameFileContent leaves that out too.
 func sameContent(a, b []model.Run) bool {
 	return bytes.Equal(model.CanonicalRunsJSON(contentOnly(a)), model.CanonicalRunsJSON(contentOnly(b)))
+}
+
+// sameFileContent reports whether two run sequences hold the same content
+// once written to a file, for the check that a change reached the file.
+// Beside what sameContent leaves out, it ignores where a do-not-translate
+// span starts and ends: a reader marks a span such as an inline code in
+// prose as its own do-not-translate run, a writer writes the same characters
+// whether the span is marked or not, and so a translation pulled as one run
+// reads back from the file it was written to as several.
+func sameFileContent(a, b []model.Run) bool {
+	return sameContent(withoutNoTranslate(a), withoutNoTranslate(b))
+}
+
+// withoutNoTranslate is a copy of runs with the do-not-translate mark of
+// every text run cleared, branches included.
+func withoutNoTranslate(runs []model.Run) []model.Run {
+	out := make([]model.Run, len(runs))
+	for i, r := range runs {
+		switch {
+		case r.Text != nil:
+			t := *r.Text
+			t.NoTranslate = false
+			r.Text = &t
+		case r.Plural != nil:
+			p := *r.Plural
+			p.Forms = make(map[model.PluralForm][]model.Run, len(r.Plural.Forms))
+			for k, f := range r.Plural.Forms {
+				p.Forms[k] = withoutNoTranslate(f)
+			}
+			r.Plural = &p
+		case r.Select != nil:
+			c := *r.Select
+			c.Cases = make(map[string][]model.Run, len(r.Select.Cases))
+			for k, cr := range r.Select.Cases {
+				c.Cases[k] = withoutNoTranslate(cr)
+			}
+			r.Select = &c
+		}
+		out[i] = r
+	}
+	return out
 }
 
 // contentOnly is runs with every code's native form and labels and every
