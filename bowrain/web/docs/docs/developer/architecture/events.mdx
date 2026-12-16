@@ -1,0 +1,62 @@
+---
+title: Events and automation
+description: How changes in Bowrain become events, who consumes them, and how automation rules, notifications and live updates hang off one bus.
+---
+
+import { KapiLink } from "@neokapi/docs-shared";
+
+# Events and automation
+
+The run events a client reads while it watches a run are part of the
+contract in
+<KapiLink to="/contribute/architecture/venue/v-04-server-convergence">V-04: Convergence on the server</KapiLink>.
+This page says how Bowrain moves events between its own parts.
+
+## One bus between server and worker {#one-bus}
+
+The server and the worker share one event bus on Redis Streams. Each side
+publishes what it did and subscribes to what it needs: the worker announces a
+completed push, and the server's reconciler marks work from it; the server
+asks for a bundle to be published, and the worker's publisher acts on it.
+Neither calls the other directly. A single process in development uses an
+in-process bus with the same interface.
+
+Most changes reach the bus without the code that made them knowing: a
+decorator around the content store publishes an event for each mutation.
+
+## Consumers {#consumers}
+
+A consumer that must not miss an event joins a **consumer group**. The group
+keeps its position across restarts and deploys, and only one instance in the
+group handles each event. Work that must happen exactly once also claims the
+event in PostgreSQL before acting. A handler that fails has the event
+delivered again a few times; one that keeps failing is logged as a dead
+letter.
+
+The main consumers are:
+
+- the **reconciler**, which turns pushes and context changes into marked work;
+- the **automation engine**, which matches workspace rules and runs their
+  actions;
+- **notifications** and the **activity feed**, which tell people what
+  happened;
+- the **delivery publisher** in the worker (see
+  [Content delivery](/developer/architecture/delivery));
+- the **live relay**, which forwards changes to connected web and desktop
+  clients over server-sent events.
+
+## Automation {#automation}
+
+An automation rule names an event type and conditions, and runs actions such
+as a flow or a notice when an event matches. Each event carries the id of the
+event that caused it, so a chain of rules that triggers itself is stopped at
+a fixed depth.
+
+Quality gate events are derived, not emitted by a write. When a language's
+ship state stops meeting a gate, the server publishes one failure, and one
+pass when it meets it again, so a rule reacts to a change of state, not to
+every run.
+
+## Implementation pages {#implementation-pages}
+
+- [Event System](/developer/events): the bus API, every event type and its data, retries, the emitting store, rules, quality gate events, webhooks

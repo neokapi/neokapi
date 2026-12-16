@@ -484,3 +484,7 @@ The proto definitions are at `bowrain/proto/v1/neokapi_service.proto`. Generate 
 ```bash
 make proto
 ```
+
+## Architecture page {#architecture-page}
+
+This page implements [System architecture](/developer/architecture).

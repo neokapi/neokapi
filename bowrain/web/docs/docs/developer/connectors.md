@@ -168,3 +168,7 @@ reg.Register("my-connector", connector.CategoryCMS,
         return &MyConnector{config: config}, nil
     })
 ```
+
+## Architecture page {#architecture-page}
+
+This page implements [Connectors](/developer/architecture/connectors).

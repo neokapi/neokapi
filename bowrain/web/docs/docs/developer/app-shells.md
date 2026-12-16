@@ -67,3 +67,7 @@ The [user documentation](/server/web-overview) describes one application. A
 surface both shells share is documented and recorded once, and the page does
 not state which shell it was recorded in. [The desktop app](/server/desktop-app)
 documents what the desktop shell adds, as additions to the same application.
+
+## Implementation pages {#implementation-pages}
+
+- [Local development](/developer/local-development): running the web shell and the server on your machine

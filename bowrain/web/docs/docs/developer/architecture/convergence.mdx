@@ -1,0 +1,65 @@
+---
+title: Convergence
+description: How Bowrain keeps every stream caught up. Work is marked when something changes, one server works a stream at a time, and gates hold work instead of failing it.
+---
+
+import { KapiLink } from "@neokapi/docs-shared";
+
+# Convergence
+
+What a server's runs, run events, stream states and hold reasons mean to a
+client is the contract in
+<KapiLink to="/contribute/architecture/venue/v-04-server-convergence">V-04: Convergence on the server</KapiLink>.
+This page says how Bowrain is built to keep it.
+
+## Marks, not scans {#marks-not-scans}
+
+Bowrain never looks for stale content by reading a project. Every change that
+creates machine work marks it in the **needs-work set**: one row per stream,
+item and language. A push marks what it changed, a new language marks every
+item, and a terms, voice or decision change marks what it reaches. A run
+reads the marks for its stream, works them, and clears the rows it found
+current. A mark made after that read survives, so no change is lost to a race
+with a run.
+
+## One server per stream {#one-server-per-stream}
+
+Every server runs a **reconciler**. It looks for streams with marks, main
+first, and works each under a **lease** held in PostgreSQL. A lease gives one
+server a stream at a time, and any number of servers share the load. A server
+that stops gives up its leases and leaves its runs open for another to adopt.
+A server that crashes loses its leases when they expire.
+
+The reconciler does not draft. It enqueues drafting jobs, which the worker
+runs against the AI provider, and it reads their results back to decide the
+next pass.
+
+## Gates hold, they don't fail {#gates-hold}
+
+Before a job is queued, gates check that it can succeed: the workspace has
+credits and is under its AI limit, the AI service is up, the source is
+settled, and a preview has drafting on. A gate that refuses moves the rows to
+**held** with its reason and starts nothing. Each reason has one releaser:
+
+- a change to the workspace's credits, or a recheck every minute, for credits
+  and the monthly limit;
+- the outage monitor, for the AI service;
+- a source review, for unsettled source;
+- turning drafting on, for a preview.
+
+A release returns the rows to the set and starts a run. The **outage
+monitor** runs in every server and coordinates through PostgreSQL: one server
+confirms an outage with a probe, alerts the operators, and releases held
+streams gradually once the provider answers, so recovery does not arrive at
+the provider as one burst.
+
+## Leaving work to a person {#leaving-work-to-a-person}
+
+The set counts drafts that leave an item still owing work. After a fixed
+number, the row is left to a person and runs skip it. A source change or a
+person's translation returns it; a manager can also send it back.
+
+## Implementation pages {#implementation-pages}
+
+- [Server convergence](/developer/convergence): the needs-work set, reconciler pacing, hold releases, the outage monitor's timings, the routes
+- [Event System](/developer/events): the convergence events and the activity summary

@@ -210,3 +210,7 @@ Signature verification on the receiving end:
 ```go
 valid := event.VerifySignature(payload, signature, secret)
 ```
+
+## Architecture page {#architecture-page}
+
+This page implements [Events and automation](/developer/architecture/events).
