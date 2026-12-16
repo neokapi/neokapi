@@ -2,7 +2,7 @@
 id: the-server-venue
 sidebar_position: 1
 title: "The server venue"
-description: "Architecture decision: what a server owes kapi so a project can converge, review and deliver there. The contract is the Apache code in core/venue and host/venue: the recipe binding, the venue plugin routes, the HTTP wire, sign-in, and how a client finds out what a server supports."
+description: "Architecture decision: the server contract that lets a project converge, review and deliver on a server. The contract is the Apache code in core/venue and host/venue. It covers the recipe binding, the venue plugin routes, the HTTP wire, sign-in, and how a client detects what a server supports."
 keywords: [server venue, venue, core/venue, host/venue, venue plugin, sign-in, device authorization, PKCE, refresh token, claim token, workspace, project, error envelope, architecture decision, neokapi]
 ---
 
@@ -12,19 +12,20 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-A **server venue** is a server a project's recipe connects to. It holds the
-project's content for each stream, runs the convergence loop on keys the team
-shares, keeps the record of what reviewers decided, and can publish the
-project's translations for builds to read. kapi works the same project on one
-machine without a server. A server adds the shared state a team needs.
+A **server venue** is a server that a project's recipe connects to. The
+server stores the project's content for each stream and runs the convergence
+loop on the team's shared keys. It also stores reviewers' decisions and can
+publish the project's translations for builds to read. kapi can process the
+same project on one machine without a server. A server adds the shared state a
+team needs.
 
-This series describes the server as a contract: what kapi sends, what it
-expects back, and what each side promises. The contract is the Apache code
-that speaks it: `core/venue` (the shared types and hashes), `host/venue/client`
-(the HTTP client), `host/venue/auth` (sign-in), `host/venue/bundle` (the
-delivery format) and the packages beside them. Any server that answers that
-code as this series describes works with kapi. The series names no particular
-server.
+This series describes the server as a contract. The contract covers the
+requests kapi sends, the responses it expects, and the guarantees on each
+side. The contract is defined by the Apache code that implements it:
+`core/venue` (the shared types and hashes), `host/venue/client` (the HTTP
+client), `host/venue/auth` (sign-in), `host/venue/bundle` (the delivery format)
+and the related packages. Any server that responds to that code as this series
+describes works with kapi. The series does not describe any particular server.
 
 ## Context {#context}
 
@@ -32,20 +33,23 @@ kapi reads files into blocks, writes translations back through format writers,
 checks content against the project's context, and records decisions in the
 project's own record ([Block state and the decision record](../context/block-state-and-decisions.md)).
 None of that needs a server. A team needs three things a single checkout
-cannot give it: one copy of the content and its decisions that every checkout
-and reviewer sees, a loop that runs on shared keys and shared content memory
-while nobody's laptop is open, and a place a build can fetch the current
-translations from.
+cannot provide:
 
-The server takes those three jobs and leaves the rest with kapi. The split has
-to be exact, because both sides judge the same content: a server that resolved
+- one copy of the content and its decisions, shared by every checkout and
+  reviewer;
+- a loop that runs on shared keys and shared content memory when no laptop is
+  open;
+- a location where a build can fetch the current translations.
+
+The server does these three jobs, and kapi does the rest. The split must be
+exact, because both sides evaluate the same content. Suppose a server resolved
 governance differently from a checkout, or graded a decision against a
-different revision of the source, would give a reviewer one answer and a build
-another.
+different revision of the source. A reviewer and a build would then get
+different results.
 
 ## Decision {#decision}
 
-### Two contracts: the plugin and the wire {#two-contracts}
+### Plugin and wire contracts {#two-contracts}
 
 <PipelineDiagram
   channelLabel=""
@@ -55,88 +59,92 @@ another.
     { label: "server", sub: "HTTP /api/v1", note: "streams · loop · review", role: "translate" },
     { label: "delivery host", sub: "bundles over HTTPS", role: "io" },
   ]}
-  caption="kapi reaches a server through a venue plugin. The plugin speaks the HTTP wire; a build can also read published bundles without the server."
+  caption="kapi connects to a server through a venue plugin, which uses the HTTP wire. A build can also read published bundles without the server."
 />
 
-kapi links no server client. A **venue plugin** supplies the server half
+kapi links no server client. A **venue plugin** provides the server half
 ([the plugin system](../engine/plugin-system.md#the-venue-extension)). It registers a
-recipe extension marked as the venue, serves the source-connector routes
+recipe extension marked as the venue. It serves the source-connector routes
 (`push`, `pull`, `status`, `ls`) and the hidden `server-up` route that runs
-`kapi up` on the server ([Convergence on the server](server-convergence.md)). The plugin talks
-to the server over HTTP with JSON bodies, through `host/venue/client`.
+`kapi up` on the server ([Convergence on the server](server-convergence.md)).
+The plugin communicates with the server over HTTP with JSON bodies, through
+`host/venue/client`.
 
-So a server can be reached two ways:
+A server can therefore connect to kapi in two ways:
 
-- **Speak the wire.** A server that answers the routes in
+- **Implement the wire.** A server that implements the routes in
   [The server venue wire](../../implementation/server/server-wire.md)
   works with the existing venue client and plugin, both Apache-2.0.
-- **Bring a plugin.** A server with a different wire ships its own plugin
+- **Provide a plugin.** A server with a different wire ships its own plugin
   that serves the same routes and returns the same results
-  (`core/venue/connector`). kapi sees no difference.
+  (`core/venue/connector`). kapi behaves identically.
 
-Either way the semantics in this series hold: what a push may delete, what a
-pull may write, what a refused approval leaves behind.
+In both cases the semantics in this series apply. They define what a push may
+delete, what a pull may write, and the result of a rejected approval.
 
-### What stays with kapi and what the server owns {#the-boundary}
+### Responsibilities of kapi and the server {#the-boundary}
 
 | kapi (the checkout) | The server |
 | --- | --- |
-| Reads and writes the project's files; format fidelity is the writer's | Holds each stream's blocks, translations and assets |
-| The recipe is authoritative for structure and governance | Holds the governance a push carries and resolves it as a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
-| Scans files and declares what it read | Assigns each item its identity and keeps it across renames |
+| Reads and writes the project's files; the writer is responsible for format fidelity | Stores each stream's blocks, translations and assets |
+| The recipe is authoritative for structure and governance | Stores the governance a push contains and resolves it the same way a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
+| Scans files and declares the items it read | Assigns each item its identity and keeps it across renames |
 | Gates every translation it writes ([Push, pull and the sync tree](push-and-pull.md#the-pull-gate)) | Drafts, recycles and checks on its own keys ([Convergence on the server](server-convergence.md)) |
 | Keeps the project's decision record in git | Is authoritative for the verdicts it accepts ([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)) |
 | Falls back to the last known translations, then to source | Publishes delivery bundles ([Content delivery](content-delivery.md)) |
 
-Two rules follow from the split. A server never edits the recipe: a change a
-reviewer approves on the server reaches the recipe as a proposal a pull applies
-or reports. And a checkout never decides an approval on the server's behalf: a
-push carries the checkout's decisions, and the server settles each one.
+Two rules follow from the split:
 
-### The recipe binding {#the-recipe-binding}
+- A server never edits the recipe. When a reviewer approves a change on the
+  server, the change reaches the recipe as a proposal. A pull applies the
+  proposal or reports a conflict.
+- A checkout never makes an approval for the server. A push contains the
+  checkout's decisions, and the server accepts or rejects each one.
+
+### Recipe binding {#the-recipe-binding}
 
 A project connects to a server through the recipe extension the venue plugin
 registers. The framework reads two fields from it and nothing else
 ([the project model](../context/project-model.md#converging-somewhere-else)):
 
-- `url:` the project's compound URL. `<server>/<workspace>/<project>` names a
-  project in a workspace; `<server>/projects/<project>` names a project that is
-  in no workspace yet.
-- `converge:` `on-push` (the default) or `manual`. With `on-push` the server
-  starts a run whenever a push lands content. With `manual` it starts one only
-  when asked. A push moves content either way.
+- `url:` the project's compound URL. `<server>/<workspace>/<project>`
+  identifies a project in a workspace. `<server>/projects/<project>` identifies
+  a project that is not in a workspace yet.
+- `converge:` `on-push` (the default) or `manual`. With `on-push`, the server
+  starts a run whenever a push stores content. With `manual`, it starts a run
+  only on request. A push transfers content in both modes.
 
-The extension also carries `stream:`, the stream a checkout syncs with
-([Streams and previews](streams-and-previews.md#choosing-a-stream)). A recipe with no
-venue block is a local project, whatever the environment says. An environment
-variable may redirect a connected recipe to another server for development; it
-never connects one.
+The extension also has a `stream:` field, the stream a checkout syncs with
+([Streams and previews](streams-and-previews.md#choosing-a-stream)). A recipe
+without a venue block is a local project, regardless of the environment. An
+environment variable can redirect a connected recipe to another server for
+development. An environment variable never connects a local recipe.
 
 ### Workspaces and projects {#workspaces-and-projects}
 
-A **workspace** groups projects, members and the terms and voice profiles they
-share. It has a stable id and a slug; routes name it by slug, and anything that
-must survive a rename (a delivery prefix) uses the id.
+A **workspace** groups projects, members, and the terms and voice profiles
+they share. It has a stable id and a slug. Routes use the slug. Anything that
+must stay valid after a rename, such as a delivery prefix, uses the id.
 
-A **project** keeps its recipe's `id:` on the server when the recipe has one,
-so the project has one name locally and on the server, and a second checkout
-that connects with the same id is answered with the existing project. The
-project also has a **context key**, the key its context log is recorded under.
-A checkout that connects adopts the server's key, so the checkout and the
+If the recipe has an `id:`, the server uses it as the **project** id. The
+project then has the same name locally and on the server. When a second
+checkout connects with the same id, the server returns the existing project.
+The project also has a **context key**, the key its context log is recorded
+under. A checkout that connects takes the server's key, so the checkout and the
 server continue one log ([the project model](../context/project-model.md#project-identity)).
 
-A project may start with no workspace. Creating one needs no sign-in, and the
-server answers with a **claim token** that authorizes sync for that one
-project. A signed-in person later claims it into a workspace with the token.
-Until then the workspace's shared terms are out of the project's reach, and a
-push carries no terms.
+A project can start without a workspace. Creating such a project needs no
+sign-in. The server returns a **claim token** that authorizes sync for that one
+project. A signed-in person later uses the token to move the project into a
+workspace. Until then, the project cannot use the workspace's shared terms, and
+a push contains no terms.
 
-Who may read a project is the server's to decide. Two facts are fixed by the
-contract: a published bundle is public and names no person
-([Content delivery](content-delivery.md#no-identities)), and every other read needs a
-sign-in, an API token or the project's claim token.
+The server controls read access to a project. The contract fixes two rules. A
+published bundle is public and contains no personal names
+([Content delivery](content-delivery.md#no-identities)). Every other read
+requires a sign-in, an API token or the project's claim token.
 
-### Signing in {#signing-in}
+### Sign-in {#signing-in}
 
 A server issues **bearer access tokens** and **refresh tokens** through a small
 OAuth 2.0 surface. kapi signs in one of two ways:
@@ -147,75 +155,77 @@ OAuth 2.0 surface. kapi signs in one of two ways:
 - **With a device code** (RFC 8628), over SSH, in CI, or on request. The
   person enters a short code on any device while kapi polls.
 
-kapi keeps the tokens in the operating system's keychain. In CI a token comes
-from the environment instead, and that token pairs with a server URL from the
+kapi stores the tokens in the operating system's keychain. In CI, kapi reads
+the token from the environment instead, together with a server URL from the
 environment.
 
-A server **rotates** the refresh token on every refresh and may revoke the
-whole sign-in when a used refresh token is presented again. kapi is written for
-that rule. When several requests meet an expired access token at once, one
-refresh runs for all of them, and before refreshing kapi rereads the keychain,
-since another process may have refreshed first. A request answered 401 is
-refreshed and sent once more; a failed refresh asks the person to sign in again.
+A server **rotates** the refresh token on every refresh. It may revoke the
+whole sign-in when a used refresh token is presented again. kapi handles this
+rule as follows. When several requests find an expired access token at the same
+time, one refresh runs for all of them. Before refreshing, kapi reads the
+keychain again, because another process may have refreshed first. When a
+request receives 401, kapi refreshes and sends the request once more. If the
+refresh fails, kapi prompts the person to sign in again.
 
-An **API token** belongs to a workspace and stands for the member who minted
-it. A **tool token** records work done with it as the named tool's. A push made
-with either kind carries content and no approvals: an approval needs a person's
-own sign-in ([Push, pull and the sync tree](push-and-pull.md#verdicts)).
+An **API token** belongs to a workspace and acts for the member who created it.
+Work done with a **tool token** is recorded as the named tool's work. A push
+made with either kind of token contains content and no approvals. An approval
+requires a person's own sign-in
+([Push, pull and the sync tree](push-and-pull.md#verdicts)).
 
-kapi refuses a redirect to another host while it holds a token for this one, so
-a sign-in for one server never reaches another.
+kapi rejects a redirect to another host while it has a token for the current
+host. A sign-in for one server therefore never reaches another.
 
-### Finding out what a server supports {#capabilities}
+### Capability detection {#capabilities}
 
-There is no capabilities document. A server states what it supports where the
-answer matters, and kapi reads each answer at the call that needs it:
+There is no capabilities document. A server reports what it supports in the
+responses where it matters, and kapi reads each one at the call that needs it:
 
-- The push negotiation names the **parts** the server applies beside content
-  and the **transport** its uploads take ([Push, pull and the sync tree](push-and-pull.md#the-push)).
-  A push that carries a part the server does not name is refused before
-  anything is sent.
-- A response that can carry the freshness ref says whether it does. An absent
-  ref and an empty ref are different answers: the first says nothing, the
-  second says the server's governance is empty.
-- A route the server does not have answers **404 or 405**. kapi reads that as a
-  server older than the route, and either uses an older route (one object at a
-  time instead of a batch read, a scope in the query instead of the body) or
-  reports what the server lacks.
-- A request the server answers with a different meaning than asked is caught
-  by an echo: a pull at a release tag must name the tag in its answer, or kapi
-  refuses the page rather than write live translations as pinned ones.
+- The push negotiation lists the **parts** the server accepts in addition to
+  content, and the **transport** for uploads ([Push, pull and the sync tree](push-and-pull.md#the-push)).
+  kapi rejects a push that contains an unlisted part before it sends
+  anything.
+- A response that can include the freshness ref indicates whether it does. An
+  absent ref and an empty ref mean different things. An absent ref provides no
+  information. An empty ref means the server's governance is empty.
+- A route the server does not have returns **404 or 405**. kapi treats this as
+  a server older than the route. It then uses an older route (one object at a
+  time instead of a batch read, a scope in the query instead of the body), or
+  reports the missing route.
+- An echo detects a response with a different meaning than the request. A pull
+  at a release tag must include the tag in its response. Otherwise kapi
+  rejects the page, so it never writes live translations as pinned ones.
 
 A server that adds a route or a field therefore needs no version negotiation.
-A server that lacks one must answer 404 or 405 for it.
+A server without a route or field must return 404 or 405 for it.
 
 ### Errors {#errors}
 
-A refusal is a non-2xx status with a JSON body. The body carries a stable
-machine code (`error`, or `code` on the context object routes), a sentence a
-person can act on (`message`) and a request reference (`reference`) the person
-can quote. kapi prints the sentence and the reference.
+A rejection is a non-2xx status with a JSON body. The body contains a stable
+machine code (`error`, or `code` on the context object routes), an actionable
+sentence for a person (`message`), and a request reference (`reference`) the
+person can quote. kapi prints the sentence and the reference.
 
-A 4xx is permanent: sending the same request again cannot succeed. The
+A 4xx is permanent, so sending the same request again cannot succeed. The
 exceptions are 408 and 429, which are transient, and 401, which triggers one
-refresh. A 409 with `governance_moved` names the governance component that
-moved; kapi turns it into one instruction (pull, then push again)
+refresh. A 409 with `governance_moved` identifies the governance component that
+changed. kapi turns it into one instruction (pull, then push again)
 ([Freshness and the composite ref](../context/freshness.md#compare-and-swap-per-component)). A 503
-with `Retry-After` says a dependency such as the AI provider is unavailable for
-now. The codes kapi branches on are listed in the
+with `Retry-After` means a dependency such as the AI provider is temporarily
+unavailable. The codes kapi branches on are listed in the
 [wire note](../../implementation/server/server-wire.md#errors).
 
 ## Consequences {#consequences}
 
 - A team can run its own server. The contract is the Apache client code, and
   the series and its notes describe it field by field.
-- kapi works offline against a connected project: nothing in a build waits on
-  the server, and a pull that cannot reach it falls back
+- kapi works offline with a connected project. No build step waits for the
+  server, and a pull that cannot reach it falls back
   ([Push, pull and the sync tree](push-and-pull.md#pull-levels)).
 - A new server capability ships without a protocol version. Older clients
-  ignore fields they do not read; newer clients fall back on 404 and 405.
+  ignore fields they do not read. Newer clients fall back on 404 and 405.
 - The server and the checkout resolve governance with the same framework code,
-  so a check on either side reaches the same verdict for the same recipe.
+  so a check on either side gives the same result for the same recipe.
 
 ## Related {#related}
 

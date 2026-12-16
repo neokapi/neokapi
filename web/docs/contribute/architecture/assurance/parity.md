@@ -2,7 +2,7 @@
 id: parity
 sidebar_position: 2
 title: "Parity with the Okapi Framework"
-description: "The parity suite is in the okapi-bridge repository, compiles against a released neokapi module, and runs every Go port head-to-head against the Okapi Framework reference on a weekly schedule, on a canonical projection that compares extracted text and code structure rather than byte-level markup. It reports; it gates nothing here."
+description: "The parity suite is in the okapi-bridge repository and compiles against a released neokapi module. Every week it runs each Go port against the Okapi Framework reference and compares extracted text and code structure on a canonical projection, without byte-level markup. It produces a report and blocks nothing in this repository."
 keywords: [parity, Okapi Framework, format fidelity, test harness, canonical projection, tikal, conformance, architecture decision, neokapi]
 ---
 
@@ -12,48 +12,49 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-For every Okapi filter or step a format or tool here intends to match, the
-**parity suite** runs both implementations against the same input and asserts
-they produce equivalent output. The suite is in the
+Some formats and tools here are meant to match an Okapi filter or step. For each
+of them, the **parity suite** runs both implementations on the same input and
+checks that the output is equivalent. The suite is in the
 [okapi-bridge repository](https://github.com/neokapi/okapi-bridge), under
 `parity/`, as its own Go module. It requires a **released**
-`github.com/neokapi/neokapi` module, installs a released `kapi`, builds the
+`github.com/neokapi/neokapi` module. It installs a released `kapi`, builds the
 bridge plugin from that repository's checkout, runs every case, and writes a
-JSON report. A scheduled workflow there runs it weekly and on demand and
-publishes the report as a workflow artifact.
+JSON report. A scheduled workflow in that repository runs the suite weekly and
+on demand, and publishes the report as a workflow artifact.
 
-Parity is a **maintainer-facing fidelity check on Go ports**, outside the
-product surface and the plugin contract. This repository never builds, tests or
-gates on the bridge: no workflow here checks out the bridge, and no release
-waits on a parity run. The distinct, durable, cross-repository guarantee, that a
-plugin implements the plugin protocol at all, is
-[protocol conformance](#parity-is-not-conformance), which is in the
-framework module and needs no bridge checkout.
+Parity is a **fidelity check on Go ports, for maintainers**. It is outside the
+product surface and the plugin contract. This repository never builds or tests
+the bridge, and no check here depends on it. No workflow here checks out the
+bridge, and no release waits on a parity run. A separate, durable guarantee
+applies across repositories: that a plugin implements the plugin protocol at
+all. That guarantee is
+[protocol conformance](#parity-is-not-conformance). It is in the framework
+module and needs no bridge checkout.
 
 ## Context {#context}
 
-Two independent stacks must agree on output:
+Two independent stacks must produce the same output:
 
 - **The Go implementation**: native readers, writers, and tools compiled into the
   `kapi` binary.
-- **The bridge plugin**: a Java plugin built from the Okapi Framework JARs,
-  developed in its own repository and spawned as a daemon on demand over a local
-  socket. It serves as the reference implementation of a third-party plugin in a
-  non-Go language, and, for parity, as a second opinion on what an Okapi filter
-  produces. Users never see it as part of the product.
+- **The bridge plugin**: a Java plugin built from the Okapi Framework JARs. It is
+  developed in its own repository and started as a daemon on demand over a local
+  socket. It is the reference implementation of a third-party plugin in a
+  language other than Go. For parity, it gives a second result for what an Okapi
+  filter produces. Users never see it as part of the product.
 
-When a Go port and a bridge filter both claim to read the same format, kapi
-uses the Go port: a daemon-backed reader is registered only where no native
-reader exists. That preference is right for users, because native is faster, but
-it means a regression in the Go port is invisible: the bridge would have caught
-it, and the bridge never runs. The suite exists to invert that, running both
-implementations side by side on the same input and reporting when they diverge.
+When a Go port and a bridge filter both read the same format, kapi uses the Go
+port. kapi registers a daemon-backed reader only where no native reader exists.
+That is the right choice for users, because native is faster. But it hides
+regressions in the Go port: the bridge would have caught them, and the bridge
+never runs. The suite reverses this. It runs both implementations side by side
+on the same input and reports where the outputs differ.
 
-## Parity is not conformance {#parity-is-not-conformance}
+## Parity and conformance {#parity-is-not-conformance}
 
-Two guarantees are easy to conflate, because both involve running the bridge.
-Keeping them apart is what lets the bridge, and the suite, sit in another
-repository:
+Parity and conformance are easy to confuse, because both involve running the
+bridge. They must stay separate so that the bridge and the suite can live in
+another repository.
 
 | | Parity | Protocol conformance |
 | --- | --- | --- |
@@ -65,15 +66,15 @@ repository:
 | Runs where | the bridge repository, weekly and on dispatch, against the latest release | wherever the plugin's repository is, against a released `kapi` |
 | Report | a workflow artifact | a text transcript plus a stable JSON artifact |
 
-Conformance is the cross-repository contract: it is what lets a plugin
-repository answer "do I still work with kapi?" on its own, without a checkout of
-this repository and without this repository running its tests.
+Conformance is the contract between repositories. With it, a plugin repository
+can check on its own whether it still works with kapi. It needs no checkout of
+this repository, and this repository does not run its tests.
 
-Parity is the narrower question, and it points the other way: it is about *this*
-implementation's fidelity, using the bridge as a reference. It consumes released
-modules and binaries, so it measures a change here after that change ships. It
-is a report in both directions: it is not a gate on the bridge repository's
-pull requests, and it is not a gate on anything here.
+Parity covers a narrower question in the other direction. It measures the
+fidelity of *this* implementation, with the bridge as the reference. It uses
+released modules and binaries, so it measures a change here after the change
+ships. It is only a report, in both directions. It blocks no pull request in the
+bridge repository and nothing here.
 
 ## Design {#design}
 
@@ -81,7 +82,7 @@ pull requests, and it is not a gate on anything here.
 
 <PipelineDiagram
   channelLabel="[]Part"
-  caption="One input, two implementations, one canonical projection. A third corner joins when the reference CLI is reachable."
+  caption="One input, two implementations, one canonical projection. A third implementation is added when the reference CLI is available."
   stages={[
     { label: "one spec, one input", sub: "spec.yaml + fixtures", role: "io" },
     {
@@ -92,170 +93,181 @@ pull requests, and it is not a gate on anything here.
         { label: "tikal", sub: "reference CLI, when built" },
       ],
     },
-    { label: "canonical projection", sub: "reports divergence", role: "qa" },
+    { label: "canonical projection", sub: "reports differences", role: "qa" },
   ]}
 />
 
 ### One module version {#one-module-version}
 
-The suite's `go.mod` pins a released `github.com/neokapi/neokapi` and requires
-nothing from the `host` or `cli` modules. The native side of every comparison
-is the reader compiled from that module, and the format specs
-(`core/formats/<id>/spec.yaml`) that declare each format's bridge filter class,
-reference-CLI corner and parity skips are read from the same module's source
-directory. The specs and the readers under test therefore always come from one
+The suite's `go.mod` pins a released `github.com/neokapi/neokapi`. It requires
+nothing from the `host` or `cli` modules. The native side of every comparison is
+the reader compiled from that module. The suite also reads the format specs
+(`core/formats/<id>/spec.yaml`) from the same module's source directory. Each
+spec declares the format's bridge filter class, its reference-CLI case and its
+parity skips. So the specs and the readers under test always come from the same
 version.
 
-The daemon launcher is the plugin protocol's Mode C handshake, implemented in
-the suite: start the launcher with `daemon`, read the socket from the first
-stdout line, dial it over gRPC. See
+The suite implements the daemon launcher with the plugin protocol's Mode C
+handshake. It starts the launcher with `daemon`, reads the socket from the first
+line of stdout, and dials it over gRPC. See
 [Plugin protocol v1](/contribute/implementation/engine/plugin-protocol-v1).
 
 ### The sandbox {#the-sandbox}
 
-The suite deliberately ignores user plugin directories, data-home overrides, and
-any system-installed plugin. Its sandbox holds:
+The suite ignores user plugin directories, data-home overrides, and any
+system-installed plugin. Its sandbox contains:
 
 1. the `kapi` binary under test, copied from a release (in CI, installed by
    `setup-kapi`);
 2. the bridge plugin, built from the bridge checkout and unpacked;
-3. the published `okapi-testdata` corpus, for binary fixtures the round-trip
-   pass reads;
-4. a launcher for the reference CLI when a built JAR is present, with the third
-   corner skipping when it is not.
+3. the published `okapi-testdata` corpus, which provides binary fixtures for the
+   round-trip pass;
+4. a launcher for the reference CLI when a built JAR is present. When no JAR is
+   present, the third comparison is skipped.
 
-Tests resolve the sandbox from the environment, or by walking up from the
-working directory to a built one, and **fail** when there is none. A silent skip
-would let a run report parity green with nothing compared, so the suite skips
-only when an explicit environment variable opts in.
+Tests find the sandbox from the environment, or by walking up from the working
+directory to a built one. When there is none, the tests **fail**. A silent skip
+would let a run report parity as passing with nothing compared. The suite skips
+only when an explicit environment variable allows it.
 
-How the suite keeps its build configuration whole and its hands off the
-machine it runs on is in [the parity suite note](/contribute/implementation/assurance/parity-suite#build-tags-and-hygiene).
+[The parity suite note](/contribute/implementation/assurance/parity-suite#build-tags-and-hygiene)
+describes how the suite keeps its build configuration complete and leaves the
+machine it runs on unchanged.
 
 ### Comparison {#comparison}
 
-Two part streams are compared on a **canonical projection** that includes:
+The suite compares two part streams on a **canonical projection**. The
+projection includes:
 
 - the sequence of part types: block, layer, group, data, media;
 - block IDs and the translatable flag;
-- source text rendered with **structural placeholders** for inline codes
-  (`{<id}`, `{>id}`, `{ph:id}`), not the format-specific code data verbatim;
+- source text, with inline codes shown as **structural placeholders**
+  (`{<id}`, `{>id}`, `{ph:id}`) in place of the format-specific code data;
 - target locale text in the same shape;
 - layer, group, data, and media identity fields.
 
-The projection deliberately **excludes** several fields, which makes them
-**parity-safe carriers**: a native reader may populate them with richer
-information than the bridge emits without ever tripping parity. Those are the
-placeholder `Equiv` and `Disp` fields (which carry portable equation renderings,
-[Math and equations](../multilingual/math-and-equations.md)), the block's structure and
-geometry annotations, dynamic properties, and stand-off annotations
-([the content model](../foundations/content-model.md)). Anything a format reader adds for
-downstream consumers (retrieval ingestion, the editor, cross-format export)
-is stored in one of these carriers, because the comparator does not read them.
+The projection **excludes** several fields on purpose. These are
+**parity-safe carriers**: a native reader may fill them with more information
+than the bridge writes, and parity still passes. They are:
 
-Inline-code data is intentionally hidden from the default comparison. Different
-implementations represent paired codes differently: the reference serializes them
-as display markers, the Go HTML reader emits the raw markup. Both are valid,
-neither is wrong, and comparing them byte-for-byte would mask the meaningful bar,
-which is "same extracted text plus same code structure". For tests that *do*
-want byte-level fidelity, a byte comparator is available, typically used against a
-writer's round-trip output.
+- the placeholder `Equiv` and `Disp` fields, which contain portable equation
+  renderings ([Math and equations](../multilingual/math-and-equations.md));
+- the block's structure and geometry annotations;
+- dynamic properties;
+- stand-off annotations ([the content model](../foundations/content-model.md)).
+
+A format reader stores anything it adds for downstream consumers (retrieval
+ingestion, the editor, cross-format export) in one of these carriers, because
+the comparator does not read them.
+
+The default comparison hides inline-code data on purpose. Implementations
+represent paired codes differently. The reference serializes them as display
+markers. The Go HTML reader writes the raw markup. Both are valid. A byte-for-byte
+comparison would report this difference and hide the useful test, which is
+"same extracted text plus same code structure". A byte comparator is available
+for tests that need byte-level fidelity. It is usually run on a writer's
+round-trip output.
 
 ### Three passes per format {#three-passes-per-format}
 
-A format spec drives up to three passes, each reporting its own row so the
-per-filter summary can show them side by side without one masking another:
+A format spec runs up to three passes. Each pass reports its own row, so the
+per-filter summary shows them side by side and one cannot hide another.
 
-- **Read**: the native reader against the bridge reader on the same input,
-  compared on the canonical projection.
-- **Round-trip**: read then write, run only when both implementations declare a
-  writer, compared on bytes.
-- **Reference CLI**: the native round-trip output against an extract-then-merge
-  run of the Okapi CLI. A divergence here means the native side reads or writes the
-  format differently from the canonical reference. Agreement between the CLI and
-  the bridge, where both are populated, means the bridge plumbing is faithful even
-  where the native side diverges. This pass skips automatically when the CLI is
-  not reachable, so the suite still passes on a machine with no Okapi build. It
-  also skips under non-default reader parameters rather than running at defaults,
-  which would silently compare unlike things.
+- **Read**: the native reader and the bridge reader run on the same input. The
+  suite compares them on the canonical projection.
+- **Round-trip**: read, then write. This pass runs only when both
+  implementations declare a writer. The suite compares bytes.
+- **Reference CLI**: the suite compares the native round-trip output with an
+  extract-then-merge run of the Okapi CLI. A difference here means the native
+  side reads or writes the format differently from the canonical reference. When
+  the CLI and the bridge both have output and they match, the bridge plumbing is
+  correct even where the native side differs. This pass is skipped when the CLI
+  is not available, so the suite still passes on a machine with no Okapi build.
+  It is also skipped when the reader has non-default parameters. Running at
+  defaults in that case would compare two different configurations without
+  reporting it.
 
-### Same semantic config, same results {#same-semantic-config-same-results}
+### Configuration and defaults {#same-semantic-config-same-results}
 
-Parity is faithfulness to the reference **under the same semantic configuration**,
-not faithfulness to the reference's *defaults*. A native reader is free to pick a
-richer default when the matching configuration still reproduces the reference's
-output: the contract is "same semantic config → same results", not "same
-defaults".
+Parity means matching the reference **under the same semantic configuration**.
+It does not require matching the reference's *defaults*. A native reader may use
+a richer default, as long as the matching configuration still reproduces the
+reference's output. The contract is "same semantic config → same results".
 
-The instance that matters most is content-fidelity surfacing. Native readers
-default to surfacing non-modifiable content (code, captions, formulas) as
-`Block{Translatable: false}` for model and retrieval ingestion, content the
-reference has no notion of and keeps in skeleton, so a head-to-head with surfacing
-on would diverge by construction. The spec runner therefore forces the matching
-configuration: it duck-types the reader config's surfacing setter and turns it
-**off** before reading, so the native stream is byte-identical to the reference.
-Surfacing is an opt-in ingestion convenience layered on top of a parity-faithful
-core, never a divergence from it. A new format option that changes *defaults*
-rather than *semantics* must offer the same off-switch so parity can pin it. See
-[the format system](../engine/format-system.md).
+The most important case is content-fidelity surfacing. By default, native readers
+surface non-modifiable content (code, captions, formulas) as
+`Block{Translatable: false}` for model and retrieval ingestion. The reference
+has no such concept and keeps this content in the skeleton. A comparison with
+surfacing on would always differ. So the spec runner sets the matching
+configuration. It finds the reader config's surfacing setter by duck typing and
+turns it **off** before reading. The native stream is then byte-identical to the
+reference. Surfacing is an opt-in convenience for ingestion, added on top of a
+core that matches the reference. A new format option that changes *defaults*
+without changing *semantics* must provide the same off switch, so parity can pin
+it. See [the format system](../engine/format-system.md).
 
 ### Known divergences {#known-divergences}
 
-A divergence that is understood and accepted is recorded where it belongs: an
-`expected_fail` with a `divergence_kind` on the example in the format's
-`spec.yaml` here, or a per-fixture annotation in the suite's
-`annotations/<format>.yaml` for the round-trip corpus, carrying severity, the
-tracking issue and the spec citation. The suite reports these as
-`expected_fail` or `parity_warn`, never as regressions, and reports an expected
-failure that now passes so the record can be retired.
+A divergence that is understood and accepted is recorded in one of two places:
+
+- an `expected_fail` with a `divergence_kind` on the example in the format's
+  `spec.yaml` in this repository;
+- a per-fixture annotation in the suite's `annotations/<format>.yaml`, for the
+  round-trip corpus.
+
+Each record contains the severity, the tracking issue and the spec citation.
+The suite reports these cases as `expected_fail` or `parity_warn`, never as
+regressions. It also reports an expected failure that passes, so the record can
+be removed.
 
 ### Reporting {#reporting}
 
-Each pass reports one row stating what was actually verified, and a
-per-filter summary folds the rows into one line per filter or step; the
-scheduled workflow uploads both. The row fields are in
+Each pass writes one row that states what was verified. A per-filter summary
+combines the rows into one line per filter or step. The scheduled workflow
+uploads both. The row fields are listed in
 [the parity suite note](/contribute/implementation/assurance/parity-suite#report-rows).
 
-The row results are not published. What the
-[format-maturity dashboard](/format-maturity) reads from parity is narrower:
-whether a format has a parity case at all is one signal on its engine axis.
-No product claim is derived from a parity row.
+The row results are not published. The
+[format-maturity dashboard](/format-maturity) uses less from parity: it uses
+only whether a format has a parity case, as one signal on its engine axis.
+No product claim is based on a parity row.
 
 ## Consequences {#consequences}
 
-- **Regressions in Go ports surface after release, on a schedule.** A change to
-  a reader that drops a paragraph break shows up in the first weekly run after
-  the release that carries it. The always-on native spec tests in
-  `core/formats/<id>/` are what catches it before merge.
-- **No bridge bytes here.** Nothing in this repository's CI checks out, builds
-  or installs the bridge, and no release depends on a parity run. The bridge's
-  Okapi version matrix, its JVM and its build time stay in the bridge repository.
-- **Bridge-only filters stay validated.** Where no Go port exists and a textual
-  fixture can be supplied, the suite asserts that the bridge produces stable output
-  against a fixed input, so a new Okapi release that breaks a filter becomes
-  visible without anyone invoking that filter in production.
-- **Binary-container filters appear as gaps rather than false greens.** Formats
-  with no committed binary corpus carry an explicit skip, sourced from the
-  format's own spec where it has one and inline where it does not, so they show
-  as gap rows in the summary instead of silently asserting nothing.
-- **Schema drift between the repositories is visible, not fatal.** A schema
-  change the bridge does not mirror shows up in the next report.
+- **Regressions in Go ports appear after release, on a schedule.** Suppose a
+  reader change drops a paragraph break. The first weekly run after the release
+  that contains the change reports it. The always-on native spec tests in
+  `core/formats/<id>/` catch it before merge.
+- **No bridge code in this repository.** No CI job here checks out, builds or
+  installs the bridge, and no release depends on a parity run. The bridge's Okapi
+  version matrix, its JVM and its build time stay in the bridge repository.
+- **Bridge-only filters stay tested.** Where no Go port exists and a text
+  fixture is available, the suite checks that the bridge produces stable output
+  for a fixed input. If a new Okapi release breaks a filter, the report shows it,
+  even if no one uses that filter in production.
+- **Binary-container filters show as gaps.** Formats with no committed binary
+  corpus have an explicit skip. The skip comes from the format's own spec where
+  one exists, and is inline otherwise. These formats show as gap rows in the
+  summary and do not pass silently with nothing checked.
+- **Schema drift between the repositories shows in the report.** If the bridge
+  does not copy a schema change, the next report shows it. The run does not
+  fail.
 
 ## Adding a parity case {#adding-a-parity-case}
 
-A format's parity case is declared in its `spec.yaml`, the same file that
-drives its always-on native test, and a tool's in the suite's tool table. The
-steps are in [the parity suite note](/contribute/implementation/assurance/parity-suite#adding-a-parity-case).
+A format's parity case is declared in its `spec.yaml`, the same file used by its
+always-on native test. A tool's parity case is declared in the suite's tool
+table. The steps are in [the parity suite note](/contribute/implementation/assurance/parity-suite#adding-a-parity-case).
 
 ## See also {#see-also}
 
-- [Testing and documentation](testing-and-documentation.md): the pyramid this suite sits above
+- [Testing and documentation](testing-and-documentation.md): the test pyramid below this suite
 - [The content model](../foundations/content-model.md): the fields the canonical projection excludes
 - [The content-model wire schema](../foundations/wire-schema.md): the schema the two repositories share
 - [The format system](../engine/format-system.md): readers, defaults, and surfacing
 - [The plugin system](../engine/plugin-system.md): the daemon dispatch the bridge uses
 - [Plugin protocol v1](/contribute/implementation/engine/plugin-protocol-v1): the conformance contract
-- [Format maturity](/format-maturity): the published quality story
+- [Format maturity](/format-maturity): the published quality report
 
 ## Implementation notes {#implementation-notes}
 
