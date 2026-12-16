@@ -29,9 +29,9 @@ func RulesFromConcepts(concepts []termtypes.Concept, source, target model.Locale
 // The rule is keyed on the concept's head term in the source language and
 // carries that term's forms. A do-not-translate concept yields a rule marked so,
 // with no replacement: its claim is that the source term is the same string in
-// every locale. Any other concept needs a term in the target language. Its
+// every locale. Any other concept needs a usable term in the target language. Its
 // preferred term becomes Replacement, the wording a translation is asked to use.
-// Every other admitted, approved or unmarked term there becomes an accepted
+// Every other usable term in that language becomes an accepted
 // rendering, because a reviewer who chose an admitted term chose a term the
 // concept allows. Proposed, deprecated and forbidden terms are never renderings.
 func RuleForConcept(c termtypes.Concept, source, target model.LocaleID) (profile.TermRule, bool) {
@@ -56,21 +56,10 @@ func RuleForConcept(c termtypes.Concept, source, target model.LocaleID) (profile
 	rule.Replacement = tgt.Text
 	rule.ReplacementForms = NormalizeForms(tgt.Text, tgt.Forms)
 	for _, t := range c.Terms {
-		if !sameLocale(t.Locale, target) || strings.EqualFold(t.Text, tgt.Text) || !acceptedRendering(t.Status) {
+		if !sameLocale(t.Locale, target) || strings.EqualFold(t.Text, tgt.Text) || !t.UsableForTranslation() {
 			continue
 		}
 		rule.Accepted = append(rule.Accepted, profile.Rendering{Text: t.Text, Forms: NormalizeForms(t.Text, t.Forms)})
 	}
 	return rule, true
-}
-
-// acceptedRendering reports whether a term with this status satisfies a rule.
-// An unmarked status is accepted because PreferredTerm already treats an
-// unmarked term as usable.
-func acceptedRendering(s model.TermStatus) bool {
-	switch s {
-	case model.TermPreferred, model.TermAdmitted, model.TermApproved, "":
-		return true
-	}
-	return false
 }
