@@ -73,14 +73,14 @@ func (p ProjectSubgraph) validate() error {
 // MaterializeProjectContextGraph rebuilds one project stream's subgraph and
 // reports the number of edges written.
 //
-// The pass is a projection, as it is locally: it clears the labels it owns
-// WITHIN ITS SCOPE and rewrites them, so a block, collection or decision that no
-// longer projects leaves nothing behind, and another project's rows are never
+// The pass is a projection, as it is locally: it replaces the labels it owns
+// WITHIN ITS SCOPE, so a block, collection or decision that no longer projects
+// leaves nothing behind, and another project's rows are never
 // touched. Concept and coordinate nodes are workspace vocabulary and are
 // refreshed rather than purged, a project stream is in no position to decide
 // that the workspace has stopped holding a concept.
 //
-// The clear and the rewrite share one transaction, and the term occurrences are
+// The replacement is one transaction, and the term occurrences are
 // written one concept at a time. The occurrence subgraph grows with every
 // concept and every language a project holds; built whole before it was
 // written, it took the server past its memory limit after a push.
@@ -113,9 +113,7 @@ func MaterializeProjectContextGraph(ctx context.Context, g *SQLGraphStore, in Pr
 	edgeCount := 0
 	written := nodeLedger{}
 	writtenEdges := map[string]struct{}{}
-	err = g.ReplaceInScope(ctx, scope.Properties(),
-		[]string{contextgraph.EdgeUsesTerm, contextgraph.EdgeInCollection, contextgraph.EdgeGovernedBy, contextgraph.EdgeBlesses},
-		[]string{contextgraph.NodeBlock, contextgraph.NodeCollection, contextgraph.NodeUnitState},
+	err = g.ReplaceInScope(ctx, scope.Properties(), projectEdgeLabels, projectNodeLabels,
 		func(w *ScopeWriter) error {
 			write := func(d *occurrence.GraphDelta) error {
 				if err := w.UpsertNodes(ctx, written.admit(d.Nodes, in.ProjectName)); err != nil {
@@ -160,6 +158,14 @@ func MaterializeProjectContextGraph(ctx context.Context, g *SQLGraphStore, in Pr
 	}
 	return edgeCount, nil
 }
+
+// projectEdgeLabels and projectNodeLabels are the labels a project stream's
+// rebuild owns within its scope. Concept and coordinate nodes are workspace
+// vocabulary and are refreshed, never removed, by a rebuild.
+var (
+	projectEdgeLabels = []string{contextgraph.EdgeUsesTerm, contextgraph.EdgeInCollection, contextgraph.EdgeGovernedBy, contextgraph.EdgeBlesses}
+	projectNodeLabels = []string{contextgraph.NodeBlock, contextgraph.NodeCollection, contextgraph.NodeUnitState}
+)
 
 // nodeLedger records how many properties each node written so far carried, so
 // a node contributed by more than one builder keeps its richest description.
