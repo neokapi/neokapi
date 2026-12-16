@@ -1,8 +1,9 @@
 # Review the meaning before the translation
 
-**Proposal for review.** The observations below describe the current project.
-The changes and acceptance tests are recommendations. They introduce no
-release requirement.
+**Open for founder review.** No product change, owner or delivery order
+has been agreed. The three options below can be accepted, changed or
+declined separately. Record each accepted choice in an issue or a change
+to the relevant architecture decision before treating it as a plan.
 
 ## Start with one decision in this repository
 
@@ -23,14 +24,13 @@ each to the relevant product and channel. If they mean the same thing, reuse
 one concept. A shared spelling alone is insufficient evidence for either
 decision. Leave the actual terms store unchanged until that review.
 
-## Where the work breaks up today
+## What a reviewer needs
 
-| Task | What happens | Consequence |
-| --- | --- | --- |
-| Find what needs a decision | The [review plan](../../bowrain/server/handlers_review_plan.go) counts missing terms by language. The [web link](../../bowrain/packages/app/src/routes/workspace/review-plan-panel.tsx) opens [Rules](../../bowrain/packages/app/src/routes/workspace/project-rules.tsx). | A reviewer following a missing-language count reaches rule questions. The [mobile deck](../../bowrain/mobile/src/app/%5Bws%5D/%5Bproject%5D/context.tsx) has the translation cards. |
-| Keep a source term | A [workspace scan](../../bowrain/server/handlers_contextscan.go) creates ordinary terms as proposed. A [project card](../../bowrain/server/handlers_context_deck.go) can establish a preferred source term for one project. | A person needs to know which action accepts a suggestion for review, which puts a term in use and how far it applies. |
-| Choose a translation | The [proposal job](../../bowrain/termcandidate/translate.go) stores a suggestion separately. The [decision handler](../../bowrain/server/context_deck_translation.go) accepts edits to a pending proposal. The [web dialog](../../bowrain/packages/ui/src/context-hub/concepts/ConceptEditDialog.tsx) changes existing statuses. | With no proposal and no term yet in that language, neither control takes the reviewer's first translation. |
-| Check a draft | [Rule derivation](../../terms/rules.go) can produce no rule for a language. A recipe can [override the stored wording](../../host/termrules_gate.go). | A passing document can still lack a terminology decision. A reviewer also needs to see which wording the check actually applied. |
+When a language lacks an agreed term, the person responsible needs a
+way to reach the concept from the review plan. They need to see what
+keeping it will change, enter wording even if nobody has suggested any,
+and tell whether a draft passed because the wording was right or because
+there was no applicable rule.
 
 ## Proposed workflow
 
@@ -58,9 +58,9 @@ decision. Leave the actual terms store unchanged until that review.
    from findings. Preserve the project's review policy and allow work in
    other languages to continue.
 
-## Implementation order and ownership
+## Three choices for review
 
-**First, route the existing work.** In Bowrain web, open the project's
+**Should the plan open the language under review?** In Bowrain web, open the project's
 context deck from the plan. Link each missing-language count to that
 language, and keep a separate link to Rules. Reuse the server's ordering,
 permissions, allowed actions and decision basis. Keep the mobile actions
@@ -68,7 +68,7 @@ and their meanings. Show when another reviewer owns a language. A review
 plan can count missing terms even when there is no pending card, so show
 that distinction explicitly.
 
-**Next, let a person supply missing wording.** Add a server operation for
+**Should reviewers be able to supply the first translation?** Add a server operation for
 one concept and locale with the revision the reviewer saw. Recheck scope,
 language grants and separation of duties at write time. A person entering
 new wording is its author. Route it to another reviewer where policy
@@ -77,8 +77,8 @@ show the current proposal or decision and ask the reviewer to compare.
 Reuse the existing decision and change-set paths. Keep writes to the
 context log behind admission. Keep existing clients working.
 
-**Then, expose the same answer locally.** neokapi should own a pure
-projection of one concept for a language pair, including eligibility,
+**Should local tools explain the effective wording?** The framework could
+resolve one concept for a language pair and report eligibility,
 accepted forms and why a rule is absent. Use it for checks and coverage.
 The host should resolve project scope, recipe overrides and occurrences.
 kapi and kapi-desktop can then show the effective wording beside a file.
