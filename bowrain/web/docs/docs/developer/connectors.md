@@ -5,6 +5,8 @@ sidebar_position: 12
 
 # Connector System
 
+Architecture: [Connectors](/developer/architecture/connectors).
+
 Connectors sync content in both directions between Bowrain and external content sources. They pull content into the Content Store and push results back. The sections below cover the Go interfaces. To configure connectors on a server, see [Connectors](/server/connectors).
 
 ## Connector Interfaces {#connector-interfaces}

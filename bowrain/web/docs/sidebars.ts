@@ -11,7 +11,8 @@ import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
 //   cliSidebar:            the developer/CI connector: kapi + the bowrain
 //                          plugin. One route among the connectors, not the
 //                          default way into the platform.
-//   forDevelopersSidebar:  self-hosting + the developer/ engineering docs
+//   forDevelopersSidebar:  self-hosting, then Bowrain's architecture, its
+//                          implementation detail, and working on it
 //
 // Section headings use `collapsible: false` so they render as static labels
 // rather than collapsible menus, consistent with the kapi docs site pattern.
@@ -219,6 +220,7 @@ const sidebars: SidebarsConfig = {
   ],
 
   forDevelopersSidebar: [
+    "developer/index",
     {
       type: "category",
       label: "Self-hosting",
@@ -237,11 +239,35 @@ const sidebars: SidebarsConfig = {
       collapsible: false,
       className: "sidebar-section-heading",
       items: [
-        "developer/server",
+        "developer/architecture/system",
+        "developer/architecture/content-and-streams",
+        "developer/architecture/convergence",
+        "developer/architecture/events",
+        "developer/architecture/connectors",
+        "developer/architecture/delivery",
         "developer/app-shells",
-        "developer/connectors",
+      ],
+    },
+    {
+      type: "category",
+      label: "Implementation",
+      collapsible: false,
+      className: "sidebar-section-heading",
+      items: [
+        "developer/server",
         "developer/content-store",
+        "developer/convergence",
         "developer/events",
+        "developer/connectors",
+        "developer/delivery",
+      ],
+    },
+    {
+      type: "category",
+      label: "Working on Bowrain",
+      collapsible: false,
+      className: "sidebar-section-heading",
+      items: [
         "developer/local-development",
         "developer/release",
       ],

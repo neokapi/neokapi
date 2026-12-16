@@ -5,6 +5,8 @@ sidebar_position: 13
 
 # Event System and Automation
 
+Architecture: [Events and automation](/developer/architecture/events).
+
 The event system provides pub/sub for reacting to content changes, triggering
 automation rules, and delivering webhooks. In a deployment the bus runs on
 Redis Streams (`BOWRAIN_EVENT_BACKEND=redis`), shared by the server and the

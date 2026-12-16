@@ -1,0 +1,121 @@
+---
+title: Server convergence
+description: The needs-work set, the reconciler's pacing and leases, hold releases, the AI outage monitor's timings, needs-person rows and preview drafting, with the files and routes that implement them.
+---
+
+# Server convergence
+
+Architecture: [Convergence](/developer/architecture/convergence).
+
+The run and stream states
+and hold reasons a client reads are the kapi contract in
+[Convergence on the server](https://neokapi.github.io/contribute/architecture/server/server-convergence)
+and are not repeated here. Streams and overlays in the store are under
+[Streams](/developer/content-store#streams).
+
+## The needs-work set {#the-needs-work-set}
+
+Server convergence is driven by marks, not by polling content. The needs-work
+set (`bowrain/store/convergence_work.go`) holds one row per stream, item and
+language that needs machine work:
+
+- A change marks rows (`MarkWork`). A push marks each item it changed in every
+  language; an added language marks every item of every stream in it; a
+  terms, voice or decision change marks the items it reaches.
+- A mark is a **draft** mark (the source changed, a language was added, a
+  target was turned down) or a **check** mark (the context changed, a review
+  decided). A draft mark wins over a check mark on the same row. A recheck
+  that fails turns its row into a draft mark (`MarkCheckFailed`).
+- A derive reads the stream's rows (`ReadWork`). A view that ends deletes the
+  rows its last derive found current, unless a newer mark changed them
+  (`ClearWork`). Generations make that comparison safe across servers.
+
+A row is in one of three states: `needs_work`, `needs_person` or `held`.
+
+## The reconciler {#the-reconciler}
+
+Every server runs a reconciler (`bowrain/server/convergence_reconciler.go`).
+Every two seconds it lists the streams with work, main first, and works each
+under the stream's **lease**, so one server works a stream at a time. A server
+works at most four streams at once; the rest wait for a free server.
+
+Working a stream drives one run view: the stream's open view, or a new one for
+marked work. Marked work waits a second before the reconciler takes it, so the
+push or review that made the mark opens its own view with its own trigger
+first. The lease is renewed while the view runs and released when it ends.
+
+A server that stops leaves its views open and releases its leases, so another
+server adopts them. A crashed server's leases expire first. The stream state
+the Runs page shows (`convergence_stream_state.go`) is read from the
+needs-work set and the leases, in the order working, held, needs person,
+behind, converged.
+
+## Holds and releases {#holds-and-releases}
+
+When a gate refuses to queue a draft, the run holds the rows it would have
+drafted with a `hold_reason`, queues nothing and parks
+(`convergence_holds.go`). A held row starts no run.
+
+| Hold reason | Gate | Released by |
+| --- | --- | --- |
+| `needs_credits` | The workspace has no spendable credits | A credit change (pack, grant) at once; otherwise a one-minute recheck |
+| `quota_exceeded` | The workspace is over its monthly AI quota | The one-minute recheck, which catches a reset or a raised quota |
+| `ai_unavailable` | The platform's AI key is refused at account level | The outage monitor, when the outage ends |
+| `source_not_ready` | The item's source is below `translate_after` | A completed source review or accepted source approval |
+| `drafting_off` | An overlay with drafting off | Turning drafting on |
+
+A release moves the rows back to `needs_work` and starts a run with the
+trigger `hold_released`. A new mark on a held row also returns it to
+`needs_work`, and the run it starts asks the gate again.
+
+## The AI outage monitor {#the-ai-outage-monitor}
+
+A translation job that fails on an account-level refusal of the platform's AI
+key (`resilience.FailurePlatformAI`) holds its run's work instead of failing
+it: the run's unstarted jobs are withdrawn, the rows are held with
+`ai_unavailable`, the run parks, and the worker records a suspected outage
+(`convergence_outage.go`).
+
+The monitor ticks every 15 seconds on each server. One server per tick
+confirms a suspicion with a probe, alerts the operators once per outage after
+a minute, and probes an open outage with backoff from 30 seconds to a
+15-minute ceiling. When a probe succeeds, held work is released one stream at
+a time across the platform, main streams first and then the newest marks, so
+recovery does not arrive as one burst at the provider.
+
+A job that fails on the workspace's own provider key, or on the item itself,
+is not an outage and is handled as an ordinary failure.
+
+## Needs a person {#needs-a-person}
+
+`RecordDraftAttempt` counts drafts that left an item and language still owing
+work against the same source. After `MaxDraftAttempts` (three), the row turns
+`needs_person` and runs leave it; the event `work.needs_person` is published.
+A source mark resets the attempts and returns the row to `needs_work`, as does
+a person's translation.
+
+`POST /:ws/:id/convergence/streams/:stream/needs-person/try-again`
+(`convergence_try_again.go`, `PermManageProject`) resets the attempts for the
+named rows and starts a run. Rows a person translated since are reported as
+kept. `POST .../recheck` (`convergence_recheck.go`) marks every translation of
+the stream for a check with no AI; a failing model-written translation becomes
+a draft mark.
+
+## Overlays {#overlays}
+
+An overlay drafts only while drafting is on (`convergence_overlay.go`,
+`overlay_drafting.go`). With it off, the run recycles from content memory and
+holds the rest with `drafting_off`, which costs no draft attempt and never
+becomes `needs_person`. Turning drafting on, by `PUT
+/:ws/:id/streams/:stream/drafting` or the `bowrain:draft` label, records who
+turned it on and the head it approves, releases the held rows and starts the
+run. A fork's overlay drafts only while it holds the approved head.
+
+An overlay's state is reported to its origin after each derive
+(`overlay_report.go`): a GitHub pull request gets the `Bowrain preview` check
+from `bowrain/primpact`. The overlay sweep (`jobs/overlay_sweep.go`) runs at
+start-up and hourly, and deletes overlays whose last preview push is older
+than 14 days. Closing a pull request deletes its overlay; a merge into the
+tracked branch through the workspace's own installation first promotes
+eligible review decisions onto main (`overlay_promote.go`), holding those main
+cannot place yet as pending carries for up to 14 days.

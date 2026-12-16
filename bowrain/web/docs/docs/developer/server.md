@@ -5,6 +5,8 @@ sidebar_position: 14
 
 # Server API
 
+Architecture: [System architecture](/developer/architecture).
+
 Bowrain provides both REST and gRPC APIs for programmatic access to the platform.
 
 The routes kapi uses implement the server venue contracts in the kapi

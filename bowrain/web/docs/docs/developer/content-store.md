@@ -7,6 +7,8 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # Content Store
 
+Architecture: [Content and streams](/developer/architecture/content-and-streams).
+
 The Content Store is the versioned, content-addressable persistence layer for Bowrain projects.
 
 It implements the storage side of the server venue contracts:
