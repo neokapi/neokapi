@@ -289,9 +289,10 @@ func textMarkupDelta(src, tgt string) string {
 // next "}}", or to the end of the text when nothing closes it. A span is taken
 // from every opening, so an opening inside another is read twice.
 //
-// An ICU form that begins with an argument ("one {{count} file}") opens with
-// two braces and is no template action, so a "{{" whose inner brace opens an
-// argument that a single brace closes is passed over.
+// An ICU form that begins with an argument ("one {{count} file}" or
+// "one {{count, number} file}") opens with two braces and is no template
+// action, so a "{{" whose inner brace opens an argument that a single brace
+// closes is passed over.
 func markupOpenings(text string) []string {
 	var out []string
 	for i := 0; i < len(text); i++ {
@@ -321,8 +322,10 @@ func markupOpenings(text string) []string {
 	return out
 }
 
-// icuFormArg is an argument at the start of an ICU form: {count}.
-var icuFormArg = regexp.MustCompile(`^\{[A-Za-z_][A-Za-z0-9_]*\}`)
+// icuFormArg is an argument at the start of an ICU form: {count}, or one with
+// a format, {count, number} or {when, date, short}. A plural or select holds
+// braces of its own, so it never matches here.
+var icuFormArg = regexp.MustCompile(`^\{[A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*(?:number|date|time|spellout|ordinal|duration)(?:\s*,\s*[^{}]*)?)?\}`)
 
 func isASCIILetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
