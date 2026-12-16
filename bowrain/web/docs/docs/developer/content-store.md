@@ -9,6 +9,10 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 The Content Store is the versioned, content-addressable persistence layer for Bowrain projects.
 
+It implements the storage side of the server venue contracts:
+[Push, pull and the sync tree](https://neokapi.github.io/contribute/architecture/server/push-and-pull) and
+[Streams and previews](https://neokapi.github.io/contribute/architecture/server/streams-and-previews).
+
 ## Architecture {#architecture}
 
 The store sits between connectors, which pull and push external content, and the processing pipeline: flows, tools, content memory and terms. Versions record named snapshots of the store.

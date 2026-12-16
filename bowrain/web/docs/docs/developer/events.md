@@ -11,6 +11,9 @@ Redis Streams (`BOWRAIN_EVENT_BACKEND=redis`), shared by the server and the
 worker; the in-process `ChannelEventBus` below backs single-process
 development and tests.
 
+The convergence run events and stream states a client reads follow the server
+venue contract in [Convergence on the server](https://neokapi.github.io/contribute/architecture/server/server-convergence).
+
 ## EventBus {#eventbus}
 
 The `ChannelEventBus` is a channel-based pub/sub implementation with per-subscriber goroutines:

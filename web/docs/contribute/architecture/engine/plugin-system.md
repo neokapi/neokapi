@@ -292,7 +292,8 @@ key across all installed plugins should claim the flag.
 ```
 
 `kapi` links no platform, so an unregistered key of the same name, in a binary
-without the plugin, reports no venue.
+without the plugin, reports no venue. What the server behind the binding owes
+kapi is described in [the server venue](../server/the-server-venue.md).
 
 ### Missing-plugin verbs {#missing-plugin-verbs}
 

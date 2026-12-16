@@ -112,6 +112,13 @@ The notes are grouped by the same areas as the decisions, one directory each.
 | [Paired agent evaluation](assurance/paired-agent-evaluation.md) | [Testing and documentation](../architecture/assurance/testing-and-documentation.md), [Agent surfaces: MCP and skills](../architecture/surfaces/agent-surfaces.md) |
 | [Agent evaluation](assurance/agent-evaluation.md) | [Testing and documentation](../architecture/assurance/testing-and-documentation.md) |
 
+## Server {#server}
+
+| Note | Implements |
+| --- | --- |
+| [The server venue wire](server/server-wire.md) | [The server venue](../architecture/server/the-server-venue.md), [Push, pull and the sync tree](../architecture/server/push-and-pull.md), [Streams and previews](../architecture/server/streams-and-previews.md), [Convergence on the server](../architecture/server/server-convergence.md) |
+| [The delivery bundle format](server/delivery-bundle.md) | [Content delivery](../architecture/server/content-delivery.md) |
+
 ## Repository infrastructure {#repo}
 
 These notes describe how this repository is built and presented. Each names

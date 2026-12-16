@@ -7,6 +7,9 @@ sidebar_position: 14
 
 Bowrain provides both REST and gRPC APIs for programmatic access to the platform.
 
+The routes kapi uses implement the server venue contracts in the kapi
+architecture docs, starting at [The server venue](https://neokapi.github.io/contribute/architecture/server/the-server-venue).
+
 ## REST API {#rest-api}
 
 The REST API serves on the configured HTTP port under `/api/v1`. Every route

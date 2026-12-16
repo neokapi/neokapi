@@ -1,0 +1,12 @@
+{
+  "key": "architecture-server",
+  "label": "Server",
+  "position": 7,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/contribute/architecture/server",
+    "description": "The contract a server meets so kapi can push, pull, converge and deliver through it."
+  }
+}
