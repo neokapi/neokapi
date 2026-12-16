@@ -6,6 +6,9 @@ test.describe("Content Memory & Terminology", () => {
   test.beforeAll(async ({ api }) => {
     const ws = await api.getOrCreateWorkspace("E2E content memory", `e2e-tm-${Date.now()}`);
     wsSlug = ws.slug;
+    // Terms writes are recorded in the logs of the workspace's projects, so
+    // the workspace needs a project before it takes one.
+    await api.createProject(wsSlug, "E2E Terms", "en", ["fr", "de"]);
   });
 
   test("add and search content-memory entries", async ({ api }) => {

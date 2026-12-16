@@ -135,6 +135,9 @@ func TestContextWrites_ReachingNoLogAreRefused(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	rec = serve(t, s, http.MethodPost, "/api/v1/test/voice-profiles", token, VoiceProfileRequest{Name: "House", Description: "plain"})
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	// A starter pack carries word rules, which are terms writes.
+	rec = serve(t, s, http.MethodPost, "/api/v1/test/voice-profiles/from-starter", token, CreateFromStarterRequest{Pack: "professional-b2b"})
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 
 	boundProject(t, cs, "p-unbound", "")
 	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/concepts", token,
