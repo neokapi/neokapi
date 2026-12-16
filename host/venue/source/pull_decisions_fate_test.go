@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
@@ -74,8 +75,13 @@ func newDecisionLedgerServer(t *testing.T, projectID string, decisions []venue.U
 // decisionsProject scaffolds a project bound to srv, with no source files: this
 // suite is about the decision ledger, and a pull with no blocks still carries
 // one.
+//
+// It gives the test a data root of its own: the project is named after its
+// t.TempDir(), whose base is the same for every test, and the decision ledger
+// is kept in the workspace under that name.
 func decisionsProject(t *testing.T, srv *httptest.Server, projectID string) *bproject.Project {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	proj, err := bproject.InitProject(t.Context(), t.TempDir(), &bproject.Recipe{
 		Defaults: coreproj.Defaults{
 			SourceLanguage:  "en",
