@@ -28,6 +28,7 @@ on:
       - Bot PR Watch
       - Gardening
       - Rebuild release images
+      - Mirror images
     types: [completed]
   workflow_dispatch:
     inputs:
