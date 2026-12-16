@@ -1,19 +1,11 @@
-// Curated lab scenarios for the flow workspace: each is a complete, runnable
-// teaching setup — a flow, an input sample, and (for the project-scope story)
-// project-level tool presets (the recipe's defaults.tools). Selecting one
-// loads it into the editor; running it replays the trace on the same nodes,
-// and the run inspector shows what each step attached (AD-002).
+// A lab scenario loads a flow, an input sample and any project presets.
+// The editor replays the trace on the nodes that ran the flow.
 
 import type { FlowSpec } from "@neokapi/flow-editor";
 
-/**
- * One step of a scenario's guided walkthrough. Advancing to a step applies its
- * editor focus (selecting a node/endpoint opens the matching panel and draws a
- * highlight ring) — the lesson literally points at the workspace instead of
- * describing it from the outside.
- */
+/** Advancing to a lesson step focuses its node or endpoint in the editor. */
 export interface LessonStep {
-  /** What to look at and why — shown in the walkthrough card. */
+  /** What to look for in this step and why. */
   prose: string;
   /**
    * Editor focus applied when the step activates: a node id (`tool-<i>`,
@@ -23,9 +15,7 @@ export interface LessonStep {
   select?: string | null;
   /**
    * Panel for the focused node (default "inspect"). "highlight" rings + pans
-   * the node WITHOUT opening a panel (closing any panel a previous step
-   * opened) — for steps whose point is the node itself; the learner clicks
-   * the node when they want its panel.
+   * the node and closes the previous panel. Click the node to see its panel.
    */
   mode?: "inspect" | "configure" | "highlight";
   /** This step's primary action is running the flow (the card offers Run). */
@@ -43,7 +33,7 @@ export interface LabScenario {
   steps: FlowSpec["steps"];
   /**
    * Project-level tool presets (defaults.tools in the generated recipe). The
-   * engine merges them under each step's own config — the step wins per key.
+   * engine uses these for keys a step leaves unset.
    */
   presets?: Record<string, Record<string, unknown>>;
   /** Sample file to preselect (id from SAMPLES). */
@@ -62,9 +52,7 @@ export const LAB_SCENARIOS: LabScenario[] = [
     description:
       "Protect sensitive content before it reaches a model: redact replaces matched spans with placeholders and vaults the originals (watch the redaction.secret annotation appear), translate works on the protected text, and unredact restores the originals into the translation.",
     steps: [{ tool: "redact" }, { tool: "translate" }, { tool: "qa" }, { tool: "unredact" }],
-    // The redaction rules live at PROJECT level: every flow in this project
-    // redacts the same names. The step stays bare — select it to see the
-    // inherited preset in the config panel.
+    // Leave the step unconfigured so the panel shows the inherited rules.
     presets: {
       redact: {
         detectors: ["rules"],
@@ -230,20 +218,20 @@ export const LAB_SCENARIOS: LabScenario[] = [
     id: "pseudo",
     label: "Pseudo-translation",
     description:
-      "The quickest end-to-end pipeline: pseudo-translate writes an accented, padded target for every block so layout and encoding issues surface before any real translation is bought.",
+      "Preview a document with accented text and check which parts of the original survive the edit.",
     steps: [{ tool: "pseudo-translate" }, { tool: "qa" }],
     sampleId: "support-reply",
     walkthrough: [
-      { prose: "The quickest end-to-end pipeline. Run it.", run: true, select: null },
+      { prose: "Run the flow to generate a preview and check it.", run: true, select: null },
       {
         prose:
-          "pseudo-translate wrote an accented, padded target for every block, so layout and encoding issues surface before any real translation is bought.",
+          "Compare a message before and after pseudo-translation. Look for accents and markers around the words. Extra padding is optional.",
         select: "tool-0",
         mode: "inspect",
       },
       {
         prose:
-          "Inspect the Sink: the Native tab compares the written file with the input. Distinguish changes to block text from changes to surrounding syntax. This diff supplies preservation evidence for the selected sample and writer.",
+          "Open the Native tab at the sink. Compare the changed words with the surrounding syntax. This comparison shows what the writer preserved for this sample.",
         select: "endpoint-sink",
       },
     ],
