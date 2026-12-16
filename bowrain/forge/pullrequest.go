@@ -26,9 +26,11 @@ type PullRequestEvent struct {
 	InstallationID int64
 	HTMLURL        string
 	// Label is the label a labeled or unlabeled event names, and Sender the
-	// login of the person whose action sent the event.
-	Label  string
-	Sender string
+	// login of the person whose action sent the event. SenderID is that
+	// person's GitHub account id, which, unlike the login, never changes.
+	Label    string
+	Sender   string
+	SenderID int64
 	// Merged reports, on a closed event, that the pull request was merged
 	// rather than closed unmerged.
 	Merged bool
@@ -71,6 +73,7 @@ func ParsePullRequestEvent(body []byte) (PullRequestEvent, bool) {
 		} `json:"label"`
 		Sender *struct {
 			Login string `json:"login"`
+			ID    int64  `json:"id"`
 		} `json:"sender"`
 	}
 	if err := json.Unmarshal(body, &p); err != nil {
@@ -97,7 +100,7 @@ func ParsePullRequestEvent(body []byte) (PullRequestEvent, bool) {
 		ev.Label = p.Label.Name
 	}
 	if p.Sender != nil {
-		ev.Sender = p.Sender.Login
+		ev.Sender, ev.SenderID = p.Sender.Login, p.Sender.ID
 	}
 	return ev, true
 }

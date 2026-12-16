@@ -7,15 +7,18 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/primpact"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -26,10 +29,14 @@ import (
 // translation jobs, so the workspace's credits, AI quota and rate limits
 // govern it as they govern main. The overlay records who turned it on.
 //
-// A member turns it on through the stream API. A forge maps its own signal
-// onto the same switch: on GitHub, the primpact.DraftLabel label on the pull
-// request, which only a person GitHub lets label the pull request (triage
-// access) can add. Removing the label turns drafting off.
+// Drafting spends the workspace's credits, so only a member who manages the
+// project turns it on. Through the stream API that is the manage-project
+// permission. A forge maps its own signal onto the same switch: on GitHub,
+// the primpact.DraftLabel label on the pull request turns drafting on only
+// when the person who added it linked their GitHub account to a member with
+// that permission (draftLabelMember). A label from anyone else leaves
+// drafting off, and the pull request check says why and names who can turn
+// it on. Removing the label turns drafting off, whoever removes it.
 //
 // Turning drafting on approves the content of one head. A fork's pull
 // request drafts only while its overlay holds that head's content
@@ -50,6 +57,9 @@ func (s *Server) setOverlayDrafting(ctx context.Context, projectID, stream, by, 
 		return false, fmt.Errorf("stream %q is not an overlay", stream)
 	}
 	same := st.DraftingBy() == by && st.DraftingHead() == head && st.DraftingSuspended() == ""
+	for _, k := range []string{platstore.StreamPropertyDraftingLabelBy, platstore.StreamPropertyDraftingRefusedBy} {
+		same = same && st.Properties[k] == extra[k]
+	}
 	for k, v := range extra {
 		same = same && st.Properties[k] == v
 	}
@@ -65,6 +75,7 @@ func (s *Server) setOverlayDrafting(ctx context.Context, projectID, stream, by, 
 		set = map[string]string{}
 	}
 	maps.Copy(set, extra)
+	unset = slices.DeleteFunc(unset, func(k string) bool { _, ok := extra[k]; return ok })
 	if err := overlays.SetStreamProperties(ctx, projectID, stream, set, unset); err != nil {
 		return false, err
 	}
@@ -91,9 +102,10 @@ func (s *Server) resumeDrafting(ctx context.Context, projectID, stream string) {
 }
 
 // HandleSetOverlayDrafting turns drafting in an overlay on or off.
-// PUT /:id/streams/:stream/drafting {"on": true|false}
+// PUT /:id/streams/:stream/drafting {"on": true|false}. It needs the
+// manage-project permission, as the label does.
 func (s *Server) HandleSetOverlayDrafting(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageStreams); err != nil {
+	if err := s.requirePermission(c, platauth.PermManageProject); err != nil {
 		return err
 	}
 	if s.ContentStore == nil {
@@ -146,9 +158,14 @@ func (s *Server) drafterForMembers(ctx context.Context, by string) string {
 }
 
 // drafterForForge names who turned drafting on where anyone may read it,
-// such as a check run on a public pull request: a member as "a workspace
-// member", and a forge account by its login, which the forge shows anyway.
-func drafterForForge(by string) string {
+// such as a check run on a public pull request: a member whose label turned
+// it on by their forge login, which the forge shows anyway, any other member
+// as "a workspace member", and a forge account by its login.
+func drafterForForge(st *platstore.Stream) string {
+	if login := st.DraftingLabelBy(); login != "" {
+		return "@" + login
+	}
+	by := st.DraftingBy()
 	if strings.HasPrefix(by, memberDrafterPrefix) {
 		return "a workspace member"
 	}
@@ -156,11 +173,13 @@ func drafterForForge(by string) string {
 }
 
 // handleDraftLabel maps the primpact.DraftLabel label on a pull request
-// onto its overlay's drafting: added turns it on, as the person who added
-// it, for the content of the head it was added at, and removed turns it off.
-// A label added at a head other than the latest one recorded for the pull
-// request turns nothing on, since the person approved content that is no
-// longer the pull request's. Any other label is acknowledged and ignored.
+// onto its overlay's drafting: added by a member who manages the project, it
+// turns drafting on, as that member, for the content of the head it was
+// added at; added by anyone else, it leaves drafting off and records who
+// added it, for the check; removed, it turns drafting off. A label added at a
+// head other than the latest one recorded for the pull request turns nothing
+// on, since the person approved content that is no longer the pull
+// request's. Any other label is acknowledged and ignored.
 func (s *Server) handleDraftLabel(c *echo.Context, cfg bstore.ConnectorConfig, ev forge.PullRequestEvent) error {
 	ctx := c.Request().Context()
 	if !strings.EqualFold(ev.Label, primpact.DraftLabel) || !s.ownsInstallation(ctx, cfg, ev) {
@@ -179,16 +198,89 @@ func (s *Server) handleDraftLabel(c *echo.Context, cfg bstore.ConnectorConfig, e
 				return c.NoContent(http.StatusAccepted)
 			}
 		}
-		by, head = "github:"+ev.Sender, ev.HeadSHA
+		head = ev.HeadSHA
 	}
-	extra := map[string]string{platstore.StreamPropertySameRepository: strconv.FormatBool(!ev.Fork())}
 	s.forOverlaysOf(ctx, cfg, pullRequestOrigin(ev), func(proj *platstore.Project, st *platstore.Stream) {
+		extra := map[string]string{platstore.StreamPropertySameRepository: strconv.FormatBool(!ev.Fork())}
+		by, head := by, head
+		if head != "" {
+			if member, ok := s.draftLabelMember(ctx, proj, ev); ok {
+				by = memberDrafterPrefix + member
+				extra[platstore.StreamPropertyDraftingLabelBy] = ev.Sender
+			} else {
+				head = ""
+				extra[platstore.StreamPropertyDraftingRefusedBy] = ev.Sender
+				slog.InfoContext(ctx, "overlay drafting: the label was added by someone who is not a member managing the project; drafting stays off",
+					"project", proj.ID, "stream", st.Name, "login", ev.Sender)
+			}
+		}
 		if _, err := s.setOverlayDrafting(ctx, proj.ID, st.Name, by, head, extra); err != nil {
 			slog.WarnContext(ctx, "overlay drafting: changing the setting failed",
 				"project", proj.ID, "stream", st.Name, "error", err)
 		}
 	})
 	return c.NoContent(http.StatusAccepted)
+}
+
+// draftLabelMember returns the member a pull request label's sender is, when
+// they linked that GitHub account and manage the project. The account is
+// matched by its GitHub id, so a login someone else takes after a rename
+// matches nobody.
+func (s *Server) draftLabelMember(ctx context.Context, proj *platstore.Project, ev forge.PullRequestEvent) (string, bool) {
+	fa := s.forgeAccounts()
+	if fa == nil || ev.SenderID == 0 {
+		return "", false
+	}
+	acct, err := fa.ForgeAccountByID(ctx, auth.ForgeGitHub, ev.SenderID)
+	if err != nil || acct == nil {
+		if err != nil {
+			slog.WarnContext(ctx, "overlay drafting: reading the linked GitHub account failed", "login", ev.Sender, "error", err)
+		}
+		return "", false
+	}
+	p, err := s.principals().Resolve(ctx, principal.Request{UserID: acct.UserID, ProjectID: proj.ID, WorkspaceID: proj.WorkspaceID})
+	if err != nil || !p.Project.Has(platauth.PermManageProject) {
+		return "", false
+	}
+	return acct.UserID, true
+}
+
+// maxNamedDrafters bounds how many people a check names as able to turn
+// drafting on.
+const maxNamedDrafters = 5
+
+// githubDrafters returns the GitHub logins of the members who can turn
+// drafting on in the project's previews with the label: those who manage the
+// project and linked a GitHub account. The read is bounded by the
+// workspace's membership.
+func (s *Server) githubDrafters(ctx context.Context, proj *platstore.Project) []string {
+	fa := s.forgeAccounts()
+	if fa == nil || s.AuthStore == nil {
+		return nil
+	}
+	members, err := s.AuthStore.ListMembers(ctx, proj.WorkspaceID)
+	if err != nil {
+		return nil
+	}
+	ids := make([]string, 0, len(members))
+	for _, m := range members {
+		ids = append(ids, m.UserID)
+	}
+	accounts, err := fa.ForgeAccountsOf(ctx, auth.ForgeGitHub, ids)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, a := range accounts {
+		p, err := s.principals().Resolve(ctx, principal.Request{UserID: a.UserID, ProjectID: proj.ID, WorkspaceID: proj.WorkspaceID})
+		if err != nil || !p.Project.Has(platauth.PermManageProject) {
+			continue
+		}
+		if out = append(out, a.Login); len(out) == maxNamedDrafters {
+			break
+		}
+	}
+	return out
 }
 
 // ownsInstallation reports whether a pull request event comes through a

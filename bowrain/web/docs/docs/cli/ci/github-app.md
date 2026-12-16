@@ -146,7 +146,9 @@ GitHub Apps → New):
   GitHub returns the person to Bowrain after an install or a repository-access
   change.
 - **Callback URL** `$SERVER/github/setup`, for the GitHub sign-in that
-  connects an installation to a workspace. Generate a client secret for it.
+  connects an installation to a workspace, and for the one that links a
+  member's GitHub account so their `bowrain:draft` label counts. Generate a
+  client secret for it.
 - **Repository permissions**: Contents read and write, Pull requests read and
   write, Checks read and write, Metadata read. Without Checks, the impact
   report appears only as a comment.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
@@ -137,6 +138,23 @@ func TestOverlayClose_ClosedPullRequestDeletesItsOverlay(t *testing.T) {
 	require.NoError(t, err, "a project the repository is not bound to keeps its overlay")
 }
 
+// githubIDOf is the GitHub account id the tests give a login.
+func githubIDOf(login string) int64 {
+	var id int64 = 1000
+	for _, r := range login {
+		id = id*31 + int64(r)
+	}
+	return id & 0x7fffffff
+}
+
+// linkGitHub links login's GitHub account to the member userID.
+func (e *prImpactEnv) linkGitHub(t *testing.T, userID, login string) {
+	t.Helper()
+	require.NoError(t, e.s.forgeAccounts().LinkForgeAccount(t.Context(), auth.ForgeAccount{
+		UserID: userID, Forge: auth.ForgeGitHub, AccountID: githubIDOf(login), Login: login,
+	}))
+}
+
 // deliverLabel sends a signed labeled or unlabeled event for pull request 7
 // at head7777, from the base repository.
 func (e *prImpactEnv) deliverLabel(t *testing.T, action, label, sender string) {
@@ -149,7 +167,8 @@ func (e *prImpactEnv) deliverLabel(t *testing.T, action, label, sender string) {
 func (e *prImpactEnv) deliverLabelAt(t *testing.T, action, label, sender, head, headRepo string) {
 	t.Helper()
 	body := fmt.Sprintf(`{"action":%q,"number":7,"pull_request":{"head":{"sha":%q,"repo":{"full_name":%q}},"base":{"ref":"main"}},
-		"repository":{"full_name":"acme/site"},"installation":{"id":42},"label":{"name":%q},"sender":{"login":%q}}`, action, head, headRepo, label, sender)
+		"repository":{"full_name":"acme/site"},"installation":{"id":42},"label":{"name":%q},"sender":{"login":%q,"id":%d}}`,
+		action, head, headRepo, label, sender, githubIDOf(sender))
 	req := httptest.NewRequest(http.MethodPost, "/api/webhooks/github-app", strings.NewReader(body))
 	req.Header.Set("X-GitHub-Event", "pull_request")
 	req.Header.Set("X-Hub-Signature-256", githubSign("app-secret", []byte(body)))
@@ -158,9 +177,11 @@ func (e *prImpactEnv) deliverLabelAt(t *testing.T, action, label, sender, head, 
 	require.Equal(t, http.StatusAccepted, rec.Code)
 }
 
-// The bowrain:draft label turns drafting on in the pull request's overlay,
-// as the person who added it, and removing it turns drafting off. The check
-// names who turned it on. Another label changes nothing.
+// The bowrain:draft label, added by a member who manages the project and
+// linked their GitHub account, turns drafting on in the pull request's
+// overlay, as that member, and removing it turns drafting off. The check
+// names who turned it on by their GitHub login. Another label changes
+// nothing.
 func TestOverlayDrafting_LabelTurnsDraftingOnAndOff(t *testing.T) {
 	e := newPRImpactEnv(t, "")
 	e.greenPR(7, "head7777")
@@ -173,22 +194,77 @@ func TestOverlayDrafting_LabelTurnsDraftingOnAndOff(t *testing.T) {
 		return st.DraftingBy()
 	}
 
-	e.deliverLabel(t, "labeled", "documentation", "octocat")
+	e.deliverLabel(t, "labeled", "documentation", "maintainer")
 	assert.Empty(t, drafting(), "another label changes nothing")
 
-	e.deliverLabel(t, "labeled", primpact.DraftLabel, "octocat")
-	assert.Equal(t, "github:octocat", drafting())
+	e.deliverLabel(t, "labeled", primpact.DraftLabel, "maintainer")
+	assert.Equal(t, "member:test-user", drafting())
 
 	e.s.announceShipGatesForProject(t.Context(), "proj1", "pr/7")
 	checks := overlayChecks(e)
 	require.NotEmpty(t, checks)
 	last := checks[len(checks)-1]
 	require.NotNil(t, last.Output)
-	assert.Contains(t, last.Output.Summary, "turned on by github:octocat")
+	assert.Contains(t, last.Output.Summary, "turned on by @maintainer")
 	assert.Equal(t, "2 blocks to draft", last.Output.Title)
 
 	e.deliverLabel(t, "unlabeled", primpact.DraftLabel, "hubot")
 	assert.Empty(t, drafting(), "removing the label turns drafting off")
+}
+
+// The label added by anyone but a member who manages the project leaves
+// drafting off: a GitHub account nobody linked, one linked to a member
+// without the manage-project permission, and one linked to a person outside
+// the workspace. The check says why and names, by
+// GitHub login, the members who can turn drafting on. Their label then does.
+func TestOverlayDrafting_LabelFromSomeoneElseLeavesDraftingOff(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	e.greenPR(7, "head7777")
+	e.deliver(t, "opened", 7, "head7777", "acme/site")
+	e.s.prImpact.wait()
+	makeOverlay(t, e, "proj1", "pr/7", venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "acme/site#7"})
+	ctx := t.Context()
+	require.NoError(t, e.s.AuthStore.CreateUser(ctx, &platauth.User{ID: "u-viewer", Email: "viewer@example.com", Name: "Vee"}))
+	require.NoError(t, e.s.AuthStore.AddMember(ctx, "test-ws", "u-viewer", platauth.RoleViewer))
+	e.linkGitHub(t, "u-viewer", "watcher")
+	require.NoError(t, e.s.AuthStore.CreateUser(ctx, &platauth.User{ID: "u-out", Email: "out@example.com", Name: "Out"}))
+	e.linkGitHub(t, "u-out", "outsider")
+
+	for _, login := range []string{"stranger", "watcher", "outsider"} {
+		e.deliverLabel(t, "labeled", primpact.DraftLabel, login)
+		st := e.overlay7(t)
+		assert.Empty(t, st.DraftingBy(), "%s turns nothing on", login)
+		assert.Equal(t, login, st.DraftingRefusedBy())
+		assert.True(t, e.draftsNothing(t))
+		summary := e.lastOverlaySummary(t)
+		assert.Contains(t, summary, "@"+login+" added the `bowrain:draft` label")
+		assert.Contains(t, summary, "Any of @maintainer can remove the label and add it again")
+		assert.NotContains(t, summary, "watcher can", "a member who does not manage the project is not named")
+		e.deliverLabel(t, "unlabeled", primpact.DraftLabel, login)
+		assert.Empty(t, e.overlay7(t).DraftingRefusedBy(), "removing the label forgets the refusal")
+	}
+
+	e.deliverLabel(t, "labeled", primpact.DraftLabel, "maintainer")
+	st := e.overlay7(t)
+	assert.Equal(t, "member:test-user", st.DraftingBy())
+	assert.Equal(t, "maintainer", st.DraftingLabelBy())
+	assert.Empty(t, st.DraftingRefusedBy())
+}
+
+// Nobody who manages the project linked a GitHub account: the check says so,
+// and how to.
+func TestOverlayDrafting_RefusedLabelWithNobodyLinked(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	_, err := e.s.forgeAccounts().UnlinkForgeAccount(t.Context(), "test-user", auth.ForgeGitHub)
+	require.NoError(t, err)
+	e.greenPR(7, "head7777")
+	e.deliver(t, "opened", 7, "head7777", "acme/site")
+	e.s.prImpact.wait()
+	makeOverlay(t, e, "proj1", "pr/7", venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "acme/site#7"})
+
+	e.deliverLabel(t, "labeled", primpact.DraftLabel, "maintainer")
+	assert.Empty(t, e.overlay7(t).DraftingBy(), "an unlinked account turns nothing on")
+	assert.Contains(t, e.lastOverlaySummary(t), "No member who manages this project has linked a GitHub account yet")
 }
 
 // A member turns drafting on or off through the stream API, in an overlay
@@ -229,6 +305,40 @@ func TestOverlayDrafting_StreamAPI(t *testing.T) {
 	st, err = srv.ContentStore.GetStream(t.Context(), pid, "try-x")
 	require.NoError(t, err)
 	assert.Empty(t, st.DraftingBy())
+}
+
+// Turning drafting on through the stream API needs the manage-project
+// permission, as the label does: managing streams is not enough.
+func TestOverlayDrafting_StreamAPINeedsManageProject(t *testing.T) {
+	srv, _ := newTestServer(t)
+	overlay := &platstore.Stream{ProjectID: "proj-x", Name: "try-x", Parent: "main", Kind: platstore.StreamKindOverlay}
+	overlay.SetOrigin(venue.OverlayOrigin{Kind: venue.OriginPreview})
+	branches, ok := srv.ContentStore.(platstore.StreamBranchStore)
+	require.True(t, ok)
+	require.NoError(t, srv.ContentStore.(*bstore.PostgresStore).CreateProject(t.Context(), &platstore.Project{
+		ID: "proj-x", Name: "X", DefaultSourceLanguage: "en", WorkspaceID: "test-ws",
+	}))
+	require.NoError(t, branches.CreateStream(t.Context(), overlay))
+	put := func(perms platauth.Permission) (*httptest.ResponseRecorder, error) {
+		r := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"on":true}`))
+		r.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(r, rec)
+		c.Set("workspace_id", "test-ws")
+		c.Set("user_id", "test-user")
+		setCallerPermissions(c, perms)
+		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "test"}, {Name: "id", Value: "proj-x"}, {Name: "stream", Value: "try-x"}})
+		return rec, srv.HandleSetOverlayDrafting(c)
+	}
+	_, err := put(platauth.PermViewContent | platauth.PermManageStreams | platauth.PermRunFlows)
+	require.ErrorIs(t, err, errAccessDenied, "managing streams does not turn drafting on")
+	st, err := srv.ContentStore.GetStream(t.Context(), "proj-x", "try-x")
+	require.NoError(t, err)
+	assert.Empty(t, st.DraftingBy())
+
+	rec, err := put(platauth.PermViewContent | platauth.PermManageProject)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
 // A member's name never reaches a forge: the check on a pull request says
@@ -319,7 +429,7 @@ func (e *prImpactEnv) deliverOn(t *testing.T, action, head, headRepo, base strin
 func TestOverlayDrafting_ForkPushDraftsNothing(t *testing.T) {
 	e := forkEnv(t)
 	e.deliverLabelAt(t, "labeled", primpact.DraftLabel, "maintainer", "fork1111", "mallory/site")
-	require.Equal(t, "github:maintainer", e.overlay7(t).DraftingBy())
+	require.Equal(t, "member:test-user", e.overlay7(t).DraftingBy())
 	assert.Equal(t, "fork1111", e.overlay7(t).DraftingHead())
 	assert.False(t, e.draftsNothing(t), "the labelled head's content drafts")
 
@@ -362,7 +472,7 @@ func TestOverlayDrafting_ForkPushDraftsNothingWhenTheSuspensionFails(t *testing.
 	e.previewed(t, "fork2222")
 
 	assert.True(t, e.draftsNothing(t), "the fork's new content drafts nothing")
-	assert.Equal(t, "github:maintainer", e.overlay7(t).DraftingBy())
+	assert.Equal(t, "member:test-user", e.overlay7(t).DraftingBy())
 	assert.Contains(t, e.lastOverlaySummary(t), "a head other than the one drafting was turned on at")
 }
 
@@ -378,7 +488,7 @@ func TestOverlayDrafting_LabelOnAnOldHeadIsRefused(t *testing.T) {
 	assert.True(t, e.draftsNothing(t))
 
 	e.deliverLabelAt(t, "labeled", primpact.DraftLabel, "maintainer", "fork2222", "mallory/site")
-	assert.Equal(t, "github:maintainer", e.overlay7(t).DraftingBy(), "a label on the latest head does")
+	assert.Equal(t, "member:test-user", e.overlay7(t).DraftingBy(), "a label on the latest head does")
 }
 
 // A fork's pull request re-targeted away from the tracked branch is still
@@ -415,7 +525,7 @@ func TestOverlayDrafting_SameRepositoryPushKeepsDrafting(t *testing.T) {
 	e.previewed(t, "head8888")
 
 	st := e.overlay7(t)
-	assert.Equal(t, "github:maintainer", st.DraftingBy(), "a push to the base repository keeps drafting")
+	assert.Equal(t, "member:test-user", st.DraftingBy(), "a push to the base repository keeps drafting")
 	assert.Empty(t, st.DraftingSuspended())
 	assert.False(t, e.draftsNothing(t))
 }

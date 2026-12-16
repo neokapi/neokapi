@@ -90,19 +90,29 @@ holds, and every other block is left for main: it is translated once the
 change merges. A pull request that is abandoned, or rewritten ten times, costs
 no credits.
 
-To draft a preview, turn drafting on:
+Drafting spends the workspace's credits, so only a workspace member with the
+**manage project** permission turns it on. There are two ways:
 
-- **With a label.** Add the `bowrain:draft` label to the pull request.
-  Removing the label turns drafting off. Anyone GitHub lets label the pull
-  request can do this, which means triage access or more.
-- **With the API.** A member with the **manage streams** permission sends
+- **With a label.** Add the `bowrain:draft` label to the pull request. The
+  label counts only when the GitHub account that adds it is linked to such a
+  member. Link yours under **Account settings**, in the **GitHub account**
+  card: you sign in to GitHub once, and Bowrain records the account. Removing
+  the label turns drafting off, whoever removes it.
+- **With the API.** A member with the **manage project** permission sends
   `PUT /api/v1/<workspace>/<project>/streams/<stream>/drafting` with
   `{"on": true}` or `{"on": false}`. An API token used by a tool cannot turn
   drafting on: a person decides.
 
+When anyone else adds the label, the preview stays held with drafting off.
+The check says who added the label and why it changed nothing, and names, by
+GitHub login, up to five members who manage the project and linked their
+account. One of them can remove the label and add it again. Naming them
+shows those logins to everyone who can read the pull request.
+
 With drafting on, the preview drafts like main does. The workspace's credits,
 AI usage limit and rate limits apply to it, and the check names who turned
-drafting on.
+drafting on: the GitHub login of a member who added the label, or "a
+workspace member" when drafting was turned on through the API.
 
 A pull request from a fork drafts only the head commit that was labelled. A
 later push to the fork suspends drafting, and the check says so. Remove the

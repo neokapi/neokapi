@@ -1493,6 +1493,10 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		authProtected.GET("/me/review", s.HandleReviewInbox)
 		authProtected.POST("/me/onboarding", s.HandleCompleteOnboarding)
 		authProtected.POST("/me/email", s.HandleRequestEmailChange)
+		authProtected.GET("/me/github", s.HandleGetGitHubAccount)
+		authProtected.GET("/me/github/link-url", s.HandleGitHubLinkURL)
+		authProtected.POST("/me/github", s.HandleLinkGitHubAccount)
+		authProtected.DELETE("/me/github", s.HandleUnlinkGitHubAccount)
 		authProtected.POST("/logout", s.HandleAuthLogout)
 		authProtected.POST("/token/exchange", s.HandleTokenExchange)
 

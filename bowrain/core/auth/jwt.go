@@ -44,6 +44,11 @@ const (
 	// therefore far more exposed than a session — can never be replayed as a
 	// session token.
 	TokenAudienceSetupState = "bowrain-setup-state"
+	// TokenAudienceGitHubLink scopes the state of a member's GitHub account
+	// link. It names a person, not a workspace, so it has an audience of its
+	// own: link state can never be spent as installation setup state, nor
+	// the reverse.
+	TokenAudienceGitHubLink = "bowrain-github-link"
 )
 
 // ErrEmptySecret is returned when a JWT operation is attempted with an empty
@@ -161,6 +166,29 @@ func ValidateSetupState(tokenString, secret string) (string, error) {
 	}
 	if claims.Subject == "" {
 		return "", errors.New("setup state names no workspace")
+	}
+	return claims.Subject, nil
+}
+
+// GenerateGitHubLinkState signs the state a member's GitHub account link
+// carries through GitHub's sign-in page. It names the member, so the code
+// GitHub returns links only to the member who started the link.
+func GenerateGitHubLinkState(userID, secret string, expiry time.Duration) (string, error) {
+	if userID == "" {
+		return "", errors.New("jwt: link state requires a user")
+	}
+	return generateToken(userID, "", "", secret, TokenAudienceGitHubLink, "", expiry)
+}
+
+// ValidateGitHubLinkState verifies link state and returns the member it was
+// minted for.
+func ValidateGitHubLinkState(tokenString, secret string) (string, error) {
+	claims, err := validateToken(tokenString, secret, TokenAudienceGitHubLink)
+	if err != nil {
+		return "", err
+	}
+	if claims.Subject == "" {
+		return "", errors.New("link state names no user")
 	}
 	return claims.Subject, nil
 }

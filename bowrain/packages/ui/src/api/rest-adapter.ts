@@ -138,6 +138,7 @@ import type {
   SlugCheckResponse,
   EmailChangeRequestResponse,
   EmailChangeConfirmResponse,
+  GitHubAccount,
   AccountSecurity,
   PasskeyListResponse,
   PasskeyRegisterStartResponse,
@@ -653,6 +654,25 @@ export class RestApiAdapter implements ApiAdapter {
       method: "POST",
       body: JSON.stringify({ new_email: newEmail }),
     });
+  }
+
+  async getGitHubAccount(): Promise<GitHubAccount> {
+    return this.fetchJSON("/api/v1/auth/me/github");
+  }
+
+  async githubAccountLinkUrl(): Promise<{ url: string }> {
+    return this.fetchJSON("/api/v1/auth/me/github/link-url");
+  }
+
+  async linkGitHubAccount(code: string, state: string): Promise<GitHubAccount> {
+    return this.fetchJSON("/api/v1/auth/me/github", {
+      method: "POST",
+      body: JSON.stringify({ code, state }),
+    });
+  }
+
+  async unlinkGitHubAccount(): Promise<GitHubAccount> {
+    return this.fetchJSON("/api/v1/auth/me/github", { method: "DELETE" });
   }
 
   async confirmEmailChange(token: string): Promise<EmailChangeConfirmResponse> {

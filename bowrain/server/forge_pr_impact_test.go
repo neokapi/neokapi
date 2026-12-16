@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	"io"
 	"maps"
 	"net/http"
@@ -248,6 +249,13 @@ func newPRImpactEnv(t *testing.T, commentMode string) *prImpactEnv {
 	s.GitHubApp = app
 	_, err = s.ForgeInstallationStore.Claim(ctx, 42, "test-ws")
 	require.NoError(t, err)
+	// The workspace owner manages the project and linked the GitHub account
+	// "maintainer", whose label turns drafting on.
+	fa, ok := s.AuthStore.(auth.ForgeAccountStore)
+	require.True(t, ok)
+	require.NoError(t, fa.LinkForgeAccount(ctx, auth.ForgeAccount{
+		UserID: "test-user", Forge: auth.ForgeGitHub, AccountID: githubIDOf("maintainer"), Login: "maintainer",
+	}))
 
 	require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
 		ID: "proj1", Name: "Site", DefaultSourceLanguage: "en", WorkspaceID: "test-ws",
