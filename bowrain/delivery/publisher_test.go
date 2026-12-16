@@ -145,7 +145,8 @@ func TestPublisher_PublishesUnderEachBar(t *testing.T) {
 // TestPublisher_PublishesOnlyAnOptedInPublicProject pins the guard in front
 // of the public bucket: a project publishes only when a member opted it in and
 // its visibility is public, both read when the publication is built. Either
-// one missing writes nothing at all.
+// one missing writes nothing at all. The workspace's visibility plays no part,
+// but a deleted workspace publishes nothing.
 func TestPublisher_PublishesOnlyAnOptedInPublicProject(t *testing.T) {
 	ctx := t.Context()
 	db := pgtest.NewTestDB(t)
@@ -162,9 +163,10 @@ func TestPublisher_PublishesOnlyAnOptedInPublicProject(t *testing.T) {
 		workspace platauth.DashboardVisibility
 		publishes bool
 	}{
-		{name: "a public project of an unlisted workspace", visibility: "public", optIn: []bool{true}, workspace: platauth.DashboardUnlisted},
-		{name: "a public project of a private workspace", visibility: "public", optIn: []bool{true}, workspace: platauth.DashboardPrivate},
+		{name: "a public project of an unlisted workspace", visibility: "public", optIn: []bool{true}, workspace: platauth.DashboardUnlisted, publishes: true},
+		{name: "a public project of a private workspace", visibility: "public", optIn: []bool{true}, workspace: platauth.DashboardPrivate, publishes: true},
 		{name: "a public project of a deleted workspace", visibility: "public", optIn: []bool{true}, workspace: "deleted"},
+		{name: "a private project of a private workspace that opted in", visibility: "private", optIn: []bool{true}, workspace: platauth.DashboardPrivate},
 		{name: "a private project that opted in", visibility: "private", optIn: []bool{true}},
 		{name: "an unlisted project that opted in", visibility: "unlisted", optIn: []bool{true}},
 		{name: "a public project that never opted in", visibility: "public"},
@@ -367,8 +369,26 @@ func TestPublisher_RevokesWhenAProjectStopsPublishing(t *testing.T) {
 			assert.Zero(t, rowsOf(t, "delivery_bars", proj.ID), "the bars go with the project")
 		}},
 	}
-	for _, tt := range stops {
+	// Each way of stopping revokes alike in a public and a private
+	// workspace, since the workspace's visibility does not decide.
+	var cases []struct {
+		name string
+		vis  platauth.DashboardVisibility
+		stop func(t *testing.T, proj *platstore.Project)
+	}
+	for _, vis := range []platauth.DashboardVisibility{platauth.DashboardPublic, platauth.DashboardPrivate} {
+		for _, st := range stops {
+			cases = append(cases, struct {
+				name string
+				vis  platauth.DashboardVisibility
+				stop func(t *testing.T, proj *platstore.Project)
+			}{name: st.name + " in a " + string(vis) + " workspace", vis: vis, stop: st.stop})
+		}
+	}
+	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
+			workspaces["acme"] = tt.vis
+			t.Cleanup(func() { workspaces["acme"] = platauth.DashboardPublic })
 			sink := &MemorySink{}
 			proj := newPublished(t, sink, "acme")
 			other := newPublished(t, sink, "acme")
@@ -404,42 +424,36 @@ func TestPublisher_RevokesWhenAProjectStopsPublishing(t *testing.T) {
 		})
 	}
 
-	wsStops := []struct {
-		name string
-		stop func()
-	}{
-		{name: "a deleted workspace takes every project's bundles", stop: func() { delete(workspaces, "w") }},
-		{name: "a workspace made private takes every project's bundles", stop: func() { workspaces["w"] = platauth.DashboardPrivate }},
-	}
-	for _, tt := range wsStops {
-		t.Run(tt.name, func(t *testing.T) {
-			workspaces["w"] = platauth.DashboardPublic
-			sink := &MemorySink{}
-			archived := newPublished(t, sink, "w")
-			active := newPublished(t, sink, "w")
-			require.NoError(t, cs.ArchiveProject(ctx, archived.ID))
-			kept := newPublished(t, sink, "acme")
-			stray := bundle.WorkspacePrefix("w") + "stray/streams/main/latest.json"
-			sink.Objects[stray] = []byte("{}")
-			ev := platev.Event{Type: platev.EventContentRevokeRequested, WorkspaceID: "w", Data: map[string]string{"scope": ScopeWorkspace}}
-			c := &Consumer{Publisher: publisher(sink)}
+	t.Run("a deleted workspace takes every project's bundles", func(t *testing.T) {
+		workspaces["w"] = platauth.DashboardPrivate
+		sink := &MemorySink{}
+		archived := newPublished(t, sink, "w")
+		active := newPublished(t, sink, "w")
+		require.NoError(t, cs.ArchiveProject(ctx, archived.ID))
+		kept := newPublished(t, sink, "acme")
+		stray := bundle.WorkspacePrefix("w") + "stray/streams/main/latest.json"
+		sink.Objects[stray] = []byte("{}")
+		ev := platev.Event{Type: platev.EventContentRevokeRequested, WorkspaceID: "w", Data: map[string]string{"scope": ScopeWorkspace}}
+		c := &Consumer{Publisher: publisher(sink)}
 
-			res, err := c.Revoke(ctx, ev)
-			require.NoError(t, err)
-			assert.Nil(t, res, "a workspace that is still public keeps its bundles")
-			assert.NotEmpty(t, under(sink, bundle.ProjectPrefix("w", active.ID)))
+		// A private workspace publishes, and a workspace revocation that
+		// arrives while it still exists takes nothing.
+		res, err := c.Revoke(ctx, ev)
+		require.NoError(t, err)
+		assert.Nil(t, res, "a workspace that still exists keeps its bundles, whatever its visibility")
+		assert.NotEmpty(t, under(sink, bundle.ProjectPrefix("w", active.ID)))
+		assert.Empty(t, sink.Deleted)
 
-			tt.stop()
-			_, err = publisher(sink).Publishable(ctx, active.ID)
-			require.ErrorIs(t, err, ErrNotPublishable, "a project of the workspace does not publish")
-			res, err = c.Revoke(ctx, ev)
-			require.NoError(t, err)
-			assert.Empty(t, under(sink, bundle.WorkspacePrefix("w")), "nothing of the workspace is left")
-			assert.NotEmpty(t, under(sink, bundle.ProjectPrefix("acme", kept.ID)), "another workspace's bundles stay")
-			assert.Equal(t, "/content/w/*", res.Invalidated)
-			assert.Equal(t, []string{"/content/w/*"}, sink.Invalidations[len(sink.Invalidations)-1])
-		})
-	}
+		delete(workspaces, "w")
+		_, err = publisher(sink).Publishable(ctx, active.ID)
+		require.ErrorIs(t, err, ErrNotPublishable, "a project of a deleted workspace does not publish")
+		res, err = c.Revoke(ctx, ev)
+		require.NoError(t, err)
+		assert.Empty(t, under(sink, bundle.WorkspacePrefix("w")), "nothing of the workspace is left")
+		assert.NotEmpty(t, under(sink, bundle.ProjectPrefix("acme", kept.ID)), "another workspace's bundles stay")
+		assert.Equal(t, "/content/w/*", res.Invalidated)
+		assert.Equal(t, []string{"/content/w/*"}, sink.Invalidations[len(sink.Invalidations)-1])
+	})
 
 	t.Run("a project that publishes again keeps its bundles", func(t *testing.T) {
 		sink := &MemorySink{}

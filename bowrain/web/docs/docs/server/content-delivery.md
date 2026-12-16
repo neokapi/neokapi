@@ -14,19 +14,20 @@ server. A site that builds in CI, or a build that runs where no credentials
 should live, takes its translations this way.
 
 A bundle is public: anyone with its address can read it. Delivery is off until
-you turn it on, and only a public project in a public team workspace can turn
-it on.
+you turn it on, and only a public project can turn it on. The workspace can be
+public or private.
 
 ## What makes a project publishable {#what-makes-a-project-publishable}
 
 Bowrain publishes a project only while all of these hold:
 
-- The project belongs to a **team workspace** whose visibility is **public**.
-  A personal workspace is always private. An *unlisted* workspace is not
-  enough.
-- The project's own visibility is **public**.
-- The project is **not archived**.
+- The project's visibility is **public**. An *unlisted* project is not
+  enough. Only a project in a team workspace can be made public.
+- The project is **not archived** and **not deleted**.
 - A member has **turned delivery on** for the project. It is off by default.
+
+The workspace's own visibility does not matter. A private workspace can
+publish a public project, and its other projects stay private.
 
 Bowrain checks every condition when it builds a bundle and again just before
 it makes the bundle the latest one. A project that stops meeting one is not
@@ -38,14 +39,9 @@ published, and its bundles are taken down (see
 Delivery and visibility are set through the API. Turning delivery on or off
 needs the **manage project** permission. Workspace owners and admins hold it,
 and a [project role](/server/members-and-roles#project-role-templates) can
-grant it. Making a workspace public needs the owner or admin role.
+grant it.
 
 ```bash
-# Make the workspace public (owner or admin)
-curl -X PATCH "$SERVER/api/v1/<workspace>" \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"dashboard_visibility": "public"}'
-
 # Make the project public
 curl -X PATCH "$SERVER/api/v1/<workspace>/<project>" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -111,8 +107,10 @@ Bowrain takes a project's bundles down when any of these happens:
 - A member turns delivery **off**.
 - The project is made **private** or **unlisted**.
 - The project is **archived** or **deleted**.
-- The workspace stops being **public**, or is **deleted**. This takes down the
-  bundles of every project in it.
+- The workspace is **deleted**. This takes down the bundles of every project
+  in it.
+
+A change to the workspace's visibility takes nothing down.
 
 New publications stop at once. Bowrain then deletes the published bundles and
 clears the cached copies on the delivery network, and retries until that
