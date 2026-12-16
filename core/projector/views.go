@@ -17,6 +17,24 @@ import (
 // ErrReadOnlyView reports a write through a view that only reads.
 var ErrReadOnlyView = errors.New("projector: this view of the store only reads; write through the projector")
 
+// TermsView reads the shared terms store through the projector, even
+// without an open checkout. The workspace owns the handle.
+func (p *Projector) TermsView() terms.Store {
+	if p.st.Terms == nil {
+		return nil
+	}
+	return termsView{p.st.Terms}
+}
+
+// MemoryView reads the shared content memory through the projector, even
+// without an open checkout. The workspace owns the handle.
+func (p *Projector) MemoryView() memory.Store {
+	if p.st.Memory == nil {
+		return nil
+	}
+	return memoryView{p.st.Memory}
+}
+
 // A view hands a projection to code written against a subsystem interface
 // when the caller only reads: a lookup, a check, an export. Every write method
 // answers ErrReadOnlyView, so a callee that writes after all is refused rather
