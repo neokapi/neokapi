@@ -8,9 +8,12 @@ keywords: [quick start, bowrain, connectors, workspace, context scan, review, pu
 
 # Quick start
 
-Content is imported into a workspace through a [connector](/server/connectors).
-Every route uses the same profiles, terms, content memory and review session.
-Pick the route that matches where your source is stored.
+Choose one article or screen your team already trusts. Identify its
+audience and a term that readers need to recognize. For example, which
+screen does *dashboard* open? Start with that meaning when you
+[review the term in each language](/server/terminology#review-a-term).
+
+Bring in the source through the route that fits where you keep it.
 
 | Your source is in | Start here | Anything to install? |
 | --- | --- | --- |
@@ -34,10 +37,13 @@ in. Bowrain creates a personal workspace on your first login.
    Figma) to import source and publish results back. See
    [First login and first project](/server/getting-started) and
    [Connectors](/server/connectors).
-3. **Draft and check.** A [run](/the-loop) checks the source against the
-   context. It drafts any target languages with the voice profile, terms and
-   memory that apply at each point, and the checks flag deviations.
-4. **Review and publish.** Step through the [review session](/server/review),
+3. **Review the context.** In the project's [review plan](/reviewing-a-large-project),
+   confirm the product, channel and languages. Decide the source terms and
+   check which translations still need a decision.
+4. **Check the article.** A [run](/the-loop) may already have drafted it.
+   Read the findings against the terms you chose. Check a sentence in each
+   language you review.
+5. **Review and publish.** Step through the [review session](/server/review),
    approve what is right (corrections are recorded for the
    [learning loop](/server/context-voice)), then export, or publish back
    through the connector.
@@ -62,31 +68,12 @@ See the [GitHub / GitLab connector](/server/connectors/github) for setup, and
 
 ## From a checkout {#from-a-checkout}
 
-A developer edits the source files every day and wants the results in the
-working tree they already have open. This is the [kapi
-connector](/server/connectors/kapi): the kapi CLI with the bowrain plugin
-installed:
-
-```bash
-brew install neokapi/tap/bowrain-cli
-```
-
-Connect the repository to a workspace, then catch it up:
-
-```bash
-kapi init        # write kapi.yaml + .kapi/, sign in, connect to a workspace
-kapi up          # catch the project up; runs on the server
-kapi status      # per-scope coverage, ship standing, server standing, and venue
-```
-
-`kapi up` pushes what drifted and runs on the server with the organization's
-keys and shared memory. It streams progress into the terminal and pulls the
-results down. Items that need a person's decision are added to the team's
-[review session](/server/review).
-
-The full command set, flows, and the CI contract are in the
-[CLI section](/cli/overview); [Installation](/installation) covers the other
-platforms.
+Use the [kapi connector](/server/connectors/kapi#setting-it-up) when
+the writer needs the result back in a working tree. Connect the checkout
+to the intended workspace and check the languages and files in the recipe.
+Send the source to Bowrain. Use the same [review plan](/reviewing-a-large-project)
+to decide terms and review exceptions. The writer can then pull the
+results and inspect the changed files before committing them.
 
 ## Next steps {#next-steps}
 

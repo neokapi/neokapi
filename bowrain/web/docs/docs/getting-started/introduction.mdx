@@ -15,8 +15,10 @@ Its context graph connects content to the rules that apply to its audience,
 channel, language and other coordinates. Teams work through web and desktop
 clients backed by a shared server.
 
-Start with [The context graph](/getting-started/the-context-graph) for the model
-and an example of applying different rules to the same feature name.
+Start with [one term](/server/terminology#review-a-term). Decide what it
+means in your project and how to express it in each language. See
+[The context graph](/getting-started/the-context-graph) for a feature name
+whose use varies between help articles and the API.
 
 Connectors import content from content platforms, design tools, repositories
 and local checkouts. Imported content uses the same editing, review and version
@@ -89,13 +91,15 @@ corrections and approved wording remain available as project contributors change
   ]}
   messages={[
     { from: 0, to: 1, label: "bring source in", detail: "a connector fetch, or a push" },
-    { from: 1, to: 1, label: "draft, check, gate", detail: "server automation" },
+    { from: 1, to: 2, label: "propose terms", detail: "from the source" },
+    { from: 2, to: 1, label: "review the wording", detail: "source and each language" },
+    { from: 1, to: 1, label: "draft and check", detail: "use the decisions in force" },
     { from: 1, to: 2, label: "deliver for review", detail: "live-sync to web / desktop" },
     { from: 2, to: 2, label: "review & approve", detail: "in the session" },
     { from: 2, to: 1, label: "approved edits", detail: "back to the workspace" },
     { from: 1, to: 0, label: "publish back", detail: "to the source system" },
   ]}
-  caption="Content comes in from any connector. The server runs automation and checks, people and AI tools review, and the results are published back to the source system."
+  caption="One way to review a project. You can decide terms first even when drafting has already started."
 />
 
 ## Parts of the platform {#parts-of-the-platform}
@@ -118,11 +122,11 @@ corrections and approved wording remain available as project contributors change
 - [Connectors](/server/connectors): every route into a workspace
 - [Publish on brand](/server/publish-on-brand): the content-platform route, end to end
 - [Installation](/installation): the server, the clients, and the kapi plugin
-- [How Bowrain and kapi fit together](/getting-started/kapi-vs-bowrain): one graph, two scopes
+- [How Bowrain and kapi fit together](/getting-started/kapi-vs-bowrain): local files and shared decisions
 
 ## Bowrain and kapi {#bowrain-and-kapi}
 
-Bowrain is built on [kapi](https://neokapi.github.io/), the Apache-2.0
-toolchain that stores the context graph for one project. kapi works on local
-files and needs no server or account. Bowrain adds shared context, hosted
-review and collaboration across projects.
+Bowrain and kapi both use [neokapi](https://neokapi.github.io/), the
+open-source Go framework. Bowrain is the server and its applications. kapi
+works with files on your machine. With the [kapi connector](/server/connectors/kapi)
+you can send source files to Bowrain and pull decisions back into a checkout.
