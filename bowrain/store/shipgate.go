@@ -6,6 +6,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
+	"golang.org/x/sync/errgroup"
 )
 
 // The ship gate's verdicts, counted in SQL.
@@ -82,28 +83,6 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 		LEFT JOIN scored s ON s.block_id = h.block_id AND s.locale = h.locale
 		GROUP BY h.collection_id, h.locale`
 
-	rows, err := s.db.QueryContext(ctx, rollupSQL,
-		q.ProjectID, stream, q.Locales, scoredBlocks, scoredLocales, scoredBelow, q.Gate,
-		voiceGoverned, string(platstore.TermComplianceUnchecked))
-	if err != nil {
-		return out, fmt.Errorf("roll up ship verdicts: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var cid, loc string
-		var c platstore.ShipGateCounts
-		if err := rows.Scan(&cid, &loc, &c.Failing, &c.Clean, &c.Scored, &c.CleanBelowBar, &c.TermsNotChecked, &c.NotChecked); err != nil {
-			return out, fmt.Errorf("scan ship verdict rollup: %w", err)
-		}
-		if out.Scopes[cid] == nil {
-			out.Scopes[cid] = map[string]platstore.ShipGateCounts{}
-		}
-		out.Scopes[cid][loc] = c
-	}
-	if err := rows.Err(); err != nil {
-		return out, err
-	}
-
 	// The pairs with no verdict that still holds. Ordered by block so the
 	// caller's read of them groups a block's locales into one hydration.
 	const staleSQL = `
@@ -116,19 +95,51 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 			AND (v.block_id IS NULL OR v.basis <> ` + pgShipBasis + `)
 		ORDER BY t.block_id, t.locale`
 
-	staleRows, err := s.db.QueryContext(ctx, staleSQL, q.ProjectID, stream, q.Locales, q.Gate)
-	if err != nil {
-		return out, fmt.Errorf("list stale ship verdicts: %w", err)
-	}
-	defer staleRows.Close()
-	for staleRows.Next() {
-		var st platstore.ShipGateStale
-		if err := staleRows.Scan(&st.BlockID, &st.Locale, &st.Basis); err != nil {
-			return out, fmt.Errorf("scan stale ship verdict: %w", err)
+	// The two queries read the same rows for different answers and neither
+	// depends on the other, so they run side by side on two connections.
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		rows, err := s.db.QueryContext(gctx, rollupSQL,
+			q.ProjectID, stream, q.Locales, scoredBlocks, scoredLocales, scoredBelow, q.Gate,
+			voiceGoverned, string(platstore.TermComplianceUnchecked))
+		if err != nil {
+			return fmt.Errorf("roll up ship verdicts: %w", err)
 		}
-		out.Stale = append(out.Stale, st)
+		defer rows.Close()
+		for rows.Next() {
+			var cid, loc string
+			var c platstore.ShipGateCounts
+			if err := rows.Scan(&cid, &loc, &c.Failing, &c.Clean, &c.Scored, &c.CleanBelowBar, &c.TermsNotChecked, &c.NotChecked); err != nil {
+				return fmt.Errorf("scan ship verdict rollup: %w", err)
+			}
+			if out.Scopes[cid] == nil {
+				out.Scopes[cid] = map[string]platstore.ShipGateCounts{}
+			}
+			out.Scopes[cid][loc] = c
+		}
+		return rows.Err()
+	})
+	var stale []platstore.ShipGateStale
+	g.Go(func() error {
+		staleRows, err := s.db.QueryContext(gctx, staleSQL, q.ProjectID, stream, q.Locales, q.Gate)
+		if err != nil {
+			return fmt.Errorf("list stale ship verdicts: %w", err)
+		}
+		defer staleRows.Close()
+		for staleRows.Next() {
+			var st platstore.ShipGateStale
+			if err := staleRows.Scan(&st.BlockID, &st.Locale, &st.Basis); err != nil {
+				return fmt.Errorf("scan stale ship verdict: %w", err)
+			}
+			stale = append(stale, st)
+		}
+		return staleRows.Err()
+	})
+	if err := g.Wait(); err != nil {
+		return out, err
 	}
-	return out, staleRows.Err()
+	out.Stale = stale
+	return out, nil
 }
 
 // PutShipGateVerdicts implements platstore.ShipVerdictStore. A verdict is
