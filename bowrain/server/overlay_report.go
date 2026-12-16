@@ -39,7 +39,10 @@ func (s *Server) overlayReport(ctx context.Context, proj *platstore.Project, st 
 	rep := primpact.OverlayReport{ProjectName: proj.Name}
 	switch {
 	case st.Drafts():
-		rep.DraftingBy = drafterForForge(st.DraftingBy())
+		rep.DraftingBy = drafterForForge(st)
+	case st.DraftingRefusedBy() != "":
+		rep.DraftingRefusedBy = st.DraftingRefusedBy()
+		rep.CanTurnDraftingOn = s.githubDrafters(ctx, proj)
 	case st.DraftingSuspended() != "":
 		rep.DraftingSuspended = st.DraftingSuspended()
 	case st.DraftingBy() != "":

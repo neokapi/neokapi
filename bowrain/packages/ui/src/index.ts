@@ -798,6 +798,7 @@ export type {
   OnboardingStatus,
   SlugCheckResponse,
   EmailChangeRequestResponse,
+  GitHubAccount,
   EmailChangeConfirmResponse,
   AccountSecurity,
   Passkey,

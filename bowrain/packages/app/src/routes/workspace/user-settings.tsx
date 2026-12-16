@@ -22,6 +22,7 @@ import { getStoredUILocale, setUILocale, UI_LOCALES, type UILocale } from "../..
 import { ProfileEmailCard } from "../../auth/ProfileEmailCard";
 import { ProfileHandleCard } from "../../auth/ProfileHandleCard";
 import { SecurityCard } from "../../auth/SecurityCard";
+import { GitHubAccountCard } from "../../auth/GitHubAccountCard";
 import { usePlatform, type PlatformAdapter } from "../../platform";
 
 /**
@@ -159,6 +160,7 @@ export function UserSettingsRoute() {
       <ProfileEmailCard />
       <ProfileHandleCard />
       <SecurityCard />
+      <GitHubAccountCard />
       <LanguageCard />
       {telemetryOptOut && <TelemetryCard optOut={telemetryOptOut} />}
 

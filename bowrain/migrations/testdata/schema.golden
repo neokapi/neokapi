@@ -1474,6 +1474,11 @@ unit_decisions.unit text NOT NULL
 unit_decisions.updated text NOT NULL DEFAULT ''::text
 unit_decisions.updated_at timestamp with time zone NOT NULL DEFAULT now()
 unit_decisions.variant text NOT NULL
+user_forge_accounts.account_id bigint NOT NULL
+user_forge_accounts.forge text NOT NULL
+user_forge_accounts.linked_at timestamp with time zone NOT NULL DEFAULT now()
+user_forge_accounts.login text NOT NULL
+user_forge_accounts.user_id text NOT NULL
 users.avatar_url text NOT NULL DEFAULT ''::text
 users.created_at timestamp with time zone NOT NULL DEFAULT now()
 users.email text NOT NULL
@@ -1896,6 +1901,9 @@ translations_p7 translations_project_id_fkey FOREIGN KEY (project_id) REFERENCES
 unclaimed_projects unclaimed_projects_claim_token_key UNIQUE (claim_token)
 unclaimed_projects unclaimed_projects_pkey PRIMARY KEY (project_id)
 unit_decisions unit_decisions_pkey PRIMARY KEY (project_id, stream, item_id, unit, variant)
+user_forge_accounts user_forge_accounts_forge_account_id_key UNIQUE (forge, account_id)
+user_forge_accounts user_forge_accounts_pkey PRIMARY KEY (user_id, forge)
+user_forge_accounts user_forge_accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 users users_email_key UNIQUE (email)
 users users_pkey PRIMARY KEY (id)
 version_blocks version_blocks_pkey PRIMARY KEY (version_id, block_id)
@@ -2359,6 +2367,8 @@ CREATE UNIQUE INDEX translations_pkey ON ONLY public.translations USING btree (p
 CREATE UNIQUE INDEX unclaimed_projects_claim_token_key ON public.unclaimed_projects USING btree (claim_token)
 CREATE UNIQUE INDEX unclaimed_projects_pkey ON public.unclaimed_projects USING btree (project_id)
 CREATE UNIQUE INDEX unit_decisions_pkey ON public.unit_decisions USING btree (project_id, stream, item_id, unit, variant)
+CREATE UNIQUE INDEX user_forge_accounts_forge_account_id_key ON public.user_forge_accounts USING btree (forge, account_id)
+CREATE UNIQUE INDEX user_forge_accounts_pkey ON public.user_forge_accounts USING btree (user_id, forge)
 CREATE UNIQUE INDEX users_email_key ON public.users USING btree (email)
 CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
 CREATE UNIQUE INDEX version_blocks_pkey ON public.version_blocks USING btree (version_id, block_id)

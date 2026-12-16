@@ -5,7 +5,8 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 // Migrations is the complete PostgreSQL auth schema as a single consolidated
 // baseline.
 //
-// LEDGER — every version this subsystem has ever issued, now folded in:
+// LEDGER — every version this subsystem has ever issued; 1-12 are folded into
+// the baseline:
 //
 //	1  auth schema (baseline)
 //	2  add onboarded_at + slug reservations + email-change requests (#428 catch-up)
@@ -18,6 +19,8 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	9  auth baseline (folds 1-8) + api token machine identity
 //	10 auth baseline (folds 1-9) + workspace voice profile column rename
 //	11 auth baseline (folds 1-10) + membership coordinates and custodian seat billing
+//	12 auth baseline (folds 1-11) + api token tool name
+//	13 linked forge accounts
 //
 // Versions 2, 4 and 6 were catch-ups: PR #428 had already added their columns
 // and tables to the v1 baseline, so they existed only to roll forward
@@ -32,12 +35,13 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //
 // Baseline is version 12, above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; the next migration is version 13.
-// Version 12 renames api_tokens.agent_name to tool_name.
+// repaired. Retired numbers are never reused. Version 12 renames
+// api_tokens.agent_name to tool_name.
 //
-// The subsystem carries exactly one baseline (migrations/schema_test.go
-// enforces it), so a schema change is made by editing the baseline in place and
-// bumping its version. Version 11 adds the coordinate columns that scope a
+// Version 12 has shipped, and the migration ledger pins it
+// (scripts/migrationguard), so a later schema change is a migration of its
+// own after the baseline: version 13 adds user_forge_accounts. The next
+// migration is version 14. Version 11 adds the coordinate columns that scope a
 // membership to a region of the context space, plus the workspace a custodian
 // seat is billed to. They reach an existing database through the ALTERs beside
 // each CREATE, and an existing database reads the baseline again only because
@@ -325,6 +329,26 @@ var Migrations = []storage.Migration{
 				workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
 				mode         TEXT NOT NULL DEFAULT 'warn',
 				updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			);
+		`,
+	},
+	{
+		Version:     13,
+		Description: "linked forge accounts",
+		SQL: `
+			-- A forge account a member proved they hold by signing in to it,
+			-- such as a GitHub account. A forge event names the account by
+			-- its id, which never changes, and the login is kept for display.
+			-- One account links to one person, and a person links one
+			-- account per forge.
+			CREATE TABLE IF NOT EXISTS user_forge_accounts (
+				user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+				forge      TEXT NOT NULL,
+				account_id BIGINT NOT NULL,
+				login      TEXT NOT NULL,
+				linked_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (user_id, forge),
+				UNIQUE (forge, account_id)
 			);
 		`,
 	},

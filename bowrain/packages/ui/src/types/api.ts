@@ -50,6 +50,19 @@ export interface SlugCheckResponse {
 }
 
 /** Response from POST /api/v1/auth/me/email (verification email sent). */
+/**
+ * The caller's linked GitHub account. A member who manages a project and
+ * linked their account turns AI drafting on in a pull request preview with
+ * the `bowrain:draft` label.
+ */
+export interface GitHubAccount {
+  /** False when this server cannot link GitHub accounts. */
+  available: boolean;
+  linked: boolean;
+  login?: string;
+  linked_at?: string;
+}
+
 export interface EmailChangeRequestResponse {
   status: string;
   new_email: string;

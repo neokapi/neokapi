@@ -41,6 +41,11 @@ type OverlayReport struct {
 	// DraftingSuspended says why drafting was suspended, such as a fork
 	// pushing after its pull request was labelled, or is "".
 	DraftingSuspended string
+	// DraftingRefusedBy is the login of a person whose DraftLabel turned
+	// nothing on, because they are not a workspace member who manages the
+	// project, or is "". CanTurnDraftingOn names, by login, members who can.
+	DraftingRefusedBy string
+	CanTurnDraftingOn []string
 }
 
 // Conclusion is the check run conclusion: success when every language is
@@ -91,11 +96,24 @@ func (r OverlayReport) CheckOutput() forge.CheckRunOutput {
 		fmt.Fprintf(&b, "Drafting is on, turned on by %s. Content memory filled what it holds for the files this pull request changes, and the rest is drafted.\n\n", r.DraftingBy)
 		open = "Left to draft"
 	} else {
+		if r.DraftingRefusedBy != "" {
+			fmt.Fprintf(&b, "Drafting is off. @%s added the `%s` label, and only a workspace member who manages this project, "+
+				"with their GitHub account linked in Bowrain, turns drafting on with it. ", r.DraftingRefusedBy, DraftLabel)
+			if len(r.CanTurnDraftingOn) > 0 {
+				fmt.Fprintf(&b, "Any of %s can remove the label and add it again.\n\n", atLogins(r.CanTurnDraftingOn))
+			} else {
+				b.WriteString("No member who manages this project has linked a GitHub account yet: one can link it under Account settings in Bowrain, then add the label.\n\n")
+			}
+		}
 		if r.DraftingSuspended != "" {
 			fmt.Fprintf(&b, "Drafting is suspended: %s. Remove and add the `%s` label again to draft the new content.\n\n", r.DraftingSuspended, DraftLabel)
 		}
 		b.WriteString("Content memory filled what it holds for the files this pull request changes. ")
-		fmt.Fprintf(&b, "Nothing is drafted with AI here: the rest is translated once the change reaches main. Add the `%s` label to draft it here.\n\n", DraftLabel)
+		b.WriteString("Nothing is drafted with AI here: the rest is translated once the change reaches main.")
+		if r.DraftingRefusedBy == "" {
+			fmt.Fprintf(&b, " A member who manages the project can add the `%s` label to draft it here.", DraftLabel)
+		}
+		b.WriteString("\n\n")
 	}
 	if len(r.Languages) > 0 {
 		fmt.Fprintf(&b, "| Language | Translated | %s | Failing checks |\n|---|---:|---:|---:|\n", open)
@@ -107,4 +125,16 @@ func (r OverlayReport) CheckOutput() forge.CheckRunOutput {
 		fmt.Fprintf(&b, "\n[Open the preview in %s](%s)\n", r.ProjectName, r.OverlayURL)
 	}
 	return forge.CheckRunOutput{Title: r.Title(), Summary: b.String()}
+}
+
+// atLogins writes logins as GitHub mentions, joined with commas and "or".
+func atLogins(logins []string) string {
+	at := make([]string, len(logins))
+	for i, l := range logins {
+		at[i] = "@" + l
+	}
+	if len(at) == 1 {
+		return at[0]
+	}
+	return strings.Join(at[:len(at)-1], ", ") + " or " + at[len(at)-1]
 }

@@ -117,6 +117,7 @@ import type {
   SlugCheckResponse,
   EmailChangeRequestResponse,
   EmailChangeConfirmResponse,
+  GitHubAccount,
   AccountSecurity,
   PasskeyListResponse,
   PasskeyRegisterStartResponse,
@@ -271,6 +272,16 @@ export interface ApiAdapter {
   checkSlug(slug: string): Promise<SlugCheckResponse>;
   requestEmailChange(newEmail: string): Promise<EmailChangeRequestResponse>;
   confirmEmailChange(token: string): Promise<EmailChangeConfirmResponse>;
+  /** The caller's linked GitHub account. */
+  getGitHubAccount(): Promise<GitHubAccount>;
+  /**
+   * The GitHub page where the caller signs in to link their account. GitHub
+   * returns them to the GitHub setup page with a code and state for
+   * {@link linkGitHubAccount}.
+   */
+  githubAccountLinkUrl(): Promise<{ url: string }>;
+  linkGitHubAccount(code: string, state: string): Promise<GitHubAccount>;
+  unlinkGitHubAccount(): Promise<GitHubAccount>;
 
   // Account security: self-service passkey (WebAuthn) management. The server
   // relays the ceremony (Cognito) or steers to an account console (Keycloak);

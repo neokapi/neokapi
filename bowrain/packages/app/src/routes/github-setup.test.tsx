@@ -769,3 +769,32 @@ describe("GithubSetupRoute import failure and progress", () => {
     }
   });
 });
+
+describe("GithubSetupRoute account link", () => {
+  it("links the member's GitHub account when the state is a link's", async () => {
+    search.value = { code: "gh-code", state: "link.signed" };
+    const { api } = setup({
+      overrides: {
+        linkGitHubAccount: vi
+          .fn()
+          .mockResolvedValue({ available: true, linked: true, login: "ada-gh" }),
+      },
+    });
+
+    await screen.findByText("@ada-gh");
+    expect(api.linkGitHubAccount).toHaveBeenCalledWith("gh-code", "link.signed");
+    expect(api.githubSignIn).not.toHaveBeenCalled();
+    expect(api.listInstallationRepos).not.toHaveBeenCalled();
+  });
+
+  it("says when the account is not linked", async () => {
+    search.value = { code: "gh-code", state: "link.signed" };
+    setup({
+      overrides: {
+        linkGitHubAccount: vi.fn().mockRejectedValue(new Error("linked to another person")),
+      },
+    });
+
+    await screen.findByText("Your GitHub account is not linked");
+  });
+});

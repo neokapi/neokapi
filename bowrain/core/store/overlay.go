@@ -103,6 +103,11 @@ func (s *Stream) LastPreviewed() time.Time {
 //   - SameRepository is "true" once a forge event has shown that the pull
 //     request's head is in the base repository, whose pushers have write
 //     access.
+//   - DraftingLabelBy holds the forge login of the member whose label
+//     turned drafting on, for the pull request check to name them.
+//   - DraftingRefusedBy holds the forge login of a person whose label turned
+//     nothing on, because they are not a member who manages the project, so
+//     the check can say why drafting stays off.
 const (
 	StreamPropertyDraftingBy        = StreamPropertyOverlayPrefix + "drafting_by"
 	StreamPropertyDraftingAt        = StreamPropertyOverlayPrefix + "drafting_at"
@@ -110,6 +115,8 @@ const (
 	StreamPropertyDraftingSuspended = StreamPropertyOverlayPrefix + "drafting_suspended"
 	StreamPropertyContentHead       = StreamPropertyOverlayPrefix + "content_head"
 	StreamPropertySameRepository    = StreamPropertyOverlayPrefix + "same_repository"
+	StreamPropertyDraftingLabelBy   = StreamPropertyOverlayPrefix + "drafting_label_by"
+	StreamPropertyDraftingRefusedBy = StreamPropertyOverlayPrefix + "drafting_refused_by"
 )
 
 // property returns one of an overlay's properties, or "" for a stream that
@@ -131,6 +138,14 @@ func (s *Stream) DraftingHead() string { return s.property(StreamPropertyDraftin
 
 // DraftingSuspended returns why a fork's new head drafts nothing, or "".
 func (s *Stream) DraftingSuspended() string { return s.property(StreamPropertyDraftingSuspended) }
+
+// DraftingLabelBy returns the forge login whose label turned drafting on, or
+// "".
+func (s *Stream) DraftingLabelBy() string { return s.property(StreamPropertyDraftingLabelBy) }
+
+// DraftingRefusedBy returns the forge login whose label turned nothing on, or
+// "".
+func (s *Stream) DraftingRefusedBy() string { return s.property(StreamPropertyDraftingRefusedBy) }
 
 // ContentHead returns the commit the overlay's content was built from, or ""
 // when the latest preview named none or its content is still landing.
@@ -162,9 +177,10 @@ func (s *Stream) Drafts() bool {
 
 // DraftingChange returns the property changes that turn an overlay's
 // drafting on, as by, for the content of head, at a time, or off when by is
-// "". Either way they end a suspension.
+// "". Either way they end a suspension, and forget whose label set or was
+// refused the earlier state.
 func DraftingChange(by, head string, at time.Time) (set map[string]string, unset []string) {
-	unset = []string{StreamPropertyDraftingSuspended}
+	unset = []string{StreamPropertyDraftingSuspended, StreamPropertyDraftingLabelBy, StreamPropertyDraftingRefusedBy}
 	if by == "" {
 		return nil, append(unset, StreamPropertyDraftingBy, StreamPropertyDraftingAt, StreamPropertyDraftingHead)
 	}

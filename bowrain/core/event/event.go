@@ -388,6 +388,10 @@ const (
 	// EventForgeInstallationConnected records a GitHub App installation
 	// connected to a workspace after its administrator signed in with GitHub.
 	EventForgeInstallationConnected EventType = "forge.installation.connected"
+	// EventForgeAccountLinked records a member linking a forge account, such
+	// as their GitHub account, after signing in to it; Unlinked, removing it.
+	EventForgeAccountLinked   EventType = "forge.account.linked"
+	EventForgeAccountUnlinked EventType = "forge.account.unlinked"
 
 	// Authorization-decision events (security audit). Emitted when a request is
 	// denied by the permission layer so that access failures are visible.
