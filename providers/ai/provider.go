@@ -370,10 +370,12 @@ type ProviderInfo struct {
 	// user already pays for (no per-token cost), drives the "runs on your
 	// subscription" wording in plans instead of a $ estimate.
 	Subscription bool
-	// Free reports that a call costs nothing: no account is billed for its
-	// tokens (pseudo-ai, demo, a model on the machine). A host that meters AI
-	// spend or caps it skips a free provider's calls in both. The zero value
-	// is metered, so a provider that declares nothing is counted.
+	// Free reports that a call costs nothing and reaches no network: the
+	// answer is simulated in process (pseudo-ai, demo). A host that meters AI
+	// spend or caps it skips a free provider's calls in both. A provider that
+	// can reach an endpoint is never free, even one that is usually local
+	// (Ollama takes any base URL), because the cap also bounds abuse. The zero
+	// value is metered, so a provider that declares nothing is counted.
 	Free bool
 	// DefaultModel is the model a fresh provider uses when the caller names none.
 	// It is the same value each provider applies as its Config.Model fallback,
@@ -438,7 +440,7 @@ func init() {
 	// too generic to infer from. Choose it explicitly (or via kapi models setup).
 	RegisterProvider(ProviderInfo{Name: ClaudeCode, Label: "Claude Code", Keyless: true, Subscription: true, DefaultModel: DefaultClaudeCodeModel},
 		func(cfg Config) LLMProvider { return NewClaudeCodeProvider(cfg) })
-	RegisterProvider(ProviderInfo{Name: Ollama, Label: "Ollama", Local: true, Free: true, DefaultModel: DefaultOllamaModel},
+	RegisterProvider(ProviderInfo{Name: Ollama, Label: "Ollama", Local: true, DefaultModel: DefaultOllamaModel},
 		func(cfg Config) LLMProvider { return NewOllamaProvider(cfg) })
 	RegisterProvider(ProviderInfo{Name: Demo, Label: "Demo (illustrative)", Local: true, Free: true},
 		func(cfg Config) LLMProvider { return NewDemoProvider(cfg) })

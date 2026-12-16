@@ -1,6 +1,9 @@
 package jobs
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -163,4 +166,48 @@ func TestWorkerQuota_OnlyMeteredProvidersAreCounted(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An Ollama config takes any base URL, so a workspace could point it at a
+// remote endpoint and draft without bound on the platform's workers. It is
+// metered like any provider that reaches a network: a spent quota refuses the
+// job before the endpoint is called.
+func TestWorkerQuota_OllamaIsRefusedWhenTheQuotaIsSpent(t *testing.T) {
+	f := newBillingWorkerFixture(t)
+	ctx := t.Context()
+	const (
+		wsID   = "ws-ollama"
+		wsSlug = "ollama"
+		limit  = 1_000
+	)
+	spendQuota(t, f, wsSlug, limit)
+	var calls atomic.Int32
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(endpoint.Close)
+	f.deps.ProviderStore = &fakeProviderResolver{cfg: bstore.ProviderConfig{
+		ID: "cfg-ollama", Type: string(aiprovider.Ollama), BaseURL: endpoint.URL, Model: "llama3.2:3b",
+	}}
+
+	job := &TranslationJob{
+		ID:               "job-ollama",
+		WorkspaceSlug:    wsSlug,
+		WorkspaceID:      wsID,
+		ProjectID:        f.projectID,
+		ItemName:         "en.json",
+		TargetLocale:     "fr",
+		ProviderConfigID: "cfg-ollama",
+		Status:           StatusQueued,
+	}
+	require.NoError(t, f.deps.JobStore.CreateJob(ctx, job))
+	require.ErrorContains(t, processJobWithDeps(ctx, f.deps, job.ID), "quota exceeded")
+
+	got, err := f.deps.JobStore.GetJob(ctx, job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusFailed, got.Status)
+	assert.Contains(t, got.Error, "quota exceeded")
+	assert.Zero(t, translatedBlocks(t, f, "fr"), "a refused job drafts nothing")
+	assert.Zero(t, calls.Load(), "the endpoint is never called")
 }

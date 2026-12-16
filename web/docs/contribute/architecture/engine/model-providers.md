@@ -146,12 +146,14 @@ same way the built-ins do. The transformer placement pass
 ([the tool system](tool-system.md)) can then remove the remote-egress effect for
 them.
 
-Cost is also a registration property. A provider whose calls cost nothing
-(`pseudo-ai`, `demo`, Ollama) registers as free, and `aiprovider.IsMetered`
-returns false for it. A host that counts AI spend against a usage cap or a
-credit balance reads this property in both places. It does not record a free
-provider's tokens, and it does not reject its calls when the cap is spent. A
-provider that declares nothing, or an unregistered id, is metered.
+Cost is also a registration property. A provider that simulates its answers
+in process and reaches no network (`pseudo-ai`, `demo`) registers as free, and
+`aiprovider.IsMetered` returns false for it. A provider that can reach an
+endpoint is metered. Ollama is metered too: it takes any base URL, and the cap
+also bounds abuse of a host's workers. A host that counts AI spend against a
+usage cap or a credit balance reads this property in both places. It does not
+record a free provider's tokens, and it does not reject its calls when the cap
+is spent. A provider that declares nothing, or an unregistered id, is metered.
 
 Plugins register more providers at runtime. The current provider set is
 whatever `aiprovider.Providers()` returns. It appears as the `provider` option
