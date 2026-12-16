@@ -277,9 +277,18 @@ use the same temporal model
 [The context store and graph](context-store-and-graph.md)). A query for *what
 applied then* therefore works the same way everywhere.
 
-Status validation accepts any transition between known statuses and flags the
-consequential ones. The framework classifies transitions. A layer above it
-implements the review workflow.
+The framework validates status changes and classifies which need review.
+Every transition between known statuses is valid. Choosing a preferred
+term, banning a term or lifting a ban is a governed change. A new concept
+can make such a choice immediately. Removing a forbidden term lifts its
+ban. Repeating a status makes no change.
+
+For example, a German translator proposes *Warenkorb* for *shopping cart*.
+Recording the proposal is ordinary. Making *Warenkorb* the preferred
+German term calls for review. Moving it back to approved alone does not.
+The application decides who can approve the change and records the
+decision. The [transition rules](../../implementation/context/terminology-data-model.md#status-transitions)
+also cover replacing a concept's terms in one write.
 
 ### Pipeline tools {#pipeline-tools}
 

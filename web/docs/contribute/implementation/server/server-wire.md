@@ -165,19 +165,42 @@ push that ended at negotiation. It has no status to query.
 
 ## Pull {#pull}
 
-`GET <P>/sync/<ref>/pull?cursor=<n>&limit=<n>&locales=<a,b>&at=<tag>` with
-`Accept-Encoding: zstd, gzip`. The response, `client.RichPullResponse`, may be
-zstd-encoded:
+The [client](https://github.com/neokapi/neokapi/blob/main/host/venue/client/client.go)
+sends `GET <P>/sync/<ref>/pull?cursor=<n>` with `Accept-Encoding: zstd, gzip`.
+Optional `limit` caps the page size and `locales` lists requested languages,
+separated by commas. The three methods select different reads.
+
+| Method | Additional query | Result |
+| --- | --- | --- |
+| `PullSince` | `decisions_since=<n>` | A live page with decisions from the given ledger position. Zero requests the whole ledger. |
+| `Pull` | None | A live page with the whole ledger when available. |
+| `PullAt` | `at=<tag>` | A page of the tag's translations. The cursor starts at zero within the tag. |
+
+[`client.RichPullResponse`](https://github.com/neokapi/neokapi/blob/main/host/venue/client/sync_types.go)
+has the following fields.
 
 | Field | Meaning |
 | --- | --- |
-| `cursor`, `has_more` | the next page's cursor, and whether there is one |
-| `blocks` | `SyncBlock` list: runs, targets per locale, overlays, skeleton, properties, `unit` |
-| `terms`, `media` | terminology and asset entries |
-| `contexts` | the project's collections with their `owner`, on every page |
-| `decisions` | the decision ledger, on every page |
-| `ref` | the stream's ref; absent and empty have different meanings |
-| `at` | the tag the page was read at; a pull at a tag rejects a page without it |
+| `cursor`, `has_more` | The next content cursor and whether there is another page. |
+| `blocks` | `SyncBlock` records with runs, targets per locale, overlays, skeleton, properties and `unit`. |
+| `terms`, `media` | Terminology and asset entries. |
+| `contexts` | Available collections with their `owner`, on every live page. |
+| `decisions` | The records for this read, which can include records already seen. |
+| `decisions_position` | An opaque positive `int64` to pass as `decisions_since` on the next request. |
+| `ref` | The stream's ref on the last live page when available. An absent ref leaves prior observations alone. An empty context or decisions component of a supplied ref clears that observation. |
+| `at` | The requested tag. `PullAt` rejects a missing or different value. |
+
+The PostgreSQL reader selects rows with `written_xid >= decisions_since`
+and returns the snapshot's `xmin`. A transaction still open at the read
+can commit afterwards and appear in the next read. This inclusive bound
+can repeat rows. A malformed or negative input, zero, or a position beyond
+the snapshot's `xmax` requests the whole ledger.
+
+When a client omits `decisions_since` or a store supports only whole-ledger
+reads, the server returns the available ledger without a position. A
+failed ledger read leaves both decision fields absent. The server can
+still deliver the content. The [checkout](../context/checkout-state.md#resuming-a-live-pull)
+then asks for the whole ledger on its next pull.
 
 `GET <P>/sync/<ref>/blocks?item_name=<path>` reads one item's blocks.
 

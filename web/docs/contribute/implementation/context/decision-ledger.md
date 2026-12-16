@@ -76,6 +76,10 @@ Each writer follows from these rules:
 - If the venue kept an approval over a withdrawal by the project, kapi records
   the approval again from the record that the venue sent.
 
+The [checkout's two positions](checkout-state.md#resuming-a-live-pull)
+let a pull collect decisions that changed without a corresponding
+translation edit. A replay can deliver the same approval more than once.
+
 ## Adopting document keys {#adopting-document-keys}
 
 A decision is filed under its document's key. So every checkout of a project
