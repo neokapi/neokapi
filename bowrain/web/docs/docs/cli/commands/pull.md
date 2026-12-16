@@ -37,6 +37,13 @@ kapi pull --force
 # Refresh only the workspace's governed terms into the local terms store
 kapi pull --concepts
 
+# Pull the translations a release tag holds
+kapi pull --at v2.4.0
+
+# Pull the latest published bundle, without the server
+KAPI_BUNDLE_BASE=https://cdn.bowrain.cloud/content/<workspace id>/<project id> \
+  kapi pull --bundle latest
+
 # Example output:
 # Pulled 12 blocks for 2 locales
 # Updated 4 file(s)
@@ -53,6 +60,8 @@ kapi pull --concepts
 | `--concepts` | Sync only the workspace terms (concepts + relations) into the local terms store; no content transport, no automations | `false` |
 | `--fail-on-unwritten` | Exit `1` when a translation could not be written, or when the server could not be reached and no last known translations were recorded | `false` |
 | `--last-known` | File the last known translations are kept in, for a build to cache | the checkout's sync state |
+| `--at`       | Release tag to pull the translations of, as they stood when it was made | the live translations |
+| `--bundle`   | Published bundle to pull, read without the server: `latest` (under `$KAPI_BUNDLE_BASE`), the project's delivery root URL, or the URL or path of a pointer or manifest | none |
 
 ## What pull writes {#what-pull-writes}
 
@@ -162,8 +171,9 @@ A refusal is not an outage: an expired sign-in or a project that does not
 exist still fails the pull.
 
 Pull says which level it wrote, and `kapi pull --json` names it under
-`level` (`live`, `last-known` or `source`), with the reason under
-`level_reason`:
+`level`, with the reason under `level_reason`. The level is `live` for the
+server's translations, `pinned` for a release tag's, `bundle` for a published
+bundle's, and `last-known` or `source` for a pull that fell back:
 
 ```text
 Wrote the last known translations: the server could not be reached (...); wrote the translations of the last pull that reached it, at 2026-12-13T22:10:04Z
@@ -182,6 +192,31 @@ starts empty, so name a file with `--last-known` and cache it between runs:
 ```bash
 kapi pull --last-known .cache/kapi/last-known.json.gz
 ```
+
+## Release tags and published bundles {#release-tags-and-published-bundles}
+
+Two options read a fixed set of translations instead of the stream's live ones.
+Neither moves what your checkout holds about the stream, so the next ordinary
+pull continues where the last one stopped.
+
+- **`--at <tag>`** pulls the translations a release tag holds. Tag a release
+  with `kapi stream tag <name>` when you cut it: the server keeps a copy of the
+  stream's translations as they stand, and a later build of that release pulls
+  the same translations however the stream moves on. A tag the server does not
+  know fails the pull.
+- **`--bundle`** pulls the translations Bowrain published for a public project
+  (see [Content delivery](/server/content-delivery)). It reads the delivery
+  address and never the server, so it needs no sign-in. `latest` reads the
+  stream's newest publication under the root `KAPI_BUNDLE_BASE` names. Each
+  object is checked against its digest. A bundle that was never published, was
+  taken down or cannot be reached falls back like an unreachable server: to
+  the last bundle the checkout read, then to the source. A bundle published for
+  another project, or one whose content does not match its digest, fails the
+  pull.
+
+`--at` and `--bundle` name two different sets of translations, so a pull takes
+one or the other. Both write through the same checks and writers as any other
+pull.
 
 ## Unwritten translations {#unwritten-translations}
 
