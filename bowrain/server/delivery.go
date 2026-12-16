@@ -41,7 +41,7 @@ func (s *Server) requestContentRevoke(c *echo.Context, workspaceID, projectID, r
 }
 
 // requestWorkspaceRevoke asks the worker to take the bundles of every project
-// of a workspace that was deleted or stopped being public off the bucket.
+// of a deleted workspace off the bucket.
 func (s *Server) requestWorkspaceRevoke(c *echo.Context, workspaceID, reason string) {
 	s.publishRevoke(c, platev.Event{WorkspaceID: workspaceID, Data: map[string]string{"scope": delivery.ScopeWorkspace, "reason": reason}})
 }

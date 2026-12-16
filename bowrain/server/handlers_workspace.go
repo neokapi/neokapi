@@ -216,7 +216,6 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	if req.Name != "" {
 		w.Name = req.Name
 	}
-	wasPublic := platauth.WorkspaceVisibility(w) == platauth.DashboardPublic
 	oldSlug := w.Slug
 	slugChanged := req.Slug != "" && req.Slug != oldSlug
 	if slugChanged {
@@ -281,11 +280,6 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	}
 	if err := s.AuthStore.UpdateWorkspace(c.Request().Context(), w); err != nil {
 		return serverErr(c, fmt.Errorf("update workspace: %w", err))
-	}
-	// A project publishes to the public delivery bucket only in a public
-	// workspace (delivery.go).
-	if wasPublic && platauth.WorkspaceVisibility(w) != platauth.DashboardPublic {
-		s.requestWorkspaceRevoke(c, w.ID, "workspace no longer public")
 	}
 	// The workspace's default voice governs every point that binds none of
 	// its own, so every stream of its on-push projects is rechecked.

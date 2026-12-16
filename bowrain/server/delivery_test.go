@@ -46,12 +46,13 @@ func deliveryRouteCall(t *testing.T, s *Server, perms platauth.Permission, metho
 // puts a request on the bus that the worker's consumer turns into the
 // project's bundle under the workspace in the route. A member who may only
 // read cannot set a bar, opt in or publish, and a project publishes only
-// when it opted in and is public.
+// when it opted in and is public. Its workspace is private, which does not
+// stop it.
 func TestDeliveryRoutes(t *testing.T) {
 	s, _ := newForgeTestServer(t, "conn1", "proj1", "s3cret")
 	db := s.ContentStore.(interface{ DB() *sql.DB }).DB()
 	s.DeliveryBars = bstore.NewDeliveryBarStore(db)
-	s.AuthStore = deliveryWorkspaces{ws: map[string]*platauth.Workspace{"ws1": {ID: "ws1", Type: platauth.WorkspaceTypeTeam, DashboardVisibility: platauth.DashboardPublic}}}
+	s.AuthStore = deliveryWorkspaces{ws: map[string]*platauth.Workspace{"ws1": {ID: "ws1", Type: platauth.WorkspaceTypeTeam, DashboardVisibility: platauth.DashboardPrivate}}}
 
 	b := &model.Block{ID: "hello", Name: "hello", Translatable: true}
 	b.SetSourceText("Hello")
@@ -195,7 +196,7 @@ func TestDeliveryRoutes(t *testing.T) {
 // TestContentRevokeOnArchiveAndDelete pins the other ways a project stops
 // publishing: archiving it, deleting it, and deleting its workspace each ask
 // the worker to take its bundles off the delivery bucket, under the
-// workspace's id.
+// workspace's id. A change to the workspace's visibility asks for nothing.
 func TestContentRevokeOnArchiveAndDelete(t *testing.T) {
 	s, token := newTestServerWithWorkspace(t, platauth.WorkspaceTypeTeam)
 	ctx := t.Context()
@@ -227,16 +228,17 @@ func TestContentRevokeOnArchiveAndDelete(t *testing.T) {
 	assert.Equal(t, "test-ws", ev.WorkspaceID, "the id read before the delete, since the project is gone")
 	assert.Equal(t, map[string]string{"reason": "deleted"}, ev.Data)
 
-	// The workspace is the second gate: making it public asks for nothing,
-	// and taking it off public takes every project's bundles down.
+	// The workspace's visibility does not decide whether its projects
+	// publish, so changing it asks for nothing. The bus delivers in order,
+	// so a marker published after the changes arrives first only when they
+	// requested nothing.
 	require.Equal(t, http.StatusOK, do(t, s, http.MethodPut, "/api/v1/test", token, `{"dashboard_visibility": "public"}`))
-	require.Equal(t, http.StatusOK, do(t, s, http.MethodPut, "/api/v1/test", token, `{"name": "Test, renamed"}`))
 	require.Equal(t, http.StatusOK, do(t, s, http.MethodPut, "/api/v1/test", token, `{"dashboard_visibility": "unlisted"}`))
-	ev = next()
-	assert.Empty(t, ev.ProjectID)
-	assert.Equal(t, "test-ws", ev.WorkspaceID)
-	assert.Equal(t, map[string]string{"scope": delivery.ScopeWorkspace, "reason": "workspace no longer public"}, ev.Data,
-		"only the move off public asks; making it public and renaming it ask for nothing")
+	require.Equal(t, http.StatusOK, do(t, s, http.MethodPut, "/api/v1/test", token, `{"dashboard_visibility": "private"}`))
+	s.EventBus.Publish(platev.Event{Type: platev.EventContentRevokeRequested, ProjectID: "marker"})
+	assert.Equal(t, "marker", next().ProjectID, "a workspace leaving public asks for no revocation")
+
+	// Deleting the workspace takes every project's bundles down.
 
 	require.Equal(t, http.StatusNoContent, do(t, s, http.MethodDelete, "/api/v1/test", token, ""))
 	ev = next()

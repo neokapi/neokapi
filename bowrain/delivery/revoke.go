@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/host/venue/bundle"
 )
 
@@ -26,8 +25,8 @@ type RevokeResult struct {
 }
 
 // Revoke takes a project's publications off the delivery bucket: when its
-// members opt it out, it stops being public, or it or its workspace is
-// archived or deleted, its translations must stop being served. It deletes
+// members opt it out, it stops being public, it is archived, or it or its
+// workspace is deleted, its translations must stop being served. It deletes
 // the stream pointers first, so no build finds a bundle while it is going,
 // then the manifests, then the record sets, a page of keys at a time, and
 // invalidates the project's prefix on the CDN. The bucket is versioned: a
@@ -72,12 +71,12 @@ func (p *Publisher) revokeLocked(ctx context.Context, root string, always bool) 
 	return res, p.invalidate(ctx, root, res, always)
 }
 
-// RevokeWorkspace takes the publications of every project of a workspace
-// that was deleted or stopped being public off the bucket: each project's
-// prefix in the order Revoke uses, under the project's lock, then whatever
-// else is under the workspace's prefix, and invalidates the workspace's
-// prefix. A workspace that is public again by the time it runs keeps its
-// bundles.
+// RevokeWorkspace takes the publications of every project of a deleted
+// workspace off the bucket: each project's prefix in the order Revoke uses,
+// under the project's lock, then whatever else is under the workspace's
+// prefix, and invalidates the workspace's prefix. A workspace that still
+// exists when it runs keeps its bundles, since its visibility does not decide
+// whether its projects publish.
 func (p *Publisher) RevokeWorkspace(ctx context.Context, workspaceID string) (*RevokeResult, error) {
 	if p.Sink == nil || p.Content == nil || p.Workspaces == nil {
 		return nil, errors.New("delivery: the publisher is not configured to revoke a workspace")
@@ -89,7 +88,7 @@ func (p *Publisher) RevokeWorkspace(ctx context.Context, workspaceID string) (*R
 	if err != nil {
 		return nil, err
 	}
-	if ws != nil && platauth.WorkspaceVisibility(ws) == platauth.DashboardPublic {
+	if ws != nil {
 		return nil, ErrStillPublishable
 	}
 	active, err := p.Content.ListWorkspaceProjects(ctx, workspaceID)

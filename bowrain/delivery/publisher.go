@@ -63,9 +63,10 @@ type Workspaces interface {
 // ErrNotPublishable is the error Publish and Publishable return for a project
 // whose translations may not go to the delivery bucket. The bucket is public,
 // so a project publishes only when a member opted it in, its visibility is
-// public, and neither it nor its workspace was archived or deleted. All of it
-// is read when the publication is built, since any of it can change between
-// the request and the work.
+// public, it is not archived, and neither it nor its workspace was deleted.
+// The workspace's own visibility plays no part: a private workspace publishes
+// the public projects that opted in. All of it is read when the publication is
+// built, since any of it can change between the request and the work.
 var ErrNotPublishable = errors.New("delivery: the project does not publish")
 
 // Publishable returns the project when its translations may be published, and
@@ -91,8 +92,6 @@ func (p *Publisher) Publishable(ctx context.Context, projectID string) (*platsto
 		return nil, err
 	} else if ws == nil {
 		return nil, fmt.Errorf("%w: the workspace of project %s no longer exists", ErrNotPublishable, projectID)
-	} else if platauth.WorkspaceVisibility(ws) != platauth.DashboardPublic {
-		return nil, fmt.Errorf("%w: the workspace of project %s is not public", ErrNotPublishable, projectID)
 	}
 	opt, err := p.Bars.OptIn(ctx, projectID)
 	if err != nil {
