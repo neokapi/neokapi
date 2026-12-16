@@ -12,9 +12,10 @@ Implements [Bilingual format interop](../../architecture/multilingual/bilingual-
 
 ## Extraction manifest {#extraction-manifest}
 
-Each `kapi extract` run writes a manifest under
-`work/cache/extractions/<batch-id>/` in the checkout's state directory, alongside the per-source skeletons,
-for the next extract to reuse:
+Project extraction to XLIFF or PO writes a `project.ExtractionManifest` to
+`work/cache/extractions/<batch-id>/manifest.yaml` in checkout state. Each
+`ExtractionPair` groups the records for a target locale. An `ExtractionFile`
+links one source hash to the skeleton filename in the batch directory.
 
 ```yaml
 schemaVersion: 1
@@ -37,10 +38,28 @@ pairs:
         skeleton: skel-<source-hash>.bin
 ```
 
-`inputsHash` is a fingerprint of every input other than a source file's own
-bytes that affects its output: the recipe's format config, redaction and
-segmentation settings, the memory used for the pre-fill, and the output
-options. An incremental re-extract reuses a prior batch's work for a file only
-when both `inputsHash` and the file's `sourceHash` match. A changed recipe or a
-changed memory therefore causes a re-extract. `--force` skips the reuse
-entirely.
+## Incremental extraction {#incremental-extraction}
+
+`project.ExtractionInputsHash` in `core/project/extraction.go` hashes
+the recipe bytes and the XLIFF version, memory switch, segmentation
+switch and format. The contents of the memory store are outside the
+fingerprint. An unchanged file can therefore keep an earlier prefill.
+Use `kapi extract --force` to refresh it after a memory change.
+
+`loadReusablePrior` in `host/extract.go` indexes matching batches by
+target locale, source path and source hash. Only entries with a skeleton
+qualify. If copying the prior result fails, extraction processes the source
+again.
+
+## Native packages {#native-packages}
+
+`kapi extract --format kpz` writes a bilingual package for each source
+and target locale. `extractOneKpz` records `ifMatch` and `basis` by block
+ID in `InterchangeTask.Revisions`. `MergeOneKpz` reads that task from the
+returned package. This path uses the archive manifest. It creates no
+XLIFF or PO extraction batch.
+
+When a project snapshot restores skeletons, the `unpacked` batch has
+no `inputsHash`. A subsequent pack can find those templates without
+mistaking them for prior bilingual output. See
+[package encoding and verification](content-packages.md).
