@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"google.golang.org/protobuf/proto"
 
 	runnerv1 "github.com/neokapi/neokapi/bowrain/proto/functionrunner/v1"
@@ -26,6 +28,10 @@ const (
 	EnvEnabled = "BOWRAIN_FUNCTIONS_ENABLED"
 	EnvURL     = "BOWRAIN_FUNCTIONS_RUNNER_URL"
 	EnvToken   = "BOWRAIN_FUNCTIONS_RUNNER_TOKEN"
+	// EnvFunction names the runner's AWS Lambda function. When set, the
+	// server and worker invoke it through the Lambda API, and EnvURL and
+	// EnvToken are not used.
+	EnvFunction = "BOWRAIN_FUNCTIONS_RUNNER_FUNCTION"
 )
 
 // Config is the server and worker side of the switch.
@@ -35,8 +41,26 @@ type Config struct {
 	// URL is the runner's base address, such as http://host:8090.
 	URL string
 	// Token is sent as a bearer token on invoke requests. Required when
-	// Enabled: the runner refuses every invoke without it.
+	// Enabled with a URL: the runner refuses every invoke without it.
 	Token string
+	// Function is the runner's Lambda function name or ARN. When set, it is
+	// used instead of URL and Token.
+	Function string
+}
+
+// Target names where the runner is, for logs.
+func (c Config) Target() string {
+	if c.Function != "" {
+		return "lambda:" + c.Function
+	}
+	return c.URL
+}
+
+// Invoker is a runner client: over HTTP (Client) or AWS Lambda
+// (LambdaClient).
+type Invoker interface {
+	Health(ctx context.Context) error
+	Invoke(ctx context.Context, in *runnerv1.InvokeRequest) (*runnerv1.InvokeResponse, error)
 }
 
 // ConfigFromEnv reads the switch. An unparsable BOWRAIN_FUNCTIONS_ENABLED, or
@@ -44,7 +68,11 @@ type Config struct {
 // deployment that turns functions on learns at start-up that it cannot use
 // them.
 func ConfigFromEnv() (Config, error) {
-	cfg := Config{URL: strings.TrimRight(strings.TrimSpace(os.Getenv(EnvURL)), "/"), Token: os.Getenv(EnvToken)}
+	cfg := Config{
+		URL:      strings.TrimRight(strings.TrimSpace(os.Getenv(EnvURL)), "/"),
+		Token:    os.Getenv(EnvToken),
+		Function: strings.TrimSpace(os.Getenv(EnvFunction)),
+	}
 	if v := strings.TrimSpace(os.Getenv(EnvEnabled)); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
@@ -52,7 +80,7 @@ func ConfigFromEnv() (Config, error) {
 		}
 		cfg.Enabled = b
 	}
-	if !cfg.Enabled {
+	if !cfg.Enabled || cfg.Function != "" {
 		return cfg, nil
 	}
 	if cfg.URL == "" {
@@ -164,7 +192,7 @@ type ProbeStatus struct {
 // every change, and holds the last result for readiness reports.
 type Probe struct {
 	cfg      Config
-	client   *Client
+	client   Invoker
 	interval time.Duration
 	log      *slog.Logger
 
@@ -184,10 +212,24 @@ func NewProbe(cfg Config, interval time.Duration, logger *slog.Logger) *Probe {
 		logger = slog.Default()
 	}
 	p := &Probe{cfg: cfg, interval: interval, log: logger, last: ProbeStatus{Status: "unconfigured"}}
-	if cfg.Enabled {
-		p.client = NewClient(cfg.URL, cfg.Token, &http.Client{Timeout: 5 * time.Second})
-		p.last = ProbeStatus{Status: "pending"}
+	if !cfg.Enabled {
+		return p
 	}
+	p.last = ProbeStatus{Status: "pending"}
+	if cfg.Function == "" {
+		p.client = NewClient(cfg.URL, cfg.Token, &http.Client{Timeout: 5 * time.Second})
+		return p
+	}
+	awsCfg, err := awsconfig.LoadDefaultConfig(context.Background())
+	if err != nil {
+		p.configErr = fmt.Errorf("load AWS configuration for the runner function: %w", err)
+		p.last = ProbeStatus{Status: "down", Error: p.configErr.Error(), CheckedAt: time.Now()}
+		return p
+	}
+	// Invocations are not retried by the SDK: a retried invoke would run the
+	// function twice.
+	api := lambda.NewFromConfig(awsCfg, func(o *lambda.Options) { o.RetryMaxAttempts = 1 })
+	p.client = NewLambdaClient(api, cfg.Function, nil)
 	return p
 }
 
@@ -206,7 +248,7 @@ func ProbeFromEnv(logger *slog.Logger) *Probe {
 }
 
 // Client returns the runner client, nil when functions are off.
-func (p *Probe) Client() *Client { return p.client }
+func (p *Probe) Client() Invoker { return p.client }
 
 // Status returns the last probe result.
 func (p *Probe) Status() ProbeStatus {
@@ -226,7 +268,7 @@ func (p *Probe) Run(ctx context.Context) {
 		p.log.Info("hosted functions are off", "env", EnvEnabled)
 		return
 	}
-	p.log.Info("hosted functions are on; probing the runner", "runner", p.cfg.URL, "interval", p.interval.String())
+	p.log.Info("hosted functions are on; probing the runner", "runner", p.cfg.Target(), "interval", p.interval.String())
 	t := time.NewTicker(p.interval)
 	defer t.Stop()
 	for {
@@ -242,7 +284,7 @@ func (p *Probe) Run(ctx context.Context) {
 // Check probes once and records the result. The first result and every
 // change are logged.
 func (p *Probe) Check(ctx context.Context) ProbeStatus {
-	if !p.cfg.Enabled {
+	if !p.cfg.Enabled || p.client == nil {
 		return p.Status()
 	}
 	start := time.Now()
@@ -260,9 +302,9 @@ func (p *Probe) Check(ctx context.Context) ProbeStatus {
 	p.mu.Unlock()
 	if prev.Status != st.Status {
 		if st.Status == "up" {
-			p.log.Info("function runner is up", "runner", p.cfg.URL, "latency_ms", st.LatencyMs)
+			p.log.Info("function runner is up", "runner", p.cfg.Target(), "latency_ms", st.LatencyMs)
 		} else {
-			p.log.Error("function runner is down", "runner", p.cfg.URL, "error", st.Error)
+			p.log.Error("function runner is down", "runner", p.cfg.Target(), "error", st.Error)
 		}
 	}
 	return st

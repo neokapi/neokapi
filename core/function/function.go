@@ -105,12 +105,51 @@ type Runtime struct {
 	limits Limits
 }
 
+// CompilationCache keeps the machine code wazero compiles a module to, so a
+// module compiled once is not compiled again by another runtime. Share one
+// across runtimes; close it after the last of them.
+type CompilationCache struct {
+	c wazero.CompilationCache
+}
+
+// NewCompilationCache returns a cache kept in dir, which survives the
+// runtimes that use it. An empty dir keeps the cache in memory.
+func NewCompilationCache(dir string) (*CompilationCache, error) {
+	if dir == "" {
+		return &CompilationCache{c: wazero.NewCompilationCache()}, nil
+	}
+	c, err := wazero.NewCompilationCacheWithDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("function: compilation cache in %s: %w", dir, err)
+	}
+	return &CompilationCache{c: c}, nil
+}
+
+// Close releases the cache. Entries kept in a directory stay there.
+func (c *CompilationCache) Close(ctx context.Context) error { return c.c.Close(ctx) }
+
+// RuntimeOption configures NewRuntime.
+type RuntimeOption func(*wazero.RuntimeConfig)
+
+// WithCompilationCache makes the runtime read and write compiled code
+// through c.
+func WithCompilationCache(c *CompilationCache) RuntimeOption {
+	return func(cfg *wazero.RuntimeConfig) {
+		if c != nil {
+			*cfg = (*cfg).WithCompilationCache(c.c)
+		}
+	}
+}
+
 // NewRuntime starts a runtime whose invocations run under limits.
-func NewRuntime(ctx context.Context, limits Limits) (*Runtime, error) {
+func NewRuntime(ctx context.Context, limits Limits, opts ...RuntimeOption) (*Runtime, error) {
 	limits = limits.withDefaults()
 	cfg := wazero.NewRuntimeConfig().
 		WithMemoryLimitPages(limits.MemoryPages).
 		WithCloseOnContextDone(true)
+	for _, opt := range opts {
+		opt(&cfg)
+	}
 	newRuntimeMu.Lock()
 	rt := wazero.NewRuntimeWithConfig(ctx, cfg)
 	newRuntimeMu.Unlock()

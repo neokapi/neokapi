@@ -62,9 +62,25 @@ type Options struct {
 	// MaxRequestBytes caps a request body. Default 32 MiB.
 	MaxRequestBytes int64
 	// Token must arrive as a bearer token on every invoke request. Without
-	// one, and outside Local, the runner refuses every invoke with 503
-	// while its health check stays up.
+	// one, and outside Local and InvokeAuthorized, the runner refuses every
+	// invoke with 503 while its health check stays up.
 	Token string
+	// InvokeAuthorized says the platform authorizes every invocation before
+	// it reaches the runner, so no token is required. On AWS Lambda the
+	// caller needs lambda:InvokeFunction on the runner function.
+	InvokeAuthorized bool
+	// ModuleDir keeps module bytes by digest and the code wazero compiles
+	// them to, so a module evicted from the in-memory cache is not fetched
+	// or compiled again. Empty keeps nothing on disk. On Lambda: under /tmp,
+	// which lasts as long as the execution environment.
+	ModuleDir string
+	// MaxModuleBytes caps a module fetched from Module.get_url. Default
+	// 64 MiB.
+	MaxModuleBytes int64
+	// MaxInlineResponse caps the encoded response returned to the caller. A
+	// larger one is written to the request's response slot, or ends with
+	// STATUS_LIMIT when there is none. Zero means no cap.
+	MaxInlineResponse int
 	// URLs says which presigned URLs the runner will request.
 	URLs URLPolicy
 	// Local is for a developer's machine or a test: no token is required,
@@ -96,6 +112,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.MaxRequestBytes <= 0 {
 		o.MaxRequestBytes = 32 << 20
+	}
+	if o.MaxModuleBytes <= 0 {
+		o.MaxModuleBytes = 64 << 20
 	}
 	o.URLs.local = o.Local
 	if o.HTTPClient == nil {
@@ -154,20 +173,31 @@ type Runner struct {
 	admit    chan struct{} // requests admitted: running or waiting to run
 	sem      chan struct{} // invocations running
 	cache    *moduleCache
+	stored   *moduleStore // nil without Options.ModuleDir
 	draining atomic.Bool
 	log      *slog.Logger
 }
 
-// New returns a runner.
+// New returns a runner. A ModuleDir that cannot be used is logged and
+// ignored: the runner then keeps compiled modules in memory only.
 func New(opts Options) *Runner {
 	opts = opts.withDefaults()
-	return &Runner{
+	r := &Runner{
 		opts:  opts,
 		admit: make(chan struct{}, opts.Concurrency+opts.Queue),
 		sem:   make(chan struct{}, opts.Concurrency),
 		cache: newModuleCache(opts.ModuleCache),
 		log:   opts.Logger,
 	}
+	if opts.ModuleDir != "" {
+		st, err := openModuleStore(opts.ModuleDir)
+		if err != nil {
+			r.log.Warn("function runner keeps no modules on disk", "dir", opts.ModuleDir, "error", err)
+		} else {
+			r.stored = st
+		}
+	}
+	return r
 }
 
 // Options returns the options in force, defaults filled in.
@@ -182,7 +212,7 @@ func (r *Runner) Refusal() string {
 		return ""
 	}
 	var missing []string
-	if r.opts.Token == "" {
+	if r.opts.Token == "" && !r.opts.InvokeAuthorized {
 		missing = append(missing, "no token")
 	}
 	if len(r.opts.URLs.Hosts) == 0 {
@@ -199,7 +229,12 @@ func (r *Runner) Refusal() string {
 func (r *Runner) Drain() { r.draining.Store(true) }
 
 // Close releases every compiled module.
-func (r *Runner) Close(ctx context.Context) { r.cache.closeAll(ctx) }
+func (r *Runner) Close(ctx context.Context) {
+	r.cache.closeAll(ctx)
+	if r.stored != nil {
+		r.stored.close(ctx)
+	}
+}
 
 // Handler returns the runner's HTTP handler.
 func (r *Runner) Handler() http.Handler {
@@ -313,6 +348,7 @@ func (r *Runner) Invoke(ctx context.Context, in *runnerv1.InvokeRequest) *runner
 	} else {
 		resp.Status = runnerv1.Status_STATUS_OK
 	}
+	resp = r.inline(ctx, in, resp)
 	r.log.Info("function invocation",
 		"function", in.GetFunction(),
 		"module", in.GetModule().GetDigest(),
@@ -321,8 +357,38 @@ func (r *Runner) Invoke(ctx context.Context, in *runnerv1.InvokeRequest) *runner
 		"outputs", len(resp.GetOutputs()),
 		"module_cached", resp.GetStats().GetModuleCached(),
 		"compile_ms", resp.GetStats().GetCompileMs(),
-		"run_ms", resp.GetStats().GetRunMs())
+		"run_ms", resp.GetStats().GetRunMs(),
+		"spilled", resp.GetSpilledTo() != "")
 	return resp
+}
+
+// inline keeps the response within Options.MaxInlineResponse. A larger one
+// is written whole to the request's response slot, and the answer keeps only
+// the status, the error and the stats.
+func (r *Runner) inline(ctx context.Context, in *runnerv1.InvokeRequest, resp *runnerv1.InvokeResponse) *runnerv1.InvokeResponse {
+	maxBytes := r.opts.MaxInlineResponse
+	size := proto.Size(resp)
+	if maxBytes <= 0 || size <= maxBytes {
+		return resp
+	}
+	short := &runnerv1.InvokeResponse{Status: resp.GetStatus(), Error: resp.GetError(), Stats: resp.GetStats()}
+	slot := in.GetResponseSlot()
+	if slot.GetPutUrl() == "" {
+		short.Status = runnerv1.Status_STATUS_LIMIT
+		short.Error = fmt.Sprintf("the response is %d bytes, over the inline limit of %d, and the request has no response slot", size, maxBytes)
+		return short
+	}
+	body, err := proto.Marshal(resp)
+	if err == nil {
+		err = putBytes(ctx, r.opts.HTTPClient, slot.GetPutUrl(), body, ContentType)
+	}
+	if err != nil {
+		short.Status = runnerv1.Status_STATUS_BLOB_TRANSFER
+		short.Error = fmt.Sprintf("write the %d-byte response to its slot: %v", size, err)
+		return short
+	}
+	short.SpilledTo = slot.GetId()
+	return short
 }
 
 // requestError is a malformed request: STATUS_BAD_REQUEST.
@@ -362,6 +428,16 @@ func (r *Runner) invoke(ctx context.Context, in *runnerv1.InvokeRequest) (*runne
 	for i, s := range in.GetOutputs() {
 		if err := r.opts.URLs.check(s.GetPutUrl()); err != nil {
 			return resp, badRequest("output slot %d: %v", i, err)
+		}
+	}
+	if s := in.GetResponseSlot(); s != nil {
+		if err := r.opts.URLs.check(s.GetPutUrl()); err != nil {
+			return resp, badRequest("response slot: %v", err)
+		}
+	}
+	if u := in.GetModule().GetGetUrl(); u != "" {
+		if err := r.opts.URLs.check(u); err != nil {
+			return resp, badRequest("module URL: %v", err)
 		}
 	}
 
@@ -471,21 +547,40 @@ func (r *Runner) module(ctx context.Context, m *runnerv1.Module, limits function
 	if cm := r.cache.acquire(key); cm != nil {
 		return cm, true, 0, nil
 	}
-	if len(m.GetWasm()) == 0 {
+	wasm, fromDisk := m.GetWasm(), false
+	if len(wasm) == 0 && r.stored != nil {
+		wasm = r.stored.read(digest)
+		fromDisk = len(wasm) > 0
+	}
+	if len(wasm) == 0 && m.GetGetUrl() != "" {
+		var err error
+		if wasm, err = fetchModule(ctx, r.opts.HTTPClient, m.GetGetUrl(), r.opts.MaxModuleBytes); err != nil {
+			return nil, false, 0, err
+		}
+	}
+	if len(wasm) == 0 {
 		return nil, false, 0, errModuleNotCached
 	}
-	sum := sha256.Sum256(m.GetWasm())
-	if got := "sha256:" + hex.EncodeToString(sum[:]); got != digest {
+	if got := Digest(wasm); got != digest {
 		return nil, false, 0, badRequest("module bytes hash to %s, not %s", got, digest)
+	}
+	if r.stored != nil && !fromDisk {
+		if err := r.stored.write(digest, wasm); err != nil {
+			r.log.Warn("function runner could not keep a module on disk", "module", digest, "error", err)
+		}
 	}
 	start := time.Now()
 	rtLimits := r.opts.Ceiling
 	rtLimits.MemoryPages = limits.MemoryPages
-	rt, err := function.NewRuntime(context.WithoutCancel(ctx), rtLimits)
+	var rtOpts []function.RuntimeOption
+	if r.stored != nil {
+		rtOpts = append(rtOpts, function.WithCompilationCache(r.stored.compiled))
+	}
+	rt, err := function.NewRuntime(context.WithoutCancel(ctx), rtLimits, rtOpts...)
 	if err != nil {
 		return nil, false, 0, err
 	}
-	mod, err := rt.Compile(ctx, m.GetWasm())
+	mod, err := rt.Compile(ctx, wasm)
 	if err != nil {
 		_ = rt.Close(ctx)
 		return nil, false, 0, fmt.Errorf("%w: %w", errCompile, err)
