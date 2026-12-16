@@ -124,7 +124,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
         with:
-          driver-opts: image=ghcr.io/neokapi/buildkit:buildx-stable-1
+          driver-opts: image=ghcr.io/neokapi/buildkit:v0.35.2@sha256:cda1772938c171ca8ed91202b737a2a151f864463693b095b8085e8ee1c4ba7b
 
       - name: Read the release commit
         id: meta
@@ -257,7 +257,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
         with:
-          driver-opts: image=ghcr.io/neokapi/buildkit:buildx-stable-1
+          driver-opts: image=ghcr.io/neokapi/buildkit:v0.35.2@sha256:cda1772938c171ca8ed91202b737a2a151f864463693b095b8085e8ee1c4ba7b
 
       # The digest `latest` points at now: the scan reads that digest, and the
       # publish moves `latest` only while it still points there. An image that
@@ -405,7 +405,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
         with:
-          driver-opts: image=ghcr.io/neokapi/buildkit:buildx-stable-1
+          driver-opts: image=ghcr.io/neokapi/buildkit:v0.35.2@sha256:cda1772938c171ca8ed91202b737a2a151f864463693b095b8085e8ee1c4ba7b
 
       - name: Push the rebuilt images, then move latest
         if: steps.judge.outputs.publish != ''
