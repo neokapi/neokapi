@@ -24,13 +24,9 @@ const ProposerIdentity = platauth.ToolIdentityPrefix + platauth.ProposalToolName
 // is listed, lower case and one per line, under PropTranslationRejectedPrefix
 // followed by the locale.
 //
-// It is a property because a concept's terms govern text.
-// termtypes.Concept.PreferredTerm falls back to any term in the locale that is
-// not deprecated or forbidden. A proposed target term would therefore become
-// the replacement that terms.RuleForConcept hands the translate tools before
-// anyone reviewed it. A property governs nothing; keeping the proposal adds
-// the term. Filing a proposal leaves UpdatedAt as it was, so a kept concept
-// keeps the revision the context deck attested.
+// Filing a proposal leaves the concept's terms and UpdatedAt unchanged.
+// The reviewer can keep different wording, and the context deck keeps its
+// attestation of the source term until the concept changes.
 const (
 	PropTranslationPrefix         = "term_proposal."
 	PropTranslationRejectedPrefix = "term_proposal_rejected."
