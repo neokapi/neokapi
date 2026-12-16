@@ -122,6 +122,51 @@ that record its content (`target_added`, `target_modified`, `target_removed`).
 A `target_removed` row restores no translation, and a decision row restores
 nothing.
 
+## Streams {#streams}
+
+Every project has a `main` stream. Any other stream names a parent and records
+`base_cursor`, the parent's change-feed cursor when the stream was created. A
+stream's `kind` and properties are set when it is created and never change.
+
+A stream is stored in one of two forms:
+
+- **Branch stream** (empty `kind`). Creation copies the parent's content into
+  the stream, and the reconciler drafts it like main. `MergeStream` copies it
+  back only when the parent has not moved past `base_cursor`.
+- **Overlay** (`kind = "overlay"`, `bowrain/core/store/overlay.go`). The stream
+  starts empty and holds only the items that differ from its parent. Before an
+  item is first written, `CopyItemsFromParent` copies the parent's version of
+  it, so the blocks the change leaves alone keep the parent's translations.
+  Items the overlay removes are listed in its `overlay_removed` property. A
+  read of an overlay is the parent's current content with the overlay's items
+  over it. A preview push creates it, AI drafting stays off unless the stream
+  opts in, and it is deleted when its origin closes or after 14 days with no
+  preview.
+
+Only a preview push creates an overlay. Stage 8 of
+[#4487](https://github.com/neokapi/neokapi/issues/4487) makes the overlay the
+form of every non-main stream, a developer's push from a feature branch
+included, and retires branch streams and `MergeStream`. In the store, "overlay" also names a block's
+target and annotation layers (`bowrain/store/blockstore`); user-facing text
+says stream.
+
+### A frozen parent {#frozen-parent}
+
+An overlay reads its parent as the parent is now. A long-lived line that takes
+fixes while main moves on, such as a maintenance release, needs the parent as
+it stood at `base_cursor` instead. That form is not built. Three rules keep it
+possible:
+
+- Every stream keeps `base_cursor`.
+- Reads of a parent beneath a stream stay in one place, so a frozen parent
+  changes where that one place reads, not every query.
+- What separates one stream from another (how the parent shows through,
+  whether AI drafts, how long the stream lives) is a property set at creation,
+  not a new kind.
+
+A frozen parent can be read from the change feed at `base_cursor`, or from a
+copy made when the stream is created.
+
 ## Block Identity {#block-identity}
 
 Every stored block gets a content-addressable identity computed from its source text:
