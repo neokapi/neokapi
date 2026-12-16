@@ -82,6 +82,7 @@ redirect its slug in `web/docusaurus.config.ts`.
 | [Model and translation providers](engine/model-providers.md) | the model provider interface, machine-translation backends, credentials |
 | [Document structure tiers](engine/document-structure-tiers.md) | tagged structure versus geometric reconstruction, the native and browser readers |
 | [The change contract](engine/the-change-contract.md) | the change set, revisions and preconditions, the change service, homes and the file home, the commit hooks |
+| [Check functions](engine/check-functions.md) | WebAssembly modules, block batches, finding validation and partial results |
 
 ## Context {#context}
 

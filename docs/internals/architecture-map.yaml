@@ -1,55 +1,11 @@
-# Architecture map: which code each architecture decision (AD) describes.
+# Map each contract file to one architecture decision. A pull request that
+# touches a mapped path updates the decision or explains why it still holds:
 #
-# scripts/check-architecture-docs.py reads this file. When a pull request
-# changes a path that matches an entry's `paths`, the same pull request must
-# also change that entry's AD. To pass without editing the AD, put this line
-# in the pull request description, with a reason:
+#   Architecture: unchanged (<reason>)
 #
-#   Architecture: unchanged (<why the AD still describes the code>)
-#
-# Format:
-#
-#   entries:
-#     - ad: <file under web/docs/contribute/architecture/>
-#       paths:
-#         - <glob over repository paths>
-#       notes:                      # optional, advisory
-#         - note: <file under web/docs/contribute/implementation/>
-#           paths:
-#             - <glob over implementation code the note describes>
-#   unmapped:
-#     - ad: <file under web/docs/contribute/architecture/>
-#       reason: <why no code path is mapped to it>
-#   note_links:
-#     field: <front-matter key on a note naming the AD it implements, as a
-#             path relative to the note or a list of them; `none` with
-#             <field>_reason: <sentence> for a note that implements none>
-#     section: <heading of the section in an AD that lists its notes>
-#     unlinked:                     # optional
-#       - note: <glob under web/docs/contribute/implementation/>
-#         reason: <why these notes name no AD>
-#
-# An entry's `notes` only remind: a change to their paths without a change to
-# the note prints a reminder and never fails, because implementation code
-# changes with every bug fix.
-#
-# `note_links` keeps decisions and notes linked both ways: every note names
-# an existing AD in its front matter, unless it is listed under `unlinked`,
-# and the section of every AD lists exactly the notes that name it.
-#
-# In a glob, `*` and `?` match within one path segment and a `**` segment
-# matches any number of segments, none included. A glob without `**` names
-# exact segments, so `core/tool/*.go` does not reach `core/tool/x/y.go`.
-#
-# Map contract code only: exported interfaces, wire and persisted shapes,
-# protocol and schema definitions, the public CLI surface and the plugin
-# protocol. Leave out implementation files, so that an ordinary bug fix does
-# not trip the check. Each file belongs to one AD.
-#
-# The check also validates this file on every run: every AD exists, every glob
-# matches at least one tracked file, and every AD in the architecture tree is
-# listed under `entries` or `unmapped`. A renamed file or a new AD therefore
-# fails the check until the map is updated.
+# Paths under notes give advisory reminders. Run `make check-architecture-docs`
+# to validate paths and links. See web/docs/contribute/architecture/README.md
+# for how to add a decision, a note or an exception.
 
 entries:
   # ── Foundations ─────────────────────────────────────────────────────────
@@ -92,38 +48,96 @@ entries:
   # ── Engine ──────────────────────────────────────────────────────────────
   - ad: engine/processing-engine.md
     paths:
-      # the Executor interface and the Flow type
+      # the executor, document source and flow
       - core/flow/executor.go
+      - core/flow/documents.go
       - core/flow/flow.go
       # the steps shape of a flow document
       - core/flow/steps.go
       # the Collector and StreamingCollector interfaces
       - core/flow/*collector.go
-      # the observation seam
+      # observation and trace events
       - core/observe/observe.go
+      - core/flow/trace.go
+    notes:
+      - note: engine/executor.md
+        paths:
+          - core/flow/batch.go
+          - core/tool/parallel.go
+      - note: engine/flow-steps-format.md
+        paths:
+          - core/flow/dataflow.go
+          - core/flow/placement.go
+      - note: engine/scaling-processing.md
+        paths:
+          - core/flow/filerunner.go
 
   - ad: engine/format-system.md
     paths:
-      # DataFormatReader and DataFormatWriter
+      # readers, writers, diagnostics and subfilters
+      - core/format/diagnostic.go
+      - core/format/subfilter.go
       - core/format/reader.go
       - core/format/writer.go
       # the writer capability interfaces
+      - core/format/output_options.go
+      - core/format/refusal.go
+      - core/format/skeleton.go
       - core/format/editcaps.go
       - core/format/kept.go
       - core/format/structural.go
-      # the format registry
+      # the format registry and comment provider
       - core/registry/format.go
+      - core/comment/comment.go
+    notes:
+      - note: engine/implementing-formats.md
+        paths:
+          - core/formats/opsmatrix_structural_test.go
+      - note: engine/skeleton-store.md
+        paths:
+          - core/format/skeleton_stream.go
+          - core/format/extent.go
+      - note: engine/format-registry.md
+        paths:
+          - core/formats/register.go
+      - note: engine/comment-layer.md
+        paths:
+          - core/comment/rewrite.go
+          - core/comment/formatted.go
+      - note: engine/content-fidelity.md
+        paths:
+          - core/formats/openxml/dml.go
+          - core/formats/openxml/sml_styles.go
+      - note: engine/docx-paragraph-replay.md
+        paths:
+          - core/formats/openxml/wml_replay.go
+      - note: engine/writer-edit-capabilities.md
+        paths:
+          - core/formats/opsmatrix_capabilities_test.go
+          - core/formats/opsmatrix_kept_test.go
 
   - ad: engine/tool-system.md
     paths:
-      # Tool, SessionTool and BlockView
+      # tools, edit plans, segments and reuse
       - core/tool/tool.go
       - core/tool/session.go
+      - core/tool/editplan.go
+      - core/tool/segment.go
+      - core/tool/reuse.go
       - core/tool/view.go
       # tool metadata and parameter schemas
       - core/schema/schema.go
       # the tool registry and tool groups
       - core/registry/tool.go
+      - core/registry/toolgroup.go
+    notes:
+      - note: engine/session-tool-authoring.md
+        paths:
+          - core/tool/overlaycache.go
+      - note: engine/tool-registration.md
+        paths:
+          - core/registry/stepconfig.go
+          - core/flow/locales.go
 
   - ad: engine/flows-and-io-binding.md
     paths:
@@ -135,8 +149,12 @@ entries:
       - core/flow/resolve.go
       # the archive source and sink
       - core/container/container.go
-      # flow files under .kapi/flows/
+      # the recipe's flows_dir and flow file loading
       - core/project/flowsdir.go
+    notes:
+      - note: engine/archive-bindings.md
+        paths:
+          - core/formats/archive/reader.go
 
   - ad: engine/plugin-system.md
     paths:
@@ -158,14 +176,25 @@ entries:
       - cli/trust.go
       - host/output/trust.go
       - cli/testdata/contract/trust_*.golden.json
+    notes:
+      - note: engine/exec-trust-record.md
+        paths:
+          - host/exectrust.go
+          - host/exectrust_files.go
 
   - ad: engine/model-providers.md
     paths:
-      # the LLM and machine-translation provider interfaces
+      # provider interfaces and content parts
+      - providers/ai/content.go
       - providers/ai/provider.go
       - providers/mt/provider.go
       # default provider resolution
       - host/config/aidefault.go
+    notes:
+      - note: engine/model-provider-internals.md
+        paths:
+          - providers/ai/catalog.go
+          - core/mt/tools/translate.go
 
   - ad: engine/document-structure-tiers.md
     paths:
@@ -175,18 +204,58 @@ entries:
       - core/docmeta/docmeta.go
       # the pdf configuration schema (geometry, glyphs, tier 3)
       - plugins/pdfium/formats/pdf/schema.json
+    notes:
+      - note: engine/pdf-reader.md
+        paths:
+          - plugins/pdfium/internal/pdfreader/reader.go
+          - plugins/pdfium/internal/pdfreader/structtree.go
+          - host/pluginhost/tier3_reader.go
 
   - ad: engine/the-change-contract.md
     paths:
-      # kapi.change/v1 sets and operations, kapi.change-result/v1
+      # change sets, operations, reads and results
       - core/change/set.go
       - core/change/op.go
+      - core/change/ref.go
+      - core/change/read.go
+      - core/change/history.go
+      - core/change/describe.go
+      - core/change/capabilities.go
+      - core/change/errors.go
       - core/change/result.go
       # the Home interface and the commit hooks
       - core/change/home.go
       - core/change/hooks.go
       # the frozen change JSON schemas
       - core/change/testdata/schema*.json
+      - core/change/testdata/read*.json
+      - core/change/testdata/result*.json
+    notes:
+      - note: engine/file-home.md
+        paths:
+          - core/change/filehome/produce.go
+          - core/change/filehome/stage.go
+      - note: engine/change-applier.md
+        paths:
+          - core/change/apply.go
+          - core/change/service.go
+
+  - ad: engine/check-functions.md
+    paths:
+      - core/proto/function/v1/function.proto
+      - core/function/function.go
+      - core/function/check.go
+      - core/function/protocol/protocol.go
+      - core/function/protocol/blobs.go
+      - core/function/sdk/sdk.go
+      - core/function/sdk/abi_wasm.go
+    notes:
+      - note: engine/check-functions.md
+        paths:
+          - core/function/sdk/blocks.go
+          - core/function/sdk/blobs.go
+          - core/function/sdk/stub.go
+          - examples/functions/names/main.go
 
   # ── Context ─────────────────────────────────────────────────────────────
   - ad: context/project-model.md
@@ -396,6 +465,11 @@ entries:
       # the extract and merge commands
       - cli/extract.go
       - cli/merge.go
+    notes:
+      - note: multilingual/bilingual-interop.md
+        paths:
+          - host/extract.go
+          - host/merge.go
 
   - ad: multilingual/segmentation.md
     paths:
@@ -405,6 +479,12 @@ entries:
       # the SaT segmenter protocol and parameter schema
       - plugins/sat/satproto/satproto.go
       - plugins/sat/segment/sat/schema.json
+    notes:
+      - note: multilingual/segmentation.md
+        paths:
+          - core/segment/mask.go
+          - core/segment/srx/srx.go
+          - core/segment/uax29/base.go
 
   - ad: multilingual/multimodal-content.md
     paths:
@@ -415,27 +495,48 @@ entries:
       # the kapi-vision and kapi-asr plugin protocols
       - plugins/vision/visionproto/visionproto.go
       - plugins/asr/asrproto/asrproto.go
+    notes:
+      - note: multilingual/multimodal-content.md
+        paths:
+          - core/ai/tools/media_refine.go
+          - core/asr/blocks.go
 
   - ad: multilingual/math-and-equations.md
     paths:
       # the expression model and its converters
       - core/math/math.go
+    notes:
+      - note: multilingual/omml-math.md
+        paths:
+          - core/math/nor.go
+          - core/math/omml.go
+          - core/formats/openxml/omml_math.go
 
   - ad: multilingual/prompts-and-batching.md
     paths:
       # prompt sections and turns
       - core/ai/prompt/section.go
+      - core/ai/prompt/context_sections.go
       - core/ai/prompt/prompt.go
       # the frozen translate prompt contract
       - core/ai/prompt/testdata/translate_contract.golden
+    notes:
+      - note: multilingual/prompts-and-batching.md
+        paths:
+          - core/ai/prompt/translate.go
+          - core/ai/tools/translate.go
 
   - ad: multilingual/content-packages.md
     paths:
       # the project parcel and the workspace transfer package
       - kpz/kpz.go
+      - kpz/checkpoint.go
+      - kpz/history.go
+      - kpz/overlays.go
       - kpz/workspacepkg.go
       # the block bundle schema
       - core/kbf/schema.go
+      - core/kbf/annotation.go
 
   - ad: multilingual/metadata-i18n.md
     paths:
@@ -443,6 +544,11 @@ entries:
       - core/i18n/catalog.go
       - core/i18n/resolve.go
       - host/i18n/resolve.go
+    notes:
+      - note: multilingual/metadata-catalogs.md
+        paths:
+          - core/i18n/schema.go
+          - core/i18n/gen/catalog.go
 
   # ── Assurance ───────────────────────────────────────────────────────────
   - ad: assurance/parity.md
