@@ -2,7 +2,7 @@
 // on the server, the server itself, the app's appearance, what build and
 // update is running, and signing out.
 import { serverHost } from "@neokapi/bowrain-client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
@@ -21,6 +21,7 @@ import {
   bundledDictionaries,
   languageChoices,
   languageName,
+  offersLanguages,
   setLanguage,
   SOURCE_LOCALE,
   useChosenLanguage,
@@ -65,14 +66,21 @@ function updateLabel(info: AppInfo, uiLanguage: string): string {
 }
 
 /**
- * The app's language, shown in development builds and to a person who chose
- * one there: the device's language, English, the dictionaries this build
- * carries, and the pseudo locales. A language with no dictionary in the
- * build falls back to the device's language.
+ * The app's language, shown in development builds, to members of the dogfood
+ * workspace and to a person who chose one there: the device's language,
+ * English, the dictionaries this build carries, and the pseudo locales. A
+ * language with no dictionary in the build falls back to the device's
+ * language.
  */
 function LanguageSection() {
+  const { client } = useAuth();
+  const workspaces = useQuery({
+    queryKey: ["workspaces"],
+    queryFn: ({ signal }) => client.with({ signal }).workspaces(),
+  });
   const chosen = useChosenLanguage();
-  const choices = languageChoices(__DEV__, chosen);
+  const slugs = (workspaces.data ?? []).map((w) => w.slug);
+  const choices = languageChoices(offersLanguages(__DEV__, slugs), chosen);
   if (choices.length === 0) return null;
   const bundled = bundledDictionaries();
   return (
