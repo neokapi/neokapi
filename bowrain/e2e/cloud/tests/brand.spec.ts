@@ -8,6 +8,9 @@ test.describe("Voice Profiles", () => {
   test.beforeAll(async ({ api }) => {
     const ws = await api.getOrCreateWorkspace("E2E Brand", `e2e-brand-${Date.now().toString(36)}`);
     wsSlug = ws.slug;
+    // Voice and terms writes are recorded in the logs of the workspace's
+    // projects, so the workspace needs a project before it takes one.
+    await api.createProject(wsSlug, "E2E Voice", "en", ["fr"]);
 
     // Try to create a profile to verify brand feature availability.
     try {
