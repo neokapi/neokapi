@@ -642,8 +642,8 @@ export interface LensSummary {
 
 /**
  * A proposed governance change (`kapi context impact`). `kind` says which
- * fields are read. `constraint` is reserved: constraints are not built yet
- * (#4054), and every venue answers it as not evaluated.
+ * fields are read. Impact includes the existing constraints in governance.
+ * A proposal to change a constraint returns `evaluated: false`.
  */
 export type ImpactChange =
   | { kind: "move"; collection: string; to: string }
