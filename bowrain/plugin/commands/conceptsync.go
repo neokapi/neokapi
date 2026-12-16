@@ -503,7 +503,7 @@ func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelat
 			// preferred, or a concept carrying the do-not-translate flag, is
 			// governed (the direct POST would 409), so route the whole concept
 			// through a change-set; otherwise create it directly.
-			if conceptHasGovernedTerm(c) || c.DoNotTranslate {
+			if terms.GovernedCreate(c.Terms) || c.DoNotTranslate {
 				plan.governed = append(plan.governed, newOp(opConceptCreate, conceptCreatePayload{Concept: c}))
 			} else {
 				plan.creates = append(plan.creates, apiclient.CreateConceptParams{
@@ -574,7 +574,7 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 		key := termIdentity(lt)
 		bt, inBase := baseByID[key]
 		if !inBase {
-			if isGovernedStatus(lt.Status) {
+			if terms.IsGovernedStatus(lt.Status) {
 				govOps = append(govOps, newOp(opTermAdd, termAddPayload{ConceptID: conceptID, Term: lt}))
 				continue
 			}
@@ -1028,24 +1028,6 @@ func newOp(op string, payload any) apiclient.ChangeSetOpInput {
 // governed-transition identity for terms.
 func termIdentity(t termtypes.Term) termtypes.TermKey {
 	return termtypes.TermIdentity(t)
-}
-
-// isGovernedStatus reports whether a term status is one a governed transition
-// targets (forbidden or preferred), the statuses whose creation/addition the
-// server refuses on the direct path.
-func isGovernedStatus(s model.TermStatus) bool {
-	return s == model.TermForbidden || s == model.TermPreferred
-}
-
-// conceptHasGovernedTerm reports whether any of a concept's terms carries a
-// governed (forbidden/preferred) status.
-func conceptHasGovernedTerm(c termtypes.Concept) bool {
-	for _, t := range c.Terms {
-		if isGovernedStatus(t.Status) {
-			return true
-		}
-	}
-	return false
 }
 
 // ordinaryConceptChanged reports whether a concept's ordinary, directly-pushable

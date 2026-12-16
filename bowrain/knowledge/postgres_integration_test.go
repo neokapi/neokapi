@@ -528,6 +528,19 @@ func TestPostgresStartPilotWaitsForChangeSetRetirement(t *testing.T) {
 			first, err := engine.StartPilot(ctx, testWS, kg, cs, "project", "main")
 			require.NoError(t, err)
 
+			if status == ChangeSetMerged {
+				// Piloting the preferred term leaves its review requirement in place.
+				_, err = engine.MergeChangeSet(ctx, testWS, kg, cs)
+				require.ErrorContains(t, err, "must be approved before merge")
+				driveToApproved(t, kg, testWS, cs.ID)
+				require.NoError(t, kg.AddReview(ctx, &ChangeSetReview{
+					WorkspaceID: testWS, ChangesetID: cs.ID, Reviewer: "bob", Verdict: VerdictApprove,
+				}))
+				approved, err := kg.GetChangeSet(ctx, testWS, cs.ID)
+				require.NoError(t, err)
+				cs = *approved
+			}
+
 			closeTx, err := kg.db.BeginTx(ctx, nil)
 			require.NoError(t, err)
 			defer func() { _ = closeTx.Rollback() }()

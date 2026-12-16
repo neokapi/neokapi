@@ -20,18 +20,25 @@ import type {
 // ── Governed classification ──────────────────────────────────────────────────
 // Mirrors knowledge.IsGovernedOp + terms.IsGovernedTransition (Go) so the UI
 // badges the same ops the server gates. A governed op only reaches the live
-// graph through a reviewed change-set with an approval from a second person.
+// graph through an approved change-set.
+
+function isGovernedStatus(status: TermStatus): boolean {
+  return status === "forbidden" || status === "preferred";
+}
 
 /** True when a term-status transition is governed (→ forbidden/preferred, or away from forbidden). */
 export function isGovernedTermTransition(from: TermStatus, to: TermStatus): boolean {
   if (from === to) return false;
-  if (to === "forbidden" || to === "preferred") return true;
-  return from === "forbidden";
+  return isGovernedStatus(to) || from === "forbidden";
 }
 
 /** True when an op is governed (knowledge.IsGovernedOp parity). */
 export function isGovernedOp(op: ChangeSetOp): boolean {
   switch (op.op) {
+    case "term.add": {
+      const p = op.payload as TermAddPayload;
+      return isGovernedStatus(p.term.status);
+    }
     case "term.status": {
       const p = op.payload as TermStatusPayload;
       return isGovernedTermTransition(p.from, p.to);
@@ -48,7 +55,10 @@ export function isGovernedOp(op: ChangeSetOp): boolean {
     }
     case "concept.create": {
       const p = op.payload as ConceptCreatePayload;
-      return p.concept?.do_not_translate === true;
+      return (
+        p.concept?.do_not_translate === true ||
+        p.concept?.terms?.some((term) => isGovernedStatus(term.status)) === true
+      );
     }
     case "concept.delete":
       return true;
@@ -59,7 +69,7 @@ export function isGovernedOp(op: ChangeSetOp): boolean {
 
 // ── Human-readable diff rows ─────────────────────────────────────────────────
 
-/** Which part of the graph an op touches — used to group a diff. */
+/** Group changes by the part of the graph they touch. */
 export type OpCategory = "term" | "relation" | "concept";
 
 /** Visual weight for a diff row: a removal/ban reads destructive, a promotion success. */
@@ -72,7 +82,7 @@ export interface OpDiffRow {
   verb: string;
   /** A full one-line sentence, e.g. "Ban “utilize” (en-US) → prefer “use”". */
   summary: string;
-  /** Whether the op is governed (requires a second approval to merge). */
+  /** Whether the op is governed (requires approval to merge). */
   governed: boolean;
   tone: OpTone;
 }
