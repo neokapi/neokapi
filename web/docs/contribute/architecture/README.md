@@ -17,6 +17,12 @@ Each decision describes the **current** state of its subsystem. When a subsystem
 evolves, its decision is updated in place, and the history is kept in version
 control.
 
+A check keeps each decision in step with its code. A map in
+`docs/internals/architecture-map.yaml` names the contract code each decision
+describes: interfaces, wire and stored shapes, protocols and the command
+surface. A pull request that changes that code must update the decision too,
+or state in its description why the decision still holds.
+
 Tactical detail (SQL schemas, wire formats, algorithm pseudocode) is separated
 into [Implementation Notes](/contribute/implementation/index).
 

@@ -138,6 +138,12 @@ done when it has been run, not when its tests pass.
   origin/main` after a fresh fetch, and before you queue it confirm `git diff
   origin/main...HEAD --stat` names only files you meant to change: a squash
   onto a moved `origin/main` reverted merged work in #3326 and #4246.
+- **A contract change updates its architecture decision.** The
+  `check-architecture-docs` guard (pre-push and Repo guards) reads
+  `docs/internals/architecture-map.yaml`, which maps each AD to the contract
+  code it describes. When a pull request changes a mapped path, it must also
+  change that AD, or its description carries a line `Architecture: unchanged
+  (<reason>)`. A new AD, or a renamed contract file, needs a map entry too.
 - **Three rounds, then stop.** When a check still fails after three attempts
   to fix it, bring in the person with what fails and what you tried.
 - **Never weaken a check to pass it**: no skipped or deleted test, no sleep or
