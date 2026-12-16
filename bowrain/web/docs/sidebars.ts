@@ -240,7 +240,6 @@ const sidebars: SidebarsConfig = {
         "developer/connectors",
         "developer/content-store",
         "developer/events",
-        "developer/delivery",
         "developer/local-development",
         "developer/release",
       ],
