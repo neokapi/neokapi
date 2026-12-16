@@ -41,9 +41,6 @@ type ForgeAccountStore interface {
 	ForgeAccountOf(ctx context.Context, userID, forge string) (*ForgeAccount, error)
 	// ForgeAccountByID returns the link of a forge account, or nil.
 	ForgeAccountByID(ctx context.Context, forge string, accountID int64) (*ForgeAccount, error)
-	// ForgeAccountsOf returns the accounts on the forge of the given members,
-	// those who linked one.
-	ForgeAccountsOf(ctx context.Context, forge string, userIDs []string) ([]ForgeAccount, error)
 }
 
 var _ ForgeAccountStore = (*PostgresAuthStore)(nil)
@@ -87,31 +84,6 @@ func (s *PostgresAuthStore) ForgeAccountByID(ctx context.Context, forge string, 
 	return scanForgeAccount(s.reads().QueryRowContext(ctx,
 		`SELECT user_id, forge, account_id, login, linked_at FROM user_forge_accounts WHERE forge = $1 AND account_id = $2`,
 		forge, accountID))
-}
-
-// ForgeAccountsOf implements ForgeAccountStore. The members are a
-// workspace's, so the read is bounded by its membership.
-func (s *PostgresAuthStore) ForgeAccountsOf(ctx context.Context, forge string, userIDs []string) ([]ForgeAccount, error) {
-	if len(userIDs) == 0 {
-		return nil, nil
-	}
-	rows, err := s.reads().QueryContext(ctx,
-		`SELECT user_id, forge, account_id, login, linked_at FROM user_forge_accounts
-		 WHERE forge = $1 AND user_id = ANY($2) ORDER BY lower(login)`,
-		forge, userIDs)
-	if err != nil {
-		return nil, fmt.Errorf("list forge accounts: %w", err)
-	}
-	defer rows.Close()
-	var out []ForgeAccount
-	for rows.Next() {
-		var a ForgeAccount
-		if err := rows.Scan(&a.UserID, &a.Forge, &a.AccountID, &a.Login, &a.LinkedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, rows.Err()
 }
 
 func scanForgeAccount(row *sql.Row) (*ForgeAccount, error) {

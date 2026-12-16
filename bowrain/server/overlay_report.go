@@ -42,7 +42,6 @@ func (s *Server) overlayReport(ctx context.Context, proj *platstore.Project, st 
 		rep.DraftingBy = drafterForForge(st)
 	case st.DraftingRefusedBy() != "":
 		rep.DraftingRefusedBy = st.DraftingRefusedBy()
-		rep.CanTurnDraftingOn = s.githubDrafters(ctx, proj)
 	case st.DraftingSuspended() != "":
 		rep.DraftingSuspended = st.DraftingSuspended()
 	case st.DraftingBy() != "":

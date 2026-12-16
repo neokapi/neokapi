@@ -51,6 +51,10 @@ const (
 	// Stream operations
 	NotificationStreamMerged NotificationType = "stream.merged"
 
+	// NotificationDraftLabelRefused tells a project's managers that someone
+	// who may not turn drafting on added the draft label to a pull request.
+	NotificationDraftLabelRefused NotificationType = "forge.draft_label.refused"
+
 	// Release readiness
 	NotificationVersionReady NotificationType = "version.ready"
 

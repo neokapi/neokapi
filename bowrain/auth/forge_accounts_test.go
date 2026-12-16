@@ -38,14 +38,6 @@ func TestForgeAccounts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, old, "the replaced account is no longer linked")
 
-	accounts, err := s.ForgeAccountsOf(ctx, ForgeGitHub, []string{"u-ada", "u-bob", "u-cy"})
-	require.NoError(t, err)
-	logins := map[string]string{}
-	for _, a := range accounts {
-		logins[a.UserID] = a.Login
-	}
-	assert.Equal(t, map[string]string{"u-ada": "ada-new", "u-bob": "bob"}, logins)
-
 	removed, err := s.UnlinkForgeAccount(ctx, "u-bob", ForgeGitHub)
 	require.NoError(t, err)
 	assert.True(t, removed)

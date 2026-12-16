@@ -104,10 +104,13 @@ Drafting spends the workspace's credits, so only a workspace member with the
   drafting on: a person decides.
 
 When anyone else adds the label, the preview stays held with drafting off.
-The check says who added the label and why it changed nothing, and names, by
-GitHub login, up to five members who manage the project and linked their
-account. One of them can remove the label and add it again. Naming them
-shows those logins to everyone who can read the pull request.
+The check says who added the label and that only a project manager with a
+linked GitHub account turns drafting on with it. It names no manager, because
+anyone who can read the pull request reads the check. Instead, each member who
+manages the project gets a notification in Bowrain, under the **Project**
+category, with the pull request and who added the label. To turn drafting on,
+link your GitHub account if you have not, then remove the label and add it
+again. Each time the label is added, the managers get one notification.
 
 With drafting on, the preview drafts like main does. The workspace's credits,
 AI usage limit and rate limits apply to it, and the check names who turned

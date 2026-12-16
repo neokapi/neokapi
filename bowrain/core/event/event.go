@@ -392,6 +392,14 @@ const (
 	// as their GitHub account, after signing in to it; Unlinked, removing it.
 	EventForgeAccountLinked   EventType = "forge.account.linked"
 	EventForgeAccountUnlinked EventType = "forge.account.unlinked"
+	// EventDraftLabelRefused records that someone added the draft label to a
+	// pull request and turned nothing on, because they are not a member who
+	// manages the project with their GitHub account linked. The project's
+	// managers are notified. Data carries repo, pr, pr_url, sender (the
+	// GitHub login), stream and workspace_slug. It carries no stream_kind:
+	// the notice goes to the managers in Bowrain, since the check on the
+	// pull request names none of them.
+	EventDraftLabelRefused EventType = "forge.draft_label.refused"
 
 	// Authorization-decision events (security audit). Emitted when a request is
 	// denied by the permission layer so that access failures are visible.

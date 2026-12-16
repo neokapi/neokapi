@@ -215,8 +215,9 @@ func TestOverlayDrafting_LabelTurnsDraftingOnAndOff(t *testing.T) {
 // The label added by anyone but a member who manages the project leaves
 // drafting off: a GitHub account nobody linked, one linked to a member
 // without the manage-project permission, and one linked to a person outside
-// the workspace. The check says why and names, by
-// GitHub login, the members who can turn drafting on. Their label then does.
+// the workspace. The check says who added the label and why it changed
+// nothing, and names the role that can turn drafting on but none of the
+// people who hold it. A manager's label then does.
 func TestOverlayDrafting_LabelFromSomeoneElseLeavesDraftingOff(t *testing.T) {
 	e := newPRImpactEnv(t, "")
 	e.greenPR(7, "head7777")
@@ -238,8 +239,9 @@ func TestOverlayDrafting_LabelFromSomeoneElseLeavesDraftingOff(t *testing.T) {
 		assert.True(t, e.draftsNothing(t))
 		summary := e.lastOverlaySummary(t)
 		assert.Contains(t, summary, "@"+login+" added the `bowrain:draft` label")
-		assert.Contains(t, summary, "Any of @maintainer can remove the label and add it again")
-		assert.NotContains(t, summary, "watcher can", "a member who does not manage the project is not named")
+		assert.Contains(t, summary, "only when a project manager who has linked their GitHub account in Bowrain adds it")
+		assert.Contains(t, summary, "[Who can turn drafting on]("+primpact.DraftingDocsURL+")")
+		assert.NotContains(t, summary, "@maintainer", "the check names no manager")
 		e.deliverLabel(t, "unlabeled", primpact.DraftLabel, login)
 		assert.Empty(t, e.overlay7(t).DraftingRefusedBy(), "removing the label forgets the refusal")
 	}
@@ -251,20 +253,66 @@ func TestOverlayDrafting_LabelFromSomeoneElseLeavesDraftingOff(t *testing.T) {
 	assert.Empty(t, st.DraftingRefusedBy())
 }
 
-// Nobody who manages the project linked a GitHub account: the check says so,
-// and how to.
-func TestOverlayDrafting_RefusedLabelWithNobodyLinked(t *testing.T) {
+// A refused label tells the project's managers in Bowrain, once per label
+// application: a member without the manage-project permission hears
+// nothing, and a redelivered webhook tells nobody again. The check names no
+// manager, whether or not one linked a GitHub account.
+func TestOverlayDrafting_RefusedLabelNotifiesManagersOnce(t *testing.T) {
 	e := newPRImpactEnv(t, "")
-	_, err := e.s.forgeAccounts().UnlinkForgeAccount(t.Context(), "test-user", auth.ForgeGitHub)
+	ctx := t.Context()
+	e.s.NotificationStore = bstore.NewNotificationStore(e.cs.DB().DB)
+	e.s.PreferenceStore = bstore.NewPreferenceStore(e.cs.DB().DB)
+	e.s.NotificationDispatcher = event.NewNotificationDispatcher(e.s.EventBus, e.s.NotificationStore, e.s.PreferenceStore, e.s, nil)
+	t.Cleanup(e.s.NotificationDispatcher.Close)
+	e.s.subscribeDraftLabelRefusals()
+
+	require.NoError(t, e.s.AuthStore.CreateUser(ctx, &platauth.User{ID: "u-viewer", Email: "viewer@example.com", Name: "Vee"}))
+	require.NoError(t, e.s.AuthStore.AddMember(ctx, "test-ws", "u-viewer", platauth.RoleViewer))
+	_, err := e.s.forgeAccounts().UnlinkForgeAccount(ctx, "test-user", auth.ForgeGitHub)
 	require.NoError(t, err)
 	e.greenPR(7, "head7777")
 	e.deliver(t, "opened", 7, "head7777", "acme/site")
 	e.s.prImpact.wait()
 	makeOverlay(t, e, "proj1", "pr/7", venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "acme/site#7"})
 
-	e.deliverLabel(t, "labeled", primpact.DraftLabel, "maintainer")
-	assert.Empty(t, e.overlay7(t).DraftingBy(), "an unlinked account turns nothing on")
-	assert.Contains(t, e.lastOverlaySummary(t), "No member who manages this project has linked a GitHub account yet")
+	refusals := func(userID string) []bstore.Notification {
+		list, err := e.s.NotificationStore.List(ctx, userID, 50, false)
+		require.NoError(t, err)
+		var out []bstore.Notification
+		for _, n := range list {
+			if n.Type == bstore.NotificationDraftLabelRefused {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+
+	e.deliverLabel(t, "labeled", primpact.DraftLabel, "stranger")
+	e.deliverLabel(t, "labeled", primpact.DraftLabel, "stranger") // redelivered
+	summary := e.lastOverlaySummary(t)
+	assert.Contains(t, summary, "@stranger added the `bowrain:draft` label")
+	assert.NotContains(t, summary, "maintainer")
+
+	// A second application of the label, by someone else, after it was
+	// removed. The bus delivers in order, so once its notification is in,
+	// any notification the redelivery had caused would be too.
+	e.deliverLabel(t, "unlabeled", primpact.DraftLabel, "stranger")
+	e.deliverLabel(t, "labeled", primpact.DraftLabel, "other")
+	require.Eventually(t, func() bool { return len(refusals("test-user")) == 2 }, 5*time.Second, 10*time.Millisecond)
+	got := refusals("test-user")
+	require.Len(t, got, 2, "one notification per label application")
+	var bodies []string
+	for _, n := range got {
+		assert.Equal(t, "Drafting requested on acme/site#7", n.Title)
+		assert.Equal(t, string(bstore.CategoryProject), n.Category)
+		assert.Equal(t, "proj1", n.ProjectID)
+		bodies = append(bodies, n.Body)
+	}
+	assert.ElementsMatch(t, []string{"@stranger", "@other"}, []string{
+		strings.Fields(bodies[0])[0], strings.Fields(bodies[1])[0],
+	})
+	assert.Contains(t, got[0].Body, "link your GitHub account under Account settings, then remove the label and add it again")
+	assert.Empty(t, refusals("u-viewer"), "a member who does not manage the project is not told")
 }
 
 // A member turns drafting on or off through the stream API, in an overlay
