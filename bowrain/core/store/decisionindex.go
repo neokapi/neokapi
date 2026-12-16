@@ -66,3 +66,12 @@ type DecisionChangesReader interface {
 	// returns the whole of it and position 0.
 	ListUnitDecisionsSince(ctx context.Context, projectID, stream string, since int64) ([]venue.UnitDecision, int64, error)
 }
+
+// DecisionsComponentReader is the optional capability of a decision store
+// that answers a stream's decisions component of the freshness ref
+// (venue.DecisionsComponent over ListUnitDecisions) without reading the whole
+// ledger each time. The answer is the one a read of the ledger at the time of
+// the call would give.
+type DecisionsComponentReader interface {
+	DecisionsComponent(ctx context.Context, projectID, stream string) (string, error)
+}

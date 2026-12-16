@@ -31,6 +31,9 @@ type PostgresStore struct {
 	// onLapsed hears the proposed source approvals a committed block write
 	// lapsed, when the caller collected none itself (OnSourceApprovalsLapsed).
 	onLapsed func(ctx context.Context, actor string, lapsed []platstore.LapsedSourceApproval)
+	// decisionsComponents keeps each stream's decisions component between
+	// reads (DecisionsComponent).
+	decisionsComponents decisionsComponents
 }
 
 // SetSecretsCipher enables encryption-at-rest for secret columns (connector
