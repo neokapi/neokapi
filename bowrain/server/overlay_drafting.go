@@ -35,8 +35,10 @@ import (
 // the primpact.DraftLabel label on the pull request turns drafting on only
 // when the person who added it linked their GitHub account to a member with
 // that permission (draftLabelMember). A label from anyone else leaves
-// drafting off, and the pull request check says why and names who can turn
-// it on. Removing the label turns drafting off, whoever removes it.
+// drafting off: the pull request check says why and names the role that can
+// turn it on, never the people who hold it, and the project's managers are
+// notified in Bowrain (draft_label_refused.go). Removing the label turns
+// drafting off, whoever removes it.
 //
 // Turning drafting on approves the content of one head. A fork's pull
 // request drafts only while its overlay holds that head's content
@@ -200,25 +202,38 @@ func (s *Server) handleDraftLabel(c *echo.Context, cfg bstore.ConnectorConfig, e
 		}
 		head = ev.HeadSHA
 	}
+	refused := map[string]*platstore.Stream{}
+	projects := map[string]*platstore.Project{}
 	s.forOverlaysOf(ctx, cfg, pullRequestOrigin(ev), func(proj *platstore.Project, st *platstore.Stream) {
 		extra := map[string]string{platstore.StreamPropertySameRepository: strconv.FormatBool(!ev.Fork())}
 		by, head := by, head
+		isRefusal := false
 		if head != "" {
 			if member, ok := s.draftLabelMember(ctx, proj, ev); ok {
 				by = memberDrafterPrefix + member
 				extra[platstore.StreamPropertyDraftingLabelBy] = ev.Sender
 			} else {
-				head = ""
+				head, isRefusal = "", true
 				extra[platstore.StreamPropertyDraftingRefusedBy] = ev.Sender
 				slog.InfoContext(ctx, "overlay drafting: the label was added by someone who is not a member managing the project; drafting stays off",
 					"project", proj.ID, "stream", st.Name, "login", ev.Sender)
 			}
 		}
-		if _, err := s.setOverlayDrafting(ctx, proj.ID, st.Name, by, head, extra); err != nil {
+		changed, err := s.setOverlayDrafting(ctx, proj.ID, st.Name, by, head, extra)
+		if err != nil {
 			slog.WarnContext(ctx, "overlay drafting: changing the setting failed",
 				"project", proj.ID, "stream", st.Name, "error", err)
+			return
+		}
+		// A refusal the overlay already recorded, such as a redelivered
+		// webhook, changes nothing and notifies no one again.
+		if changed && isRefusal && refused[proj.ID] == nil {
+			refused[proj.ID], projects[proj.ID] = st, proj
 		}
 	})
+	for id, st := range refused {
+		s.publishDraftLabelRefused(ctx, projects[id], st, ev)
+	}
 	return c.NoContent(http.StatusAccepted)
 }
 
@@ -243,44 +258,6 @@ func (s *Server) draftLabelMember(ctx context.Context, proj *platstore.Project, 
 		return "", false
 	}
 	return acct.UserID, true
-}
-
-// maxNamedDrafters bounds how many people a check names as able to turn
-// drafting on.
-const maxNamedDrafters = 5
-
-// githubDrafters returns the GitHub logins of the members who can turn
-// drafting on in the project's previews with the label: those who manage the
-// project and linked a GitHub account. The read is bounded by the
-// workspace's membership.
-func (s *Server) githubDrafters(ctx context.Context, proj *platstore.Project) []string {
-	fa := s.forgeAccounts()
-	if fa == nil || s.AuthStore == nil {
-		return nil
-	}
-	members, err := s.AuthStore.ListMembers(ctx, proj.WorkspaceID)
-	if err != nil {
-		return nil
-	}
-	ids := make([]string, 0, len(members))
-	for _, m := range members {
-		ids = append(ids, m.UserID)
-	}
-	accounts, err := fa.ForgeAccountsOf(ctx, auth.ForgeGitHub, ids)
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, a := range accounts {
-		p, err := s.principals().Resolve(ctx, principal.Request{UserID: a.UserID, ProjectID: proj.ID, WorkspaceID: proj.WorkspaceID})
-		if err != nil || !p.Project.Has(platauth.PermManageProject) {
-			continue
-		}
-		if out = append(out, a.Login); len(out) == maxNamedDrafters {
-			break
-		}
-	}
-	return out
 }
 
 // ownsInstallation reports whether a pull request event comes through a

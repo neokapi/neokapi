@@ -963,6 +963,9 @@ func NewServer(cfg Config) *Server {
 		// member of the job's project, and a failure goes to whoever asked for
 		// the work. See job_failure_summons.go.
 		s.subscribeJobFailures()
+		// A refused draft label on a pull request tells the project's
+		// managers, whom the check on the pull request never names.
+		s.subscribeDraftLabelRefusals()
 	}
 	// A source approval a push sent for review opens a task for the people
 	// who may decide it, notified when the dispatcher is wired.

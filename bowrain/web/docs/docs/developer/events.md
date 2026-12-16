@@ -90,6 +90,7 @@ webhook delivery live in `bowrain/event`.
 | `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that controls who may edit it |
 | `voice.check.started` / `voice.check.completed` | A voice check runs            |
 | `voice.drift` / `voice.corrected` / `voice.profile.updated` | The voice loop moves |
+| `forge.draft_label.refused` | Someone who may not turn drafting on adds the `bowrain:draft` label to a pull request. Data carries `repo`, `pr`, `pr_url`, `sender` (the GitHub login), `stream` and `workspace_slug`. The project's managers are notified |
 | `stream.created` / `stream.merged` / `stream.deleted` / `stream.locked` / `stream.unlocked` / `stream.tagged` | A stream changes |
 | `member.*`, `role.template.*`, `invite.*`, `token.*`, `auth.*`, `session.grant.created`, `authz.denied` | Membership and access |
 | `rollback.performed`, `platform_config.changed` | Administration               |
@@ -107,6 +108,9 @@ and `source.preview.pushed` also carries the overlay's origin as
 `github_pull_request` and `owner/repo#142`. An event about an overlay files
 no activity-feed entry and notifies no one, because an overlay is shown where
 it came from. No `quality.gate.*` event is published for an overlay.
+`forge.draft_label.refused` names the overlay in `stream` but carries no
+`stream_kind`: it notifies the members who manage the project, and only them,
+because the check on the pull request names none of them.
 
 When a pull request merges into the tracked branch, a reviewer's decisions on
 recycled translations in its overlay become decisions on main, attributed to
