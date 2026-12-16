@@ -95,23 +95,13 @@ func NewEngine(blocks BlockSource, concepts ConceptStore, store Store) *Engine {
 // ---------------------------------------------------------------------------
 // Candidate builders
 //
-// A blast radius compares the live ("before") graph against the draft ("after") that the change-set's ops would produce. The builders
-// below produce those "after" states purely in memory, without persisting
-// anything — exactly the property the preview needs (AD-021: "nothing is
-// persisted by the preview").
+// A preview compares the live graph with a private copy after applying the
+// proposed changes in order. It writes nothing to the workspace.
 // ---------------------------------------------------------------------------
 
-// ApplyOpsToTerms returns a new in-memory terms equal to base with the
-// concept, term, and relation ops in ops applied — the "after" snapshot a
-// change-set would produce. base is treated as read-only: it is deep-copied
-// first, so the returned terms is fully independent and base is never
-// mutated. Nothing is persisted.
-//
-// term.* ops set/replace/remove a term on its concept; term.status sets the
-// term's status (and optional validity); relation.add/remove adjust relations;
-// concept.create/update/delete adjust concepts. An op that references a concept
-// absent from base is an error for the mutating term ops (the concept must
-// exist to be edited); concept.create inserts a new concept regardless.
+// ApplyOpsToTerms applies the operations to a deep copy of base. An edit must
+// name an existing concept, and a status change must start at the status
+// the term has at that step in the sequence.
 func ApplyOpsToTerms(ctx context.Context, base *terms.InMemoryStore, ops []ChangeSetOp) (*terms.InMemoryStore, error) {
 	after, err := cloneInMemoryTerms(ctx, base)
 	if err != nil {
@@ -176,7 +166,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return nil
 		}
 		if p.Revision == "" {
-			return &staleDeleteError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteNamesNoRevision}}
+			return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteNamesNoRevision}}
 		}
 		err := w.DeleteConceptAt(ctx, p.ConceptID, p.Revision)
 		var stale *sqlterms.StaleConceptError
@@ -185,7 +175,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return nil
 		case errors.As(err, &stale):
 			current := stale.Current
-			return &staleDeleteError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteChanged, Current: &current}}
+			return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteChanged, Current: &current}}
 		default:
 			return fmt.Errorf("%s: %w", op.Op, err)
 		}
@@ -242,6 +232,14 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			if idx < 0 {
 				return fmt.Errorf("%s: term %q (%s) not found on concept %q", op.Op, p.Text, p.Locale, p.ConceptID)
 			}
+			// The review decision depends on both ends of the transition.
+			// Check inside the edit so a concurrent write triggers a fresh check.
+			if status := list[idx].Status; status != p.From {
+				return &staleOpError{OpConflict{
+					Seq: op.Seq, ConceptID: p.ConceptID,
+					Reason: fmt.Sprintf("term %q (%s) has status %q, expected %q", p.Text, p.Locale, status, p.From),
+				}}
+			}
 			list[idx].Status = p.To
 			if p.Validity != nil {
 				list[idx].Validity = p.Validity
@@ -275,8 +273,6 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 	}
 }
 
-// getConceptForEdit loads a concept that an op edits, returning a descriptive
-// error when it is absent.
 // editConcept applies edit to the concept stored under conceptID. Each op is
 // a change to make, not a value to write, so on a store whose writes name a
 // revision (sqlterms.ConceptWriter) the edit is derived again from what the
@@ -389,7 +385,7 @@ func deepCopyConcept(c termtypes.Concept) termtypes.Concept {
 // buildBeforeTerms seeds an in-memory terms with the current state of
 // every concept an op touches (and the endpoints of every relation those
 // concepts carry), so a before/after diff can be computed without pulling the
-// whole workspace graph into memory. Concepts absent from the store are simply
+// whole workspace graph into memory. Concepts absent from the store are
 // not seeded (a concept.create op introduces them only on the "after" side).
 func (e *Engine) buildBeforeTerms(ctx context.Context, ops []ChangeSetOp) (*terms.InMemoryStore, error) {
 	tb := terms.NewInMemoryStore()

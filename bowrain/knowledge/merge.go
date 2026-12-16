@@ -13,9 +13,8 @@ import (
 	"github.com/neokapi/neokapi/terms"
 )
 
-// ErrMergeConflict is the sentinel wrapped by MergeChangeSet when one or more
-// ops were authored against a concept revision that is no longer current. The
-// returned *MergeResult carries the per-op conflicts; nothing was applied.
+// ErrMergeConflict means a concept revision or term status no longer matches
+// the proposal. The merge result identifies the conflicts. Nothing was applied.
 var ErrMergeConflict = errors.New("knowledge: change-set has stale-draft conflicts")
 
 // The reasons a concept deletion conflicts.
@@ -25,21 +24,17 @@ const (
 	deleteAfterEdit       = "the change-set edits the concept and then deletes it; propose the deletion on its own"
 )
 
-// staleDeleteError is a concept deletion the store refused because the
-// concept is no longer the one it was proposed against.
-type staleDeleteError struct{ conflict OpConflict }
+// staleOpError points to the operation whose starting state changed.
+type staleOpError struct{ conflict OpConflict }
 
-func (e *staleDeleteError) Error() string {
+func (e *staleOpError) Error() string {
 	return fmt.Sprintf("concept %s: %s", e.conflict.ConceptID, e.conflict.Reason)
 }
 
-func (e *staleDeleteError) Unwrap() error { return ErrMergeConflict }
+func (e *staleOpError) Unwrap() error { return ErrMergeConflict }
 
-// MergeEvent describes a domain event a merge (or a pilot stop) produced. The
-// engine does not touch the platform event bus — it returns these descriptors
-// so the server layer (P4) maps each onto a platform event (ID-minted,
-// timestamped, fed to the audit chain, notifications, SSE, and desktop watch).
-// Type is one of the knowledge-graph EventType constants in events.go.
+// MergeEvent describes a domain event from a merge or a pilot stop.
+// The server assigns the ID and timestamp and publishes the event.
 type MergeEvent struct {
 	Type        EventType `json:"type"`
 	WorkspaceID string    `json:"workspace_id"`
@@ -86,42 +81,15 @@ type conceptSnapshot struct {
 	Deleted   bool                        `json:"deleted,omitempty"`
 }
 
-// MergeChangeSet merges an approved (or ordinary draft) change-set into the
-// workspace graph, recording a concept revision per touched
-// concept and retiring the change-set's pilots.
+// MergeChangeSet checks approvals, revisions and proposed term transitions
+// before writing to the workspace. It applies the operations in order,
+// records one revision per affected concept, marks the change-set merged
+// and retires its pilots. The caller publishes the returned events.
+// The merging actor is cs.MergedBy when supplied, otherwise the author.
 //
-// The flow is check-all-then-apply:
-//
-//  1. Gate. The change-set is classified (ChangeSetIsGoverned) and the
-//     separation-of-duties merge gate (CanMerge) is enforced against its
-//     reviews. A governed change-set that is not approved by someone other than
-//     its author is refused with a clear error before anything is read further.
-//  2. Conflict pass (read-only). Every op pinned to a base revision is compared
-//     against the concept's current revision (CheckBaseRev). If any op is stale,
-//     the merge aborts with the full conflict report and *no* writes — this is
-//     what makes a stale draft conflict loudly instead of clobbering an
-//     intervening edit (AD-021).
-//  3. Apply pass. Concept/term/relation ops are applied to the workspace
-//     terms in seq order via the shared applyTermsOp. One immutable ConceptRevision is recorded per
-//     touched concept (snapshot, summary, actor, changeset_id).
-//  4. Finalize. The change-set is marked merged (store.SetMergeResult) and its
-//     pilot shadows are retired (StopPilot per pilot). The domain events that
-//     should fire are returned for the caller to publish; the engine never
-//     touches the event bus.
-//
-// Cross-store atomicity. The workspace terms and the knowledge store are two
-// separate stores that share one PostgreSQL database
-// but are written here without a single enclosing transaction. The conflict
-// pre-check (step 2) makes stale-draft clobbering impossible, so the common
-// failure mode — a draft racing a concurrent edit — is caught before any write.
-// A mid-apply failure (step 3) is surfaced honestly: the returned error reports
-// the failing op, and the returned *MergeResult records which ops were already
-// applied (AppliedOps) so an operator can see the partial state. The change-set
-// is left un-merged in that case (SetMergeResult is the last apply-pass step),
-// so it can be re-driven once the cause is fixed.
-//
-// The merging actor is taken from cs.MergedBy when the caller pre-sets it to the
-// authenticated merger, falling back to the change-set's author.
+// Unless the caller binds both stores to a single transaction, later writes
+// may fail after earlier ones succeeded. AppliedOps identifies those writes.
+// A conflict detected before any writes returns ErrMergeConflict.
 func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store Store, cs ChangeSet) (*MergeResult, error) {
 	if store == nil {
 		return nil, errors.New("knowledge: MergeChangeSet requires a non-nil store")
@@ -146,7 +114,7 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 
 	res := &MergeResult{ChangeSetID: cs.ID}
 
-	// 2. Conflict pass — read-only, check all before applying any.
+	// 2. Check for conflicts before applying any operation.
 	conflicts, err := detectConflicts(ctx, store, workspaceID, ops)
 	if err != nil {
 		return nil, err
@@ -163,20 +131,29 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		return res, fmt.Errorf("merge aborted with %d conflict(s): %w", len(conflicts), ErrMergeConflict)
 	}
 
-	// 3. Apply pass.
-	actor := mergeActor(cs)
 	live, liveOK := e.concepts.(terms.Terminology)
 	if !liveOK && len(ops) > 0 {
 		return res, errors.New("knowledge: workspace concept store is not writable (need terms.Terminology)")
 	}
 
+	if err := e.checkTermStatuses(ctx, ops); err != nil {
+		if stale, ok := errors.AsType[*staleOpError](err); ok {
+			res.Conflicts = []OpConflict{stale.conflict}
+		}
+		return res, err
+	}
+
+	// 3. Apply the checked operations in order.
+	actor := mergeActor(cs)
 	var events []MergeEvent
 	for _, op := range ops {
 		if err := applyTermsOp(ctx, live, op); err != nil {
-			// A deletion whose concept changed between the conflict pass
-			// and its delete is the same conflict, found by the statement
-			// that deletes.
-			if stale, ok := errors.AsType[*staleDeleteError](err); ok {
+			// A concurrent write can change the starting state after the
+			// conflict pass. Keep a partial merge visible to the caller.
+			if stale, ok := errors.AsType[*staleOpError](err); ok {
+				if len(res.AppliedOps) > 0 {
+					return res, fmt.Errorf("apply op seq %d (%s): %s", op.Seq, op.Op, stale.conflict.Reason)
+				}
 				res.Conflicts = []OpConflict{stale.conflict}
 			}
 			return res, fmt.Errorf("apply op seq %d (%s): %w", op.Seq, op.Op, err)
@@ -238,13 +215,38 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 	return res, nil
 }
 
-// detectConflicts compares each base-pinned op against the concept's current
-// revision, returning every stale op without applying anything. Ops with a zero
-// BaseRev (not pinned) never conflict and are skipped without a store read.
-// Relation ops carry no concept ID (conceptIDOf returns "") and are
-// not pinned to a concept revision, so they are skipped too — checking them
-// against LatestRev(ws, "") would always read revision 0 and spuriously flag any
-// such op authored with a non-zero BaseRev.
+// checkTermStatuses replays edits on a private copy of each concept with a
+// proposed status change. An earlier op in the draft may have created the
+// term or changed its status. The live write repeats the check on every retry.
+func (e *Engine) checkTermStatuses(ctx context.Context, ops []ChangeSetOp) error {
+	var draft *terms.InMemoryStore
+	seeded := make(map[string]bool)
+	for _, op := range ops {
+		if op.Op != OpTermStatus {
+			continue
+		}
+		if draft == nil {
+			draft = terms.NewInMemoryStore()
+		}
+		if err := e.seedConcept(ctx, draft, conceptIDOf(op), seeded); err != nil {
+			return err
+		}
+	}
+	if draft == nil {
+		return nil
+	}
+	for _, op := range ops {
+		if seeded[conceptIDOf(op)] {
+			if err := applyTermsOp(ctx, draft, op); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// detectConflicts checks each pinned concept revision. An unpinned op has
+// BaseRev zero. Relation operations have no concept revision to check.
 func detectConflicts(ctx context.Context, store Store, workspaceID string, ops []ChangeSetOp) ([]OpConflict, error) {
 	var conflicts []OpConflict
 	for _, op := range ops {
