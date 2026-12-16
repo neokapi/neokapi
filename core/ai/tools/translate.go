@@ -350,7 +350,7 @@ func (t *AITranslateTool) restampStored(ctx context.Context, sess blockstore.Ses
 		}
 	}
 	if n := len(restamped); n > 0 {
-		slog.InfoContext(ctx, "stamped stored AI translations with the prompt contract",
+		slog.DebugContext(ctx, "stamped stored AI translations with the prompt contract",
 			"count", n, "contract", prompt.TranslateContract, "locale", string(t.targetLocale))
 	}
 	return len(restamped), nil

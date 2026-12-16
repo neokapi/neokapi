@@ -285,6 +285,20 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 		renderer := NewConvergeRenderer(cmd.ErrOrStderr(), isatty.IsTerminal(os.Stderr.Fd()))
 		onEvent = renderer.OnEvent
 	}
+	// --json and --quiet print no plan line, so the stored AI translations
+	// made with an older prompt are counted here: the result record carries
+	// them, and --quiet notes them on stderr. With no line to answer, a run
+	// that --redraft and the project left undecided keeps them.
+	var olderOutcome *OlderPromptOutcome
+	var olderPlan UpPlanOutput
+	if (jsonOut || a.Quiet) && !printing {
+		if plan, perr := a.computeProjectPlan(cmd.Context(), proj, projectPath, planRun{cmd: cmd, noChecks: BoolFlag(cmd, "no-checks")}); perr != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: up: cannot count the AI translations made with an older prompt: %v (the run continues)\n", perr)
+		} else {
+			olderPlan = planUnder(plan, a.olderPrompt)
+			olderOutcome = a.olderPromptOutcome(olderPlan)
+		}
+	}
 
 	var result ConvergeOutput
 	if err := a.RunDefaultFlowConverge(cmd, proj, projectPath, ConvergeOptions{
@@ -311,6 +325,10 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	if printing {
 		// The change set is the run's output (WithPrintedOps).
 		return nil
+	}
+	result.OlderPrompt = olderOutcome
+	if olderOutcome != nil && a.Quiet && !jsonOut {
+		fmt.Fprintln(cmd.ErrOrStderr(), "Note:"+strings.TrimPrefix(olderPromptNote(olderPlan), " ·"))
 	}
 	if preReview {
 		pre, err := a.RunAIPreReview(cmd.Context(), projectPath, a.SourceLang, PreReviewOptions{})

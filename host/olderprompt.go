@@ -70,6 +70,29 @@ func (a *App) decideOlderPrompt(cmd Command, plan UpPlanOutput) error {
 	return nil
 }
 
+// OlderPromptOutcome is what a run did with the stored AI translations made
+// with an older prompt: Decision is "keep" or "redraft" (--redraft), and
+// Tokens estimates what translating them again costs.
+type OlderPromptOutcome struct {
+	Count    int    `json:"count"`
+	Tokens   int    `json:"tokens"`
+	Decision string `json:"decision"`
+}
+
+// olderPromptOutcome reports the plan's stored AI translations made with an
+// older prompt under the run's policy, or nil when there are none.
+func (a *App) olderPromptOutcome(plan UpPlanOutput) *OlderPromptOutcome {
+	t := plan.Totals
+	if t.OlderPrompt == 0 {
+		return nil
+	}
+	decision := tool.OlderPromptKeep
+	if a.olderPrompt == tool.OlderPromptRedraft {
+		decision = tool.OlderPromptRedraft
+	}
+	return &OlderPromptOutcome{Count: t.OlderPrompt, Tokens: t.OlderPromptTokens, Decision: string(decision)}
+}
+
 // planUnder is plan as it reads once the run's older-prompt policy is
 // settled: translating them again moves the stored AI translations made with
 // an older prompt from the stored count to the AI work, with their cost.

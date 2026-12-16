@@ -85,3 +85,18 @@ func TestProjectRedraftPolicy(t *testing.T) {
 	_, decided = a.projectRedraft()
 	assert.False(t, decided, "ask leaves it to the person at a terminal")
 }
+
+// A run that prints no plan line reports the stored AI translations made with
+// an older prompt in its result, with the decision it took.
+func TestOlderPromptOutcome(t *testing.T) {
+	plan := UpPlanOutput{FlowCallsProvider: true, Totals: UpPlanScope{
+		MissingTarget: 4, Drafts: 4, OlderPrompt: 3, OlderPromptTokens: 1200,
+	}}
+	a := &App{}
+	assert.Equal(t, &OlderPromptOutcome{Count: 3, Tokens: 1200, Decision: "keep"},
+		a.olderPromptOutcome(planUnder(plan, "")), "undecided, with nobody to ask, keeps them")
+	a.olderPrompt = tool.OlderPromptRedraft
+	assert.Equal(t, &OlderPromptOutcome{Count: 3, Tokens: 1200, Decision: "redraft"},
+		a.olderPromptOutcome(planUnder(plan, a.olderPrompt)))
+	assert.Nil(t, a.olderPromptOutcome(UpPlanOutput{Totals: UpPlanScope{MissingTarget: 1}}))
+}
