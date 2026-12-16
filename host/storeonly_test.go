@@ -258,7 +258,7 @@ func TestTwoCheckouts_StoreReadsBeforeOpeningTheCheckout(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, concepts, 1)
 	assert.Equal(t, "term:widget", concepts[0].ID)
-	assert.ErrorIs(t, tb.DeleteConcept(ctx, concepts[0].ID), projector.ErrReadOnlyView)
+	require.ErrorIs(t, tb.DeleteConcept(ctx, concepts[0].ID), projector.ErrReadOnlyView)
 
 	mem, memoryPath, releaseMemory, err := c.b.OpenMemoryForRead(cmd)
 	require.NoError(t, err)
@@ -267,7 +267,7 @@ func TestTwoCheckouts_StoreReadsBeforeOpeningTheCheckout(t *testing.T) {
 	_, found, err := mem.GetEntry(ctx, "docs:Open")
 	require.NoError(t, err)
 	assert.True(t, found)
-	assert.ErrorIs(t, mem.Delete(ctx, "docs:Open"), projector.ErrReadOnlyView)
+	require.ErrorIs(t, mem.Delete(ctx, "docs:Open"), projector.ErrReadOnlyView)
 	assert.NoFileExists(t, checkout)
 
 	ws, err := c.b.Workspace(ctx)
