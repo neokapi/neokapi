@@ -53,10 +53,11 @@ deleted.
 
 --preview pushes the content alone into an overlay stream over main: no
 structure, terminology, context or decisions travel with it. The server
-recycles translations from content memory and checks them, and drafts
-nothing with AI. Name the overlay with --stream, or with --pr for a GitHub
-pull request (its overlay is pr/<n>). In a pull or merge request's CI job
-the overlay is named after the request.`,
+recycles translations from content memory and checks them. Drafting with
+AI is off unless the pull request opts in with the bowrain:draft label, or
+a member turns it on through the stream API. Name the overlay with --stream,
+or with --pr for a GitHub pull request (its overlay is pr/<n>). In a pull or
+merge request's CI job the overlay is named after the request.`,
 	RunE: runPush,
 }
 
@@ -230,7 +231,7 @@ func init() {
 	pushCmd.Flags().BoolVar(&pushForce, "force", false, "Re-upload everything, even unchanged blocks")
 	pushCmd.Flags().BoolVar(&pushDryRun, "dry-run", false, "Show what would be uploaded without sending")
 	pushCmd.Flags().StringVar(&pushStream, "stream", "", "Target stream (default: auto-detect from git/CI)")
-	pushCmd.Flags().BoolVar(&pushPreview, "preview", false, "Push the content only, into an overlay stream over main, which no AI drafts: name it with --stream or --pr (default: the pull or merge request of the CI job)")
+	pushCmd.Flags().BoolVar(&pushPreview, "preview", false, "Push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: name it with --stream or --pr (default: the pull or merge request of the CI job)")
 	pushCmd.Flags().StringVar(&pushPR, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pushCmd) })
 }

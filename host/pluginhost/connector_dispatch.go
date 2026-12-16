@@ -173,7 +173,7 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.Force, "force", false, "re-upload everything, even unchanged blocks")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would be uploaded without sending it")
 		flags.StringVar(&call.Stream, "stream", "", "stream to push to (default: the checkout's branch or CI branch)")
-		flags.BoolVar(&call.Preview, "preview", false, "push the content only, into an overlay stream over main, which no AI drafts: name it with --stream or --pr (default: the pull or merge request of the CI job)")
+		flags.BoolVar(&call.Preview, "preview", false, "push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: name it with --stream or --pr (default: the pull or merge request of the CI job)")
 		flags.StringVar(&call.PullRequest, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
 	case "pull":
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")

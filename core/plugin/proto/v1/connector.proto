@@ -123,10 +123,10 @@ message PushRequest {
   // empty.
   string stream = 5;
 
-  // Push the content only, into an overlay stream over main that the server
-  // drafts nothing in. A daemon older than the field would ignore it and push
-  // normally, so the dispatcher sends it only to a daemon whose
-  // HealthResponse.features names FEATURE_PUSH_PREVIEW_ORIGIN
+  // Push the content only, into an overlay stream over main, which drafts
+  // with AI only once drafting is turned on. A daemon older than the field
+  // would ignore it and push normally, so the dispatcher sends it only to a
+  // daemon whose HealthResponse.features names FEATURE_PUSH_PREVIEW_ORIGIN
   // ("push.preview.origin"). A preview names its overlay in stream.
   bool preview = 6;
 
