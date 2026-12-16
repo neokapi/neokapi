@@ -130,7 +130,7 @@ target status: empty (read as `new`), `draft`, `translated` or `established`.
 `decision.current` is false when the source the decision was based on differs
 from the current source. `checks.rules` lists the failing rules, if any.
 
-## Delivery bars {#bars}
+## Delivery bar fields {#bars}
 
 A bar has the fields `origins`, `min_review`, `no_failing_checks` and `default`.
 An empty `origins` allows every origin, and an empty `min_review` allows every

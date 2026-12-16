@@ -84,7 +84,7 @@ A **record** is one translation of one block. It contains:
 The field-level format is in
 [The delivery bundle format](../../implementation/server/delivery-bundle.md).
 
-### Delivery bars {#delivery-bars}
+### Which translations a bundle includes {#delivery-bars}
 
 The server publishes each language under a **delivery bar**. A bar sets the
 allowed origins, the lowest allowed review state, and whether a failing check
