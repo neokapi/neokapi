@@ -199,9 +199,8 @@ the ref. Each page carries:
 - **Contexts**: the project's collections and who owns each. A collection the
   recipe declares is the recipe's; the pull reports where the server governs it
   differently and never applies that ([the project model](../context/project-model.md)).
-- **Decisions**: the server's ledger, reconciled into the checkout's working
-  store, last writer wins. `kapi commit` remains the only way into the tracked
-  record.
+- **Decisions**: the server's ledger, reconciled into the project's decision
+  ledger in the user's workspace, last writer wins.
 - **The ref**, so the checkout learns governance it did not write.
 
 Contexts and decisions are small and arrive whole on every page; blocks are
