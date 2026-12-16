@@ -1,55 +1,11 @@
-# Architecture map: which code each architecture decision (AD) describes.
+# Map each contract file to one architecture decision. A pull request that
+# touches a mapped path updates the decision or explains why it still holds:
 #
-# scripts/check-architecture-docs.py reads this file. When a pull request
-# changes a path that matches an entry's `paths`, the same pull request must
-# also change that entry's AD. To pass without editing the AD, put this line
-# in the pull request description, with a reason:
+#   Architecture: unchanged (<reason>)
 #
-#   Architecture: unchanged (<why the AD still describes the code>)
-#
-# Format:
-#
-#   entries:
-#     - ad: <file under web/docs/contribute/architecture/>
-#       paths:
-#         - <glob over repository paths>
-#       notes:                      # optional, advisory
-#         - note: <file under web/docs/contribute/implementation/>
-#           paths:
-#             - <glob over implementation code the note describes>
-#   unmapped:
-#     - ad: <file under web/docs/contribute/architecture/>
-#       reason: <why no code path is mapped to it>
-#   note_links:
-#     field: <front-matter key on a note naming the AD it implements, as a
-#             path relative to the note or a list of them; `none` with
-#             <field>_reason: <sentence> for a note that implements none>
-#     section: <heading of the section in an AD that lists its notes>
-#     unlinked:                     # optional
-#       - note: <glob under web/docs/contribute/implementation/>
-#         reason: <why these notes name no AD>
-#
-# An entry's `notes` only remind: a change to their paths without a change to
-# the note prints a reminder and never fails, because implementation code
-# changes with every bug fix.
-#
-# `note_links` keeps decisions and notes linked both ways: every note names
-# an existing AD in its front matter, unless it is listed under `unlinked`,
-# and the section of every AD lists exactly the notes that name it.
-#
-# In a glob, `*` and `?` match within one path segment and a `**` segment
-# matches any number of segments, none included. A glob without `**` names
-# exact segments, so `core/tool/*.go` does not reach `core/tool/x/y.go`.
-#
-# Map contract code only: exported interfaces, wire and persisted shapes,
-# protocol and schema definitions, the public CLI surface and the plugin
-# protocol. Leave out implementation files, so that an ordinary bug fix does
-# not trip the check. Each file belongs to one AD.
-#
-# The check also validates this file on every run: every AD exists, every glob
-# matches at least one tracked file, and every AD in the architecture tree is
-# listed under `entries` or `unmapped`. A renamed file or a new AD therefore
-# fails the check until the map is updated.
+# Paths under notes give advisory reminders. Run `make check-architecture-docs`
+# to validate paths and links. See web/docs/contribute/architecture/README.md
+# for how to add a decision, a note or an exception.
 
 entries:
   # ── Foundations ─────────────────────────────────────────────────────────
@@ -143,6 +99,7 @@ entries:
       # the plugin manifest type and its JSON schema
       - core/plugin/manifest/manifest.go
       - core/plugin/manifest/schema.json
+      - cli/pluginattach/attach.go
       # the bridge plugin's gRPC protocol
       - core/plugin/proto/v2/*.proto
       # the recipe's requires: syntax

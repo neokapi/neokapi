@@ -218,12 +218,54 @@ plugin may declare any subset.
 - The process exits after each command. No state carries over.
 - A command name that the manifest does not declare must exit non-zero.
 
-Command attachment follows the **no-shadowing rule**: installing a plugin never
-changes the meaning of an existing kapi verb. Every plugin command is also
-attached under `kapi <group> <verb>`. A command whose name collides with a
-built-in is attached under the group *only*. A plugin that needs to take part
-in a core verb uses a `command_contribution`, and not a command with the same
-name. See [the plugin system](/contribute/architecture/engine/plugin-system).
+#### Command contributions {#command-contributions}
+
+To add an optional connection step to project setup, declare a handler
+under `capabilities.command_contributions`. This example uses a plugin
+named `example`. Its executable must implement `command connect`.
+
+```json
+{
+  "manifest_version": "1",
+  "plugin": "example",
+  "version": "1.0.0",
+  "binary": "kapi-example",
+  "capabilities": {
+    "command_contributions": [{
+      "command": "init",
+      "handler": "connect",
+      "engage_when": "destination",
+      "flags": [
+        { "name": "destination", "type": "string" },
+        { "name": "preview", "type": "bool" }
+      ]
+    }]
+  }
+}
+```
+
+| User input | What the executable receives after successful setup |
+| --- | --- |
+| `kapi init --name Help` | No call |
+| `kapi init --preview` | No call |
+| `kapi init --name Help --destination staging --preview=false` | `command connect --destination staging --preview=false` |
+
+`engage_when` must name one of the declared flags. Without it, any
+explicitly supplied flag from this contribution activates the handler.
+Explicit `false` counts as supplied. Defaults alone never activate it.
+
+`cli/pluginattach/attach.go` checks the whole contribution before adding
+flags. A duplicate name, a conflicting name or shorthand, or a shorthand
+longer than one byte skips the contribution. This includes collisions
+with inherited flags and earlier contributions. See
+[command ownership](../../architecture/engine/plugin-system.md#command-contributions).
+
+Only supplied flags from this contribution are forwarded, in declaration
+order. A true Boolean is a bare flag. Integers and strings take a separate
+value. A `stringSlice` is joined with commas into one value.
+`host/pluginhost/contribexec.go` starts the process in the directory
+selected by `--dir` or the current directory and sets `KAPI_PROJECT_DIR`
+to the same path. Cancellation propagates to the process.
 
 ### Mode B: session subprocess (MCP over stdio) {#mode-b-session-subprocess-mcp-over-stdio}
 

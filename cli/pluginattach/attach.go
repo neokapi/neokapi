@@ -270,7 +270,9 @@ func AttachContributions(parent *cobra.Command, host *pluginhost.Host, onWarn fu
 
 	byName := map[string]*cobra.Command{}
 	for _, c := range parent.Commands() {
-		byName[c.Name()] = c
+		if c.Annotations["plugin"] == "" {
+			byName[c.Name()] = c
+		}
 	}
 
 	for _, route := range host.ContributionRoutes() {
@@ -281,11 +283,13 @@ func AttachContributions(parent *cobra.Command, host *pluginhost.Host, onWarn fu
 			continue
 		}
 
+		target.InitDefaultHelpFlag()
+		target.InitDefaultVersionFlag()
+		if err := checkContributionFlags(target.Flags(), cc.Flags); err != nil {
+			onWarn(fmt.Sprintf("plugin %q contribution to %q skipped: %v", route.Plugin.Name(), cc.Command, err))
+			continue
+		}
 		for _, fl := range cc.Flags {
-			if target.Flags().Lookup(fl.Name) != nil {
-				onWarn(fmt.Sprintf("plugin %q flag --%s on command %q collides with an existing flag, skipping that flag", route.Plugin.Name(), fl.Name, cc.Command))
-				continue
-			}
 			registerContributedFlag(target.Flags(), fl)
 		}
 
@@ -308,6 +312,33 @@ func AttachContributions(parent *cobra.Command, host *pluginhost.Host, onWarn fu
 		}
 		target.Run = nil
 	}
+}
+
+// Check the whole contribution before registering any of its flags. Dispatch
+// and forwarding look up flags by name, so a collision would let a flag of
+// the built-in command trigger a plugin handler.
+func checkContributionFlags(fs *pflag.FlagSet, flags []manifest.FlagSpec) error {
+	names := make(map[string]bool, len(flags))
+	shorts := make(map[string]bool, len(flags))
+	normalize := fs.GetNormalizeFunc()
+	for _, fl := range flags {
+		name := string(normalize(fs, fl.Name))
+		if fs.Lookup(fl.Name) != nil || names[name] {
+			return fmt.Errorf("flag --%s is already in use", fl.Name)
+		}
+		names[name] = true
+		if fl.Short == "" {
+			continue
+		}
+		if len(fl.Short) != 1 {
+			return fmt.Errorf("flag --%s needs a single ASCII shorthand", fl.Name)
+		}
+		if fs.ShorthandLookup(fl.Short) != nil || shorts[fl.Short] {
+			return fmt.Errorf("shorthand -%s is already in use", fl.Short)
+		}
+		shorts[fl.Short] = true
+	}
+	return nil
 }
 
 // registerContributedFlag adds one declared flag to a flag set.
