@@ -64,8 +64,13 @@ drafted with a `hold_reason`, queues nothing and parks
 | `source_not_ready` | The item's source is below `translate_after` | A completed source review or accepted source approval |
 | `drafting_off` | An overlay with drafting off | Turning drafting on |
 
-A release moves the rows back to `needs_work` and starts a run with the
-trigger `hold_released`. A new mark on a held row also returns it to
+A release returns rows with the matching reason to `needs_work`. Bowrain
+commits that change and the new run together. The reconciler sees the
+released work with its `hold_released` run. If a run is already active,
+it keeps its original trigger. If opening the run fails, the rows stay
+held for the next release attempt.
+
+A push can also mark a held row. That mark returns the row to
 `needs_work`, and the run it starts asks the gate again.
 
 ## The AI outage monitor {#the-ai-outage-monitor}
