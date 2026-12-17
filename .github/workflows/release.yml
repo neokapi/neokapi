@@ -108,20 +108,8 @@ jobs:
             python3 scripts/gardening-due.py --release-gate model-catalog
           fi
 
-  # Build the kapi CLI natively per OS/arch with cgo, statically linked ICU
-  # and the fts5 tag, matching the framework the desktop apps use. cgo rules
-  # out cross-compiling, so each target builds on its own runner and uploads
-  # an artifact; package-cli archives, signs and publishes it. The kapi-bowrain
-  # plugin is released by release-bowrain.yml (tag bowrain-v*).
-  #
-  # ICU: built from source with the trimmed data (scripts/icu-data-filter.json)
-  # on macOS and Linux, MSYS2 mingw with full data on Windows, all fed through
-  # scripts/gen-icu-static-pc.sh. Only macOS was validated locally; the Linux
-  # and Windows legs may need CI iteration.
-  # The approved translations, pulled once from Bowrain and handed to every
-  # build leg. A pull that does not finish uploads nothing, and each leg then
-  # builds with the committed translations: target languages lagging behind
-  # never block a release.
+  # Pull approved translations once. Each build uses committed translations
+  # if the pull produces no artifact.
   translations:
     name: Pull translations
     runs-on: ubuntu-latest
@@ -146,6 +134,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Each native runner builds kapi with cgo, static ICU and FTS5.
+  # The kapi-bowrain plugin has a separate release workflow.
   build-cli:
     name: Build CLI (${{ matrix.target.goos }}/${{ matrix.target.goarch }})
     needs: [setup, translations]
@@ -221,13 +211,30 @@ jobs:
             echo "MACOSX_DEPLOYMENT_TARGET=13.0"
           } >> "$GITHUB_ENV"
 
-      - name: Provision static ICU (Linux, from source, trimmed data)
+      - name: Build kapi and test trimmed ICU on glibc 2.28
+        if: matrix.target.goos == 'linux'
+        env:
+          BUILD_LDFLAGS: ${{ steps.meta.outputs.LDFLAGS }}
+          GOARCH: ${{ matrix.target.goarch }}
+        run: |
+          mkdir -p out
+          docker run --rm \
+            -v "$PWD:/src:ro" -v "$PWD/out:/out" -v "$(go env GOROOT):/usr/local/go:ro" \
+            -e BUILD_LDFLAGS -e GOARCH -e GOFLAGS -e CGO_ENABLED=1 \
+            public.ecr.aws/docker/library/almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342 \
+            bash /src/scripts/build-linux-cli.sh
+
+      - name: Check Linux runtime compatibility
         if: matrix.target.goos == 'linux'
         run: |
-          sudo apt-get update && sudo apt-get install -y build-essential pkg-config curl python3 unzip
-          bash scripts/build-icu-static.sh "$HOME/icu-static"
-          PCDIR=$(ICU_PREFIX="$HOME/icu-static" bash scripts/gen-icu-static-pc.sh)
-          echo "PKG_CONFIG_PATH=${PCDIR}" >> "$GITHUB_ENV"
+          scripts/check-linux-glibc.sh --self-test
+          scripts/check-linux-glibc.sh out/kapi
+          docker run --rm --network none -v "$PWD/out:/out:ro" \
+            public.ecr.aws/docker/library/debian:bookworm@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 \
+            /out/kapi version
+          docker run --rm --network none -v "$PWD/out:/out:ro" \
+            public.ecr.aws/docker/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4 \
+            /out/kapi version
 
       # The embedded gettext catalogs are build output (the repository carries
       # the translated JSON they are compiled from), and core/i18n / host/i18n
@@ -235,12 +242,12 @@ jobs:
       # skipped this would fail the build rather than ship English silently,
       # but it must not get the chance.
       - name: Compile the embedded i18n catalogs
-        if: matrix.target.goos != 'windows'
+        if: matrix.target.goos == 'darwin'
         run: go run ./core/i18n/gen/catalogs
 
-      # ---- Build (macOS / Linux) ----
-      - name: Build kapi (macOS / Linux)
-        if: matrix.target.goos != 'windows'
+      # ---- Build (macOS) ----
+      - name: Build kapi (macOS)
+        if: matrix.target.goos == 'darwin'
         env:
           GOOS: ${{ matrix.target.goos }}
           GOARCH: ${{ matrix.target.goarch }}
@@ -250,9 +257,7 @@ jobs:
           set -euo pipefail
           mkdir -p out
           ( cd kapi && go build -tags fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o ../out/kapi ./cmd/kapi ) 2>&1 | tee build.log
-          if [ "$GOOS" = darwin ]; then
-            scripts/check-macho-minimum.sh --log build.log out/kapi "$HOME"/icu-static/lib/libicu*.a
-          fi
+          scripts/check-macho-minimum.sh --log build.log out/kapi "$HOME"/icu-static/lib/libicu*.a
 
       # Guard the trimmed ICU data: run the packages that exercise ICU at
       # runtime (UAX-29 segmentation incl. dictionary scripts, FTS5 ICU
@@ -262,7 +267,7 @@ jobs:
       # instead of shipping a binary that errors at runtime; the fix is one
       # line in scripts/icu-data-filter.json.
       - name: ICU trimmed-data smoke test
-        if: matrix.target.goos != 'windows'
+        if: matrix.target.goos == 'darwin'
         run: go test -tags fts5 -count=1 ./core/segment/... ./core/storage/
 
       # ---- Build (Windows, MSYS2 mingw + static ICU) ----
@@ -664,18 +669,7 @@ jobs:
           registry_commit_and_push /tmp/registry "Register kapi ${VERSION} (${CHANNEL})" register cli.json
 
 
-  # Publish the kapi CLI container image for container-first CI (GitLab CI,
-  # Bitbucket, Jenkins, Dagger). It is built from docker/kapi/Dockerfile with
-  # the same prebuilt linux binaries the archives ship, so it matches the
-  # tarball install. The kapi-bowrain plugin is baked into the system plugin
-  # root, so standalone and server-connected projects both work:
-  #   ghcr.io/neokapi/kapi:<v>   (+ :<major>, :<major.minor>, :latest on stable)
-  # The image needs the same-version plugin archives; a CLI-only RC without
-  # them skips the image (see the stage step).
-  # Publish the .deb/.rpm into the self-hosted apt + yum repository
-  # (https://neokapi.github.io/packages/). A job of its own, after the release
-  # is published, so a failure here leaves the release, the casks and the
-  # registry in place and shows as one red job.
+  # A publish failure here leaves the release, casks and registry in place.
   publish-packages:
     name: Publish to apt/yum repo
     needs: [setup, package-cli, publish-cli]
@@ -713,6 +707,8 @@ jobs:
           VERSION="${REF_NAME#v}"
           bash scripts/publish-packages.sh "$VERSION" dist
 
+  # The image uses the archive binaries and the matching kapi-bowrain plugin.
+  # A release candidate without the plugin skips the image.
   publish-cli-image:
     name: Publish CLI container image
     needs: [setup, package-cli, publish-cli]
@@ -1603,15 +1599,9 @@ jobs:
           python3 scripts/release-assets.py check-artifacts kapi "$RUN_ID" || status=1
           exit "$status"
 
-  # A release that GITHUB_TOKEN publishes starts no `release: published`
-  # workflow, so the follow-up workflows are dispatched here, once the release
-  # carries its assets. release-docs runs for a GA tag, and for a prerelease
-  # while its own X.Y.Z has no stable release (the rule its release-event path
-  # applies).
-  # publish-integrations publishes the kapi skill and Claude Code plugin to
-  # neokapi/agent-skills and neokapi/claude-plugins on a GA tag only, so the
-  # published skill matches a stable CLI. It runs on the tag, so it publishes
-  # the skill as tagged rather than whatever main holds by then.
+  # Releases published by GITHUB_TOKEN need an explicit follow-up dispatch.
+  # The docs workflow runs for stable tags and for prereleases whose version
+  # has no stable release yet. Integrations publish from stable tags only.
   dispatch-followups:
     name: Start the release follow-up workflows
     needs: [setup, verify-release-assets]
