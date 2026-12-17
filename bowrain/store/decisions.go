@@ -93,6 +93,11 @@ func (s *PostgresStore) UpsertUnitDecisions(ctx context.Context, projectID, stre
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit; the commit error is what matters
 
+	// A push judges its records against the ledger it read, so a decision
+	// waits for a push that is applying.
+	if err := lockStream(ctx, tx, projectID, stream, false); err != nil {
+		return 0, err
+	}
 	changed, err := upsertUnitDecisionsTx(ctx, tx, projectID, stream, decisions)
 	if err != nil {
 		return 0, err

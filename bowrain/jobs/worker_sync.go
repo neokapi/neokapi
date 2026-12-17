@@ -146,6 +146,10 @@ func markJobFailed(ctx context.Context, deps *WorkerDeps, jobID, reason string) 
 	}
 }
 
+// pushJudgements is how many times a push is judged before it fails because the
+// decisions ledger moves each time.
+const pushJudgements = 3
+
 // processSyncPushJob handles the sync protocol push (Bowrain AD-009).
 // It reads the manifest, downloads chunks, deserializes protobuf,
 // and stores content via the full model.
@@ -388,6 +392,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			markJobFailed(ctx, deps, job.ID, "invalid decisions payload")
 			return fmt.Errorf("parse manifest decisions: %w", err)
 		}
+		decisions = standingDecisions(decisions)
 	}
 
 	var termsEdits *apiclient.TermsEdits
@@ -426,14 +431,18 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// hand, the workspace policy, and the pusher's review permission for each
 	// language a verdict or a withdrawn establishment names. A push that carries
 	// neither resolves no permission at all.
-	gov, gerr := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions)
-	if gerr != nil {
-		markJobFailed(ctx, deps, job.ID, gerr.Error())
-		return gerr
-	}
+	//
 	// A translation somebody wrote by hand on their checkout is theirs to the
 	// gate, whichever push carried the write.
-	if err := gov.noteWriters(ctx, deps, projectID, stream, staged, decisions, writes); err != nil {
+	judge := func() (*pushGovernor, error) {
+		g, err := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions, plan.MovedFrom)
+		if err != nil {
+			return nil, err
+		}
+		return g, g.noteWriters(ctx, deps, projectID, stream, staged, decisions, writes, plan.MovedFrom)
+	}
+	gov, err := judge()
+	if err != nil {
 		markJobFailed(ctx, deps, job.ID, err.Error())
 		return err
 	}
@@ -538,11 +547,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		return tx.RecordPushApply(ctx, job.ID, record)
 	}
 
-	var aerr error
-	if deps.PushTransition != nil {
-		aerr = deps.PushTransition(ctx, apply)
-	} else {
-		aerr = applier.ApplyPush(ctx, func(tx store.PushApplier) error {
+	transition := func() error {
+		if deps.PushTransition != nil {
+			return deps.PushTransition(ctx, apply)
+		}
+		return applier.ApplyPush(ctx, func(tx store.PushApplier) error {
 			// No shared-pool transition: the voice store cannot join this
 			// transaction. It is read, so collections still bind the profile
 			// they name, and a voice write is refused rather than made through
@@ -555,6 +564,17 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			}
 			return apply(PushStores{Content: tx, Voice: voice})
 		})
+	}
+	aerr := transition()
+	for range pushJudgements - 1 {
+		if !errors.Is(aerr, errJudgeAgain) {
+			break
+		}
+		// Nothing was written. The push is judged by what the ledger holds now.
+		if gov, aerr = judge(); aerr != nil {
+			break
+		}
+		aerr = transition()
 	}
 	if errors.Is(aerr, errPushAlreadyApplied) {
 		// Another run of this job committed between the marker read above and

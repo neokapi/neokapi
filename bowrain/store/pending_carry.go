@@ -97,6 +97,29 @@ func (s *PostgresStore) ClaimPendingCarries(ctx context.Context, projectID strin
 	return scanPendingCarries(rows)
 }
 
+// StandingPendingCarries implements platstore.PendingCarryStore.
+func (s *PostgresStore) StandingPendingCarries(ctx context.Context, carries []platstore.PendingCarry) ([]platstore.PendingCarry, error) {
+	if len(carries) == 0 {
+		return nil, nil
+	}
+	n := len(carries)
+	projects, items, units, variants := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+	held := make([]time.Time, n)
+	for i, c := range carries {
+		projects[i], items[i], units[i], variants[i], held[i] = c.ProjectID, c.ItemName, c.Unit, c.Variant, c.HeldAt
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+qualified("p", pendingCarryColumns)+`
+		 FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::timestamptz[]) AS c(project_id, item_name, unit, variant, held_at)
+		 JOIN overlay_pending_carries p ON p.project_id = c.project_id AND p.item_name = c.item_name
+		   AND p.unit = c.unit AND p.variant = c.variant AND p.held_at = c.held_at`,
+		projects, items, units, variants, held)
+	if err != nil {
+		return nil, fmt.Errorf("read which pending carries still stand: %w", err)
+	}
+	return scanPendingCarries(rows)
+}
+
 // SettlePendingCarries implements platstore.PendingCarryStore.
 func (s *PostgresStore) SettlePendingCarries(ctx context.Context, carries []platstore.PendingCarry) error {
 	for _, c := range carries {

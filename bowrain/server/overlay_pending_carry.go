@@ -83,7 +83,17 @@ func (s *Server) carryPending(ctx context.Context, projectID string) (carried, d
 		list = append(list, heldFromPending(r))
 		byKey[r.Key()] = r
 	}
-	out, err := s.carryOntoMain(ctx, proj, list)
+	out, err := s.carryOntoMain(ctx, proj, list, func(ctx context.Context) (map[platstore.DecisionKey]bool, error) {
+		still, err := pc.StandingPendingCarries(ctx, records)
+		if err != nil {
+			return nil, err
+		}
+		stands := make(map[platstore.DecisionKey]bool, len(still))
+		for _, r := range still {
+			stands[r.Key()] = true
+		}
+		return stands, nil
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "overlay: carrying pending decisions onto main failed", "project", projectID, "error", err)
 		release()

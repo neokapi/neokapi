@@ -257,3 +257,19 @@ func (failingAuthority) GetSoDMode(context.Context, string) (platauth.SoDMode, e
 func (failingAuthority) AllowsLanguage(context.Context, review.Query) (bool, error) {
 	return false, errors.New("auth store unreachable")
 }
+
+// The author a caller names answers for that question alone. The next one
+// about the same target is answered by the author on record.
+func TestGate_AnAuthorNamedForOneQuestionIsNotKept(t *testing.T) {
+	g, err := review.Open(t.Context(), review.Config{
+		Actor: "u-ada", BlockIDs: []string{"b1", "b2"}, Locales: []string{"fr"},
+		Policy:  policy{mode: platauth.SoDBlock},
+		Authors: authors{by: map[platstore.TargetRef]string{{BlockID: "b1", Locale: "fr"}: "u-ada"}},
+		Permits: func(string) bool { return true },
+	})
+	require.NoError(t, err)
+	require.NoError(t, g.AllowVariantBy("b1", "fr", "fr", "u-ben"))
+	require.Error(t, g.Allow("b1", "fr"), "the record still names the actor")
+	require.Error(t, g.AllowOwn("b2", "fr"))
+	require.NoError(t, g.Allow("b2", "fr"), "nobody is on record for this one")
+}

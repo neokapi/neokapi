@@ -274,7 +274,7 @@ func TestPushReviewGovernance(t *testing.T) {
 		source := &model.Block{ID: "b1", Name: "b1", Translatable: true}
 		source.SetSourceText("Hello")
 		handWrite := venue.EditionWrite{ItemName: item, Unit: "b1", Variant: locale,
-			Revision: "r:1111111111111111", Writer: venue.WriterPerson, Origin: "apply"}
+			Revision: frRevision("Bonjour"), Writer: venue.WriterPerson, Origin: "apply"}
 		// Ada writes the translation by hand on her checkout and pushes. The
 		// venue holds no translation of it: the push carries her write alone.
 		require.NoError(t, governedPush{projectID: pid, actor: "u-ada", item: item,
