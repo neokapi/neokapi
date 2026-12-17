@@ -22,19 +22,26 @@ import (
 
 // termsSegment is the ledger part a checkout sends for a terms write it made
 // itself.
-func termsSegment(t *testing.T, writer string, change projector.TermsChange) map[string]any {
+func termsSegment(t *testing.T, writer string, changes ...projector.TermsChange) map[string]any {
 	t.Helper()
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	op, err := projector.TermsWrite("prj_parts", at, projector.Origin{By: "import"}, change)
-	require.NoError(t, err)
-	op.ID = workspace.NewOpID(at, "")
-	data, err := workspace.EncodeSegment([]workspace.Op{op})
+	var ops []workspace.Op
+	fresh := []string{}
+	last := ""
+	for _, change := range changes {
+		op, err := projector.TermsWrite("prj_parts", at, projector.Origin{By: "import"}, change)
+		require.NoError(t, err)
+		op.ID = workspace.NewOpID(at, last)
+		last = op.ID
+		ops, fresh = append(ops, op), append(fresh, op.ID)
+	}
+	data, err := workspace.EncodeSegment(ops)
 	require.NoError(t, err)
 	return map[string]any{
-		"context_objects":    []apiclient.ContextObjectWire{{Name: workspace.SegmentName(writer, op.ID), Data: data}},
+		"context_objects":    []apiclient.ContextObjectWire{{Name: workspace.SegmentName(writer, ops[0].ID), Data: data}},
 		"context_key":        "prj_parts",
-		"context_operations": 1,
-		"context_fresh":      []string{op.ID},
+		"context_operations": len(ops),
+		"context_fresh":      fresh,
 	}
 }
 
@@ -184,4 +191,18 @@ func TestPushParts_TheLedgerNamesNoReservedIDOrLateDate(t *testing.T) {
 			assert.Len(t, e.concepts(t), 3)
 		})
 	}
+}
+
+// An import records concepts and the relations between them as separate
+// operations. One push carries both and the workspace holds both.
+func TestPushParts_ARelationBetweenConceptsOfTheSamePush(t *testing.T) {
+	e := newPartsEnv(t)
+	change, edits := threeConcepts(true)
+	relations := projector.TermsChange{PutRelations: change.PutRelations}
+	change.PutRelations = nil
+	parts := termsSegment(t, "w1", change, relations)
+	parts["terms"], parts["terms_author"] = edits, "user-1"
+	require.NoError(t, e.push(t, "job-import", parts))
+	assert.ElementsMatch(t, []string{"c-one", "c-two", "c-three"}, conceptIDs(e.concepts(t)))
+	assert.Equal(t, []string{"r-one"}, e.relationIDs(t))
 }

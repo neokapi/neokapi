@@ -45,3 +45,40 @@ func touchedBy(c projector.TermsChange) []touch {
 	}
 	return out
 }
+
+// batchWrites is what the earlier operations of an append put, which no log
+// holds yet. A concept or a relation counts as held wherever the operation
+// that put it lands. An operation that builds on it therefore needs every
+// right that one needed: it never takes effect while the one it builds on
+// stands as a suggestion.
+type batchWrites struct {
+	concepts  map[string][]string
+	relations map[string]batchRelation
+}
+
+// batchRelation is a relation the append put: the concepts it joins, and the
+// projects its operations land in.
+type batchRelation struct{ joins, lands []string }
+
+// record adds an operation's change, which lands in projects.
+func (w *batchWrites) record(c projector.TermsChange, projects []string) {
+	if w.concepts == nil {
+		w.concepts, w.relations = map[string][]string{}, map[string]batchRelation{}
+	}
+	for _, concept := range c.PutConcepts {
+		w.concepts[concept.ID] = append(w.concepts[concept.ID], projects...)
+	}
+	for _, r := range c.PutRelations {
+		had := w.relations[r.ID]
+		w.relations[r.ID] = batchRelation{
+			joins: append(had.joins, r.SourceID, r.TargetID),
+			lands: append(had.lands, projects...),
+		}
+	}
+	for _, id := range c.DeleteConcepts {
+		delete(w.concepts, id)
+	}
+	for _, id := range c.DeleteRelations {
+		delete(w.relations, id)
+	}
+}
