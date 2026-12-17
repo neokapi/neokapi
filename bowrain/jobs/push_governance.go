@@ -66,6 +66,9 @@ type pushGovernor struct {
 	// priorStatus is the rung each stored target sits on now, for the audit
 	// trail's before/after and for telling a withdrawal from a promotion.
 	priorStatus map[platstore.TargetRef]model.TargetStatus
+	// held is each translation the venue holds, by row and variant: what an
+	// approval the push carries is compared with.
+	held map[heldRef]heldTranslation
 	// priorRevision is the revision of the translation each stored target
 	// holds now (languageRevision), and priorSource the revision of each
 	// stored row's source: the pairing a standing decision blessed. A pushed
@@ -317,6 +320,7 @@ func newPushGovernor(
 		storedID:       map[string]string{},
 		unitID:         map[unitRef]string{},
 		priorStatus:    map[platstore.TargetRef]model.TargetStatus{},
+		held:           map[heldRef]heldTranslation{},
 		priorRevision:  map[platstore.TargetRef]string{},
 		priorSource:    map[string]string{},
 		pushedRevision: map[platstore.TargetRef]string{},
@@ -498,6 +502,9 @@ func (g *pushGovernor) indexRows(itemName string, rows []*venue.StoredBlock) {
 			if key == auth {
 				continue
 			}
+			g.held[heldRef{blockID: row.ID, variant: variantText(key)}] = heldTranslation{
+				status: model.TargetStatus(target.Status), revision: languageRevision(key.Locale, target.Runs),
+			}
 			ref := platstore.TargetRef{BlockID: row.ID, Locale: string(key.Locale)}
 			if _, filled := g.priorRevision[ref]; filled && !isLanguageEdition(key) {
 				continue
@@ -506,6 +513,16 @@ func (g *pushGovernor) indexRows(itemName string, rows []*venue.StoredBlock) {
 			g.priorRevision[ref] = languageRevision(key.Locale, target.Runs)
 		}
 	}
+}
+
+// heldRef names one translation of a stored row.
+type heldRef struct{ blockID, variant string }
+
+// heldTranslation is the rung of a stored translation and the revision of the
+// wording it was given to.
+type heldTranslation struct {
+	status   model.TargetStatus
+	revision string
 }
 
 // withdrawsEstablished reports whether a pushed target takes back an established unit the
@@ -778,11 +795,19 @@ func (g *pushGovernor) vetTargets(staged []stagedGroup) {
 				if status.Rank() <= model.TargetStatusTranslated.Rank() {
 					continue
 				}
-				if status.Rank() <= prior.Rank() {
-					// The venue already holds this rung, or a higher one. The
-					// push claims nothing new, so there is nothing to judge,
-					// and judging it would let a pusher without review
-					// permission UNDO an approval by sending it back.
+				held := g.held[heldRef{blockID: blockID, variant: variantText(key)}]
+				if held.revision != languageRevision(key.Locale, target.Runs) {
+					// The rung the venue holds was given to other wording, or
+					// the venue holds no translation here. It says nothing
+					// about this one, which lands as unreviewed if refused.
+					held = heldTranslation{}
+				}
+				if status.Rank() <= held.status.Rank() {
+					// The venue already holds this wording at this rung, or a
+					// higher one. The push claims nothing new, so there is
+					// nothing to judge, and judging it would let a pusher
+					// without review permission UNDO an approval by sending it
+					// back.
 					continue
 				}
 				at := unitVariantRef{item: group.ItemName, unit: convergence.BlockKey(b), variant: variantText(key)}
@@ -792,7 +817,7 @@ func (g *pushGovernor) vetTargets(staged []stagedGroup) {
 					continue
 				}
 				g.noteUnit(group.ItemName, b.Name, variantText(key), reason)
-				target.Status = model.Status(refusedRung(target.Runs, prior))
+				target.Status = model.Status(refusedRung(target.Runs, held.status))
 				b.SetEdition(key, target)
 			}
 		}
