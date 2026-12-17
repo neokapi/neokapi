@@ -21,6 +21,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -440,6 +441,13 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 		change, err := projector.TermsChangeOf(ctx, l.reader(), op)
 		if err != nil {
 			return contextop.Landing{}, err
+		}
+		// The server writes a pilot's copies through here under reserved ids.
+		// A client names none.
+		if l.batch.Pushed {
+			if err := errors.Join(termsinput.Change(change), termsinput.Date(op.At)); err != nil {
+				return contextop.Landing{}, err
+			}
 		}
 		add := func(projects []string) {
 			for _, p := range projects {

@@ -1,8 +1,10 @@
 package termspush
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -10,10 +12,12 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
 	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
+	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -339,5 +343,153 @@ func TestValidate_IDs(t *testing.T) {
 		}
 		require.ErrorContains(t, concept, "malformed id", "%q", tc.id)
 		require.ErrorContains(t, relation, "malformed id", "%q", tc.id)
+	}
+}
+
+// Pilots keep copies of terms under reserved ids, which the reads that list
+// terms leave out. No field of a push names one.
+func TestValidate_ReservedIDs(t *testing.T) {
+	const pilot = terms.ShadowIDPrefix + "p:c-save"
+	relation := func(id, source, target string) *apiclient.TermsEdits {
+		return &apiclient.TermsEdits{RelationAdds: []apiclient.RelationEdit{{SourceID: source, Relation: apiclient.AddRelationParams{
+			ID: id, TargetID: target, RelationType: graph.LabelRelated,
+		}}}}
+	}
+	propose := func(op, payload string) *apiclient.TermsEdits {
+		return &apiclient.TermsEdits{Proposal: &apiclient.TermsProposal{Ops: []apiclient.ChangeSetOpInput{{Op: op, Payload: json.RawMessage(payload)}}}}
+	}
+	for name, edits := range map[string]*apiclient.TermsEdits{
+		"a create":            creates(createOf(pilot, "", "Save", "approved")),
+		"an update":           {Updates: []apiclient.ConceptEdit{{ConceptID: pilot}}},
+		"a relation's id":     relation(pilot, "a", "b"),
+		"a relation's source": relation("r", pilot, "b"),
+		"a relation's target": relation("r", "a", pilot),
+		"a removal":           {RelationRemoves: []apiclient.RelationRemoval{{SourceID: "a", RelationID: pilot}}},
+		"a removal's source":  {RelationRemoves: []apiclient.RelationRemoval{{SourceID: pilot, RelationID: "r"}}},
+		"a proposed create":   propose("concept.create", `{"concept":{"id":"`+pilot+`"}}`),
+		"a proposed delete":   propose("concept.delete", `{"concept_id":"`+pilot+`"}`),
+		"a proposed relation": propose("relation.add", `{"relation":{"id":"r","source_id":"a","target_id":"`+pilot+`","relation_type":"REPLACED_BY"}}`),
+		"a proposed removal":  propose("relation.remove", `{"relation_id":"`+pilot+`"}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.ErrorIs(t, Validate(edits), termsinput.ErrReservedID)
+			_, err := Apply(t.Context(), Stores{Terms: termstest.Memory()}, Params{WorkspaceID: "ws"}, edits)
+			require.ErrorIs(t, err, termsinput.ErrReservedID)
+		})
+	}
+}
+
+// A pilot's relation stays as the pilot left it, and the writer's lookup sees
+// it although no list does.
+func TestApply_APilotsRelationIsNotReplaced(t *testing.T) {
+	ctx := t.Context()
+	pg, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws")
+	require.NoError(t, err)
+	for name, st := range map[string]sqlterms.Store{"memory": termstest.Memory(), "postgres": pg} {
+		t.Run(name, func(t *testing.T) {
+			held := termtypes.ConceptRelation{ID: terms.ShadowIDPrefix + "p:r", SourceID: "a", TargetID: "b", RelationType: graph.LabelReplacedBy, Note: "the pilot's"}
+			for _, id := range []string{"a", "b"} {
+				require.NoError(t, st.AddConcept(ctx, conceptOf(id, "", id, model.TermApproved)))
+			}
+			require.NoError(t, st.AddRelation(ctx, held))
+			listed, err := st.ListRelations(ctx, nil)
+			require.NoError(t, err)
+			require.Empty(t, listed)
+
+			_, err = Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws"}, &apiclient.TermsEdits{RelationAdds: []apiclient.RelationEdit{{
+				SourceID: "a", Relation: apiclient.AddRelationParams{ID: held.ID, TargetID: "b", RelationType: graph.LabelRelated},
+			}}})
+			require.ErrorIs(t, err, termsinput.ErrReservedID)
+			got, ok, err := st.GetRelation(ctx, held.ID)
+			require.NoError(t, err)
+			require.True(t, ok)
+			assert.Equal(t, graph.LabelReplacedBy, got.RelationType)
+			assert.Equal(t, "the pilot's", got.Note)
+		})
+	}
+}
+
+// lateInUTC is in year 9999 where it was written and in year 10000 in UTC, so
+// it reads from JSON and cannot be written back in UTC.
+func lateInUTC(t *testing.T) *time.Time {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, "9999-12-31T23:00:00-05:00")
+	require.NoError(t, err)
+	_, err = json.Marshal(at.UTC())
+	require.Error(t, err)
+	return &at
+}
+
+func TestValidate_DatesOutOfRange(t *testing.T) {
+	day := func(s string) *time.Time {
+		at, err := time.Parse(time.RFC3339, s)
+		require.NoError(t, err)
+		return &at
+	}
+	for name, tc := range map[string]struct {
+		at *time.Time
+		ok bool
+	}{
+		"past the range in UTC only":   {lateInUTC(t), false},
+		"before the range in UTC only": {day("0001-01-01T01:00:00+05:00"), false},
+		"year 9999":                    {day("9999-01-01T00:00:00Z"), false},
+		"year 9998":                    {day("9998-12-31T23:59:59Z"), true},
+		"year 1":                       {day("0001-01-01T00:00:00Z"), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := &graph.Validity{ValidTo: tc.at}
+			rel := Validate(&apiclient.TermsEdits{RelationAdds: []apiclient.RelationEdit{{SourceID: "a", Relation: apiclient.AddRelationParams{TargetID: "b", RelationType: graph.LabelRelated, Validity: v}}}})
+			c := createOf("c", "", "Save", "approved")
+			c.Terms[0].Validity = v
+			create := Validate(creates(c))
+			if tc.ok {
+				require.NoError(t, rel)
+				require.NoError(t, create)
+				return
+			}
+			require.ErrorIs(t, rel, termsinput.ErrDate)
+			require.ErrorIs(t, create, termsinput.ErrDate)
+		})
+	}
+}
+
+// A relation stored with such a date, or carried by the ledger with one, is an
+// error of the push that names it.
+func TestApply_AStoredDateOutOfRangeFailsOnlyThePush(t *testing.T) {
+	ctx := t.Context()
+	st := termstest.Memory()
+	for _, id := range []string{"a", "b"} {
+		require.NoError(t, st.AddConcept(ctx, conceptOf(id, "", id, model.TermApproved)))
+	}
+	late := termtypes.ConceptRelation{ID: "r-late", SourceID: "a", TargetID: "b", RelationType: graph.LabelRelated, Validity: &graph.Validity{ValidTo: lateInUTC(t)}}
+	require.NoError(t, st.AddRelation(ctx, late))
+	add := func(id string) *apiclient.TermsEdits {
+		return &apiclient.TermsEdits{RelationAdds: []apiclient.RelationEdit{{SourceID: "a", Relation: apiclient.AddRelationParams{ID: id, TargetID: "b", RelationType: graph.LabelRelated}}}}
+	}
+	_, err := Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws"}, add("r-late"))
+	require.ErrorContains(t, err, "compare relation r-late")
+	_, err = Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws", Carried: Carried{Relations: map[string]termtypes.ConceptRelation{"r-late": late}}}, add(""))
+	require.ErrorContains(t, err, "compare relation r-late")
+	_, err = Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws"}, add("r-other"))
+	require.NoError(t, err, "an edit of something else lands")
+}
+
+// PostgreSQL gives a date back in another zone and to the microsecond. The
+// relation is still the one the push named.
+func TestApply_ARelationsDatesCompareAsInstants(t *testing.T) {
+	ctx := t.Context()
+	st, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws")
+	require.NoError(t, err)
+	for _, id := range []string{"a", "b"} {
+		require.NoError(t, st.AddConcept(ctx, conceptOf(id, "", id, model.TermApproved)))
+	}
+	from := time.Date(2026, 3, 1, 9, 0, 0, 123456789, time.FixedZone("", 5*3600))
+	edits := &apiclient.TermsEdits{RelationAdds: []apiclient.RelationEdit{{SourceID: "a", Relation: apiclient.AddRelationParams{
+		ID: "r", TargetID: "b", RelationType: graph.LabelRelated, Validity: &graph.Validity{ValidFrom: &from},
+	}}}}
+	for _, want := range []int{1, 0} {
+		res, err := Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws"}, edits)
+		require.NoError(t, err)
+		assert.Equal(t, want, res.Outcome.RelationsApplied)
 	}
 }

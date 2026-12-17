@@ -27,6 +27,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/venue"
@@ -49,6 +50,9 @@ func Validate(edits *apiclient.TermsEdits) error {
 		if !wellFormedID(c.ID) {
 			return fmt.Errorf("concept %d is created under a malformed id", i+1)
 		}
+		if err := errors.Join(termsinput.IDs(c.ID), termDates(c.Terms)); err != nil {
+			return fmt.Errorf("concept %d: %w", i+1, err)
+		}
 		if c.DoNotTranslate {
 			return fmt.Errorf("%w: concept %d is created with its do-not-translate flag set", ErrGoverned, i+1)
 		}
@@ -60,6 +64,9 @@ func Validate(edits *apiclient.TermsEdits) error {
 		if u.ConceptID == "" {
 			return errors.New("a concept edit names no concept")
 		}
+		if err := errors.Join(termsinput.IDs(u.ConceptID), termDates(u.Concept.Terms)); err != nil {
+			return fmt.Errorf("a concept edit: %w", err)
+		}
 	}
 	for _, a := range edits.RelationAdds {
 		if !wellFormedID(a.Relation.ID) {
@@ -68,6 +75,9 @@ func Validate(edits *apiclient.TermsEdits) error {
 		if a.SourceID == "" || a.Relation.TargetID == "" {
 			return errors.New("a relation names no source or no target")
 		}
+		if err := errors.Join(termsinput.IDs(a.Relation.ID, a.SourceID, a.Relation.TargetID), termsinput.Validity(a.Relation.Validity)); err != nil {
+			return fmt.Errorf("a relation: %w", err)
+		}
 		if a.Relation.RelationType == graph.LabelReplacedBy {
 			return fmt.Errorf("%w: a REPLACED_BY relation from %s", ErrGoverned, a.SourceID)
 		}
@@ -75,6 +85,9 @@ func Validate(edits *apiclient.TermsEdits) error {
 	for _, r := range edits.RelationRemoves {
 		if r.RelationID == "" {
 			return errors.New("a relation removal names no relation")
+		}
+		if err := termsinput.IDs(r.RelationID, r.SourceID); err != nil {
+			return fmt.Errorf("a relation removal: %w", err)
 		}
 	}
 	if p := edits.Proposal; p != nil && len(p.Ops) > 0 {
@@ -85,6 +98,15 @@ func Validate(edits *apiclient.TermsEdits) error {
 		}
 	}
 	return nil
+}
+
+// termDates checks the validity windows of the terms an edit carries.
+func termDates(infos []apiclient.TermInfo) error {
+	var err error
+	for _, t := range infos {
+		err = errors.Join(err, termsinput.Validity(t.Validity))
+	}
+	return err
 }
 
 // AssertRef refuses a proposal whose operations were computed against

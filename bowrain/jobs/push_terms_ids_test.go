@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
+	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -154,4 +155,33 @@ func TestPushParts_ASuggestedCreateIsNamed(t *testing.T) {
 	out := e.termsOutcome(t, "push-job-suggest")
 	assert.True(t, out.KeepsIDs)
 	assert.ElementsMatch(t, []string{"c-one", "c-two", "c-three"}, out.Suggested)
+}
+
+// The context log is no way around the checks on a push's edits: a reserved id
+// or a date out of range in it fails the push, and the worker goes on.
+func TestPushParts_TheLedgerNamesNoReservedIDOrLateDate(t *testing.T) {
+	late, err := time.Parse(time.RFC3339, "9999-12-31T23:00:00-05:00")
+	require.NoError(t, err)
+	for name, tc := range map[string]struct {
+		change projector.TermsChange
+		want   string
+	}{
+		"a reserved id": {projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: terms.ShadowIDPrefix + "p:c"}}}, "reserved for the server"},
+		"a late date": {projector.TermsChange{
+			PutConcepts:  []termtypes.Concept{{ID: "a"}, {ID: "b"}},
+			PutRelations: []termtypes.ConceptRelation{{ID: "r", SourceID: "a", TargetID: "b", RelationType: graph.LabelRelated, Validity: &graph.Validity{ValidTo: &late}}},
+		}, "years 1 to 9998"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newPartsEnv(t)
+			require.ErrorContains(t, e.push(t, "job-refused", termsSegment(t, "w1", tc.change)), tc.want)
+			assert.Empty(t, e.concepts(t))
+			assert.Zero(t, e.blocks(t))
+			change, edits := threeConcepts(true)
+			parts := termsSegment(t, "w2", change)
+			parts["terms"], parts["terms_author"] = edits, "user-1"
+			require.NoError(t, e.push(t, "job-next", parts))
+			assert.Len(t, e.concepts(t), 3)
+		})
+	}
 }

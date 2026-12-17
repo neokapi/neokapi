@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -54,6 +55,12 @@ type streamer interface {
 	AddConceptWithStream(ctx context.Context, concept termtypes.Concept, stream string) error
 }
 
+// relationReader is a terms store that finds a relation by its id, whichever
+// namespace the id sits in.
+type relationReader interface {
+	GetRelation(ctx context.Context, id string) (termtypes.ConceptRelation, bool, error)
+}
+
 // applier writes the direct edits of one push.
 type applier struct {
 	st     terms.Store
@@ -98,7 +105,10 @@ func (a *applier) creates(ctx context.Context, creates []apiclient.CreateConcept
 		if named[id] {
 			continue
 		}
-		key := contentKey(paramsOf(c))
+		key, err := contentKey(paramsOf(c))
+		if err != nil {
+			return err
+		}
 		byContent[key] = append(byContent[key], id)
 	}
 	for _, ids := range byContent {
@@ -106,7 +116,10 @@ func (a *applier) creates(ctx context.Context, creates []apiclient.CreateConcept
 	}
 	for _, c := range creates {
 		if c.ID == "" {
-			key := contentKey(c)
+			key, err := contentKey(c)
+			if err != nil {
+				return err
+			}
 			if ids := byContent[key]; len(ids) > 0 {
 				c.ID, byContent[key] = ids[0], ids[1:]
 			}
@@ -124,8 +137,18 @@ func (a *applier) create(ctx context.Context, c apiclient.CreateConceptParams) e
 	if c.ID == "" {
 		c.ID = id.New()
 	}
+	want, err := contentKey(c)
+	if err != nil {
+		return err
+	}
 	carried, isCarried := a.p.Carried.Concepts[c.ID]
-	isCarried = isCarried && contentKey(paramsOf(carried)) == contentKey(c)
+	if isCarried {
+		key, err := contentKey(paramsOf(carried))
+		if err != nil {
+			return err
+		}
+		isCarried = key == want
+	}
 
 	held, base, ok, err := a.writer.GetConceptAt(ctx, c.ID)
 	if err != nil {
@@ -134,8 +157,12 @@ func (a *applier) create(ctx context.Context, c apiclient.CreateConceptParams) e
 	if ok {
 		same := paramsOf(held)
 		same.ProjectID = c.ProjectID
+		key, err := contentKey(same)
+		if err != nil {
+			return err
+		}
 		switch {
-		case contentKey(same) != contentKey(c):
+		case key != want:
 			// The pusher's right to a create limited to one project covers that
 			// project. An edit of a concept that applies further needs more.
 			if c.ProjectID != "" && !slices.Equal(termscope.Projects(held), []string{c.ProjectID}) {
@@ -232,13 +259,9 @@ func (a *applier) relations(ctx context.Context, adds []apiclient.RelationEdit) 
 	if len(adds) == 0 {
 		return nil
 	}
-	list, err := a.st.ListRelations(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("read relations: %w", err)
-	}
-	held := make(map[string]termtypes.ConceptRelation, len(list))
-	for _, r := range list {
-		held[r.ID] = r
+	store, ok := a.st.(relationReader)
+	if !ok {
+		return errors.New("terms: the workspace's terms store cannot read a relation by its id")
 	}
 	named := map[string]bool{}
 	for _, e := range adds {
@@ -255,20 +278,33 @@ func (a *applier) relations(ctx context.Context, adds []apiclient.RelationEdit) 
 			CreatedAt:    a.now,
 		}
 		if rel.ID == "" {
-			rel.ID = a.carriedRelation(rel, named)
+			found, err := a.carriedRelation(rel, named)
+			if err != nil {
+				return err
+			}
+			rel.ID = found
 		}
 		if rel.ID == "" {
 			rel.ID = id.New()
 		}
 		named[rel.ID] = true
 		_, carried := a.p.Carried.Relations[rel.ID]
-		at, ok := held[rel.ID]
+		at, held, err := store.GetRelation(ctx, rel.ID)
+		if err != nil {
+			return fmt.Errorf("read relation %s: %w", rel.ID, err)
+		}
+		same := false
+		if held {
+			if same, err = sameRelation(at, rel); err != nil {
+				return err
+			}
+		}
 		switch {
-		case ok && relationKey(at) == relationKey(rel):
+		case same:
 			if !carried {
 				continue
 			}
-		case ok && at.RelationType == graph.LabelReplacedBy:
+		case held && at.RelationType == graph.LabelReplacedBy:
 			return fmt.Errorf("%w: relation %s is a REPLACED_BY relation; pull, then push again", ErrGoverned, rel.ID)
 		default:
 			if err := a.write(ctx, rel.ID, func(ctx context.Context) error {
@@ -285,14 +321,20 @@ func (a *applier) relations(ctx context.Context, adds []apiclient.RelationEdit) 
 
 // carriedRelation is the id of the first carried relation that equals rel and
 // that no other add names, empty when there is none.
-func (a *applier) carriedRelation(rel termtypes.ConceptRelation, named map[string]bool) string {
-	found := ""
-	for id, c := range a.p.Carried.Relations {
-		if !named[id] && relationKey(c) == relationKey(rel) && (found == "" || id < found) {
-			found = id
+func (a *applier) carriedRelation(rel termtypes.ConceptRelation, named map[string]bool) (string, error) {
+	for _, id := range slices.Sorted(maps.Keys(a.p.Carried.Relations)) {
+		if named[id] {
+			continue
+		}
+		same, err := sameRelation(a.p.Carried.Relations[id], rel)
+		if err != nil {
+			return "", err
+		}
+		if same {
+			return id, nil
 		}
 	}
-	return found
+	return "", nil
 }
 
 // paramsOf is a stored concept as the create that would make it.
@@ -306,27 +348,52 @@ func paramsOf(c termtypes.Concept) apiclient.CreateConceptParams {
 // contentKey is everything a create says about a concept but its id. Two
 // creates with one key are one concept; the same spelling under another
 // definition is another concept.
-func contentKey(c apiclient.CreateConceptParams) string {
+func contentKey(c apiclient.CreateConceptParams) (string, error) {
 	ts := venue.EditedTerms(nil, venue.TermEdits(c.Terms))
 	slices.SortStableFunc(ts, func(a, b termtypes.Term) int {
 		return cmp.Or(cmp.Compare(a.Locale, b.Locale), cmp.Compare(a.Text, b.Text))
 	})
 	c.ID, c.Terms = "", venue.TermInfos(ts)
-	return jsonKey(c)
+	key, err := json.Marshal(c)
+	if err != nil {
+		return "", fmt.Errorf("compare concept: %w", err)
+	}
+	return string(key), nil
+}
+
+// sameRelation reports whether two relations say the same but for their ids.
+func sameRelation(a, b termtypes.ConceptRelation) (bool, error) {
+	x, err := relationKey(a)
+	if err != nil {
+		return false, err
+	}
+	y, err := relationKey(b)
+	return x == y, err
 }
 
 // relationKey is everything an add says about a relation but its id.
-func relationKey(r termtypes.ConceptRelation) string {
-	return jsonKey(apiclient.RelationEdit{SourceID: r.SourceID, Relation: apiclient.AddRelationParams{
-		TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note, Validity: r.Validity,
+func relationKey(r termtypes.ConceptRelation) (string, error) {
+	key, err := json.Marshal(apiclient.RelationEdit{SourceID: r.SourceID, Relation: apiclient.AddRelationParams{
+		TargetID: r.TargetID, RelationType: r.RelationType, Note: r.Note, Validity: storedValidity(r.Validity),
 	}})
+	if err != nil {
+		return "", fmt.Errorf("compare relation %s: %w", r.ID, err)
+	}
+	return string(key), nil
 }
 
-// jsonKey renders plain data for comparison.
-func jsonKey(v any) string {
-	data, err := json.Marshal(v)
-	if err != nil {
-		panic(fmt.Sprintf("termspush: render %T: %v", v, err))
+// storedValidity is v as the terms store gives it back: in one time zone, to
+// the microsecond, and nil when it limits nothing.
+func storedValidity(v *graph.Validity) *graph.Validity {
+	if v == nil || (v.ValidFrom == nil && v.ValidTo == nil && len(v.Tags) == 0) {
+		return nil
 	}
-	return string(data)
+	at := func(t *time.Time) *time.Time {
+		if t == nil {
+			return nil
+		}
+		u := t.UTC().Truncate(time.Microsecond)
+		return &u
+	}
+	return &graph.Validity{ValidFrom: at(v.ValidFrom), ValidTo: at(v.ValidTo), Tags: v.Tags}
 }

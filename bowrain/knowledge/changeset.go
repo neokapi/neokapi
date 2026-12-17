@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -160,6 +162,33 @@ func requireField(op OpType, field string) error {
 // ValidateOp decodes the payload for a known operation and checks its fields.
 // IsGovernedOp determines whether a valid edit needs review.
 func ValidateOp(op ChangeSetOp) error {
+	if err := validateShape(op); err != nil {
+		return err
+	}
+	// Every payload spells what it names the same way.
+	var named struct {
+		ConceptID  string                    `json:"concept_id"`
+		RelationID string                    `json:"relation_id"`
+		Concept    termtypes.Concept         `json:"concept"`
+		Term       termtypes.Term            `json:"term"`
+		Relation   termtypes.ConceptRelation `json:"relation"`
+		Validity   *graph.Validity           `json:"validity"`
+	}
+	if err := decodePayload(op, &named); err != nil {
+		return err
+	}
+	if err := errors.Join(
+		termsinput.IDs(named.ConceptID, named.RelationID),
+		termsinput.Concept(named.Concept), termsinput.Relation(named.Relation),
+		termsinput.Validity(named.Term.Validity), termsinput.Validity(named.Validity),
+	); err != nil {
+		return fmt.Errorf("%s: %w", op.Op, err)
+	}
+	return nil
+}
+
+// validateShape checks that an op's payload holds the fields its type needs.
+func validateShape(op ChangeSetOp) error {
 	switch op.Op {
 	case OpConceptCreate:
 		var p ConceptCreatePayload

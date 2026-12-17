@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
+	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue"
@@ -145,6 +146,11 @@ func carriedTerms(ctx context.Context, l pushLedger, ops []workspace.Op) (termsp
 		}
 		if err != nil {
 			return termspush.Carried{}, err
+		}
+		// Admission refuses a new operation that names a reserved id or a date
+		// out of range. One the project held already is not matched to.
+		if termsinput.Change(change) != nil {
+			continue
 		}
 		for _, c := range change.PutConcepts {
 			out.Concepts[c.ID] = c

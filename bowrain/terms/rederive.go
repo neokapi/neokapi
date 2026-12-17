@@ -44,6 +44,9 @@ type Store interface {
 	fw.Store
 	ConceptWriter
 	ImportLedger
+	// GetRelation returns the relation stored under id, whatever namespace
+	// the id sits in.
+	GetRelation(ctx context.Context, id string) (termtypes.ConceptRelation, bool, error)
 }
 
 var _ Store = (*PostgresStore)(nil)

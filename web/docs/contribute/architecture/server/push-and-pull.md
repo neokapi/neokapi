@@ -157,6 +157,9 @@ it, so the server stores one concept. The same holds for a relation.
 
 - The id comes from a client. The server accepts a well-formed one and looks it
   up only among the terms of the project's own workspace.
+- The server keeps one range of ids for its own copies of terms. A push that
+  names an id in that range is refused, whether an edit, the proposal or a log
+  operation names it. So is one with a date outside the years 1 to 9998 in UTC.
 - A create under an id the workspace holds changes nothing when the two are
   equal. Otherwise it is an edit of that concept, under the rules of an edit: a
   governed change is refused and travels in the proposal.
