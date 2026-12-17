@@ -10,6 +10,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -74,12 +75,15 @@ func (c *Consumer) Handle(ev platev.Event) error {
 		return err
 	}
 	go func() {
-		var err error
-		if Revokes(ev) {
-			_, err = c.Revoke(ctx, ev)
-		} else {
-			_, err = c.Run(ctx, ev)
-		}
+		// A publication that panics settles its claim as a failed one.
+		err := observe.Contain(ctx, "content delivery", func() (err error) {
+			if Revokes(ev) {
+				_, err = c.Revoke(ctx, ev)
+			} else {
+				_, err = c.Run(ctx, ev)
+			}
+			return err
+		})
 		if err != nil {
 			slog.Warn("content delivery failed", "project", ev.ProjectID, "event", ev.ID, "type", ev.Type, "error", err)
 		}

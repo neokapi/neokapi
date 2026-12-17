@@ -54,6 +54,20 @@ var (
 		[]string{"queue"},
 	)
 
+	// PanicsContainedTotal counts panics caught in background work, by the
+	// kind of work. Each is a defect: the unit of work failed and the process
+	// carried on.
+	// PromQL: sum by (work) (increase(bowrain_jobs_panics_contained_total[1h]))
+	PanicsContainedTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "bowrain",
+			Subsystem: "jobs",
+			Name:      "panics_contained_total",
+			Help:      "Panics caught in background work, by kind of work.",
+		},
+		[]string{"work"},
+	)
+
 	// ConvergenceRunsTotal counts convergence-loop run outcomes.
 	// outcome ∈ {completed, parked, failed, canceled}. This is the core product
 	// loop; a rising failed or parked rate is a direct product-health signal.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/redis/go-redis/v9"
 )
@@ -411,7 +412,7 @@ func (b *RedisEventBus) handleGroupMessage(ctx context.Context, group string, ha
 
 	ev, ok := decodeEvent(msg)
 	if ok {
-		if err := dispatchEvent(handler, ev); err != nil {
+		if err := dispatchEvent(ctx, handler, ev); err != nil {
 			slog.Warn("redis-event-bus: group handler failed; entry stays pending for redelivery",
 				"group", group, "id", msg.ID, "event_type", ev.Type, "error", err)
 			return
@@ -475,8 +476,11 @@ func (b *RedisEventBus) runGroupReclaim(ctx context.Context, group string, handl
 			return
 		case <-ticker.C:
 		}
-		b.reclaimStranded(ctx, group, handler)
-		b.pruneDeadConsumers(ctx, group)
+		_ = observe.Contain(ctx, "event reclaim", func() error {
+			b.reclaimStranded(ctx, group, handler)
+			b.pruneDeadConsumers(ctx, group)
+			return nil
+		})
 	}
 }
 
@@ -657,26 +661,18 @@ func decodeEvent(msg redis.XMessage) (platev.Event, bool) {
 
 // dispatchEvent runs a group handler, turning a panic into an error so the
 // entry stays pending rather than being acknowledged by a handler that never
-// finished.
-func dispatchEvent(handler platev.GroupHandler, ev platev.Event) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			slog.Error("redis-event-bus: recovered panic in event handler", "event_type", ev.Type, "panic", r)
-			err = fmt.Errorf("event handler panicked: %v", r)
-		}
-	}()
-	return handler(ev)
+// finished. The event's id is the correlation id of a panic's report.
+func dispatchEvent(ctx context.Context, handler platev.GroupHandler, ev platev.Event) error {
+	return observe.Contain(observe.WithRequestID(ctx, ev.ID), "event handler", func() error { return handler(ev) })
 }
 
 // dispatchFanout runs a fan-out handler. A tail read has no pending list, so a
 // panic is contained and the read moves on.
-func dispatchFanout(handler platev.EventHandler, ev platev.Event) {
-	defer func() {
-		if r := recover(); r != nil {
-			slog.Error("redis-event-bus: recovered panic in event handler", "event_type", ev.Type, "panic", r)
-		}
-	}()
-	handler(ev)
+func dispatchFanout(ctx context.Context, handler platev.EventHandler, ev platev.Event) {
+	_ = observe.Contain(observe.WithRequestID(ctx, ev.ID), "event handler", func() error {
+		handler(ev)
+		return nil
+	})
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) {

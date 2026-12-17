@@ -19,6 +19,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/neokapi/neokapi/bowrain/observe"
 	runnerv1 "github.com/neokapi/neokapi/bowrain/proto/functionrunner/v1"
 )
 
@@ -272,7 +273,10 @@ func (p *Probe) Run(ctx context.Context) {
 	t := time.NewTicker(p.interval)
 	defer t.Stop()
 	for {
-		p.Check(ctx)
+		_ = observe.Contain(ctx, "function runner probe", func() error {
+			p.Check(ctx)
+			return nil
+		})
 		select {
 		case <-ctx.Done():
 			return

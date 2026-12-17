@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/neokapi/neokapi/bowrain/observe"
 )
 
 // A held extraction waits for its workspace's AI usage limit. The project's
@@ -69,7 +71,10 @@ func (r *HeldExtractionReleaser) Run(ctx context.Context) error {
 			return ctx.Err()
 		case <-ticker.C:
 			// The round logs its own line, a failed one included.
-			_, _ = r.ReleaseOnce(ctx)
+			_ = observe.Contain(ctx, "held-extraction release", func() error {
+				_, err := r.ReleaseOnce(ctx)
+				return err
+			})
 		}
 	}
 }
