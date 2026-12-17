@@ -70,6 +70,7 @@ func TestConvergenceStreams_State(t *testing.T) {
 			assert.Equal(t, 1, main.HeldCount())
 			assert.Equal(t, 1, main.NeedsPerson)
 			assert.False(t, main.Leased)
+			assert.True(t, main.LastActiveAt.IsZero(), "no server has taken the stream")
 			assert.Equal(t, map[string]string{"nb": store.LanguageBehind, "de": store.LanguagePassed}, main.Languages)
 			require.NotNil(t, main.LatestRun)
 			assert.Equal(t, newer.ID, main.LatestRun.ID)
@@ -78,6 +79,7 @@ func TestConvergenceStreams_State(t *testing.T) {
 			feature := all[1]
 			assert.Equal(t, 1, feature.NeedsWork)
 			assert.True(t, feature.Leased)
+			assert.Equal(t, now.UTC(), feature.LastActiveAt)
 			assert.True(t, feature.Running(), "a server holds the lease")
 			assert.Nil(t, feature.LatestRun)
 
@@ -92,6 +94,16 @@ func TestConvergenceStreams_State(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, views, 2)
 			assert.Equal(t, []string{newer.ID, older.ID}, []string{views[0].ID, views[1].ID})
+
+			_, err = be.db.ExecContext(ctx,
+				`UPDATE convergence_streams SET last_active_at = 'yesterday' WHERE project_id = $1 AND stream = $2`,
+				"proj-1", "feature")
+			require.NoError(t, err)
+			all, err = rs.StreamStates(ctx, "proj-1", now)
+			require.ErrorContains(t, err, "parse last_active_at")
+			require.ErrorContains(t, err, "proj-1")
+			require.ErrorContains(t, err, "feature")
+			assert.Nil(t, all)
 		})
 	}
 }
