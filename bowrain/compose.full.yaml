@@ -76,7 +76,7 @@ services:
     # its provider jar has been built (`make -C bowrain keycloak-theme`), and
     # otherwise the realm's loginTheme is stripped so login still renders with
     # Keycloak's default theme. Either way the stack works with no theme build.
-    image: quay.io/keycloak/keycloak:26.8.2-4@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    image: quay.io/keycloak/keycloak:26.8.3-0@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
     entrypoint: ["/bin/bash", "-c"]
     command:
       - |
@@ -86,8 +86,8 @@ services:
         # at the port this stack publishes.
         public="s#http://localhost:8080#$${BOWRAIN_PUBLIC_URL}#g"
         sed "$$public" /realm-src/bowrain-admin-realm.json > /opt/keycloak/data/import/bowrain-admin-realm.json
-        jar="$$(find /theme-src -maxdepth 1 -type f -name '*.jar' 2>/dev/null | head -1)"
-        if [ -n "$$jar" ]; then
+        jar=/theme-src/keycloak-theme-for-kc-all-other-versions.jar
+        if [ -f "$$jar" ]; then
           cp "$$jar" /opt/keycloak/providers/
           sed "$$public" /realm-src/realm.json > /opt/keycloak/data/import/realm.json
           echo "keycloak: using the custom bowrain login theme"
