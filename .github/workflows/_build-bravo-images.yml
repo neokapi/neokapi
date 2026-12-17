@@ -66,6 +66,8 @@ jobs:
         with:
           context: .
           file: bowrain/docker/bravo-sandbox-python/Dockerfile
+          # Recheck Alpine for fixes even when the Python libraries are cached.
+          no-cache-filters: runtime
           push: true
           tags: |
             ghcr.io/neokapi/bravo-sandbox-python:${{ inputs.image-tag }}
