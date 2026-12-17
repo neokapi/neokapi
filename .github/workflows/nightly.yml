@@ -54,7 +54,9 @@ jobs:
   full-suite:
     name: Full suite (Go stable, race)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The framework and CLI suites can take 30 minutes before Bowrain
+    # starts. Leave room for its 30-minute package timeout and job setup.
+    timeout-minutes: 65
     env:
       # A runner is thrown away after the job, so testcontainers' reaper has
       # nothing to reap. Leaving it on costs a pull of testcontainers/ryuk from
