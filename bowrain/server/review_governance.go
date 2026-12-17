@@ -92,14 +92,6 @@ func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, s
 	return &reviewSoD{gate: g}, nil
 }
 
-// wrote records that the actor writes one block's target in this pass, so vet
-// judges the actor as its author.
-func (g *reviewSoD) wrote(blockID, locale string) {
-	if g != nil {
-		g.gate.Wrote(blockID, locale)
-	}
-}
-
 // vet asks the gate about one block's target and renders a refusal the way the
 // routes answer it: the single route as a 403, a batch route as a record
 // against the block, so one protected block never answers for a whole
@@ -108,7 +100,27 @@ func (g *reviewSoD) vet(blockID, locale string) error {
 	if g == nil {
 		return reviewFault{http.StatusForbidden, "review permission could not be resolved"}
 	}
-	err := g.gate.Allow(blockID, locale)
+	return g.answer(g.gate.Allow(blockID, locale))
+}
+
+// vetOwn is vet for a target whose wording the actor writes in this pass.
+func (g *reviewSoD) vetOwn(blockID, locale string) error {
+	if g == nil {
+		return g.vet(blockID, locale)
+	}
+	return g.answer(g.gate.AllowOwn(blockID, locale))
+}
+
+// vetBy is vet for a target known to be written by author.
+func (g *reviewSoD) vetBy(blockID, locale, author string) error {
+	if g == nil {
+		return g.vet(blockID, locale)
+	}
+	return g.answer(g.gate.AllowVariantBy(blockID, locale, locale, author))
+}
+
+// answer renders the gate's refusal the way the routes answer it.
+func (g *reviewSoD) answer(err error) error {
 	if refusal, ok := errors.AsType[review.Refusal](err); ok {
 		if refusal.Reason == venue.RefusedSeparationOfDuties {
 			return reviewFault{http.StatusForbidden, sodRefusal}

@@ -191,6 +191,30 @@ func (g *pushGovernor) noteWriters(ctx context.Context, deps *WorkerDeps, projec
 	return nil
 }
 
+// standingDecisions leaves one record for each unit and variant: the one the
+// ledger would hold after taking them in order. The later by record time
+// stands, and of two with one time, or with none, the later in the list, as
+// the store has it (DecisionStore.UpsertUnitDecisions). The gate then judges
+// the record that is written and no other.
+func standingDecisions(decisions []venue.UnitDecision) []venue.UnitDecision {
+	at := make(map[unitVariantRef]int, len(decisions))
+	out := make([]venue.UnitDecision, 0, len(decisions))
+	for _, d := range decisions {
+		ref := unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}
+		i, seen := at[ref]
+		if !seen {
+			at[ref] = len(out)
+			out = append(out, d)
+			continue
+		}
+		if prior := out[i]; prior.Updated != "" && d.Updated != "" && d.Updated < prior.Updated {
+			continue
+		}
+		out[i] = d
+	}
+	return out
+}
+
 // handWriter is who wrote one revision of a translation by hand. They are not
 // the author of any other revision.
 type handWriter struct{ author, revision string }
@@ -772,14 +796,16 @@ func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind, re
 		return false, venue.RefusedTokenApproval
 	}
 	key := gateKey(blockID, at.item, at.unit)
+	var err error
 	switch w := g.writers[at]; {
 	case w.wrote(revision):
-		g.gate.WrittenBy(key, at.variant, w.author)
+		err = g.gate.AllowVariantBy(key, at.variant, locale, w.author)
 	case newRevision:
 		// Whatever the push declared about how it was written.
-		g.gate.WrittenBy(key, at.variant, g.actor)
+		err = g.gate.AllowVariantBy(key, at.variant, locale, g.actor)
+	default:
+		err = g.gate.AllowVariant(key, at.variant, locale)
 	}
-	err := g.gate.AllowVariant(key, at.variant, locale)
 	if err == nil {
 		return true, ""
 	}

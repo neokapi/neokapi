@@ -210,10 +210,13 @@ func (g *pushGovernor) askSourceApproval(blockID string, unit unitRef) sourceVer
 	locale := string(g.source)
 	key := gateKey(blockID, unit.item, unit.unit)
 	wrote := g.writesSource[unit]
+	var err error
 	if wrote {
-		g.gate.WrittenBy(key, locale, g.actor)
+		err = g.gate.AllowVariantBy(key, locale, locale, g.actor)
+	} else {
+		err = g.gate.Allow(key, locale)
 	}
-	if err := g.gate.Allow(key, locale); err != nil {
+	if err != nil {
 		reason := venue.RefusedSourceApproval
 		if refusal, ok := errors.AsType[review.Refusal](err); ok && refusal.Reason != venue.RefusedNoReviewPermission {
 			reason = refusal.Reason

@@ -392,6 +392,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			markJobFailed(ctx, deps, job.ID, "invalid decisions payload")
 			return fmt.Errorf("parse manifest decisions: %w", err)
 		}
+		decisions = standingDecisions(decisions)
 	}
 
 	var termsEdits *apiclient.TermsEdits

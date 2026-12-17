@@ -65,16 +65,19 @@ func (d *streamDecisions) prepareSource(ctx context.Context, body *change.Decide
 		return &change.Error{Code: change.CodeUnreachable, Message: "the separation-of-duties policy could not be read: " + err.Error()}
 	}
 	author := d.sourceAuthors[row.Block.ID]
+	var refused error
 	switch {
 	case edited:
-		sod.wrote(row.Block.ID, source)
+		refused = sod.vetOwn(row.Block.ID, source)
 	case author != "":
-		sod.gate.WrittenBy(row.Block.ID, source, author)
+		refused = sod.vetBy(row.Block.ID, source, author)
 	case sod.mode() == platauth.SoDBlock:
 		return &change.Error{Code: change.CodeNotPermitted, Message: sourceUnknownAuthor}
+	default:
+		refused = sod.vet(row.Block.ID, source)
 	}
-	if err := sod.vet(row.Block.ID, source); err != nil {
-		return decisionRefusal(err)
+	if refused != nil {
+		return decisionRefusal(refused)
 	}
 	return nil
 }

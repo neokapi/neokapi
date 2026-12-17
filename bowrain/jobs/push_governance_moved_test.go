@@ -548,3 +548,48 @@ func TestAChainOfPathsIsJudgedAtEachPath(t *testing.T) {
 		assert.Equal(t, model.TargetStatusTranslated, p.status(t, path, "hello"), path)
 	}
 }
+
+// A push that names one translation twice is judged by the record it writes.
+// The author of one wording never answers for another, in either order.
+func TestTwoRecordsOfOneTranslationAreJudgedByTheOneThatStands(t *testing.T) {
+	const pusher, colleague = "u-pusher", "u-colleague"
+	write := func(text string) []venue.EditionWrite {
+		return []venue.EditionWrite{{ItemName: beforeMov, Unit: "hello", Variant: "fr", Revision: frRevision(text),
+			Basis: srcRevision("Hello"), Writer: venue.WriterPerson, Origin: "apply"}}
+	}
+	earlier, later := "2026-12-02T10:00:00Z", "2026-12-02T11:00:00Z"
+	// The venue holds the pusher's "Salut". The record of who wrote by hand
+	// names the colleague, for "Coucou".
+	for name, tc := range map[string]struct {
+		texts, at [2]string
+		written   string
+	}{
+		"the colleague's wording first":                      {[2]string{"Coucou", "Salut"}, [2]string{laterAt, laterAt}, "Salut"},
+		"the colleague's wording last":                       {[2]string{"Salut", "Coucou"}, [2]string{laterAt, laterAt}, "Coucou"},
+		"the colleague's wording first, with a later time":   {[2]string{"Coucou", "Salut"}, [2]string{later, earlier}, "Coucou"},
+		"the colleague's wording last, with an earlier time": {[2]string{"Salut", "Coucou"}, [2]string{later, earlier}, "Salut"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newMovedProject(t)
+			files := map[string][]*model.Block{beforeMov: {hello("Salut", model.TargetStatusTranslated), bye()}}
+			p.push(t, treePush{actor: pusher, mayReview: true, mode: platauth.SoDBlock, send: []string{beforeMov}, files: files, writes: write("Salut")})
+			p.push(t, treePush{actor: colleague, mayReview: true, mode: platauth.SoDBlock, files: files, writes: write("Coucou")})
+
+			report := p.push(t, treePush{actor: pusher, mayReview: true, mode: platauth.SoDBlock, files: files,
+				decisions: []venue.UnitDecision{
+					helloRecord(beforeMov, tc.texts[0], model.TargetStatusEstablished, tc.at[0]),
+					helloRecord(beforeMov, tc.texts[1], model.TargetStatusEstablished, tc.at[1]),
+				}})
+			assert.Equal(t, model.TargetStatusTranslated, p.status(t, beforeMov, "hello"), "the pusher's own wording is not approved")
+			d, _ := heldDecision(t, p.deps, movedPID, "hello", "fr")
+			if tc.written == "Salut" {
+				requireOneRefusal(t, report, venue.VerdictApproval)
+				assert.Equal(t, 1, report.Refusals[0].Count)
+				assert.NotEqual(t, frRevision("Salut"), d.Revision)
+				return
+			}
+			assert.Empty(t, report.Refusals, "the colleague's wording is not the pusher's work")
+			assert.Equal(t, frRevision("Coucou"), d.Revision)
+		})
+	}
+}
