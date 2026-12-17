@@ -247,3 +247,39 @@ func TestActivity_ADeletedProjectIsNotSummarized(t *testing.T) {
 		assert.Less(t, r.Level, slog.LevelWarn, "logged %q", r.Message)
 	}
 }
+
+func TestActivity_ManualDraftsDeliverWithoutWorkMarks(t *testing.T) {
+	h := newOutageHarness(t)
+	h.s.convergence.Close(context.Background())
+	s := h.server(h.s.JobQueue, h.s.EventBus)
+	s.convergence.activityQuiet = 100 * time.Millisecond
+	s.convergence.StartReconciler()
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
+	got := collectActivity(t, h.s.EventBus)
+	p := h.project("manual")
+
+	for n, deliver := range []string{"true", "false"} {
+		run, started, err := s.convergence.StartRun(t.Context(), p, "main", "cli", nil)
+		require.NoError(t, err)
+		require.True(t, started)
+		require.Equal(t, bstore.ConvergenceRunConverged, h.await(run.ID).State)
+		sum := got.awaitSummary(t, n+1)
+		assert.Equal(t, run.ID, sum.Data["run_id"])
+		assert.Equal(t, endedQuiet, sum.Data["ended"])
+		assert.Equal(t, "0", sum.Data["converged_count"])
+		assert.Equal(t, deliver, sum.Data["deliver"])
+	}
+	assert.Len(t, got.of(platev.EventWorkDrafted), 1)
+	assert.Empty(t, got.of(platev.EventItemConverged))
+}
+
+func TestActivity_QueuedWorkAloneDoesNotDeliver(t *testing.T) {
+	vw := &viewWork{}
+	vw.recordDrafted("fr", []string{"a.json"})
+	for _, state := range []string{bstore.ConvergenceRunFailed, bstore.ConvergenceRunCanceled, bstore.ConvergenceRunParked} {
+		run := &bstore.ConvergenceRun{State: state, Stream: "main"}
+		assert.False(t, viewActivityRecord(run, vw, nil, nil, 0, 0).Deliver, state)
+	}
+	branch := &bstore.ConvergenceRun{State: bstore.ConvergenceRunConverged, Stream: "other"}
+	assert.False(t, viewActivityRecord(branch, vw, nil, nil, 0, 0).Deliver)
+}

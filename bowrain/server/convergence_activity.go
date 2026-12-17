@@ -131,8 +131,10 @@ func viewActivityRecord(run *bstore.ConvergenceRun, vw *viewWork, cleared []bsto
 		items[r.Item] = true
 	}
 	a.Converged = slices.Sorted(maps.Keys(items))
-	// Delivery follows main going quiet after an item converged.
-	a.Deliver = runStream(run.Stream) == mainStream && len(cleared) > 0
+	// A manual run can draft the whole stream without a single work mark.
+	// Drafted counts queued items, so wait for convergence on that path.
+	drafted := a.DraftedCount > 0 && run.State == bstore.ConvergenceRunConverged
+	a.Deliver = runStream(run.Stream) == mainStream && (len(cleared) > 0 || drafted)
 	return a
 }
 
