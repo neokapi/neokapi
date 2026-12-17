@@ -65,11 +65,11 @@ func TestContain_ReportsTheStack(t *testing.T) {
 		sentry.CurrentHub().BindClient(prev)
 	}()
 
-	_ = Contain(WithRequestID(t.Context(), "job-9"), "contain-test", func() error { return outOfRange() })
+	_ = Contain(WithRequestID(t.Context(), "job-9"), "contain-report-test", func() error { return outOfRange() })
 	if len(sent) != 1 {
 		t.Fatalf("one report, got %d", len(sent))
 	}
-	if sent[0].Tags["request_id"] != "job-9" || sent[0].Tags["work"] != "contain-test" {
+	if sent[0].Tags["request_id"] != "job-9" || sent[0].Tags["work"] != "contain-report-test" {
 		t.Fatalf("the report carries its tags, got %v", sent[0].Tags)
 	}
 	last := sent[0].Exception[len(sent[0].Exception)-1]
