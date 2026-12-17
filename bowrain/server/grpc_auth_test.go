@@ -110,7 +110,7 @@ func TestGRPCUserFromContextMissing(t *testing.T) {
 }
 
 func TestUnaryInterceptorRejectsUnauthenticated(t *testing.T) {
-	interceptor := GRPCAuthUnaryInterceptor(testJWTSecret)
+	interceptor := GRPCAuthUnaryInterceptor(testJWTSecret, nil)
 
 	handler := func(ctx context.Context, req any) (any, error) {
 		t.Fatal("handler should not be called")
@@ -123,7 +123,7 @@ func TestUnaryInterceptorRejectsUnauthenticated(t *testing.T) {
 }
 
 func TestUnaryInterceptorPassesAuthenticated(t *testing.T) {
-	interceptor := GRPCAuthUnaryInterceptor(testJWTSecret)
+	interceptor := GRPCAuthUnaryInterceptor(testJWTSecret, nil)
 
 	user := &platauth.User{ID: "user-1", Email: "alice@test.com", Name: "Alice"}
 	token, err := platauth.GenerateToken(user, testJWTSecret, time.Hour)

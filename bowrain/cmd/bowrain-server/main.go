@@ -492,8 +492,8 @@ func run() error {
 	}
 	if cfg.JWTSecret != "" {
 		grpcOpts = append(grpcOpts,
-			grpc.ChainUnaryInterceptor(server.GRPCAuthUnaryInterceptor(cfg.JWTSecret)),
-			grpc.ChainStreamInterceptor(server.GRPCAuthStreamInterceptor(cfg.JWTSecret)),
+			grpc.ChainUnaryInterceptor(server.GRPCAuthUnaryInterceptor(cfg.JWTSecret, srv.AuthStore)),
+			grpc.ChainStreamInterceptor(server.GRPCAuthStreamInterceptor(cfg.JWTSecret, srv.AuthStore)),
 		)
 	}
 	grpcOpts = append(grpcOpts, server.GRPCKeepaliveOptions()...)

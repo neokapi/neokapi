@@ -439,12 +439,37 @@ service NeokapiService {
 }
 ```
 
+### Permissions {#grpc-permissions}
+
+A caller signs in with a JWT in the `authorization` metadata. Each RPC asks for
+the permission its REST route asks for, narrowed by the scopes of the API token
+the JWT was exchanged for:
+
+| RPC | Permission |
+| --- | --- |
+| `GetProject`, `ListProjects`, `ListVersions` | Membership of the project's workspace |
+| `CreateProject` | `manage_files`, with the owner, admin or member role |
+| `CreateVersion` | `manage_streams` |
+| `PullContent`, `PushContent` | `manage_connectors`, on both the workspace and the project |
+| `ExecuteFlow` | `run_flows` |
+| `Subscribe` | `view_content`, judged per event on the project it is about |
+
+`CreateProject` requires `workspace_id`, and answers `INVALID_ARGUMENT` without
+it. Set a project's properties after you create it. A member without the
+permission receives `PERMISSION_DENIED`. A caller outside the workspace receives
+`NOT_FOUND`, the answer for a project that does not exist.
+
 ### Streaming {#streaming}
 
 Two RPCs use server-side streaming:
 
 - **ExecuteFlow**: streams progress updates during flow execution
-- **Subscribe**: streams events matching the subscription filter
+- **Subscribe**: streams events matching the subscription filter, for the
+  projects you may view. An event carries the fields the workspace event stream
+  sends.
+
+A stream ends with `UNAUTHENTICATED` when the token it was opened with expires.
+Open it again with a new token to continue.
 
 Block content is not sent through this service. It moves over the canonical
 `neokapi.content.v1` sync wire (`core/proto/sync/v1/sync.proto`), which

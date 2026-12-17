@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/observe"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	pb "github.com/neokapi/neokapi/bowrain/proto/v1"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/model"
@@ -33,18 +35,19 @@ func NewGRPCServer(srv *Server) *GRPCServer {
 	return &GRPCServer{srv: srv}
 }
 
-// authorizeProject resolves a project and verifies the caller is a member of
-// its workspace. In standalone mode (no AuthStore) it only resolves the
-// project. On a membership miss it returns codes.NotFound rather than
-// PermissionDenied, so the RPC cannot be used as a cross-tenant existence
-// oracle. It returns the project so callers avoid a second lookup.
-func (g *GRPCServer) authorizeProject(ctx context.Context, projectID string) (*store.Project, error) {
+// authorizeProject resolves a project and judges the caller of method on it
+// (grpcMethods). In standalone mode (no AuthStore) it only resolves the
+// project. A project that does not exist and one in a workspace the caller
+// does not belong to get the same codes.NotFound answer, so the RPC cannot be
+// used as a cross-tenant existence oracle. It returns the project so callers
+// avoid a second lookup, and a context naming the caller as who writes.
+func (g *GRPCServer) authorizeProject(ctx context.Context, method, projectID string) (context.Context, *store.Project, error) {
 	if g.srv.Services == nil {
-		return nil, status.Error(codes.Unavailable, "content store not configured")
+		return ctx, nil, status.Error(codes.Unavailable, "content store not configured")
 	}
 	p, err := g.srv.Services.Project.GetProject(ctx, projectID)
 	if err != nil {
-		return nil, status.Errorf(codes.NotFound, "project not found: %v", err)
+		return ctx, nil, status.Error(codes.NotFound, "project not found")
 	}
 	// Every RPC that touches a project passes through here, so it is the one
 	// place the gRPC surface can be given the same dimensions the HTTP surface
@@ -56,24 +59,32 @@ func (g *GRPCServer) authorizeProject(ctx context.Context, projectID string) (*s
 		Feature:     "grpc",
 	})
 
-	if g.srv.AuthStore == nil {
-		// Standalone / single-user mode: no workspace scoping.
-		return p, nil
+	if claims, ok := GRPCUserFromContext(ctx); ok {
+		observe.TagScope(ctx, observe.Scope{UserID: claims.Subject})
 	}
-	claims, ok := GRPCUserFromContext(ctx)
-	if !ok {
-		return nil, status.Error(codes.Unauthenticated, "authentication required")
+	ctx, err = g.authorize(ctx, method, p.WorkspaceID, p.ID, "project not found")
+	if err != nil {
+		return ctx, nil, err
 	}
-	observe.TagScope(ctx, observe.Scope{UserID: claims.Subject})
-	if _, err := g.srv.AuthStore.GetMembership(ctx, p.WorkspaceID, claims.Subject); err != nil {
-		return nil, status.Error(codes.NotFound, "project not found")
-	}
-	return p, nil
+	return ctx, p, nil
 }
 
 func (g *GRPCServer) CreateProject(ctx context.Context, req *pb.CreateProjectRequest) (*pb.ProjectResponse, error) {
 	if g.srv.Services == nil {
 		return nil, status.Error(codes.Unavailable, "content store not configured")
+	}
+
+	if g.srv.AuthStore != nil && req.WorkspaceId == "" {
+		return nil, status.Error(codes.InvalidArgument, "workspace_id is required")
+	}
+	if g.srv.AuthStore != nil && len(req.Properties) > 0 {
+		// Properties are project settings: they take manage_project, and some
+		// of them a review plan's own routes. POST /:ws/projects takes none.
+		return nil, status.Error(codes.InvalidArgument, "properties cannot be set on a new project; change the project's settings afterwards")
+	}
+	ctx, err := g.authorize(ctx, "CreateProject", req.WorkspaceId, "", "workspace not found")
+	if err != nil {
+		return nil, err
 	}
 
 	locales := make([]model.LocaleID, len(req.TargetLocales))
@@ -82,19 +93,31 @@ func (g *GRPCServer) CreateProject(ctx context.Context, req *pb.CreateProjectReq
 	}
 
 	p := &store.Project{
+		WorkspaceID:           req.WorkspaceId,
 		Name:                  req.Name,
 		DefaultSourceLanguage: model.LocaleID(req.SourceLocale),
 		TargetLanguages:       locales,
 		Properties:            req.Properties,
 	}
-	if err := g.srv.Services.Project.CreateProject(ctx, p); err != nil {
+	if g.srv.AuthStore == nil {
+		err = g.srv.Services.Project.CreateProject(ctx, p)
+	} else {
+		err = g.srv.createProjectAs(ctx, platev.ActorFromContext(ctx), p)
+	}
+	if _, full := errors.AsType[*projectLimitError](err); full {
+		return nil, status.Error(codes.ResourceExhausted, err.Error())
+	}
+	if errors.Is(err, principal.ErrNotPermitted) {
+		return nil, status.Error(codes.PermissionDenied, "your role may not create projects")
+	}
+	if err != nil {
 		return nil, status.Errorf(codes.Internal, "create project: %v", err)
 	}
 	return projectToProto(p), nil
 }
 
 func (g *GRPCServer) GetProject(ctx context.Context, req *pb.GetProjectRequest) (*pb.ProjectResponse, error) {
-	p, err := g.authorizeProject(ctx, req.ProjectId)
+	_, p, err := g.authorizeProject(ctx, "GetProject", req.ProjectId)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +165,8 @@ func (g *GRPCServer) ListProjects(ctx context.Context, _ *pb.ListProjectsRequest
 }
 
 func (g *GRPCServer) CreateVersion(ctx context.Context, req *pb.CreateVersionRequest) (*pb.VersionResponse, error) {
-	if _, err := g.authorizeProject(ctx, req.ProjectId); err != nil {
+	ctx, _, err := g.authorizeProject(ctx, "CreateVersion", req.ProjectId)
+	if err != nil {
 		return nil, err
 	}
 	v, err := g.srv.Services.Project.CreateVersion(ctx, req.ProjectId, req.Label, req.Description)
@@ -153,7 +177,8 @@ func (g *GRPCServer) CreateVersion(ctx context.Context, req *pb.CreateVersionReq
 }
 
 func (g *GRPCServer) ListVersions(ctx context.Context, req *pb.ListVersionsRequest) (*pb.ListVersionsResponse, error) {
-	if _, err := g.authorizeProject(ctx, req.ProjectId); err != nil {
+	ctx, _, err := g.authorizeProject(ctx, "ListVersions", req.ProjectId)
+	if err != nil {
 		return nil, err
 	}
 	versions, err := g.srv.Services.Project.ListVersions(ctx, req.ProjectId)
@@ -168,7 +193,7 @@ func (g *GRPCServer) ListVersions(ctx context.Context, req *pb.ListVersionsReque
 }
 
 func (g *GRPCServer) PullContent(ctx context.Context, req *pb.PullContentRequest) (*pb.PullContentResponse, error) {
-	p, err := g.authorizeProject(ctx, req.ProjectId)
+	ctx, p, err := g.authorizeProject(ctx, "PullContent", req.ProjectId)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +210,7 @@ func (g *GRPCServer) PullContent(ctx context.Context, req *pb.PullContentRequest
 }
 
 func (g *GRPCServer) PushContent(ctx context.Context, req *pb.PushContentRequest) (*pb.PushContentResponse, error) {
-	p, err := g.authorizeProject(ctx, req.ProjectId)
+	ctx, p, err := g.authorizeProject(ctx, "PushContent", req.ProjectId)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +262,8 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 	if req.ProjectId == "" {
 		return status.Error(codes.InvalidArgument, "project_id is required for flow execution")
 	}
-	if _, err := g.authorizeProject(stream.Context(), req.ProjectId); err != nil {
+	ctx, _, err := g.authorizeProject(stream.Context(), "ExecuteFlow", req.ProjectId)
+	if err != nil {
 		return err
 	}
 
@@ -247,12 +273,12 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 	// spends against the same ledger a run_flow automation spends against. The
 	// scope settles once the route returns, under a context that survives the
 	// caller hanging up mid-flow.
-	aiRun := g.srv.Services.Flow.BeginAIRun(stream.Context(), req.ProjectId, "")
-	defer aiRun.Settle(context.WithoutCancel(stream.Context()))
+	aiRun := g.srv.Services.Flow.BeginAIRun(ctx, req.ProjectId, "")
+	defer aiRun.Settle(context.WithoutCancel(ctx))
 
 	tools := make([]tool.Tool, 0, len(cfg.Tools))
 	for _, name := range cfg.Tools {
-		t, err := g.srv.Services.Flow.NewToolForRun(stream.Context(), aiRun, registry.ToolID(name), nil, "")
+		t, err := g.srv.Services.Flow.NewToolForRun(ctx, aiRun, registry.ToolID(name), nil, "")
 		if err != nil {
 			if errors.Is(err, service.ErrOutOfCredits) {
 				return status.Error(codes.ResourceExhausted, err.Error())
@@ -262,7 +288,7 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 		tools = append(tools, t)
 	}
 
-	blocks, err := g.srv.Services.Project.GetBlocks(stream.Context(), store.BlockQuery{ProjectID: req.ProjectId})
+	blocks, err := g.srv.Services.Project.GetBlocks(ctx, store.BlockQuery{ProjectID: req.ProjectId})
 	if err != nil {
 		return status.Errorf(codes.Internal, "load blocks: %v", err)
 	}
@@ -280,7 +306,7 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 				weight += int64(len(sb.Block.SourceText()))
 			}
 		}
-		release, err := g.srv.Services.Flow.AcquireCapacity(stream.Context(), weight)
+		release, err := g.srv.Services.Flow.AcquireCapacity(ctx, weight)
 		if err != nil {
 			if errors.Is(err, service.ErrCapacityExhausted) {
 				return status.Error(codes.ResourceExhausted, err.Error())
@@ -299,7 +325,6 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 	}
 
 	// Process blocks through the tool chain.
-	ctx := stream.Context()
 	in := make(chan *model.Part, len(blocks)+1)
 	for _, sb := range blocks {
 		in <- &model.Part{Type: model.PartBlock, Resource: sb.Block}
@@ -380,14 +405,35 @@ func (g *GRPCServer) Subscribe(req *pb.SubscribeRequest, stream pb.NeokapiServic
 		return status.Error(codes.Unavailable, "event bus not configured")
 	}
 
+	// A signed-in caller receives the events of what they may view, with the
+	// fields the workspace event stream sends. With no auth store there is no
+	// tenant to cross and every event is sent whole.
+	var filter *eventFilter
+	if g.srv.AuthStore != nil {
+		who, err := grpcCaller(stream.Context(), "Subscribe")
+		if err != nil {
+			return err
+		}
+		filter = newEventFilter(g.srv, who)
+	}
+
 	// Determine which event types to listen for.
 	types := make([]platev.EventType, len(req.EventTypes))
 	for i, t := range req.EventTypes {
 		types[i] = platev.EventType(t)
 	}
 
-	// Subscribe to events.
+	// Subscribe to events. Each subscription runs its handler on its own
+	// goroutine, and a gRPC stream takes one sender at a time.
+	var sending sync.Mutex
 	handler := func(e platev.Event) {
+		metadata := e.Data
+		if filter != nil {
+			var ok bool
+			if metadata, ok = relayedMetadata(e); !ok || !filter.allows(stream.Context(), e) {
+				return
+			}
+		}
 		resp := &pb.EventResponse{
 			Id:        e.ID,
 			Type:      string(e.Type),
@@ -395,8 +441,10 @@ func (g *GRPCServer) Subscribe(req *pb.SubscribeRequest, stream pb.NeokapiServic
 			ProjectId: e.ProjectID,
 			BlockId:   e.Data["block_id"],
 			Timestamp: e.Timestamp.Format(time.RFC3339),
-			Metadata:  e.Data,
+			Metadata:  metadata,
 		}
+		sending.Lock()
+		defer sending.Unlock()
 		_ = stream.Send(resp)
 	}
 

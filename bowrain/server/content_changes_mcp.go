@@ -68,7 +68,7 @@ func (s *Server) userSender(ctx context.Context, userID string, proj *store.Proj
 	req.Plan = w.Plan
 	p, _ := s.resolvePrincipal(ctx, req)
 	if p.CustodyLapsed {
-		s.recordMCPCustodyLapse(ctx, userID, proj.WorkspaceID, p.Coordinates)
+		s.recordCallerCustodyLapse(ctx, caller{userID: userID, path: mcpPath}, proj.WorkspaceID, p.Coordinates)
 	}
 	sender.allows = func(perm platauth.Permission, locale string) bool {
 		if !p.Project.Has(perm) {
