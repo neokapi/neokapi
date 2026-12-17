@@ -106,7 +106,9 @@ against a baseline recorded at the last pull:
   received any changes, it records a context observation whose actor is the
   server's workspace. `kapi context log` can then show these changes apart from
   local work.
-- **Push** reconciles local edits against the baseline. Ordinary edits
+- **Push** reconciles local edits against the baseline. With no baseline,
+  nothing shows that the project removed what it lacks, so the push removes
+  nothing. Ordinary edits
   (definitions, notes, proposed terms, ungoverned relations) apply directly.
   Governed edits are sent together as one change set on the reviewed path.
   They include a change to do-not-translate, a `replaced-by` relation or

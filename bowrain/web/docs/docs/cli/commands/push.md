@@ -200,9 +200,10 @@ in its NDJSON stream, with the field names `kapi push --json` uses:
 
 ## Terms edits {#terms-edits}
 
-When the project is claimed into a workspace and a baseline was pulled (see
-[`kapi pull`](/cli/commands/pull)), push also reconciles local terms edits in
-the bound terms store against that baseline. Ordinary edits, such as
+When the project is claimed into a workspace, push also sends the local terms
+edits in the bound terms store. It compares the store with the baseline that
+[`kapi pull`](/cli/commands/pull) recorded. A project that has never pulled has
+no baseline: its push adds and edits terms, and removes nothing. Ordinary edits, such as
 definitions, notes, proposed terms and non-governed relations, apply directly
 through the concept endpoints. Governed edits, such as a term set to
 `forbidden` or `preferred`, an un-forbidding, a `replaced_by` relation, or a

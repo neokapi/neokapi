@@ -1,12 +1,14 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -452,7 +454,9 @@ func conceptInfoToConcept(ci apiclient.ConceptInfo) termtypes.Concept {
 // workspace baseline: ordinary edits that apply directly, and governed ones
 // bundled into one proposal. It returns nil when tb is nil or nothing changed.
 // When no baseline was pulled yet it reads the workspace's terminology to
-// establish one, so an empty workspace makes every local concept a create.
+// establish one (seedBaseline), so an empty workspace makes every local
+// concept a create, and a push from a project that never pulled removes
+// nothing.
 //
 // expectedTerms is the terms component of the ref this project last observed,
 // carried on the proposal. The plan is a DIFF against the baseline, so a
@@ -462,14 +466,6 @@ func PlanConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store,
 	if tb == nil {
 		return nil, nil
 	}
-	if baseline == nil {
-		serverConcepts, serverRels, err := fetchServerConcepts(ctx, client)
-		if err != nil {
-			return nil, fmt.Errorf("read workspace terminology to seed against: %w", err)
-		}
-		baseline = buildBaseline(serverConcepts, serverRels)
-	}
-
 	local, err := tb.Concepts(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read local concepts: %w", err)
@@ -477,6 +473,13 @@ func PlanConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store,
 	localRels, err := tb.ListRelations(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("read local relations: %w", err)
+	}
+	if baseline == nil {
+		serverConcepts, serverRels, err := fetchServerConcepts(ctx, client)
+		if err != nil {
+			return nil, fmt.Errorf("read workspace terminology to seed against: %w", err)
+		}
+		local, baseline = seedBaseline(local, localRels, serverConcepts, serverRels)
 	}
 
 	plan := buildPushPlan(local, localRels, baseline)
@@ -486,6 +489,70 @@ func PlanConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store,
 	name := "kapi push " + time.Now().UTC().Format("2006-01-02 15:04")
 	desc := fmt.Sprintf("Governed terminology edits proposed by kapi push: %d operation(s).", len(plan.governed))
 	return plan.edits(name, desc, expectedTerms), nil
+}
+
+// seedBaseline is what a project that never pulled diffs against: what the
+// workspace holds of the concepts and relations the project has too. Nothing
+// says the project removed what it lacks, since it never had it. So the rest
+// of the workspace is left out, and each concept both hold is returned with
+// the values only the workspace has.
+func seedBaseline(local []termtypes.Concept, localRels []termtypes.ConceptRelation, server []termtypes.Concept, serverRels []termtypes.ConceptRelation) ([]termtypes.Concept, *bproject.ConceptBaseline) {
+	held := make(map[string]termtypes.Concept, len(server))
+	for _, c := range server {
+		held[c.ID] = c
+	}
+	merged := make([]termtypes.Concept, 0, len(local))
+	var shared []termtypes.Concept
+	for _, c := range local {
+		if at, ok := held[c.ID]; ok {
+			shared = append(shared, at)
+			c = fillConcept(c, at)
+		}
+		merged = append(merged, c)
+	}
+	here := make(map[string]bool, len(localRels))
+	for _, r := range localRels {
+		here[r.ID] = true
+	}
+	var rels []termtypes.ConceptRelation
+	for _, r := range serverRels {
+		if here[r.ID] {
+			rels = append(rels, r)
+		}
+	}
+	return merged, buildBaseline(shared, rels)
+}
+
+// fillConcept is c with each value it leaves empty, and each term it lacks,
+// taken from what the workspace holds.
+func fillConcept(c, held termtypes.Concept) termtypes.Concept {
+	c.Domain = cmp.Or(c.Domain, held.Domain)
+	c.Definition = cmp.Or(c.Definition, held.Definition)
+	c.DoNotTranslate = c.DoNotTranslate || held.DoNotTranslate
+	at := make(map[termtypes.TermKey]int, len(c.Terms))
+	c.Terms = slices.Clone(c.Terms)
+	for i, t := range c.Terms {
+		at[termIdentity(t)] = i
+	}
+	for _, h := range held.Terms {
+		i, ok := at[termIdentity(h)]
+		if !ok {
+			c.Terms = append(c.Terms, h)
+			continue
+		}
+		t := &c.Terms[i]
+		t.PartOfSpeech = cmp.Or(t.PartOfSpeech, h.PartOfSpeech)
+		t.Gender = cmp.Or(t.Gender, h.Gender)
+		t.Note = cmp.Or(t.Note, h.Note)
+		t.CompetitorTerm = t.CompetitorTerm || h.CompetitorTerm
+		if len(t.Forms) == 0 {
+			t.Forms = h.Forms
+		}
+		if t.Validity == nil {
+			t.Validity = h.Validity
+		}
+	}
+	return c
 }
 
 // pushPlan is the classified diff a concept push executes: ordinary edits that
