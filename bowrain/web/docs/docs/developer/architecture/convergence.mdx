@@ -48,7 +48,8 @@ settled, and a preview has drafting on. A gate that refuses moves the rows to
 - turning drafting on, for a preview.
 
 A release returns the rows to the set and opens a run in one transaction.
-If the stream already has a run, the release joins it. A failed transaction
+If the stream already has a run, the release joins it. Work released after
+that run's last read stays in the set for the next run. A failed transaction
 leaves the rows held.
 
 The **outage monitor** runs in every server. Through PostgreSQL, one server
